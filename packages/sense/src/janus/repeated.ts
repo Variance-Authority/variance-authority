@@ -51,14 +51,14 @@ export interface RepeatedEnd {
  * it is stopped, `stop` stops it and settles once it has ended however it
  * ended, and `judged` waits for it to end and gives
  * each break's verdicts for the tests named that said one under it, undefined
- * for a break none did, and `hung` which breaks a run went quiet under.
+ * for a break none did, and `alone` which breaks a run went quiet or exited on its own under.
  */
 export interface Repeating {
   idle(milliseconds: number): void;
   stop(): Promise<void>;
   judged(tests: ReadonlySet<string>): Promise<readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[]>;
-  /** Once `judged` has settled, the breaks a run went quiet under that no pass judged, each of which a run of its own must judge. */
-  hung(): ReadonlySet<number>;
+  /** Once `judged` has settled, the breaks a run went quiet or exited on its own under that no pass judged, each of which a run of its own must judge. */
+  alone(): ReadonlySet<number>;
   /** Once `judged` has settled, each break's tests named to `judged` that said nothing under it. */
   unsaid(): readonly (readonly string[])[];
   /** Once `judged` has settled, whether a run's seam said what it planned, undefined when no run started or the first ended, stopped or serving nothing, before its seam could say: a runner without the seam repeats no case in place. */
@@ -71,10 +71,10 @@ const SEAM = fileURLToPath(new URL('../test-selection/case-breaks.cjs', import.m
 /** One line the seam writes, as `case-breaks.cts` reads it back. */
 type Line = ReturnType<typeof caseBreaks.linesOf>[number];
 
-/** One run of the split: whether its seam said what it planned, undefined when the run ended before it could; what it said once over, or undefined when it says nothing; and how to set its quiet deadline and stop it. */
+/** One run of the split: whether its seam said what it planned, undefined when the run ended before it could; what it said once over, whether it went quiet and whether it exited on its own before its whole deadline, or undefined when it says nothing; and how to set its quiet deadline and stop it. */
 interface Shard {
   readonly seamed: Promise<boolean | undefined>;
-  readonly said: Promise<{ readonly lines: readonly Line[]; readonly idled: boolean } | undefined>;
+  readonly said: Promise<{ readonly lines: readonly Line[]; readonly idled: boolean; readonly exited: boolean } | undefined>;
   idle(milliseconds: number): void;
   stop(): void;
 }
@@ -83,15 +83,15 @@ interface Shard {
  * Start the runs that try every break of `breaks` in `file`'s cases, at most
  * `width` of them, in `scratch`. A break whose switch cannot be made is
  * undefined in `judged` from the start, as is every break the runs say nothing
- * of. A case its run went quiet under ran no later break and no closing clean
- * attempt, so none of its breaks is judged: another pass tries them without the
- * break it hung on, until no pass goes quiet.
+ * of. A case its run went quiet or exited under ran no later break and no
+ * closing clean attempt, so none of its breaks is judged: another pass tries
+ * them without the break it stalled on, until no pass stalls.
  */
 export function repeatedRun(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Repeating {
   let current = onePass(run, scratch, root, file, breaks, policy, width);
   let idleFor: number | undefined;
   let stopped = false;
-  const hanging = new Set<number>();
+  const alone = new Set<number>();
   let seamed: boolean | undefined;
   let unsaidIn: readonly (readonly string[])[] = [];
   return {
@@ -103,7 +103,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
       stopped = true;
       await current.stop();
     },
-    hung: () => hanging,
+    alone: () => alone,
     seamed: () => seamed,
     unsaid: () => unsaidIn,
     judged: async (tests) => {
@@ -116,8 +116,8 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
       keep(await current.judged(tests), passed);
       seamed = await current.seamed();
       for (let stalled = await current.stalled(), pass = 1; stalled.breaks.size > 0 && !stopped; pass += 1) {
-        for (const own of stalled.breaks) if (unsaid(passed[own]!).length > 0) hanging.add(passed[own]!);
-        const again = passed.filter((id) => !hanging.has(id) && unsaid(id).some((name) => stalled.cases.has(name)));
+        for (const own of stalled.breaks) if (unsaid(passed[own]!).length > 0) alone.add(passed[own]!);
+        const again = passed.filter((id) => !alone.has(id) && unsaid(id).some((name) => stalled.cases.has(name)));
         if (again.length === 0) break;
         await current.stop();
         current = onePass(run, join(scratch, `pass-${pass}`), root, file, again.map((id) => ({ ...breaks[id]!, tests: unsaid(id).filter((name) => stalled.cases.has(name)) })), policy, width);
@@ -132,8 +132,8 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   };
 }
 
-/** One pass of the runs over `breaks`, and which breaks and cases each run that went quiet was repeating. */
-function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Omit<Repeating, 'hung' | 'seamed' | 'unsaid'> & { seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
+/** One pass of the runs over `breaks`, and which breaks and cases each run that went quiet or exited under a break was repeating. */
+function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Omit<Repeating, 'alone' | 'seamed' | 'unsaid'> & { seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
   const files = new Map<string, { source: string; ids: number[] }>();
   breaks.forEach(({ path, source }, id) => {
     const held = files.get(path) ?? { source, ids: [] };
@@ -190,15 +190,14 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
       const said = await Promise.all(split.map((_, at) => shards[at]?.said));
       const stalled = { breaks: new Set<number>(), cases: new Set<string>() };
       split.forEach((shard, at) => {
-        if (said[at]?.idled !== true) return;
-        const lines = said[at].lines;
+        if (said[at] === undefined) return;
+        const { lines, idled, exited } = said[at];
         const ended = new Set(lines.flatMap((line) => ('reached' in line ? [`${line.name}\0${line.break}`] : [])));
-        // A case the run never began is left as unjudged as the one it hung on.
+        const under = lines.flatMap((line) => ('begun' in line && shard.has(line.name) && !ended.has(`${line.name}\0${line.break}`) ? [line.break] : []));
+        // A run that went quiet, or exited on its own under a break it began, as a worker out of memory does, stalled there; one stopped at its whole deadline did not. A case it never began is left as unjudged as the one it stalled on.
+        if (!idled && !(exited && under.length > 0)) return;
         for (const name of shard.keys()) stalled.cases.add(name);
-        for (const line of lines) {
-          if (!('begun' in line) || !shard.has(line.name) || ended.has(`${line.name}\0${line.break}`)) continue;
-          stalled.breaks.add(line.break);
-        }
+        for (const id of under) stalled.breaks.add(id);
       });
       return stalled;
     },
@@ -300,7 +299,7 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
         const { served: ended } = await run(served, policy.unbrokenDeadline, { env: { [caseBreaks.PLAN_VARIABLE]: planFile }, preload: SEAM, signal: controller.signal });
         finished = ended !== undefined && !controller.signal.aborted;
         if (ended === undefined || ended.unread.length > 0) return undefined;
-        return { lines: await linesIn(out), idled };
+        return { lines: await linesIn(out), idled, exited: finished && !ended.late };
       } finally {
         watcher?.close();
       }
@@ -341,7 +340,7 @@ async function linesIn(out: string): Promise<Line[]> {
  * and without a test whose attempts do not say: one a clean attempt reached and
  * its break attempt did not, a skipped one, a case that failed clean or closed
  * otherwise, or a run stopped at its whole deadline. A break left without a test
- * is judged by another pass when its case went quiet, and the caller says
+ * is judged by another pass when its case stalled, and the caller says
  * whether a run of its own judges it. A test whose break attempt the seam stopped at its case's
  * deadline hung, and the break's other tests keep their verdicts. A break the
  * run went quiet under, with nothing but the clean attempt run before, hangs

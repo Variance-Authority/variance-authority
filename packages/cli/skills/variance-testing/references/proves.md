@@ -27,7 +27,11 @@ whose test failed or was skipped with nothing broken or ended its last attempt
 otherwise than its first, one its test did not reach with the switch on, every
 break entered by a test running `concurrent`, expected to fail, or repeated or
 retried by the project, and every break under a runner without that seam. A
-fine break gets no run of its own unless a shared run hung on it: it answers
+shared run that goes quiet under a break, or exits under it on its own as a worker
+out of memory does, leaves that break to a run of its own, and the breaks it
+had not reached go to another shared run; one stopped at its whole deadline
+does neither. A fine break gets no run of its own unless a
+shared run hung or exited under it: it answers
 with the tests those runs judged and counts each they could not as not
 judged, one they judged no test of says so, and
 under a runner without the seam a line under the rows counts the fine breaks
@@ -48,12 +52,13 @@ checkout whose `variance.config.json` names a `cacheRoot`, which the runs would
 record into, and on Windows, where a run stopped leaves what it started running.
 The command is the asker's: one that runs more than the asked tests judges
 every break by those tests too. Before the breaks that get a run of their
-own, one run serves the file the
-most of those tests entered with a throw added at its end, so it fails as it
-loads: when a test that entered it still passes, it or its runner keeps a
-failure from the record, and the ask is refused, since no break it survives
-could say anything. A canary run that could not start, that no process read, or
-that ran to its deadline says nothing, and the answer says so under its rows.
+own, one run serves every file a break is planned in with a throw first thing
+in the function around each region a break is planned in, or in the module
+where no function holds the region, so each test fails inside its own run. A test that still passes,
+because it expects a throw or the code it calls catches one, leaves the canary
+saying nothing: no survivor is vouched for, and every break is judged all the
+same. So does a canary run that could not start, whose files no process read, or that
+ran to its deadline, and the answer says so under its rows.
 
 ## What each row says
 

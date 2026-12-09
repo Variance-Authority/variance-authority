@@ -4,10 +4,14 @@
  * returns nothing, a branch is skipped or taken always, a continuation or
  * handler is skipped. Or the file with many breaks, those and the fine breaks
  * of `fine-break.ts`, each behind a switch that turns it on, for a run that
- * repeats a case once per break.
+ * repeats a case once per break. Or the canary's file, made to throw first
+ * thing in each function around a planned region, or the module as it loads
+ * where no function holds one.
  */
 
 import { parseSync } from 'oxc-parser';
+import type { Block } from '../instrument/index.js';
+import { nearestOwning } from '../instrument/spliced.js';
 import type { FineOperator, FineSite } from './fine-break.js';
 
 /** One way a whole region is broken. */
@@ -43,15 +47,26 @@ export function functionAt(program: unknown, start: number, end: number): { read
  * Where the body of that function begins, and whether it is a block, so
  * what lies before the body, its parameters and an arrow, stays as written.
  */
-function bodyOf(program: unknown, start: number, end: number): { start: number; block: boolean; directives?: number } | undefined {
-  const body = functionAt(program, start, end)?.body as { type: string; start: number; body?: readonly { directive?: unknown; end: number }[] } | undefined;
+function bodyOf(program: unknown, start: number, end: number): { start: number; block: boolean; statements: readonly Statement[] } | undefined {
+  const body = functionAt(program, start, end)?.body as { type: string; start: number; body?: readonly Statement[] } | undefined;
   if (body === undefined) return undefined;
   const block = body.type === 'BlockStatement';
+  return { start: body.start, block, statements: block ? body.body ?? [] : [] };
+}
+
+type Statement = { readonly directive?: unknown; readonly end: number };
+
+/**
+ * What runs `statement` first among `statements`, which open at `opening`:
+ * after their directives, or at the opening, written there as `open`.
+ */
+function firstStatement(statements: readonly Statement[], opening: number, statement: string, open: string): Insertion {
   // A directive, such as `'use strict'`, is one only before every other statement.
-  const statements = block ? body.body ?? [] : [];
   const prologue = statements.findIndex(({ directive }) => typeof directive !== 'string');
-  const last = (prologue === -1 ? statements : statements.slice(0, prologue)).at(-1);
-  return { start: body.start, block, ...(last === undefined ? {} : { directives: last.end }) };
+  const directives = (prologue === -1 ? statements : statements.slice(0, prologue)).at(-1)?.end;
+  const at = directives ?? opening;
+  // A directive written without a semicolon ends at the `;` set before the statement.
+  return { at, text: directives === undefined ? open : `; ${statement}`, side: 'point', start: at, end: at };
 }
 
 /** What `found` answers for the first node of the parsed program it answers for, depth first. */
@@ -193,6 +208,45 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
   return opened.every((at) => after.has(at)) ? inserted : 'it starts a statement after a line it could join, so its switch cannot go in front of it';
 }
 
+/**
+ * The file's text with the function nearest around each of `spans`, read up
+ * the `owner` of each block of the file's cut `blocks`, made to throw `thrown`
+ * first thing in its body, or the module first thing as it loads where no
+ * function holds a span. A file whose spans all sit in functions loads as
+ * written, so a test that enters a span fails inside its own run; no newline is
+ * inserted, so every line stands where the recording placed it.
+ */
+export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): string {
+  const program = parseSync(path, source).program;
+  const throws = `throw new Error(${JSON.stringify(thrown)});`;
+  const nearest = new Map(spans.map((span) => {
+    const fn = nearestOwning(span, ({ kind }) => kind === 'function', ({ owner }) => (owner === undefined ? undefined : blocks.get(owner)));
+    return [fn.ordinal, fn] as const;
+  }));
+  // An expression body throws before it is read, as a block throws before its first statement.
+  const inserted = [...nearest.values()].flatMap((fn) => {
+    if (fn.kind === 'function') return atEntry(program, fn.start, fn.end, throws, `(() => { ${throws} })(), `);
+    // No function holds a region a case entered by loading its module in its own run: the module throws as it loads, after its directives.
+    const { body, hashbang } = program as { body: readonly Statement[]; hashbang?: { end: number } | null };
+    // A hashbang is a comment to the end of its line, so the module opens on the next one.
+    const opening = hashbang ? source.indexOf('\n', hashbang.end) + 1 : 0;
+    return [firstStatement(body, opening, throws, `${throws} `)];
+  });
+  return applied(source, inserted);
+}
+
+/**
+ * What makes the function at `start`-`end` run `statement` first thing in its
+ * body: after its directives in a block body, and in an expression body as
+ * `expression` written before the value is read.
+ */
+function atEntry(program: unknown, start: number, end: number, statement: string, expression: string): Insertion[] {
+  // A function of the cut has a body by construction.
+  const body = bodyOf(program, start, end)!;
+  if (!body.block) return around(body.start, end, `(${expression}(`, '))');
+  return [firstStatement(body.statements, body.start + 1, statement, ` ${statement}`)];
+}
+
 /** Where one break's switch goes, or why it cannot go in. */
 function insertionsOf(program: unknown, { span, operator, on }: SwitchedBreak): readonly Insertion[] | string {
   if ('switched' in span) return span.switched(on);
@@ -201,12 +255,7 @@ function insertionsOf(program: unknown, { span, operator, on }: SwitchedBreak): 
     const guard = span.guard!;
     return around(guard.start, guard.end, `((${on}) ? ${guard.taken} : (`, '))');
   }
-  if (span.kind === 'function') {
-    const body = bodyOf(program, start, end)!;
-    if (!body.block) return around(body.start, end, `((${on}) ? undefined : (`, '))');
-    const at = body.directives ?? body.start + 1;
-    return [{ at, text: ` if (${on}) return;`, side: 'point', start: at, end: at }];
-  }
+  if (span.kind === 'function') return atEntry(program, start, end, `if (${on}) return;`, `(${on}) ? undefined : `);
   if (declaresPast(program, start, end)) return 'it declares a name the code around it may read, so it cannot be skipped behind a switch';
   // Two braces, so an `else` after the span stays the `if`'s it was.
   return around(start, end, `{if (!(${on})) {`, '}}');

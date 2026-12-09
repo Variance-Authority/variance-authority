@@ -2,7 +2,7 @@ import { parseSync } from 'oxc-parser';
 import { describe, expect, it } from 'vitest';
 import { GOLDEN } from './__fixtures__/spliced-golden.js';
 import { instrument } from './index.js';
-import { spliced, type InstrumentMode } from './spliced.js';
+import { nearestOwning, spliced, type Block, type InstrumentMode } from './spliced.js';
 
 /**
  * The walk against its committed answers.
@@ -127,4 +127,22 @@ describe('the header', () => {
       });
     },
   );
+});
+
+describe('nearestOwning', () => {
+  const blocks = spliced('function outer(n) {\n  if (n) {\n    return () => { if (n > 1) return 2; };\n  }\n}\n', 'nested.js', 'presence')!.blocks;
+  const byOrdinal = new Map(blocks.map((block) => [block.ordinal, block]));
+  const owner = ({ owner: at }: Block): Block | undefined => (at === undefined ? undefined : byOrdinal.get(at));
+  const isFunction = ({ kind }: Block): boolean => kind === 'function';
+
+  it('climbs each owner from a region to the nearest that stops it, the region itself when it does, and the module root when none does', () => {
+    const inner = blocks.find(({ kind, name }) => kind !== 'function' && name.startsWith('outer/') && name !== 'outer')!;
+    const arrow = blocks.find(({ kind, name }) => kind === 'function' && name !== 'outer')!;
+    const branch = blocks.find(({ kind, name }) => kind !== 'function' && kind !== 'module' && name === 'outer')!;
+
+    expect(nearestOwning(inner, isFunction, owner)).toBe(arrow);
+    expect(nearestOwning(branch, isFunction, owner).name).toBe('outer');
+    expect(nearestOwning(arrow, isFunction, owner)).toBe(arrow);
+    expect(nearestOwning(branch, () => false, owner).kind).toBe('module');
+  });
 });
