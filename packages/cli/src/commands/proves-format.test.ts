@@ -29,8 +29,8 @@ describe('protectionText', () => {
     expect(protectionText(protection, 20).split('\n')).toEqual([
       'test/a.test.ts  in src/a.ts  6 tests, 1 region, 1 run in 0.5 s',
       '',
-      '  src/a.ts:1-3  function  returns nothing  verified: 1/7 proven; 1 noticed by code; 1 failed with no error named: 1 at src/a.ts:2; 1 hung, 1 not reached, 1 not judged; survived: two',
-      '  src/a.ts:2  function  `&&` → `||` at column 9  verified: 0/1 proven; survived: one',
+      '  src/a.ts:1-3  function  returns nothing  1/7 proven; 1 noticed by code; 1 failed with no error named: 1 at src/a.ts:2; 1 hung, 1 not reached, 1 not judged; survived: two',
+      '  src/a.ts:2  function  `&&` → `||` at column 9  0/1 proven; survived: one',
       '  src/a.ts:1-3  function  skipped  not broken: the command could not be started',
       '  1 more break not tried: one ask gives at most 20 a run of their own, fewest other tests first',
       '  3 fine breaks not tried: the runner repeats no case in place, the only run a fine break gets',
@@ -48,7 +48,7 @@ describe('protectionText', () => {
   it('names the asked test, and no source when every file the test entered was asked', () => {
     const protection: Protection = { file: 'test/a.test.ts', test: 'adds', tests: 1, left: [], regions: [{ region, operator: 'returnsNothing', verdicts: new Map([['adds', 'proven']]), stops: new Map() }], regionCount: 1, pastCap: 0, unrepeated: 0, repeated: 0, runs: 1, reused: 0, took: { record: 0, verify: 0 } };
 
-    expect(protectionText(protection, 20).split('\n').slice(0, 3)).toEqual(['test/a.test.ts  adds  1 test, 1 region, 1 run in 0.0 s', '', '  src/a.ts:1-3  function  returns nothing  verified: 1/1 proven']);
+    expect(protectionText(protection, 20).split('\n').slice(0, 3)).toEqual(['test/a.test.ts  adds  1 test, 1 region, 1 run in 0.0 s', '', '  src/a.ts:1-3  function  returns nothing  1/1 proven']);
   });
 
   it('counts how the tests that proved a break stopped apart from those that noticed it by code, the most first, leaving out a test whose record does not say, and counting together the stops past the hows it names', () => {
@@ -57,7 +57,7 @@ describe('protectionText', () => {
     const verdicts = new Map([...stops.keys(), 'h'].map((name) => [name, proven.has(name) ? 'proven' : 'noticed'] as const));
     const protection: Protection = { file: 'test/a.test.ts', tests: 9, left: [], regions: [{ region, operator: 'returnsNothing', verdicts, stops }], regionCount: 1, pastCap: 0, unrepeated: 0, repeated: 0, runs: 1, reused: 0, took: { record: 0, verify: 0 } };
 
-    expect(protectionText(protection, 20).split('\n')[2]).toBe('  src/a.ts:1-3  function  returns nothing  verified: 3/9 proven: 3 at test/a.test.ts:4; 6 noticed by code: 2 at src/a.ts:2, 1 at src/c.ts:1, 1 at test/b.test.ts:9, and 1 more');
+    expect(protectionText(protection, 20).split('\n')[2]).toBe('  src/a.ts:1-3  function  returns nothing  3/9 proven: 3 at test/a.test.ts:4; 6 noticed by code: 2 at src/a.ts:2, 1 at src/c.ts:1, 1 at test/b.test.ts:9, and 1 more');
   });
 
   it('counts the breaks one run judged apart from those that took a run of their own and those earlier asks answered, and leaves the runs out when none did', () => {

@@ -93,12 +93,8 @@ export function caseSectionsOf(record: Uint8Array): CaseSections {
   return caseSectionsIn({ length: record.length, read: (from, to) => record.subarray(from, to) });
 }
 
-/**
- * The case sections of a record read through `file`, and of them only `parts`:
- * for a reader that holds the record open for its coverage too, so both are
- * read off the same bytes.
- */
-export function caseSectionsIn(file: Bytes, parts: readonly (keyof CaseSections)[] = ALL): CaseSections {
+/** The case sections of a record read through `file`, and of them only `parts`. */
+function caseSectionsIn(file: Bytes, parts: readonly (keyof CaseSections)[] = ALL): CaseSections {
   return partsOf(opened(file), parts);
 }
 
