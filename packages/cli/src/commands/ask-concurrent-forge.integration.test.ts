@@ -1,0 +1,218 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { asked, edit, gh, git, glab, home, primary, pullRequests, worktree } from './ask-concurrent.fixture.js';
+
+/** Which forge's CLI `variance ask concurrent` asks for the open proposals of the mainline's remote, and what it says when none is asked or none owns the host. */
+
+describe('variance ask concurrent, choosing the forge', () => {
+  it.each([
+    ['a path', (): string => join(home, 'origin.git')],
+    ['a `file://` URL', (): string => `file://${join(home, 'origin.git')}`],
+  ])('says there are no open proposals to read, and asks no forge, when every remote is a local repository named by %s', async (_, url) => {
+    const root = primary(url());
+    const mine = worktree(root, 'mine');
+    const theirs = worktree(root, 'theirs');
+    const asks = join(home, 'gh-asked');
+    gh(`touch '${asks}'; exit 1`);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
+
+    const out = await asked(mine);
+    expect(out).toContain(`worktree ${theirs} (theirs)`);
+    expect(out).not.toContain('were not read');
+    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
+    expect(existsSync(asks)).toBe(false);
+  });
+
+  it.each([
+    ['is a local repository, though another remote is on GitHub', (): string => join(home, 'origin.git'), true],
+    ['has a URL that does not parse', (): string => 'https://[acme/app.git', false],
+  ])('says there are no open proposals to read, and asks no forge, when the mainline\'s remote %s', async (_, url, second) => {
+    const root = primary(url());
+    if (second) git(['remote', 'add', 'github', 'https://github.com/acme/app.git'], root);
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
+    expect(out).not.toContain('pull request #9');
+    expect(existsSync(join(home, 'gh-asked'))).toBe(false);
+  });
+
+  it('says there are no open proposals to read when the mainline the share names is no remote\'s branch', async () => {
+    const root = primary();
+    git(['update-ref', 'refs/remotes/upstream/main', 'HEAD'], root);
+    const mine = worktree(root, 'mine', 'refs/remotes/upstream/main');
+    writeFileSync(join(mine, 'variance.config.json'), JSON.stringify({ share: { kind: 'git', remote: 'upstream', mainlines: ['main'] } }));
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('its merge base with refs/remotes/upstream/main.');
+    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
+    expect(existsSync(join(home, 'gh-asked'))).toBe(false);
+  });
+
+  it('names the host and says its open proposals are not read when neither `glab` nor `gh` owns it, and that nothing failed', async () => {
+    const root = primary('git@forge.example:acme/app.git');
+    const mine = worktree(root, 'mine');
+    gh("echo 'none of the git remotes configured for this repository point to a known GitHub host. To tell gh about a new GitHub host, please use `gh auth login`' >&2; exit 1");
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).not.toContain('failed');
+    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`glab` holds no login for it and does not name it as its host; `gh` holds no login for it).');
+  });
+
+  it('names the host and says its open proposals are not read when `gh` holds no login and `glab` does not own it, and that nothing failed', async () => {
+    const root = primary('git@forge.example:acme/app.git');
+    const mine = worktree(root, 'mine');
+    gh("echo 'To get started with GitHub CLI, please run:  gh auth login' >&2; exit 4");
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).not.toContain('failed');
+    expect(out).toContain('Open proposals on forge.example are not read: no CLI here reads that host (`glab` holds no login for it and does not name it as its host; `gh` holds no login for it).');
+  });
+
+  it('asks `gh` when a remote fetches from a local repository and pushes to GitHub', async () => {
+    const root = primary(join(home, 'origin.git'));
+    git(['remote', 'set-url', '--push', 'origin', 'https://github.com/acme/app.git'], root);
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (theirs)');
+    expect(out).not.toContain('No open proposals to read');
+    expect(readFileSync(join(home, 'gh-asked'), 'utf8')).toContain('pr list --repo github.com/acme/app ');
+  });
+
+  it("does not take another remote's pull requests for the mainline's, when the mainline's remote is on a host no CLI reads", async () => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    git(['remote', 'add', 'github', 'https://github.com/acme/other.git'], root);
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).not.toContain('pull request #9');
+    expect(out).toContain('Open proposals on gitlab.example are not read: no CLI here reads that host');
+  });
+
+  it.each(['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'])('reads the pull requests of a GitHub mainline through `gh`, though `%s` gives `glab` a token for any host', async (variable) => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    vi.stubEnv(variable, 'glpat_env');
+    glab(`case "$*" in "config get token --host "*) [ -n "$${variable}" ] && echo "$${variable}" ;; "config get host") echo gitlab.com ;; *) exit 1 ;; esac`);
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (theirs)');
+    expect(out).not.toContain('not read');
+  });
+
+  /** A `gh` storing no token, which answers `auth token` for any host from `variable` as `gh` does, and lists one pull request. */
+  function ghFromEnvironment(variable: string): void {
+    writeFileSync(join(home, 'prs.json'), JSON.stringify([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]));
+    gh([
+      `echo "$*" >> '${join(home, 'gh-asked')}'`,
+      'case "$*" in',
+      `  "auth token --hostname "*) [ -n "$${variable}" ] && echo "$${variable}" || exit 1 ;;`,
+      `  "pr list "*) cat '${join(home, 'prs.json')}' ;;`,
+      '  *) exit 1 ;;',
+      'esac',
+    ].join('\n'));
+  }
+
+  it.each(['GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])('does not send `%s` to a host `glab` declines, and names it as read by no CLI here', async (variable) => {
+    const root = primary('https://gitlab.example/acme/app.git');
+    const mine = worktree(root, 'mine');
+    vi.stubEnv(variable, 'ghp_env');
+    ghFromEnvironment(variable);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('Open proposals on gitlab.example are not read: no CLI here reads that host');
+    expect(readFileSync(join(home, 'gh-asked'), 'utf8')).not.toContain('pr list');
+  });
+
+  it.each([
+    ['GH_TOKEN', 'github.com', undefined],
+    ['GITHUB_TOKEN', 'github.com', undefined],
+    ['GH_ENTERPRISE_TOKEN', 'ghe.example', 'ghe.example'],
+    ['GITHUB_ENTERPRISE_TOKEN', 'ghe.example', 'ghe.example'],
+  ])('reads the pull requests of `gh`\'s own host with a token from `%s` alone', async (variable, host, named) => {
+    const root = primary(`https://${host}/acme/app.git`);
+    const mine = worktree(root, 'mine');
+    vi.stubEnv(variable, 'ghp_env');
+    if (named !== undefined) vi.stubEnv('GH_HOST', named);
+    ghFromEnvironment(variable);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (theirs)');
+    expect(out).not.toContain('not read');
+    expect(out).not.toContain('ghp_env');
+  });
+
+  it('asks `gh` for the mainline\'s remote, whatever repository `GH_REPO` names', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    vi.stubEnv('GH_REPO', 'other/repo');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (theirs)');
+    expect(readFileSync(join(home, 'gh-asked'), 'utf8')).toContain('pr list --repo github.com/acme/app ');
+  });
+
+  it('asks no forge when every remote is a local repository, whatever repository `GH_REPO` names', async () => {
+    const root = primary(join(home, 'origin.git'));
+    const mine = worktree(root, 'mine');
+    vi.stubEnv('GH_REPO', 'acme/app');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
+    expect(existsSync(join(home, 'gh-asked'))).toBe(false);
+  });
+
+  it('reads the pull requests of a host `gh` stores a token for, though `gh auth status` fails there', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    const out = await asked(mine);
+    expect(out).toContain('pull request #9 (theirs)');
+    expect(out).not.toContain('holds no login');
+    expect(out).not.toContain('gho_stub');
+    const asks = readFileSync(join(home, 'gh-asked'), 'utf8');
+    expect(asks).toContain('auth token --hostname github.com');
+    expect(asks).not.toContain('auth status');
+  });
+
+  it.each([
+    ['github.com', 'https://github.com/acme/app.git'],
+    ['gitlab.com', 'https://gitlab.com/acme/app.git'],
+  ])('names %s as read by no CLI here, and says neither `glab` nor `gh` is installed, when neither is', async (host, url) => {
+    const root = primary(url);
+    const mine = worktree(root, 'mine');
+    const bin = join(home, 'git-only');
+    mkdirSync(bin);
+    symlinkSync(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(), join(bin, 'git'));
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+    vi.stubEnv('PATH', bin);
+
+    const out = await asked(mine);
+    expect(out).not.toContain('pull requests');
+    expect(out).toContain(`Open proposals on ${host} are not read: no CLI here reads that host (\`glab\` is not installed; \`gh\` is not installed).`);
+  });
+});
