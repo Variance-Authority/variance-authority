@@ -4,8 +4,8 @@
  * once with each break behind a switch (`switchedText`), its cases are split
  * across as many runs as breaks go at once, and the runner's seam repeats each
  * case once per break its clean attempt reached, that switch on alone, then
- * clean again. A break the attempts cannot judge is left for a run of its own,
- * as `judge` says. The first run goes alone until its seam says what it
+ * clean again. Each break answers with the tests its attempts judged, as
+ * `judge` says, and the caller says which break a run of its own judges. The first run goes alone until its seam says what it
  * planned, so a runner without one (Jest and Rstest have none yet) costs a run.
  */
 
@@ -50,8 +50,8 @@ export interface RepeatedEnd {
  * The run going: `idle` sets how long it may go without a case ending before
  * it is stopped, `stop` stops it and settles once it has ended however it
  * ended, and `judged` waits for it to end and gives
- * each break's verdicts for the tests named, undefined for a break a run of its
- * own must judge, and `hung` which of those a run went quiet under.
+ * each break's verdicts for the tests named that said one under it, undefined
+ * for a break none did, and `hung` which breaks a run went quiet under.
  */
 export interface Repeating {
   idle(milliseconds: number): void;
@@ -59,6 +59,8 @@ export interface Repeating {
   judged(tests: ReadonlySet<string>): Promise<readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[]>;
   /** Once `judged` has settled, the breaks a run went quiet under that no pass judged, each of which a run of its own must judge. */
   hung(): ReadonlySet<number>;
+  /** Once `judged` has settled, each break's tests named to `judged` that said nothing under it. */
+  unsaid(): readonly (readonly string[])[];
   /** Once `judged` has settled, whether a run's seam said what it planned, undefined when no run started or the first ended, stopped or serving nothing, before its seam could say: a runner without the seam repeats no case in place. */
   seamed(): boolean | undefined;
 }
@@ -91,6 +93,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   let stopped = false;
   const hanging = new Set<number>();
   let seamed: boolean | undefined;
+  let unsaidIn: readonly (readonly string[])[] = [];
   return {
     idle: (milliseconds) => {
       idleFor = milliseconds;
@@ -102,6 +105,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
     },
     hung: () => hanging,
     seamed: () => seamed,
+    unsaid: () => unsaidIn,
     judged: async (tests) => {
       // What each test said under each break, kept across passes: a pass runs again only the tests of a break that said nothing.
       const ends: Map<string, RepeatedEnd>[] = breaks.map(() => new Map());
@@ -122,13 +126,14 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
         passed = again;
         stalled = await current.stalled();
       }
-      return ends.map((each, id) => (each.size > 0 && unsaid(id).length === 0 ? each : undefined));
+      unsaidIn = breaks.map((_, id) => unsaid(id));
+      return ends.map((each) => (each.size > 0 ? each : undefined));
     },
   };
 }
 
 /** One pass of the runs over `breaks`, and which breaks and cases each run that went quiet was repeating. */
-function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Omit<Repeating, 'hung' | 'seamed'> & { seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
+function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Omit<Repeating, 'hung' | 'seamed' | 'unsaid'> & { seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
   const files = new Map<string, { source: string; ids: number[] }>();
   breaks.forEach(({ path, source }, id) => {
     const held = files.get(path) ?? { source, ids: [] };
@@ -312,7 +317,8 @@ async function linesIn(out: string): Promise<Line[]> {
  * and without a test whose attempts do not say: one a clean attempt reached and
  * its break attempt did not, a skipped one, a case that failed clean or closed
  * otherwise, or a run stopped at its whole deadline. A break left without a test
- * is judged by another pass when its case went quiet, else by a run of its own. A test whose break attempt the seam stopped at its case's
+ * is judged by another pass when its case went quiet, and the caller says
+ * whether a run of its own judges it. A test whose break attempt the seam stopped at its case's
  * deadline hung, and the break's other tests keep their verdicts. A break the
  * run went quiet under, with nothing but the clean attempt run before, hangs
  * every test of it, as a run of its own that ran to its deadline says.

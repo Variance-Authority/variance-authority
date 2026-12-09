@@ -2055,6 +2055,10 @@
         ".": {
           "types": "./dist/index.d.ts",
           "default": "./dist/index.js"
+        },
+        "./load-failure": {
+          "types": "./dist/load-failure.d.ts",
+          "default": "./dist/load-failure.js"
         }
       },
       "files": [
@@ -2071,6 +2075,9 @@
       ".": {
         "keepImage": "function",
         "sharpDecoder": "const"
+      },
+      "./load-failure": {
+        "sharpLoadAdvice": "function"
       }
     }
   },
