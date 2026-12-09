@@ -316,11 +316,12 @@ wide as the widest, so the panels line up down the sheet; each is framed, on a
 neutral canvas, with a margin between one window and the next. The before
 panel is read through the row alignment, so each row sits level with the row it
 became: opposite an insertion the before panel shows striped filler, and at a
-removal the after panel does. A section redrawn at another height, where at
-least half of what the alignment pairs still differs, is shown from its top
-instead: old beside new, with filler under the shorter side. What changed is washed in red on the before and
-green on the after, with an edge of the same colour just outside it, widened
-to the space either side of the words it starts and ends in. Rows that only
+removal the after panel does. A section redrawn at another height is shown
+from its top instead: old beside new, with filler under the shorter side. It
+counts as redrawn when at least half the pixels of the rows the alignment
+paired from its bottom differ by more than the policy's threshold. What
+changed is washed in red on the before and green on the after, with an edge
+of the same colour just outside it, widened to the space either side of the words it starts and ends in. Rows that only
 moved are not marked on the panels; a blue arrow in the gutter runs beside
 them, its head the way they went. A run of identical rows — a blank gap, or
 the plain inside of a box — that grew or shrank by more than a row is spacing
