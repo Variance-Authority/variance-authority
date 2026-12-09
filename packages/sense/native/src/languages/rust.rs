@@ -292,21 +292,13 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                         },
                     );
                 }
-                if !top {
+                // The items a macro call writes are read as if written in
+                // its place, each by the arm its kind takes.
+                if let Some(written) = written_in(*child, source) {
+                    block(written.root_node(), source, prefix, held);
                     continue;
                 }
-                if let Some(written) = written_in(*child, source) {
-                    for item in named_children(written.root_node()) {
-                        if let Some(name) = named(item, source).filter(|_| published(item, source)) {
-                            held.exports.push(Export {
-                                exported: Some(name.clone()),
-                                local: Some(name),
-                                type_only: false,
-                                line: line_of(item),
-                                ..Export::default()
-                            });
-                        }
-                    }
+                if !top {
                     continue;
                 }
                 if let Some(name) = named(*child, source) {

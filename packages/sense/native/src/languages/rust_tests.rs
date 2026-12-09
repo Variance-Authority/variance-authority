@@ -45,8 +45,8 @@ fn an_item_written_in_a_macro_call_at_item_level_is_declared_with_its_doc() {
 
 #[test]
 fn a_macro_call_whose_arguments_are_no_items_declares_nothing() {
-    let found = declared("println!(\"{}\", 1);\nmy_macro!(a => b, c);\nfn plain() {}\n");
-    assert_eq!(found, vec![one("plain", "function", 3, None)]);
+    let found = declared("println!(\"{}\", 1);\nmy_macro!(a => b, c);\nsetup! { prepare(); }\nfn plain() {}\n");
+    assert_eq!(found, vec![one("plain", "function", 4, None)]);
 }
 
 #[test]
@@ -66,4 +66,16 @@ fn a_pub_item_written_in_a_macro_call_is_exported() {
     let exported: Vec<(Option<String>, u32)> =
         super::read(text, &tree).exports.unwrap_or_default().into_iter().map(|export| (export.exported, export.line)).collect();
     assert_eq!(exported, vec![(Some("Opened".to_owned()), 2), (Some("Plain".to_owned()), 9)]);
+}
+
+#[test]
+fn a_module_and_a_use_written_in_a_macro_call_are_asked_for_and_exported() {
+    let text = "cfg_rt! {\n    pub mod runtime;\n    pub use crate::task::Handle;\n}\n";
+    let tree = grammar::parse(Grammar::Rust, text).expect("parses");
+    let read = super::read(text, &tree);
+    let requests: Vec<(String, u32)> = read.requests.into_iter().map(|request| (request.value, request.line)).collect();
+    let exported: Vec<(Option<String>, u32)> =
+        read.exports.unwrap_or_default().into_iter().map(|export| (export.exported, export.line)).collect();
+    assert_eq!(requests, vec![("self::runtime".to_owned(), 2), ("crate::task::Handle".to_owned(), 3)]);
+    assert_eq!(exported, vec![(Some("runtime".to_owned()), 2), (Some("Handle".to_owned()), 3)]);
 }
