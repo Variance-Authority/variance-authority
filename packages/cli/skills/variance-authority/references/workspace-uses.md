@@ -37,7 +37,10 @@ name starts upper case, as a `const`, a unit struct and a variant are written;
 a lower-case one binds a local. A parameter or a local of the same name is
 another name and is not listed. Inside a macro's arguments a closure
 parameter, a `let` and a struct literal's key are not told from a use, so the
-name there is listed. Lines are kept by name, so when one of the file's items
+name there is listed. A macro call at the file's top level whose arguments
+are items, as `self_cell!( … struct Opened … )` is, is read as those items: the
+file declares them, the name an item declares is no use of it, and a name in
+its fields or its value is. Lines are kept by name, so when one of the file's items
 and a `use`, or `use`s in two scopes, bind one name, each of them lists the
 lines of all of them rather than miss its own.
 
