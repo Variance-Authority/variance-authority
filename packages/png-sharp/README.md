@@ -66,7 +66,9 @@ that costs you:
 
 `variance accept` and the CLI's `decoder: "sharp"` setting name this case when
 `sharp` does not load: the libvips version this `sharp` pins, the one beside
-its binary, and where that one was found.
+its binary, and where that one was found. The advice is
+`sharpLoadAdvice(error)` from `@variance-authority/png-sharp/load-failure`,
+which loads without `sharp`.
 
 [Native code](https://variance-authority.dev/docs/native-code) has the full
 picture, including what a CI image needs.
