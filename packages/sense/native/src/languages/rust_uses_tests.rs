@@ -314,3 +314,14 @@ fn an_item_written_in_a_macro_call_is_used_past_its_declaration() {
     // The name in the call is the declaration, as it is outside one.
     assert_eq!(found, vec![one("Opened", 8), one("Opened", 9), one("SCRATCH", 12)]);
 }
+
+#[test]
+fn a_use_written_in_a_macro_call_binds_its_name_past_the_call() {
+    let found = uses(concat!(
+        "cfg_rt! {\n",
+        "    use crate::task::Handle;\n",
+        "}\n",
+        "fn spawn() -> Handle { Handle::new() }\n",
+    ));
+    assert_eq!(found, vec![one("Handle", 4)]);
+}

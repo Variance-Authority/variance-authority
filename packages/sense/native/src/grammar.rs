@@ -87,16 +87,19 @@ impl Kinds {
 
 /// Parse one file's bytes, or nothing when the parser could not be built.
 pub fn parse(grammar: Grammar, source: &str) -> Option<Tree> {
-    let mut parser = Parser::new();
-    parser.set_language(&grammar.language()).ok()?;
-    parser.parse(source, None)
+    parser(grammar)?.parse(source, None)
 }
 
 /// Parse only the bytes of `source` that `range` covers, as if nothing else
 /// were written, each node keeping its offset and line in the whole of `source`.
 pub fn parse_within(grammar: Grammar, source: &str, range: Range) -> Option<Tree> {
-    let mut parser = Parser::new();
-    parser.set_language(&grammar.language()).ok()?;
+    let mut parser = parser(grammar)?;
     parser.set_included_ranges(&[range]).ok()?;
     parser.parse(source, None)
+}
+
+fn parser(grammar: Grammar) -> Option<Parser> {
+    let mut parser = Parser::new();
+    parser.set_language(&grammar.language()).ok()?;
+    Some(parser)
 }

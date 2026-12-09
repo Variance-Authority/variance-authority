@@ -79,3 +79,27 @@ fn a_module_and_a_use_written_in_a_macro_call_are_asked_for_and_exported() {
     assert_eq!(requests, vec![("self::runtime".to_owned(), 2), ("crate::task::Handle".to_owned(), 3)]);
     assert_eq!(exported, vec![(Some("runtime".to_owned()), 2), (Some("Handle".to_owned()), 3)]);
 }
+
+fn requests(text: &str) -> Vec<(String, u32)> {
+    let tree = grammar::parse(Grammar::Rust, text).expect("parses");
+    super::read(text, &tree).requests.into_iter().map(|request| (request.value, request.line)).collect()
+}
+
+#[test]
+fn a_path_in_a_macro_call_and_one_past_it_share_the_files_scope() {
+    let found = requests(concat!(
+        "use crate::store;\n",
+        "self_cell::self_cell!(\n",
+        "    pub(crate) struct Opened { owner: store::Bytes, #[covariant] dependent: Borrowed, }\n",
+        ");\n",
+        "cfg_rt! { pub mod runtime; }\n",
+        "fn open() { runtime::Handle::new(); }\n",
+    ));
+    assert!(found.contains(&("crate::store::Bytes".to_owned(), 3)), "{found:?}");
+    assert!(found.contains(&("self::runtime::Handle".to_owned(), 6)), "{found:?}");
+}
+
+#[test]
+fn a_macro_call_that_writes_only_a_use_asks_for_its_path() {
+    assert_eq!(requests("cfg_x! { pub use crate::a::B; }\n"), vec![("crate::a::B".to_owned(), 1)]);
+}

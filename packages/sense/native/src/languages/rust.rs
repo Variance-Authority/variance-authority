@@ -61,12 +61,10 @@ pub fn declarations(tree: &Tree, source: &str) -> Vec<SourceSymbol> {
 /// `open` is whether every inline module of `prefix` is `pub`.
 fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, held: &mut Vec<SourceSymbol>) {
     let children = named_children(node);
+    let written = written_among(&children, source);
+    let children = spliced(&children, &written);
     for at in 0..children.len() {
         let node = children[at];
-        if let Some(written) = written_in(node, source) {
-            declared_in(written.root_node(), source, prefix, open, held);
-            continue;
-        }
         let Some(name) = (match node.rust_kind() {
             "mod_item" | "macro_definition" => node.child_by_field_name("name").map(|name| text_of(name, source).to_string()),
             _ => named(node, source),
@@ -96,18 +94,42 @@ fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, held: &m
     }
 }
 
+/// The macro calls among `children` that write items, each with what it writes.
+pub(super) fn written_among<'t>(children: &[Node<'t>], source: &str) -> Vec<(Node<'t>, Tree)> {
+    children.iter().filter_map(|child| Some((*child, written_in(*child, source)?))).collect()
+}
+
+/// `children` with the items each macro call among them writes right after
+/// the call, read as if written in its place.
+pub(super) fn spliced<'a>(children: &[Node<'a>], written: &'a [(Node<'a>, Tree)]) -> Vec<Node<'a>> {
+    let mut all = Vec::with_capacity(children.len());
+    for child in children {
+        all.push(*child);
+        if let Some((_, tree)) = written.iter().find(|(call, _)| call == child) {
+            all.extend(named_children(tree.root_node()));
+        }
+    }
+    all
+}
+
+/// The macro call a node in an item's place is: the node itself, or the call
+/// a statement `call!( … );` holds.
+pub(super) fn call_of(node: Node) -> Option<Node> {
+    match node.rust_kind() {
+        "macro_invocation" => Some(node),
+        "expression_statement" => node.named_child(0).filter(|call| call.rust_kind() == "macro_invocation"),
+        _ => None,
+    }
+}
+
 /// The items a macro call written in an item's place writes, parsed from its
 /// arguments as if nothing else were written, each keeping its line in the
 /// file: `self_cell!( … struct Opened … )`, `thread_local! { static … }`. A
 /// macro may take any tokens and expand them to anything, so only arguments
 /// that parse cleanly as Rust count, and a call such as `paste!` that reshapes
 /// its tokens writes nothing here.
-pub(super) fn written_in(node: Node, source: &str) -> Option<Tree> {
-    let call = match node.rust_kind() {
-        "macro_invocation" => node,
-        "expression_statement" => node.named_child(0).filter(|call| call.rust_kind() == "macro_invocation")?,
-        _ => return None,
-    };
+fn written_in(node: Node, source: &str) -> Option<Tree> {
+    let call = call_of(node)?;
     let tokens = named_children(call).into_iter().find(|child| child.rust_kind() == "token_tree")?;
     let (open, close) = (tokens.child(0)?, tokens.child(tokens.child_count().checked_sub(1)?)?);
     if open.end_byte() >= close.start_byte() {
@@ -121,7 +143,8 @@ pub(super) fn written_in(node: Node, source: &str) -> Option<Tree> {
     };
     let written = grammar::parse_within(Grammar::Rust, source, range)?;
     let root = written.root_node();
-    (!root.has_error() && named_children(root).iter().any(|item| kind_of(item.rust_kind()).is_some())).then_some(written)
+    let item = |item: &Node| item.rust_kind() == "use_declaration" || kind_of(item.rust_kind()).is_some();
+    (!root.has_error() && named_children(root).iter().any(item)).then_some(written)
 }
 
 /// What rustdoc attaches a doc across: an attribute, and a plain comment, which
@@ -141,6 +164,8 @@ fn between_doc_and_item(node: Node) -> bool {
 fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
     let top = prefix.is_empty();
     let children = named_children(node);
+    let written = written_among(&children, source);
+    let children = spliced(&children, &written);
     let scope = scope_of(&children, source, prefix);
     for (at, child) in children.iter().enumerate() {
         if child.rust_kind() == "ERROR" || child.is_missing() {
@@ -291,12 +316,6 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                             item: true,
                         },
                     );
-                }
-                // The items a macro call writes are read as if written in
-                // its place, each by the arm its kind takes.
-                if let Some(written) = written_in(*child, source) {
-                    block(written.root_node(), source, prefix, held);
-                    continue;
                 }
                 if !top {
                     continue;

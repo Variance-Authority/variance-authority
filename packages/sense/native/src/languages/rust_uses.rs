@@ -23,10 +23,8 @@
 //! `Shape::new` uses `Shape`, `self::f` and `super::f` from an inline module
 //! use `f`, and `other::f` uses nothing here.
 //!
-//! A macro call at the file's top level whose arguments parse cleanly as
-//! items, as `self_cell!` and `thread_local!` take them, declares those items
-//! there, and its arguments are read as the items they are. Any other macro's
-//! arguments are tokens, not a tree: an identifier in them is a use
+//! A top-level macro call whose arguments parse as items is read as them. Any
+//! other macro's arguments are tokens, not a tree: an identifier in them is a use
 //! when it names an item or an import and is not a field after `.` or a path's
 //! tail after `::`. A `let` inside a macro binds nothing here, and a name
 //! formatted in a string, `"{name}"`, is no use. An attribute is not read:
@@ -41,7 +39,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::{Node, Tree, TreeCursor};
 
-use super::rust::{written_in, ITEMS};
+use super::rust::{call_of, spliced, written_among, ITEMS};
 use super::rust_paths::{binding, used};
 use super::{line_of, text_of, Children, RustKind};
 use crate::help_own_uses::OwnUse;
@@ -81,8 +79,8 @@ struct Walker<'a> {
     imports: HashSet<String>,
     /// The items a pattern names rather than binds: a `const` and a unit or tuple struct.
     patterned: HashSet<String>,
-    /// The top-level macro calls that write items, by where each call starts, and those items.
-    written: &'a [(usize, Tree)],
+    /// The top-level macro calls that write items, each with what it writes.
+    written: &'a [(Node<'a>, Tree)],
     frames: Vec<Frame>,
     seen: HashSet<(String, u32)>,
     /// The cursors [`Children`] walks with, one per level of the walk in progress.
@@ -96,47 +94,30 @@ pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
     let mut items = Names::default();
     let mut imports = HashSet::new();
     let mut patterned = HashSet::new();
-    let mut spare = Vec::new();
-    let mut written = Vec::new();
-    let mut children = Children::of(root, &mut spare);
-    for (child, _) in children.by_ref().filter(|(child, _)| child.is_named()) {
+    let top = super::named_children(root);
+    let written = written_among(&top, source);
+    for child in spliced(&top, &written) {
         if child.rust_kind() == "use_declaration" {
             let Some(argument) = child.child_by_field_name("argument") else { continue };
             imports.extend(used(argument, source, &[]).into_iter().filter_map(|(path, local, glob)| binding(&path, local, glob)));
             continue;
         }
-        if let Some(tree) = written_in(child, source) {
-            written.push((child.start_byte(), tree));
-            continue;
-        }
-        bind(child, source, &mut items, &mut patterned);
-    }
-    children.done(&mut spare);
-    for (_, tree) in &written {
-        for item in super::named_children(tree.root_node()) {
-            bind(item, source, &mut items, &mut patterned);
+        for (space, name) in item_names(child, source) {
+            if matches!(child.rust_kind(), "const_item" | "struct_item") && space == Space::Value {
+                patterned.insert(name.clone());
+            }
+            items[space as usize].insert(name);
         }
     }
     if items.iter().all(HashSet::is_empty) && imports.is_empty() {
         return Vec::new();
     }
 
-    let mut walker = Walker { source, items, imports, patterned, written: &written, frames: vec![Frame::default()], seen: HashSet::new(), spare };
+    let mut walker = Walker { source, items, imports, patterned, written: &written, frames: vec![Frame::default()], seen: HashSet::new(), spare: Vec::new() };
     walker.each(root, |walker, child, _| walker.node(child));
     let mut found: Vec<OwnUse> = walker.seen.into_iter().map(|(name, line)| OwnUse { name, line }).collect();
     found.sort_by(|a, b| a.line.cmp(&b.line).then_with(|| code_unit(&a.name, &b.name)));
     found
-}
-
-/// Add the names a top-level item binds to `items`, and to `patterned` the
-/// value of a `const` or a struct.
-fn bind(item: Node, source: &str, items: &mut Names, patterned: &mut HashSet<String>) {
-    for (space, name) in item_names(item, source) {
-        if matches!(item.rust_kind(), "const_item" | "struct_item") && space == Space::Value {
-            patterned.insert(name.clone());
-        }
-        items[space as usize].insert(name);
-    }
 }
 
 /// The names an item binds where it is written, each in its namespace.
@@ -317,8 +298,7 @@ impl<'a> Walker<'a> {
                     Some(name) => self.path(name),
                     None => {}
                 }
-                // A statement `call!( … );` starts where its call does.
-                if let Some((_, tree)) = self.written.iter().find(|(start, _)| *start == node.start_byte()) {
+                if let Some((_, tree)) = self.written.iter().find(|(call, _)| call_of(*call) == Some(node)) {
                     self.each(tree.root_node(), |walker, item, _| walker.node(item));
                     return;
                 }
