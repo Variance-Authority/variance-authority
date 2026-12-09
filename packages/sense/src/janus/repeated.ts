@@ -93,7 +93,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   let stopped = false;
   const hanging = new Set<number>();
   let seamed: boolean | undefined;
-  let unsaidOf: (id: number) => string[] = () => [];
+  let unsaidIn: readonly (readonly string[])[] = [];
   return {
     idle: (milliseconds) => {
       idleFor = milliseconds;
@@ -105,12 +105,11 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
     },
     hung: () => hanging,
     seamed: () => seamed,
-    unsaid: () => breaks.map((_, id) => unsaidOf(id)),
+    unsaid: () => unsaidIn,
     judged: async (tests) => {
       // What each test said under each break, kept across passes: a pass runs again only the tests of a break that said nothing.
       const ends: Map<string, RepeatedEnd>[] = breaks.map(() => new Map());
       const unsaid = (id: number): string[] => breaks[id]!.tests.filter((name) => tests.has(name) && !ends[id]!.has(name));
-      unsaidOf = unsaid;
       const keep = (said: readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[], ids: readonly number[]): void =>
         said.forEach((each, own) => each?.forEach((end, name) => ends[ids[own]!]!.set(name, end)));
       let passed = breaks.map((_, id) => id);
@@ -127,6 +126,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
         passed = again;
         stalled = await current.stalled();
       }
+      unsaidIn = breaks.map((_, id) => unsaid(id));
       return ends.map((each) => (each.size > 0 ? each : undefined));
     },
   };
