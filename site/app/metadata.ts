@@ -4,7 +4,7 @@ import { markdownAddress } from "./content/routed-docs";
 export const SITE =
   process.env.SITE_URL ?? "https://variance-authority.dev";
 export const SITE_NAME = "Variance Authority";
-export const ROOT_TITLE = "Variance Authority — Understand the code. Investigate the behavior. Check the work.";
+export const ROOT_TITLE = "Variance Authority — Your agent edits in seconds, then guesses what it touched. Stop the guessing.";
 export const ROOT_DESCRIPTION =
   "Tools for people and coding agents to find where to edit, inspect what runs, and check what a change did, using source, recorded and live evidence.";
 
