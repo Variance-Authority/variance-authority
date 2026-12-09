@@ -462,7 +462,7 @@ variance proves --file src/permissions.test.ts -- <command>...
    broken. `Proven` is a test that failed at an assertion of the asked file.
    `Noticed by code` is a test the source crashed in, or an assertion of a
    helper: the break was felt, and no assertion of the file names it, so it is
-   neither proof nor a finding. A `predicted` row tried no break.
+   neither proof nor a finding.
 4. Ask again while a line counts a `more break` as `not tried`. One ask gives at most
    20 breaks a run of their own; the next ask reuses the verdicts the earlier
    ones kept and tries the breaks after them.

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -70,15 +70,18 @@ describe('variance proves under Vitest', () => {
 
     expect(answer.join('\n')).not.toContain('not tried');
     // Each row is what a run of its own per break gives.
-    // f20 is entered only by the case that runs no assertion, so the record answers it and none of its breaks is run.
-    expect(answer.slice(0, 5)).toEqual([
-      'test/many.case.ts  in src/many.ts  3 tests, 22 regions, 40 breaks in shared runs and 1 in a run of its own',
+    // f20 is entered only by the case that runs no assertion; its breaks run like any other, and survive.
+    expect(answer.slice(0, 4)).toEqual([
+      'test/many.case.ts  in src/many.ts  3 tests, 22 regions, 42 breaks in shared runs and 1 in a run of its own',
       '',
-      "  src/many.ts:22  function f20  predicted: no expect ran on its tests' last pass, so nothing proves it",
+      '  src/many.ts:22  function f20  returns nothing  verified: 0/1 proven; survived: calls every function and reads nothing',
+      '  src/many.ts:22  function f20  `20` → `21` at column 53  verified: 0/1 proven; survived: calls every function and reads nothing',
+    ]);
+    expect(answer).toEqual(expect.arrayContaining([
       '  src/many.ts:23  function boot  returns nothing  verified: 1/1 proven: 1 at test/many.case.ts:15',
       '  src/many.ts:23  function boot  `7` → `8` at column 41  not broken: the runs that repeat each case could not judge it, and a fine break gets no run of its own',
-    ]);
-    expect(answer.slice(5, 45)).toEqual(first);
+    ]));
+    expect(answer.filter((row) => /^  src\/many\.ts:([2-9]|1\d|2[01])  /u.test(row))).toEqual(first);
   }, 300_000);
 
   it('names a break a case hung on as hung, gives it a run of its own, and judges the case\'s other breaks in another shared pass without it', async () => {
@@ -170,17 +173,23 @@ describe('variance proves under Vitest', () => {
     expect(answer).toContain('  src/fine.ts:2  function cap  returns nothing  verified: 1/1 proven: 1 at test/fine.case.ts:6');
   }, 300_000);
 
-  it('answers a region only a case that ran no assertion entered as predicted, with no break of it run, and verifies the region an asserting case entered', async () => {
+  it('breaks a region only a case that ran no expect entered, and answers it from the run: survived where nothing checks it', async () => {
     const answer = rowsOf(await proves('test/quiet.case.ts', 'src/quiet.ts'));
 
-    expect(answer.slice(0, 5)).toEqual([
-      'test/quiet.case.ts  in src/quiet.ts  2 tests, 2 regions, 2 breaks in shared runs',
-      '',
+    expect(answer[0]).toBe('test/quiet.case.ts  in src/quiet.ts  2 tests, 2 regions, 4 breaks in shared runs');
+    expect(answer).toEqual(expect.arrayContaining([
       '  src/quiet.ts:1  function checked  returns nothing  verified: 1/1 proven: 1 at test/quiet.case.ts:6',
-      '  src/quiet.ts:1  function checked  `1` → `2` at column 57  verified: 1/1 proven: 1 at test/quiet.case.ts:6',
-      "  src/quiet.ts:2  function unchecked  predicted: no expect ran on its tests' last pass, so nothing proves it",
-    ]);
-    expect(answer.join('\n')).not.toContain('assertion count');
+      '  src/quiet.ts:2  function unchecked  returns nothing  verified: 0/1 proven; survived: only calls',
+      '  src/quiet.ts:2  function unchecked  `1` → `2` at column 59  verified: 0/1 proven; survived: only calls',
+    ]));
+    expect(answer.join('\n')).not.toContain('predicted');
+  }, 300_000);
+
+  it('reads a break proven when a case judges by throwing an assertion of node:assert, with no expect called', async () => {
+    const answer = rowsOf(await proves('test/thrown.case.ts', 'src/thrown.ts'));
+
+    expect(answer).toContain('  src/thrown.ts:1  function doubled  returns nothing  verified: 1/1 proven: 1 at test/thrown.case.ts:6');
+    expect(answer.join('\n')).not.toContain('predicted');
   }, 300_000);
 
   it('breaks a region its only case entered with no assertion when that case\'s recorded attempt failed, since a failed attempt\'s count says nothing', async () => {
@@ -195,48 +204,6 @@ describe('variance proves under Vitest', () => {
       '  src/failed.ts:1  function settle  returns nothing  verified: 0/1 proven; survived: settles',
       '  src/failed.ts:1  function settle  `1` → `2` at column 56  verified: 0/1 proven; survived: settles',
     ]);
-  }, 300_000);
-
-  it('keeps a region the record predicts predicted when the run with nothing broken leaves out the case that entered it, as when nothing else of its is broken', async () => {
-    process.env['PROVES_FIXTURE_LEAVE'] = '1';
-    const answer = await proves('test/shared.case.ts', 'src/shared.ts').finally(() => delete process.env['PROVES_FIXTURE_LEAVE']);
-
-    expect(rowsOf(answer).slice(0, 5)).toEqual([
-      'test/shared.case.ts  in src/shared.ts  2 tests, 2 regions, 2 breaks in shared runs',
-      '',
-      "  src/shared.ts:1  function alone  predicted: no expect ran on its tests' last pass, so nothing proves it",
-      '  src/shared.ts:2  function both  returns nothing  verified: 1/1 proven: 1 at test/shared.case.ts:6',
-      '  src/shared.ts:2  function both  `3` → `4` at column 54  verified: 1/1 proven: 1 at test/shared.case.ts:6',
-    ]);
-    // The case the predicted row stands on is left out of the breaks alone.
-    expect(rowsOf(answer).join('\n')).toContain('\nTests left out of every break:\n  only calls:');
-  }, 300_000);
-
-  it('breaks a region its only case entered with no assertion once the case\'s file has changed since it was recorded, since the record no longer says what it asserts', async () => {
-    const at = join(repository, fixture, 'test/stale.case.ts');
-    const quiet = "import { it } from 'vitest';\nimport { unchecked } from '../src/quiet.js';\n\nit('only calls', () => {\n  unchecked(1);\n});\n";
-    try {
-      await writeFile(at, quiet);
-      await promisify(execFile)(vitest[0], [...vitest.slice(1), `${fixture}/test/stale.case.ts`], { cwd: repository });
-      // Recorded and unchanged, the region is predicted and the ask runs nothing.
-      expect(rowsOf(await proves('test/stale.case.ts', 'src/quiet.ts')).slice(0, 3)).toEqual([
-        'test/stale.case.ts  in src/quiet.ts  1 test, 1 region, 0 runs',
-        '',
-        "  src/quiet.ts:2  function unchecked  predicted: no expect ran on its tests' last pass, so nothing proves it",
-      ]);
-      await writeFile(at, quiet.replace("import { it }", "import { expect, it }").replace('  unchecked(1);', '  expect(unchecked(1)).toBe(0);'));
-
-      const answer = rowsOf(await proves('test/stale.case.ts', 'src/quiet.ts'));
-
-      expect(answer.slice(0, 4)).toEqual([
-        'test/stale.case.ts  in src/quiet.ts  1 test, 1 region, 2 breaks in shared runs',
-        '',
-        '  src/quiet.ts:2  function unchecked  returns nothing  verified: 1/1 proven: 1 at test/stale.case.ts:5',
-        '  src/quiet.ts:2  function unchecked  `1` → `2` at column 59  verified: 1/1 proven: 1 at test/stale.case.ts:5',
-      ]);
-    } finally {
-      await rm(at, { force: true });
-    }
   }, 300_000);
 
   it('asked again over the files as they were, answers every break from the verdicts the record\'s reads keep, and runs nothing', async () => {

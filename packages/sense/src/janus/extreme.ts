@@ -14,8 +14,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { eachTestRan, testsRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanModule, NativeRanRegion, NativeTestRan } from '../native-journeys.js';
 import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
-import type { RecordedAttempt } from '../test-selection/attempts-record.js';
-import { caseSectionsAt, caseSectionsIn } from '../test-selection/case-record.js';
+import { caseSectionsAt } from '../test-selection/case-record.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { askCoverageFile } from '../test-selection/coverage-file.js';
 import { decodeExecutionTests } from '../test-selection/execution-format.js';
@@ -161,19 +160,15 @@ function readIn(coverage: TestCoverageView, ran: NativeTestRan, file: string): T
 
 /**
  * The source regions each asked test entered in every suite that recorded it,
- * once each, fewest other tests first, how its last recorded attempt ended,
- * absent when the record kept no attempt of it, and what it read where `reads`
- * asks for it from that attempt, absent when its file's run did not finish:
- * one answer to a name, in the order asked, every suite's recording read once
- * for their regions and reads, and once for their attempts.
+ * once each, fewest other tests first: one answer to a name, in the order
+ * asked, every suite's recording read once for their regions.
  */
 export function enteredRegions(
   root: string,
   file: string,
   names: readonly (string | undefined)[],
   broken: ReadonlySet<string>,
-  reads: (last: RecordedAttempt | undefined) => boolean,
-): ({ test: NativeJourneyCase; regions: Asked[]; last?: RecordedAttempt; read?: TestRead } | ExtremeRefusal)[] {
+): ({ test: NativeJourneyCase; regions: Asked[] } | ExtremeRefusal)[] {
   const suites = eachTestRan(root, file, names);
   const named = names.map((_, at) => suites.filter((suite) => suite.ran[at]!.test != null));
   // Each suite's recording read for the tests it alone recorded.
@@ -182,17 +177,9 @@ export function enteredRegions(
       const { ran, recording } = suite;
       const asked = named.flatMap((recorded, at) => (recorded.length === 1 && recorded[0] === suite ? [at] : []));
       if (asked.length === 0) return [];
-      return askCoverageFile(recording, (coverage, bytes) => {
-        // Off the same open file as the coverage, so both are one run's.
-        const { attempts: section, index } = caseSectionsIn(bytes, ['attempts', 'index']);
-        const attempts = keptAttemptsOf(section, index, asked.map((at) => ran[at]!.test!.id));
-        return asked.map((at) => {
-          const test = ran[at]!.test!;
-          const last = attempts?.filter((attempt) => attempt.case === test.id).at(-1);
-          const read = reads(last) ? readIn(coverage, ran[at]!, test.file) : undefined;
-          return [at, { test, regions: regionsEntered(coverage, ran[at]!.modules, broken), ...(last === undefined ? {} : { last }), ...(read === undefined ? {} : { read }) }] as const;
-        });
-      });
+      return askCoverageFile(recording, (coverage) =>
+        asked.map((at) => [at, { test: ran[at]!.test!, regions: regionsEntered(coverage, ran[at]!.modules, broken) }] as const),
+      );
     }),
   );
   return names.map(

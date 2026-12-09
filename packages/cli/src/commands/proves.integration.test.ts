@@ -25,8 +25,6 @@ describe('variance proves', () => {
       '  src/total.mjs:1-3  function total  returns nothing  verified: 0/1 proven; 1 failed with no error named',
       '  1 fine break not tried: the runner repeats no case in place, the only run a fine break gets',
       '',
-      '1 of 1 test carries no assertion count for its last attempt in the record, so no region it entered is predicted.',
-      '',
       'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
     ]);
@@ -64,8 +62,6 @@ describe('variance proves', () => {
       '  src/log.mjs:1-3  function log  returns nothing  verified: 0/1 proven; survived: adds',
       '  1 fine break not tried: the runner repeats no case in place, the only run a fine break gets',
       '',
-      '1 of 1 test carries no assertion count for its last attempt in the record, so no region it entered is predicted.',
-      '',
       'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
     ]);
@@ -88,12 +84,10 @@ describe('variance proves', () => {
     const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--source', 'src/total.mjs', '--', ...records('adds', 'test/total.check.mjs')]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out.split('\n').slice(0, 5).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
+    expect(answered.out.split('\n').slice(0, 3).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
       'test/total.check.mjs  adds  in src/total.mjs  1 test, 1 region, 1 run in N s',
       '',
       '  src/total.mjs:1-3  function total  returns nothing  verified: 0/1 proven; 1 failed with no error named',
-      '',
-      '1 of 1 test carries no assertion count for its last attempt in the record, so no region it entered is predicted.',
     ]);
   });
 
@@ -287,17 +281,6 @@ describe('variance proves', () => {
 
     expect(answered.code).toBe(EXIT_OPERATOR);
     expect(answered.err).toContain('names a cache root');
-    expect(snapshot(root)).toEqual(before);
-  });
-
-  it('answers from the record, with no run to refuse, in a checkout whose configuration names a cache root', async () => {
-    const root = await recorded({ 'variance.config.json': JSON.stringify({ cacheRoot: '.variance/cache' }) }, [], ['adds']);
-    const before = snapshot(root);
-
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
-
-    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toMatch(/^test\/total\.check\.mjs  adds  1 test, 2 regions, 0 runs in [\d.]+ s\n/);
     expect(snapshot(root)).toEqual(before);
   });
 

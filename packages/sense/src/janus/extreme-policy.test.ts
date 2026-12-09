@@ -42,22 +42,3 @@ describe('EXTREME.verdict', () => {
     expect(EXTREME.verdict({ stopped: undefined, entered: true })).toBe('unjudged');
   });
 });
-
-describe('EXTREME.predicted', () => {
-  it('predicts a region from a passed attempt that counted no assertion, and from nothing else', () => {
-    expect(EXTREME.predicted({ ended: 'passed', assertions: 0 })).toBe('noExpectRan');
-    expect(EXTREME.predicted({ ended: 'passed', assertions: 1 })).toBeUndefined();
-    expect(EXTREME.predicted({ ended: 'passed' })).toBeUndefined();
-    expect(EXTREME.predicted({ ended: 'failed', assertions: 0 })).toBeUndefined();
-    expect(EXTREME.predicted(undefined)).toBeUndefined();
-  });
-});
-
-describe('EXTREME.uncounted', () => {
-  it('counts apart a test with no kept attempt or a passed one nobody counted, and not one that failed or was counted', () => {
-    expect(EXTREME.uncounted(undefined)).toBe(true);
-    expect(EXTREME.uncounted({ ended: 'passed' })).toBe(true);
-    expect(EXTREME.uncounted({ ended: 'passed', assertions: 0 })).toBe(false);
-    expect(EXTREME.uncounted({ ended: 'failed' })).toBe(false);
-  });
-});
