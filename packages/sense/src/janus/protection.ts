@@ -70,7 +70,7 @@ export interface Protection {
   readonly canary?: string;
   /** How many more breaks of the regions the asked tests entered there were once the cap of breaks was run, which were not tried. */
   readonly pastCap: number;
-  /** How many fine breaks were not tried because the runner has no seam to repeat a case in place, the only run a fine break gets: counted, not listed. */
+  /** How many fine breaks were not tried because the runner has no seam to repeat a case in place, where a run of its own cannot tell one a test passed from one it never reached: counted, not listed. */
   readonly unrepeated: number;
   /** How many breaks were judged in the shared runs that repeat each case per break. */
   readonly repeated: number;
