@@ -313,9 +313,19 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       repeated += 1;
       return true;
     });
+    // A fine break's text is made only for its run of its own: its switch, on. One whose switch cannot go in is not broken, and takes no run.
+    const switched = new Map<number, string>();
     const apart = toRun.filter((item, at) => {
-      const { plan: { row }, id } = item;
+      const { plan: { row, cut }, id } = item;
       if (concluded[at]) return false;
+      if (row.site !== undefined) {
+        const { text, made: [made] } = switchedText(cut.path, cut.source, [{ span: row.site, operator: row.operator!, on: 'true' }]);
+        if (typeof made === 'string') {
+          answered.set(row, said(row, new Map(), new Map(), made));
+          return false;
+        }
+        switched.set(id, text);
+      }
       if (own(item)) return true;
       // No test it needs is judged: it answers with no verdict, as a region's break does, whatever the runner.
       if (![...reuse.needed[id]!].some((each) => judged.has(each))) {
@@ -342,8 +352,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       const { each } = row;
       const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
-      // A fine break's text is made only for its run of its own: its switch, on.
-      const broken = row.site === undefined ? text : switchedText(cut.path, cut.source, [{ span: row.site, operator: row.operator!, on: 'true' }]).text;
+      const broken = switched.get(id) ?? text;
       const { served, cache } = await ran({ [cut.path]: broken }, deadline);
       if (served === undefined) return unread('the command could not be started');
       // A run that read no broken file says nothing of the break, however it ended.

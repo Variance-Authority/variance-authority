@@ -136,6 +136,12 @@ describe('variance proves under Vitest', () => {
     expect(answer).not.toContain('survived');
   }, 300_000);
 
+  it('answers a fine break whose switch cannot go in as not broken, and gives it no run of its own', async () => {
+    const answer = rowsOf(await proves('test/joined.case.ts', 'src/joined.ts')).join('\n');
+
+    expect(answer).toContain('  src/joined.ts:4  function go  `<` → `<=` at column 5  not broken: it starts a statement after a line it could join, so its switch cannot go in front of it');
+  }, 300_000);
+
   it('vouches for no survivor when a case catches what the code it calls throws, and passes all the same', async () => {
     const answer = rowsOf(await proves('test/caught.case.ts', 'src/caught.ts'));
 
