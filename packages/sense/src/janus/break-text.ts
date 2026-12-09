@@ -9,7 +9,7 @@
  */
 
 import { parseSync } from 'oxc-parser';
-import type { Block } from '../instrument/index.js';
+import { nearestOwning, type Block } from '../instrument/index.js';
 import type { FineOperator, FineSite } from './fine-break.js';
 
 /** One way a whole region is broken. */
@@ -205,9 +205,11 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
 export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): string {
   const program = parseSync(path, source).program;
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
-  const enclosing = (block: Block | undefined): Block | undefined => (block === undefined || block.kind === 'function' ? block : enclosing(block.owner === undefined ? undefined : blocks.get(block.owner)));
   // A planned span is one a case entered, so a function holds it: a module's top level runs as it loads, and the recording counts that as loaded.
-  const nearest = new Map(spans.map((span) => { const fn = enclosing(span)!; return [fn.ordinal, fn] as const; }));
+  const nearest = new Map(spans.map((span) => {
+    const fn = nearestOwning(span, ({ kind }) => kind === 'function', ({ owner }) => (owner === undefined ? undefined : blocks.get(owner)));
+    return [fn.ordinal, fn] as const;
+  }));
   // An expression body throws before it is read, as a block throws before its first statement.
   const inserted = [...nearest.values()].flatMap(({ start, end }) => atEntry(program, start, end, throws, `(() => { ${throws} })(), `));
   return applied(source, inserted);

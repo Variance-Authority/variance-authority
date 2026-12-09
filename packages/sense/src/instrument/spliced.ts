@@ -99,6 +99,22 @@ export interface Block {
   readonly guard?: { readonly start: number; readonly end: number; readonly taken: boolean };
 }
 
+/**
+ * The nearest of `from` and the regions around it, read up each one's
+ * `owner`, that `stops` accepts: the module root when nothing on the way does.
+ * The walk is the one rule for a region's enclosing declaration, whatever
+ * holds the blocks: `owner` reads the region a block names as its owner.
+ */
+export function nearestOwning<Region>(from: Region, stops: (region: Region) => boolean, owner: (region: Region) => Region | undefined): Region {
+  let at = from;
+  while (!stops(at)) {
+    const next = owner(at);
+    if (next === undefined) return at;
+    at = next;
+  }
+  return at;
+}
+
 export interface Spliced {
   /** The source with every probe in place, and the header when a module id was given. */
   readonly code: string;

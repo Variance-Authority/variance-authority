@@ -135,6 +135,7 @@ import { instrumentationId } from './identity.js';
 import { instrumenter, spliced as splice, type Block, type BlockKind, type InstrumentMode, type WalkMode } from './spliced.js';
 
 export type { Block, BlockKind, InstrumentMode, WalkMode };
+export { nearestOwning } from './spliced.js';
 export { cadence, columnBehindCut, type CutSourceMap, type CutTestFile } from './cadence.js';
 export { INSTRUMENTATION_ID, instrumentationId, instrumentModeOf } from './identity.js';
 
