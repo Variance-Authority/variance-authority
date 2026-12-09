@@ -258,7 +258,7 @@ export function remoteAt(url: string): Remote | 'local' | 'unknown' {
     if (scheme[1]?.toLowerCase() === 'file') return 'local';
     try {
       const parsed = new URL(url);
-      const host = /^https?:$/u.test(parsed.protocol) ? parsed.host : parsed.hostname;
+      const host = (/^https?:$/u.test(parsed.protocol) ? parsed.host : parsed.hostname).toLowerCase();
       return parsed.hostname === '' ? 'unknown' : { host, path: path(decodeURIComponent(parsed.pathname)) };
     } catch {
       return 'unknown';
