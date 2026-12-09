@@ -128,7 +128,6 @@ function build() {
   run(process.execPath, [vitest, 'run']);
   run(variance, ['index']);
 
-  // Orientation: the task's own word, before any edit.
   // Orientation: three sets at once, which no single grep answers — the code
   // that reaches the pricing policy through imports, mentions coupons, and is
   // not a test.
@@ -155,13 +154,15 @@ function build() {
   git(['push', '-q', 'origin', 'main']);
   git(['remote', 'set-head', 'origin', 'main']);
 
-  // Change: an edit to applyDiscount, measured against the recorded run.
-  edit('src/pricing/apply-discount.ts', 'const share = Math.min(coupon.share, policy.maxCouponShare);', 'const share = Math.min(coupon.share, policy.maxCouponShare, 0.4);');
-  ask('change', ['covering', '--since', 'HEAD']);
-
-  // Coordination: a neighbouring worktree edits the same line.
+  // Coordination: a neighbouring worktree already edits the line the shop
+  // plans to change, and the shop asks about that line before it edits it.
+  const share = 'const share = Math.min(coupon.share, policy.maxCouponShare);';
   git(['worktree', 'add', '-q', neighbour, '-b', 'coupons']);
-  edit('src/pricing/apply-discount.ts', 'const share = Math.min(coupon.share, policy.maxCouponShare);', 'const share = Math.min(coupon.share, policy.maxCouponShare, 0.3);', neighbour);
-  ask('coordination', ['ask', 'concurrent']);
+  edit('src/pricing/apply-discount.ts', share, 'const share = Math.min(coupon.share, policy.maxCouponShare, 0.3);', neighbour);
+  ask('coordination', ['ask', 'concurrent', '--files', 'src/pricing/apply-discount.ts:21']);
+
+  // Change: the planned edit to applyDiscount, measured against the recorded run.
+  edit('src/pricing/apply-discount.ts', share, 'const share = Math.min(coupon.share, policy.maxCouponShare, 0.4);');
+  ask('change', ['covering', '--since', 'HEAD']);
   return answers;
 }

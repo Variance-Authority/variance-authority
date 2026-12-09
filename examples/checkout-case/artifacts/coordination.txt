@@ -1,5 +1,5 @@
-$ variance ask concurrent
-This change: 1 file changed since 40f68a171ed9, its merge base with refs/remotes/origin/main.
+$ variance ask concurrent --files src/pricing/apply-discount.ts:21
+Planned: 1 file named, compared at 40f68a171ed9, this checkout's merge base with refs/remotes/origin/main.
 Lines are numbered as that commit holds them. Sharing a file or a line is where two changes meet, not a conflict.
 
 worktree ../shop-coupons (coupons)

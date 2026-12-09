@@ -74,7 +74,7 @@ const pillars: Pillar[] = [
     without:
       "Find out at merge time, from a conflict, after both agents finished.",
     answer:
-      "Every other worktree whose change meets yours, by file and by line.",
+      "Every other worktree already changing the lines you plan to edit, by file and by line, asked before you edit.",
     output: coordination,
     href: "/reference/packages/cli",
   },

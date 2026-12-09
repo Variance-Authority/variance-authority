@@ -18,6 +18,8 @@ const shape = (text: string) =>
 it('commits the answer each landing-page terminal shows, as a fresh run prints it', () => {
   const answers: Record<string, string> = runCheckoutCase();
   expect(Object.keys(answers).sort()).toEqual(['change', 'coordination', 'execution', 'orientation']);
+  // Coordination asks about the lines the shop plans to change, before it edits them.
+  expect(answers.coordination.split('\n')[0]).toBe('$ variance ask concurrent --files src/pricing/apply-discount.ts:21');
   for (const [name, text] of Object.entries(answers)) {
     expect(shape(readFileSync(join(ARTIFACT_ROOT, `${name}.txt`), 'utf8')), name).toBe(shape(text));
   }
