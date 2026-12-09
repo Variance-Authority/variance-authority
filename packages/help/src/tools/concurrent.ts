@@ -61,7 +61,7 @@ export function openProposals(root: string, remote: string): ReturnType<typeof p
   const at = mainlineRemote(root, remote);
   if (at === 'missing') return { kind: 'unasked', why: `this clone has no remote named \`${remote}\`` };
   if (at === 'unknown') return { kind: 'unasked', why: `no host could be read from the URL of the remote \`${remote}\`` };
-  return at === 'local' ? { kind: 'none', why: 'the mainline is on no remote whose URL names a host' } : proposalsOn(root, at);
+  return at === 'local' ? { kind: 'none', why: `the mainline's remote \`${remote}\` is a repository on this machine` } : proposalsOn(root, at);
 }
 
 /**

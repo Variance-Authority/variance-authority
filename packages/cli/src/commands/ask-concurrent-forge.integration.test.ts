@@ -22,7 +22,7 @@ describe('variance ask concurrent, choosing the forge', () => {
     const out = await asked(mine);
     expect(out).toContain(`worktree ${theirs} (theirs)`);
     expect(out).not.toContain('were not read');
-    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
+    expect(out).toContain("No open proposals to read: the mainline's remote `origin` is a repository on this machine.");
     expect(existsSync(asks)).toBe(false);
   });
 
@@ -34,7 +34,7 @@ describe('variance ask concurrent, choosing the forge', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     const out = await asked(mine);
-    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
+    expect(out).toContain("No open proposals to read: the mainline's remote `origin` is a repository on this machine.");
     expect(out).not.toContain('pull request #9');
     expect(existsSync(join(home, 'gh-asked'))).toBe(false);
   });
@@ -45,7 +45,7 @@ describe('variance ask concurrent, choosing the forge', () => {
     pullRequests([{ number: 9, headRefOid: 'f'.repeat(40), headRefName: 'theirs', files: [{ path: 'src/a.ts' }] }]);
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
-    expect(await asked(mine)).toContain('No open proposals to read: ');
+    expect(await asked(mine)).toContain("No open proposals to read: the mainline's remote `origin` is a repository on this machine.");
     expect(existsSync(join(home, 'gh-asked'))).toBe(false);
   });
 
@@ -239,7 +239,7 @@ describe('variance ask concurrent, choosing the forge', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
     const out = await asked(mine);
-    expect(out).toContain('No open proposals to read: the mainline is on no remote whose URL names a host.');
+    expect(out).toContain("No open proposals to read: the mainline's remote `origin` is a repository on this machine.");
     expect(existsSync(join(home, 'gh-asked'))).toBe(false);
   });
 
