@@ -160,13 +160,15 @@ are wherever the workflow put them:
 A key that is absent was not written, and the verdict decides which are: a
 first run, with no baseline, has no `before` and no `diff`, and neither has an
 `ephemeral` run, which keeps no baseline. `change` is absent when there was
-nothing to cut; `before` and `after` are then the picture.
+nothing to cut; where `before` and `after` are both there, they are then the
+picture. An `unchanged` subject has `after` alone: its baseline is not read.
 
 `ignored` is green but is not `unchanged`: pixels moved, all inside an ignore
 (a config rule or a `data-variance-ignore` marker), or only where a
 `sensitivity` rule says the subject is not asserted. A gate that passes only
-`unchanged` fails on it; pass both, or show its `change` to check the ignore
-covered what it should.
+`unchanged` fails on it; pass both, or compare its `before`, `after` and `diff`
+to check the ignore covered what it should. It has no `change`: an ignored
+difference isolates no region.
 
 ## `ask diff` has two subjects
 
