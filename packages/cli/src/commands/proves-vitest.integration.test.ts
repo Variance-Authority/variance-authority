@@ -165,6 +165,15 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
+  it('plans no break in a region at a module\'s top level, which runs as the module loads, so the canary has a function to throw in for every break', async () => {
+    const answer = rowsOf(await proves('test/flag.case.ts', 'src/flag.ts'));
+
+    expect(answer.filter((line) => line.startsWith('  src/flag.ts:'))).toEqual([
+      '  src/flag.ts:5  function doubled  returns nothing  verified: 1/1 proven: 1 at test/flag.case.ts:7',
+      '  src/flag.ts:5  function doubled  `2` → `3` at column 49  verified: 1/1 proven: 1 at test/flag.case.ts:7',
+    ]);
+  }, 300_000);
+
   it('reads a break proven at an assertion in the asked file however the file is spelt', async () => {
     const answer = rowsOf(await proves('test/fine.case.ts', 'src/fine.ts', `./${fixture}/test/fine.case.ts`));
 

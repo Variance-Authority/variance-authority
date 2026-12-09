@@ -142,15 +142,6 @@ describe('variance proves', () => {
     expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: with src/log.mjs made to throw where they entered it, adds still ended without stopping.\n');
   });
 
-  it('plans no break in a region at a module\'s top level, which runs as the module loads, so the canary has a function to throw in for every break', async () => {
-    await recorded({ 'src/flag.mjs': "export let on = 1;\nif (process.env.PATH) {\n  on = 2;\n}\n", 'test/flag.check.mjs': "import assert from 'node:assert';\nconst { on } = await import('../src/flag.mjs');\nassert.strictEqual(on, 2);\n" });
-
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--source', 'src/flag.mjs', '--', ...records('adds', 'test/flag.check.mjs', { file: 'test/total.check.mjs' })]);
-
-    expect([answered.code, answered.out]).toEqual([EXIT_OPERATOR, '']);
-    expect(answered.err).toContain('`proves`: the recording holds no region of src/flag.mjs that a test of test/total.check.mjs entered\n');
-  });
-
   it('tells apart two regions the walk names alike by what each holds', async () => {
     await recorded();
 
