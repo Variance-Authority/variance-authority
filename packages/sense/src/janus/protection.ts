@@ -328,17 +328,21 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       conclude(id, row, ends);
       repeated += 1;
     });
-    // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test; a fine break, one per piece of code, would cost a run each, so only one a run hung on gets its own.
+    // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test.
     const apart = toRun.filter(({ plan: { row }, id }, at) => {
       if (inRun[at] !== undefined) return false;
-      if (row.site !== undefined && !hanging.has(at)) {
-        // No test it needs is judged: it answers with no verdict, as a region's break does, whatever the runner.
-        if (![...reuse.needed[id]!].some((each) => judged.has(each))) conclude(id, row, []);
-        // A run stopped before its seam spoke says nothing of the runner: only one known without the seam leaves a fine break untried.
-        else if (seamed !== false) answered.set(row, said(row, ...keptOf(id), 'the runs that repeat each case could not judge it, and a fine break gets no run of its own'));
-        else unrepeated += 1;
+      if (row.site === undefined || hanging.has(at)) return true;
+      // No test it needs is judged: it answers with no verdict, as a region's break does, whatever the runner.
+      if (![...reuse.needed[id]!].some((each) => judged.has(each))) {
+        conclude(id, row, []);
+        return false;
       }
-      return row.site === undefined || hanging.has(at);
+      // A run stopped before its seam spoke says nothing of the runner: only one known without the seam leaves a fine break untried.
+      if (seamed === false) {
+        unrepeated += 1;
+        return false;
+      }
+      return true;
     });
     planned = apart.map(({ plan }) => plan).slice(0, limit);
     past = apart.length - planned.length;
@@ -352,7 +356,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       const { each } = row;
       const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
-      // A fine break's text is made only for the run of its own a hang gives it: its switch, on.
+      // A fine break's text is made only for its run of its own: its switch, on.
       const broken = row.site === undefined ? text : switchedText(cut.path, cut.source, [{ span: row.site, operator: row.operator!, on: 'true' }]).text;
       const { served, cache } = await ran({ [cut.path]: broken }, deadline);
       if (served === undefined) return unread('the command could not be started');
