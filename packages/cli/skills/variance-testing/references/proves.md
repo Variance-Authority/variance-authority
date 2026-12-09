@@ -97,7 +97,8 @@ apart from a failure, Playwright among them; under the others a limit reads as
 the line its error names. `Not reached` is a
 test that passed the break without its run entering the region: that run did
 not exercise it, so the pass says nothing about the test's assertions. `Not
-judged` is a run that left no record of how the test ended. `Hung` is a break
+judged` is a run that left no record of how the test ended, or a pass in a
+fine break's run of its own, which never shows the break reached. `Hung` is a break
 that kept the test going past its deadline, five times as long as with nothing
 broken and at least two seconds, so it was stopped after it read the broken
 file: neither a pass nor a failure. The deadline scales from the whole unbroken

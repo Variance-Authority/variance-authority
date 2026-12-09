@@ -324,22 +324,23 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     const unsaidIn = repeating.unsaid();
     const [hanging, seamed] = [repeating.hung(), repeating.seamed()];
     // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test.
-    const own = (row: Plan['row'], at: number): boolean => row.site === undefined || hanging.has(at);
+    const hung = new Set(toRun.filter((_, at) => hanging.has(at)).map(({ id }) => id));
+    const own = ({ plan: { row }, id }: (typeof toRun)[number]): boolean => row.site === undefined || hung.has(id);
     // A break a run of its own follows waits for every judged test, which that run judges; any other answers with what the shared runs said, and each judged test they could not judge is not judged, as one a run of its own could not.
-    const concluded = toRun.map(({ plan: { row }, id }, at) => {
+    const concluded = toRun.map((item, at) => {
+      const { plan: { row }, id } = item;
       const ends = inRun[at];
       if (ends === undefined) return false;
       const unsaid = unsaidIn[at]!;
-      if (unsaid.length > 0 && own(row, at)) return false;
+      if (unsaid.length > 0 && own(item)) return false;
       conclude(id, row, [...ends, ...unsaid.map((each): [string, RepeatedEnd] => [each, { verdict: 'unjudged' }])]);
       repeated += 1;
       return true;
     });
-    const hungIds = new Set(toRun.filter((_, at) => hanging.has(at)).map(({ id }) => id));
-    const late = ({ plan: { row }, id }: (typeof toRun)[number]): boolean => row.site !== undefined && !hungIds.has(id);
-    const apart = toRun.filter(({ plan: { row }, id }, at) => {
+    const apart = toRun.filter((item, at) => {
+      const { plan: { row }, id } = item;
       if (concluded[at]) return false;
-      if (own(row, at)) return true;
+      if (own(item)) return true;
       // No test it needs is judged: it answers with no verdict, as a region's break does, whatever the runner.
       if (![...reuse.needed[id]!].some((each) => judged.has(each))) {
         conclude(id, row, []);
@@ -352,8 +353,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       }
       return true;
     });
-    // A region's break and a hung fine break take the runs of their own first: a fine break the shared runs left unjudged takes those left.
-    apart.sort((one, other) => Number(late(one)) - Number(late(other)));
+    // A region's break and a hung fine break take the runs of their own first: a fine break the shared runs left unjudged takes those left, and `limit` bounds the runs all of them cost.
+    apart.sort((one, other) => Number(own(other)) - Number(own(one)));
     planned = apart.map(({ plan }) => plan).slice(0, limit);
     past = apart.length - planned.length;
     canary = kept.canary;
@@ -377,9 +378,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
           if (served.late) return [testName, { verdict: 'hung' }];
           const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
-          // A run of its own sees the function entered, not the fine site reached: a hung break's begun line says it was, and a stop under its switch says so too, so only a pass is left unjudged.
-          const read = policy.verdict(end);
-          const verdict = read === 'survived' && late(item) ? 'unjudged' : read;
+          // A run of its own sees the function entered, not the fine site reached: a hung break's begun line says it was, so only a fine break the shared runs left unjudged is unseen.
+          const verdict = policy.verdict({ ...end, unseen: !own(item) });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });

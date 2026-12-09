@@ -22,6 +22,8 @@ export interface RunEnd {
   readonly last?: Pick<RecordedAttempt, 'ended' | 'message' | 'frame' | 'error'>;
   /** The asked test file, from the checkout's root, as a frame names it. */
   readonly asked?: string;
+  /** Whether the run saw the function entered but not the broken site reached, as a fine break's run of its own does: a pass there says nothing of the break. */
+  readonly unseen?: boolean;
 }
 
 /**
@@ -90,9 +92,9 @@ export const EXTREME: ExtremePolicy = {
   // Five times as long as with nothing broken, and never less than two seconds.
   deadline: { factor: 5, floor: 2_000 },
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
-  verdict: ({ stopped, entered, last, asked }) => {
+  verdict: ({ stopped, entered, last, asked, unseen }) => {
     if (stopped === undefined) return 'unjudged';
-    if (!stopped) return entered ? 'survived' : 'notReached';
+    if (!stopped) return !entered ? 'notReached' : unseen === true ? 'unjudged' : 'survived';
     if (last?.error === undefined) return 'failed';
     // An assertion of a helper, or of the code itself, is not the asked test's.
     return ASSERTION.test(last.error) && asked !== undefined && last?.frame?.startsWith(`${asked}:`) === true ? 'proven' : 'noticed';

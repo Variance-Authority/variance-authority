@@ -41,6 +41,12 @@ describe('EXTREME.verdict', () => {
     expect(EXTREME.verdict({ stopped: false, entered: false })).toBe('notReached');
     expect(EXTREME.verdict({ stopped: undefined, entered: true })).toBe('unjudged');
   });
+
+  it('leaves a pass unjudged when its run saw the function entered but not the broken site reached, and judges a stop in that run as any other', () => {
+    expect(EXTREME.verdict({ stopped: false, entered: true, unseen: true })).toBe('unjudged');
+    expect(EXTREME.verdict({ stopped: false, entered: false, unseen: true })).toBe('notReached');
+    expect(EXTREME.verdict({ stopped: true, entered: true, unseen: true, asked: 'test/a.test.ts', last: { ended: 'failed', error: 'AssertionError', frame: 'test/a.test.ts:3' } })).toBe('proven');
+  });
 });
 
 describe('EXTREME.predicted', () => {
