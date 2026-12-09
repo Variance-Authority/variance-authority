@@ -4,7 +4,8 @@
  * returns nothing, a branch is skipped or taken always, a continuation or
  * handler is skipped. Or the file with many breaks, those and the fine breaks
  * of `fine-break.ts`, each behind a switch that turns it on, for a run that
- * repeats a case once per break.
+ * repeats a case once per break. Or the canary's file, made to throw first
+ * thing in each function around a planned region.
  */
 
 import { parseSync } from 'oxc-parser';
