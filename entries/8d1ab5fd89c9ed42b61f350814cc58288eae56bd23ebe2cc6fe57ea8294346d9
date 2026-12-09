@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "commit": "264eda95f9bfc78508210d959fd235dba3f7df3d",
+  "costs": {
+    "story:case-surface--button-primary": 143,
+    "story:case-surface--button-secondary": 136,
+    "story:case-surface--card-rebranded": 814,
+    "story:case-surface--card-with-actions": 264,
+    "story:case-surface--composed": 163,
+    "story:case-surface--deferred": 1340,
+    "story:case-surface--loading": 151,
+    "story:case-surface--receipt-at-two-widths@375": 218,
+    "story:case-surface--receipt-at-two-widths@800": 5,
+    "story:case-surface--revealed": 152,
+    "story:case-surface--suspense-settles": 378,
+    "story:case-surface--suspense-stalled": 142,
+    "story:case-surface--suspense-waterfall": 679
+  },
+  "files": {
+    "story:case-surface--button-primary": "src/button.stories.jsx",
+    "story:case-surface--button-secondary": "src/button.stories.jsx",
+    "story:case-surface--card-rebranded": "src/card.stories.jsx",
+    "story:case-surface--card-with-actions": "src/card.stories.jsx",
+    "story:case-surface--composed": "src/page.stories.jsx",
+    "story:case-surface--deferred": "src/settling.stories.jsx",
+    "story:case-surface--loading": "src/instability.stories.jsx",
+    "story:case-surface--receipt-at-two-widths@375": "src/card.stories.jsx",
+    "story:case-surface--receipt-at-two-widths@800": "src/card.stories.jsx",
+    "story:case-surface--revealed": "src/settling.stories.jsx",
+    "story:case-surface--suspense-settles": "src/settling.stories.jsx",
+    "story:case-surface--suspense-stalled": "src/settling.stories.jsx",
+    "story:case-surface--suspense-waterfall": "src/settling.stories.jsx"
+  }
+}
