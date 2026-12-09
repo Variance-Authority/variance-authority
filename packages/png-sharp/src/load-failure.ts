@@ -1,4 +1,4 @@
-// compass: variance-authority.retention
+// compass: variance-authority.adjudication
 
 import { fileURLToPath } from 'node:url';
 import { adviceFor } from './libvips.js';

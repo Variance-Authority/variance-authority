@@ -1,4 +1,4 @@
-// compass: variance-authority.retention
+// compass: variance-authority.adjudication
 
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
