@@ -61,7 +61,7 @@ export interface ReportedModule {
       readonly fullName?: string;
       /** `retryCount` and `repeatCount` are how many times Vitest 3 and 4 ran the case again. */
       diagnostic?: () => { readonly duration?: number; readonly retryCount?: number; readonly repeatCount?: number } | undefined;
-      /** Vitest 4.1 and later: every attempt of the case, as `vitestAttempts` reads them. */
+      /** Vitest 5: every attempt of the case, as `vitestAttempts` reads them. */
       attempts?: () => Iterable<VitestAttempt>;
       meta?: () => object;
     }>;

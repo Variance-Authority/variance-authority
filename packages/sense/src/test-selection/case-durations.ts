@@ -151,18 +151,19 @@ export function namedTasks(file: RunnerTask): { readonly task: RunnerTask; reado
   return named;
 }
 
-/** Vitest's own attempt, structurally: `TestCase.attempts()`, which Vitest before 4.1 does not have. */
+/** Vitest's own attempt, structurally: `TestCase.attempts()`, which Vitest 4 and earlier do not have. */
 export interface VitestAttempt {
   readonly state: string;
   readonly errors?: readonly Failure[] | undefined;
-  readonly duration?: number;
+  readonly duration?: number | undefined;
 }
 
 /**
  * Vitest reports every attempt whole: its state, its errors and its own
  * duration, a repeat counted as an attempt like a retry. An attempt its limit
- * stopped is `failed`, told apart only by its message. Absent from a Vitest
- * whose test case has no `attempts()`. Each attempt's assertion count is the
+ * stopped is `failed`, told apart only by its message. A Vitest whose test
+ * case has no `attempts()` reports only its result, which `reportedCases`
+ * reads as the one attempt of a case that ran once. Each attempt's assertion count is the
  * one the case runner left on the test's meta; a project's own runner leaves
  * none, and the count stays absent.
  */
@@ -181,13 +182,11 @@ export function reportedCases(module: ReportedModule): Pick<{ cases?: readonly F
   return {
     cases: [...module.children.allTests()].map((test) => {
       const diagnostic = test.diagnostic?.();
-      // Before 4.1 a case reports only its result: its one attempt where the case ran once, and nothing of its attempts where it ran again.
+      // Vitest 4 and earlier report only a case's result: its one attempt where the case ran once and finished, and nothing of its attempts where it ran again.
       const once = diagnostic?.retryCount === 0 && diagnostic.repeatCount === 0;
-      const only = (): VitestAttempt => {
-        const { state, errors } = test.result();
-        return { state, errors, ...(diagnostic?.duration === undefined ? {} : { duration: diagnostic.duration }) };
-      };
-      const reported = test.attempts?.() ?? (once ? [only()] : undefined);
+      const result = test.result();
+      const ended = result.state === 'passed' || result.state === 'failed' || result.state === 'skipped';
+      const reported = test.attempts?.() ?? (once && ended ? [{ ...result, duration: diagnostic.duration }] : undefined);
       return finishedCase(test.fullName ?? '', test.id, diagnostic?.duration, undefined, vitestAttempts(reported, test.meta?.()));
     }),
   };

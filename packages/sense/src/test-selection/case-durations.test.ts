@@ -107,16 +107,26 @@ describe('the attempts Vitest reports', () => {
     expect(vitestAttempts(undefined, undefined)).toBeUndefined();
   });
 
-  it('are the case\'s result alone under a Vitest that counts none, where it says the case ran once, and absent where it ran again', () => {
+  it('are the case\'s result alone under a Vitest that counts none, where it says the case ran once and finished, and absent where it ran again or did not finish', () => {
     const failure = { name: 'Error', message: 'Property failed after 1 tests', stack: 'Error: Property failed\n    at /repo/test/a.test.ts:3:1' };
-    const module = (retryCount: number, repeatCount: number) => ({
+    type Case = { state: string; errors?: readonly object[] };
+    const module = (result: Case, diagnostic?: { retryCount: number; repeatCount: number }, attempts?: readonly Case[]) => ({
       moduleId: file,
-      children: { allTests: () => [{ id: 'x1', fullName: 'reads', result: () => ({ state: 'failed', errors: [failure] }), diagnostic: () => ({ duration: 11.6, retryCount, repeatCount }) }] },
+      children: { allTests: () => [{
+        id: 'x1', fullName: 'reads', result: () => result,
+        diagnostic: () => (diagnostic === undefined ? undefined : { duration: 11.6, ...diagnostic }),
+        ...(attempts === undefined ? {} : { attempts: () => attempts }),
+      }] },
     });
-    expect(reportedCases(module(0, 0)).cases).toEqual([{ name: 'reads', id: 'x1', duration: 11.6, attempts: [
-      { attempt: 1, ended: 'failed', duration: 12, message: 'Property failed after 1 tests', error: 'Error', stack: failure.stack },
-    ] }]);
-    expect(reportedCases(module(1, 0)).cases).toEqual([{ name: 'reads', id: 'x1', duration: 11.6 }]);
-    expect(reportedCases(module(0, 2)).cases).toEqual([{ name: 'reads', id: 'x1', duration: 11.6 }]);
+    const once = { retryCount: 0, repeatCount: 0 };
+    const failed = { state: 'failed', errors: [failure] };
+    const attemptsOf = (...args: Parameters<typeof module>) => reportedCases(module(...args)).cases?.[0]?.attempts;
+    expect(attemptsOf(failed, once)).toEqual([{ attempt: 1, ended: 'failed', duration: 12, message: 'Property failed after 1 tests', error: 'Error', stack: failure.stack }]);
+    expect(attemptsOf({ state: 'passed' }, once)).toEqual([{ attempt: 1, ended: 'passed', duration: 12 }]);
+    expect(attemptsOf(failed, { retryCount: 1, repeatCount: 0 })).toBeUndefined();
+    expect(attemptsOf(failed, { retryCount: 0, repeatCount: 2 })).toBeUndefined();
+    expect(attemptsOf(failed)).toBeUndefined();
+    expect(attemptsOf({ state: 'pending' }, once)).toBeUndefined();
+    expect(attemptsOf(failed, once, [{ state: 'failed' }, { state: 'passed' }])?.map((one) => one.ended)).toEqual(['failed', 'passed']);
   });
 });
