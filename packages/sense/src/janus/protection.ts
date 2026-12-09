@@ -321,19 +321,25 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     for (const id of reuse.fromKept) answered.set(plans[id]!.row, said(plans[id]!.row, ...keptOf(id)));
     reused = reuse.fromKept.length;
     const inRun = await repeating.judged(judged);
+    const unsaidIn = repeating.unsaid();
     const [hanging, seamed] = [repeating.hung(), repeating.seamed()];
-    toRun.forEach(({ plan: { row }, id }, at) => {
-      const ends = inRun[at];
-      if (ends === undefined) return;
-      conclude(id, row, ends);
-      repeated += 1;
-    });
     // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test.
+    const own = (row: Plan['row'], at: number): boolean => row.site === undefined || hanging.has(at);
+    // A break a run of its own follows waits for every judged test, which that run judges; any other answers with what the shared runs said, and each judged test they could not judge is not judged, as one a run of its own could not.
+    const concluded = toRun.map(({ plan: { row }, id }, at) => {
+      const ends = inRun[at];
+      if (ends === undefined) return false;
+      const unsaid = unsaidIn[at]!;
+      if (unsaid.length > 0 && own(row, at)) return false;
+      conclude(id, row, [...ends, ...unsaid.map((each): [string, RepeatedEnd] => [each, { verdict: 'unjudged' }])]);
+      repeated += 1;
+      return true;
+    });
     const hungIds = new Set(toRun.filter((_, at) => hanging.has(at)).map(({ id }) => id));
     const late = ({ plan: { row }, id }: (typeof toRun)[number]): boolean => row.site !== undefined && !hungIds.has(id);
     const apart = toRun.filter(({ plan: { row }, id }, at) => {
-      if (inRun[at] !== undefined) return false;
-      if (row.site === undefined || hanging.has(at)) return true;
+      if (concluded[at]) return false;
+      if (own(row, at)) return true;
       // No test it needs is judged: it answers with no verdict, as a region's break does, whatever the runner.
       if (![...reuse.needed[id]!].some((each) => judged.has(each))) {
         conclude(id, row, []);

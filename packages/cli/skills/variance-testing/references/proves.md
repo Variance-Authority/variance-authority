@@ -27,9 +27,11 @@ whose test failed or was skipped with nothing broken or ended its last attempt
 otherwise than its first, one its test did not reach with the switch on, every
 break entered by a test running `concurrent`, expected to fail, or repeated or
 retried by the project, and every break under a runner without that seam. A
-fine break those runs could not judge gets a run of its own after the regions'
-breaks. That run sees its function entered, not the break reached, so a test
-that passes there reads `not judged`, and only a stop gives a verdict. Under a
+fine break those runs judged some of its tests in answers with those, and counts
+each other judged test as not judged; one they judged no test of says so. One
+they could not judge at all gets a run of its own after the regions' breaks.
+That run sees its function entered, not the break reached, so a test that
+passes there reads `not judged`, and only a stop gives a verdict. Under a
 runner without the seam a line under the rows counts the fine breaks not
 tried. A run of its own serves every
 test that entered the region, and four such runs go at once, so the asked

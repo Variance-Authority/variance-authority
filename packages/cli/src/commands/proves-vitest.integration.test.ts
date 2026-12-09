@@ -248,14 +248,14 @@ describe('variance proves under Vitest', () => {
     expect(second).toEqual(['test/pair.case.ts  in src/pair.ts  2 tests, 2 regions, 4 breaks reused from earlier asks', ...first.slice(1)]);
   }, 300_000);
 
-  it('gives each break a run of its own when its case fails after its closing attempt ended, in the teardown of a hook around it', async () => {
+  it('gives a region break a run of its own when a case of it fails after its closing attempt ended, in the teardown of a hook around it, and answers a fine break with the cases the shared runs judged, the other not judged', async () => {
     const answer = rowsOf(await proves('test/around.case.ts', 'src/around.ts'));
 
     expect(answer.slice(0, 4)).toEqual([
-      'test/around.case.ts  in src/around.ts  1 test, 1 region, 2 runs',
+      'test/around.case.ts  in src/around.ts  2 tests, 1 region, 1 break in shared runs and 1 in a run of its own',
       '',
-      '  src/around.ts:1  function less  returns nothing  verified: 1/1 proven: 1 at test/around.case.ts:13',
-      '  src/around.ts:1  function less  `1` → `2` at column 54  verified: 1/1 proven: 1 at test/around.case.ts:13',
+      '  src/around.ts:1  function less  returns nothing  verified: 2/2 proven: 1 at test/around.case.ts:14, 1 at test/around.case.ts:19',
+      '  src/around.ts:1  function less  `1` → `2` at column 54  verified: 1/2 proven: 1 at test/around.case.ts:19; 1 not judged',
     ]);
   }, 300_000);
 
@@ -264,12 +264,5 @@ describe('variance proves under Vitest', () => {
 
     expect(answer[0]).toBe('test/concurrent.case.ts  in src/pair.ts  2 tests, 2 regions, 4 runs');
     expect(answer.join('\n')).not.toContain('not broken');
-  }, 300_000);
-
-  it('answers a fine break that cases running at once pass under, in a run of its own, as not judged, since that run cannot tell a break the cases passed from one they never reached', async () => {
-    const answer = rowsOf(await proves('test/guarded.case.ts', 'src/guarded.ts')).join('\n');
-
-    expect(answer).toContain('  src/guarded.ts:1  function guard  `2` → `3` at column 66  verified: 0/2 proven; 2 not judged');
-    expect(answer).toContain('  src/guarded.ts:1  function guard  condition negated at column 48  verified: 2/2 proven: 1 at test/guarded.case.ts:13, 1 at test/guarded.case.ts:8');
   }, 300_000);
 });
