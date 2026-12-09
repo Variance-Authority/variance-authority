@@ -104,8 +104,8 @@ describe('variance ask concurrent --files', () => {
   it('answers the `files` the `docs_concurrent` tool is given, and names the question in the wire spelling when nothing is', async () => {
     const { mine, theirs } = planning();
 
-    expect(await concurrent.run(undefined, { files: ['src/a.ts:4'] }, { root: mine })).toContain(`worktree ${theirs} (theirs)\n  same lines: src/a.ts 3-5`);
-    expect(await concurrent.run(undefined, {}, { root: mine })).toContain('`docs_concurrent` with `files`');
+    expect(await concurrent.run(undefined, { files: ['src/a.ts:4'] }, { root: mine, mainline: 'refs/remotes/origin/main' })).toContain(`worktree ${theirs} (theirs)\n  same lines: src/a.ts 3-5`);
+    expect(await concurrent.run(undefined, {}, { root: mine, mainline: 'refs/remotes/origin/main' })).toContain('`docs_concurrent` with `files`');
   });
 
   it('refuses lines whose first comes after their last', async () => {
