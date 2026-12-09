@@ -90,7 +90,7 @@ export function pairWords(
   const forgivenShare = (band: PairedRows['rewritten'][number]): number => {
     const paired = Math.min(band.before.to - band.before.from, band.after.to - band.after.from);
     let differing = 0;
-    for (let at = 1; at <= paired; at += 1) differing += forgiven(band.before.to - at, band.after.to - at);
+    for (let y = band.after.to - paired; y < band.after.to; y += 1) differing += forgiven(footRow(band, y), y);
     return differing / (paired * width);
   };
   const rows = { ...placed, rewritten: placed.rewritten.map((band) => ({ ...band, differing: forgivenShare(band) })) };
