@@ -247,14 +247,14 @@ describe('variance proves under Vitest', () => {
     expect(second).toEqual(['test/pair.case.ts  in src/pair.ts  2 tests, 2 regions, 4 breaks reused from earlier asks', ...first.slice(1)]);
   }, 300_000);
 
-  it('gives a break a run of its own when its case fails after its closing attempt ended, in the teardown of a hook around it', async () => {
+  it('gives a region break a run of its own when a case of it fails after its closing attempt ended, in the teardown of a hook around it, and answers a fine break with the cases the shared runs judged, the other not judged', async () => {
     const answer = rowsOf(await proves('test/around.case.ts', 'src/around.ts'));
 
     expect(answer.slice(0, 4)).toEqual([
-      'test/around.case.ts  in src/around.ts  1 test, 1 region, 1 run',
+      'test/around.case.ts  in src/around.ts  2 tests, 1 region, 1 break in shared runs and 1 in a run of its own',
       '',
-      '  src/around.ts:1  function less  returns nothing  verified: 1/1 proven: 1 at test/around.case.ts:13',
-      '  src/around.ts:1  function less  `1` → `2` at column 54  not broken: the runs that repeat each case could not judge it, and a fine break gets no run of its own',
+      '  src/around.ts:1  function less  returns nothing  verified: 2/2 proven: 1 at test/around.case.ts:14, 1 at test/around.case.ts:19',
+      '  src/around.ts:1  function less  `1` → `2` at column 54  verified: 1/2 proven: 1 at test/around.case.ts:19; 1 not judged',
     ]);
   }, 300_000);
 

@@ -1,0 +1,14 @@
+{
+  "name": "@variance-authority/example-checkout-case",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/generate.mjs"
+  },
+  "devDependencies": {
+    "@variance-authority/cli": "workspace:^",
+    "@variance-authority/sense": "workspace:^",
+    "vitest": "^5.1.0"
+  }
+}
