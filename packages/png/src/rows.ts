@@ -8,7 +8,7 @@ import type { PairedRows } from './align.js';
 import { edits, type Edit } from './edit-script.js';
 import { forgivenOf, inPlace } from './in-place.js';
 import type { DecodedImage } from './mask.js';
-import { straddled } from './straddle.js';
+import { footRow, straddled } from './straddle.js';
 
 /**
  * A pairing of two columns of rows, and what it and position leave differing.
@@ -77,23 +77,23 @@ export function pairWords(
   // What each after row's pairing leaves differing, read once: the fractional
   // pass and the weighing both need it. A head or tail row is its own copy.
   const costs = new Int32Array(afterHeight);
-  const lift = afterHeight - beforeHeight;
+  const page = { before: { from: 0, to: beforeHeight }, after: { from: 0, to: afterHeight } };
   for (let y = 0; y < afterHeight; y += 1) {
     const from = initial.source[y]!;
-    const copied = (y < head && from === y) || (y >= afterHeight - tail && from === y - lift);
+    const copied = (y < head && from === y) || (y >= afterHeight - tail && from === footRow(page, y));
     costs[y] = from < 0 ? width : copied ? 0 : cost(from, y);
   }
   const placed = inPlace(straddled(initial, was, now, beforeHeight, width, cost, costs), was, now, width, threshold, cost, costs);
   // How much of what each band's foot pairs differs by more than the policy
   // forgives: the reader's measure of whether the band was redrawn.
   const forgiven = forgivenOf(was, now, width, threshold);
-  const differingIn = (band: PairedRows['rewritten'][number]): number => {
+  const forgivenShare = (band: PairedRows['rewritten'][number]): number => {
     const paired = Math.min(band.before.to - band.before.from, band.after.to - band.after.from);
     let differing = 0;
     for (let at = 1; at <= paired; at += 1) differing += forgiven(band.before.to - at, band.after.to - at);
     return differing / (paired * width);
   };
-  const rows = { ...placed, rewritten: placed.rewritten.map((band) => ({ ...band, differing: differingIn(band) })) };
+  const rows = { ...placed, rewritten: placed.rewritten.map((band) => ({ ...band, differing: forgivenShare(band) })) };
 
   let paired = 0;
   for (let y = head; y < afterHeight; y += 1) paired += costs[y]!;

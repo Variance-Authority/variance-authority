@@ -127,13 +127,18 @@ export function regrouped(rows: PairedRows, joined: Uint8Array, held: (row: numb
 
 /** Whether every row of `band` still pairs as pairing it from its bottom set it. */
 function standing(band: PairedRows['rewritten'][number], source: Int32Array, held: (row: number) => boolean): boolean {
-  const lift = band.after.to - band.before.to;
-  for (let y = band.after.from; y < band.after.to; y += 1) {
-    const from = y - lift >= band.before.from ? y - lift : -1;
-    if (source[y] !== from) return false;
-  }
-  for (let row = band.before.from; row < band.after.from - lift; row += 1) if (held(row)) return false;
+  for (let y = band.after.from; y < band.after.to; y += 1) if (source[y] !== footRow(band, y)) return false;
+  for (let row = band.before.from; row < footRow(band, band.after.from); row += 1) if (held(row)) return false;
   return true;
+}
+
+/**
+ * The before row that after row `y` pairs with when `band` is paired from its
+ * bottom, or -1 above the shorter side's top.
+ */
+export function footRow(band: { readonly before: RowSpan; readonly after: RowSpan }, y: number): number {
+  const from = y - (band.after.to - band.before.to);
+  return from >= band.before.from ? from : -1;
 }
 
 interface Stretch {
