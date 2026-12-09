@@ -32,7 +32,7 @@ const pillars: Pillar[] = [
     answer:
       "The files in every set at once — reaching the policy through imports, naming coupons, not a test — nearest first, each with its import chain and the lines that put it there.",
     output: orientation,
-    href: "/docs/agent-questions",
+    href: "/agents/questions",
   },
   {
     key: "change",
