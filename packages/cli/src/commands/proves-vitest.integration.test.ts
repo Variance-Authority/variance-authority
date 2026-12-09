@@ -106,7 +106,7 @@ describe('variance proves under Vitest', () => {
     const started = performance.now();
     const answer = rowsOf(await proves('test/wait.case.ts', 'src/wait.ts'));
 
-    // The hanging case lets each attempt run for 60 s: a run that waited out that limit once per stopped attempt would take two minutes.
+    // The hanging case lets each attempt run for 60 s: a run that waited out that limit on its stopped attempt would take more than a minute.
     expect(performance.now() - started).toBeLessThan(30_000);
 
     // A run of its own per hanging break would follow if the shared run had waited for the whole run's deadline and gone quiet.
@@ -118,6 +118,24 @@ describe('variance proves under Vitest', () => {
       '  src/wait.ts:3  function settle  `1` → `2` at column 20  0/1 proven; survived: waits for its timer',
       '  src/wait.ts:5  function twice  returns nothing  1/1 proven: 1 at test/wait.case.ts:10',
       '  src/wait.ts:5  function twice  `2` → `3` at column 55  1/1 proven: 1 at test/wait.case.ts:10',
+    ]);
+  }, 300_000);
+
+  it('names a break whose wait outlasts the runner\'s limit and then settles hung in the shared run, and fails none of its case\'s later attempts when it settles', async () => {
+    const answer = rowsOf(await proves('test/pace.case.ts', 'src/pace.ts'));
+
+    // Negated, the condition waits 600 ms, past the case's 500 ms limit: settling then, it would fail the attempt running at the time, the branch's skip here, had the limit not been ended as it stopped.
+    expect(answer.slice(0, 10)).toEqual([
+      'test/pace.case.ts  in src/pace.ts  1 test, 2 regions, 8 breaks in shared runs',
+      '',
+      '  src/pace.ts:2-5  function pace  returns nothing  0/1 proven; 1 hung',
+      '  src/pace.ts:3  function pace  condition negated at column 7  0/1 proven; 1 hung',
+      '  src/pace.ts:3  function pace  call removed at column 14  0/1 proven; 1 hung',
+      '  src/pace.ts:3  function pace  `1` → `2` at column 31  0/1 proven; survived: waits a moment',
+      '  src/pace.ts:4  function pace  call removed at column 8  0/1 proven; 1 not reached',
+      '  src/pace.ts:4  function pace  `600` → `601` at column 25  0/1 proven; 1 not reached',
+      '  src/pace.ts:3  branch in pace  skipped  0/1 proven; 1 hung',
+      '  src/pace.ts:3  branch in pace  always taken  0/1 proven; survived: waits a moment',
     ]);
   }, 300_000);
 

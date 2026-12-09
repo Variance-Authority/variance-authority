@@ -32,10 +32,10 @@ function runnerTimers(): RunnerTimers | undefined {
   return key === undefined ? undefined : (globalThis as unknown as Record<symbol, RunnerTimers | undefined>)[key];
 }
 
-/** The runner's limit on one attempt: how long it is, and the timer it was set with, once seen. */
+/** The runner's limit on one attempt: how long it is, and, once its timer is seen, how to end it now as if it had fired. */
 interface Limit {
   readonly ms: number;
-  timer?: unknown;
+  end?: () => void;
 }
 
 const watched = new WeakSet<RunnerTimers>();
@@ -66,7 +66,7 @@ interface Planned {
   cleanFailed?: boolean;
   /** Milliseconds the clean attempt's test function ran, which a break attempt's deadline is scaled from. */
   took?: number;
-  /** A break attempt stopped here whose limit the runner set unseen, until it settles: that limit is still armed, and would fail whichever attempt of the test runs when it fires. */
+  /** A break attempt stopped here, until it settles: the runner's own limit on it fails whichever attempt of the test runs when it fires, or when the stopped attempt settles past it. */
   stopped?: PromiseLike<unknown>;
   /** The line saying the next break attempt began, written once that attempt starts after `stopped` settles: a run waiting out the limit has not begun it. */
   held?: { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true };
@@ -129,9 +129,12 @@ function hooksOf(board: Board) {
   const skippedIn = (result: Task['result']): boolean => result?.state === 'skip' || result?.pending === true;
   return {
     /**
-     * Before a file collects, which is when the runner wraps each test
-     * function in its limit: see the timer that limit is set with, so a
-     * stopped attempt's limit can be cleared rather than waited out.
+     * Before a file collects, which is when Vitest 4.1 reads its timers as it
+     * wraps each test function in its limit, and 5.1 as each call starts: see
+     * the timer each limit is set with, so a stopped attempt's limit can be
+     * ended at once rather than waited out. The timers are kept where Vitest
+     * 4.1 and 5.1 keep them; where they are not found, a stopped attempt's
+     * limit is waited out.
      */
     collecting(): void {
       const timers = runnerTimers();
@@ -141,7 +144,13 @@ function hooksOf(board: Board) {
       timers.setTimeout = function (this: unknown, ...args: never[]) {
         const timer = set.apply(this, args);
         // The first timer of the limit's length set as the call starts is the limit's own: the runner sets it before the test function runs.
-        if (calling !== undefined && calling.timer === undefined && args[1] === calling.ms) calling.timer = timer;
+        const [fire, ms] = args as unknown as [unknown, unknown];
+        if (calling !== undefined && calling.end === undefined && ms === calling.ms && typeof fire === 'function') {
+          calling.end = () => {
+            timers.clearTimeout(timer as never);
+            fire();
+          };
+        }
         return timer;
       };
     },
@@ -219,8 +228,9 @@ function hooksOf(board: Board) {
      * its own time is what an attempt of it costs, not a whole run's. Code that
      * never yields cannot be stopped from here, and is left to the run's deadline.
      * The runner's own limit on a stopped attempt would fail whichever attempt
-     * runs when it fires: it is cleared as the attempt stops, and where the
-     * runner set it unseen, the next attempt waits for it to fire.
+     * runs when it fires, so the next attempt waits until the stopped one
+     * settles: the limit is ended as the attempt stops, so the wait is over at
+     * once, and where the seam did not see it, the wait lasts until it fires.
      */
     within(test: Task, run: () => unknown): unknown {
       const own = planned.get(test);
@@ -242,7 +252,8 @@ function hooksOf(board: Board) {
       }
       if (attempt.kind !== 'break') return run();
       const limit: Limit = { ms: test.timeout ?? 0 };
-      calling = limit;
+      // The runner sets no limit on a test function whose timeout is zero or unbounded.
+      if (limit.ms > 0 && limit.ms < Number.POSITIVE_INFINITY) calling = limit;
       let ran: unknown;
       try {
         ran = owner.run(attempt, run);
@@ -255,19 +266,20 @@ function hooksOf(board: Board) {
       return new Promise((resolve, reject) => {
         const timer = clock.setTimeout(() => {
           attempt.hung = true;
-          const timers = runnerTimers();
-          if (limit.timer !== undefined && timers !== undefined) timers.clearTimeout(limit.timer as never);
           // The runner's limit on the stopped attempt aborts the test's signal, which fails the attempt running then; once aborted, it fails none.
-          else if (limit.ms > 0 && limit.ms < Number.POSITIVE_INFINITY && test.context?.signal?.aborted !== true) {
+          if (limit.ms > 0 && limit.ms < Number.POSITIVE_INFINITY && test.context?.signal?.aborted !== true) {
+            const waits = limit.end === undefined && limit.ms > after;
             const settled = (): void => {
               delete own.stopped;
               // The wait is over whichever attempt waited on it, the closing clean one too, which says no begin.
-              if (limit.ms > after) write({ name: own.name, waits: 0 });
+              if (waits) write({ name: own.name, waits: 0 });
               release(own);
             };
             own.stopped = Promise.resolve(ran).then(settled, settled);
+            // Ended now, the limit aborts the signal on the stopped attempt, which settles it.
+            limit.end?.();
             // The limit started with the attempt: until it fires the run writes nothing, and says so, so a run waiting it out is not read as quiet.
-            if (limit.ms > after) write({ name: own.name, waits: limit.ms - after });
+            if (waits) write({ name: own.name, waits: limit.ms - after });
           }
           reject(new Error(`variance proves: the test was still running ${after} ms into its attempt under a break, past the deadline its attempt with nothing broken gives, so it was stopped as hung`));
         }, after);
