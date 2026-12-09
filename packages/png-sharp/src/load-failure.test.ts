@@ -88,6 +88,10 @@ describe('sharpLoadAdvice', () => {
     expect(sharpLoadAdvice({ from, platform: 'linux-x64' })).toMatch(/^Install sharp's binary for this platform/);
   });
 
+  it('gives the install advice on this checkout, where the sharp this package loads has its own libvips', () => {
+    expect(sharpLoadAdvice()).toMatch(/^Install sharp's binary for this platform/);
+  });
+
   it('gives the install advice when sharp itself is not installed', () => {
     const root = mkdtempSync(join(tmpdir(), 'png-sharp-load-'));
     roots.push(root);
