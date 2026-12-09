@@ -171,7 +171,7 @@ export const concurrent: Tool<unknown> = {
   name: 'docs_concurrent',
   description:
     'Other worktrees and open pull requests that change the files named, or this checkout\'s diff, ' +
-    'with the lines and files both changed. Reads git and `gh`; writes nothing.',
+    'with the lines and files both changed. Reads git and `gh`.',
   inputSchema: {
     type: 'object',
     properties: {

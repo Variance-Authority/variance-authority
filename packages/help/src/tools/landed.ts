@@ -131,7 +131,7 @@ export const landed: Tool<unknown> = {
   name: 'docs_landed',
   description:
     'What landed on an area over a window: the mainline\'s first-parent commits that touched it, the lines ' +
-    'several changed, and the exported names they declare. Evidence, not a verdict; reads git and the index.',
+    'several changed, and the exported names they declare. Reads git and the index.',
   inputSchema: {
     type: 'object',
     properties: {
