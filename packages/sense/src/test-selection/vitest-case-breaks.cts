@@ -213,6 +213,8 @@ function hooksOf(board: Board) {
           if (limit > 0 && limit < Number.POSITIVE_INFINITY && test.context?.signal?.aborted !== true) {
             const settled = (): void => {
               delete own.stopped;
+              // The wait is over whichever attempt waited on it, the closing clean one too, which says no begin.
+              if (limit > after) write({ name: own.name, waits: 0 });
               release(own);
             };
             own.stopped = Promise.resolve(ran).then(settled, settled);

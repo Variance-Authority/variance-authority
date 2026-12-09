@@ -41,7 +41,8 @@ interface BreakPlan {
  * the breaks it hit, a break attempt ended, and a case that failed after its
  * closing attempt ended, and the milliseconds a case's next attempt waits for
  * the runner's own limit on one the seam stopped, in which the run writes
- * nothing. `skipped` is an attempt the test skipped itself, and `hung` a break
+ * nothing, then `0` once that wait is over. Only the Vitest seam stops an
+ * attempt its runner still holds, so only it writes `waits`. `skipped` is an attempt the test skipped itself, and `hung` a break
  * attempt the seam stopped at its deadline.
  */
 type AttemptLine =

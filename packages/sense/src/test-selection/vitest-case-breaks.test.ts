@@ -205,6 +205,27 @@ describe('caseBreaks', () => {
     expect((await lines()).filter((line) => 'waits' in (line as object))).toEqual([{ name: 'one', waits: 40 }]);
   });
 
+  it('says the wait is over once the attempt it stopped settles, though the attempt held behind it is the closing clean one, which says no begin', async () => {
+    const test: Task = { type: 'test', name: 'one', timeout: 60 };
+    const hooks = await planned({ one: [0] }, [test], { factor: 1, floor: 20 });
+    hooks.begin(test, { retry: 0, repeats: 0 });
+    await hooks.within(test, async () => on(0));
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 0 });
+
+    let limit = (): void => undefined;
+    hooks.begin(test, { retry: 0, repeats: 1 });
+    const running = new Promise((_, reject) => void (limit = () => reject(new Error('Test timed out in 60ms'))));
+    await Promise.resolve(hooks.within(test, () => (on(0), running))).catch(() => undefined);
+    hooks.begin(test, { retry: 0, repeats: 2 });
+    const closing = hooks.within(test, async () => on(0));
+    const overWhileHeld = (await lines()).some((line) => (line as { waits?: number }).waits === 0);
+    limit();
+    await closing;
+
+    expect([overWhileHeld, (await lines()).filter((line) => 'waits' in (line as object))]).toEqual([false, [{ name: 'one', waits: 40 }, { name: 'one', waits: 0 }]]);
+  });
+
   it('says a held attempt has begun before it ends, when the attempt it waited on settles before its test function is called', async () => {
     const test: Task = { type: 'test', name: 'one', timeout: 60 };
     const hooks = await planned({ one: [0, 1] }, [test], { factor: 1, floor: 20 });

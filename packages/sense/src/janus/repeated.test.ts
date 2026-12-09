@@ -227,27 +227,24 @@ describe('repeatedRun', () => {
     expect([after(1_000) > 2_000, after(1_000) < 5_000, after(3) <= 250]).toEqual([true, true, true]);
   });
 
-  it("ends a run's wait for the runner once the case's next attempt begins, and holds it quiet from there", async () => {
+  it("ends a run's wait for the runner once its seam says the wait is over, though the attempt held behind it is the closing clean one, which says no begin", async () => {
     let lasted = 0;
-    let passes = 0;
     const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
-      passes += 1;
       const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
       const ids = cases.one!;
-      const write = (lines: object[]) => appendFileSync(join(out, `${passes}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+      const write = (lines: object[]) => appendFileSync(join(out, '1.jsonl'), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
       const began = performance.now();
       const stopped = new Promise((stop) => signal.addEventListener('abort', stop, { once: true }));
       write([{ planned: 1 }, { name: 'one', repeat: 0, hit: ids, failed: false }, { name: 'one', repeat: 1, break: ids[0], begun: true }]);
       write([{ name: 'one', waits: 5000 }, { name: 'one', repeat: 1, break: ids[0], reached: true, failed: true, hung: true }]);
-      // The runner let the case go on long before its limit: the next attempt begins, and then hangs.
-      if (passes > 1) return { served: { late: false, unread: [] } };
-      write([{ name: 'one', repeat: 2, break: ids[1], begun: true }]);
+      // The runner let the case go on long before its limit, and its closing clean attempt then hangs.
+      write([{ name: 'one', waits: 0 }]);
       await stopped;
       lasted = performance.now() - began;
       return { served: { late: false, unread: [] } };
     };
-    const both = breaks().map((each) => ({ ...each, tests: ['one'] }));
-    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', both, EXTREME, 1);
+    const one = breaks().slice(0, 1).map((each) => ({ ...each, tests: ['one'] }));
+    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', one, EXTREME, 1);
     repeating.idle(50);
     await repeating.judged(new Set(['one']));
     expect(lasted).toBeLessThan(5000);
