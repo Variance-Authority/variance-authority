@@ -321,16 +321,22 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     for (const id of reuse.fromKept) answered.set(plans[id]!.row, said(plans[id]!.row, ...keptOf(id)));
     reused = reuse.fromKept.length;
     const inRun = await repeating.judged(judged);
+    const unsaidIn = repeating.unsaid();
     const [hanging, seamed] = [repeating.hung(), repeating.seamed()];
-    toRun.forEach(({ plan: { row }, id }, at) => {
-      const ends = inRun[at];
-      if (ends === undefined) return;
-      conclude(id, row, ends);
-      repeated += 1;
-    });
     // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test; a fine break, one per piece of code, would cost a run each, so only one a run hung on gets its own.
+    const own = (row: Plan['row'], at: number): boolean => row.site === undefined || hanging.has(at);
+    // A break a run of its own follows waits for every judged test, which that run judges; any other answers with what the shared runs said, and each judged test they could not judge is not judged, as one a run of its own could not.
+    const concluded = toRun.map(({ plan: { row }, id }, at) => {
+      const ends = inRun[at];
+      if (ends === undefined) return false;
+      const unsaid = unsaidIn[at]!;
+      if (unsaid.length > 0 && own(row, at)) return false;
+      conclude(id, row, [...ends, ...unsaid.map((each): [string, RepeatedEnd] => [each, { verdict: 'unjudged' }])]);
+      repeated += 1;
+      return true;
+    });
     const apart = toRun.filter(({ plan: { row }, id }, at) => {
-      if (inRun[at] !== undefined) return false;
+      if (concluded[at]) return false;
       if (row.site !== undefined && !hanging.has(at)) {
         // No test it needs is judged: it answers with no verdict, as a region's break does, whatever the runner.
         if (![...reuse.needed[id]!].some((each) => judged.has(each))) conclude(id, row, []);
@@ -338,7 +344,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
         else if (seamed !== false) answered.set(row, said(row, ...keptOf(id), 'the runs that repeat each case could not judge it, and a fine break gets no run of its own'));
         else unrepeated += 1;
       }
-      return row.site === undefined || hanging.has(at);
+      return own(row, at);
     });
     planned = apart.map(({ plan }) => plan).slice(0, limit);
     past = apart.length - planned.length;
