@@ -8,22 +8,12 @@ import { fileURLToPath } from 'node:url';
 const INSTALL = "Install sharp's binary for this platform (see sharp's installation guide)";
 
 /**
- * What to do when sharp did not load, read from the packages installed and
- * never by loading them, so it answers on the machine where loading failed.
- *
- * sharp pins the libvips package its binary was built against, and the binary
- * opens the first libvips package on paths relative to its own folder, not
- * through Node's resolution. A second sharp elsewhere in the tree can leave its
- * own libvips nearer, and the binary then opens a library it cannot link. When
- * the libvips that resolves from the binary is not the one sharp pins, the
- * advice names both versions and the fix: one sharp version in the tree.
- * Otherwise it is sharp's own install advice.
- *
- * This module imports nothing that loads sharp, so a caller whose import of
- * `@variance-authority/png-sharp` failed can still import it.
+ * What to do when sharp did not load: when the libvips its binary resolves is
+ * not the one sharp pins, both versions and the one-sharp fix; otherwise sharp's
+ * install advice. It reads the installed packages and never loads sharp.
  *
  * @param options.from - The file sharp is resolved from; this package's own by default.
- * @param options.platform - sharp's platform name, such as `linux-x64` or `linuxmusl-x64`; this machine's by default.
+ * @param options.platform - sharp's platform name, such as `linux-x64`; this machine's by default.
  */
 export function sharpLoadAdvice(options: { from?: string; platform?: string } = {}): string {
   const platform = options.platform ?? runtimePlatform();
