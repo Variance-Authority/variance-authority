@@ -49,18 +49,22 @@ interface Adapter {
   readonly read: (root: string, remote: Remote) => ForgeRead;
 }
 
-/** What a CLI run in `env` printed, or how it failed: `missing` when it is not installed. */
-function ran(cli: string, args: readonly string[], root: string, env: NodeJS.ProcessEnv = process.env): { readonly out: string } | { readonly missing: true } | { readonly status?: number; readonly stderr: string } {
+/**
+ * What a CLI run in `env` printed, or how it failed: `missing` when it is not
+ * installed; else `timed out after N s`, or `failed`, its exit and the first
+ * line it wrote to stderr when it wrote one, said after the command's name.
+ */
+export function ran(cli: string, args: readonly string[], root: string, env: NodeJS.ProcessEnv = process.env, timeout = CLI_TIMEOUT_MS): { readonly out: string } | { readonly missing: true } | { readonly failed: string } {
   try {
-    return { out: execFileSync(cli, args, { timeout: CLI_TIMEOUT_MS, cwd: root, env, encoding: 'utf8', maxBuffer: Infinity, stdio: ['ignore', 'pipe', 'pipe'] }) };
+    return { out: execFileSync(cli, args, { timeout, cwd: root, env, encoding: 'utf8', maxBuffer: Infinity, stdio: ['ignore', 'pipe', 'pipe'] }) };
   } catch (error) {
-    if ((error as { code?: unknown }).code === 'ENOENT') return { missing: true };
-    const { status, stderr } = error as { status?: unknown; stderr?: unknown };
-    return { ...(typeof status === 'number' ? { status } : {}), stderr: typeof stderr === 'string' ? stderr : '' };
+    const { code, status, stderr } = error as { code?: unknown; status?: unknown; stderr?: unknown };
+    if (code === 'ENOENT') return { missing: true };
+    if (code === 'ETIMEDOUT') return { failed: `timed out after ${String(timeout / 1000)} s` };
+    const said = (typeof stderr === 'string' ? stderr : '').split('\n').map((line) => line.trim()).find((line) => line !== '')?.replace(/\.+$/u, '');
+    return { failed: `failed${typeof status === 'number' ? ` (exit ${String(status)})` : ''}${said === undefined ? '' : `: ${said}`}` };
   }
 }
-
-const exit = (failed: { readonly status?: number } | { readonly missing: true }): string => ('status' in failed && failed.status !== undefined ? ` (exit ${String(failed.status)})` : '');
 
 /**
  * Whether `cli` holds a token, read offline by `args`: a command that prints
@@ -106,7 +110,7 @@ const github: Adapter = {
       return { kind: 'declined', why: '`gh` holds no login for it' };
     }
     const listed = ran('gh', ['pr', 'list', '--repo', `${remote.host}/${remote.path}`, '--state', 'open', '--limit', String(GITHUB.limit), '--json', 'number,headRefOid,headRefName,baseRefName,isCrossRepository,files'], root);
-    if (!('out' in listed)) return { kind: 'unread', forge: GITHUB, why: `\`gh pr list\` failed${exit(listed)}` };
+    if (!('out' in listed)) return { kind: 'unread', forge: GITHUB, why: 'missing' in listed ? '`gh` is not installed' : `\`gh pr list\` ${listed.failed}` };
     try {
       const rows = JSON.parse(listed.out) as readonly { number: number; headRefOid: string; headRefName: string; baseRefName?: string; isCrossRepository?: boolean; files?: readonly { path: string }[] }[];
       return { kind: 'read', forge: GITHUB, listed: rows.map((row) => ({ number: row.number, head: row.headRefOid, branch: row.headRefName, ...(row.baseRefName === undefined ? {} : { base: row.baseRefName }), ...(row.isCrossRepository === true ? { crossRepository: true } : {}), ...((row.files ?? []).length >= FILES_LISTED ? { filesCut: true } : {}), files: (row.files ?? []).map((file) => file.path) })) };
@@ -198,7 +202,7 @@ const gitlab: Adapter = {
       return { kind: 'declined', why: '`glab` holds no login for it and does not name it as its host' };
     }
     const answered = ran('glab', ['api', 'graphql', '--hostname', remote.host, '-f', `query=${MERGE_REQUESTS}`, '-f', `path=${remote.path}`], root);
-    if (!('out' in answered)) return { kind: 'unread', forge: GITLAB, why: `\`glab api\` failed${exit(answered)}` };
+    if (!('out' in answered)) return { kind: 'unread', forge: GITLAB, why: 'missing' in answered ? '`glab` is not installed' : `\`glab api\` ${answered.failed}` };
     let answer: { data?: { project?: { mergeRequests?: { nodes?: unknown } } | null }; errors?: unknown } | undefined;
     try {
       answer = JSON.parse(answered.out) as typeof answer;

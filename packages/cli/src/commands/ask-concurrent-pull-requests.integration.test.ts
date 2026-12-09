@@ -178,7 +178,7 @@ describe('variance ask concurrent, with pull requests', () => {
     gh("case \"$*\" in \"auth token --hostname github.com\") echo gho_stub; exit 0 ;; esac; printf 'HTTP 401: Bad credentials (https://api.github.com/graphql)\\nTry authenticating with:  gh auth login\\n' >&2; exit 1");
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
 
-    expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` failed (exit 1).');
+    expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` failed (exit 1): HTTP 401: Bad credentials (https://api.github.com/graphql).');
   });
 
   it('reads the lines of a pull request whose head this clone holds and no worktree has checked out', async () => {

@@ -85,13 +85,13 @@ describe('variance ask concurrent, with merge requests', () => {
     const root = primary('https://gitlab.example/acme/app.git');
     const mine = worktree(root, 'mine');
     const theirs = worktree(root, 'theirs');
-    glab('case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "config get token") ;; *) exit 1 ;; esac');
+    glab('case "$*" in "config get token --host gitlab.example") echo glpat_stub ;; "config get token") ;; "api "*) echo "glab: 503 Service Unavailable" >&2; exit 1 ;; *) exit 1 ;; esac');
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
     edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
 
     const out = await asked(mine);
     expect(out).toContain(`worktree ${theirs} (theirs)`);
-    expect(out).toContain('Open merge requests were not read: `glab api` failed (exit 1).');
+    expect(out).toContain('Open merge requests were not read: `glab api` failed (exit 1): glab: 503 Service Unavailable.');
   });
 
   it('says a merge request may share more when `glab` lists fewer of its files than it changes', async () => {
