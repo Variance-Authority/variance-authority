@@ -227,6 +227,51 @@ describe('repeatedRun', () => {
     expect([after(1_000) > 2_000, after(1_000) < 5_000, after(3) <= 250]).toEqual([true, true, true]);
   });
 
+  it("ends a run's wait for the runner once its seam says the wait is over, though the attempt held behind it is the closing clean one, which says no begin", async () => {
+    let lasted = 0;
+    const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
+      const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
+      const ids = cases.one!;
+      const write = (lines: object[]) => appendFileSync(join(out, '1.jsonl'), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+      const began = performance.now();
+      const stopped = new Promise((stop) => signal.addEventListener('abort', stop, { once: true }));
+      write([{ planned: 1 }, { name: 'one', repeat: 0, hit: ids, failed: false }, { name: 'one', repeat: 1, break: ids[0], begun: true }]);
+      write([{ name: 'one', waits: 5000 }, { name: 'one', repeat: 1, break: ids[0], reached: true, failed: true, hung: true }]);
+      // The runner let the case go on long before its limit, and its closing clean attempt then hangs.
+      write([{ name: 'one', waits: 0 }]);
+      await stopped;
+      lasted = performance.now() - began;
+      return { served: { late: false, unread: [] } };
+    };
+    const one = breaks().slice(0, 1).map((each) => ({ ...each, tests: ['one'] }));
+    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', one, EXTREME, 1);
+    repeating.idle(50);
+    await repeating.judged(new Set(['one']));
+    expect(lasted).toBeLessThan(5000);
+  });
+
+  it('keeps a run going past its quiet deadline for as long as its seam says it waits out the runner', async () => {
+    let lasted = 0;
+    const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
+      const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
+      const ids = cases.one!;
+      const write = (lines: object[]) => appendFileSync(join(out, '1.jsonl'), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+      const began = performance.now();
+      const stopped = new Promise((stop) => signal.addEventListener('abort', stop, { once: true }));
+      write([{ planned: 1 }, { name: 'one', repeat: 0, hit: ids, failed: false }, { name: 'one', repeat: 1, break: ids[0], begun: true }]);
+      write([{ name: 'one', waits: 300 }, { name: 'one', repeat: 1, break: ids[0], reached: true, failed: true, hung: true }]);
+      // Silent from here: the quiet deadline is the only thing that ends the run, and it waits out the 300 ms the seam said first.
+      await stopped;
+      lasted = performance.now() - began;
+      return { served: { late: false, unread: [] } };
+    };
+    const both = breaks().map((each) => ({ ...each, tests: ['one'] }));
+    const repeating = repeatedRun(run, join(root, 'scratch'), root, 'a.test.ts', both, EXTREME, 1);
+    repeating.idle(50);
+    await repeating.judged(new Set(['one']));
+    expect(lasted).toBeGreaterThanOrEqual(300);
+  });
+
   it('names the break a case went quiet under after another break ran as hung, for a run of its own, and judges the case\'s other breaks in another pass without it', async () => {
     let passes = 0;
     const run: RepeatRun = async (_files, _deadline, { env, signal }) => {

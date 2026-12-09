@@ -39,8 +39,11 @@ interface BreakPlan {
  * One line a seam writes: a break reached outside any attempt, how many
  * cases the file's collection planned, a break attempt begun, a clean attempt, the first or the closing `control` one, with
  * the breaks it hit, a break attempt ended, and a case that failed after its
- * closing attempt ended. `skipped` is an attempt the test skipped itself, and
- * `hung` a break attempt the seam stopped at its deadline.
+ * closing attempt ended, and the milliseconds a case's next attempt waits for
+ * the runner's own limit on one the seam stopped, in which the run writes
+ * nothing, then `0` once that wait is over. Only the Vitest seam stops an
+ * attempt its runner still holds, so only it writes `waits`. `skipped` is an attempt the test skipped itself, and `hung` a break
+ * attempt the seam stopped at its deadline.
  */
 type AttemptLine =
   | { readonly outside: number }
@@ -48,7 +51,8 @@ type AttemptLine =
   | { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true }
   | { readonly name: string; readonly repeat: number; readonly control?: true; readonly hit: readonly number[]; readonly failed: boolean; readonly skipped?: true }
   | { readonly name: string; readonly repeat: number; readonly break: number; readonly reached: boolean; readonly failed: boolean; readonly skipped?: true; readonly hung?: true; readonly error?: string; readonly message?: string; readonly stack?: string }
-  | { readonly name: string; readonly late: true };
+  | { readonly name: string; readonly late: true }
+  | { readonly name: string; readonly waits: number };
 
 /** The attempt open now: clean, first or closing, one break's, one that runs nothing, or one the plan does not judge. */
 type Attempt =

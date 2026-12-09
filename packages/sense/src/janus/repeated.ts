@@ -236,22 +236,46 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
     plannedSaid?.(seam);
     plannedSaid = undefined;
   };
-  // Read the lines on each change until the seam says how many cases it planned.
+  // Until when each case whose attempt the seam stopped is held by the runner, in which the run is silent past the quiet deadline, and how many of the case's `waits` lines are heard.
+  const holds = new Map<string, number>();
+  let arms = 0;
+  const waited = new Map<string, number>();
   const listen = (): void => {
     rearm();
-    if (plannedSaid !== undefined)
-      void linesIn(out).then((lines) => {
-        if (lines.some((line) => 'planned' in line)) heard(true);
-      });
+    void linesIn(out).then(hear);
   };
-  // A deadline that names a case that never ended, not a wait for one to settle: each line the seam writes starts it again, and it stops the run. `supervised`'s deadline is the whole run's, fixed as it starts, so it cannot be this one.
+  // Every change reads every line again, so a read that ends after a later one hears only the lines it has beyond those heard, and a read with more lines than heard is a sign of life.
+  let seen = 0;
+  const hear = (lines: readonly Line[]): void => {
+    const count = new Map<string, number>();
+    for (const line of lines) {
+      if ('planned' in line) heard(true);
+      if (!('waits' in line)) continue;
+      const at = (count.get(line.name) ?? 0) + 1;
+      count.set(line.name, at);
+      if (at <= (waited.get(line.name) ?? 0)) continue;
+      waited.set(line.name, at);
+      if (line.waits > 0) holds.set(line.name, Date.now() + line.waits);
+      else holds.delete(line.name);
+    }
+    if (lines.length <= seen) return;
+    seen = lines.length;
+    rearm();
+  };
+  // A deadline that names a case that never ended: each line the seam writes starts it again, it waits out the longest hold the seam announced, and it stops the run. `supervised`'s deadline is the whole run's, fixed as it starts, so it cannot be this one.
   const rearm = (): void => {
     clearTimeout(quiet);
     if (over || deaf || !Number.isFinite(idleFor)) return;
+    const armed = (arms += 1);
+    // The watcher misses what is written before its stream is live, so the run is stopped only once a last read hears nothing new.
     quiet = setTimeout(() => {
-      idled = true;
-      controller.abort();
-    }, idleFor);
+      void linesIn(out).then((lines) => {
+        hear(lines);
+        if (armed !== arms || over || deaf) return;
+        idled = true;
+        controller.abort();
+      });
+    }, idleFor + Math.max(0, ...[...holds.values()].map((until) => until - Date.now())));
   };
   const unheard = (): void => {
     deaf = true;
@@ -332,7 +356,7 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
   const begun = new Map<string, number>();
   const key = (name: string, id: number): string => `${name}\0${id}`;
   for (const line of lines) {
-    if ('planned' in line) continue;
+    if ('planned' in line || 'waits' in line) continue;
     if ('outside' in line) outside.add(line.outside);
     else if ('begun' in line) begun.set(key(line.name, line.break), line.repeat);
     // Failed after it closed, as in the teardown of a hook around it: it did not close as it opened.
