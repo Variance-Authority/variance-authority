@@ -102,8 +102,12 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
-  it('names a break whose wait never settles hung in the shared run, at the deadline its case\'s own attempt gives, and judges the case\'s other breaks there too', async () => {
+  it('names a break whose wait never settles hung in the shared run, at the deadline its case\'s own attempt gives, and judges the case\'s other breaks there too, without waiting out the runner\'s own limit on the stopped attempt', async () => {
+    const started = performance.now();
     const answer = rowsOf(await proves('test/wait.case.ts', 'src/wait.ts'));
+
+    // The hanging case lets each attempt run for 60 s: a run that waited out that limit once per stopped attempt would take two minutes.
+    expect(performance.now() - started).toBeLessThan(30_000);
 
     // A run of its own per hanging break would follow if the shared run had waited for the whole run's deadline and gone quiet.
     expect(answer.slice(0, 7)).toEqual([
