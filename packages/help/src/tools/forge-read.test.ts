@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { remoteOf } from './forge.js';
+import { remoteOf } from './forge-read.js';
 
 describe('the host and path of a remote URL', () => {
   it.each([

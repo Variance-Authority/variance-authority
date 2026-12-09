@@ -15,7 +15,8 @@
 import { spellingOf, type Spelling, type Tool } from '@variance-authority/mcp/tools';
 import { unmergedChanges, type FilesOnly, type ListedPullRequest, type PlannedPlace, type ProposalPlace, type Sharing, type UnmergedChanges, type UnmergedPlace } from '@variance-authority/sense';
 import { operatorError } from '../operator.js';
-import { mainlineRemote, proposalsOn, type ForgeWords } from './forge.js';
+import type { ForgeWords } from './forge-read.js';
+import { mainlineRemote, proposalsOn } from './forge.js';
 import { plural } from './format.js';
 import { filesOf, placesOf } from './orient.js';
 
