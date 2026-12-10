@@ -7,7 +7,7 @@ const [dir, clones] = process.argv.slice(2);
 const sha = (s) => createHash('sha256').update(s).digest('hex'), by = (k) => (a, b) => (k(a) < k(b) ? -1 : 1);
 const FINE = new Set(['negated', 'swapped', 'bumped', 'callRemoved', 'propertyRemoved']);
 const out = [], size = {};
-for (const project of [...new Set(SUBJECTS.map((s) => s.project))]) {
+for (const project of new Set(SUBJECTS.map((s) => s.project))) {
   const rows = SUBJECTS.filter((s) => s.project === project).flatMap((s) => JSON.parse(readFileSync(join(dir, `${project}-${s.id}.json`), 'utf8')).regions.filter((r) => FINE.has(r.operator) && Object.values(r.verdicts).includes('proven')).map((r) => ({ ...r, id: s.id, test: s.test, key: sha(`${r.file}:${r.line}:${r.change.column}:${r.operator}:${r.change.text}`) })));
   size[project] = rows.length;
   for (const r of rows.sort(by((r) => r.key)).slice(0, 30)) {

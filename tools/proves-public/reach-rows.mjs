@@ -9,7 +9,7 @@ for (const file of process.argv.slice(2)) {
     if (!/^ {2}\S+:\d+(-\d+)? {2}/.test(l)) continue;
     sum.rows++;
     if (l.includes('  not broken')) { sum.notBroken++; continue; }
-    const [, f, n] = / (\d+)\/(\d+) (?:failed|proven)/.exec(l) ?? [, 0, 0], of = (w) => Number(new RegExp(`(\\d+) ${w}`).exec(l)?.[1] ?? 0);
+    const [, f, n] = / (\d+)\/(\d+) (?:failed|proven)/.exec(l) ?? ['', 0, 0], of = (w) => Number(new RegExp(`(\\d+) ${w}`).exec(l)?.[1] ?? 0);
     const none = of('not judged') + of('not reached');
     sum.pairs += +n; sum.failed += +f; sum.hung += of('hung'); sum.notJudged += of('not judged'); sum.notReached += of('not reached');
     if (none < +n) { sum.rowsJudged++; if (first.length < 2) first.push(l.trim().slice(0, 170)); }
