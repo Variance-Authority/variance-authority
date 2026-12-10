@@ -62,7 +62,7 @@ Read after the above, at `8460f3d1c`.
 
 | The design | The code | Judgement |
 |---|---|---|
-| Each story is read once, and its notes go to the functions they name | `valuesRead` asks, for each function, for that function's notes on every route (`handedAt` walks `numbered(route)` again) | Defect at this scale. It costs `O(functions × stories)`. `pass.mjs` changes only this, and gives the same classes and tiers wherever the two were compared |
+| Each story is read once, and its notes go to the functions they name | `valuesRead` asks, for each function, for that function's notes on every route (`handedAt` walks `numbered(route)` again) | Corrected after a profile: this costs 0.6 to 0.9 s of a whole-package read. The defect that takes 41 to 49 s is `growCallers`, called for each function, which joins every suite's reading of the area again. `pass.mjs` does neither, and gives the same classes and tiers wherever the two were compared |
 | Distinct calls are kept as tuples | `valuesOf` folds each subject on its own; `statesOf` keeps a tuple of guard outcomes, from the parameters' own guards only | Gap. A relation between two arguments is lost at the fold, though both values are on the tape |
 | A class is computed at the end, from the value | The same: the note holds the value, and the class is computed on reading | Agrees |
 | What the call did next is kept beside what it was handed | Not kept. The branches are on the tape, and the fold drops them | Gap, and the one that hides I2: see `RESULTS.md` |

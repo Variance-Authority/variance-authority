@@ -97,6 +97,9 @@ The median hides one outlier: I2's first plain run took 52.6 s, against 1.03 and
 The shipped reader over every function, one run each: 44.3 s on query-core (T2, load
 13) and 59.0 s on Immer (I1, load 10), where the pass took 0.25 s and 0.85 s. The
 shipped command also draws its whole answer, not the values alone.
+A profile taken later shows where that time goes. About 80% is `growCallers`, which
+joins every suite's reading of the area again for each function. Going through the
+stories again costs 0.6 s and 0.9 s.
 
 The pass's answer equals the shipped command's on all ten fixed functions, and on all
 282 functions the command gave values for in T2. In I1 it gave 134. Of those, 129 are
@@ -145,9 +148,10 @@ member accesses, which are not conditions, so its count is not a share of the at
 
 ## What this means for the issues
 
-1. **Build the single pass first, as a change to the existing reader.** Any read
-   across functions needs it, and it gives the same classes and tiers wherever the two
-   were compared. `pass.mjs` shows the algorithm. The design puts it in Rust.
+1. **Make the shipped read of many functions do its shared work once.** Any read across
+   functions needs it. The answer stays the same, and neither a new reader nor Rust is
+   needed: a throwaway patch that joins the record once and indexes each story once took
+   the two whole-package reads to 1.3 s and 3.5 s, byte for byte equal.
 2. **#2258: change before building.** The order fails its own bar, and it buries T2,
    whose list is exactly the bug. A new order should not count member accesses, and
    should either drop the shell split or show that it helps. Judge it on fixes that were
