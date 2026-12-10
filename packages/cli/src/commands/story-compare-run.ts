@@ -147,7 +147,7 @@ export function formatRun(run: ComparedRun, format: 'text' | 'json'): string {
     const files = cannotTell.leftOut;
     text.push('', '  cannot tell, because nothing separates the sides in what was compared:');
     for (const { file, cases } of files.slice(0, LISTED)) text.push(`    ${counted(cases)} left out ${file}, run at a text whose regions the record cannot name`);
-    if (files.length > LISTED) text.push(`    and ${files.length - LISTED} more files left out; --format json lists them`);
+    if (files.length > LISTED) text.push(`    and ${files.length - LISTED} more ${files.length - LISTED === 1 ? 'file' : 'files'} left out; --format json lists them`);
     if (cannotTell.incomplete > 0) text.push(`    ${counted(cannotTell.incomplete)} ${cannotTell.incomplete === 1 ? 'has' : 'have'} an incomplete story`);
   }
   for (const { cases, first, against = [], threw, endNotSeen, incomplete, open } of entries.slice(0, LISTED)) {
@@ -162,7 +162,7 @@ export function formatRun(run: ComparedRun, format: 'text' | 'json'): string {
       `    variance story --file ${quoted(open.file)} --name ${quoted(open.name)}${project} --compare ${quoted(labels.join(','))}`,
     );
   }
-  if (entries.length > LISTED) text.push('', `  and ${entries.length - LISTED} more entries; --format json lists them, and --file narrows to one test file`);
+  if (entries.length > LISTED) text.push('', `  and ${entries.length - LISTED} more ${entries.length - LISTED === 1 ? 'entry' : 'entries'}; --format json lists them, and --file narrows to one test file`);
   return `${[...text, ...unsteadyText(run.unsteady)].join('\n')}\n`;
 }
 

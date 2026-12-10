@@ -116,6 +116,27 @@ describe('two labels compared with no case named', () => {
     expect(await json()).toMatchObject({ parted: 1, same: 0, cannotTell: { cases: 2, leftOut: [{ file: 'src/rate.ts', cases: 1 }], incomplete: 1 } });
   });
 
+  it('names the files most cases left out first, and counts the files and entries past the twelfth', async () => {
+    const files = Array.from({ length: 13 }, (_, at) => `src/${at}.ts`);
+    const parted = files.map((_, at) => `parted ${at}`);
+    written = [...written, ...parted.flatMap(both)];
+    answers = {
+      charges: { leftOut: files }, refunds: { leftOut: ['src/12.ts'] },
+      ...Object.fromEntries(parted.map((name, at) => [name, { only: [rate('head', at)] }])),
+    };
+
+    expect((await json()).cannotTell.leftOut.slice(0, 2)).toEqual([{ file: 'src/12.ts', cases: 2 }, { file: 'src/0.ts', cases: 1 }]);
+    const said = await text();
+    expect(said).toContain('    and 1 more file left out; --format json lists them\n');
+    expect(said).toContain('  and 1 more entry; --format json lists them, and --file narrows to one test file\n');
+  });
+
+  it('makes an entry of the first order the sides hold differently, when neither did anything alone', async () => {
+    answers = { charges: { orders: [{ pair: [{ said: 'reserve' }, { said: 'charge' }], before: ['head'], after: ['base'] }] } };
+
+    expect(await text()).toContain('  1 case, none threw\n    » reserve\n      before » charge under head, after it under base\n');
+  });
+
   it('counts a case with one of the labels apart, and leaves a case with neither out', async () => {
     written = [...both('charges'), entry('refunds', 'head'), entry('lists', 'other')];
 
