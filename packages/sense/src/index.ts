@@ -220,6 +220,7 @@ export {
   pathsThrough,
   prepareJourneys,
   testCompositions,
+  testGroups,
   testsRan,
   type SuiteJourneyMap,
   type JourneysAround,
@@ -260,6 +261,11 @@ export {
   type NativeTestComposition as TestComposition,
   type NativeTestRan as TestRan,
 } from './native-journeys.js';
+export {
+  type NativeJourneyPart as JourneyPart,
+  type NativeTestGroup as TestGroup,
+  type NativeTestGroups as TestGroups,
+} from './native-test-groups.js';
 
 export { gitDigests } from './tree.js';
 export { seedPaths } from './files.js';
