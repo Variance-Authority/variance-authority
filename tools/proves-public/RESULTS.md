@@ -35,6 +35,9 @@ counts the breaks an ask left untried, so an answer with any is not a full one.
   2216: 2,051, 621 and 1,038 pairs of a break and a test.
 - `retryer` lost verdicts in 2216, not in 2296: 601 pairs judged before it, 78 after it,
   107 with 2296. With pull request 2306 it judges 844 in 27.2 s, with none past the cap.
+- Pairs are left not judged on other files too, with 2306 and without: hono
+  `define-handler` 529, `jsx-base` 232, `trailing-slash` 72 and `accept` 31, db `state` 461,
+  and umami `request` 124. Nobody has looked into why.
 - 2306 keeps every verdict on 14 of the 16 files. On `retryer` six pairs move from hung to
   stopped, and on db one moves from stopped to passed, in a test that draws a random seed
   (`raw/fixed.jsonl`).
@@ -83,12 +86,12 @@ lexical have none.
 
 | Row | `proves` | By hand | Right? |
 |---|---|---|---|
-| rhf, Jest, `errorMessage.tsx:58-60` skipped | 1 of 11 failed, 10 survived | 8 failed | no: a snapshot failure reads survived (2310) |
+| rhf, Jest, `errorMessage.tsx` lines 58-60 skipped | 1 of 11 failed, 10 survived | 8 failed | no: a snapshot failure reads survived (2310) |
 | the same, always taken | 11 hung | 14 failed, none hung | no: a run stopped at its deadline calls every test hung (2311) |
-| social-app, `feedback.tsx:40-42` skipped | 5 of 6 failed | 5 failed | yes |
+| social-app, `feedback.tsx` lines 40-42 skipped | 5 of 6 failed | 5 failed | yes |
 | the same, always taken | 4 of 6 failed | 9 of 12 failed | for the six it asks; the other five that fail are not asked (2312) |
-| rhf, Playwright, `reset.tsx:4-49` returns nothing | hung | failed at Playwright's 30 s limit | the test does stall; the row is stopped before the limit |
-| rhf, Playwright, `reset.tsx:29-42` returns nothing | failed at `reset.spec.ts:22` | failed at `reset.spec.ts:22` | yes |
+| rhf, Playwright, `reset.tsx` lines 4-49 returns nothing | hung | failed at Playwright's 30 s limit | the test does stall; the row is stopped before the limit |
+| rhf, Playwright, `reset.tsx` lines 29-42 returns nothing | failed at `reset.spec.ts` line 22 | failed at `reset.spec.ts` line 22 | yes |
 
 So the Jest counts above are what `proves` says, not what is true: the survived and hung
 columns hold wrong rows.

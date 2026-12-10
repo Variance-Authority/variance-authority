@@ -13,6 +13,7 @@ export async function capped(command, { cwd, env = {}, cap = CAP }) {
   const child = spawn(command[0], command.slice(1), { cwd, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '', killed = false;
   child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
+  // A deadline, not a wait: `spawn`'s own `timeout` ends the child alone, and a runner's workers would outlive it.
   const timer = setTimeout(() => { killed = true; try { process.kill(-child.pid, 'SIGKILL'); } catch {} }, cap);
   const exit = await new Promise((done) => child.on('close', (code) => done(code)));
   clearTimeout(timer);

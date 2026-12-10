@@ -1,12 +1,11 @@
 // node after-speed.mjs <clones> <outdir> <truth|function|before> : the protocol's untimed and one-function asks over the Vitest pairs.
-import { createHash } from 'node:crypto';
+import { digestString } from '@variance-authority/core/format';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { capped } from './capped.mjs';
 import { SUBJECTS } from './subjects.mjs';
 const [clones, out, step] = process.argv.slice(2);
 const dir = join(out, step); mkdirSync(dir, { recursive: true });
-const sha = (s) => createHash('sha256').update(s).digest('hex');
 const FINE = new Set(['negated', 'swapped', 'bumped', 'callRemoved', 'propertyRemoved']);
 const note = (row) => { appendFileSync(join(out, `${step}.jsonl`), `${JSON.stringify(row)}\n`); console.log(JSON.stringify(row)); };
 const ask = async (s, name, mode) => {
@@ -24,7 +23,7 @@ for (const s of SUBJECTS) {
   const from = join(out, 'truth', `${project}-${id}.json`);
   if (!existsSync(from)) { note({ project, id, missing: from }); continue; }
   const { regions } = JSON.parse(readFileSync(from, 'utf8'));
-  const fn = [...new Set(regions.filter((r) => FINE.has(r.operator) && r.file === s.source && r.fn).map((r) => r.fn))].sort((a, b) => (sha(`${s.source}#${a}`) < sha(`${s.source}#${b}`) ? -1 : 1))[0];
+  const fn = [...new Set(regions.filter((r) => FINE.has(r.operator) && r.file === s.source && r.fn).map((r) => r.fn))].sort((a, b) => (digestString(`${s.source}#${a}`) < digestString(`${s.source}#${b}`) ? -1 : 1))[0];
   if (fn === undefined) { note({ project, id, none: 'no function with a fine break' }); continue; }
   const whole = regions.find((r) => r.fn === fn && r.kind === 'function' && !FINE.has(r.operator));
   rmSync(join(root, 'node_modules/.cache/variance-authority/proves'), { recursive: true, force: true });

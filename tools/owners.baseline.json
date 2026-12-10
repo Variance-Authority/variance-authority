@@ -626,6 +626,11 @@
   },
   {
     "idiom": "timer",
+    "at": "tools/proves-public/capped.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
     "at": "tools/released.mjs",
     "count": 1
   },
