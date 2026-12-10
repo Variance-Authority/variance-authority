@@ -1,0 +1,203 @@
+import { widenedFrom, type RenderIdentity } from '@variance-authority/core/format';
+import type { D1Like } from './bindings.js';
+import { SHOWN, SHOWS_BUILD } from './catalog.js';
+import { familyOf } from './family.js';
+import { number, optionalNumber, optionalText, text, type Row } from './review-rows.js';
+import { HELD } from './subjects.js';
+
+/**
+ * What a subject can be compared with: its own kept pictures, and its variants.
+ *
+ * A build answers one pair, the one its run compared. This read answers the
+ * others, and keeps nothing: a picture leaves it with its build or its baseline.
+ */
+
+/** The most builds one page holds. */
+export const VERSIONS_LIMIT = 500;
+
+const VERSIONS_PAGE = 100;
+
+export interface KeptPicture {
+  /** What to ask the catalog's picture route for. Two places can keep one picture. */
+  readonly id: string;
+  /** The place that keeps it: `after:<build>`, `before:<build>` or `baseline:<renderer digest>:<label>`. */
+  readonly from: string;
+  readonly side: 'baseline' | 'before' | 'after';
+  /** A baseline's label. Absent when it has none. */
+  readonly label?: string;
+  /** The build that keeps it. For a baseline, the oldest kept build that drew the same picture. */
+  readonly build?: string;
+  readonly commit?: string;
+  readonly branch?: string;
+  readonly at: string;
+  readonly renderer: RenderIdentity;
+  readonly size?: { readonly width: number; readonly height: number };
+}
+
+export interface CatalogVersions {
+  /** The baselines, one without a label first, then each build's after and before, newest build first. */
+  readonly pictures: readonly KeptPicture[];
+  /**
+   * The subject's widths, the other stories of its component, and what the
+   * latest build that has it read as its variation or its parent. Each has the
+   * picture the catalog shows for it, or none when none is kept.
+   */
+  readonly variants: readonly { readonly subject: string; readonly picture?: KeptPicture }[];
+  /** What to pass as `after` for older builds. Absent on the last page. */
+  readonly next?: string;
+}
+
+export interface VersionsQuery {
+  readonly subject: string;
+  /** A picture to list whichever page its build is on, by its id, its {@link KeptPicture.from}, or the id with the one to prefer. */
+  readonly picture?: string | undefined;
+  readonly from?: string | undefined;
+  readonly after?: VersionsCursor | undefined;
+  readonly limit?: number | undefined;
+}
+
+/** The time and the id of the last build read. */
+export type VersionsCursor = readonly [atMs: number, build: string];
+
+export async function readVersions(
+  db: D1Like,
+  project: string,
+  { subject, picture = '', from = '', after, limit = VERSIONS_PAGE }: VersionsQuery,
+): Promise<CatalogVersions> {
+  const [atMs, build] = after ?? [Number.MAX_SAFE_INTEGER, ''];
+  const base = widenedFrom(subject) ?? subject;
+  const { family } = familyOf(base);
+  // An id with no `--` has no stories beside it, only widths.
+  const [first, past] = family === base ? [`${base}@`, `${base}A`] : [`${family}--`, `${family}-.`];
+  const [baselines, builds, named, related] = await db.batch<Row>([
+    db
+      .prepare(
+        `SELECT ${BASELINE}
+           FROM baselines k ${DREW}
+          WHERE k.project = ?1 AND k.subject = ?2 AND k.object_key IS NOT NULL
+          ORDER BY k.label <> '', k.label, k.at_ms DESC, k.identity_digest`,
+      )
+      .bind(project, subject),
+    db
+      .prepare(
+        `${BUILDS} AND (s.at_ms, s.build) < (?3, ?4)
+          ORDER BY s.at_ms DESC, s.build DESC LIMIT ?5`,
+      )
+      .bind(project, subject, atMs, build, limit + 1),
+    db
+      .prepare(
+        `${BUILDS} AND (s.after_key = ?3 OR s.before_key = ?3 OR (?3 = '' AND ${FROM_IT}))
+          ORDER BY ${FROM_IT} DESC, s.at_ms DESC, s.build DESC LIMIT 1`,
+      )
+      .bind(project, subject, picture, from),
+    db
+      .prepare(
+        `WITH latest AS (
+           SELECT build FROM build_subjects WHERE project = ?1 AND subject = ?2
+            ORDER BY at_ms DESC, build DESC LIMIT 1),
+         near AS (
+           SELECT subject, 0 AS read FROM subjects WHERE project = ?1 AND subject >= ?4 AND subject < ?5
+           UNION ALL SELECT ?3, 0
+           UNION ALL SELECT v.parent, 1 FROM build_variations v, latest
+                      WHERE v.project = ?1 AND v.build = latest.build AND v.subject = ?2
+           UNION ALL SELECT v.subject, 1 FROM build_variations v, latest
+                      WHERE v.project = ?1 AND v.build = latest.build AND v.parent = ?2),
+         page AS (
+           SELECT subjects.subject, max(near.read) AS read, ${SHOWN}
+             FROM near JOIN subjects ON subjects.project = ?1 AND subjects.subject = near.subject
+            WHERE subjects.subject <> ?2 AND (${HELD})
+            GROUP BY subjects.subject)
+         SELECT page.subject, page.read, 'after' AS side, d.after_key AS id, 'after:' || d.build AS "from",
+                NULL AS label, b.build, b."commit", b.branch, b.at,
+                coalesce(d.candidate_identity, b.identity) AS renderer,
+                d.candidate_width AS width, d.candidate_height AS height
+           FROM page
+           LEFT JOIN build_subjects d ON d.project = ?1 AND d.build = page.drawn AND d.subject = page.subject
+           LEFT JOIN builds b ON b.project = ?1 AND b.build = page.drawn
+          WHERE ${SHOWS_BUILD}
+         UNION ALL
+         SELECT page.subject, page.read, ${BASELINE}
+           FROM page JOIN baselines k ON k.rowid = page.baseline ${DREW}
+          WHERE NOT ${SHOWS_BUILD}
+          ORDER BY 1`,
+      )
+      .bind(project, subject, base, first, past),
+  ]);
+
+  const rows = builds?.results ?? [];
+  const page = rows.slice(0, limit);
+  const last = rows.length > limit ? page.at(-1) : undefined;
+  const asked = (named?.results ?? []).filter((row) => !page.some((each) => each['build'] === row['build']));
+  return {
+    pictures: [...(baselines?.results ?? []).map(toPicture), ...[...page, ...asked].flatMap(sidesOf)],
+    variants: (related?.results ?? [])
+      .map((row) => ({ row, subject: text(row, 'subject', WHAT) }))
+      // The range of widths also holds an id that has an `@` and no width.
+      .filter((each) => family !== base || each.row['read'] === 1 || (widenedFrom(each.subject) ?? each.subject) === base)
+      .map(({ row, subject: variant }) => ({
+        subject: variant,
+        ...(optionalText(row, 'id', WHAT) === undefined ? {} : { picture: toPicture(row) }),
+      })),
+    ...(last === undefined ? {} : { next: JSON.stringify([number(last, 'at_ms', WHAT), text(last, 'build', WHAT)]) }),
+  };
+}
+
+const WHAT = 'a kept picture';
+
+/** A baseline records no build. The oldest kept one that drew its picture is the nearest to where it is from. */
+const DREW = `
+  LEFT JOIN builds b ON b.project = k.project AND b.build = (
+    SELECT s.build FROM build_subjects s
+     WHERE s.after_key = k.object_key AND s.project = k.project AND s.subject = k.subject
+     ORDER BY s.at_ms, s.build LIMIT 1)`;
+
+const BASELINE = `'baseline' AS side, k.object_key AS id, 'baseline:' || k.identity_digest || ':' || k.label AS "from",
+  nullif(k.label, '') AS label, b.build, b."commit", b.branch, k.at, k.identity AS renderer, k.width, k.height`;
+
+const BUILDS = `
+  SELECT s.build, s.at_ms, s.after_key, s.before_key, b."commit", b.branch, b.at,
+         coalesce(s.candidate_identity, b.identity) AS renderer,
+         s.candidate_width, s.candidate_height, s.baseline_width, s.baseline_height
+    FROM build_subjects s JOIN builds b ON b.project = s.project AND b.build = s.build
+   WHERE s.project = ?1 AND s.subject = ?2 AND (s.after_key IS NOT NULL OR s.before_key IS NOT NULL)`;
+
+const FROM_IT = `?4 IN ('after:' || s.build, 'before:' || s.build)`;
+
+/** The pictures one build keeps of the subject, the after first. */
+function sidesOf(row: Row): readonly KeptPicture[] {
+  return (['after', 'before'] as const).flatMap((side) => {
+    const id = row[`${side}_key`];
+    if (id === null) return [];
+    const size = side === 'after' ? 'candidate' : 'baseline';
+    return toPicture({
+      ...row,
+      id,
+      side,
+      from: `${side}:${text(row, 'build', WHAT)}`,
+      label: null,
+      width: row[`${size}_width`],
+      height: row[`${size}_height`],
+    });
+  });
+}
+
+function toPicture(row: Row): KeptPicture {
+  const label = optionalText(row, 'label', WHAT);
+  const build = optionalText(row, 'build', WHAT);
+  const commit = optionalText(row, 'commit', WHAT);
+  const branch = optionalText(row, 'branch', WHAT);
+  const width = optionalNumber(row, 'width', WHAT);
+  const height = optionalNumber(row, 'height', WHAT);
+  return {
+    id: text(row, 'id', WHAT),
+    from: text(row, 'from', WHAT),
+    side: text(row, 'side', WHAT) as KeptPicture['side'],
+    ...(label === undefined ? {} : { label }),
+    ...(build === undefined ? {} : { build }),
+    ...(commit === undefined ? {} : { commit }),
+    ...(branch === undefined ? {} : { branch }),
+    at: text(row, 'at', WHAT),
+    renderer: JSON.parse(text(row, 'renderer', WHAT)) as RenderIdentity,
+    ...(width === undefined || height === undefined ? {} : { size: { width, height } }),
+  };
+}

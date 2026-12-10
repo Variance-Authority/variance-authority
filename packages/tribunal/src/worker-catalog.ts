@@ -1,4 +1,5 @@
 import { CATALOG_LIMIT, createCatalog, type CatalogCursor } from './catalog.js';
+import { VERSIONS_LIMIT, readVersions, type VersionsCursor } from './catalog-versions.js';
 import type { TribunalBindings } from './bindings.js';
 import { seen, type Granted } from './worker-auth.js';
 import { BadRequest, count, imageResponse, json, optional, requireMethod, required } from './worker-http.js';
@@ -7,9 +8,12 @@ import { BadRequest, count, imageResponse, json, optional, requireMethod, requir
 export const CATALOG_PATH = '/review/catalog';
 
 /** The picture a catalog item names, by `?subject=` and `?picture=`. */
-export const CATALOG_PICTURE_PATH = `${CATALOG_PATH}/picture`;
+const CATALOG_PICTURE_PATH = `${CATALOG_PATH}/picture`;
 
-/** Answers one request on a path this file owns. Both are reads of what a reviewer sees. */
+/** Every picture kept of `?subject=`, and its variants. `?after=` and `?limit=` page its builds. */
+const CATALOG_VERSIONS_PATH = `${CATALOG_PATH}/versions`;
+
+/** Answers one request on a path this file owns. Each is a read of what a reviewer sees. */
 export type CatalogRoute = (granted: Granted, url: URL, request: Request) => Promise<Response>;
 
 export function createCatalogRoutes(
@@ -27,32 +31,52 @@ export function createCatalogRoutes(
       return bytes === null ? json(404, { error: 'this subject has no such picture' }) : imageResponse(bytes);
     }
 
-    const asked = optional(url, 'limit');
-    const limit = asked === undefined ? undefined : count(asked);
-    if (limit !== undefined && (limit < 1 || limit > CATALOG_LIMIT)) {
-      throw new BadRequest(`${CATALOG_PATH} reads 1 to ${CATALOG_LIMIT} subjects at once; received limit=${limit}`);
+    if (url.pathname === CATALOG_VERSIONS_PATH) {
+      return json(
+        200,
+        await readVersions(options.db, options.project, {
+          subject: required(url, 'subject'),
+          picture: optional(url, 'picture'),
+          from: optional(url, 'from'),
+          limit: limitOf(url, VERSIONS_LIMIT, 'builds'),
+          after: cursorOf<VersionsCursor>(url, ['number', 'string']),
+        }),
+      );
     }
-    const after = optional(url, 'after');
+
+    if (url.pathname !== CATALOG_PATH) return json(404, { error: `nothing is served at ${url.pathname}` });
     return json(
       200,
       await catalog.page({
         query: optional(url, 'query'),
-        limit,
-        after: after === undefined ? undefined : asCursor(after),
+        limit: limitOf(url, CATALOG_LIMIT, 'subjects'),
+        after: cursorOf<CatalogCursor>(url, ['string', 'string']),
       }),
     );
   };
 }
 
-function asCursor(value: string): CatalogCursor {
+function limitOf(url: URL, most: number, what: string): number | undefined {
+  const asked = optional(url, 'limit');
+  const limit = asked === undefined ? undefined : count(asked);
+  if (limit !== undefined && (limit < 1 || limit > most)) {
+    throw new BadRequest(`${url.pathname} reads 1 to ${most} ${what} at once; received limit=${limit}`);
+  }
+  return limit;
+}
+
+/** `after`, when it is a JSON list of these types, as the `next` it was sent as is. */
+function cursorOf<Cursor extends readonly unknown[]>(url: URL, types: readonly string[]): Cursor | undefined {
+  const value = optional(url, 'after');
+  if (value === undefined) return undefined;
   let parsed: unknown;
   try {
     parsed = JSON.parse(value);
   } catch {
     parsed = undefined;
   }
-  if (Array.isArray(parsed) && parsed.length === 2 && parsed.every((part) => typeof part === 'string')) {
-    return parsed as unknown as CatalogCursor;
+  if (Array.isArray(parsed) && parsed.length === types.length && types.every((type, at) => typeof parsed[at] === type)) {
+    return parsed as unknown as Cursor;
   }
   throw new BadRequest('`after` is the `next` of the page before, sent back unchanged');
 }

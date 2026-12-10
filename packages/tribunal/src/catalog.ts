@@ -87,12 +87,7 @@ export function createCatalog({
           .prepare(
             `WITH page AS (
                SELECT subject, place, origin,
-                      ${newestBuild('')} AS build,
-                      ${newestBuild('AND s.after_key IS NOT NULL')} AS drawn,
-                      (SELECT b.object_key FROM baselines b
-                        WHERE b.project = subjects.project AND b.subject = subjects.subject
-                          AND b.object_key IS NOT NULL
-                        ORDER BY b.label <> '', b.at_ms DESC LIMIT 1) AS baseline
+                      ${SHOWN}
                  FROM subjects
                 WHERE project = ?1 AND (place, subject) > (?2, ?3)
                   AND NOT EXISTS (
@@ -106,8 +101,8 @@ export function createCatalog({
                   AND (${HELD})
                 ORDER BY place, subject LIMIT ?5)
              SELECT page.subject, page.place, page.origin, page.build, b.branch, b.at, s.verdict,
-                    CASE WHEN page.drawn = page.build OR baseline IS NULL THEN d.after_key ELSE baseline END AS picture,
-                    CASE WHEN page.drawn = page.build OR baseline IS NULL THEN page.drawn END AS drawn,
+                    CASE WHEN ${SHOWS_BUILD} THEN d.after_key ELSE k.object_key END AS picture,
+                    CASE WHEN ${SHOWS_BUILD} THEN page.drawn END AS drawn,
                     (SELECT count(*) FROM concerns c WHERE c.project = ?1 AND c.subject = page.subject) AS notes
                FROM page
                LEFT JOIN builds b ON b.project = ?1 AND b.build = page.build
@@ -115,6 +110,7 @@ export function createCatalog({
                  ON s.project = ?1 AND s.build = page.build AND s.subject = page.subject
                LEFT JOIN build_subjects d
                  ON d.project = ?1 AND d.build = page.drawn AND d.subject = page.subject
+               LEFT JOIN baselines k ON k.rowid = page.baseline
               ORDER BY page.place, page.subject`,
           )
           .bind(project, after[0], after[1], JSON.stringify(words), limit + 1),
@@ -148,6 +144,17 @@ const newestBuild = (also: string): string => `(
   SELECT s.build FROM build_subjects s
    WHERE s.project = subjects.project AND s.subject = subjects.subject ${also}
    ORDER BY s.at_ms DESC, s.build DESC LIMIT 1)`;
+
+/** SQL columns of a `subjects` row that decide which picture stands for it: see {@link CatalogItem.picture}. */
+export const SHOWN = `
+  ${newestBuild('')} AS build,
+  ${newestBuild('AND s.after_key IS NOT NULL')} AS drawn,
+  (SELECT b.rowid FROM baselines b
+    WHERE b.project = subjects.project AND b.subject = subjects.subject AND b.object_key IS NOT NULL
+    ORDER BY b.label <> '', b.at_ms DESC LIMIT 1) AS baseline`;
+
+/** SQL over a `page` with {@link SHOWN}: whether the picture is the `drawn` build's, not the baseline's. */
+export const SHOWS_BUILD = '(coalesce(page.drawn = page.build, 0) OR page.baseline IS NULL)';
 
 const WHAT = 'a catalog subject';
 

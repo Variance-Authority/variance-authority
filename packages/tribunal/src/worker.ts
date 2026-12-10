@@ -69,7 +69,7 @@ import {
   createAttestedRoutes,
   type AttestedRoute,
 } from './worker-attested.js';
-import { CATALOG_PATH, CATALOG_PICTURE_PATH, createCatalogRoutes, type CatalogRoute } from './worker-catalog.js';
+import { CATALOG_PATH, createCatalogRoutes, type CatalogRoute } from './worker-catalog.js';
 import { CONCERNS_PATH, createConcernRoutes, type ConcernRoute } from './worker-concerns.js';
 import { SHARE_PREFIX, createShareRoutes, type ShareRoute } from './worker-share.js';
 
@@ -395,7 +395,7 @@ async function route(
 
   // ---------------------------------------------------------------- review
   if (path === CONCERNS_PATH || path.startsWith(`${CONCERNS_PATH}/`)) return surfaces.concerns(principal, url, request);
-  if (path === CATALOG_PATH || path === CATALOG_PICTURE_PATH) return surfaces.catalog(granted, url, request);
+  if (path === CATALOG_PATH || path.startsWith(`${CATALOG_PATH}/`)) return surfaces.catalog(granted, url, request);
   if (path === '/review/builds' && request.method === 'POST') {
     // The one review route the ingest token owns, and the only one it owns:
     // posting a build is what CI does, and everything else on this surface is
