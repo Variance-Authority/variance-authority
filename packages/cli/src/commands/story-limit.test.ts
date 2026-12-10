@@ -85,6 +85,19 @@ describe('the length of a story', () => {
     expect(text).toContain(`\n  … and ${200 - shown} more packages\n`);
   });
 
+  it('keeps the only file when the name of the test is as long as the limit, and counts none left out', () => {
+    const name = 'n'.repeat(LIMIT);
+    const text = formatStory({ route: { ...route(inOneFile(3)), name } }, 'text');
+
+    expect(text).toContain(name);
+    expect(text).toMatch(/^ {2}src\/a\.ts +steps 1-3$/mu);
+    expect(text).not.toContain('… and');
+  });
+
+  it('says the test ran no instrumented code when its route has no step', () => {
+    expect(formatStory({ route: route([]) }, 'text')).toContain('\n\n  the test ran no instrumented code\n');
+  });
+
   it('prints every step with --whole, at any length, with the lines said before the first one', () => {
     const said = Array.from({ length: 5 }, (_, at) => line(at));
     const text = formatStory({ route: route(inOneFile(400), said), zoom: { whole: true } }, 'text');
