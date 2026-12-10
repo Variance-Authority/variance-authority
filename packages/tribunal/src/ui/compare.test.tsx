@@ -169,6 +169,16 @@ describe('the address of a pair', () => {
     expect(modes()).toEqual([]);
   });
 
+  it.each([
+    ['baseline:f:', 'The baseline is no longer kept.'],
+    ['baseline:f:wide', 'The baseline “wide” is no longer kept.'],
+    ['nowhere', 'This picture is no longer kept.'],
+    [undefined, 'This picture is no longer kept.'],
+  ])('names what expired from %s', async (from, says) => {
+    await open({ subject: CARD, picture: 'p/gone', ...(from === undefined ? {} : { from }) }, at(CARD, NEW));
+    expect(said('A')).toContain(says);
+  });
+
   it('finds a picture another build still keeps', async () => {
     await open({ subject: CARD, picture: OLD.id, from: 'after:ci-0' }, at(CARD, NEW));
     expect(said('A')).toContain('ci-1');
@@ -195,6 +205,17 @@ describe('choosing a side', () => {
     const bare = [...host.querySelectorAll('option')].find((each) => each.textContent?.includes('card--bare'));
     expect(bare?.disabled).toBe(true);
     expect(bare?.textContent).toContain('no picture kept');
+  });
+
+  it('changes A and keeps B, when there is one', async () => {
+    await open(at(CARD, NEW), at(DARK, NIGHT));
+    await choose('A', 'ci-1');
+    await open(at(CARD, NEW));
+    await choose('A', 'ci-1');
+    expect(went).toEqual([
+      { page: 'compare', a: at(CARD, OLD), b: at(DARK, NIGHT) },
+      { page: 'compare', a: at(CARD, OLD) },
+    ]);
   });
 
   it('adds older builds to the list, and lists a picture once', async () => {

@@ -279,5 +279,6 @@ describe('the versions route', () => {
     expect((await call(path, REVIEW, {})).status).toBe(405);
     expect((await call('/review/catalog/versions', REVIEW)).status).toBe(400);
     expect((await call(`${path}&after=nonsense`, REVIEW)).status).toBe(400);
+    expect((await call('/review/catalog/nothing', REVIEW)).status).toBe(404);
   });
 });
