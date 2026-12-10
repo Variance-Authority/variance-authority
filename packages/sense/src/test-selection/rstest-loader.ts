@@ -46,6 +46,8 @@ export interface SelectionLoaderContext {
   readonly loaders?: readonly { readonly path: string }[];
   readonly getOptions: () => SelectionLoaderOptions;
   readonly callback: (error: Error | null, code?: string, map?: CutSourceMap) => void;
+  /** Whether a persistent cache may keep what this loader gives, where the bundler offers one. */
+  readonly cacheable?: (flag: boolean) => void;
 }
 
 /**
@@ -58,7 +60,10 @@ export interface SelectionLoaderContext {
 function instrumentModule(this: SelectionLoaderContext, disk: string): void {
   const file = cleanId(this.resourcePath);
   // Rspack read the file below Node, so a text `variance janus` serves reaches the build only here.
-  const code = servedText(file) ?? disk;
+  const served = servedText(file);
+  // A cache keys the module on the file on disk, so a build of the served text kept there would be taken by a later run as that file's.
+  if (served !== undefined) this.cacheable?.(false);
+  const code = served ?? disk;
   const run = runOf(this.getOptions().coverageFile);
   // This seam's own setup module is a file under the project root like any
   // other, so it is excluded by path rather than by the shape of its name.
