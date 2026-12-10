@@ -1,74 +1,163 @@
 # Judge a project's tests
 
-The order for a judgement with no change in hand: how good the tests of a
-project or a package are, and what to write first.
+How good the tests of a project or a package are, with no change in hand. The
+answer names the tests that would let a defect through, and shows it for each.
+Coverage alone is not that answer: it says what ran, not what would be noticed.
 
-## 1. Record the checkout you judge
+Ask the questions in this order. Each one narrows where the next one looks.
+Measuring changes no tracked file: work that needs an edit happens in a
+throwaway copy of the checkout, and tests are written only when the person asks.
 
-Run every suite the project declares once, through the wrapped runner, on the
-checkout you judge. Every later step reads that record. An answer made over an
-older record says so: a `stale` frame, lines `written` since the recording, or
-a record some commits before `HEAD`. Run again rather than narrowing the
-judgement to the files the old record still matches.
-[Fast, Smart, Deep](../../variance-authority/references/fsd.md) says what each
-gap costs to fill.
+## 1. Which layers are there, and which have a record?
 
-## 2. Where no test ran
+A layer is a kind of test the project runs: unit, integration, component,
+browser, visual. `variance coverage` lists each recorded suite with its kind and
+the commit it was recorded at. Compare that list with the test commands the
+project declares.
+
+| Signal | Move |
+|---|---|
+| A suite has no record, and `variance.config.json` gives it `"carry": "share"` | `variance share --suite <name>` fetches the mainline's, with no run |
+| A suite has no record and is wrapped | Run it once |
+| An answer is `stale`, or recorded some commits before `HEAD` | Run the suite again |
+| A suite is not wrapped, or cannot run here | List it as not judged, with the reason |
+
+**Go on when** every suite has a record or is listed as not judged. A shared
+mainline record is enough to measure; only a suite a change has touched since
+needs running again. [Fill a gap](../../variance-authority/references/recording-gaps.md)
+
+## 2. What does each package and each layer run?
 
 ```bash
-variance coverage
 variance coverage --packages
+variance coverage --suite unit --packages
 ```
 
-`coverage` gives the share of regions no case ran and the folders no suite
-recorded, and `--format json` names every file. In a workspace, `--packages`
-gives each package's share, and counts below the table the packages no test ran
-at all. A region no case ran is a finding as it
-stands, and the next step breaks only what ran: [Improve a file's coverage](../SKILL.md#improve-a-files-coverage)
-reads one file closer.
+Fill one table, a row for each package and a column for each layer, before you
+look closely at any one place. The rows come from the packages the workspace
+declares, not from the record: a package no suite runs, a plugin folder with no
+tests and source in another language are rows too, marked not judged. A project
+with one package takes its top source folders as rows. `one kind alone` counts
+what a single layer runs, and `recorded by no suite` the folders none does.
 
-## 3. Which tests would not notice their code broken
+**Go on when** no package and no layer is missing from the table. A region no
+case ran is a finding as it stands; the next questions are about what ran.
+
+## 3. Which places to look at?
+
+Start from the outside, where a user or a caller comes in. For each package,
+take its outermost recorded layer: browser before component, component before
+integration, unit when it has nothing else.
 
 ```bash
-variance coverage --fan-in
-variance covering --file src/cart.ts
-variance proves --file src/cart.test.ts -- vitest run src/cart.test.ts   # or jest, rstest run
+variance coverage --suite e2e --from packages/cart --fan-in
+variance covering --file packages/cart/src/checkout.ts
 ```
 
-The thin end of `coverage --fan-in` is the regions one test file ran, one
-deletion from unobserved. Take the test files `covering --file` names for those
-files, and ask `proves` of each, as
-[the steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
-say. Once the canary has fired, each `survived` row is a test that ran a region
-and passed with it broken: the measure of a test's strength. Read the region
-before reporting it: a break that changes nothing the test should notice is not
-a finding. `proves` breaks the code under any runner whose files Node reads, and
+Name the package's outermost suite and its folder. `--from` starts at the entry
+points the package declares, so a package with only unit tests is read from what
+it exports. Its `source:` line says when it found none and took every file; take
+the rows as they stand then. `most regions only one test file ran`
+lists the files that layer holds by a thread; take the top ones that carry the
+package's own behaviour. `covering` names the cases of every layer that ran
+them. Read the titles of the outermost layer's cases beside the list: a flow a
+user depends on is a place to look at however many tests run it.
+
+Take a few places from each package before a second round in any.
+
+**Go on when** you can write the rule you chose by in one sentence. It goes in
+the report, and a sample is called a sample.
+
+## 4. Would a test notice its code broken?
+
+```bash
+variance proves --file src/cart.test.ts --source src/cart.ts -- <the command that runs and records that file>
+```
+
+`--source` keeps the ask to the place you chose; a whole test file can take many
+minutes. Read the canary first, as
+[the steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken) say. It breaks the code under any runner whose files Node reads, and
 under Rstest and a `vite build`, whose bundlers read source themselves, through
 the recording that hands them the broken text.
 
-## 4. Which values no test hands a function
+| Row | What it says |
+|---|---|
+| A whole region's break `failed` | The test needs that code to run. It does not say the test checks the result |
+| A fine break `proven` | A check read what the break changed |
+| `survived` | The test passed with the code broken: a candidate |
+| `noticed by code` | Code stopped the test, in the source or on a line of the test, and no check rejected the value: neither strong nor weak |
+| `not broken`, `hung`, `not judged`, `not reached` | Not asked. Never count it as strong or as weak |
+
+**Where `proves` tries no fine breaks**, on the runners
+[its section](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
+names, and wherever it judged nothing, make the fine break by hand in the
+throwaway copy, installed and built on its own so its runs leave this
+checkout's record alone: one condition, operator or value, at a place question
+3 chose, then run the tests `covering` names for the line. First put a throw on
+that line: a test that still passes does not load or reach the edited code, and
+its rows are not judged. This is for the chosen places only, never for the whole
+project, and a place the hand breaks did not reach stays not judged.
+
+**A `survived` row whose test loads the package's built output**, not the
+source `proves` broke, is not judged: read the test's imports before you report
+the row.
+
+**A candidate counts when** you have read the region, the break changes
+something a caller can see, and you can name the test file and the case that ran
+it and passed.
+
+## 5. Which inputs did no test hand over?
 
 ```bash
 variance covering --file src/cart.ts --function removeItem
-VARIANCE_AUTHORITY_STORY=1 vitest run src/cart.test.ts src/checkout.test.ts   # or jest, rstest run
+VARIANCE_AUTHORITY_STORY=1 <runner> src/cart.test.ts src/checkout.test.ts
 variance grow --file src/cart.ts --function removeItem
 ```
 
-For the functions the earlier steps point at, record every test file `covering`
-names with their [stories](../../variance-authority/references/story.md), then
-read `grow`'s "Values" section; without stories it says `unread`. Confirm each class it names against the code, as
-[before you edit](../SKILL.md#before-you-edit-understand-then-turn-it-red)
-says; some no caller can reach.
+Ask this of the chosen places whatever question 4 could judge: a test can check
+its result well and still never hand over an empty list. Record only the test
+files `covering` names, then read the "Values" section of `grow`. Without
+[stories](../../variance-authority/references/story.md) it says `unread`.
 
-## 5. Whether a test does what its name says
+**A class counts when** a caller can reach it and you can name the line that
+treats it differently, and the cases that ran that line without it.
 
-[Hold a test against what its name says](../SKILL.md#hold-a-test-against-what-its-name-says)
-is the order, for the tests the earlier steps named.
+## 6. Does another layer hold it?
 
-## The report
+Ask `variance covering --file <path> --line <n>` for the cases of every suite.
+Then put the same break under the nearest case of each other layer that ran the
+line, with `variance proves --file <that layer's test file> --source <path> --
+<its runner>`, or look for the same input there.
 
-Name each finding with the command and the line of its answer: a survivor, a
-class no case handed, a region no case ran where it matters. A defect found by
-reading stays a candidate until a test that fails on the code as it is shows
-it. The tests to write first are the ones a survivor or a missing class asks
-for, each a pin or a red test as the steps say.
+| Answer | Write |
+|---|---|
+| A case of another layer reads `proven` on the break, or a check of its rejects the changed value, or it hands the input over and checks the result | Held, and the name of that case |
+| A case of another layer fails only as `noticed by code` | Not held: neither strong nor weak |
+| No layer notices, or no other layer runs the line | A gap |
+| The other layer could not be asked | Not asked, and why |
+
+Lower layers are the place for classes of input and branches, upper layers for
+wiring, flow and what the user sees.
+
+## 7. The report
+
+- **The table** of question 2, with each package and layer marked judged,
+  sampled or not judged, and why.
+- **How the places were chosen.**
+- **Weak tests**, by package and layer. Each one is a test file and a case, what
+  it runs, what it does not notice, and the proof: the break, with the line
+  before and after, or the missing input, with the line that treats it
+  differently. Then held, gap or not asked. A line of source with no test named
+  is half a finding: name the cases that ran it and passed.
+- **Code no test ran**, from question 2, where it carries the package's own
+  behaviour: the file and lines, and the layers that could reach it.
+- **What is strong**, on the same evidence. A few caught breaks in a file say
+  that those were caught, not that the file is sound.
+- **What to do first**: the gaps whose defect would cost a user most.
+
+Measuring ends with the report. Acting on it, writing a test for a gap or
+deleting a duplicate, starts only when the person asks for it.
+
+Whether a test does what its name says is another question, for a test already
+named here: [hold a test against what its name
+says](../SKILL.md#hold-a-test-against-what-its-name-says).

@@ -22,12 +22,13 @@ import type { ExtremePolicy } from './extreme-policy.js';
 import type { Kept, KeptVerdict, Learnt } from './reuse.js';
 
 /** Bumped when what a kept file holds changes shape, or a verdict it keeps would now be read otherwise, so an older one is read as none. */
-const VERSION = 5;
+const VERSION = 8;
 
 /** A test as the unbroken run left it: what it read, why it was left out of every verdict when it was, and the digest that names those reads. */
 interface KeptTest {
   readonly reads: TestRead;
   readonly left?: string;
+  readonly cases: number;
   readonly of: string;
 }
 
@@ -56,10 +57,10 @@ export interface KeptAsk {
 export async function keptVerdicts(ask: KeptAsk, tests: readonly string[]): Promise<Kept> {
   const store = await storeOf(ask);
   const files = new Map<string, Promise<string | undefined>>();
-  const holding = new Map<string, { left?: string }>();
+  const holding = new Map<string, { left?: string; cases: number }>();
   for (const test of tests) {
     const kept = store?.tests[test];
-    if (kept !== undefined && (await readsHold(ask.root, kept.reads, files))) holding.set(test, kept.left === undefined ? {} : { left: kept.left });
+    if (kept !== undefined && (await readsHold(ask.root, kept.reads, files))) holding.set(test, { cases: kept.cases, ...(kept.left === undefined ? {} : { left: kept.left }) });
   }
   return {
     ...(store === undefined ? {} : { deadline: store.deadline, ...(store.canary === undefined ? {} : { canary: store.canary }), ...(store.seamless === true ? { seamless: true } : {}) }),
@@ -81,14 +82,14 @@ export async function keptVerdicts(ask: KeptAsk, tests: readonly string[]): Prom
 export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> {
   const store = await storeOf(ask);
   const tests: Record<string, KeptTest> = { ...store?.tests };
-  for (const [test, { reads, left }] of learnt.tests) {
+  for (const [test, { reads, left, cases }] of learnt.tests) {
     if (reads === undefined) {
       delete tests[test];
       continue;
     }
     // The digest naming the reads: a module its regions key by those regions, so an edit to a region the test did not enter leaves the name, and every other file by its text's digest.
     const of = digestString(JSON.stringify([reads.preconditions, reads.modules.map(({ digests, ...read }) => (read.regions === undefined ? { ...read, digests } : read))]));
-    tests[test] = { reads, ...(left === undefined ? {} : { left }), of };
+    tests[test] = { reads, cases, ...(left === undefined ? {} : { left }), of };
   }
   const verdicts: Record<string, Record<string, KeptVerdict & { of: string }>> = {};
   for (const [key, byTest] of Object.entries(store?.verdicts ?? {})) {

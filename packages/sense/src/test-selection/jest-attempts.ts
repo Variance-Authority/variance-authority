@@ -12,6 +12,8 @@ export interface JestAttempts {
   readonly status: string;
   readonly invocations?: number;
   readonly failureMessages?: readonly string[] | null;
+  /** The errors `failureMessages` was written from, in its order, the first under the name the setup put on it: see `jest-thrown.cts`. */
+  readonly failureDetails?: readonly unknown[] | null;
   /** Filled only under `logErrorsBeforeRetry`, one entry per error. */
   readonly retryReasons?: readonly string[];
   /**
@@ -36,9 +38,10 @@ export function jestAttempts(test: JestAttempts, concurrent: boolean): readonly 
   const count = test.invocations;
   if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) return undefined;
   const reasons = test.retryReasons?.length === count - 1 ? test.retryReasons : [];
-  // TODO: an attempt keeps no error name, so no break reads proven under Jest; `failureDetails[]` holds the error, and `matcherResult` marks an `expect` that failed.
+  const last = observedAttempt(count, test.status, test.failureMessages?.[0], undefined, test.status === 'passed' && test.failing !== true && !concurrent ? test.numPassingAsserts : undefined);
+  const error = test.status === 'failed' ? (test.failureDetails?.[0] as { readonly name?: unknown } | null | undefined)?.name : undefined;
   return [
     ...Array.from({ length: count - 1 }, (_, at) => observedAttempt(at + 1, 'failed', reasons[at])),
-    observedAttempt(count, test.status, test.failureMessages?.[0], undefined, test.status === 'passed' && test.failing !== true && !concurrent ? test.numPassingAsserts : undefined),
+    typeof error === 'string' && error !== '' ? { ...last, error } : last,
   ];
 }
