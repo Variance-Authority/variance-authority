@@ -144,11 +144,15 @@ holds six files with both versions of each plan. Measured there:
 - The first corrected models left cases out, and a review caught it. Rule 1 is
   the one an agent is likely to skip.
 
-Inferred, and not yet shown: that another agent reaches the same plans from the
-skill, that this holds in a project whose names are short, and that a file
-restructured this way is easier to keep. The steps that read the record were
-tried only under Vitest. No trial kept a plan, so the places to keep one and the
-staleness rule are untried.
+[A trial with fresh agents](../context/test-plan-trial/result.md), on four files
+of three public projects, did not pass the rule set for it. Answers written with
+the skill page held more true gaps, 74 against 64, and one gap they called
+confirmed was false. Half of them said that other tests hold a behaviour without
+naming one. The page is not shipped, and a revised one is tried on other files.
+
+Inferred, and not yet shown: that this holds in a project whose names are short,
+and that a file restructured this way is easier to keep. No trial kept a plan, so
+the places to keep one and the staleness rule are untried.
 
 ## Prior art
 

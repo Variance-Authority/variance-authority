@@ -235,3 +235,13 @@ lists did.
   A4 asked only of gaps that no test holds.
 - **Each edit must change something a caller can see.** A small test per edit
   passes on the unedited source and fails on the edited one.
+
+## Amendment 7, 10 December 2026, after the last edit ran
+
+`tab-skips` is corrected like the two in amendment 6. Its first edit made every
+disabled separator editable, which changed how keys are handled when a separator
+is disabled later, and a case about that failed. Only **before** answers name the
+gap, so the correction takes two false gaps from that arm.
+
+The scorer also counted A3, from the cases in the test files, not from the
+recorded names as the scoring says.

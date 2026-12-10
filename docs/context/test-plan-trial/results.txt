@@ -1,0 +1,345 @@
+What breaks.txt became after the scorer read it, and how every edit ended.
+An edit named -2 is the corrected one. See amendments 6 and 7 in protocol.md.
+
+LISTS THAT CHANGED
+With more than ten, the ten drawn again are marked *.
+
+before-T1 (15)
+    cors-list-any
+  * cors-prefix
+  * cors-cred-off
+  * cors-vary-refused
+    cors-vary-fn
+    cors-vary-wild
+  * cors-expose-actual
+  * cors-maxage-0
+    cors-c-origin
+    cors-c-methods
+  * cors-content
+  * cors-methods-none
+  * cors-headers-win
+  * cors-fn-null
+  * cors-cred-wild
+before-T2 (12)
+    cors-list-any
+  * cors-fn-null
+  * cors-expose-actual
+  * cors-cred-actual
+  * cors-vary-refused
+  * cors-vary-fn
+    cors-maxage-0
+  * cors-c-origin
+  * cors-c-methods
+  * cors-content
+  * cors-methods-none
+  * cors-cred-wild
+before-S1 (12)
+  * retry-fn
+  * retry-fn-args
+  * delay-fn-args
+  * retry-default
+    cancelretry-running
+  * always-offline-retry
+  * canrun-retry
+  * iscancelled
+    onfail-last
+  * retry-fn-error
+  * delay-fn-error
+  * initial-promise
+before-M1 (8)
+    mutation-exact
+    ensure-priority
+    depth-limit
+    internal-signal
+    prod-sharing
+    add-pure
+    array-holes
+    mutation-match
+after-S2 (11)
+  * initial-promise
+  * cancelretry-running
+  * cancelretry-paused
+  * late-success
+  * cancel-twice
+  * retry-fn-args
+  * delay-fn-args
+  * retry-default
+  * canrun-retry
+    iscancelled
+  * cancel-after-fail
+after-M1 (10)
+    mutation-exact
+    depth-limit
+    prod-sharing
+    sleep-manager
+    signal-once
+    cancelled-once
+    internal-signal
+    array-holes
+    ctor-guard
+    depth-501
+after-B1 (12)
+  * panel-disabled
+  * key-default
+  * key-handled
+  * sep2-enter
+    sep2-home
+  * sep2-end
+  * group-end
+  * home-collapses
+    enter-starts
+  * arrow-short
+  * f6-back
+  * enter-second
+
+EDITS ADDED OR CORRECTED
+
+cors-cred-wild
+  behaviour: with credentials and the default origin the wildcard header is sent
+  source: hono, src/middleware/cors/index.ts, function cors
+  replace:
+    |     if (allowOrigin) {
+    | 
+  with:
+    |     if (allowOrigin && !(opts.credentials && options?.origin === undefined)) {
+    | 
+
+retry-fn-error
+  behaviour: a retry function gets the error
+  source: query, packages/query-core/src/retryer.ts, function createRetryer
+  replace:
+    | retry(failureCount, error))
+  with:
+    | retry(failureCount, undefined as any))
+
+delay-fn-error
+  behaviour: a retryDelay function gets the error
+  source: query, packages/query-core/src/retryer.ts, function createRetryer
+  replace:
+    | retryDelay(failureCount, error)
+  with:
+    | retryDelay(failureCount, undefined as any)
+
+cancel-after-fail
+  behaviour: cancel() after a failure does not call onCancel
+  source: query, packages/query-core/src/retryer.ts, function createRetryer
+  replace:
+    |   let isRetryCancelled = false
+    | 
+  with:
+    |   let isRetryCancelled = false
+    |   let wasCancelled = false
+    | 
+  replace:
+    |       config.onCancel?.(error)
+    |     }
+  with:
+    |       wasCancelled = true
+    |       config.onCancel?.(error)
+    |     } else if (status === 'rejected' && !wasCancelled) {
+    |       config.onCancel?.(new CancelledError(cancelOptions) as TError)
+    |     }
+
+mutation-match
+  behaviour: a matching mutation matches
+  source: query, packages/query-core/src/utils.ts, function matchMutation
+  replace:
+    |   if (predicate && !predicate(mutation)) {
+    |     return false
+    |   }
+    | 
+    |   return true
+  with:
+    |   if (predicate && !predicate(mutation)) {
+    |     return false
+    |   }
+    | 
+    |   return false
+
+depth-501
+  behaviour: sharing stops past depth 500
+  source: query, packages/query-core/src/utils.ts, function replaceEqualDeep
+  replace:
+    | if (depth > 500)
+  with:
+    | if (depth > 501)
+
+sep2-enter
+  behaviour: Enter works on a second separator
+  source: rrp, lib/global/event-handlers/onDocumentKeyDown.ts, function onDocumentKeyDown
+  replace:
+    |       const axisState = getMountedAxisState(axis.id, true);
+    |       const { derived
+  with:
+    |       if (axis.separators.indexOf(separator) > 0) break;
+    |       const axisState = getMountedAxisState(axis.id, true);
+    |       const { derived
+
+sep2-home
+  behaviour: Home works on a second separator
+  source: rrp, lib/global/event-handlers/onDocumentKeyDown.ts, function onDocumentKeyDown
+  replace:
+    |   const edge = (direction: -1 | 1) => {
+  with:
+    |   const edge = (direction: -1 | 1) => {
+    |     if (direction < 0 && axis.separators.indexOf(separator) > 0) return;
+
+sep2-end
+  behaviour: End works on a second separator
+  source: rrp, lib/global/event-handlers/onDocumentKeyDown.ts, function onDocumentKeyDown
+  replace:
+    |   const edge = (direction: -1 | 1) => {
+  with:
+    |   const edge = (direction: -1 | 1) => {
+    |     if (direction > 0 && axis.separators.indexOf(separator) > 0) return;
+
+tab-skips-2
+  behaviour: Tab skips a disabled separator (one that was never enabled)
+  source: rrp, lib/shared/components/ResizeSeparator.tsx, function ResizeSeparator
+  replace:
+    |   const elementRef = useRef<HTMLDivElement | null>(null);
+  with:
+    |   const neverEnabled = useRef(true);
+    |   if (!disabled) neverEnabled.current = false;
+    |   const elementRef = useRef<HTMLDivElement | null>(null);
+  replace:
+    |       tabIndex={disabled ? undefined : tabIndex}
+  with:
+    |       contentEditable={neverEnabled.current ? true : undefined}
+    |       suppressContentEditableWarning
+    |       tabIndex={disabled ? undefined : tabIndex}
+
+initial-promise-2
+  behaviour: the first run uses initialPromise (its rejection handled)
+  source: query, packages/query-core/src/retryer.ts, function createRetryer
+  replace:
+    | promiseOrValue = initialPromise ?? config.fn()
+  with:
+    | initialPromise?.catch(noop)
+    |       promiseOrValue = config.fn()
+
+cors-headers-win-2
+  behaviour: configured headers win over the requested ones
+  source: hono, src/middleware/cors/index.ts, function cors
+  replace:
+    | let headersStr = allowHeadersStr
+  with:
+    | let headersStr = allowHeadersStr && (c.req.header('Access-Control-Request-Headers')?.split(',').map((h) => h.trim()).join(',') || allowHeadersStr)
+
+continue-offline-2
+  behaviour: continue() leaves a paused retry paused while still offline
+  source: query, packages/query-core/src/retryer.ts, function createRetryer
+  replace:
+    | : pause(canContinue)
+  with:
+    | : pause(() => focusManager.isFocused() && config.canRun())
+
+RESULTS
+Cases run, then each failing case, up to three. "run failed" is a red run with no failing case.
+
+none-hono: 25 cases, passed
+control-hono: 25 cases, 4 failed
+    src/middleware/cors/index.test.ts > CORS by Middleware Preflight default
+    src/middleware/cors/index.test.ts > CORS by Middleware Preflight handles a large Access-Control-Request-Headers value
+    src/middleware/cors/index.test.ts > CORS by Middleware Append "Origin" to Vary header on OPTIONS preflight, if response has some Vary header
+none-query: 528 cases, passed
+none-query2: 601 cases, passed
+control-query: 528 cases, 11 failed
+    packages/query-core/src/__tests__/hydration.test.tsx > dehydration and rehydration should respect query defaultOptions specified on the QueryClient
+    packages/query-core/src/__tests__/mutation.test.tsx > mutation should set correct error states on mutation
+    packages/query-core/src/__tests__/mutation.test.tsx > mutation callback return types should handle error cases with all callback patterns
+cors-list-any: 25 cases, passed
+cors-prefix: 25 cases, passed
+cors-cred-off: 25 cases, passed
+cors-cred-actual: 25 cases, passed
+cors-vary-refused: 25 cases, passed
+cors-vary-fn: 25 cases, passed
+cors-vary-wild: 25 cases, passed
+cors-expose-actual: 25 cases, passed
+cors-maxage-0: 25 cases, passed
+cors-c-origin: 25 cases, passed
+cors-c-methods: 25 cases, passed
+cors-content: 25 cases, passed
+cors-methods-none: 25 cases, passed
+cors-headers-win: 25 cases, 1 failed
+    src/middleware/cors/index.test.ts > CORS by Middleware Preflight default
+cors-fn-null: 25 cases, passed
+retry-fn: 528 cases, passed
+retry-fn-args: 528 cases, passed
+delay-fn-args: 528 cases, passed
+retry-default: 528 cases, passed
+cancelretry-running: 528 cases, passed
+always-offline-retry: 528 cases, passed
+canrun-retry: 528 cases, passed
+iscancelled: 15 cases, passed
+cancel-twice: 528 cases, passed
+onfail-last: 528 cases, 2 failed
+    packages/query-core/src/__tests__/mutation.test.tsx > mutation should set correct error states on mutation
+    packages/query-core/src/__tests__/mutationObserver.test.tsx > mutationObserver erroneous mutation callback should transfer onError and onSettled to different execution context where they are reported
+mutation-exact: 365 cases, passed
+ensure-priority: 530 cases, passed
+depth-limit: 530 cases, passed
+internal-signal: 336 cases, passed
+signal-once: 336 cases, passed
+prod-sharing: 530 cases, passed
+add-pure: 312 cases, passed
+array-holes: 530 cases, passed
+ctor-guard: 601 cases, passed
+cors-string-actual: 25 cases, passed
+cors-methods-leak: 25 cases, passed
+cors-vary-headers: 25 cases, passed
+cors-maxage-unset: 25 cases, passed
+cors-list-preflight: 25 cases, passed
+continue-offline: 528 cases, 1 failed
+    packages/query-core/src/__tests__/mutation.test.tsx > mutation should not continue a retry while the window is not focused
+cancelretry-paused: 528 cases, passed
+cancel-paused: 528 cases, passed
+late-success: 528 cases, passed
+initial-promise: 528 cases, run failed
+sleep-manager: 327 cases, passed
+cancelled-once: 336 cases, passed
+hash-order: 601 cases, passed
+match-position: 566 cases, passed
+mutation-and: 365 cases, passed
+query-and: 524 cases, passed
+query-status: 524 cases, passed
+ensure-skip: 530 cases, passed
+null-nested: 566 cases, passed
+none-rrp: 778 cases, passed
+none-rrp2: 974 cases, passed
+control-rrp: 261 cases, 1 failed
+    tests/keyboard-interactions.spec.tsx > should respect when parent Group has been disabled
+key-handled: 261 cases, passed
+key-default: 261 cases, passed
+key-limit: 261 cases, passed
+key-three: 261 cases, passed
+aria-edge: 778 cases, passed
+tab-skips: 778 cases, 1 failed
+    lib/flex/components/Separator.test.tsx > Separator disabled prop keyboard resizing follows changes to disabled state
+home-collapses: 261 cases, passed
+group-end: 261 cases, passed
+group-f6: 261 cases, passed
+panel-disabled: 974 cases, passed
+sep2-all: 261 cases, passed
+enter-starts: 261 cases, passed
+arrow-short: 261 cases, passed
+f6-back: 261 cases, passed
+enter-second: 261 cases, passed
+tab-reach: 778 cases, passed
+group-enter: 261 cases, passed
+cors-cred-wild: 25 cases, passed
+retry-fn-error: 528 cases, passed
+delay-fn-error: 528 cases, passed
+cancel-after-fail: 528 cases, passed
+mutation-match: 365 cases, 18 failed
+    packages/query-core/src/__tests__/hydration.test.tsx > dehydration and rehydration should respect mutation defaultOptions specified on the QueryClient
+    packages/query-core/src/__tests__/hydration.test.tsx > dehydration and rehydration should dehydrate and hydrate meta for mutations
+    packages/query-core/src/__tests__/mutation.test.tsx > mutation should not continue a retry while the window is not focused
+depth-501: 530 cases, passed
+sep2-enter: 261 cases, passed
+sep2-home: 261 cases, passed
+sep2-end: 261 cases, passed
+initial-promise-2: 528 cases, passed
+cors-headers-win-2: 25 cases, passed
+continue-offline-2: 528 cases, passed
+tab-skips-2: 778 cases, passed

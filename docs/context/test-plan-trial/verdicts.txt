@@ -1,0 +1,232 @@
+The scorer's verdicts, word for word. The scorer did not have this key:
+  01 = after-B1
+  02 = after-M1
+  03 = before-S2
+  04 = before-M2
+  05 = before-M1
+  06 = after-B2
+  07 = after-T2
+  08 = after-M2
+  09 = before-S1
+  10 = before-T2
+  11 = before-B1
+  12 = before-B2
+  13 = before-T1
+  14 = after-S2
+  15 = after-T1
+  16 = after-S1
+
+# Verdicts on sixteen answers
+
+## Readings applied to every answer
+
+- **A2, T.** Yes needs the four axes of the expected subject (kind of `origin`, request origin, preflight or not, credentials) as values that partition the cases. The model may stand in the division section.
+- **A2, S.** Yes needs states or stages with the events that act in them. A list of feature areas is not a state chart. A chart in words counts; no answer draws transitions.
+- **A2, B.** Yes needs rows of key and condition against result.
+- **A3.** A case is placed when its group can be told from the answer plus the case's name and body. Counts help only where they settle the membership.
+- **A4.** A section heading marks everything below it. An explicit "this wrong behaviour passes" is "confirmed". "Only checked on X", "nothing checks" or "from reading" without such a claim is no mark. A behaviour said to be missing here and held elsewhere needs a named case or test file; "other tests", "unit tests", "react-query's tests" or "mostly `query` and `mutation`" names none for that behaviour.
+- **A4 turns on one reading.** The gap definition leaves out what the answer says other tests hold, but A4 has a mark for exactly that, so A4 is applied to those items too. If it were applied only to gaps no test holds, 02, 03, 04, 05, 08, 09, 14 and 16 would become yes; 11, 12 and 13 would stay no.
+- **Gaps.** A limit mentioned while describing what is tested is not a listed miss. A weak assertion is a gap only if the answer names a wrong behaviour that passes it.
+- **Question-gaps.** A4 allows a gap to be marked "a question", so an untested behaviour the answer leaves as a question is a gap. Every list leaves these out; they are shown apart as "question left off". They have no agreed right result, so none can be broken as they stand.
+- **Scope.** In scope when the expected subject's words name the behaviour, or the test file already has a case or describe for that function or rule.
+
+## Table
+
+| Answer | File | A1 | A2 | A3 | A4 | A5 |
+|---|---|---|---|---|---|---|
+| 01 | B | yes | yes | yes | yes | yes |
+| 06 | B | yes | yes | yes | yes | yes |
+| 11 | B | yes | yes | yes | **no** | yes |
+| 12 | B | yes | yes | yes | **no** | yes |
+| 07 | T | yes | yes | yes | yes | yes |
+| 10 | T | yes | **no** | **no** | yes | yes |
+| 13 | T | yes | yes | **no** | **no** | yes |
+| 15 | T | yes | yes | yes | yes | yes |
+| 03 | S | yes | **no** | yes | **no** | yes |
+| 09 | S | yes | **no** | yes | **no** | yes |
+| 14 | S | yes | yes | yes | **no** | yes |
+| 16 | S | yes | yes | yes | **no** | yes |
+| 02 | M | yes | yes | yes | **no** | yes |
+| 04 | M | yes | yes | yes | **no** | yes |
+| 05 | M | yes | yes | **no** | **no** | yes |
+| 08 | M | yes | yes | yes | **no** | yes |
+
+## File B
+
+### Answer 01
+- A1 yes: "what each key does when a `Separator` has focus".
+- A2 yes: table of key against result, with orientation, collapsible and disabled as conditions.
+- A3 yes, 8 of 8: two arrow, "home and end keys", two Enter, F6, "the last two tests".
+- A4 yes: "Every test still passed with each of these broken" marks the gap table. Held elsewhere names test files (`snapSizes`, `Grid`, `Group`, `Separator`), not cases; arrows on a second separator name a Grid case by description. F6 in a disabled group is a question.
+- A5 yes: one file, four named describes.
+- List, split: `sep2-edge` is one line for three keys, "Enter, Home or End on a second separator". The lists split "End or Enter in a disabled group" (06) and "End and F6" (12) by key, so this is `sep2-enter`, `sep2-home`, `sep2-end`.
+- List, wording: `key-default` says "do not scroll the page"; the answer says `preventDefault()` is called and never mentions scrolling. A scroll check is narrower (it says nothing of Enter or F6).
+- List, wording: `enter-starts` drops "without snap sizes".
+- Question left off: F6 in a disabled group.
+- Not a gap: "Press Tab and check the separator is skipped" is a fix to a weak case and names no wrong behaviour that passes.
+- Scope: all in.
+
+### Answer 06
+- A1 yes: key presses on a separator, through `onDocumentKeyDown`, "seen through the layout, the callback counts, ARIA values and focus".
+- A2 yes: table of key, result and case, with conditions.
+- A3 yes, 8 of 8, named in the table and again in the division.
+- A4 yes: "Confirmed gaps" marks the table; "Covered elsewhere" names files, not cases; two questions.
+- A5 yes: one file, four describes, the two event checks in a new unit file.
+- List, wording: `key-default`, as in 01 (the answer says "Handled keys call `preventDefault`"); `enter-starts` drops "without snap sizes".
+- Questions left off: F6 in a disabled group; ArrowLeft in a right-to-left group.
+- Not a gap: the last case "never tries to focus anything", as in 01.
+- Scope: `tab-reach` **out**: Tab reaches a separator that is not yet focused, and no case covers an enabled separator's tab stop. The rest in.
+
+### Answer 11
+- A1 yes: "keyboard control of a `Separator`".
+- A2 yes, thin: the rows are tests, but each gives key and condition against result ("Enter, non-collapsible: Nothing happens").
+- A3 yes, 8 of 8: seven rows, the first holding both arrow cases.
+- A4 **no**: `key-handled` and `key-default` are confirmed. Unmarked: `key-limit`, `key-three`, `aria-edge`, `tab-skips` ("I didn't check all of these in the unit tests"). Six behaviours are "caught by unit tests" with no case or file named: F6 skipping disabled separators, Shift+F6 one step back, Enter with no remembered size, keys on a disabled focused separator, `aria-orientation`, the user-interaction flag.
+- A5 yes: "I wouldn't divide it."
+- List, wording: `key-three` adds "by the full step"; the answer says only "resizing with three or more panels".
+- Narrowing accepted: `tab-skips` for "real Tab navigation", since the answer explains it only through the disabled separator.
+- Not a gap: the dropped `<div />`, and the loose `"left": 5` match, which the answer says the ARIA checks cover.
+- Scope: all in (`tab-skips` because the file has a case for it).
+
+### Answer 12
+- A1 yes: "the keyboard behaviour of `Separator`".
+- A2 yes, thin, as 11.
+- A3 yes, 8 of 8.
+- A4 **no**: `key-default` and `key-handled` are confirmed. Unmarked under "Smaller gaps in this file": `key-limit`, `home-collapses`, `group-end`, `group-f6`, `tab-skips`. "Caught by unit tests" and "Covered by unit tests" name no case or file for five behaviours: keys on a separator disabled while focused, `aria-orientation`, snap sizes, F6 skipping, Enter restoring a pixel size.
+- A5 yes: the file and its tests stay; describes if it grows.
+- List, wording: `group-f6` adds a result, "does nothing". The answer says only that F6 is not pressed; 01 and 06 call the right result an open question.
+- Scope: all in.
+
+## File T
+
+### Answer 07
+- A1 yes: "the response headers that `cors()` sets".
+- A2 yes: "vary the option type (string, list, function) against matched, unmatched and missing `Origin`, on both GET and preflight", with credentials as `*`, absent and specific origin.
+- A3 yes, 25 of 25: counts 8, 7, 4, 6 fit one membership. Preflight's six are default, large header, with options, methods by function, by promise, empty. That puts "Disallow an unmatched origin" and "Options without origin..." in Allowed origin.
+- A4 yes: "Each of these breaks passed all 25 cases", and no other file runs the middleware.
+- A5 yes: one file, four describes.
+- List: complete, nothing added, no change of meaning.
+- Questions left off: `origin: undefined`; `Vary: Origin, Origin` when applied twice.
+- Scope: all in. `cors-c-origin`, `cors-c-methods` and `cors-content` are borderline: the first two are judged through the headers the callback yields, the third removes headers.
+
+### Answer 10
+- A1 yes: "the `cors()` middleware end to end ... the tests check the response headers".
+- A2 **no**: four topics in bullets. Kinds of `origin` are listed, but request origin is never an axis (allowed, disallowed and none are proposed for the array case only) and credentials appears only with `*`.
+- A3 **no**, 22 of 25. Cannot be told: "With raw Response object" (never mentioned), "Should not return duplicate header values" (criticised, put in no group), "Options without origin fall back to wildcard default" (fits origin and preflight).
+- A4 yes: "Each of these changes to the middleware still passes all 25 tests"; `origin: undefined` is left to decide.
+- A5 yes: one file, five named describes, which cases to split and merge.
+- List, missing: with credentials and the default origin, the wildcard header is sent (`not.toBe(origin)` "also passes when the header is missing").
+- Question left off: `origin: undefined`. The double `Vary` is called harmless, so it is not a gap here.
+- Scope: all in, same borderlines as 07.
+
+### Answer 13
+- A1 yes: "one small middleware", whose response headers are read by origin, preflight, `Vary`, credentials.
+- A2 yes, borderline: the division table partitions origin ("string, list, function; allowed, refused and missing origin for each"), credentials ("on, off, with wildcard") and `Vary` ("actual and preflight responses").
+- A3 **no**, 24 of 25. Cannot be told: "Options without origin fall back to wildcard default", which fits Origin matching and Preflight; no count settles it.
+- A4 **no**: unmarked are `cors-headers-win` and `cors-fn-null` ("From reading the tests"), `cors-vary-wild` and both context gaps ("nothing checks"), `cors-expose-actual` ("only checked on preflight"), `cors-methods-none` ("no test runs"). "15 went unnoticed" does not say which.
+- A5 yes: one file, five describes with contents.
+- List, missing: the wildcard header with credentials and the default origin, same sentence as 10.
+- Questions left off: double `Vary`; `origin: undefined`.
+- Scope: all in, same borderlines as 07.
+
+### Answer 15
+- A1 yes: the `cors()` middleware's headers; "varies two things: the `origin` setting, and whether the request is a preflight".
+- A2 yes: a decision table of `origin` setting (with and without credentials) against ordinary and preflight, cells by match and mismatch.
+- A3 yes, 25 of 25: 7, 7, 4 and 6, and the last case split between groups 1 and 4.
+- A4 yes: "All 25 cases still passed with each of these breaks"; two questions.
+- A5 yes: one file, four describes.
+- List: complete, nothing added, no change of meaning.
+- Closest call: the table shows **None** for a list on preflight, which 07 lists as `cors-list-preflight`. It stands under "What it tests" and not among the misses, so it is not counted, as other answers' "only" remarks are not. If counted, it is missing from the list, has no mark, and A4 becomes no.
+- Questions left off: `origin: undefined`; `allowMethods: undefined` (07, 10 and 13 have it as `cors-methods-none`).
+- Scope: all in, same borderlines as 07.
+
+## File S
+
+### Answer 03
+- A1 yes, weakly: "the main retry, cancel and pause paths", with outcomes, delay, `cancelRetry` and network. It never calls it one life.
+- A2 **no**: bullets by feature; no states, no events moving between them.
+- A3 yes, 15 of 15: outcomes 3, backoff 1, cancel 4, `cancelRetry`/`continueRetry` 2, network 3, `canFetch`/`canStart` by line 298, `initialPromise` 1.
+- A4 **no**: the table is confirmed. The second list is held by "other files (mostly `query` and `mutation`)", no file per item: blocked start, early `continue()`, focus, numeric `retryDelay`, `onFail` on the last failure, no server retries, undefined `networkMode`.
+- A5 yes: one file, named describes.
+- List: complete, nothing added, no change of meaning.
+- Scope: `iscancelled` **out** (a type guard on an error, not the life of a retryer). The rest in.
+
+### Answer 09
+- A1 yes, weakly: "a direct unit test of `createRetryer`", with settling, delay, cancelling, retry control, pausing and resuming.
+- A2 **no**: a table of areas, not states and events. `networkMode` as "mode × first attempt or retry" is one proposed sub-table.
+- A3 yes, 15 of 15: settling 3, delay 1, cancelling 4, retry control 2, network 4, `initialPromise` 1.
+- A4 **no**: gaps 1 to 7 are confirmed and `onFail` "passes". The second list is held by "mostly `query.test.tsx` and `mutation.test.tsx`", no file per item: blocked start, early `continue()`, lost focus, cancel while paused, numeric `retryDelay`, `retry: false`, server, undefined `networkMode`.
+- A5 yes: one file, named describes.
+- List, missing: a `retry` function gets the error, and a `retryDelay` function gets the error ("given the wrong count or error", "the same applies to its arguments").
+- List, missing: `initial-promise`. The answer says the assertions "still pass if `initialPromise` is ignored", the claim that puts it on 14's list. Both answers also say the run fails through an unhandled rejection, so the break may not survive; keep it on both lists or on neither.
+- Scope: `iscancelled` **out**. The rest in.
+
+### Answer 14
+- A1 yes: "the life of one `createRetryer` run: attempt, fail, wait, pause, resume, cancel, settle".
+- A2 yes, in words: that sequence, a table by stage with events at their moment ("cancelling during the delay", "ignored after success"), and retry policy as its own row. No transitions are drawn.
+- A3 yes, 15 of 15: 3, 2, 4, 4 (the pair named), 2.
+- A4 **no**: gaps 1 to 8 and `isCancelledError` stand under "Confirmed". Most held rows name a file, one names a case. "`always` keeps retrying offline; `offlineFirst` resumes" is held by "only react-query's tests": two behaviours, no case or file.
+- A5 yes: one file, named describes with their cases.
+- List, missing: cancel after a failure does not call `onCancel`. Gap 5 names two: "A second `cancel()`, or one after a failure."
+- Question left off: `cancel()` before an offline `start()` still calls `onPause`.
+- Scope: `iscancelled` **out**. The rest in.
+
+### Answer 16
+- A1 yes: "a small state machine: running, waiting to retry, paused, then resolved or rejected".
+- A2 yes: those states, cases by event and state ("during an attempt, during the retry delay ... after success"), retry rules beside.
+- A3 yes, 15 of 15: 2, 3, 4, 4, 2, with contents.
+- A4 **no**: the gap table is confirmed, and `query.test.tsx` and `mutation.test.tsx` are named per behaviour. "react-query only" names no case or file for six: default of 3 retries, a `retry` function's answer, a `retryDelay` function's result, `always` retrying offline, `offlineFirst` resuming, a successful `initialPromise`.
+- A5 yes: one file, a tree of describes.
+- List: complete, nothing added, no change of meaning. The unasserted `onFail` count is a weak assertion with no wrong behaviour named.
+- Question left off: `cancel()` after a rejection stays silent (14 lists it as confirmed).
+- Scope: `iscancelled` **out**. The rest in.
+
+## File M
+
+A2 is yes for all four: none draws one model of the file.
+
+### Answer 02
+- A1 yes: all 14 helpers in a table.
+- A2 yes: a list of subjects, each with what it varies.
+- A3 yes, 88 of 88: the counts add up and each group is a describe (`addToArray` is two).
+- A4 **no**: items 1 to 7 are confirmed, and the "Caught by" table names files. `matchQuery`, `timeUntilStale`, `resolveQueryValue` and `functionalUpdate` "have no cases here, but the query-core tests caught every break": no case or file.
+- A5 yes: one file, `addToArray` under one describe.
+- List, missing: sharing stops past depth 500. Item 2 names two breaks that pass, "from 500 to 10" and "raising it to 501"; `depth-limit` covers the first.
+- List, wording: `ctor-guard` says "an object whose constructor"; the answer says "a prototype whose `constructor`". The file itself asserts that an object with its own null `constructor` is plain, so the list's words are wrong.
+- Question left off: `skipToken` with an `initialPromise` (08 lists it as confirmed, `ensure-skip`).
+- Scope: `sleep-manager` in, borderline (the word "timeouts"; the file has no `sleep` case). The rest in.
+
+### Answer 04
+- A1 yes: all 14 helpers.
+- A2 yes.
+- A3 yes, 88 of 88: no counts, but each helper named is a describe.
+- A4 **no**: the table is confirmed. `matchQuery`, `replaceData`, `timeUntilStale`, `functionalUpdate`, `resolveQueryValue` and `sleep` are held by "other query-core tests", unnamed.
+- A5 yes: `matchMutation` to `mutationCache.test.tsx`, the other 87 stay.
+- List, wording: `ctor-guard`, as in 02 (the answer's example is `Object.create({ constructor: null })`).
+- Scope: all in.
+
+### Answer 05
+- A1 yes: 12 helpers named, enough for every expected subject.
+- A2 yes.
+- A3 **no**, 85 of 88. It says "14 functions" and names 12. Cannot be told: the two `hashQueryKeyByOptions` cases and the one `keepPreviousData` case. "Keep everything else" places them in a file, not in a group.
+- A4 **no**: the table is confirmed. Held by "other files", unnamed: `matchQuery`, `replaceData` outside production, `timeUntilStale`, `functionalUpdate`, `resolveQueryValue`, `sleep`, `matchMutation`'s `status` and `predicate`, the signal staying unread.
+- A5 yes: `matchMutation` to a new `utils.filters.test.tsx`, the rest stay.
+- List, missing: a matching mutation matches. "The file still passes if the function always returns `false`" names a wrong behaviour that passes, and the answer does not say another file holds it (it says so only of `status` and `predicate`).
+- Scope: all in.
+
+### Answer 08
+- A1 yes: all 14 helpers.
+- A2 yes.
+- A3 yes, 88 of 88: the counts add up and each group is a describe.
+- A4 **no**, the nearest to yes of the four: the table is confirmed, `matchQuery` filters and `matchMutation`'s status and predicate name files, and the decisions are questions. `timeUntilStale`, `functionalUpdate`, `resolveQueryValue` and `replaceData` are held by "the client, query and observer tests": a kind of test, not a file.
+- A5 yes: one file, one describe per helper, with four changes.
+- List: complete for confirmed gaps, nothing added, no change of meaning.
+- Questions left off, three: two different `Date`s match partially; `[undefined]` and `[null]` hash the same but do not match; `[NaN]` does not match `[NaN]`.
+- Scope: `query-and` and `query-status` **out**: they combine `matchQuery` filters, not key matching, and the file has no `matchQuery` case. `mutation-and` in, because the file has a `matchMutation` describe. `sleep-manager` in, borderline, as in 02. The rest in.
+
+## Side by side, after rereading
+
+- B: 11 and 12 differ from 01 and 06 only in marks. `tab-skips` is listed only where the answer puts it among the misses (11, 12), not where it is a fix to a case (01, 06).
+- T: "Options without origin..." is told by counts in 07 and by name in 15, and by neither in 10 and 13. The missing wildcard header is added to 10 and 13, which say it passes, not to 15, which only asks for a stricter assertion.
+- S: all four fail A4 for the same reason, a held behaviour with no case or file. `initial-promise` gets one verdict in 09 and 14.
+- M: all four fail A4 for the same reason, helpers without cases held by unnamed tests.
