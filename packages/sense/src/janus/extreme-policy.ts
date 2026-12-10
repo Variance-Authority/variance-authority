@@ -73,6 +73,8 @@ export interface ExtremePolicy {
    * those runs exited; undefined when they can be.
    */
   readonly leftOut: (ends: readonly (Pick<RunEnd, 'stopped' | 'threw'> & { readonly exit: number })[], exit: number) => string | undefined;
+  /** Whether a test stopped in some of those runs and not in the others: the runs at once may have collided. */
+  readonly collides: (ends: readonly (Pick<RunEnd, 'stopped' | 'threw'> & { readonly exit: number })[]) => boolean;
 }
 
 /** The names taken for a line that could not run on the values it got: a read of `undefined`, a text that does not parse. */
@@ -114,8 +116,7 @@ export const EXTREME: ExtremePolicy = {
     return last.frame === undefined ? undefined : { at: last.frame };
   },
   leftOut: (ends, exit) => {
-    // The one place an exit code is read: with nothing broken, a body that ended in a run that exited 0 is a pass, also where the report cannot say which test of a name it was.
-    const stopped = ends.map((end) => end.stopped ?? (end.threw === false && end.exit === 0 ? false : undefined));
+    const stopped = stoppedIn(ends);
     if (stopped.some((each) => each === undefined)) return 'the command leaves no record of how it ended';
     const stops = stopped.filter(Boolean).length;
     if (stops === 0) return undefined;
@@ -123,4 +124,14 @@ export const EXTREME: ExtremePolicy = {
     // A test that stops in some copies alone collides with itself: a break it stops on would read as noticed.
     return `it stops in ${stops} of ${stopped.length} unbroken runs at once, so a break it stops on cannot be told from runs that collide: run the asked tests safe to run in parallel from one directory`;
   },
+  collides: (ends) => {
+    const stopped = stoppedIn(ends);
+    const stops = stopped.filter(Boolean).length;
+    return stops > 0 && stops < stopped.length && !stopped.includes(undefined);
+  },
 };
+
+/** Whether a test stopped in each run with nothing broken, undefined where its record does not say. The one place an exit code is read: a body that ended in a run that exited 0 is a pass, also where the report cannot say which test of a name it was. */
+function stoppedIn(ends: readonly (Pick<RunEnd, 'stopped' | 'threw'> & { readonly exit: number })[]): (boolean | undefined)[] {
+  return ends.map((end) => end.stopped ?? (end.threw === false && end.exit === 0 ? false : undefined));
+}

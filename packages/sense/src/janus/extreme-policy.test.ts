@@ -19,6 +19,15 @@ describe('EXTREME.leftOut', () => {
   });
 });
 
+describe('EXTREME.collides', () => {
+  it('reads a collision only where a test stopped in some unbroken runs and ended clean in the others', () => {
+    const collides = (...stopped: (boolean | undefined)[]) => EXTREME.collides(stopped.map((each) => ({ stopped: each, exit: 1 })));
+
+    expect(collides(false, true, true, true)).toBe(true);
+    expect([collides(false, false), collides(true, true), collides(true), collides(false, true, undefined)]).toEqual([false, false, false, false]);
+  });
+});
+
 describe('EXTREME.stop', () => {
   it('names a limit by how the attempt ended, any other failure by its frame, and nothing a record does not say', () => {
     const stopped = (last?: { ended: string; message?: string; frame?: string }) => EXTREME.stop({ stopped: true, entered: true, ...(last === undefined ? {} : { last }) });
