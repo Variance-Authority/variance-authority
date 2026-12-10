@@ -37,8 +37,8 @@ interface BreakPlan {
 
 /**
  * One line a seam writes: a break reached outside any attempt, how many
- * cases the file's collection planned, a break attempt begun, a clean attempt, the first or the closing `control` one, with
- * the breaks it hit, a break attempt ended, and a case that failed after its
+ * cases the file's collection planned, a break attempt begun, a clean attempt, the first or a closing `control` one, with
+ * the breaks it hit, a break attempt ended, and a case that failed after a
  * closing attempt ended, and the milliseconds a case's next attempt waits for
  * the runner's own limit on one the seam stopped, in which the run writes
  * nothing, then `0` once that wait is over. Only the Vitest seam stops an
