@@ -104,6 +104,11 @@ describe('knowing which halves are talking', () => {
     // API 8 drops the origin every push now states.
     expect(versionNote({ known: true, api: 8 }, NOTHING)).toContain('where a subject comes from');
 
+    // API 9 refuses the state a note is in, which only a project that reads the
+    // deployment's concerns can ask for.
+    expect(versionNote({ known: true, api: 9 }, SHARE)).toContain('--state noted');
+    expect(versionNote({ known: true, api: 9 }, NOTHING)).toBeUndefined();
+
     // API 4 keeps concerns but predates the share token reading what review
     // settled; only a project whose share token is for this deployment would
     // read with it.

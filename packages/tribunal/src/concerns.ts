@@ -106,11 +106,7 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
 
   /** What a concern copies from the picture it is raised on, so it still says it once that is swept. */
   async function raisedOn({ build, side, picture, subject }: RaiseConcern): Promise<RaisedOn> {
-    if ((build === undefined) === (picture === undefined)) {
-      throw new ReviewError('a concern is raised on a picture: name one `build` or one `picture`');
-    }
-    if (picture !== undefined) {
-      if (side !== undefined) throw new ReviewError('`side` names a picture of a `build`, and `picture` already names one');
+    if (build === undefined) {
       const baseline = await db
         .prepare('SELECT 1 FROM baselines WHERE project = ? AND subject = ? AND object_key = ?')
         .bind(project, subject, picture)
@@ -123,17 +119,17 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
         `SELECT b.build, b."commit", b.branch, s.before_key, s.after_key
            FROM build_subjects s JOIN builds b ON b.project = s.project AND b.build = s.build
           WHERE s.project = ?1 AND s.subject = ?2
-            AND ${picture === undefined ? 's.build = ?3' : '(s.after_key = ?3 OR s.before_key = ?3)'}
+            AND ${build === undefined ? '(s.after_key = ?3 OR s.before_key = ?3)' : 's.build = ?3'}
           ORDER BY s.at_ms DESC, s.build DESC LIMIT 1`,
       )
-      .bind(project, subject, (picture ?? build)!)
+      .bind(project, subject, build ?? picture)
       .first<Row>();
     if (row === null) {
       throw new ReviewError(
-        picture === undefined
-          ? `build "${build}" has no subject "${subject}". A concern names a render ` +
-              'somebody looked at, and this build never showed that one'
-          : `"${subject}" has no picture "${picture}" kept here. It may have been replaced, or its build removed`,
+        build === undefined
+          ? `"${subject}" has no picture "${picture}" kept here. It may have been replaced, or its build removed`
+          : `build "${build}" has no subject "${subject}". A concern names a render ` +
+              'somebody looked at, and this build never showed that one',
       );
     }
     const after = optionalText(row, 'after_key', 'a build subject');
@@ -141,6 +137,9 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
     const shown = picture === undefined ? after !== undefined : after === picture;
     const on = side ?? (shown ? 'after' : 'before');
     const key = on === 'after' ? after : before;
+    if (picture !== undefined && key !== picture) {
+      throw new ReviewError(`build "${build}" no longer has the picture "${picture}" of "${subject}". It was pushed again: reload the page`);
+    }
     if (key === undefined && side !== undefined) {
       throw new ReviewError(`build "${build}" kept no ${side} picture of "${subject}"`);
     }

@@ -8,9 +8,9 @@
  */
 
 import { useCallback, useState, type ReactElement } from 'react';
-import { CONCERN_STATES, type Concern, type ConcernPage, type ConcernState } from '../concern-types.js';
+import { CONCERN_STATES, type Concern, type ConcernPage, type ConcernState, type RaisedOn } from '../concern-types.js';
 import type { ReviewClient } from './client.js';
-import { ConcernForm, type RaisedOn } from './concern-form.js';
+import { ConcernForm } from './concern-form.js';
 import { ConcernTrail } from './concerns.js';
 import { Rest, SearchForm, usePages } from './paged.js';
 import { useReading } from './reading.js';
@@ -99,7 +99,7 @@ export function NotesPage({
 function pictureOf({ build, expired, picture }: Concern): RaisedOn | undefined {
   if (picture === undefined || !picture.held) return undefined;
   if (build === undefined || expired === true || picture.side === 'baseline') return { picture: picture.id };
-  return { build, side: picture.side };
+  return { build, side: picture.side, picture: picture.id };
 }
 
 function NoteView({

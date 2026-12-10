@@ -86,13 +86,23 @@ export interface Concern {
 /** How many concerns stand in each state, over the subjects one build showed. */
 export type ConcernTally = Readonly<Record<ConcernState, number>>;
 
-/** Raised on a build's picture or on one named by its id: exactly one of `build` and `picture`. */
-export interface RaiseConcern {
-  readonly build?: string;
-  /** Which of the build's pictures. Unset is `after`, or `before` when that is all it kept. A stated side must have one. */
-  readonly side?: 'before' | 'after';
-  /** Any picture still kept for the subject: its baseline, or else the newest build that has it. */
-  readonly picture?: string;
+/** The picture a concern is raised on: one of a build's, or any still kept for the subject. */
+export type RaisedOn =
+  | {
+      readonly build: string;
+      /** Unset is the side `picture` is on, else `after`, or `before` when that is all the build kept. */
+      readonly side?: 'before' | 'after';
+      /** The id of the picture its writer saw. Refused when the build was pushed again without it. */
+      readonly picture?: string;
+    }
+  | {
+      readonly build?: never;
+      readonly side?: never;
+      /** The subject's baseline, or else the picture of the newest build that has it. */
+      readonly picture: string;
+    };
+
+export type RaiseConcern = RaisedOn & {
   readonly subject: string;
   readonly title: string;
   readonly by: string;
@@ -102,7 +112,7 @@ export interface RaiseConcern {
   readonly evidence?: readonly string[];
   /** `open` when unset. */
   readonly state?: ConcernState;
-}
+};
 
 export interface MoveConcern {
   readonly state: ConcernState;

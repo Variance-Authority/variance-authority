@@ -142,7 +142,8 @@ const ADDED: readonly {
   },
   {
     api: 10,
-    symptom: 'The deployment takes no note on a baseline and has no page that searches the notes people wrote',
+    for: 'share',
+    symptom: 'The deployment refuses `variance ask concerns --state noted`, because it keeps no notes',
   },
 ];
 

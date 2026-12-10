@@ -9,9 +9,9 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
-import type { Concern, ConcernState, ConcernTally, RaiseConcern } from '../concern-types.js';
+import type { Concern, ConcernState, ConcernTally, RaiseConcern, RaisedOn } from '../concern-types.js';
 import type { ReviewClient } from './client.js';
-import { ConcernForm, named, type Noted, type RaisedOn } from './concern-form.js';
+import { ConcernForm, named, type Noted } from './concern-form.js';
 import { useReading } from './reading.js';
 import { messageOf } from './shell.js';
 import { when } from './text.js';

@@ -290,10 +290,20 @@ describe('a note on any picture still kept', () => {
     ).rejects.toThrow(/no before picture/);
   });
 
-  it('names one build or one picture, not both and not neither', async () => {
-    const about = { subject: SUBJECT, title: 'x', by: 'marina' };
-    await expect(concerns.raise(about as never)).rejects.toThrow(/one `build` or one `picture`/);
-    await expect(concerns.raise({ ...about, build: 'ci-1001', picture: 'p' } as never)).rejects.toThrow(/one `build` or one `picture`/);
+  it('is on the picture its writer saw, and refused once its build was pushed again without it', async () => {
+    const about = { build: 'ci-1001', subject: SUBJECT, by: 'marina' };
+    const seen = (await concerns.raise({ ...about, title: 'One' })).picture!.id;
+    const was = (await concerns.raise({ ...about, side: 'before', title: 'Two' })).picture!.id;
+    expect(await concerns.raise({ ...about, picture: was, title: 'Three' })).toMatchObject({
+      build: 'ci-1001',
+      commit: 'abc123',
+      picture: { id: was, side: 'before' },
+    });
+
+    const { before } = ingest().images![SUBJECT]!;
+    await review.ingest(ingest({ images: { [SUBJECT]: { before: before! } } }));
+    await expect(concerns.raise({ ...about, picture: seen, title: 'Four' })).rejects.toThrow(/no longer has the picture/);
+    await expect(concerns.raise({ ...about, side: 'after', picture: was, title: 'Five' })).rejects.toThrow(/no longer has the picture/);
   });
 
   it('reads back its commit, branch and picture once its build is swept, and says the picture is gone', async () => {

@@ -1,4 +1,4 @@
-import { CONCERN_STATES, type ConcernRegion, type ConcernState, type RaiseConcern } from './concern-types.js';
+import { CONCERN_STATES, type ConcernRegion, type ConcernState, type RaisedOn } from './concern-types.js';
 import { createConcernStore, regionOf, type ConcernStore } from './concerns.js';
 import type { D1Like } from './bindings.js';
 import { attested, attributed, requires, type Principal } from './worker-auth.js';
@@ -121,20 +121,23 @@ function words(body: Readonly<Record<string, unknown>>): { note?: string; hypoth
   return out;
 }
 
-/** The picture the concern is about: a build's, by its side, or any kept one, by its id. */
-function raisedOn(body: Readonly<Record<string, unknown>>): Pick<RaiseConcern, 'build' | 'side' | 'picture'> {
+/** The picture the concern is about: a build's, by its side or its id, or any kept one, by its id. */
+function raisedOn(body: Readonly<Record<string, unknown>>): RaisedOn {
   const { side } = body;
-  if ((body['build'] === undefined) === (body['picture'] === undefined)) {
-    throw new BadRequest('the concern names either the `build` it is about or the id of a kept `picture`');
-  }
-  if (body['picture'] !== undefined) {
-    if (side !== undefined) throw new BadRequest('`side` names a picture of a `build`, and `picture` already names one');
-    return { picture: string(body, 'picture', 'the concern') };
+  const picture = body['picture'] === undefined ? undefined : string(body, 'picture', 'the concern');
+  if (body['build'] === undefined) {
+    if (picture === undefined) throw new BadRequest('the concern names the `build` it is about, or the id of a kept `picture`');
+    if (side !== undefined) throw new BadRequest('`side` names a picture of a `build`, and the concern names no build');
+    return { picture };
   }
   if (side !== undefined && side !== 'before' && side !== 'after') {
     throw new BadRequest(`\`side\` must be before or after; received ${describe(side)}`);
   }
-  return { build: string(body, 'build', 'the concern'), ...(side === undefined ? {} : { side }) };
+  return {
+    build: string(body, 'build', 'the concern'),
+    ...(side === undefined ? {} : { side }),
+    ...(picture === undefined ? {} : { picture }),
+  };
 }
 
 function titleOf(body: Readonly<Record<string, unknown>>): string {

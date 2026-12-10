@@ -89,7 +89,7 @@ describe('the concern routes', () => {
     expect(((await raised.json()) as { concern: Record<string, unknown> }).concern).not.toHaveProperty('region');
   });
 
-  it('raises a note on a side of a build or on a baseline, and refuses a body that names neither or both', async () => {
+  it('raises a note on a side of a build or on a baseline, and refuses a body that names neither', async () => {
     const raise = (body: object): Promise<Response> =>
       call('/review/concerns/raise', { token: REVIEW, body: { subject: SUBJECT, title: 'Nice', by: 'marina', ...body } });
     const decided = await call(`/review/builds/ci-1001/subjects/${encodeURIComponent(SUBJECT)}/decision`, {
@@ -106,9 +106,11 @@ describe('the concern routes', () => {
     expect(baseline.status).toBe(201);
     expect(((await baseline.json()) as { concern: Concern }).concern.picture?.side).toBe('baseline');
 
-    for (const body of [{}, { build: 'ci-1001', picture: 'x' }, { build: 'ci-1001', side: 'diff' }, { picture: 'x', side: 'after' }]) {
+    for (const body of [{}, { build: 'ci-1001', side: 'diff' }, { picture: 'x', side: 'after' }]) {
       expect((await raise(body)).status).toBe(400);
     }
+    expect((await raise({ build: 'ci-1001', picture: after.concern.picture!.id })).status).toBe(201);
+    expect((await raise({ build: 'ci-1001', picture: 'x' })).status).toBe(422);
     expect((await raise({ picture: 'x' })).status).toBe(422);
   });
 

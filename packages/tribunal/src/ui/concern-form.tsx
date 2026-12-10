@@ -7,15 +7,12 @@
  */
 
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
-import { CONCERN_STATES, type ConcernRegion, type ConcernState, type RaiseConcern } from '../concern-types.js';
+import { CONCERN_STATES, type ConcernRegion, type ConcernState, type RaiseConcern, type RaisedOn } from '../concern-types.js';
 import type { SubjectView } from '../review-types.js';
 import { number } from './text.js';
 
 /** The render a concern is written about. A picture read apart from a build has no regions and no sides. */
 export type Noted = Pick<SubjectView, 'subject' | 'regions'> & Partial<Pick<SubjectView, 'has'>>;
-
-/** The picture it is raised on: a build's, or one named by its id. */
-export type RaisedOn = Pick<RaiseConcern, 'build' | 'side' | 'picture'>;
 
 /**
  * What a reviewer can point at on this render, in the order they would.
@@ -87,8 +84,7 @@ export function ConcernForm({
     if (!ready) return;
     const region = scope === '' ? undefined : subject.regions[Number(scope)];
     onSave({
-      ...on,
-      ...(before ? { side: 'before' } : {}),
+      ...(before && on.build !== undefined ? { ...on, side: 'before' } : on),
       subject: subject.subject,
       title: title.trim(),
       by: reviewer,

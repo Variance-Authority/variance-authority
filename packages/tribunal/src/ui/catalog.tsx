@@ -219,15 +219,19 @@ function Notes({
 }): ReactElement | null {
   const viewing = useReading();
   const [opened, setOpened] = useState<{ readonly state: 'noted'; readonly seq: number }>();
+  const [writing, setWriting] = useState(false);
   const [written, setWritten] = useState(0);
   const count = notes + written;
+  // With no note to list, a closed form leaves nothing open.
+  const expanded = opened !== undefined && (count > 0 || writing);
+  const ask = (): void => setOpened({ state: 'noted', seq: 1 });
   if (count === 0 && (viewing || picture === undefined)) return null;
   return (
     <>
       <button
         type="button"
-        aria-expanded={opened !== undefined}
-        onClick={() => setOpened(opened === undefined ? { state: 'noted', seq: 1 } : undefined)}
+        aria-expanded={expanded}
+        onClick={() => (expanded ? setOpened(undefined) : ask())}
       >
         {count === 0 ? 'Write a note' : `Notes (${count})`}
       </button>
@@ -235,12 +239,18 @@ function Notes({
         <Concerns
           client={client}
           reviewer={reviewer}
-          on={picture === undefined ? undefined : picture.build === undefined ? { picture: picture.id } : { build: picture.build }}
+          on={picture && { picture: picture.id, ...(picture.build === undefined ? {} : { build: picture.build }) }}
           subject={{ subject, regions: [] }}
           asked={opened}
+          onWriting={setWriting}
           // A concern with one step was raised just now; more steps is one that moved.
           onChanged={(concern) => concern.events.length === 1 && setWritten((had) => had + 1)}
         />
+      )}
+      {!expanded || writing || viewing || picture === undefined ? null : (
+        <button type="button" onClick={ask}>
+          Write a note
+        </button>
       )}
     </>
   );

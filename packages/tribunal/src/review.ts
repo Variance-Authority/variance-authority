@@ -115,6 +115,7 @@ export type {
   ConcernTally,
   MoveConcern,
   RaiseConcern,
+  RaisedOn,
 } from './concern-types.js';
 export type {
   ChangelogChange,

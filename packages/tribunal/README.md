@@ -416,12 +416,12 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 | `POST /review/builds/{id}/subjects/{subject}/decision` | review | `{"decision":"approved"\|"rejected","by":"…","note":"…","baselineVersion":"…"}`. 409 when an approval's baseline moved since `baselineVersion` where this build changed it too, below |
 | `GET /review/builds/{id}/subjects/{subject}/{before\|after\|diff}.png` | review or view | one image, immutable and cacheable |
 | `GET /review/catalog[?query&after&limit]` | review or view | every subject the project has, in the order of [the catalog](#the-catalog) |
-| `GET /review/catalog/picture?subject&picture` | review or view | the picture a catalog item names, immutable and cacheable |
+| `GET /review/catalog/picture?subject&picture` | review or view | the picture a catalog item or a note names, immutable and cacheable |
 | `GET /review/changelog[?component&subject&since&limit]` | review, share or view | every approval, grouped by shape |
 | `GET /review/decisions[?build&subject&limit]` | review, share or view | every decision, newest first, reversals included: `{"decisions":[{"build","subject","decision","by","at","note"}]}`. Names `build`, `subject` or both; `limit` defaults to 200 and goes no higher |
 | `POST /review/sweep[?days=N]` | review | retention, below |
 | `GET /review/concerns[?build&subject&state&query&limit&before]` | review, share or view | the project's concerns, or those on a subject or on every subject a build showed, with the build's `tally` per state. [Notes](#notes) says how it is searched and paged |
-| `POST /review/concerns/raise` | review | `{"build","side","picture","subject","title","by","note","hypothesis","region":{x,y,width,height,component},"evidence":["…"],"state"}`. 201. Names a `build`, with `side` as `before` or `after`, or the id of any `picture` kept for the subject |
+| `POST /review/concerns/raise` | review | `{"build","side","picture","subject","title","by","note","hypothesis","region":{x,y,width,height,component},"evidence":["…"],"state"}`. 201. Names a `build`, with `side` as `before` or `after`, or the id of any `picture` kept for the subject. With both, it is refused when that build no longer has the picture |
 | `POST /review/concerns/{id}` | review | `{"state":"open"\|"investigating"\|"resolved"\|"noted","by","note","hypothesis"}`: the next step of its trail |
 | `GET /share/<mainline\|branch>/<line>/manifest.json` | ingest or share | the line's manifest, with its version as the `ETag`. 404 when nothing was published |
 | `PUT /share/<mainline\|branch>/<line>/manifest.json` | ingest | replace the manifest. With `If-Match: <ETag>` it replaces only that version, and with `If-None-Match: *` only when there is none. A stale version answers 412, and a write with neither header answers 428 |
@@ -504,7 +504,7 @@ else, where it does not look like a version mismatch:
 | API 4 | flagging a concern answers 404 |
 | API 5 | a share token is refused at `/review/changelog`, and there is no `/review/decisions` |
 | API 6 | every baseline description is refused as malformed |
-| API 7 | a run's GitHub Actions identity is refused, and `/auth/me` answers 404 |
+| API 7 | a run's GitHub Actions identity is refused, and there is no `/auth/me` |
 | API 8 | `/review/concerns/raise` answers 404 |
 | API 9 | a pushed subject's origin is dropped, and there is no catalog |
 | API 10 | a note cannot be written on a baseline |

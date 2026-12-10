@@ -143,8 +143,23 @@ describe('notes in the catalog', () => {
     await press('Write a note');
     await write('New look');
 
-    expect(sent).toEqual([expect.objectContaining({ build: 'ci-3' })]);
-    expect(sent[0]).not.toHaveProperty('picture');
+    expect(sent).toEqual([expect.objectContaining({ build: 'ci-3', picture: 'a' })]);
+  });
+
+  it('opens the form again after it was cancelled or saved', async () => {
+    const form = (): Element | null => host.querySelector('.va-concern-form');
+    await open({ page: 'catalog' }, { items: [{ ...ITEM, notes: 0 }], notes: () => ({ concerns: [] }) });
+    await press('Write a note');
+    await press('Cancel');
+    expect(host.querySelector('[aria-expanded="true"]')).toBeNull();
+    await press('Write a note');
+    expect(form()).not.toBeNull();
+
+    await write('First');
+    expect(form()).toBeNull();
+    await press('Write a note');
+    expect(form()).not.toBeNull();
+    expect(host.textContent).toContain('First');
   });
 
   it('shows the notes of an item with no picture, and offers no form', async () => {
@@ -222,7 +237,7 @@ describe('the notes page', () => {
     await press('Write another on this picture');
     await write('Better before');
 
-    expect(sent).toEqual([expect.objectContaining({ build: 'ci-3', side: 'before' })]);
+    expect(sent).toEqual([expect.objectContaining({ build: 'ci-3', side: 'before', picture: 'a' })]);
   });
 
   it('keeps what was typed when the service refuses it, and says why', async () => {
