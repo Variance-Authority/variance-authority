@@ -84,8 +84,9 @@ interface Shard {
  * `width` of them, in `scratch`. A break whose switch cannot be made is
  * undefined in `judged` from the start, as is every break the runs say nothing
  * of. A case its run went quiet or exited under ran no later break and no
- * closing clean attempt, so none of its breaks is judged: another pass tries
- * them without the break it stalled on, until no pass stalls.
+ * clean attempt to close the ones since the last, so none of those is judged:
+ * another pass tries them without the break it stalled on, until no pass
+ * stalls.
  */
 export function repeatedRun(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Repeating {
   let current = onePass(run, scratch, root, file, breaks, policy, width);
@@ -338,8 +339,9 @@ async function linesIn(out: string): Promise<Line[]> {
  * Each break's verdicts, test by test, undefined for a break reached outside
  * any attempt (as its module loads, in a hook, in a process the case starts),
  * and without a test whose attempts do not say: one a clean attempt reached and
- * its break attempt did not, a skipped one, a case that failed clean or closed
- * otherwise, or a run stopped at its whole deadline. A break left without a test
+ * its break attempt did not, a skipped one, a case that failed clean, a group
+ * of break attempts with a clean attempt on either side that took another path
+ * or with none after it, or a run stopped at its whole deadline. A break left without a test
  * is judged by another pass when its case stalled, and the caller says
  * whether a run of its own judges it. A test whose break attempt the seam stopped at its case's
  * deadline hung, and the break's other tests keep their verdicts. A break the
@@ -348,31 +350,52 @@ async function linesIn(out: string): Promise<Line[]> {
  */
 function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, policy: ExtremePolicy): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
   const outside = new Set<number>();
-  // What a clean attempt hit, or why it says nothing: it failed or skipped, or the case ran twice.
-  type Clean = ReadonlySet<number> | 'failed' | 'twice';
-  const clean = new Map<string, Clean>();
-  const control = new Map<string, Clean>();
-  const ended = new Map<string, Extract<Line, { reached: boolean }>>();
+  type Ended = Extract<Line, { reached: boolean }>;
+  // Each case: what its first clean attempt hit, undefined when that failed or skipped or the case ran twice; the break attempts ended since its last clean one; those of the group the last one closed; and whether that one took the first one's path.
+  interface Case {
+    hit: ReadonlySet<number> | undefined;
+    open: Ended[];
+    closed: readonly Ended[];
+    sound: boolean;
+  }
+  const cases = new Map<string, Case>();
+  // The break attempts whose group opened and closed on the path of the case's first clean attempt.
+  const ended = new Map<string, Ended>();
+  // The break attempts begun and not ended, by the repeat each began as.
   const begun = new Map<string, number>();
   const key = (name: string, id: number): string => `${name}\0${id}`;
   for (const line of lines) {
     if ('planned' in line || 'waits' in line) continue;
     if ('outside' in line) outside.add(line.outside);
     else if ('begun' in line) begun.set(key(line.name, line.break), line.repeat);
-    // Failed after it closed, as in the teardown of a hook around it: it did not close as it opened.
-    else if ('late' in line) control.set(line.name, 'failed');
-    else if ('hit' in line) {
-      const held = line.control === true ? control : clean;
-      held.set(line.name, held.has(line.name) ? 'twice' : line.failed || line.skipped === true ? 'failed' : new Set(line.hit));
-    } else ended.set(key(line.name, line.break), line);
+    else if ('hit' in line && line.control !== true) {
+      for (const id of cases.get(line.name)?.hit ?? []) ended.delete(key(line.name, id));
+      cases.set(line.name, { hit: cases.has(line.name) || line.failed || line.skipped === true ? undefined : new Set(line.hit), open: [], closed: [], sound: true });
+    } else {
+      const own = cases.get(line.name);
+      if (own === undefined) continue;
+      if ('hit' in line) {
+        const sound = !line.failed && line.skipped !== true && own.hit?.size === line.hit.length && line.hit.every((id) => own.hit!.has(id));
+        own.closed = sound && own.sound ? own.open : [];
+        for (const each of own.closed) ended.set(key(each.name, each.break), each);
+        own.open = [];
+        own.sound = sound;
+      } else if ('late' in line) {
+        // Failed after it closed, as in the teardown of a hook around it: it did not close as it opened.
+        for (const each of own.closed) ended.delete(key(each.name, each.break));
+        own.sound = false;
+      } else {
+        own.open.push(line);
+        begun.delete(key(line.name, line.break));
+      }
+    }
   }
-  const same = (one: ReadonlySet<number>, other: Clean | undefined): boolean => other instanceof Set && other.size === one.size && [...one].every((id) => other.has(id));
   return judged.map((tests, id) => {
     if (!made[id] || outside.has(id) || tests.length === 0) return undefined;
     const verdicts = new Map<string, RepeatedEnd>();
     for (const name of tests) {
-      const own = clean.get(name);
-      if (!(own instanceof Set)) continue;
+      const own = cases.get(name)?.hit;
+      if (own === undefined) continue;
       if (!own.has(id)) {
         // A fine break stands inside a region the test entered, where the clean attempt says it was not reached; a region's break is the record's, so a clean attempt that missed it disagrees with the record.
         if (!fine.has(id)) continue;
@@ -385,8 +408,8 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
         if (begun.get(key(name, id)) !== 1 || !idled.has(name)) continue;
         return new Map(tests.map((each): [string, RepeatedEnd] => [each, { verdict: 'hung' }]));
       }
-      // The break attempt must take the path the clean ones took, and the case must close as it opened.
-      if (!end.reached || end.skipped === true || !same(own, control.get(name))) continue;
+      // The break attempt must take the path the clean ones took.
+      if (!end.reached || end.skipped === true) continue;
       // Stopped by the seam at the deadline the case's clean attempt gives: this test hung, and the break's other tests keep what they say.
       if (end.hung === true) {
         verdicts.set(name, { verdict: 'hung' });
