@@ -226,24 +226,27 @@ describe('the catalog', () => {
   it('pages in tree order without a gap or a repeat, at the same cost however many subjects there are', async () => {
     const cost = async (): Promise<typeof spent> => {
       spent = { trips: 0, statements: 0 };
-      await catalog({ limit: '2' });
+      await catalog();
       return { ...spent };
     };
     const story = (n: number): ObservationRecord =>
       seen(`story:${n}`, { kind: 'story', title: n % 2 === 0 ? 'A/B' : 'A b', name: String(n) });
     await push([story(1), story(2), story(3)]);
     expect(await cost()).toEqual({ trips: 1, statements: 2 });
-    await push(Array.from({ length: 60 }, (_, n) => story(n)), { build: 'ci-2' });
+    await push(Array.from({ length: 450 }, (_, n) => story(n)), { build: 'ci-2' });
     expect(await cost()).toEqual({ trips: 1, statements: 2 });
 
     const walked: string[] = [];
+    const sizes: number[] = [];
     let after: string | undefined;
     do {
-      const page = await catalog({ limit: '7', ...(after === undefined ? {} : { after }) });
+      const page = await catalog(after === undefined ? {} : { after });
       walked.push(...page.items.map((item) => item.path.join('/')));
+      sizes.push(page.items.length);
       after = page.next;
     } while (after !== undefined);
-    expect(walked).toEqual([...Array<string>(30).fill('A/B'), ...Array<string>(30).fill('A b')]);
+    expect(sizes).toEqual([200, 200, 50]);
+    expect(walked).toEqual([...Array<string>(225).fill('A/B'), ...Array<string>(225).fill('A b')]);
   });
 
   it('finds the latest build and the latest picture by one seek, however many builds are kept', async () => {
@@ -279,7 +282,6 @@ describe('the catalog', () => {
     expect((await call('/review/catalog', INGEST)).status).toBe(403);
     expect((await call('/review/catalog/picture?subject=a&picture=b', INGEST)).status).toBe(403);
     expect((await call('/review/catalog', REVIEW, {})).status).toBe(405);
-    expect((await call('/review/catalog?limit=100000', REVIEW)).status).toBe(400);
     expect((await call('/review/catalog?after=nonsense', REVIEW)).status).toBe(400);
     expect((await call('/baseline/put', INGEST, { key: { subject: 'a', file: 3 }, raster: {} })).status).toBe(400);
   });

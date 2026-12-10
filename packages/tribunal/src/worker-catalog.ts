@@ -1,9 +1,9 @@
-import { CATALOG_LIMIT, createCatalog, type CatalogCursor } from './catalog.js';
+import { createCatalog, type CatalogCursor } from './catalog.js';
 import type { TribunalBindings } from './bindings.js';
 import { seen, type Granted } from './worker-auth.js';
-import { BadRequest, count, imageResponse, json, optional, requireMethod, required } from './worker-http.js';
+import { BadRequest, imageResponse, json, optional, requireMethod, required } from './worker-http.js';
 
-/** Every subject the deployment knows, `?query=` narrowing it, `?after=` and `?limit=` paging it. */
+/** Every subject the deployment knows, `?query=` narrowing it, `?after=` paging it. */
 export const CATALOG_PATH = '/review/catalog';
 
 /** The picture a catalog item names, by `?subject=` and `?picture=`. */
@@ -27,17 +27,11 @@ export function createCatalogRoutes(
       return bytes === null ? json(404, { error: 'this subject has no such picture' }) : imageResponse(bytes);
     }
 
-    const asked = optional(url, 'limit');
-    const limit = asked === undefined ? undefined : count(asked);
-    if (limit !== undefined && (limit < 1 || limit > CATALOG_LIMIT)) {
-      throw new BadRequest(`${CATALOG_PATH} reads 1 to ${CATALOG_LIMIT} subjects at once; received limit=${limit}`);
-    }
     const after = optional(url, 'after');
     return json(
       200,
       await catalog.page({
         query: optional(url, 'query'),
-        limit,
         after: after === undefined ? undefined : asCursor(after),
       }),
     );
