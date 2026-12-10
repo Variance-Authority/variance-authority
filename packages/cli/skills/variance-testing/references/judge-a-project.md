@@ -5,7 +5,7 @@ project or a package are, and what to write first.
 
 ## 1. Record the checkout you judge
 
-Run the project's own test command once, through the wrapped runner, on the
+Run every suite the project declares once, through the wrapped runner, on the
 checkout you judge. Every later step reads that record. An answer made over an
 older record says so: a `stale` frame, lines `written` since the recording, or
 a record some commits before `HEAD`. Run again rather than narrowing the
@@ -19,9 +19,9 @@ gap costs to fill.
 variance coverage --packages
 ```
 
-It gives each package's share of regions no case ran, the weakest first. A
-region no case ran is a finding as it stands, and the next step breaks only
-what ran: [Improve a file's coverage](../SKILL.md#improve-a-files-coverage)
+It gives each package's share of regions no case ran, and counts below the
+table the packages no test ran at all. A region no case ran is a finding as it
+stands, and the next step breaks only what ran: [Improve a file's coverage](../SKILL.md#improve-a-files-coverage)
 reads one file closer.
 
 ## 3. Which tests would not notice their code broken
@@ -36,8 +36,9 @@ The thin end of `coverage --fan-in` is the regions one test file ran, one
 deletion from unobserved. Take the test files `covering --file` names for those
 files, and ask `proves` of each, as
 [the steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
-say. Each `survived` row is a test that ran a region and passed with it broken:
-the measure of a test's strength, and the finding to report.
+say. Once the canary has fired, each `survived` row is a test that ran a region
+and passed with it broken: the measure of a test's strength, and the finding to
+report.
 
 ## 4. Which values no test hands a function
 
@@ -48,8 +49,8 @@ variance grow --file src/cart.ts --function removeItem
 ```
 
 For the functions the earlier steps point at, record the tests `covering`
-names with their stories, then read `grow`'s "Values" section; without
-stories it says `unread`. Confirm each class it names against the code, as
+names with their [stories](../../variance-authority/references/story.md), then
+read `grow`'s "Values" section; without stories it says `unread`. Confirm each class it names against the code, as
 [before you edit](../SKILL.md#before-you-edit-understand-then-turn-it-red)
 says; some no caller can reach.
 
