@@ -36,6 +36,8 @@ export interface ParameterGuard {
   /** For a comparison: the literal compared with, as JSON, or `undefined`. */
   readonly literal?: string | null;
   readonly line: number;
+  /** For a local assigned what a call returned, the call: `split(value)`. Its name is the local's. */
+  readonly returned?: string | null;
 }
 
 /** A class some case handed a parameter, and how many cases did. */
@@ -65,9 +67,11 @@ export interface ParameterValues {
   readonly unhanded: readonly UnhandedClass[];
   /** For a path some case's note read: the cases whose note gave its binding an object and the path nothing, when any did. */
   readonly unnoted?: number;
+  /** For a local assigned what a call returned, the call: its classes are what the call returned. */
+  readonly returned?: string;
 }
 
-/** What one case's stories say a function was handed: every `handed` note at its stops. */
+/** What one case's stories say a function was handed: every `handed` note at its stops, and every `returned` note of what a call it made returned. */
 export interface HandedNotes {
   readonly case: string;
   readonly notes: readonly string[];
@@ -191,7 +195,15 @@ export function classOf(shown: string): string {
  * parameter, whether a note gave it a value or only a guard tests it.
  */
 export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): readonly ParameterValues[] {
-  const read = handed.flatMap(({ case: one, notes }) => notes.map((note) => ({ one, values: handedOf(note, parameters) })));
+  // What a call returned into a local is the local's value, read as a handed one: one note, one name, kept only for a
+  // local a guard tests.
+  const returns = new Map<string, string>();
+  for (const guard of guards) if (guard.returned != null) returns.set(guard.name, guard.returned);
+  const valuesIn = (note: string): ReadonlyMap<string, string> => {
+    if (!note.startsWith('returned ')) return handedOf(note, parameters);
+    return new Map([...handedOf(`handed ${note.slice('returned '.length)}`)].filter(([name]) => returns.has(name)));
+  };
+  const read = handed.flatMap(({ case: one, notes }) => notes.map((note) => ({ one, values: valuesIn(note) })));
   const shown = new Map<string, Map<string, Set<string>>>();
   for (const { one, values } of read) {
     for (const [name, value] of values) {
@@ -213,8 +225,12 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
     }
   }
   const under = (name: string): string[] => [name, ...paths.filter((path) => BINDING.exec(path)?.[0] === name)];
-  const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !isPath(name)).flatMap(under), ...paths])];
-  return named.map((name) => parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name), unnoted.get(name)?.size ?? 0));
+  const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !isPath(name)).flatMap(under), ...paths])].filter((name) => !returns.has(name));
+  return [
+    ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name), unnoted.get(name)?.size ?? 0)),
+    // Each call after what was handed, in the order its guards first test it.
+    ...[...returns].map(([name, call]) => ({ ...parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name), 0), returned: call })),
+  ];
 }
 
 function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>, guards: readonly ParameterGuard[], unnoted: number): ParameterValues {

@@ -311,8 +311,8 @@ describe('a story read as a route', () => {
     ]);
   });
 
-  it('keeps what the code printed at a step when a loop handed the function more than the lines a step shows', () => {
-    const handed = Array.from({ length: 6 }, (_, row) => `handed row=${row}`);
+  it('keeps what the code printed at a step when a loop handed the function more than the lines a step shows, what a call returned counted as handed', () => {
+    const handed = [...Array.from({ length: 5 }, (_, row) => `handed row=${row}`), 'returned parts=ref1 Array(2)'];
     const said: Route = {
       ...ROUTE,
       before: [],

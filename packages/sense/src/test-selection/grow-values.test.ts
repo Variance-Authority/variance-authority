@@ -164,4 +164,12 @@ describe('the values of a function\'s parameters', () => {
     expect(d!.unhanded.filter((one) => one.line === 2).map((one) => one.class)).toEqual([]);
     expect(s!.unhanded.filter((one) => one.line === 3).map((one) => one.class)).toEqual([]);
   });
+
+  it('lists a local a call returned into after the parameters, and reads no class from a returned note cut at the tap\'s length', () => {
+    const EMPTY: ParameterGuard = { name: 'parts', subject: 'length', test: 'compare', operator: '===', literal: '0', line: 3, returned: 'split(value)' };
+    const notes = ["handed value='a b'", 'returned parts=ref1 Array(2)', "returned parts='abc…"];
+    const [value, parts] = valuesOf(['value'], [EMPTY], [{ case: 'a', notes }]);
+    expect(value!.name).toBe('value');
+    expect(parts).toMatchObject({ name: 'parts', returned: 'split(value)', handed: [{ class: 'Array(n)', cases: 1 }] });
+  });
 });

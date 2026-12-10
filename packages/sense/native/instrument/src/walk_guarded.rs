@@ -17,7 +17,10 @@
 //! its `typeof`, its `.length`, or a path one level below it: a property named
 //! in the text, or an element at a whole-number index. A local declared to hold
 //! a path is told to each reader, which reads a test of the local's value as one
-//! of the path.
+//! of the path. So is a local a declaration statement assigns from a call, or
+//! from an `await` of one: what the call returned is the value a test of the
+//! local reads, which the tap notes after the statement and the reader names
+//! by the call.
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
@@ -100,6 +103,22 @@ pub fn subject_of<'e, 'a>(expression: &'e Expression<'a>) -> (&'e Expression<'a>
     }
 }
 
+/// The call an initializer is, or awaits: `split(value)`, `await split(value)` and `cache?.get(value)` alike.
+pub fn call_of<'e, 'a>(init: &'e Expression<'a>) -> Option<&'e CallExpression<'a>> {
+    match bare(init) {
+        Expression::CallExpression(it) => Some(it),
+        Expression::ChainExpression(it) => match &it.expression {
+            ChainElement::CallExpression(it) => Some(it),
+            _ => None,
+        },
+        Expression::AwaitExpression(it) => match bare(&it.argument) {
+            Expression::AwaitExpression(_) => None,
+            argument => call_of(argument),
+        },
+        _ => None,
+    }
+}
+
 /// A comparison's operator, and the same comparison read from its other side.
 pub fn comparison(operator: BinaryOperator) -> Option<(&'static str, &'static str)> {
     Some(match operator {
@@ -122,10 +141,16 @@ pub trait Tests<'a> {
     fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, operator: Option<&'static str>, with: Option<&Expression<'a>>, at: u32);
     /// A local declared to hold `object`'s `path`, as `const ctor = o.constructor`.
     fn holds(&mut self, _local: &BindingIdentifier<'a>, _object: &Expression<'a>, _path: String) {}
+    /// A local a declaration statement, ending at `end`, assigns from `call`, as `const parts = split(value)`.
+    fn returns(&mut self, _local: &BindingIdentifier<'a>, _call: &CallExpression<'a>, _end: u32) {}
     /// A function's parameter list, unless it is a generator's.
     fn bind(&mut self, _params: &FormalParameters<'a>) {}
     /// Where a generator's body starts.
     fn generator(&mut self, _body_at: u32) {}
+    /// A function, generator or not, entered.
+    fn entered(&mut self) {}
+    /// The function last entered, left.
+    fn left(&mut self) {}
     /// A member written, deleted or updated.
     fn writes(&mut self, _member: &MemberExpression<'a>) {}
     /// A method that changes an array's length, called on `object`.
@@ -173,6 +198,20 @@ impl<'a, T: Tests<'a>> Sites<'_, T> {
 }
 
 impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
+    /// A declaration in a list of statements, not a loop's head, which the tap can note after.
+    fn visit_statements(&mut self, it: &oxc_allocator::Vec<'a, Statement<'a>>) {
+        for statement in it {
+            if let Statement::VariableDeclaration(declaration) = statement {
+                for declarator in &declaration.declarations {
+                    if let (BindingPattern::BindingIdentifier(local), Some(call)) = (&declarator.id, declarator.init.as_ref().and_then(call_of)) {
+                        self.0.returns(local, call, declaration.span.end);
+                    }
+                }
+            }
+        }
+        walk::walk_statements(self, it);
+    }
+
     fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
         if it.generator {
             if let Some(body) = &it.body {
@@ -181,12 +220,16 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
         } else {
             self.0.bind(&it.params);
         }
+        self.0.entered();
         walk::walk_function(self, it, flags);
+        self.0.left();
     }
 
     fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
         self.0.bind(&it.params);
+        self.0.entered();
         walk::walk_arrow_function_expression(self, it);
+        self.0.left();
     }
 
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
@@ -354,6 +397,50 @@ impl<'a> Tests<'a> for Paths {
                 self.held.push((local.name.to_string(), format!("{}{path}", name.name)));
             }
         }
+    }
+}
+
+/// The locals of a function's own statements that a declaration assigns from a call and a guard tests the value,
+/// `typeof` or `.length` of, each with where its statement ends, in the order they are declared; by name, as the tap
+/// notes them, so a shadow names a local more, which is a note nobody reads.
+pub fn returns<'a>(params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>) -> Vec<(u32, String)> {
+    let Some(body) = body else { return Vec::new() };
+    let mut found = Returns { depth: 0, declared: Vec::new(), tested: Vec::new() };
+    let mut sites = Sites(&mut found);
+    sites.visit_formal_parameters(params);
+    sites.visit_function_body(body);
+    let Returns { declared, tested, .. } = found;
+    declared.into_iter().filter(|(_, name)| tested.contains(name)).collect()
+}
+
+struct Returns {
+    /// How many functions inside this one the walk stands in: a local of a nested function is that one's to note.
+    depth: u32,
+    declared: Vec<(u32, String)>,
+    tested: Vec<String>,
+}
+
+impl<'a> Tests<'a> for Returns {
+    fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, _: Option<&'static str>, with: Option<&Expression<'a>>, _: u32) {
+        let Expression::Identifier(name) = bare(object) else { return };
+        if matches!(subject, Subject::Path(_)) || test == "member" || (test == "compare" && !with.is_some_and(literal)) {
+            return;
+        }
+        self.tested.push(name.name.to_string());
+    }
+
+    fn returns(&mut self, local: &BindingIdentifier<'a>, _: &CallExpression<'a>, end: u32) {
+        if self.depth == 0 {
+            self.declared.push((end, local.name.to_string()));
+        }
+    }
+
+    fn entered(&mut self) {
+        self.depth += 1;
+    }
+
+    fn left(&mut self) {
+        self.depth -= 1;
     }
 }
 

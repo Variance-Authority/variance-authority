@@ -171,13 +171,13 @@ describe('two sides of a case', () => {
     expect(comparison.unsteady.said).toBe(0);
   });
 
-  it('leave out the number of a ref a handed line was cut at, or one held under a name past ASCII', () => {
+  it('leave out the number of a ref a handed line was cut at, one held under a name past ASCII, or one a call returned', () => {
     const comparison = compareLoaded(ROOT, [
       passed(reading([1, 4], [[1, 'handed cart=ref12…']]), reading([1, 4], [[1, 'handed cart=ref3…']])),
-      threw(reading([1, 4], [[1, 'holds é=ref1 Object']], true), reading([1, 4], [[1, 'holds é=ref4 Object']], true)),
+      threw(reading([1, 4], [[1, 'holds é=ref1 Object'], [1, 'returned parts=ref2 Array(2)']], true), reading([1, 4], [[1, 'holds é=ref4 Object'], [1, 'returned parts=ref6 Array(2)']], true)),
     ]);
 
-    expect(comparison.only.map((only) => only.said)).toEqual([['handed cart=ref…'], ['holds é=ref Object']]);
+    expect(comparison.only.map((only) => only.said)).toEqual([['handed cart=ref…'], ['holds é=ref Object', 'returned parts=ref Array(2)']]);
     expect(comparison.unsteady.said).toBe(0);
   });
 

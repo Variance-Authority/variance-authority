@@ -637,7 +637,10 @@ what an object is either: a `Proxy` is a `proxy`. A string, a number or
 any other primitive is written as it is, so a token a function is handed lands
 in the story file beside the rest. The ref is the object's identity for the
 whole run, so the same ref at two steps is the same object: here `Panel` read
-the very theme `ThemeProvider` was given. The examples elsewhere on this page leave these
+the very theme `ThemeProvider` was given. A local that a call's result is
+declared into, `const parts = split(value)`, gets a line of its own on the
+step of the function's last entry when a guard in the function tests it, as it tests a parameter:
+`returned parts=ref3 Array(2)`. The examples elsewhere on this page leave these
 lines out, so their steps read short.
 
 When you [compare readings](#compare-readings-of-one-test), a handed line is
@@ -648,8 +651,8 @@ its number: `ref Object`, by kind.
 
 The calls that hand the values over are in the instrumented code on every run,
 but they do nothing unless the run records a story: on any other run each is
-one read of a variable and a branch not taken. A generator is not shown, and
-neither is what a function returned.
+one read of a variable and a branch not taken. What a function returned is
+shown only for the locals above, and a generator not at all.
 
 ## What the code prints
 

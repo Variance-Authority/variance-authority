@@ -49,6 +49,12 @@ const utf8Length = (text: string): number => {
   return bytes;
 };
 const encodedLength = (text: string): number => 12 + utf8Length(JSON.stringify(text));
+// Where a note at tape position `at` goes among notes kept in order of position: after those already there.
+const placeOf = (notes: readonly (readonly [number, ...unknown[]])[], at: number): number => {
+  let index = notes.length;
+  while (index > 0 && notes[index - 1]![0] > at) index -= 1;
+  return index;
+};
 
 interface Part {
   tape: number[];
@@ -72,6 +78,8 @@ interface Part {
   opening: string | undefined;
   // Whether its last visit was not kept, so a note said now has no step to stand under.
   dropped: boolean;
+  // Where the last entry to each function that marks its entry stood on the tape, 0 when the part did not keep it.
+  steps: Map<string, number>;
 }
 
 /** One execution's part, as {@link Parts.take} hands it over. */
@@ -95,8 +103,10 @@ interface Parts {
   tape(entry: number): void;
   /** Whether `into` has room for a note of `kind`, and kept the visit it would stand under, counting the note as said or as lost. */
   room(into: Part, kind: 'spoken' | 'handed'): boolean;
-  /** Put `line` in the part now, while its notes' bytes allow. */
-  note(line: string): void;
+  /** Keep where the entry just taped stands, under `step`, for a note placed after it. */
+  mark(step: string): void;
+  /** Put `line` in the part now, while its notes' bytes allow: on the step last marked under `step` when given. */
+  note(line: string, step?: string): void;
   /** The part of bucket `key` since it was last taken, and let go of. */
   take(key: string): Taken | undefined;
   /** How many visits and notes the parts not yet taken hold. */
@@ -132,7 +142,7 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
     if (key === '') return undefined;
     let found = parts.get(key);
     if (found === undefined) {
-      found = { tape: [], stamps: [], opened: wall() - clock(), at: [], keys: [], visits: 0, notes: [], unnoted: 0, spoken: 0, handed: 0, bytes: 0, modules: new Set(), left: false, opening: undefined, dropped: false };
+      found = { tape: [], stamps: [], opened: wall() - clock(), at: [], keys: [], visits: 0, notes: [], unnoted: 0, spoken: 0, handed: 0, bytes: 0, modules: new Set(), left: false, opening: undefined, dropped: false, steps: new Map() };
       parts.set(key, found);
     }
     return found;
@@ -190,16 +200,21 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
       into[kind] += 1;
       return true;
     },
-    note(line: string): void {
+    mark(step: string): void {
+      const into = here();
+      if (into !== undefined) into.steps.set(step, into.dropped ? 0 : into.tape.length);
+    },
+    note(line: string, step?: string): void {
       const into = here();
       if (into === undefined) return;
       const bytes = encodedLength(line);
-      if (into.bytes + bytes > PART_TEXT_BYTES) {
+      const at = step === undefined ? into.tape.length : (into.steps.get(step) ?? 0);
+      if (into.bytes + bytes > PART_TEXT_BYTES || (step !== undefined && at === 0)) {
         into.unnoted += 1;
         return;
       }
       into.bytes += bytes;
-      into.notes.push([into.tape.length, engine.current().key, line]);
+      into.notes.splice(placeOf(into.notes, at), 0, [at, engine.current().key, line]);
     },
     take(key: string): Taken | undefined {
       const taken = parts.get(key);
@@ -225,4 +240,4 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
 }
 
 // The constants and helpers `createParts` closes over, for a page that is sent its source: see `story/page.ts`.
-export = { createParts, PART_LIMIT, PART_NOTES, PART_TEXT_BYTES, utf8Length, encodedLength };
+export = { createParts, PART_LIMIT, PART_NOTES, PART_TEXT_BYTES, utf8Length, encodedLength, placeOf };

@@ -45,7 +45,7 @@ files, declarations, steps or every step, whichever is the finest that fits.
 
 Nothing in this block. A **story** is read by a person or an agent about to
 change code a case goes through, and by `variance grow --function`, which reads
-the `handed` notes at a function's stops across the cases that ran it. Nothing
+the `handed` and `returned` notes at a function's stops across the cases that ran it. Nothing
 that selects tests reads one.
 
 ## Boundary

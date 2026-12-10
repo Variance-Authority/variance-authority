@@ -230,14 +230,30 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   // ran, still name what a later case is handed.
   const handed = storyHanded.createHanded();
 
-  const put = (text: string): string => {
+  // Where the last entry to each function that marks its entry stood on the tape, 0 when the tape did not keep it,
+  // by module and the region its text numbers: a transformed text's numbers can pass its row's count.
+  let steps = new Map<string, number>();
+
+  // A note stands on the step of the visit taped before it; one given `step`, on the step marked under that key.
+  const put = (text: string, step?: string): string => {
     const line = text.length > NOTE_LENGTH ? `${text.slice(0, NOTE_LENGTH - 1)}…` : text;
     // Where an async scope decides the bucket, ask it, as a probe would
     // before it writes: a note said in a case's continuation is the case's.
-    if (parts !== undefined) parts.note(line);
+    if (parts !== undefined) parts.note(line, step);
     else {
       inner.s?.();
-      notes.push([taped, engine.current().key, line]);
+      if (step === undefined) notes.push([taped, engine.current().key, line]);
+      else {
+        const at = steps.get(step) ?? 0;
+        // A visit the tape did not keep has no step to stand on.
+        if (at === 0) {
+          unnoted += 1;
+          return line;
+        }
+        const index = storyParts.placeOf(notes, at);
+        notes.splice(index, 0, [at, engine.current().key, line]);
+        for (const cut of lines) if (cut[3] > index || (cut[3] === index && cut[0] > at)) cut[3] += 1;
+      }
     }
     return line;
   };
@@ -246,15 +262,25 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   const handing =
     (module: ModuleId) =>
     (region: number, names: string, ...values: unknown[]): void => {
+      // A function that hands what a call returned marks its entry's step first, whatever room is left.
+      if (names.startsWith('@')) {
+        // Every visit is kept until the tape fills, so one was dropped exactly when the counts part.
+        if (parts !== undefined) parts.mark(`${module}\0${region}`);
+        else steps.set(`${module}\0${region}`, taped === visits ? taped : 0);
+        names = names.slice(1);
+        if (names === '') return;
+      }
       // Past the limit nothing is read: a hot function pays for a count.
       if (parts !== undefined) {
         const into = parts.here();
         if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;
       } else if (!room('handed')) return;
       try {
-        const said = handed.said(names.split(','), values);
-        if (region !== 0) put(`handed ${said.join(', ')}`);
-        else held.set(module, put(`holds ${said.join(', ')}`));
+        // A name marked `=` is a local's a guard tests, handed after its declaration what a
+        // call returned into it, `returned parts=ref1 Array(3)`, on the step its function's entry marked.
+        if (names.startsWith('=')) put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, `${module}\0${region}`);
+        else if (region !== 0) put(`handed ${handed.said(names.split(','), values).join(', ')}`);
+        else held.set(module, put(`holds ${handed.said(names.split(','), values).join(', ')}`));
       } catch {
         // What the story could not say never reaches the code that said it.
       }
@@ -381,8 +407,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       while (turn < turns.length && turns[turn + 1]! <= time) turn += 2;
       const note = notes.pop()!;
       note[0] = turn < turns.length ? turns[turn]! : taped;
-      let index = notes.length;
-      while (index > 0 && notes[index - 1]![0] > note[0]) index -= 1;
+      let index = storyParts.placeOf(notes, note[0]);
       // Nor after what a line cut after `time` said, at its position when no visit came between.
       for (const [line, cut] of lines.entries()) if (cutAt[line]! > time && cut[3] < index) index = cut[3];
       if (index < notes.length && notes[index]![0] < note[0]) note[0] = notes[index]![0];
@@ -400,6 +425,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     },
     reset(): void {
       notes = [];
+      steps = new Map();
       lines = [];
       unnoted = 0;
       kept = { spoken: 0, handed: 0, framed: 0, paged: 0 };

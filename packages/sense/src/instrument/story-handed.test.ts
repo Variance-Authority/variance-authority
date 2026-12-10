@@ -172,6 +172,36 @@ function weigh(o) { if (o.size === 0 || !o.tags || o.constructor === undefined) 
     expect(runInContext('[got, trapped]', context)).toEqual([1, 0]);
   });
 
+  it('says what a call returned into a local a guard tests, after its declaration, and nothing of one no guard tests', async () => {
+    const source = `const split = (s) => s.split(' ').filter(Boolean);
+async function box(value) { const parts = split(value), kept = split(value); const got = await Promise.resolve(value); if (parts.length === 0 || !got) return null; return kept }`;
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const context = createContext({ __VA__: tap.root });
+    const instrumented = instrument(source, 'fixture.js')!;
+    runInContext(instrumented.code, context, { filename: 'fixture.js' });
+
+    await runInContext("box('a b')", context);
+
+    // A note stands on the stop of the visit taped before it, and `split` was taped last: what it returned stands on `box`'s.
+    const { tape, notes, rows } = tap.read();
+    for (const name of ['parts', 'got']) {
+      const [taped] = notes.find(([, , text]) => text.startsWith(`returned ${name}=`))!;
+      const before = instrumented.blocks.find((block) => block.ordinal === (tape[taped - 1]! & 0x7fffffff) - rows.bases[0]!);
+      expect(before).toMatchObject({ name: 'box', path: 'entry' });
+    }
+
+    expect(notes.map(([, , text]) => text).filter((text) => !text.startsWith('holds '))).toEqual([
+      "handed value='a b'",
+      // Said after the whole declaration, so after both its calls; the module's bindings took the refs before it.
+      'returned parts=ref3 Array(2)',
+      "returned got='a b'",
+      "handed s='a b'",
+      "handed s='a b'",
+    ]);
+  });
+
   it('reads a path below a string as the code does, and runs no trap and no inherited field to name the value at a path', () => {
     const source = `let trapped = 0;
 const handler = { getOwnPropertyDescriptor(t, k) { trapped += 1; return Reflect.getOwnPropertyDescriptor(t, k) }, getPrototypeOf(t) { trapped += 1; return Reflect.getPrototypeOf(t) } };
