@@ -4,6 +4,12 @@ import { jestAttempts } from './jest-attempts.js';
 const failed = [{ attempt: 1, ended: 'failed' }, { attempt: 2, ended: 'passed' }];
 
 describe('the attempts Jest reports', () => {
+  it('name the error the last one failed with, and none where Jest kept only its message', () => {
+    const named = (detail: unknown) => jestAttempts({ status: 'failed', invocations: 1, failureMessages: ['TypeError: boom'], failureDetails: [detail] }, false)![0]!.error;
+    expect(named(new TypeError('boom'))).toBe('TypeError');
+    expect(named({ message: 'assert.strictEqual(received, expected)' })).toBeUndefined();
+  });
+
   it('are its invocations: the earlier ones failed and untimed, the last one as the case ended', () => {
     expect(jestAttempts({ status: 'passed', invocations: 2, failureMessages: [] }, false)).toEqual(failed);
     expect(jestAttempts({ status: 'failed', invocations: 2, failureMessages: ['Error: boom\n    at run (/repo/a.test.ts:3:1)'] }, false)).toEqual([

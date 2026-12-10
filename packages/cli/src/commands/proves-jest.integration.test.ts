@@ -21,6 +21,30 @@ describe('variance proves under Jest', () => {
     expect(answer.filter((row) => row.includes('canary'))).toEqual([]);
   }, 120_000);
 
+  it('repeats a case that a snapshot, a hook after it, its callback or an error nothing caught fails, in the shared runs, and names the callback that never comes hung', async () => {
+    const started = performance.now();
+    const answer = rowsOf(await proves('test/repeated.case.ts', 'src/repeated.ts'));
+
+    // The case that waits for its callback has a limit of 60 s, which no stopped attempt waits out.
+    expect(performance.now() - started).toBeLessThan(40_000);
+    expect(answer[0]).toBe('test/repeated.case.ts  in src/repeated.ts  6 tests, 8 regions, 18 breaks in shared runs');
+    const fine = answer.filter((row) => /→|call removed/u.test(row));
+    expect(fine).toEqual([
+      expect.stringMatching(/function price {2}`1` → `2` at column \d+ {2}1\/1 proven: 1 at test\/repeated\.case\.ts:12$/u),
+      expect.stringMatching(/function total {2}`2` → `3` at column \d+ {2}1\/1 proven: 1 at test\/repeated\.case\.ts:6$/u),
+      expect.stringMatching(/function tell {2}call removed at column \d+ {2}0\/1 proven; 1 hung$/u),
+      expect.stringMatching(/function tell {2}`1` → `2` at column \d+ {2}0\/1 proven; survived: waits for its callback$/u),
+      expect.stringMatching(/function stray {2}`3` → `4` at column \d+ {2}1\/1 proven: 1 at test\/repeated\.case\.ts:26$/u),
+      // A rejection nothing handled fails its own attempt, and not the one after it.
+      expect.stringMatching(/function drift {2}`4` → `5` at column \d+ {2}1\/1 proven: 1 at test\/repeated\.case\.ts:35$/u),
+      expect.stringMatching(/function unread {2}`5` → `6` at column \d+ {2}0\/1 proven; survived: checks in a promise nothing waits for$/u),
+      // The case fakes its clock and loads the module again: the deadline that stops it is real time, and the break is switched in the copy it loaded.
+      expect.stringMatching(/function later\/Promise\.arg0 {2}call removed at column \d+ {2}0\/1 proven; 1 hung$/u),
+      expect.stringMatching(/function later\/Promise\.arg0 {2}`1` → `2` at column \d+ {2}0\/1 proven; survived: checks a module loaded again, on a faked clock$/u),
+      expect.stringMatching(/function later\/Promise\.arg0 {2}`6` → `7` at column \d+ {2}1\/1 proven: 1 at test\/repeated\.case\.ts:47$/u),
+    ]);
+  }, 120_000);
+
   it('does not judge two tests of one name that each ran to its end, since Jest\'s report does not say which of them failed', async () => {
     const answer = rowsOf(await proves('test/twice.case.ts', 'src/greet.ts'));
 

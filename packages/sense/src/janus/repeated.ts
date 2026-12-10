@@ -6,7 +6,7 @@
  * case once per break its clean attempt reached, that switch on alone, and
  * clean again after each group of them. Each break answers with the tests its attempts judged, as
  * `judge` says, and the caller says which break a run of its own judges. The first run goes alone until its seam says what it
- * planned, so a runner without one (Jest and Rstest have none yet) costs a run.
+ * planned, so a runner without one (Rstest and Playwright have none yet) costs a run.
  */
 
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';

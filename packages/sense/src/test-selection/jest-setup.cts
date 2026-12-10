@@ -92,6 +92,7 @@ function heldAgainstRegistry(testFile: string, modules: ReadonlyMap<ModuleId, Ui
 const collected = markCollected();
 if (collector.scoped) openCaseScopes();
 skipTheCut();
+repeatUnderBreaks();
 
 afterAll(() => {
   const runDirectory = process.env['VARIANCE_AUTHORITY_TEST_SELECTION_RUN'];
@@ -214,6 +215,15 @@ function skipTheCut(): void {
       walk(state.rootDescribeBlock);
     },
   );
+}
+
+/** Repeat each case under its breaks, where `proves` named a plan of them: see `jest-case-breaks.cts`. Added after the handlers above, whose enclosure of a body stays inside the seam's. */
+function repeatUnderBreaks(): void {
+  if (!process.env['VARIANCE_AUTHORITY_BREAKS']) return;
+  const register = circusHandlers<object>();
+  if (register === undefined) return;
+  const { repeatCases } = require('./jest-case-breaks.cjs') as typeof import('./jest-case-breaks.cjs');
+  repeatCases(register, fullName, () => expect.getState().testPath);
 }
 
 /**
