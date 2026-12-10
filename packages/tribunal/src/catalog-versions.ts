@@ -6,7 +6,7 @@ import { SHOWN, SHOWS_BUILD } from './catalog.js';
 import { familyOf } from './family.js';
 import { fromOf, fromText } from './kept-from.js';
 import { number, optionalNumber, optionalText, text, type Row } from './review-rows.js';
-import { HELD } from './subjects.js';
+import { HELD, newestBuild, newestBuildWith } from './subjects.js';
 
 /**
  * What a subject can be compared with: its own kept pictures, and its variants.
@@ -87,9 +87,7 @@ export async function readVersions(
     db
       .prepare(
         // `CROSS JOIN` holds the order. SQLite's own choice reads the variations of every kept build.
-        `WITH latest AS (
-           SELECT build FROM build_subjects WHERE project = ?1 AND subject = ?2
-            ORDER BY at_ms DESC, build DESC LIMIT 1),
+        `WITH latest AS (SELECT ${newestBuild('?1', '?2')} AS build),
          near AS (
            SELECT subject, 0 AS read FROM subjects WHERE project = ?1 AND subject >= ?4 AND subject < ?5
            UNION ALL SELECT ?3, 0
@@ -126,10 +124,7 @@ export async function readVersions(
       )
       .bind(project, subject, atMs, build, VERSIONS_PAGE + 1),
     db
-      .prepare(
-        `${BUILDS} AND (s.after_key = ?3 OR s.before_key = ?3)
-          ORDER BY s.build = ?4 DESC, s.at_ms DESC, s.build DESC LIMIT 1`,
-      )
+      .prepare(`${BUILDS} AND s.build = ${newestBuildWith('?1', '?2', '?3', '?4')}`)
       .bind(project, subject, picture, preferred === undefined || preferred.side === 'baseline' ? '' : preferred.build),
     ...(after === undefined ? firstPage() : []),
   ]);

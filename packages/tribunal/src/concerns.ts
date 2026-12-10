@@ -13,7 +13,7 @@ import {
   type RaiseConcern,
 } from './concern-types.js';
 import { ReviewError, instant, number, optionalText, text, type Row } from './review-rows.js';
-import { pictureHeld } from './subjects.js';
+import { newestBuildWith, pictureHeld } from './subjects.js';
 import { everyWord, holdsWord, wordsOf } from './word-search.js';
 
 /**
@@ -120,8 +120,7 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
         `SELECT b.build, b."commit", b.branch, s.before_key, s.after_key
            FROM build_subjects s JOIN builds b ON b.project = s.project AND b.build = s.build
           WHERE s.project = ?1 AND s.subject = ?2
-            AND ${build === undefined ? '(s.after_key = ?3 OR s.before_key = ?3)' : 's.build = ?3'}
-          ORDER BY s.at_ms DESC, s.build DESC LIMIT 1`,
+            AND s.build = ${build === undefined ? newestBuildWith('?1', '?2', '?3') : '?3'}`,
       )
       .bind(project, subject, build ?? picture)
       .first<Row>();

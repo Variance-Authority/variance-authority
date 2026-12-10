@@ -62,3 +62,13 @@ export const pictureHeld = (project: string, subject: string, picture: string): 
      EXISTS (SELECT 1 FROM build_subjects h WHERE h.after_key = ${picture} AND h.project = ${project} AND h.subject = ${subject})
   OR EXISTS (SELECT 1 FROM build_subjects h WHERE h.before_key = ${picture} AND h.project = ${project} AND h.subject = ${subject})
   OR EXISTS (SELECT 1 FROM baselines h WHERE h.object_key = ${picture} AND h.project = ${project} AND h.subject = ${subject}))`;
+
+/** SQL: the newest kept build that has this subject and meets `also`, the `preferred` one first. Each argument is SQL too. */
+export const newestBuild = (project: string, subject: string, also = '', preferred?: string): string => `(
+  SELECT s.build FROM build_subjects s
+   WHERE s.project = ${project} AND s.subject = ${subject} ${also}
+   ORDER BY ${preferred === undefined ? '' : `s.build = ${preferred} DESC, `}s.at_ms DESC, s.build DESC LIMIT 1)`;
+
+/** {@link newestBuild}, of those that keep this picture on either side. */
+export const newestBuildWith = (project: string, subject: string, picture: string, preferred?: string): string =>
+  newestBuild(project, subject, `AND (s.after_key = ${picture} OR s.before_key = ${picture})`, preferred);
