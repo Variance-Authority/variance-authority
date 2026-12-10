@@ -78,7 +78,7 @@ a check reads what the region works out: the same test can pass with the
 function's `&&` made `||`. Look for that in the fine breaks of the same lines.
 A function with no fine break has no row that can read proven.
 
-A fine break changes one token and leaves the rest of the region working, so
+A fine break changes one condition, operator, value, call or property and leaves the rest of the region working, so
 only its row counts the tests that proved it. Only Vitest tries fine breaks:
 under Jest, Rstest and Playwright no row reads proven. Every region is broken,
 however its tests check: a test that judges by throwing, with no `expect`

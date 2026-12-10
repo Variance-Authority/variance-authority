@@ -44,7 +44,7 @@ export interface ProtectedRegion {
   readonly change?: { readonly text: string; readonly column: number };
   /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`. */
   readonly verdicts: ReadonlyMap<string, RepeatedVerdict>;
-  /** Test name to how it stopped, for each test that noticed the break whose run's record says. */
+  /** Test name to how it stopped, for each test that failed under the break whose run's record says. */
   readonly stops: ReadonlyMap<string, Stop>;
   readonly unbroken?: string;
 }
@@ -360,7 +360,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
           if (served.late) return [testName, { verdict: 'hung' }];
           const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, so only a fine break the shared runs left unjudged is unseen.
-          const verdict = judging.verdict({ ...end, unseen: !own(item), whole: row.site === undefined });
+          const verdict = judging.verdict({ ...end, unseen: !own(item), fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
