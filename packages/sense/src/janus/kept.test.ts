@@ -97,6 +97,7 @@ describe('kept verdicts', () => {
   it.each([
     [2, 'a failure under a whole region\'s break could read proven'],
     [3, 'an attempt after one stopped in an awaited assertion could read not judged'],
+    [4, 'a test its runner failed after its body ended could read survived'],
   ])('answer nothing from a file kept at version %i, while %s', async (version) => {
     expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
     const held = join(cacheRootFor(ask.root), 'proves');

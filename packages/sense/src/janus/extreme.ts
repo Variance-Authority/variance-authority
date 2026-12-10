@@ -13,6 +13,7 @@ import type { WalkMode } from '../instrument/spliced.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { eachTestRan, testsRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanModule, NativeRanRegion, NativeTestRan } from '../native-journeys.js';
+import { failedAttempt } from '../recorded-attempts.js';
 import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
 import { caseSectionsAt } from '../test-selection/case-record.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
@@ -55,13 +56,15 @@ export interface Asked {
 /**
  * How one run's own record, kept in `cacheRoot`, has the asked test end, and
  * whether the test entered `region` in that run. `apart` holds the digests of
- * the other regions of the file that carry the region's key, which are not it. `stopped` is undefined when
+ * the other regions of the file that carry the region's key, which are not it. `stopped` is
+ * whether its runner failed the test, or its body stopped where the record keeps no attempt of it, and undefined when
  * the run recorded no such test, its record does not read, or it does not say;
  * `last` is the test's last attempt in a record that says it stopped.
  */
 export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): RunEnd {
   try {
     let stopped: boolean | undefined;
+    let threw = false;
     let entered = false;
     let last: RunEnd['last'];
     // `name` chooses by what a name contains when none is exact, so the test a run recorded is the asked one only when it is called what the asked one is.
@@ -70,12 +73,14 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
       if (test == null || test.name !== asked.name || test.file !== asked.file) continue;
       const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
       const own = index === undefined ? undefined : decodeExecutionTests(index).find(({ id }) => id === test.id);
-      if (own?.stopped !== undefined) stopped = (stopped ?? false) || own.stopped;
+      const attempt = keptAttemptsOf(attempts, index, [test.id])?.at(-1);
+      // The runner's word decides where the record keeps it: a runner fails a test whose body ran to its end, on a snapshot or in a hook after it, and passes one expected to fail whose body threw. The index says only how the body ended.
+      // The last attempt is how a retried test ended; a Vitest test failed by an earlier repeat alone reads as passed.
+      const stops = attempt === undefined ? own?.stopped : failedAttempt(attempt.ended) || (attempt.ended === 'passed' ? false : undefined);
+      threw ||= own?.stopped === true;
+      if (stops !== undefined) stopped = (stopped ?? false) || stops;
       // How it stopped is read from a record that says it stopped.
-      if (own?.stopped === true) {
-        const attempt = keptAttemptsOf(attempts, index, [test.id])?.at(-1);
-        last = attempt;
-      }
+      if (stops === true) last = attempt;
       if (region === undefined || entered) continue;
       askCoverageFile(recording, (coverage) => {
         // Emptying a region keeps its row and key and changes its digest, so the key and a digest no other region of that key holds say it is the one.
@@ -84,7 +89,7 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
         );
       });
     }
-    return { stopped, entered, asked: file, ...(last === undefined ? {} : { last }) };
+    return { stopped, threw, entered, asked: file, ...(last === undefined ? {} : { last }) };
   } catch {
     // A record that does not read says nothing of how the test ended.
     return { stopped: undefined, entered: false };
