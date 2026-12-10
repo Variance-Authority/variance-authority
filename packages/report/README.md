@@ -172,6 +172,10 @@ one subject: `unchanged`, `changed`, `new` or `ignored`. Its
 `regions` are the rectangles of the diff, each naming the component and pixel
 count that explain it.
 
+An observation's `origin` is where its subject comes from: the story's `title`,
+`name` and `file`, or the route's `address` without its credentials and query. It is
+absent when the run knew of none.
+
 `notObserved` lists subjects the run planned and has no answer for, each
 `excluded`, `failed` or `unreached`. **Absent is not empty**: a report written
 by something other than `variance run` may have no record of what it skipped,
