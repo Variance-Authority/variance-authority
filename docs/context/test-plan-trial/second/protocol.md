@@ -45,6 +45,21 @@ installed, or that cannot be recorded, is replaced by another for the same kind 
 answer, with its expected subject. B is replaced only by another browser test with
 a record. After the first run no file is replaced.
 
+Set up and recorded on 10 December, before any run. No file was replaced:
+
+| | Cases in the test file | Recorded | Setup commit |
+|---|---|---|---|
+| T | 17 | 21 test files, 286 cases passed and 6 skipped | `8a0e3b1` |
+| S | 48 | 12 test files, 342 cases passed | `8105d89` |
+| M | 98 | 13 test files, 489 cases passed | `e32e82a` |
+| B | 13 | 5 unit test files with 43 cases; 184 Playwright cases passed and 2 skipped | `8665f2e` |
+
+S runs Vitest 4 in place of the project's Vitest 3, which cannot be recorded, and
+its packages are linked to their source by the project's own install step. Its
+first recording failed without that step and was made again. B's example app
+loads `react` and `system` from source, so that the record names their files. The
+agent files of S, `AGENTS.md` and `CLAUDE.md`, are removed in both arms.
+
 ## Expected subjects, written before any run
 
 | | Subject | Forms that fit | Forms that do not |
