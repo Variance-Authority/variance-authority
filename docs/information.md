@@ -59,6 +59,10 @@ only its box.
 
 ### Keys you will meet in `report.json`
 
+Each observation says where its subject comes from in `origin`: its `kind`, and
+the `title`, `name`, `file` or `address` the run knows. An address is kept without
+credentials or its query. A subject the run knows none of these for has no `origin`.
+
 Beside `observations`, a report includes these. Each one needs an input, and
 each one is absent — not empty — when that input was not there.
 
