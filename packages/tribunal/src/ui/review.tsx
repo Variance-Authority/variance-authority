@@ -30,11 +30,8 @@
  * ## Nine addresses, because this is a service and not a report
  *
  * This file is the router and nothing else. Every page is its own module and its
- * own URL: [`builds.tsx`](./builds.tsx), [`docket.tsx`](./docket.tsx) for a build
- * and the three stages inside it, [`change.tsx`](./change.tsx),
- * [`subject.tsx`](./subject.tsx), [`run.tsx`](./run.tsx),
- * [`history.tsx`](./history.tsx), [`catalog.tsx`](./catalog.tsx), [`notes.tsx`](./notes.tsx),
- * [`compare.tsx`](./compare.tsx).
+ * own URL, and [`docket.tsx`](./docket.tsx) holds a build and the three stages
+ * inside it. `route.ts` lists the addresses.
  *
  * The version this replaced held all of that in one component and three pieces of
  * `useState`, which made every reading of a build the same address. A reviewer

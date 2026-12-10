@@ -77,19 +77,12 @@ export function useDifference(
 }
 
 /**
- * The difference mask's URL, computed if the build did not keep one.
+ * The difference mask's URL, computed if none is stored.
  *
- * Loading and failed are separate states because they ask opposite things of a
- * reviewer: one is worth waiting for, and the other never arrives. A failure's
- * `why` is the rejection's own message, such as which capture the service
- * refused.
- *
- * A mask the build kept is ready from the start, wanted or not: it is a URL, and
- * nothing is fetched until an image asks for it. Otherwise `undefined` while
- * `wanted` is false: nothing is decoded for a mode nobody opened. The object URL is revoked when the
- * pair changes or the component unmounts; two full-page captures is real
- * memory and leaving it to the collector means holding every subject a reviewer
- * walked past.
+ * A stored mask is ready from the start, wanted or not. Otherwise this is
+ * `undefined` while `wanted` is false: nothing is decoded for a mode nobody
+ * opened. A failure's `why` is the rejection's own message. The object URL is
+ * revoked when the pair changes or the component unmounts.
  */
 export function useMask(read: ReadSide, stored: string | undefined, wanted: boolean): Loaded<string> | undefined {
   // Held with the pair it is for: the effect that clears it runs after the
