@@ -109,7 +109,7 @@ describe('variance grow --function, on what its cases handed', () => {
 
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain([
-      'Values: what each case\'s story says the function was handed, and what none handed that a guard tells apart.',
+      'Values: what each case\'s story says the function was handed and its guarded calls returned, and what none did that a guard tells apart.',
       '  packages/a/src/charge.ts:1 charge, 2 stories',
       '    n: handed num ×2',
       '      not handed, sent where no handed value went at line 2 (n > 0): 0, neg, NaN, undefined, null',

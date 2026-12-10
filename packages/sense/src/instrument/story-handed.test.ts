@@ -184,19 +184,21 @@ async function box(value) { const parts = split(value), kept = split(value); con
 
     await runInContext("box('a b')", context);
 
-    // A note stands on the stop of the visit taped last before it: execution came back to `box`, not to `split`.
+    // A note stands on the stop of the visit taped before it, and `split` was taped last: what it returned stands on `box`'s.
     const { tape, notes, rows } = tap.read();
-    const [taped] = notes.find(([, , text]) => text.startsWith('returned parts='))!;
-    const last = instrumented.blocks.find((block) => block.ordinal === (tape[taped - 1]! & 0x7fffffff) - rows.bases[0]!);
-    expect(last).toMatchObject({ kind: 'resume', name: 'box', path: 'return#0' });
+    for (const name of ['parts', 'got']) {
+      const [taped] = notes.find(([, , text]) => text.startsWith(`returned ${name}=`))!;
+      const before = instrumented.blocks.find((block) => block.ordinal === (tape[taped - 1]! & 0x7fffffff) - rows.bases[0]!);
+      expect(before).toMatchObject({ name: 'box', path: 'entry' });
+    }
 
-    expect(tap.read().notes.map(([, , text]) => text).filter((text) => !text.startsWith('holds '))).toEqual([
+    expect(notes.map(([, , text]) => text).filter((text) => !text.startsWith('holds '))).toEqual([
       "handed value='a b'",
-      "handed s='a b'",
-      "handed s='a b'",
-      // After the whole declaration, so after both its calls; the module's bindings took the refs before it.
+      // Said after the whole declaration, so after both its calls; the module's bindings took the refs before it.
       'returned parts=ref3 Array(2)',
       "returned got='a b'",
+      "handed s='a b'",
+      "handed s='a b'",
     ]);
   });
 

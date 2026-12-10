@@ -15,7 +15,7 @@ import type { FunctionStates, FunctionValues } from '@variance-authority/sense/t
 export function valuesText(values: readonly FunctionValues[]): readonly string[] {
   // A function no story reached says so on a line of its own; the heading names what only a story can say.
   const lines = values.some((one) => one.stories > 0)
-    ? ['Values: what each case\'s story says the function was handed, and what none handed that a guard tells apart.']
+    ? ['Values: what each case\'s story says the function was handed and its guarded calls returned, and what none did that a guard tells apart.']
     : [];
   const indent = lines.length === 0 ? '' : '  ';
   for (const one of values) {

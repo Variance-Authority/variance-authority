@@ -159,3 +159,9 @@ fn a_local_a_call_returned_whose_length_a_method_changes_keeps_no_length_guard()
     let source = "export function f(a: string) {\n  const xs = list(a);\n  xs.push(1);\n  if (xs) return xs.length > 1;\n  return false;\n}\n";
     assert_eq!(guards(source), ["f xs = list(a) value truthy 4"]);
 }
+
+#[test]
+fn a_local_an_optional_call_returned_is_guarded_by_the_call_however_long_its_letters() {
+    let source = "export async function f(a: string) {\n  const hit = await cache?.get(a);\n  if (hit) return 1;\n  const naïveté = ééééééééééééééééééé(a);\n  return naïveté ? 2 : 0;\n}\n";
+    assert_eq!(guards(source), ["f hit = cache?.get(a) value truthy 3", "f naïveté = ééééééééééééééééééé(a) value truthy 5"]);
+}

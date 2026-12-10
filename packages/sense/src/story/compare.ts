@@ -259,7 +259,7 @@ const REF = /(?<=^(?:handed|holds|returned) (?:.*, )?[\p{ID_Continue}$]+=)ref\d+
 
 /** What a line said means in another run: a handed object's ref without its number. */
 export function acrossRuns(said: string): string {
-  return /^(?:handed|holds|returned) /u.test(said) ? said.replace(REF, 'ref') : said;
+  return said.replace(REF, 'ref');
 }
 
 /**

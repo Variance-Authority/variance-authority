@@ -95,8 +95,8 @@ interface Parts {
   tape(entry: number): void;
   /** Whether `into` has room for a note of `kind`, and kept the visit it would stand under, counting the note as said or as lost. */
   room(into: Part, kind: 'spoken' | 'handed'): boolean;
-  /** Put `line` in the part now, while its notes' bytes allow. */
-  note(line: string): void;
+  /** Put `line` in the part now, while its notes' bytes allow: on the step of the last visit to region `after` when given. */
+  note(line: string, after?: number): void;
   /** The part of bucket `key` since it was last taken, and let go of. */
   take(key: string): Taken | undefined;
   /** How many visits and notes the parts not yet taken hold. */
@@ -190,16 +190,20 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
       into[kind] += 1;
       return true;
     },
-    note(line: string): void {
+    note(line: string, after?: number): void {
       const into = here();
       if (into === undefined) return;
       const bytes = encodedLength(line);
-      if (into.bytes + bytes > PART_TEXT_BYTES) {
+      let at = into.tape.length;
+      if (after !== undefined) while (at > 0 && (into.tape[at - 1]! & 0x7fffffff) !== after) at -= 1;
+      if (into.bytes + bytes > PART_TEXT_BYTES || (after !== undefined && at === 0)) {
         into.unnoted += 1;
         return;
       }
       into.bytes += bytes;
-      into.notes.push([into.tape.length, engine.current().key, line]);
+      let index = into.notes.length;
+      while (index > 0 && into.notes[index - 1]![0] > at) index -= 1;
+      into.notes.splice(index, 0, [at, engine.current().key, line]);
     },
     take(key: string): Taken | undefined {
       const taken = parts.get(key);

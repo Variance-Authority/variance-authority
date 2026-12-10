@@ -259,6 +259,27 @@ describe('what a case says on the way', () => {
     expect(tap.read().lines).toEqual([[0, 'case', 8, 0, 1]]);
   });
 
+  it('puts what a call returned on the step of the function it returned to, before a test line its callee cut, and counts it when that step was not kept', () => {
+    const source = 'function f(v, cb) { const got = cb(v); if (!got) return 0; return 1 }\nfunction g(v) { return v }';
+    const told = (limit: number) => {
+      const engine = probeLog.createEngine(false, probeSet.probeSet);
+      engine.use(engine.open('case'));
+      const tap = storyTap.createTap(engine, limit);
+      const context = createContext({ __VA__: tap.root, cut: (line: number) => tap.root.c(line) });
+      runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+      tap.reset();
+      runInContext('f(1, (v) => (g(v), cut(9), v))', context);
+      const { lines, notes, unnoted } = tap.read();
+      return [...lines.map(([, , line, said]) => [said, 0, `line ${line}`] as const), ...notes.map(([, , text], index) => [index, 1, text] as const)]
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+        .map(([, , text]) => text)
+        .concat(`unnoted ${unnoted}`);
+    };
+
+    expect(told(storyTap.TAPE_LIMIT)).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=1', 'line 9', 'unnoted 0']);
+    expect(told(0)).toEqual(['handed v=1, cb=ref3 function', 'handed v=1', 'line 9', 'unnoted 1']);
+  });
+
   it('places what is reported late after the last turn that began before it happened', async () => {
     const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));

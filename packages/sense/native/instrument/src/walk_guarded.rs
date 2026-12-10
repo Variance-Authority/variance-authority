@@ -103,13 +103,17 @@ pub fn subject_of<'e, 'a>(expression: &'e Expression<'a>) -> (&'e Expression<'a>
     }
 }
 
-/// The call an initializer is, or awaits: `split(value)` and `await split(value)` alike.
+/// The call an initializer is, or awaits: `split(value)`, `await split(value)` and `cache?.get(value)` alike.
 pub fn call_of<'e, 'a>(init: &'e Expression<'a>) -> Option<&'e CallExpression<'a>> {
     match bare(init) {
         Expression::CallExpression(it) => Some(it),
-        Expression::AwaitExpression(it) => match bare(&it.argument) {
-            Expression::CallExpression(it) => Some(it),
+        Expression::ChainExpression(it) => match &it.expression {
+            ChainElement::CallExpression(it) => Some(it),
             _ => None,
+        },
+        Expression::AwaitExpression(it) => match bare(&it.argument) {
+            Expression::AwaitExpression(_) => None,
+            argument => call_of(argument),
         },
         _ => None,
     }

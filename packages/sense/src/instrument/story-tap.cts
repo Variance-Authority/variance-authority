@@ -66,6 +66,12 @@
  * tax=2` for a function, `holds cart=ref1 Object, Till=ref2 class Till` for a
  * module — said where the region was entered.
  *
+ * A local a guard tests, declared from a call, is handed after its
+ * declaration with its name marked `=`: `returned parts=ref1 Array(2)`. The
+ * callee's visits were taped last by then, so the note stands on the step of
+ * the function's last entry instead, and is counted, not kept, when the tape
+ * did not keep that entry.
+ *
  * How each value is spelled, and each path a guard tests below a parameter,
  * is [`story-handed.cts`](story-handed.cts)'s. A function a framework puts in
  * the realm's `Symbol.for('variance-authority.story.kind')` array is asked
@@ -230,21 +236,34 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   // ran, still name what a later case is handed.
   const handed = storyHanded.createHanded();
 
-  const put = (text: string): string => {
+  // A note stands on the step of the visit taped before it. One given `after`
+  // stands on the step of the last visit to that region instead: what a call
+  // returned is said once the callee's visits are taped, and is the caller's.
+  const put = (text: string, after?: number): string => {
     const line = text.length > NOTE_LENGTH ? `${text.slice(0, NOTE_LENGTH - 1)}…` : text;
     // Where an async scope decides the bucket, ask it, as a probe would
     // before it writes: a note said in a case's continuation is the case's.
-    if (parts !== undefined) parts.note(line);
+    if (parts !== undefined) parts.note(line, after);
     else {
       inner.s?.();
-      notes.push([taped, engine.current().key, line]);
+      if (after === undefined) notes.push([taped, engine.current().key, line]);
+      else {
+        let at = taped;
+        while (at > 0 && (tape[at - 1]! & 0x7fffffff) !== after) at -= 1;
+        // A visit the tape did not keep has no step to stand on.
+        if (at === 0) return ((unnoted += 1), line);
+        let index = notes.length;
+        while (index > 0 && notes[index - 1]![0] > at) index -= 1;
+        notes.splice(index, 0, [at, engine.current().key, line]);
+        for (const cut of lines) if (cut[3] > index || (cut[3] === index && cut[0] > at)) cut[3] += 1;
+      }
     }
     return line;
   };
 
   // What a row's regions hand over: the names the walk wrote, and their values.
   const handing =
-    (module: ModuleId) =>
+    (module: ModuleId, base: number) =>
     (region: number, names: string, ...values: unknown[]): void => {
       // Past the limit nothing is read: a hot function pays for a count.
       if (parts !== undefined) {
@@ -253,8 +272,8 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       } else if (!room('handed')) return;
       try {
         // A name marked `=` is a local's a guard tests, handed after its declaration what a
-        // call returned into it: `returned parts=ref1 Array(3)`.
-        if (names.startsWith('=')) put(`returned ${handed.said([names.slice(1)], values).join(', ')}`);
+        // call returned into it, `returned parts=ref1 Array(3)`, on the step of `region`'s function.
+        if (names.startsWith('=')) put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, base + region);
         else if (region !== 0) put(`handed ${handed.said(names.split(','), values).join(', ')}`);
         else held.set(module, put(`holds ${handed.said(names.split(','), values).join(', ')}`));
       } catch {
@@ -311,7 +330,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       const registered = inner.r(id, count);
       let probes = known.get(registered.b);
       if (probes === undefined) {
-        probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handing(id));
+        probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handing(id, registered.b));
         known.set(registered.b, probes);
         rowIds.push(id);
         rowCounts.push(count);

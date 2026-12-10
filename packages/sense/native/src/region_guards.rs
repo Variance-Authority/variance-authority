@@ -239,11 +239,12 @@ impl Guards<'_> {
 fn spelled(source: &str, call: &CallExpression) -> String {
     let text = |span: oxc_span::Span| source.get(span.start as usize..span.end as usize).unwrap_or("");
     let whole = text(call.span);
-    if whole.len() <= 40 && !whole.contains('\n') {
+    let short = |text: &str| text.chars().count() <= 40 && !text.contains('\n');
+    if short(whole) {
         return whole.to_owned();
     }
     let callee = text(call.callee.span());
-    let callee = if callee.len() <= 40 && !callee.contains('\n') { callee } else { "a call" };
+    let callee = if short(callee) { callee } else { "a call" };
     format!("{callee}(…)")
 }
 

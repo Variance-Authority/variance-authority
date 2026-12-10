@@ -207,12 +207,12 @@ mod tests {
     #[test]
     fn a_local_a_guard_tests_what_a_call_returned_into_is_handed_after_its_declaration() {
         let out = code("async function f(v) {\n  const parts = split(v), n = 1;\n  const got = await load(v)\n  if (parts.length === 0 || !got) return null;\n  const kept = keep(v);\n  return () => { const inner = g(); return inner ? kept : n };\n}\n", "f.js");
-        // A call in the declaration tapes its callee's visit last, so a resume comes before the note: it stands on the caller's stop.
-        assert!(out.contains("const parts = split(v), n = 1;;__vaR(0,2);__vaL&&__vaL(1,\"=parts\",parts);\n"), "{out}");
-        assert!(out.contains("const got = __vaR(await load(v),3);__vaR(0,4);__vaL&&__vaL(1,\"=got\",got);\n"), "{out}");
+        // The call names the function's region: the tap puts the note on its step, not on the callee's it taped last.
+        assert!(out.contains("const parts = split(v), n = 1;;__vaL&&__vaL(1,\"=parts\",parts);\n"), "{out}");
+        assert!(out.contains("const got = __vaR(await load(v),2);__vaL&&__vaL(1,\"=got\",got);\n"), "{out}");
         // A local no guard tests is not handed, and one of a nested function is that function's.
         assert!(!out.contains("\"=kept\""), "{out}");
-        assert!(out.contains("const inner = g();;__vaR(0,9);__vaL&&__vaL(8,\"=inner\",inner);"), "{out}");
+        assert!(out.contains("const inner = g();;__vaL&&__vaL(6,\"=inner\",inner);"), "{out}");
     }
 
     #[test]
