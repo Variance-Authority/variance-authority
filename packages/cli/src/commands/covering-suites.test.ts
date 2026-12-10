@@ -194,7 +194,7 @@ describe('a line asked of a repository that declares suites', () => {
     expect(said.suites[0]!['reason']).toBe(TEST_FILE);
   });
 
-  it('refuses a test file under `--suite`, with the cases asked about narrowed to another file or not', async () => {
+  it('refuses a test file under `--suite`, with the cases narrowed by a precondition or not', async () => {
     for (const narrowed of [[], ['--where', 'plan=free']]) {
       const answer = await ask(['covering', '--file', 'src/pay.test.ts', '--suite', 'unit', '--root', root, '--format', 'json', ...narrowed]);
       expect(answer.code).toBe(2);
