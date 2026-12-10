@@ -143,3 +143,15 @@ answered "no" only if neither happens on any of the three.
   suites; query-core's 21 files are recorded whole.
 - umami: `prisma generate`, its own `pretest` step, was run. hono: its `main`
   Vitest project is run on its own, from a config holding the same settings.
+- hono `src/utils/accept` was not recorded when its first three rounds ran, so
+  `proves` refused each in 0.2 s. It was recorded, and all three rounds ran again.
+  The refused rounds are not figures, and `raw/speed.jsonl` keeps both.
+- Stryker on db failed twice before it tried a mutant: its copy of the package
+  lacks files that `vite.config.ts` imports from above it, then the workspace package
+  `@tanstack/db-ivm`. It ran from a config with the same test settings and an alias
+  to that package's source. The failed starts took under 2 s and are not figures.
+- After the timed rounds, `accept` was diagnosed on its own. `trace.mjs` logs when
+  each run of an ask starts and ends and keeps the ask's scratch, and `stamp.cjs` adds
+  the time to each attempt's line. Neither changes the build. `REPRO.md` is the
+  smallest project found that shows the same cause, and `switch.mjs` times the
+  switch alone. None of these runs is in the speed figures.
