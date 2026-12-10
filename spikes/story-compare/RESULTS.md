@@ -1,0 +1,81 @@
+# Results
+
+Scored by `report.mjs` from the runs `run.mjs` kept. Arms are named as in
+`PROTOCOL.md`: A is today's record and `compareReadings`, B a call tree with
+shallow values, C the same with a digest of contents.
+
+**Incomplete.** Hono is scored for B and C. Arm A is not scored on either
+project, and Excalidraw has one change of eight run. The decision rule cannot
+be applied yet.
+
+## Hono
+
+| | B | C |
+|---|---|---|
+| Same side twice, cases compared | 9448 | 9448 |
+| parted with no repeat | 74 | 90 |
+| parted after one repeat | 2 | 2 |
+| cannot tell: two cases share the name | 52 | 52 |
+| Planted cases green on both sides | 660 | 660 |
+| parted | 618 | 618 |
+| first call is the planted function | 406 | 390 |
+| Cases with no plant of their own | 8170 | 8170 |
+| parted | 9 | 19 |
+| Cases red on the base under the commit's tests | 29 | 29 |
+| parted | 25 | 29 |
+
+- **The two that stay after a repeat** are a logged duration (`0ms`, `1ms`) and
+  a branch a test takes at random.
+- **The 42 missed** are one plant: an anonymous callback inside
+  `PatternRouter.add`. The edit touches it, so it has no counterpart and is
+  read as its caller, and its string ends in a `RegExp`, whose source neither
+  arm reads. The answer given is *same*, which is wrong.
+- **The cases parted with no plant of their own** are all under two plants in
+  the RegExpRouter's `node.ts`. The examples read part in the matcher, which
+  fits a matcher built outside the case; that cause is not checked.
+- **B misses four red cases** in `397574c1a` and `79bd2775d`.
+
+Real changes, with the tests at the parent's text. Every case stayed green.
+
+| Change | Cases parted (B, C) | First call | Class |
+|---|---|---|---|
+| `408dd6b24` | 11, 11 | `add` of LinearRouter and PatternRouter throws with the path, not `undefined` | caused by the change; reached the test, no assertion reacted |
+| `528c479b6` | 2, 2 | the two unsteady cases above | noise |
+| the other six | 0, 0 | | |
+
+Refactors: `dac5d5794` parts 58 cases at `addRoute`, handed `"GET"` for `"get"`;
+this is *internal*, and no first parting reached the test. The other three part
+none.
+
+In `3df015d5a` janus said no process read `pattern-router/router.ts` at the
+base's text under the chosen tests, so its base runs are not shown to be the
+base's. They are in the counts above.
+
+Size of C's story, compressed: 121 bytes a case at the median, 807 at the 90th
+percentile, 240,925 at most; 19, 183 and 44,068 calls.
+
+## Deviations
+
+1. **Refactors are picked from 1500 commits, not 400.** 400 held four in Hono
+   and none in Excalidraw. The real changes picked are the same. The further
+   ones have not run.
+2. **The comparator was corrected after Hono was scored.** A repeat noted an
+   unsteady argument but not the same argument at exit, so it came back as a
+   difference. C's false partings went from 30 to 2 and its partings with no
+   plant from 57 to 19; B's figures did not change. Excalidraw had not been
+   scored.
+3. **Arm A's first two scorings on Hono are discarded.** In the first, planted
+   runs were refused because the setup file was outside the repository. In the
+   second, the setup file was recorded as source, so A reported the helper that
+   plants the difference: 660 of 660 planted and 1137 of 8170 others. Neither
+   figure says anything about A. It runs again with the file in `node_modules`.
+4. **Test files that import a change are found by a walk of import
+   statements**, since `vitest related` lists no files.
+5. **Times are not clean.** Other sessions ran on the machine, with a load
+   average of 8 to 23. Plain and recorded runs will be timed again.
+
+## Found on the way
+
+`acrossRuns` in `packages/sense/src/story/compare.ts` takes the number off
+`app=ref12` and leaves it on `app.routes=ref1700`, so two runs that did the
+same can be told apart by the order objects were met. Not fixed here.
