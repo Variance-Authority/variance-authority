@@ -428,8 +428,10 @@ tests.
 have no test, `ui/src/home/home.ts` and `scripts/` are loaded by no test. False:
 
 - `wasm` as the weakest package, with 41% never run. Rstest's coverage leaves
-  13% of its statements unrun, below `ui` and `app`, and the record names 83 of
-  its 1,426 regions unwalked.
+  13% of its statements unrun, below `ui` and `app`, and `covering` names 83 of
+  its 1,426 ranges unwalked. The 41% is `coverage --packages`'s `own` column,
+  58.7%, read as "never run": both runs read that column so, and nothing in the
+  answer says what `own` leaves out.
 - `extrudeCommand.ts` lines 1365–1398 and 1427–1430 reached by no test: throws
   at 1379, 1390 and 1428 fail four `ExtrudeEndTargetStep` cases.
 
