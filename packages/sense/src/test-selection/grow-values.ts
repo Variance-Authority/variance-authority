@@ -7,6 +7,7 @@
  * beside what was handed. Nothing here reads a file.
  */
 
+import { constants } from 'node:buffer';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 
 /** One function of a module's text, as the addon reads it: its parameters and the guards it makes of them. */
@@ -99,10 +100,12 @@ const CONTENT: ReadonlySet<string> = new Set(['==', '!=', '<', '<=', '>', '>='])
 const EQUALITY: ReadonlySet<string> = new Set(['===', '!==', '==', '!=']);
 /** Which way a relational guard's literal is crossed: one up for `>` and `<=`, one down for `<` and `>=`. */
 const ACROSS: Readonly<Record<string, number>> = { '>': 1, '<=': 1, '<': -1, '>=': -1 };
+/** The classes of strings and arrays that have no one length, each sampled at its shortest. */
+const OPEN: ReadonlySet<string> = new Set(['str', 'Array(n)']);
 /** How long a string the tap clipped is: its first 39 code units, then `…`. */
 const CLIPPED = 40;
-/** The longest string V8 holds, and the longest array there is: no case can hand a longer one. */
-const LONGEST = { string: 2 ** 29 - 24, array: 2 ** 32 - 1 };
+/** The longest array there is. */
+const LONGEST_ARRAY = 2 ** 32 - 1;
 /** The class a `typeof` literal names. */
 const TYPE_CLASS: Readonly<Record<string, string>> = {
   string: 'str', number: 'num', boolean: 'true', bigint: 'bigint', undefined: 'undefined', object: 'Object', function: 'function', symbol: 'symbol',
@@ -251,8 +254,8 @@ function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>
   const ordered = [...guards].sort((a, b) => a.line - b.line);
   const put = offered([...shown.keys()], ordered);
   const unhanded = put.unhanded.flatMap((candidate) => {
-    // A length's sample has made-up contents, so only the guards on length say whether it matters.
-    const ranked = rank(candidate, candidate.sized === true ? ordered.filter((guard) => guard.subject === 'length') : ordered, put.handed);
+    // A class offered for its length is told apart at the guard that asks for the length.
+    const ranked = rank(candidate, candidate.partly === 'length' ? ordered.filter((guard) => guard.subject === 'length') : ordered, put.handed);
     return ranked === undefined ? [] : [ranked];
   });
   return { name, handed, unhanded: [...unhanded.filter((one) => one.tier === 1), ...unhanded.filter((one) => one.tier === 2)] };
@@ -262,10 +265,11 @@ function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>
 export interface Candidate {
   readonly class: string;
   readonly value: unknown;
-  /** `ref`: the note shows only the object's kind (and an array's length). `clipped`: it shows only a string's start. */
-  readonly partly?: 'ref' | 'clipped';
-  /** Offered for its length alone, which a guard compares. */
-  readonly sized?: true;
+  /**
+   * `ref`: the note shows only the object's kind (and an array's length). `clipped`: it shows only a string's start.
+   * `length`: a class that is every string, or every array, of one length.
+   */
+  readonly partly?: 'ref' | 'clipped' | 'length';
 }
 
 /** A handed value put to a parameter's guards, with its note's spelling of it. */
@@ -292,7 +296,7 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
   const add = (kind: string, value: unknown): void => {
     if (!handed.has(kind) && !out.some((one) => one.class === kind)) out.push({ class: kind, value });
   };
-  for (const family of FAMILIES) if (family.some((kind) => handed.has(kind))) for (const kind of family) add(kind, SAMPLE.get(kind));
+  for (const family of FAMILIES) if (family.some((kind) => handed.has(kind))) for (const kind of family) add(kind, OPEN.has(kind) ? unasked(SAMPLE.get(kind) as string | readonly unknown[], guards) : SAMPLE.get(kind));
   for (const guard of guards) {
     if (guard.test !== 'compare' || guard.literal == null) continue;
     const literal = literalOf(guard.literal);
@@ -313,9 +317,7 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
     } else if (guard.subject === 'length') {
       for (const length of literals) {
         const sized = ofLength(length, observed);
-        // A handed or sampled value of that length already stands for it.
-        const stands = (one: Candidate): boolean => typeof one.value === typeof sized?.value && (one.value as { readonly length?: unknown } | null)?.length === length;
-        if (sized !== undefined && !observed.some(stands) && !out.some(stands)) out.push(sized);
+        if (sized !== undefined && !observed.some((one) => lengthOf(one, sized) === length) && !out.some((one) => standsFor(one, sized, guard))) out.push(sized);
       }
     }
   }
@@ -329,9 +331,31 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
  */
 function ofLength(length: unknown, observed: readonly Candidate[]): Candidate | undefined {
   if (typeof length !== 'number' || !Number.isInteger(length) || length < 0 || observed.some((one) => one.partly === 'clipped')) return undefined;
-  const sized = { class: `length ${length}`, sized: true } as const;
-  if (observed.some((one) => typeof one.value === 'string')) return length > LONGEST.string ? undefined : { ...sized, value: 'a'.repeat(length) };
-  return length <= LONGEST.array && observed.some((one) => Array.isArray(one.value)) ? { ...sized, value: sparse(length), partly: 'ref' } : undefined;
+  const sized = { class: `length ${length}`, partly: 'length' } as const;
+  if (observed.some((one) => typeof one.value === 'string')) return length > constants.MAX_STRING_LENGTH ? undefined : { ...sized, value: 'a'.repeat(length) };
+  return length <= LONGEST_ARRAY && observed.some((one) => Array.isArray(one.value)) ? { ...sized, value: sparse(length) } : undefined;
+}
+
+/** The length of a candidate of another's type: both strings, or both arrays. */
+function lengthOf({ value }: Candidate, { value: like }: Candidate): number | undefined {
+  return typeof value === 'string' && typeof like === 'string' ? value.length : Array.isArray(value) && Array.isArray(like) ? value.length : undefined;
+}
+
+/** Whether a class already says what a length would: it has only that length, or every length it has goes the same way at the guard. */
+function standsFor(one: Candidate, sized: Candidate, guard: ParameterGuard): boolean {
+  const own = lengthOf(one, sized), length = lengthOf(sized, sized)!;
+  if (own === undefined) return false;
+  if (!OPEN.has(one.class)) return own === length && (SAMPLE.has(one.class) || one.class === sized.class);
+  const went = (n: number): boolean => compared(n, guard.operator!, literalOf(guard.literal!));
+  return !EQUALITY.has(guard.operator!) && own <= length && went(own) === went(length) && went(Infinity) === went(length);
+}
+
+/** An open class's sample, of the first length no guard asks for by name: most of the class has another length. */
+function unasked(sample: string | readonly unknown[], guards: readonly ParameterGuard[]): unknown {
+  const asked = new Set(guards.filter((guard) => guard.subject === 'length' && guard.literal != null && EQUALITY.has(guard.operator ?? '')).map((guard) => literalOf(guard.literal!)));
+  let { length } = sample;
+  while (asked.has(length)) length += 1;
+  return length === sample.length ? sample : typeof sample === 'string' ? sample.repeat(length) : sparse(length);
 }
 
 /** An array of a length that holds no element, so a huge one costs nothing. */
@@ -380,6 +404,9 @@ export function outcome(guard: ParameterGuard, { value, partly }: Candidate): st
     if (value === null || value === undefined) return 'throws';
     if ((partly === 'ref' && !Array.isArray(value)) || (partly === 'clipped' && guard.test === 'compare')) return 'unknown';
     subject = (value as { readonly length?: unknown }).length;
+  } else if (partly === 'length' && typeof value === 'string' && EQUALITY.has(guard.operator ?? '')) {
+    // Most strings of a length equal no one literal, and the literal is a candidate of its own.
+    return String(guard.operator!.startsWith('!'));
   } else if (partly !== undefined && guard.test === 'compare' && !nullishEquality(guard) && (partly === 'clipped' || CONTENT.has(guard.operator ?? ''))) return 'unknown';
   const operator = guard.operator;
   if (operator == null) {
@@ -443,7 +470,7 @@ export function valueOf(shown: string): Omit<Candidate, 'class'> {
   if (/^-?\d+n$/.test(shown)) return { value: BigInt(shown.slice(0, -1)) };
   // An array's length is shown, and a `.length` guard reads that length.
   const length = /^ref\d+ Array\((\d+)\)$/.exec(shown)?.[1];
-  if (length !== undefined) return { value: sparse(Math.min(Number(length), LONGEST.array)), partly: 'ref' };
+  if (length !== undefined) return { value: sparse(Math.min(Number(length), LONGEST_ARRAY)), partly: 'ref' };
   const kind = classOf(shown);
   if (FAMILIES[0]!.includes(kind) && shown !== 'NaN') return { value: Number(shown) };
   const value = SAMPLE.has(kind) ? SAMPLE.get(kind) : {};

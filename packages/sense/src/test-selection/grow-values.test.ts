@@ -171,6 +171,10 @@ describe('the values of a function\'s parameters', () => {
     // Each of these lengths has a class of its own, which is named instead.
     ['===', '1', [2], ['Array(1)']],
     ['>', '1', [1], ['Array(n)']],
+    ['>=', '2', [1], ['Array(n)']],
+    // `Array(n)` is two items or more, so it does not say which of its lengths the guard asks for.
+    ['===', '2', [1], ['length 2']],
+    ['!==', '2', [1], ['length 2']],
     // Both ways taken already, and a length no array has.
     ['>', '4', [1, 7], []],
     ['>=', '0', [1], []],
@@ -184,6 +188,7 @@ describe('the values of a function\'s parameters', () => {
 
   it.each([
     ['1', ["'abc'"], ['length 1']],
+    ['1', ["''"], ['length 1']],
     ['3', ["'ab'", 'ref1 Array(2)'], ['length 3']],
     // Longer than any string, and nothing handed that has a length the note shows.
     ['536870912', ["'ab'"], []],
@@ -192,6 +197,16 @@ describe('the values of a function\'s parameters', () => {
     const GUARD: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '===', literal, line: 2 };
     const [s] = valuesOf(['s'], [GUARD], shown.map((value) => ({ case: value, notes: [`handed s=${value}`] })));
     expect(s!.unhanded.map((one) => one.class).filter((kind) => kind.startsWith('length'))).toEqual(classes);
+  });
+
+  it.each([[2, 3], [3, 2]])('names a length beside a compared string of that length, with the length guard at line %i and the string\'s at line %i', (length, value) => {
+    const guards: ParameterGuard[] = [
+      { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '3', line: length },
+      { name: 's', subject: 'value', test: 'compare', operator: '===', literal: '"json"', line: value },
+    ];
+    const [s] = valuesOf(['s'], guards, [{ case: 'a', notes: ["handed s='x'"] }]);
+    expect(s!.unhanded).toContainEqual({ class: 'length 4', tier: 1, line: length, guard: 's.length > 3' });
+    expect(s!.unhanded.map((one) => one.class)).toContain("'json'");
   });
 
   it('tells nothing apart by a guard whose outcome on a handed value the note does not show', () => {
