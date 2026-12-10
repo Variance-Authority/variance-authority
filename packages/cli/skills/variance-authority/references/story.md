@@ -127,12 +127,16 @@ level — with `~2` on the second declaration of one name, `handle~2/if#0/then`.
 Match places across readings by `at`; line numbers move with every edit. A
 file the story cannot place has its path alone as `at`.
 
-The answer fits a page. It is drawn at the finest level that fits in 5,000
-characters — every step, then steps with other workspace packages passed
-through, then declarations, files, packages — and the header names the level
-and how long the next one down would be. A short test comes back step by step,
-with a key for the marks and each step's branches and loops drawn as the code
-nests them:
+The whole answer, its header and key included, is under 5,000 characters. It is
+drawn at the finest level that fits — every step, then steps with other
+workspace packages passed through, then declarations, files, packages — and the
+header names the level and how long the answer would be one level down. What
+was said before the first step gives way first, counted as `» and 12 more
+lines`. When even the coarsest level does not fit, it is cut, and ends in `…
+and 40 more files`. `--whole` prints every step and the lines cut before the
+first one, at any length. `--format json` is drawn at the same level and is
+never cut. A short test comes back step by step, with a key for the marks and
+each step's branches and loops drawn as the code nests them:
 
 ```text
   1  Cart/removeItem  cart.ts:13-23
