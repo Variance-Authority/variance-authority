@@ -3,7 +3,7 @@ import type { D1Like, R2Like } from './bindings.js';
 import { placeFrom, type CatalogPlace } from './catalog-place.js';
 import { number, optionalText, text, type Row } from './review-rows.js';
 import { recordedImage } from './objects.js';
-import { HELD, pictureHeld } from './subjects.js';
+import { HELD, newestBuild, pictureHeld } from './subjects.js';
 import { everyWord, holdsWord, wordsOf } from './word-search.js';
 
 /**
@@ -154,16 +154,10 @@ const SEARCHED = holdsWord(
   'components',
 );
 
-/** The newest kept build that has the subject of a `subjects` row, and meets `also`. */
-const newestBuild = (also: string): string => `(
-  SELECT s.build FROM build_subjects s
-   WHERE s.project = subjects.project AND s.subject = subjects.subject ${also}
-   ORDER BY s.at_ms DESC, s.build DESC LIMIT 1)`;
-
 /** SQL columns of a `subjects` row that decide which picture stands for it: see {@link CatalogItem.picture}. */
 export const SHOWN = `
-  ${newestBuild('')} AS build,
-  ${newestBuild('AND s.after_key IS NOT NULL')} AS drawn,
+  ${newestBuild('subjects.project', 'subjects.subject')} AS build,
+  ${newestBuild('subjects.project', 'subjects.subject', 'AND s.after_key IS NOT NULL')} AS drawn,
   (SELECT b.rowid FROM baselines b
     WHERE b.project = subjects.project AND b.subject = subjects.subject AND b.object_key IS NOT NULL
     ORDER BY b.label <> '', b.at_ms DESC LIMIT 1) AS baseline`;
