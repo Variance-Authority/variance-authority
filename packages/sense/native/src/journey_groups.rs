@@ -15,7 +15,7 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use napi_derive::napi;
 
@@ -70,6 +70,8 @@ pub struct TestFileGroups {
 pub struct TestGroups {
     /// Why the recording cannot answer; every other field is empty then.
     pub not_recorded: Option<String>,
+    /// The file or folder, as the recording spells it.
+    pub path: String,
     /// Cases the recording holds for the path: a name two projects ran is two.
     pub cases: u32,
     /// Tests it declares, by name.
@@ -88,8 +90,8 @@ pub struct TestGroups {
     pub files: Vec<TestFileGroups>,
 }
 
-fn empty(not_recorded: Option<String>) -> TestGroups {
-    TestGroups { not_recorded, cases: 0, tests: 0, idle: 0, folder: false, shared: None, grouped: 0, groups: Vec::new(), declared: 0, files: Vec::new() }
+fn empty(path: &str, not_recorded: Option<String>) -> TestGroups {
+    TestGroups { not_recorded, path: path.to_owned(), cases: 0, tests: 0, idle: 0, folder: false, shared: None, grouped: 0, groups: Vec::new(), declared: 0, files: Vec::new() }
 }
 
 /// The tests declared in `path`, a test file or a folder, grouped by the code they ran.
@@ -99,7 +101,7 @@ fn empty(not_recorded: Option<String>) -> TestGroups {
 pub fn test_groups(recording: String, path: String) -> TestGroups {
     JourneyMasks::open(&recording)
         .and_then(|mut masks| grouped(&mut masks, &path))
-        .unwrap_or_else(|error| empty(Some(format!("the recording did not read ({error})"))))
+        .unwrap_or_else(|error| empty(&path, Some(format!("the recording did not read ({error})"))))
 }
 
 pub(crate) fn grouped(masks: &mut JourneyMasks, path: &str) -> Result<TestGroups, String> {
@@ -107,68 +109,14 @@ pub(crate) fn grouped(masks: &mut JourneyMasks, path: &str) -> Result<TestGroups
     let cases = |keep: &dyn Fn(&str) -> bool| -> Vec<u32> { (0..files.len() as u32).filter(|&case| keep(files[case as usize])).collect() };
     let own = cases(&|file| file == path);
     if !own.is_empty() {
-        return of_file(masks, own);
+        return of_file(masks, path, own);
     }
     let under = format!("{path}/");
     let inside = cases(&|file| path == "." || file.starts_with(&under));
     if inside.is_empty() {
-        return Ok(empty(Some(format!("The recording holds no test declared in {path}."))));
+        return Ok(empty(path, Some(format!("The recording holds no test declared in {path}."))));
     }
-    of_folder(masks, inside)
-}
-
-/// The cases split into those that entered the same regions, each split in
-/// recording order. `class` names the split each case starts in: two cases of
-/// different classes are never together.
-///
-/// The classes are refined by one set of cases at a time, so no case's regions
-/// are ever listed: a folder is answered in the memory of its cases.
-fn alike(masks: &mut JourneyMasks, cases: &[u32], class: impl Fn(u32) -> u32) -> Result<Vec<Vec<u32>>, String> {
-    const ABSENT: u32 = u32::MAX;
-    let mut held = vec![ABSENT; masks.journey.tests()];
-    let mut size: Vec<u32> = Vec::new();
-    for &case in cases {
-        let at = class(case);
-        held[case as usize] = at;
-        if size.len() <= at as usize {
-            size.resize(at as usize + 1, 0);
-        }
-        size[at as usize] += 1;
-    }
-    let sets: HashSet<u32> = masks.bits.iter().filter(|bit| bit.shape != Shape::Module).map(|bit| bit.called).collect();
-    for set in sets {
-        let members = masks.members(set)?;
-        let mut met: HashMap<u32, u32> = HashMap::new();
-        for &case in members.iter() {
-            if let Some(&at) = held.get(case as usize).filter(|&&at| at != ABSENT) {
-                *met.entry(at).or_default() += 1;
-            }
-        }
-        // A class the set holds whole is not split by it; any other gives its members in the set a class of their own.
-        let mut moved: HashMap<u32, u32> = HashMap::new();
-        for (at, count) in met {
-            if count < size[at as usize] {
-                size[at as usize] -= count;
-                moved.insert(at, size.len() as u32);
-                size.push(count);
-            }
-        }
-        if moved.is_empty() {
-            continue;
-        }
-        for &case in members.iter() {
-            if let Some(to) = held.get(case as usize).and_then(|at| moved.get(at)) {
-                held[case as usize] = *to;
-            }
-        }
-    }
-    let mut split: HashMap<u32, Vec<u32>> = HashMap::new();
-    for &case in cases {
-        split.entry(held[case as usize]).or_default().push(case);
-    }
-    let mut split: Vec<Vec<u32>> = split.into_values().collect();
-    split.sort_unstable();
-    Ok(split)
+    of_folder(masks, path, inside)
 }
 
 /// The names of `cases`, each once, in code-unit order.
@@ -179,10 +127,10 @@ fn names<'a>(masks: &'a JourneyMasks, cases: &[u32]) -> Result<Vec<&'a str>, Str
     Ok(names)
 }
 
-fn of_file(masks: &mut JourneyMasks, cases: Vec<u32>) -> Result<TestGroups, String> {
+fn of_file(masks: &mut JourneyMasks, path: &str, cases: Vec<u32>) -> Result<TestGroups, String> {
     let sizes = masks.sizes()?;
     let (ran, idle): (Vec<u32>, Vec<u32>) = cases.iter().partition(|&&case| sizes[case as usize] > 0);
-    let mut answer = TestGroups { cases: cases.len() as u32, tests: names(masks, &cases)?.len() as u32, idle: names(masks, &idle)?.len() as u32, ..empty(None) };
+    let mut answer = TestGroups { cases: cases.len() as u32, tests: names(masks, &cases)?.len() as u32, idle: names(masks, &idle)?.len() as u32, ..empty(path, None) };
 
     // How many of the file's cases entered each region: what most did is shared, and what fewest did tells a group best.
     let mut mine = vec![false; masks.journey.tests()];
@@ -199,7 +147,7 @@ fn of_file(masks: &mut JourneyMasks, cases: Vec<u32>) -> Result<TestGroups, Stri
     answer.shared = Some(part(masks, &shared, &entered)?);
 
     let mut groups: Vec<(u32, Vec<u32>)> = Vec::new();
-    for group in alike(masks, &ran, |_| 0)? {
+    for group in masks.alike(&ran, |_| 0)? {
         groups.push((names(masks, &group)?.len() as u32, group));
     }
     groups.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
@@ -246,7 +194,7 @@ fn part(masks: &mut JourneyMasks, bits: &[u32], entered: &[u32]) -> Result<Journ
     })
 }
 
-fn of_folder(masks: &mut JourneyMasks, cases: Vec<u32>) -> Result<TestGroups, String> {
+fn of_folder(masks: &mut JourneyMasks, path: &str, cases: Vec<u32>) -> Result<TestGroups, String> {
     let mut numbers: HashMap<String, u32> = HashMap::new();
     let mut by_file: Vec<Vec<u32>> = Vec::new();
     let mut file_of = vec![0u32; masks.journey.tests()];
@@ -275,7 +223,7 @@ fn of_folder(masks: &mut JourneyMasks, cases: Vec<u32>) -> Result<TestGroups, St
             largest: 0,
         });
     }
-    for group in alike(masks, &ran, |case| file_of[case as usize])? {
+    for group in masks.alike(&ran, |case| file_of[case as usize])? {
         let tests = names(masks, &group)?.len() as u32;
         let file = &mut files[file_of[group[0] as usize] as usize];
         file.groups += 1;
@@ -290,7 +238,7 @@ fn of_folder(masks: &mut JourneyMasks, cases: Vec<u32>) -> Result<TestGroups, St
         tests: files.iter().map(|file| file.tests).sum(),
         folder: true,
         declared: files.len() as u32,
-        ..empty(None)
+        ..empty(path, None)
     };
     for own in &unran {
         answer.idle += names(masks, own)?.len() as u32;

@@ -50,7 +50,7 @@ export const testCompositionTool: Tool<unknown> = {
       const named = suite === undefined ? {} : { suite };
       if (groups.notRecorded !== undefined && groups.notRecorded !== null) return { ...named, refused: groups.notRecorded };
       const one = isOneTest(groups) ? alone.find((answer) => answer.suite === suite) : undefined;
-      return one ?? { ...named, answer: formatTestGroups(file, groups) };
+      return one ?? { ...named, answer: formatTestGroups(groups) };
     }));
   },
 };

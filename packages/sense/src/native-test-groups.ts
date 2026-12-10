@@ -41,6 +41,8 @@ export interface NativeTestFileGroups {
 export interface NativeTestGroups {
   /** Why the recording cannot answer; every other field is empty then. */
   readonly notRecorded?: string | null;
+  /** The file or folder, as the recording spells it. */
+  readonly path: string;
   /** Cases the recording holds for the path: a name two projects ran is two. */
   readonly cases: number;
   /** Tests it declares, by name. */

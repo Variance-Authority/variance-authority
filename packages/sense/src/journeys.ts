@@ -350,7 +350,7 @@ export interface SuiteTestGroups {
  * and assertions are not compared. The lists are cut, and their totals are not.
  */
 export function testGroups(root: string, path: string): readonly SuiteTestGroups[] {
-  return ofTest<NativeTestGroups>(root, path, ungrouped, (recording, asked) => entry('testGroups')(recording, asked)).map(
+  return ofTest<NativeTestGroups>(root, path, (notRecorded) => ungrouped(path, notRecorded), (recording, asked) => entry('testGroups')(recording, asked)).map(
     ({ answer, ...named }) => ({ ...named, groups: answer }),
   );
 }
@@ -453,8 +453,8 @@ function uncomposed(notRecorded: string): NativeTestComposition {
 }
 
 /** Groups with nothing in them, for a path the recording cannot hold. */
-function ungrouped(notRecorded: string): NativeTestGroups {
-  return { notRecorded, cases: 0, tests: 0, idle: 0, folder: false, grouped: 0, groups: [], declared: 0, files: [] };
+function ungrouped(path: string, notRecorded: string): NativeTestGroups {
+  return { notRecorded, path, cases: 0, tests: 0, idle: 0, folder: false, grouped: 0, groups: [], declared: 0, files: [] };
 }
 
 /** A map with nothing on it, for a path the recording cannot hold. */

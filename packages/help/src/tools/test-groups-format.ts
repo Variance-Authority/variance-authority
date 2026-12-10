@@ -11,13 +11,13 @@
 import type { JourneyPart, TestGroup, TestGroups } from '@variance-authority/sense';
 import { regionPlace } from './test-composition-format.js';
 
-/** The groups of the file or folder `path` as text; a refusal is not formatted. */
-export function formatTestGroups(path: string, answer: TestGroups): string {
-  return (answer.folder ? folder(path, answer) : file(path, answer)).join('\n');
+/** The groups of a file or a folder as text; a refusal is not formatted. */
+export function formatTestGroups(answer: TestGroups): string {
+  return (answer.folder ? folder(answer) : file(answer)).join('\n');
 }
 
-function file(path: string, answer: TestGroups): string[] {
-  const { tests, idle, grouped, groups, shared } = answer;
+function file(answer: TestGroups): string[] {
+  const { path, tests, idle, grouped, groups, shared } = answer;
   if (grouped === 0) return [`${path}: ${count(tests, 'test')}, and none ran a recorded region.`];
   const lines = [
     `${path}: ${count(tests, 'test')} in ${count(grouped, 'group')}. The tests of a group ran exactly the same regions.`,
@@ -45,8 +45,8 @@ function told(group: TestGroup): string[] {
   return lines;
 }
 
-function folder(path: string, answer: TestGroups): string[] {
-  const { tests, idle, declared, files } = answer;
+function folder(answer: TestGroups): string[] {
+  const { path, tests, idle, declared, files } = answer;
   const [first] = files;
   return [
     `${path}: ${count(tests, 'test')} in ${count(declared, 'test file')}, the file with the largest group first. The tests of a group ran exactly the same regions; inputs and assertions were not compared.`,
