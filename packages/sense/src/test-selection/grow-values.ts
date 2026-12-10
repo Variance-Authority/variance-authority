@@ -299,7 +299,6 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
   };
   for (const family of FAMILIES) if (family.some((kind) => handed.has(kind))) for (const kind of family) add(kind, SAMPLE.get(kind));
   for (const guard of guards) {
-    if (guard.test !== 'compare' || guard.literal == null) continue;
     const literals = literalsOf(guard), [literal] = literals;
     if (guard.subject === 'typeof' && typeof literal === 'string') {
       const kind = TYPE_CLASS[literal];
