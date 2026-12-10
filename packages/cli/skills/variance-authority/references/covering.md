@@ -579,6 +579,11 @@ The candidates no case handed are:
 - the rest of each handed class's family;
 - the literals the function compares a parameter with, and the number just
   across a number that `<`, `<=`, `>` or `>=` compares it with;
+- the same for a number its `.length` is compared with, named by the length, such
+  as `length 101` for `name.length > 100`: a string or an array, as the cases
+  handed, and a string where they handed both. No length is named where a story
+  cut a handed string short, where a handed value has that length, or where a
+  class of the family says as much, such as `Array(n)` for `items.length > 1`;
 - `undefined` and `null`.
 
 Each candidate is put to the function's guards on its parameters:

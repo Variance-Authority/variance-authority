@@ -156,6 +156,71 @@ describe('the values of a function\'s parameters', () => {
     expect(n!.unhanded).toEqual([{ class: '6', tier: 1, line: 2, guard: 'n > 5' }]);
   });
 
+  it('names the length past a limit no handed string crossed, at the length guard\'s line', () => {
+    const IS_ABC: ParameterGuard = { name: 's', subject: 'value', test: 'compare', operator: '===', literal: '"abc"', line: 2 };
+    const LIMIT: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '100', line: 4 };
+    const [s] = valuesOf(['s'], [IS_ABC, LIMIT], [{ case: 'a', notes: ["handed s='abc'"] }]);
+    // Any other string goes where `'abc'` did not at line 2, so only the length guard says which length matters.
+    expect(s!.unhanded.filter((one) => one.class.startsWith('length'))).toEqual([{ class: 'length 101', tier: 1, line: 4, guard: 's.length > 100' }]);
+  });
+
+  it.each([
+    ['===', '3', [1, 5], ['length 3']],
+    ['>', '4', [1, 2], ['length 5']],
+    ['<', '3', [5], ['Array(0)', 'Array(1)', 'length 2']],
+    // Each of these lengths has a class of its own, which is named instead.
+    ['===', '1', [2], ['Array(1)']],
+    ['>', '1', [1], ['Array(n)']],
+    ['>=', '2', [1], ['Array(n)']],
+    // `Array(n)` is two items or more, so it does not say which of its lengths the guard asks for.
+    ['===', '2', [1], ['Array(n)', 'length 2']],
+    ['!==', '2', [1], ['Array(n)', 'length 2']],
+    // Both ways taken already, and a length no array has.
+    ['>', '4', [1, 7], []],
+    ['>=', '0', [1], []],
+    ['===', '-1', [1], []],
+    ['===', '4294967296', [1], []],
+  ])('names the array a guard on length %s %s sends where arrays of %j did not go as %j', (operator, literal, lengths, classes) => {
+    const GUARD = { name: 'xs', subject: 'length', test: 'compare', operator, literal, line: 2 } as ParameterGuard;
+    const [xs] = valuesOf(['xs'], [GUARD], lengths.map((length) => ({ case: `of ${length}`, notes: [`handed xs=ref1 Array(${length})`] })));
+    expect(xs!.unhanded.map((one) => one.class).filter((kind) => kind !== 'undefined' && kind !== 'null')).toEqual(classes);
+  });
+
+  it.each([
+    ['1', ["'abc'"], ['length 1']],
+    ['1', ["''"], ['length 1']],
+    ['3', ["'ab'", 'ref1 Array(2)'], ['length 3']],
+    // Longer than any string, and nothing handed that has a length the note shows.
+    ['536870912', ["'ab'"], []],
+    ['3', ['ref1 Object'], []],
+  ])('names the length %s a guard asks for where cases handed %j as %j', (literal, shown, classes) => {
+    const GUARD: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '===', literal, line: 2 };
+    const [s] = valuesOf(['s'], [GUARD], shown.map((value) => ({ case: value, notes: [`handed s=${value}`] })));
+    expect(s!.unhanded.map((one) => one.class).filter((kind) => kind.startsWith('length'))).toEqual(classes);
+  });
+
+  it('names each length at the limit that asks for it, where a string is put to two', () => {
+    const guards: ParameterGuard[] = [
+      { name: 's', subject: 'length', test: 'compare', operator: '<', literal: '2', line: 2 },
+      { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '100', line: 3 },
+    ];
+    const [s] = valuesOf(['s'], guards, [{ case: 'a', notes: ["handed s='a'"] }]);
+    expect(s!.unhanded.filter((one) => one.class.startsWith('length'))).toEqual([
+      { class: 'length 2', tier: 1, line: 2, guard: 's.length < 2' },
+      { class: 'length 101', tier: 1, line: 3, guard: 's.length > 100' },
+    ]);
+  });
+
+  it.each([[2, 3], [3, 2]])('names a length beside a compared string of that length, with the length guard at line %i and the string\'s at line %i', (length, value) => {
+    const guards: ParameterGuard[] = [
+      { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '3', line: length },
+      { name: 's', subject: 'value', test: 'compare', operator: '===', literal: '"json"', line: value },
+    ];
+    const [s] = valuesOf(['s'], guards, [{ case: 'a', notes: ["handed s='x'"] }]);
+    expect(s!.unhanded).toContainEqual({ class: 'length 4', tier: 1, line: length, guard: 's.length > 3' });
+    expect(s!.unhanded.map((one) => one.class)).toContain("'json'");
+  });
+
   it('tells nothing apart by a guard whose outcome on a handed value the note does not show', () => {
     const LOOSE: ParameterGuard = { name: 'd', subject: 'value', test: 'compare', operator: '==', literal: '"a"', line: 2 };
     const LONG: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '3', line: 3 };
