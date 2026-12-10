@@ -9,8 +9,8 @@
  * holds, no edge of the working tree's graph reaches and no suite declares can
  * break none, so the tree runs as M does and those tests are the mainline's.
  *
- * A file any of those answers names leaves the selection as it was. So does a
- * checkout that changed nothing: that is the mainline's own job at M, and
+ * A file any of those answers names leaves the selection as it was, and so does
+ * one the checkout deleted or renamed. So does a checkout that changed nothing: that is the mainline's own job at M, and
  * nobody else runs what it would leave.
  *
  * Not guarded: the mainline's commits past the record make a test read, through
@@ -18,8 +18,7 @@
  * the change at the mainline's next record.
  */
 
-import { affectedBy, idOf, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
-import { codeUnitOrder } from '@variance-authority/core/segment';
+import type { Relations } from '@variance-authority/core/relate';
 import { isTestPath } from '@variance-authority/sense';
 import { changeOfFiles, type ExecutionNarrowing, type Snapshot } from '@variance-authority/sense/test-selection';
 import { recordAgainst } from './resources.js';
@@ -44,13 +43,16 @@ export interface MarkdownOnly {
 
 /** The test files a selection leaves to the mainline, and the commits they are left between. */
 export interface LeftToMainline {
+  /** Those the suite's record holds whole, which are the ones counted. */
   readonly tests: readonly string[];
-  readonly says: string;
+  /** Those the mainline added. They may be another suite's, as only its runner can say, so they are skipped and not counted. */
+  readonly added: readonly string[];
+  readonly says: readonly string[];
 }
 
 /**
  * What the checkout at `here` changed from its merge base to `snapshot`, when
- * that is Markdown alone and `recorded` is behind the merge base; `undefined`
+ * that is Markdown alone, none of it deleted, and `recorded` is behind the merge base; `undefined`
  * otherwise, and when git cannot say. `changed` is the files moved since
  * `recorded`: git is asked nothing more when none is Markdown.
  */
@@ -63,6 +65,8 @@ export async function markdownOnly(here: string, recorded: string, snapshot: Ext
   try {
     const own = names(base, snapshot.tree);
     if (own.length === 0 || !own.every((file) => MARKDOWN.test(file))) return undefined;
+    // A deleted file, a rename's old name included, is in no graph of the tree, so an import it breaks names nobody.
+    if (names('--diff-filter=D', base, snapshot.tree).length > 0) return undefined;
     // Exits 1, and so throws, when the record is not in the merge base's history.
     git('merge-base', '--is-ancestor', recorded, base);
     return { recorded, base, own, added: names('--diff-filter=A', recorded, base).filter(isTestPath) };
@@ -85,22 +89,28 @@ export async function readByNoTest(here: string, root: string, at: string, relat
 }
 
 /**
- * The tests of `narrowing` the mainline's commits reach, and those it added:
- * `undefined` when there are none. A test the record never saw whole runs
- * whatever changed, so it is not left.
+ * The tests of `narrowing` the mainline's commits reach, and apart from them
+ * the files it added as tests: `undefined` when there are neither. A test the
+ * record never saw whole runs whatever changed, so it is not left.
  */
-export function leftToMainline(narrowing: ExecutionNarrowing, relations: Relations, { recorded, base, added }: MarkdownOnly): LeftToMainline | undefined {
+export function leftToMainline(narrowing: ExecutionNarrowing, { recorded, base, added: files }: MarkdownOnly): LeftToMainline | undefined {
   // With nothing recorded whole the suite runs whatever changed.
   if (narrowing.whole.length === 0) return undefined;
   const entered = new Set(narrowing.entered);
-  // A helper or a fixture beside the tests is loaded by one; a test is loaded by its runner.
-  const isTest = (file: string) =>
-    idOf(relations, 'file', file) !== undefined && affectedBy(relations, [file], { through: RUNTIME_EDGES }).files.every((one) => one === file);
-  const tests = [...new Set([...narrowing.whole.filter((test) => entered.has(test)), ...added.filter(isTest)])].sort(codeUnitOrder);
-  if (tests.length === 0) return undefined;
+  const tests = narrowing.whole.filter((test) => entered.has(test));
+  // A run of this checkout's own may have recorded one since.
+  const held = new Set([...narrowing.whole, ...narrowing.incomplete ?? []]);
+  const added = files.filter((file) => !held.has(file));
+  if (tests.length === 0 && added.length === 0) return undefined;
+  const commits = `from ${recorded.slice(0, 12)} to ${base.slice(0, 12)}`;
+  const why = 'this checkout changes only Markdown that no test reads';
   const [count, them] = tests.length === 1 ? ['1 test file is', 'it'] : [`${tests.length} test files are`, 'them'];
   return {
     tests,
-    says: `${count} left to the mainline, whose commits from ${recorded.slice(0, 12)} to ${base.slice(0, 12)} selected ${them}: this checkout changes only Markdown that no test reads`,
+    added,
+    says: [
+      ...(tests.length === 0 ? [] : [`${count} left to the mainline, whose commits ${commits} selected ${them}: ${why}`]),
+      ...(added.length === 0 ? [] : [`a test file the mainline added ${commits} is left to it too, where this suite collects one: ${why}`]),
+    ],
   };
 }

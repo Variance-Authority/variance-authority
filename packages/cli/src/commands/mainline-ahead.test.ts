@@ -434,7 +434,7 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     expect(here.err).toContain(await left(clone, ci.recorded, count));
   });
 
-  it('leaves a test the mainline added to the mainline too, though no record holds it', async () => {
+  it('leaves a test the mainline added to the mainline too, and counts none, since it may be another suite\'s', async () => {
     const ci = await mainline({ files: README });
     await landed(ci.dir, { 'test/added.test.ts': "import { total } from '../src/total';\nit('adds', () => total(2));\n" });
     const clone = await branched(ci.origin, 'README.md', '# Prices, rounded\n');
@@ -442,6 +442,9 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     const here = await selectedIn(clone);
 
     expect(here.out).toBe(`test/added.test.ts\n${NONE}`);
+    expect(here.err).toContain('a test file the mainline added from');
+    expect((await selectOutput({ cwd: clone, format: 'explain' })).out).toContain('is in no skip list unless the mainline added it');
+    expect(here.err).not.toMatch(/\d+ test files? (is|are) left to the mainline|\d+ left to the mainline/);
   });
 
   it('runs what the mainline\'s commits reach when the checkout changes a code file beside it', async () => {
@@ -471,9 +474,17 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     expect(here.out).toBe('');
   });
 
+  it('runs a test the mainline made import Markdown the checkout deletes, which fails at the checkout', async () => {
+    const ci = await mainline({ files: { 'src/notes.md': '# Notes\n' } });
+    await landed(ci.dir, { 'src/total.ts': `import './notes.md';\n${TOTAL}` });
+    const clone = await branched(ci.origin, 'src/notes.md', undefined);
+
+    expect((await selectedIn(clone)).out).toBe('test/other.test.ts\n');
+  });
+
   it('runs what the mainline\'s commits reach at the mainline itself, which nobody else will run', async () => {
     const ci = await mainline({ files: README });
-    await landed(ci.dir, MOVED);
+    await landed(ci.dir, { ...MOVED, 'README.md': '# Prices, rounded\n' });
     const clone = await cloneOf(home, ci.origin);
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'laptop-cache'));
 

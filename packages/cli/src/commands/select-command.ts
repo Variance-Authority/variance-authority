@@ -292,7 +292,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const hits = unreadHits(groups, installs);
   // Only every group running whole runs the suite, before the graph is scanned for an answer nobody will read.
   const unread = suiteHit(groups, hits);
-  const uncompared = async (whole: string) => said({ ...recorded, ground: { kind: 'no-install', whole } }, { changed: [...new Set(groups.flatMap((group) => group.changed))] });
+  const uncompared = (whole: string) => said({ ...recorded, ground: { kind: 'no-install', whole } }, { changed: [...new Set(groups.flatMap((group) => group.changed))] });
   if (unread?.kind === 'install' && changes.markdown === undefined) return uncompared(unread.whole);
 
   const stale = request.relations === undefined ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
@@ -354,7 +354,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
     return hit === undefined || answer === undefined ? answer : everyTest([], hit, answer);
   };
   const charged = stands.length === 0 ? await ask({ read: 'tree', at: undefined, whole: [] }) : await recordPerStand(stands, ask);
-  const mainline = markdown === undefined || charged === undefined ? undefined : leftToMainline(charged.narrowing, relations, markdown);
+  const mainline = markdown === undefined || charged === undefined ? undefined : leftToMainline(charged.narrowing, markdown);
   const narrowing: ExecutionNarrowing | undefined = mainline === undefined ? charged?.narrowing : { ...charged!.narrowing, entered: [], because: [] };
   // The lockfile and the manifests beside it are unread by the journal and
   // answered by the comparisons above, which have already said what moved.

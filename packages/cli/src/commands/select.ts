@@ -240,6 +240,8 @@ export interface TestSelection {
   readonly distances?: readonly TestDistance[];
   /** The test files the run landed at HEAD left unrun: a leg past 0 hops also runs the nearer of them. Present when a leg was cut beside such a run. */
   readonly unrunAtHead?: readonly string[];
+  /** The test files in `skip` that no record holds: the mainline added them, and they are left to it. */
+  readonly added?: readonly string[];
   /**
    * Under `--local`, the rung a reading the record could not answer fell to
    * (the changed files' importers), the reason, the test files that rung
@@ -322,7 +324,7 @@ export function skippableTests(input: SelectInput): TestSelection {
   const { mainline } = input.ground;
   const notes = [
     ...base.notes,
-    ...(mainline === undefined ? [] : [mainline.says]),
+    ...(mainline === undefined ? [] : mainline.says),
     ...unreadNotes(unread),
     ...declinedNotes(declined ?? []),
     ...ignoredNotes(ignored ?? []),
@@ -353,11 +355,12 @@ export function skippableTests(input: SelectInput): TestSelection {
 
   return {
     ...measured,
-    skip: mainline === undefined ? unreached : [...unreached, ...mainline.tests].sort(codeUnitOrder),
+    skip: mainline === undefined ? unreached : [...unreached, ...mainline.tests, ...mainline.added].sort(codeUnitOrder),
+    ...(mainline === undefined || mainline.added.length === 0 ? {} : { added: mainline.added }),
     ...(because === undefined ? {} : { causes: because }),
     because:
       `skipping ${unreached.length} of ${many(whole.length, 'test file')} recorded whole: none covered a changed ` +
-      `line${input.install === undefined ? '' : ' or entered a file the install moved'}; ${mainline === undefined ? '' : `${mainline.tests.length} left to the mainline; `}every other test file runs`,
+      `line${input.install === undefined ? '' : ' or entered a file the install moved'}; ${mainline === undefined || mainline.tests.length === 0 ? '' : `${mainline.tests.length} left to the mainline; `}every other test file runs`,
   };
 }
 
