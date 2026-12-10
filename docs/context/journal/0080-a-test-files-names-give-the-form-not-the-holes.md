@@ -9,6 +9,10 @@ second was corrected with the bodies, the source, the sibling tests and what
 [Spec 0111](../../specs/0111-a-test-files-cases-are-read-as-one-plan.md) holds
 the design this was a trial of.
 
+Cases are numbered in file order. The placements, the corrected lock chart and
+the broker's entry and staying edges were added after a review found that the
+corrected models left cases out. The breaks had already run by then.
+
 One agent wrote the design, drew the models and chose the breaks. All six files
 are from one repository whose case names are long sentences. Read this as six
 worked examples, not as a rate.
@@ -18,15 +22,18 @@ worked examples, not as a rate.
 | File | Form the names gave | Form after correction | Open cells that held up |
 |---|---|---|---|
 | `specificity.test.ts`, 6 cases, pure function | Partition, one axis | Table, two axes | Wrong answers from the function |
-| `share-lock-holder.test.ts`, 17 cases, stateful | State chart | Same chart, one state added | One surviving break |
-| `accept.test.ts`, 21 cases, CLI command | Decision table | Same table, one axis owned by another package | Four surviving breaks |
+| `share-lock-holder.test.ts`, 17 cases, stateful | State chart | State chart, three states merged into one | One surviving break |
+| `accept.test.ts`, 21 cases, CLI command | Decision table | Decision table, one axis owned by another package | Four surviving breaks |
 | `broker.spec.ts`, 24 cases, Playwright | State chart of the wrong subject | State chart of a handle | None confirmed, one question |
 | `bin.test.ts`, 45 cases, muddled | No single form, five subjects | Same | Two surviving breaks |
-| `settle.test.ts`, 13 cases, one decision | Decision table | Ordered rules | Three surviving breaks, two of them in wording only |
+| `settle.test.ts`, 13 cases, one decision | Decision table | Ordered rules | Three surviving breaks: two change only the reason given, and a Chromium test not run may hold the third |
 
-- **Names gave the right family of form in five files of six.** In the
-  Playwright file they gave the wrong subject: the names describe the shop the
-  test drives, and the test is about the broker driving it.
+- **Names gave the final form in three files of six.** Those are the lock,
+  `accept` and `bin`, where the form is a list of subjects. In `specificity` and
+  `settle` the correction changed the form: a partition became a table, and a
+  table became ordered rules. In the Playwright file the names gave the wrong
+  subject: they describe the shop the test drives, and the test is about the
+  broker driving it.
 - **Names were a poor guide to what is missing.** In the lock, `accept`, broker
   and `bin` files, cells that looked open were held by a sibling file or inside
   a case whose name does not say so.
@@ -69,6 +76,9 @@ vary on two axes:
 Quoted text splits too: `)` inside quotes is held, `]` is open. Namespaces are
 absent.
 
+**Placed.** Pseudos without an argument: 1, 2, 3. Quoted text: 4. An unclosed
+argument: 5. A list: 6.
+
 **Record.** `grow` names the branch for other functional pseudos (lines 67–69)
 as unwalked. Its Values section names no missing class: the argument is a
 string in all six cases. `proves` reports a break on line 68 as not reached by
@@ -87,8 +97,10 @@ differ from the expected ones:
 | `svg\|a` | 0,0,3 | 0,0,1 | Inferred, not run in a browser |
 | `[t="] .x"]` | 0,2,0 | 0,1,0 | Chromium: beats `a`, does not beat `.x` |
 
-The design expected a plan to add nothing for a small pure function. It added
-the second axis. The expected values came from CSS, not from the plan.
+The design expected a plan to add nothing for a small pure function. The second
+axis accounts for the first three rows. `:nth-child(… of S)` was on the first
+list already, and the last three rows come from namespaces and quoted text. The
+expected values came from CSS, not from the plan.
 
 **Structure.** One describe and one table-driven case. No split.
 
@@ -113,10 +125,33 @@ stateDiagram-v2
 Listed as open: a plain take, a plain release, a lock that changes between the
 look and the break, a release after the lock was lost.
 
-**Corrected.** The chart stands. The holder can vouch for its lock only until
-three quarters of the stale limit has passed, so *unvouched* is reached by the
-clock as well as by a refused stamp. None of the four open cells held up. The
-release after a loss is inside cases 2–4. The lock that changes is inside the
+**Corrected.** *Lost*, *unvouched* and *gone* are one state: the holder can no
+longer vouch for its lock. It gets there when three quarters of the stale limit
+pass with no stamp landing, or when the lock is missing at a stamp. A refused
+stamp does not move it; it only changes the later answer from `conflict` to
+`refused`.
+
+```mermaid
+stateDiagram-v2
+  free --> held: take
+  held --> held: a stamp lands
+  held --> held: a stamp is refused, the next one lands (open)
+  held --> unvouched: no stamp lands in time
+  held --> unvouched: lock missing at a stamp
+  stale --> claimed: one writer claims
+  staleClaim --> stale: the dead claim is broken
+  claimed --> held: breaks and takes
+  stale --> refused: the file system refuses
+  staleClaim --> refused: the file system refuses
+  held --> free: release
+```
+
+**Placed.** Kept fresh: 1. No stamp in time: 2–6, and 6 also had a stamp refused.
+Lock missing: 7. Claim and break: 8, 9, 13. Dead claim: 10. Refused: 11, 12, 14,
+15. Release: 16, 17.
+
+None of the four open cells held up. The release after a loss is inside cases
+2–4. The lock that changes is inside the
 two-writer case. The plain take and release are exercised throughout: breaking
 the plain release fails the run. The wait running out is in
 `share-lock.test.ts`.
@@ -134,7 +169,7 @@ tests. Three control breaks were caught.
 
 **Structure.** All 17 cases sit in one describe. The chart gives three: keeping
 a lock, breaking a dead writer's lock, letting go. *The file system refuses* is
-a second axis over six operations, which reads better as a table.
+a second axis over seven operations (6, 11–15, 17), which reads better as a table.
 
 ## `packages/cli/src/commands/accept.test.ts`
 
@@ -159,12 +194,20 @@ are not this file's to fill. What it owns is where the two axes meet:
 
 | `promotionOf` says | Named | `--all` | `--shape` |
 |---|---|---|---|
-| Already the baseline | refused, with the reason | counted | |
-| Refused | refused | **open**: refused, with the reason | **open** |
-| Promotable, unchanged | **open**: re-stamped | re-stamped | |
-| No such subject | **open**: an error | | |
+| Promotable, changed | promoted: 1, 4 | promoted: 9 | promoted: 14, 19 |
+| Promotable, unchanged | **open**: re-stamped | re-stamped: 5, 6 | |
+| Already the baseline | refused, with the reason: 7 | counted: 9 | |
+| Refused | refused: 2, 3, 8 | **open**: refused, with the reason | **open** |
 
-The unstable case is a named request; the first table put it under `--all`.
+**Placed outside the table.** Asking: for nothing, 11; for a subject the run did
+not observe, 10; for one it does not have, **open**, an error; for a shape that
+is nowhere, 18. A shape that covers only part of a subject: 15, 16, 17. An
+unreadable image: 12. The printed summary: 13. The key handed to the store: 20,
+21.
+
+The unstable case is a named request, and the first table put it under `--all`.
+The no-snapshot case does use `--all`, but its name does not say so: that cell
+was a guess.
 
 **Record.** `grow` names the unknown-subject error (lines 413–416) as unwalked.
 It names none of the other three cells, whose lines run.
@@ -199,19 +242,31 @@ again.
 **Corrected.** The shop is the stimulus. "A member pays" also asserts that the
 form's handle is revoked, so it is a handle case. The successful *back* is
 checked inside the guest sign-in case, whose name does not say so. A refused
-sign-in is not this suite's subject. Sibling specs hold re-entry and arrival.
+sign-in and a failed payment are the shop's behaviour, not this suite's subject.
+A departed handle used again is checked in cases 1 and 5. Sibling specs hold
+re-entry and arrival.
 
 ```mermaid
 stateDiagram-v2
+  [*] --> live: entered
+  [*] --> covered: first entered under a cover
+  live --> live: an action stays, or the document stays
   live --> covered: something opens over it
+  covered --> covered: entered again, or going back fails
   covered --> live: the cover closes
   live --> departed: navigate, replace
   covered --> departed: navigate, or the cover's action leaves the page
 ```
 
-**Record.** None. After a run with stories on, `story` had nothing for this file
-and `covering` did not have `broker.ts` in any index. The correction came from
-reading.
+**Placed.** Entered as a part, one handle: 7, 8, 12. First entered covered: 10.
+Stays live: 3, 13, 15, 23, 24. Covered: 2, 7, 8, 12. Stays covered: 6, 14.
+Uncovered: 2, 10, 12. Live to departed: 1, 4, 9, 11, 16, 21, 22, 24. Covered to
+departed: 5. Journal and walks, outside the chart: 4, 17–20. No case is unplaced.
+
+**Record.** None was made, because this case's Playwright config is not wrapped in
+`withTestSelection`. `story` and `covering` had nothing to read, and the
+correction came from the bodies and the source. This says nothing about what the
+record shows for a browser test.
 
 **Left open.** `app.raw(handle)` on a covered or departed handle. The code
 checks no state there, and nothing read says what should happen. That is a
@@ -231,6 +286,10 @@ a renderer. Listed as open: every command the names do not mention,
 `*-args.test.ts` files hold commands of their own. `--flag=` is held by
 siblings, and breaking it fails six tests. Most cases call `parseArgs`, not the
 `bin.ts` the file is named for, and `openRenderer` lives in `renderer.ts`.
+
+**Placed.** Flag grammar: 1–3, 5–12, 29, 30, 38. Each command's arguments: 4,
+13–28, 39. Help, version and usage: 31–37, 43. Registry laws: 40–42. Renderer:
+44, 45.
 
 **Record.** `grow` names one unwalked region in `args.ts`, line 210: the refusal of
 a boolean flag given twice. Names and record agree on that cell. It also names
@@ -258,6 +317,10 @@ baseline, another identity, old layout, no snapshot kept, document and
 accessibility tree equal, otherwise render. The accessibility condition is in no
 name in the file, so names could not have shown it.
 
+**Placed.** No baseline: 8. Another identity: 2–5. Old layout: 13. No snapshot
+kept: 9. Equal, so settled: 1, 6, 10, 11, 12. Otherwise render: 7. The `todo` is
+a measurement, not a case.
+
 **Record.** `grow` names no unwalked region in `settle.ts`.
 
 **Confirmed.** Three breaks survive this file and the nine CLI test files that
@@ -272,15 +335,15 @@ cell. They were not run.
 
 | Expectation, written first | Result |
 |---|---|
-| Names recover the form for most files | Held in five of six, and failed on the subject in the browser file |
+| Names recover the form for most files | Held in three of six; two forms changed on correction, and the browser file had the wrong subject |
 | Names do not recover the missing cells | Mostly held; the double boolean flag and the two-reason case came from names alone |
-| A plan adds nothing for a small pure function | Failed: the second axis led to the wrong answers |
+| A plan adds nothing for a small pure function | Failed: the second axis gave three of the seven wrong answers |
 | The muddled file gains most | Failed: it gained a list of subjects and two small cells |
 
 ## How to run it again
 
-At `8460f3d1c`, after `yarn install && yarn build`, for each test file and its
-source:
+At `8460f3d1c`, after `yarn install && yarn build`, for each of the five Vitest
+files and its source:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 yarn vitest run <test>
@@ -288,6 +351,12 @@ yarn variance covering --file <source> --function <name>
 yarn variance story --file <test> --name '<case>'
 yarn variance grow --file <source> --suite unit
 yarn variance proves --file <test> --source <source> -- yarn vitest run <test>
+```
+
+The Playwright file runs without a record:
+
+```bash
+npx playwright test -c "$PWD/cases/page-broker-case/src/playwright.config.mjs" broker.spec.ts
 ```
 
 Run `proves` before any break made by hand. A run on broken source rewrites the

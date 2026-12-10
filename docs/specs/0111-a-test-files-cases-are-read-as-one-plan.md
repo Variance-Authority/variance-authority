@@ -28,7 +28,7 @@ placed in it. The agent draws it. `variance` supplies facts and draws nothing.
 | Form | The kind of model, chosen below |
 | Cells | What the form lists: a transition, a row, a class, a message |
 | Placement | The cell or cells each case occupies |
-| Status | Claimed by a name, ran in the record, checked by a break, open, or excluded with a reason |
+| Status | Claimed by a name; reached, checked or broken, as the skill's *Show the test notices a break* defines them; open; or excluded with a reason |
 | Questions | Cells whose right outcome no source states |
 
 Five rules keep it honest:
@@ -52,7 +52,7 @@ Take two neighbouring names and ask what changed between them.
 | Conditions where the first match answers | An ordered list of rules |
 | What happened before | A state chart |
 | Who acts, and in what order | A sequence |
-| Nothing: one statement over all inputs | A law |
+| Nothing: one statement over all inputs | A law, as the skill's *Find what the code must keep true* writes it |
 | Nothing: one path to its end | A list of steps |
 | The subject itself | No form. The list of subjects is the finding |
 
@@ -65,7 +65,8 @@ of subjects. The sequence, the law and the list of steps are untried.
    blank. Cases that share a *when* and vary the *given* make a partition or a
    table. A *given* that is another case's *then* is a transition.
 2. **Check the subject.** Open the assertions. What they read is the subject,
-   and the names may describe only the stimulus.
+   and the names may describe only the stimulus. `ask test-claims` sets a case's
+   name beside its assertions where they were recorded.
 3. **Look beside the file.** `covering` on the subject's function names the other
    tests that enter it. A cell one of them holds is not open.
 4. **Correct the axes.** The source, `story` and `grow`'s Values section show
@@ -78,6 +79,8 @@ of subjects. The sequence, the law and the list of steps are untried.
 Step 5 uses a narrower break than `proves` makes. `proves` breaks a region for
 every case that enters it, so when two conditions meet, a case for either one
 can catch the break. A break guarded by both conditions asks about the cell.
+Once [spec 0103](0103-a-behaviour-names-the-cases-that-witnessed-it.md) is built,
+asking whether any case held both facts is cheaper, and comes first.
 
 ## From a plan to a structure
 
@@ -85,7 +88,7 @@ can catch the break. A break guarded by both conditions asks about the cell.
 |---|---|
 | Groups along the main axis | One describe to a group |
 | Two subjects with no shared cell | Two files |
-| Many cases in one cell | One table-driven case, or two rules that were mixed |
+| Many cases in one cell | Two rules that were mixed, or cases to collapse, as *Hold a test against what its name says* decides |
 | An axis another module owns | Its cells go to that module's tests; here, only where the axes meet |
 | A confirmed open cell with a known outcome | A testing task: the cell, the outcome and its source, the layer |
 | An open cell with no known outcome | A question to a person, never a test of what the code does |
@@ -105,12 +108,17 @@ their cells. A drawing kept beside them would say the same thing twice.
 
 A project without Gherkin does not gain it for this.
 
-A kept block names cases by their exact titles, which makes it checkable. It is
-stale when it names a case the file does not have, or the file has a case it
-does not place. An agent that edits the file checks both. Neither catches a
-case whose body changed under an unchanged name; *Hold a test against what its
-name says* answers that. No command checks a kept plan, and none is proposed
-until plans are kept.
+A kept block goes stale in one of two ways, by what it holds:
+
+- **A chart** places every case by its exact title. It is stale when it names a
+  case the file does not have, or the file has a case it does not place.
+- **An exclusion** names the cell and the reason, and no case. It is stale when a
+  case fills the cell or the reason no longer holds. A reader judges that.
+
+An agent that edits the file checks the block. Neither rule catches a case whose
+body changed under an unchanged name; *Hold a test against what its name says*
+answers that. No command checks a kept plan, and none is proposed until plans
+are kept.
 
 ## When not to draw one
 
@@ -126,17 +134,21 @@ trials hid a second axis.
 [Journal 0080](../context/journal/0080-a-test-files-names-give-the-form-not-the-holes.md)
 holds six files with both versions of each plan. Measured there:
 
-- Names gave the right family of form in five of six, and the wrong subject in
-  the sixth, a browser test.
+- Names gave the final form in three of six. In two the correction changed the
+  form, and in the sixth, a browser test, names gave the wrong subject.
 - Cells that looked open from names were often held by a sibling file or
   inside another case.
 - Breaks written for one cell survived in four of the files, mostly on lines
   that `grow` does not report because they run.
 - In the fifth, the function gave wrong answers in the open cells.
+- The first corrected models left cases out, and a review caught it. Rule 1 is
+  the one an agent is likely to skip.
 
 Inferred, and not yet shown: that another agent reaches the same plans from the
 skill, that this holds in a project whose names are short, and that a file
-restructured this way is easier to keep.
+restructured this way is easier to keep. The steps that read the record were
+tried only under Vitest. No trial kept a plan, so the places to keep one and the
+staleness rule are untried.
 
 ## Prior art
 
@@ -155,12 +167,18 @@ restructured this way is easier to keep.
 - [Example Mapping](https://cucumber.io/blog/bdd/example-mapping-introduction/)
   sorts a story into rules, examples and questions. **Taken:** questions are a
   result, and many examples under one rule mean the rule is mixed.
+- Combinatorial coverage measurement, in
+  [prior art](../context/prior-art.md), is the field's name for conditions that
+  each have a case and never meet in one. **Taken:** the pair as the thing to
+  look for. **Not taken:** the share of pairs covered, because a plan holds no
+  ratio.
 
 ## What this does not own
 
 | Question | Owner |
 |---|---|
 | Scenarios written in an issue, and the cases that prove them | #1203 |
+| Which cases held several recorded facts at once | [Spec 0103](0103-a-behaviour-names-the-cases-that-witnessed-it.md) |
 | A state machine folded from recorded argument values | #2274, on the scenario fold |
 | Values either side of a guard's boundary | #2273 |
 | Tests grouped by a shared story | #2276 |
@@ -174,7 +192,7 @@ machine in #2274 is evidence that corrects it.
 
 ## First step
 
-One section in the `variance-testing` skill, with the form table, the five steps
-and the structure table. *Find the state machine the code does not declare*
+One reference in the `variance-testing` skill, linked from `SKILL.md`, with the
+form table, the five steps and the structure table. *Find the state machine the code does not declare*
 becomes its state-chart case rather than a second account of the same move. It
 needs no command and no recorded field.
