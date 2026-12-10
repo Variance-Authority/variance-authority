@@ -105,7 +105,8 @@ const NAME = /^([\p{ID_Start}$_][\p{ID_Continue}$]*(?:\.[\p{ID_Start}$_][\p{ID_C
 /** The binding a path starts with. */
 const BINDING = /^[^.[]+/u;
 /** The classes of a value that holds no path a note could give. */
-const PRIMITIVE = new Set([...FAMILIES.flat().filter((kind) => !kind.startsWith('Array')), 'undefined', 'null', 'symbol']);
+// Below these the code throws, so no case can hold a value at a path there.
+const THROWS = new Set(['undefined', 'null']);
 
 /**
  * Each name a `handed` note gives a value, with the value as shown; nothing for a note of another kind. Given the
@@ -202,13 +203,13 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
   // no note gave it a value, so the gap reads as unnoted rather than as untested.
   const isPath = (name: string): boolean => name !== BINDING.exec(name)?.[0];
   const paths = [...new Set([...shown.keys(), ...guards.map((guard) => guard.name)])].filter(isPath).sort(codeUnitOrder);
-  // A note that gave a path's binding an object and the path nothing could not read it: a getter, a proxy, a page or a
-  // cut held it, so what that case held there is not known.
+  // A note that gave a path's binding a value the code reads below and the path nothing could not read it: a getter, a
+  // proxy, a page or a cut held it, so what that case held there is not known.
   const unnoted = new Map<string, Set<string>>();
   for (const { one, values } of read) {
     for (const path of paths) {
       const object = values.get(BINDING.exec(path)![0]);
-      if (object !== undefined && !PRIMITIVE.has(classOf(object)) && !values.has(path)) (unnoted.get(path) ?? unnoted.set(path, new Set()).get(path)!).add(one);
+      if (object !== undefined && !THROWS.has(classOf(object)) && !values.has(path)) (unnoted.get(path) ?? unnoted.set(path, new Set()).get(path)!).add(one);
     }
   }
   const under = (name: string): string[] => [name, ...paths.filter((path) => BINDING.exec(path)?.[0] === name)];
@@ -224,10 +225,10 @@ function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>
   }
   const handed = [...byClass].map(([kind, cases]) => ({ class: kind, cases: cases.size }))
     .sort((a, b) => b.cases - a.cases || codeUnitOrder(a.class, b.class));
-  // With nothing handed there is nothing to tell a class apart from.
-  if (byClass.size === 0) return { name, handed, unhanded: [] };
-  // A case whose note could not read the path may have held any class there, so none is named as not handed.
+  // A case whose note could not read the path may have held any class there, so none is named as not handed; with
+  // nothing handed there is nothing to tell a class apart from.
   if (unnoted > 0) return { name, handed, unhanded: [], unnoted };
+  if (byClass.size === 0) return { name, handed, unhanded: [] };
   const ordered = [...guards].sort((a, b) => a.line - b.line);
   const put = offered([...shown.keys()], ordered);
   const unhanded = put.unhanded.flatMap((candidate) => {

@@ -172,6 +172,41 @@ function weigh(o) { if (o.size === 0 || !o.tags || o.constructor === undefined) 
     expect(runInContext('[got, trapped]', context)).toEqual([1, 0]);
   });
 
+  it('reads a path below a string as the code does, and runs no trap and no inherited field to name the value at a path', () => {
+    const source = `let trapped = 0;
+const handler = { getOwnPropertyDescriptor(t, k) { trapped += 1; return Reflect.getOwnPropertyDescriptor(t, k) }, getPrototypeOf(t) { trapped += 1; return Reflect.getPrototypeOf(t) } };
+const kid = { kid: new Proxy({}, handler) };
+const odd = { kid: Object.create(new Proxy({}, handler)) };
+const lazy = { get kid() { return 1 } };
+function look(o) { return !o.kid }
+function second(key) { return key[1] === 'a' }`;
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    // A framework's namer reads the value it is asked about, so a proxy must never reach it.
+    const branded = (value: object): string | undefined => {
+      const brand = Object.getOwnPropertyDescriptor(value, 'brand')?.value;
+      return typeof brand === 'string' ? brand : undefined;
+    };
+    const scope = { __VA__: tap.root, [Symbol.for('variance-authority.story.kind')]: [branded] };
+    listen(tap, scope);
+    const context = createContext(scope);
+    runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+
+    for (const call of ['look(kid)', 'look(odd)', "second('xa')", "second(['x', 'a'])", "Object.prototype.value = 'inherited'; look(lazy)"]) {
+      runInContext(call, context);
+    }
+
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('handed '))).toEqual([
+      expect.stringMatching(/^handed o=ref\d+ Object, o\.kid=ref\d+ proxy$/),
+      expect.stringMatching(/^handed o=ref\d+ Object, o\.kid=ref\d+ Object$/),
+      "handed key='xa', key[1]='a'",
+      expect.stringMatching(/^handed key=ref\d+ Array\(2\), key\[1\]='a'$/),
+      expect.stringMatching(/^handed o=ref\d+ Object$/),
+    ]);
+    expect(runInContext('trapped', context)).toBe(0);
+  });
+
   it('asks nothing of a module when no story listens', () => {
     const { run } = handed(false);
 

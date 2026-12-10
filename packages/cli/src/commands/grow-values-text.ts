@@ -39,7 +39,7 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
     for (const param of one.params) {
       const handed = param.handed.map((kind) => `${kind.class} ×${kind.cases}`).join(', ');
       const unnoted = param.unnoted === undefined ? '' : `; ${plural(param.unnoted, 'case', 'cases')} noted ${/^[^.[]+/u.exec(param.name)![0]} and not ${param.name}, so no class is named as not handed`;
-      lines.push(`    ${param.name}: ${handed === '' ? 'no story noted it' : `handed ${handed}${unnoted}`}`);
+      lines.push(`    ${param.name}: ${handed === '' ? `no story noted it${unnoted}` : `handed ${handed}${unnoted}`}`);
       for (const [said, classes] of grouped(param.unhanded)) lines.push(`      ${said}: ${classes.join(', ')}`);
     }
     if (one.states !== undefined) lines.push(...statesText(one.states));

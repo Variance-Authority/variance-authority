@@ -50,7 +50,9 @@ function createHanded(): Handed {
   // trap. Node is asked at run time, since this source is also sent to a page. FIXME: a page cannot tell, so runs it.
   const isProxy = globalThis.process?.getBuiltinModule?.('node:util').types.isProxy;
   const kindOf = (value: object): string => {
-    const framed = named(value) ?? (isProxy?.(value) === true ? 'proxy' : undefined);
+    // A proxy is told before any namer reads it, since a namer's read runs its traps.
+    if (isProxy?.(value) === true) return 'proxy';
+    const framed = named(value);
     if (framed !== undefined) return framed;
     try {
       if (typeof value === 'function') {
@@ -60,9 +62,9 @@ function createHanded(): Handed {
       }
       if (Array.isArray(value)) return `Array(${value.length})`;
       const prototype = Object.getPrototypeOf(value) as object | null;
-      if (prototype === null) return 'Object';
+      if (prototype === null || isProxy?.(prototype) === true) return 'Object';
       const made = Object.getOwnPropertyDescriptor(prototype, 'constructor')?.value;
-      const name = typeof made === 'function' ? Object.getOwnPropertyDescriptor(made, 'name')?.value : undefined;
+      const name = typeof made === 'function' && isProxy?.(made) !== true ? Object.getOwnPropertyDescriptor(made, 'name')?.value : undefined;
       return typeof name === 'string' && name !== '' ? name : 'Object';
     } catch {
       return 'Object';
@@ -92,20 +94,23 @@ function createHanded(): Handed {
   // What a path a guard tests one level below a binding holds — `o.constructor`, `key[1]` — named after the bindings
   // and handed no value, so the instrumented code never reads it. It is read the way `kindOf` reads: own data
   // properties up the prototype chain, never a getter and never through a proxy. A property no link holds is
-  // `undefined`, as the code reads it; one behind a getter or a proxy, or below a value that is no object, is left
-  // out, and so is every one where no proxy can be told apart.
+  // `undefined`, as the code reads it; one behind a getter or a proxy, or below `null` or `undefined`, is left out,
+  // and so is every one where no proxy can be told apart. Below a string or a number it is read from the wrapper the
+  // code's own read makes.
   const absent = Symbol('absent');
   const object = (value: unknown): value is object => value !== null && (typeof value === 'object' || typeof value === 'function');
   const below = (names: readonly string[], values: readonly unknown[], path: string): { value: unknown } | typeof absent => {
     const dot = path.search(/[.[]/u);
     const key = path[dot] === '.' ? path.slice(dot + 1) : path.slice(dot + 1, -1);
-    let link = values[names.indexOf(path.slice(0, dot))];
-    if (!object(link)) return absent;
+    const root = values[names.indexOf(path.slice(0, dot))];
+    // Below `null` or `undefined` the code throws; below another primitive it reads the primitive's wrapper.
+    if (root === null || root === undefined) return absent;
+    let link: unknown = Object(root);
     try {
       for (; object(link); link = Object.getPrototypeOf(link) as unknown) {
         if (isProxy === undefined || isProxy(link) === true) return absent;
         const own = Object.getOwnPropertyDescriptor(link, key);
-        if (own !== undefined) return 'value' in own ? { value: own.value as unknown } : absent;
+        if (own !== undefined) return Object.hasOwn(own, 'value') ? { value: own.value as unknown } : absent;
       }
       return { value: undefined };
     } catch {

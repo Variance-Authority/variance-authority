@@ -54,6 +54,19 @@ pub fn bare<'e, 'a>(expression: &'e Expression<'a>) -> &'e Expression<'a> {
     }
 }
 
+/// The method a call names and the object it is called on, when the callee spells the
+/// name: `xs.reverse()` and `xs['reverse']()` alike.
+pub fn method_of<'e, 'a>(callee: &'e Expression<'a>) -> Option<(&'e Expression<'a>, &'e str)> {
+    match bare(callee) {
+        Expression::StaticMemberExpression(it) => Some((&it.object, it.property.name.as_str())),
+        Expression::ComputedMemberExpression(it) => match &it.expression {
+            Expression::StringLiteral(name) => Some((&it.object, name.value.as_str()?)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// A member one level below its object, as the note spells it, with the object:
 /// `.name` for a property named in the text, `[n]` for a whole-number index, and
 /// nothing for `.length`, which is a subject of its own, or a computed key.
@@ -255,10 +268,9 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
         if it.optional {
             self.optional(&it.callee, it.span.start);
         }
-        if let Expression::StaticMemberExpression(member) = bare(&it.callee) {
-            let method = member.property.name.as_str();
+        if let Some((object, method)) = method_of(&it.callee) {
             if MUTATING.contains(&method) || REORDERING.contains(&method) {
-                self.0.mutating_call(&member.object, MUTATING.contains(&method));
+                self.0.mutating_call(object, MUTATING.contains(&method));
             }
         }
         walk::walk_call_expression(self, it);

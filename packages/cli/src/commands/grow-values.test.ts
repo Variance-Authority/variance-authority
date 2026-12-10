@@ -228,7 +228,7 @@ describe('variance grow --function, on what its cases handed', () => {
     told.stories = new Map([[CHARGES, ['handed o=ref1 Object']]]);
 
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
-    expect(out).toContain(['    o: handed Object ×1', '    o.constructor: no story noted it'].join('\n'));
+    expect(out).toContain(['    o: handed Object ×1', '    o.constructor: no story noted it; 1 case noted o and not o.constructor, so no class is named as not handed'].join('\n'));
   });
 
   it('names no class at a path as not handed when a story that noted its object left the path unread', async () => {
@@ -251,6 +251,27 @@ describe('variance grow --function, on what its cases handed', () => {
     }]);
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain('    o.constructor: handed function ×1; 1 case noted o and not o.constructor, so no class is named as not handed');
+  });
+
+  it('names no class at an element as not handed when a story handed a string and did not read the element', async () => {
+    const text = [
+      'export function charge(key: string | string[]): boolean {',
+      "  if (key[1] === 'a') return true;",
+      '  return false;',
+      '}',
+      '',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    // The second story was written by a tap that read no path below a string, though `''[1]` is `undefined`.
+    told.stories = new Map([
+      [CHARGES, ["handed key=ref1 Array(2), key[1]='a'"]],
+      [USES, ["handed key=''"]],
+    ]);
+
+    expect(await values(root)).toMatchObject([{
+      params: [{ name: 'key' }, { name: 'key[1]', handed: [{ class: 'str', cases: 1 }], unhanded: [], unnoted: 1 }],
+    }]);
   });
 
   it('names no more states none reached than its limit, nearest first, and counts the rest', async () => {

@@ -124,6 +124,12 @@ fn a_path_written_has_no_guard_and_an_element_has_none_once_its_array_s_length_c
 }
 
 #[test]
+fn a_mutator_named_in_brackets_moves_the_elements_as_a_dotted_one_does() {
+    let source = "export function f(xs: number[]) {\n  xs['reverse']();\n  return xs[0] === 2 || xs.length > 1;\n}\n";
+    assert_eq!(guards(source), ["f xs length compare > 1 3"]);
+}
+
+#[test]
 fn a_reordered_array_keeps_its_length_guard_and_no_element_guard_and_a_computed_write_drops_every_path() {
     let source = "export function f(xs: number[], o: { a?: number }, k: string) {\n  xs.sort();\n  o[k] = 1;\n  if (xs[0] || o.a) return 1;\n  return xs.length > 1;\n}\n";
     assert_eq!(guards(source), ["f xs length compare > 1 5"]);
