@@ -18,6 +18,12 @@
 //! names are the parameters' bindings, however destructured; `arguments` and a
 //! TypeScript `this` parameter are not among them.
 //!
+//! A local a function's own declaration statement assigns from a call, when a
+//! guard tests it, is handed the same way after that statement, its name
+//! marked with `=`: what the call returned is a value the function decides
+//! on that no parameter holds. The guards that ask for it are
+//! `walk_guarded.rs`'.
+//!
 //! At the end of a module the names are the bindings its own statements
 //! declare: variables, functions and classes, exported or not. An import is
 //! not one — a circular import can leave it in its dead zone when this module
@@ -84,6 +90,17 @@ pub fn call(region: u32, names: &[String], paths: &[String]) -> Option<String> {
     }
     out.push(')');
     Some(out)
+}
+
+/// The dormant call that hands what a call returned into `name`, said after the declaration that assigns it:
+/// `__vaL&&__vaL(region,"=parts",parts)`. The `=` tells the tap the name is a local's, not a parameter's.
+pub fn returned(region: u32, name: &str) -> String {
+    let mut out = format!("__vaL&&__vaL({region},");
+    json_string(&mut out, &format!("={name}"));
+    out.push(',');
+    out.push_str(name);
+    out.push(')');
+    out
 }
 
 /// Whether a declaration's names include what TypeScript erases: a `declare`,
@@ -185,6 +202,16 @@ mod tests {
     fn a_path_compared_with_no_literal_or_only_read_is_not_named() {
         let out = code("function f(o, p) {\n  return o.a === p.b ? o.c : p.d;\n}\n", "f.js");
         assert!(out.contains("__vaL&&__vaL(1,\"o,p\",o,p);"), "{out}");
+    }
+
+    #[test]
+    fn a_local_a_guard_tests_what_a_call_returned_into_is_handed_after_its_declaration() {
+        let out = code("async function f(v) {\n  const parts = split(v), n = 1;\n  const got = await load(v)\n  if (parts.length === 0 || !got) return null;\n  const kept = keep(v);\n  return () => { const inner = g(); return inner ? kept : n };\n}\n", "f.js");
+        assert!(out.contains("const parts = split(v), n = 1;;__vaL&&__vaL(1,\"=parts\",parts);\n"), "{out}");
+        assert!(out.contains(";__vaL&&__vaL(1,\"=got\",got);\n"), "{out}");
+        // A local no guard tests is not handed, and one of a nested function is that function's.
+        assert!(!out.contains("\"=kept\""), "{out}");
+        assert!(out.contains("const inner = g();;__vaL&&__vaL(6,\"=inner\",inner);"), "{out}");
     }
 
     #[test]

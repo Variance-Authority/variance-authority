@@ -172,6 +172,27 @@ function weigh(o) { if (o.size === 0 || !o.tags || o.constructor === undefined) 
     expect(runInContext('[got, trapped]', context)).toEqual([1, 0]);
   });
 
+  it('says what a call returned into a local a guard tests, after its declaration, and nothing of one no guard tests', async () => {
+    const source = `const split = (s) => s.split(' ').filter(Boolean);
+async function box(value) { const parts = split(value), kept = split(value); const got = await Promise.resolve(value); if (parts.length === 0 || !got) return null; return kept }`;
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const context = createContext({ __VA__: tap.root });
+    runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+
+    await runInContext("box('a b')", context);
+
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => !text.startsWith('holds '))).toEqual([
+      "handed value='a b'",
+      "handed s='a b'",
+      "handed s='a b'",
+      // After the whole declaration, so after both its calls; the module's bindings took the refs before it.
+      'returned parts=ref3 Array(2)',
+      "returned got='a b'",
+    ]);
+  });
+
   it('reads a path below a string as the code does, and runs no trap and no inherited field to name the value at a path', () => {
     const source = `let trapped = 0;
 const handler = { getOwnPropertyDescriptor(t, k) { trapped += 1; return Reflect.getOwnPropertyDescriptor(t, k) }, getPrototypeOf(t) { trapped += 1; return Reflect.getPrototypeOf(t) } };

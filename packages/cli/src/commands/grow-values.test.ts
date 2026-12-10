@@ -376,4 +376,37 @@ describe('variance grow --function, on what its cases handed', () => {
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    guards not read: ');
   });
+  it('lists a value a call returned that a guard tests under the call, with the classes it returned and those none did', async () => {
+    const text = (call: string) => [
+      'export async function charge(value: string): Promise<string | null> {',
+      `  const parts = ${call};`,
+      '  if (parts.length === 0) return null;',
+      '  return value;',
+      '}',
+      '',
+    ].join('\n');
+    told.stories = new Map([
+      [CHARGES, ["handed value='a b'", 'returned parts=ref1 Array(2)']],
+      [USES, ["handed value='a'", 'returned parts=ref2 Array(1)']],
+    ]);
+    const returned = {
+      name: 'parts',
+      handed: [{ class: 'Array(1)', cases: 1 }, { class: 'Array(n)', cases: 1 }],
+      unhanded: ['Array(0)', 'undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 3, guard: 'parts.length === 0' })),
+    };
+
+    expect(await values(await charged(text('split(value)')))).toMatchObject([{ params: [{ name: 'value' }, { ...returned, returned: 'split(value)' }] }]);
+    // An awaited call is read as the value it settles to.
+    expect(await values(await charged(text('await split(value)')))).toMatchObject([{ params: [{ name: 'value' }, { ...returned, returned: 'split(value)' }] }]);
+    const { out } = await grow(await charged(text('split(value)')), '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain(['    parts = split(value): returned Array(1) ×1, Array(n) ×1', '      not returned, sent where no returned value went at line 3 (parts.length === 0): Array(0), undefined, null'].join('\n'));
+  });
+
+  it('says a value a call returned was not noted, when no story noted it', async () => {
+    const text = ['export function charge(value: string): boolean {', '  const parts = split(value);', '  return parts.length > 1;', '}', ''].join('\n');
+    told.stories = new Map([[CHARGES, ["handed value='a b'"]]]);
+
+    const { out } = await grow(await charged(text), '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain('    parts = split(value): no story noted it');
+  });
 });

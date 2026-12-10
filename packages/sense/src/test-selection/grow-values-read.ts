@@ -131,7 +131,7 @@ export function valuesRead(
 }
 
 /**
- * Every `handed` note one story says at the function's stops: a place of its
+ * Every `handed` and `returned` note one story says at the function's stops: a place of its
  * file and name that starts where the row does, so two declarations of one
  * name are two. None where the story stops at no such place, as one told on a
  * text where the function starts elsewhere does not.
@@ -141,7 +141,7 @@ function handedAt(route: Route, row: GrowRegion): readonly string[] | undefined 
     const place = stop !== undefined && 'place' in stop ? stop.place : undefined;
     return place?.file === row.file && place.name === row.name && place.startLine === row.startLine ? [stop!] : [];
   });
-  return stops.length === 0 ? undefined : stops.flatMap((stop) => (stop.said ?? []).filter((said) => said.startsWith('handed ')));
+  return stops.length === 0 ? undefined : stops.flatMap((stop) => (stop.said ?? []).filter((said) => said.startsWith('handed ') || said.startsWith('returned ')));
 }
 
 /** A case as the stories key it, `file\0name`, by its file and its name. */

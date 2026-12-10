@@ -3,8 +3,9 @@
  * The values section of `variance grow --function` as text: under each
  * function, every parameter with the classes its cases handed, then the
  * classes none handed that a guard tells apart, grouped by the guard and its
- * line, one sent where no handed value went before a conflation; then the
- * states its calls reached by those guards, and those none reached.
+ * line, one sent where no handed value went before a conflation; then each
+ * call whose return a guard tests, with what it returned, read the same way;
+ * then the states its calls reached by those guards, and those none reached.
  */
 
 import { plural } from '@variance-authority/help/tools';
@@ -39,8 +40,10 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
     for (const param of one.params) {
       const handed = param.handed.map((kind) => `${kind.class} ×${kind.cases}`).join(', ');
       const unnoted = param.unnoted === undefined ? '' : `; ${plural(param.unnoted, 'case', 'cases')} noted ${/^[^.[]+/u.exec(param.name)![0]} and not ${param.name}, so no class is named as not handed`;
-      lines.push(`    ${param.name}: ${handed === '' ? `no story noted it${unnoted}` : `handed ${handed}${unnoted}`}`);
-      for (const [said, classes] of grouped(param.unhanded)) lines.push(`      ${said}: ${classes.join(', ')}`);
+      const verb = param.returned === undefined ? 'handed' : 'returned';
+      const name = param.returned === undefined ? param.name : `${param.name} = ${param.returned}`;
+      lines.push(`    ${name}: ${handed === '' ? `no story noted it${unnoted}` : `${verb} ${handed}${unnoted}`}`);
+      for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`      ${said}: ${classes.join(', ')}`);
     }
     if (one.states !== undefined) lines.push(...statesText(one.states));
   }
@@ -59,12 +62,12 @@ function statesText({ axes, reached, missing, unreached }: FunctionStates): read
 }
 
 /** The unhanded classes by the guard that tells them apart, in their order. */
-function grouped(unhanded: FunctionValues['params'][number]['unhanded']): ReadonlyMap<string, string[]> {
+function grouped(unhanded: FunctionValues['params'][number]['unhanded'], verb: 'handed' | 'returned'): ReadonlyMap<string, string[]> {
   const groups = new Map<string, string[]>();
   for (const one of unhanded) {
     const said = one.tier === 1
-      ? `not handed, sent where no handed value went at line ${one.line} (${one.guard})`
-      : `not handed, read as the handed ${one.conflated} at line ${one.line} (${one.guard})`;
+      ? `not ${verb}, sent where no ${verb} value went at line ${one.line} (${one.guard})`
+      : `not ${verb}, read as the ${verb} ${one.conflated} at line ${one.line} (${one.guard})`;
     (groups.get(said) ?? groups.set(said, []).get(said)!).push(one.class);
   }
   return groups;

@@ -598,6 +598,12 @@ not the path — a getter, a proxy, or a page — the path says how many cases
 did, and names no class as not handed, since what those cases held there is
 unknown.
 
+A local declared from a call, `const parts = split(value)` or with `await`, is
+listed after the parameters as `parts = split(value)` when a guard tests it and
+nothing writes it, with the classes the `returned` notes say the call gave back.
+Its candidates are the classes no call returned, put to its guards as a
+parameter's are.
+
 A candidate a guard sends where no handed value went is listed first, with
 that guard and its line. A falsy candidate that
 a condition or `??` sends where a handed falsy value of another family went is

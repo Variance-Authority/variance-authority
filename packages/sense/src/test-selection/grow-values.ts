@@ -36,6 +36,8 @@ export interface ParameterGuard {
   /** For a comparison: the literal compared with, as JSON, or `undefined`. */
   readonly literal?: string | null;
   readonly line: number;
+  /** For a local assigned what a call returned, the call: `split(value)`. Its name is the local's. */
+  readonly returned?: string | null;
 }
 
 /** A class some case handed a parameter, and how many cases did. */
@@ -65,9 +67,11 @@ export interface ParameterValues {
   readonly unhanded: readonly UnhandedClass[];
   /** For a path some case's note read: the cases whose note gave its binding an object and the path nothing, when any did. */
   readonly unnoted?: number;
+  /** For a local assigned what a call returned, the call: its classes are what the call returned. */
+  readonly returned?: string;
 }
 
-/** What one case's stories say a function was handed: every `handed` note at its stops. */
+/** What one case's stories say a function was handed: every `handed` note at its stops, and every `returned` note of what a call it made returned. */
 export interface HandedNotes {
   readonly case: string;
   readonly notes: readonly string[];
@@ -192,6 +196,18 @@ export function classOf(shown: string): string {
  */
 export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): readonly ParameterValues[] {
   const read = handed.flatMap(({ case: one, notes }) => notes.map((note) => ({ one, values: handedOf(note, parameters) })));
+  // What a call returned into a local is the local's value, named apart from what was handed: one note, one name.
+  const returns = new Map<string, string>();
+  for (const guard of guards) if (guard.returned != null) returns.set(guard.name, guard.returned);
+  const returned = new Map<string, Map<string, Set<string>>>();
+  for (const { case: one, notes } of handed) {
+    for (const note of notes) {
+      const [name, value] = returnedOf(note);
+      if (name === undefined || !returns.has(name)) continue;
+      const byValue = returned.get(name) ?? returned.set(name, new Map()).get(name)!;
+      (byValue.get(value) ?? byValue.set(value, new Set()).get(value)!).add(one);
+    }
+  }
   const shown = new Map<string, Map<string, Set<string>>>();
   for (const { one, values } of read) {
     for (const [name, value] of values) {
@@ -213,8 +229,21 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
     }
   }
   const under = (name: string): string[] => [name, ...paths.filter((path) => BINDING.exec(path)?.[0] === name)];
-  const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !isPath(name)).flatMap(under), ...paths])];
-  return named.map((name) => parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name), unnoted.get(name)?.size ?? 0));
+  const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !isPath(name)).flatMap(under), ...paths])].filter((name) => !returns.has(name));
+  return [
+    ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name), unnoted.get(name)?.size ?? 0)),
+    // Each call after what was handed, in the order its guards first test it.
+    ...[...returns].map(([name, call]) => ({ ...parameter(name, returned.get(name) ?? new Map(), guards.filter((guard) => guard.name === name), 0), returned: call })),
+  ];
+}
+
+/** The local a `returned` note names, and the value it shows, as `returned parts=ref1 Array(3)`; nothing for a note of another kind. */
+function returnedOf(note: string): [string, string] | [undefined] {
+  if (!note.startsWith('returned ')) return [undefined];
+  const name = NAME.exec(note.slice('returned '.length));
+  // A note cut at the tap's length ends mid-value.
+  if (name === null || note.endsWith('…')) return [undefined];
+  return [name[1]!, note.slice('returned '.length + name[0].length)];
 }
 
 function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>, guards: readonly ParameterGuard[], unnoted: number): ParameterValues {

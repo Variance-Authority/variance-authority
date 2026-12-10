@@ -10,7 +10,8 @@ fn guards(source: &str) -> Vec<String> {
             function.guards.into_iter().map(move |it| {
                 let operator = it.operator.unwrap_or_default();
                 let literal = it.literal.unwrap_or_default();
-                format!("{name} {} {} {} {operator} {literal} {}", it.name, it.subject, it.test, it.line).split_whitespace().collect::<Vec<_>>().join(" ")
+                let returned = it.returned.map_or(String::new(), |call| format!("= {call}"));
+                format!("{name} {} {returned} {} {} {operator} {literal} {}", it.name, it.subject, it.test, it.line).split_whitespace().collect::<Vec<_>>().join(" ")
             })
         })
         .collect()
@@ -133,4 +134,22 @@ fn a_mutator_named_in_brackets_moves_the_elements_as_a_dotted_one_does() {
 fn a_reordered_array_keeps_its_length_guard_and_no_element_guard_and_a_computed_write_drops_every_path() {
     let source = "export function f(xs: number[], o: { a?: number }, k: string) {\n  xs.sort();\n  o[k] = 1;\n  if (xs[0] || o.a) return 1;\n  return xs.length > 1;\n}\n";
     assert_eq!(guards(source), ["f xs length compare > 1 5"]);
+}
+
+#[test]
+fn a_local_assigned_once_what_a_call_or_its_await_returned_is_guarded_by_the_call() {
+    let source = "export async function box(value: string) {\n  const parts = split(value);\n  if (parts.length === 0) return null;\n  const got = await load(\n    value,\n  );\n  return typeof got === 'string' ? parts[0] : null;\n}\n";
+    assert_eq!(guards(source), ["box parts = split(value) length compare === 0 3", "box got = load(…) typeof compare === \"string\" 7"]);
+}
+
+#[test]
+fn a_local_written_again_or_whose_name_the_function_binds_twice_or_read_below_is_no_guard() {
+    let source = "export function f(a: string) {\n  let n = count(a);\n  n += 1;\n  if (n) return 1;\n  const o = read(a);\n  if (o.k) return 2;\n  { const a = g(); if (a) return 3; }\n  { const b = g(); if (b) return 4; }\n  { const b = h(); if (b) return 5; }\n  for (const c = g(); c; ) return 6;\n  return 0;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_local_a_call_returned_whose_length_a_method_changes_keeps_no_length_guard() {
+    let source = "export function f(a: string) {\n  const xs = list(a);\n  xs.push(1);\n  if (xs) return xs.length > 1;\n  return false;\n}\n";
+    assert_eq!(guards(source), ["f xs = list(a) value truthy 4"]);
 }

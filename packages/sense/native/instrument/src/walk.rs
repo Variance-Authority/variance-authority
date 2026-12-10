@@ -126,6 +126,9 @@ pub struct Walker {
     declared: Option<hoisted::Declared>,
     /// The slot a `switch` hands the case it walks next: every case is its block.
     cased: Option<hoisted::Slot>,
+    /// The locals a function's guards test what a call returned into, by where their declaration ends, with the
+    /// function's region: `walk_capture.rs`' `returned`.
+    returning: HashMap<u32, (u32, Vec<String>)>,
     /// The authored regions each region of this text fires, when the text is a
     /// project's transform of the file the regions were cut from: `place.rs`.
     pub fires: Option<Vec<Vec<u32>>>,
@@ -145,6 +148,7 @@ impl Walker {
             hint: None,
             declared: None,
             cased: None,
+            returning: HashMap::new(),
             fires: None,
         }
     }
@@ -194,6 +198,13 @@ impl Walker {
             }
             let decision = self.at(path, current, |w| w.statement(statement));
             self.declared = None;
+            if let (Statement::VariableDeclaration(_), Some((region, names))) = (statement, self.returning.remove(&statement.span().end)) {
+                for name in names {
+                    let call = capture::returned(region, &name);
+                    self.push(statement.span().end, format_args!(";{call}"));
+                }
+                self.push(statement.span().end, format_args!(";"));
+            }
             let (Some(label), Some(next)) = (decision, statements.get(index + 1)) else {
                 continue;
             };
@@ -308,6 +319,9 @@ impl Walker {
                 Body::Expression(expression) => (None, Some(expression)),
                 Body::None => (None, None),
             };
+            for (end, name) in guarded::returns(params, block) {
+                self.returning.entry(end).or_insert_with(|| (entry, Vec::new())).1.push(name);
+            }
             capture::call(entry, &capture::parameters(params), &guarded::paths(params, block, expression))
         };
         self.at("", entry, |w| {
