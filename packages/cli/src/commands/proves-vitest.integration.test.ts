@@ -1,61 +1,13 @@
-import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { updateSourceIndex } from '@variance-authority/sense';
-import { cacheRootFor, declaredSuites, mainlineReadRoot } from '@variance-authority/sense/test-selection';
-import { EXIT_CLEAN } from '../exit.js';
-import { writeMissedMainline } from './mainline-missed.js';
-import { runProves } from './proves.js';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { provesRecorded, repository } from './proves-recorded.fixture.js';
 
 // `variance proves` over a suite recorded through the real Vitest seam, into a
 // cache of its own, and asked with the command that runs it.
-const here = dirname(fileURLToPath(import.meta.url));
-const repository = resolve(here, '../../../..');
 const fixture = 'packages/sense/test/fixtures/proves-vitest';
-const vitest = [process.execPath, resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', resolve(repository, fixture, 'vitest.config.ts')] as const;
-const suite = declaredSuites(repository)?.[0]?.name;
-let cache: string;
-let previous: string | undefined;
-
-beforeAll(async () => {
-  cache = await mkdtemp(join(tmpdir(), 'variance-proves-vitest-'));
-  previous = process.env['VARIANCE_AUTHORITY_CACHE'];
-  process.env['VARIANCE_AUTHORITY_CACHE'] = cache;
-  await promisify(execFile)(vitest[0], vitest.slice(1), { cwd: repository });
-  await updateSourceIndex(repository);
-  // The root is this repository, whose share is its real remote: its line is noted as having given nothing, so the
-  // questions read the run above and the network plays no part.
-  await writeMissedMainline(mainlineReadRoot(cacheRootFor(repository), suite!), {
-    mainline: 'main',
-    at: new Date().toISOString(),
-    miss: { kind: 'unreadable', detail: 'not asked here' },
-  });
-}, 120_000);
-
-afterAll(async () => {
-  if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
-  else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;
-  await rm(cache, { recursive: true, force: true });
-});
-
-/** What `variance proves` prints for `file` and `source`, or every file its tests entered where `source` is undefined, run by Vitest on that file alone, the file asked as `spelt`. */
-async function proves(file: string, source: string | undefined, spelt = `${fixture}/${file}`): Promise<string[]> {
-  let out = '';
-  const code = await runProves(
-    { command: 'proves', file: spelt, ...(source === undefined ? {} : { source: `${fixture}/${source}` }), run: [...vitest, `${fixture}/${file}`] },
-    { out: (text) => { out += text; } },
-    repository,
-  );
-  expect(code).toBe(EXIT_CLEAN);
-  return out.split('\n');
-}
-
-/** The rows of `answer`, the fixture's folder left off and its seconds left out. */
-const rowsOf = (answer: readonly string[]): string[] => answer.map((line) => line.replaceAll(`${fixture}/`, '').replace(/(,| in) [\d.]+ s$/, ''));
+const { proves, rowsOf } = provesRecorded(fixture, [
+  process.execPath, resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', resolve(repository, fixture, 'vitest.config.ts'),
+]);
 
 describe('variance proves under Vitest', () => {
   it('judges every break a case reached in shared runs, and each its module reaches as it loads in a run of its own', async () => {

@@ -70,12 +70,12 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
       if (test == null || test.name !== asked.name || test.file !== asked.file) continue;
       const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
       const own = index === undefined ? undefined : decodeExecutionTests(index).find(({ id }) => id === test.id);
-      if (own?.stopped !== undefined) stopped = (stopped ?? false) || own.stopped;
+      const attempt = keptAttemptsOf(attempts, index, [test.id])?.at(-1);
+      // The index says how the test's body ended. A runner also fails a test whose body ran to its end, on a snapshot or in a hook after it, and only its attempt says so.
+      const stops = attempt?.ended === 'failed' || attempt?.ended === 'timedOut' || own?.stopped;
+      if (stops !== undefined) stopped = (stopped ?? false) || stops;
       // How it stopped is read from a record that says it stopped.
-      if (own?.stopped === true) {
-        const attempt = keptAttemptsOf(attempts, index, [test.id])?.at(-1);
-        last = attempt;
-      }
+      if (stops === true) last = attempt;
       if (region === undefined || entered) continue;
       askCoverageFile(recording, (coverage) => {
         // Emptying a region keeps its row and key and changes its digest, so the key and a digest no other region of that key holds say it is the one.
