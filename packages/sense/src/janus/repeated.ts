@@ -6,7 +6,7 @@
  * case once per break its clean attempt reached, that switch on alone, and
  * clean again after each group of them. Each break answers with the tests its attempts judged, as
  * `judge` says, and the caller says which break a run of its own judges. The first run goes alone until its seam says what it
- * planned, so a runner without one (Jest and Rstest have none yet) costs a run.
+ * planned, so a runner without one (Rstest and Playwright have none yet) costs a run.
  */
 
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -215,7 +215,7 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
 /** The cases split into at most `width` parts with as near as may be as many attempts each, the cases with the most breaks placed first. */
 function shardsOf(cases: ReadonlyMap<string, readonly number[]>, width: number): Map<string, readonly number[]>[] {
   const held = [...cases];
-  const { owner } = place(held.map(([key, ids]) => ({ key, costs: [1 + ids.length + caseBreaks.closingsOf(ids.length)] })), Math.min(width, cases.size));
+  const { owner } = place(held.map(([key, ids]) => ({ key, costs: [1 + caseBreaks.repeatsOf(ids.length)] })), Math.min(width, cases.size));
   const shards = Array.from({ length: Math.min(width, cases.size) }, () => new Map<string, readonly number[]>());
   held.forEach(([name, ids], at) => shards[owner[at]! - 1]!.set(name, ids));
   return shards;
@@ -381,7 +381,7 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
         own.open = [];
         own.sound = sound;
       } else if ('late' in line) {
-        // Failed after it closed, as in the teardown of a hook around it: it did not close as it opened.
+        // Something failed outside the attempts' own lines: the group before did not close as it opened, and the one open now cannot be told apart from it.
         for (const each of own.closed) ended.delete(key(each.name, each.break));
         own.sound = false;
       } else {

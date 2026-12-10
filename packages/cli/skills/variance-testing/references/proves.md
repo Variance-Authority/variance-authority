@@ -14,7 +14,7 @@ condition, operator and value of a function's own code is broken on its own
 too, a fine break: a condition negated, `&&` and `||` swapped, a comparison at
 its edge, a number bumped, a call statement or an object's property removed.
 `--name <name>` asks one test of the file, and `--source <path>` breaks only the
-regions of one source file; the two compose. Under Vitest the breaks share a few
+regions of one source file; the two compose. Under Vitest and Jest the breaks share a few
 runs: the file is served with each break behind a switch of its own, its tests
 are split across as many runs as go at once, and each test that entered a
 break is repeated in its run once per break its attempt with nothing broken
@@ -83,8 +83,8 @@ A function with no fine break has no row that can read proven.
 
 A fine break changes one condition, operator, value, call or property and
 leaves the rest of the region working, so only its row counts the tests that
-proved it. Only Vitest tries fine breaks:
-under Jest, Rstest and Playwright no row reads proven. Every region is broken,
+proved it. Vitest tries fine breaks, and so does Jest with jest-circus, its default runner:
+under Rstest and Playwright no row reads proven. Every region is broken,
 however its tests check: a test that judges by throwing, with no `expect`
 called, is judged by what each break makes it do, like any other.
 

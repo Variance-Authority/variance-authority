@@ -206,7 +206,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       }
     }
     // A function's own code, each piece broken alone: tried only where the shared runs repeat cases.
-    // TODO: only Vitest repeats a case in place (`vitest-case-breaks.cts`); Jest and Rstest have no such seam, so no fine break is tried under them.
+    // TODO: Vitest and Jest repeat a case in place (`vitest-case-breaks.cts`, `jest-case-breaks.cts`); Rstest and Playwright have no such seam, so no fine break is tried under them.
     const fine = region.kind === 'function' ? fineSites(cut.path, cut.source, located.block, cut.rows.map(({ block }) => block).filter(({ kind }) => kind === 'function')).filter(({ operator }) => policy.fine.includes(operator)) : [];
     for (const site of fine) {
       const row = { each, operator: site.operator, region: { ...placed, line: site.line, end: site.line }, site };
