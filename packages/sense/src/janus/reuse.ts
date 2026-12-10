@@ -40,7 +40,7 @@ export interface Learnt {
 export interface Unbroken {
   readonly deadline: number;
   readonly left: readonly (string | undefined)[];
-  /** How many cases the run held by each test's name: a broken run that holds fewer does not say how the rest ended. */
+  /** How many cases the run held by each test's name, as `RunEnd.cases` counts them: a broken run that holds fewer does not say how the rest ended. */
   readonly cases: ReadonlyMap<string, number>;
   readonly learnt: Learnt['tests'];
 }

@@ -15,7 +15,7 @@ export interface RunEnd {
   readonly stopped: boolean | undefined;
   /** Whether the test's body was cut short, whatever its runner made of that: a test expected to fail passes with it. Undefined when the record does not say. */
   readonly threw?: boolean | undefined;
-  /** How many cases that run had of the test's name, at least: one its record gives no attempt, where it kept them, counts as two. */
+  /** How many cases that run had of the test's name, where one the record gives no attempt, though it kept them, counts as two: it may stand for two projects' copies, and nothing says when it is one. */
   readonly cases?: number;
   /** Whether the test entered the broken region in that run. */
   readonly entered: boolean;
