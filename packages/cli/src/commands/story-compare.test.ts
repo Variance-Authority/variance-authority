@@ -108,10 +108,10 @@ describe('readings of one case compared', () => {
   it('cannot tell whether the sides are the same when a story is incomplete, and still says what separates them', () => {
     const none: Comparison = { ...COMPARISON, only: [], orders: [], incomplete: 1 };
     const text = formatComparison(none, 'text');
-    expect(text).toContain('  1 reading is incomplete: what its story does not hold was not compared\n');
+    expect(text).toContain('  1 reading is incomplete: what one side lacks may be in the part not recorded\n');
     expect(text).toContain('  cannot tell: nothing separates the sides in what was compared\n');
     expect(text).not.toContain('nothing separates the sides:');
-    expect(formatComparison({ ...COMPARISON, incomplete: 2 }, 'text')).toContain('  2 readings are incomplete: what their stories do not hold was not compared\n');
+    expect(formatComparison({ ...COMPARISON, incomplete: 2 }, 'text')).toContain('  2 readings are incomplete: what one side lacks may be in the part not recorded\n');
   });
 
   it('draws the side there is when the other holds no reading, and says which is missing', () => {

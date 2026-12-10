@@ -116,7 +116,7 @@ describe('a served change compared over a whole run, on the stories Vitest write
   });
 
   it('cannot tell a case that differs only inside the served file, and names the file', async () => {
-    expect((await compare('head,base')).cannotTell).toEqual({ cases: 1, leftOut: { 'src/pay.js': 1 }, incomplete: 0 });
+    expect((await compare('head,base')).cannotTell).toEqual({ cases: 1, leftOut: [{ file: 'src/pay.js', cases: 1 }], incomplete: 0 });
   });
 
   it('counts the cases one label did not run, and does not compare them', async () => {

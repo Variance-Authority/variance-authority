@@ -113,7 +113,7 @@ describe('two labels compared with no case named', () => {
       '    1 case has an incomplete story',
       '',
     ].join('\n'));
-    expect(await json()).toMatchObject({ parted: 1, same: 0, cannotTell: { cases: 2, leftOut: { 'src/rate.ts': 1 }, incomplete: 1 } });
+    expect(await json()).toMatchObject({ parted: 1, same: 0, cannotTell: { cases: 2, leftOut: [{ file: 'src/rate.ts', cases: 1 }], incomplete: 1 } });
   });
 
   it('counts a case with one of the labels apart, and leaves a case with neither out', async () => {

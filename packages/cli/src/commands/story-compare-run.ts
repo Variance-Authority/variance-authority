@@ -12,7 +12,7 @@
 import { compareReadings, type Comparison, type Order, type PlaceDifference, type StoryEntry } from '@variance-authority/sense/story';
 import { quoted } from '../direct-call.js';
 import { OperatorError } from '../exit.js';
-import { labelled, LISTED, listed, momentText, placeText, unsteadyText, verdict } from './story-compare.js';
+import { labelled, LISTED, listed, MAY_BE_LOST, momentText, placeText, unsteadyText, verdict } from './story-compare.js';
 import { caseOf } from './story-list.js';
 
 /** One thing that separates the sides of a case: what `sides` did on every reading and the rest on none, or an order. */
@@ -45,8 +45,8 @@ export interface ComparedRun {
   readonly parted: number;
   /** Cases nothing separates, every file they ran compared and every story whole. */
   readonly same: number;
-  /** Cases nothing separates in what was compared, and why that is not all of it; one case can be under both reasons. */
-  readonly cannotTell: { readonly cases: number; readonly leftOut: Readonly<Record<string, number>>; readonly incomplete: number };
+  /** Cases nothing separates in what was compared, and why that is not all of it, the file most cases left out first; one case can be under both reasons. */
+  readonly cannotTell: { readonly cases: number; readonly leftOut: readonly { readonly file: string; readonly cases: number }[]; readonly incomplete: number };
   /** Cases with a reading under another of the labels and none under this one, by label: not compared. */
   readonly missing: Readonly<Record<string, number>>;
   /** Cases compared with one reading on a side. */
@@ -59,7 +59,7 @@ export interface ComparedRun {
 
 /** Compare `labels` for every case of `stories` that has a reading under each. */
 export function compareRun(root: string, stories: readonly StoryEntry[], labels: readonly string[]): ComparedRun {
-  const entries = new Map<string, { cases: number; first: Difference; against: string; threw: number[]; endNotSeen: number; incomplete: number; open: RunEntry['open'] }>();
+  const entries = new Map<string, { cases: number; first: Difference; against: readonly Difference[]; threw: number[]; endNotSeen: number; incomplete: number; open: RunEntry['open'] }>();
   const leftOut = new Map<string, number>();
   const missing = labels.map(() => 0);
   const unsteady = { places: 0, said: 0, order: 0 };
@@ -75,22 +75,22 @@ export function compareRun(root: string, stories: readonly StoryEntry[], labels:
     cases += 1;
     if (comparison.single) single += 1;
     for (const kind of ['places', 'said', 'order'] as const) unsteady[kind] += comparison.unsteady[kind];
-    const [first, ...rest] = firsts(comparison);
-    if (first === undefined) {
-      if (verdict(comparison) === 'cannot tell') unknown += 1;
+    const settled = verdict(comparison);
+    if (settled !== 'parted') {
+      if (settled === 'cannot tell') unknown += 1;
       if (comparison.incomplete > 0) incomplete += 1;
       for (const file of comparison.leftOut) leftOut.set(file, (leftOut.get(file) ?? 0) + 1);
       continue;
     }
     parted += 1;
+    const [first, ...against] = firsts(comparison);
     const key = JSON.stringify(first);
-    const against = JSON.stringify(rest);
     const { file, name, project } = readings[0]!;
-    const entry = entries.get(key) ?? { cases: 0, first, against, threw: labels.map(() => 0), endNotSeen: 0, incomplete: 0, open: { file, name, ...(project === undefined ? {} : { project }) } };
+    const entry = entries.get(key) ?? { cases: 0, first: first!, against, threw: labels.map(() => 0), endNotSeen: 0, incomplete: 0, open: { file, name, ...(project === undefined ? {} : { project }) } };
     entries.set(key, entry);
     entry.cases += 1;
     if (comparison.incomplete > 0) entry.incomplete += 1;
-    if (entry.against !== against) entry.against = '[]';
+    if (JSON.stringify(entry.against) !== JSON.stringify(against)) entry.against = [];
     for (const [at, side] of comparison.sides.entries()) if (side.stopped > 0) entry.threw[at]! += 1;
     if (sides.some((side) => side.readings.some((reading) => reading.stopped === undefined))) entry.endNotSeen += 1;
   }
@@ -101,12 +101,12 @@ export function compareRun(root: string, stories: readonly StoryEntry[], labels:
   const byLabel = (counts: readonly number[]): Record<string, number> => Object.fromEntries(labels.map((label, at) => [label, counts[at]!]));
   return {
     labels, cases, parted, same: cases - parted - unknown,
-    cannotTell: { cases: unknown, leftOut: Object.fromEntries([...leftOut].sort(([, one], [, two]) => two - one)), incomplete },
+    cannotTell: { cases: unknown, leftOut: [...leftOut].map(([file, count]) => ({ file, cases: count })).sort((one, two) => two.cases - one.cases), incomplete },
     missing: byLabel(missing),
     single, unsteady,
     entries: [...entries.values()].sort((one, two) => two.cases - one.cases).map(({ against, threw, ...entry }) => ({
       ...entry,
-      ...(against === '[]' ? {} : { against: JSON.parse(against) as Difference[] }),
+      ...(against.length === 0 ? {} : { against }),
       threw: byLabel(threw),
     })),
   };
@@ -144,9 +144,9 @@ export function formatRun(run: ComparedRun, format: 'text' | 'json'): string {
     text.push(`  one reading on a side in ${counted(run.single)}: what differs there may be a run that went another way, not the side`);
   }
   if (cannotTell.cases > 0) {
-    const files = Object.entries(cannotTell.leftOut);
+    const files = cannotTell.leftOut;
     text.push('', '  cannot tell, because nothing separates the sides in what was compared:');
-    for (const [file, count] of files.slice(0, LISTED)) text.push(`    ${counted(count)} left out ${file}, run at a text whose regions the record cannot name`);
+    for (const { file, cases } of files.slice(0, LISTED)) text.push(`    ${counted(cases)} left out ${file}, run at a text whose regions the record cannot name`);
     if (files.length > LISTED) text.push(`    and ${files.length - LISTED} more files left out; --format json lists them`);
     if (cannotTell.incomplete > 0) text.push(`    ${counted(cannotTell.incomplete)} ${cannotTell.incomplete === 1 ? 'has' : 'have'} an incomplete story`);
   }
@@ -158,7 +158,7 @@ export function formatRun(run: ComparedRun, format: 'text' | 'json'): string {
     text.push(
       '', `  ${counted(cases)}, ${ended}${endNotSeen === 0 ? '' : `, the end of ${endNotSeen} not seen`}`,
       ...[first, ...against].flatMap(differenceText),
-      ...(incomplete === 0 ? [] : [`    ${incomplete} of them ${incomplete === 1 ? 'has' : 'have'} an incomplete story: what one side lacks may be in the part not recorded`]),
+      ...(incomplete === 0 ? [] : [`    ${incomplete} of them ${incomplete === 1 ? 'has' : 'have'} an incomplete story: ${MAY_BE_LOST}`]),
       `    variance story --file ${quoted(open.file)} --name ${quoted(open.name)}${project} --compare ${quoted(labels.join(','))}`,
     );
   }

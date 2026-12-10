@@ -131,6 +131,9 @@ export function verdict({ only, orders, leftOut, incomplete }: Comparison): 'par
   return leftOut.length + incomplete > 0 ? 'cannot tell' : 'same';
 }
 
+/** What an incomplete story leaves open about a difference. */
+export const MAY_BE_LOST = 'what one side lacks may be in the part not recorded';
+
 /** Pairs in a differing order listed before the rest are counted. */
 const PAIRS = 5;
 
@@ -160,9 +163,8 @@ export function formatComparison(comparison: Comparison, format: 'text' | 'json'
     text.push(`  left out of the comparison: ${listed(comparison.leftOut)}, each run at a text whose regions the record cannot name`);
   }
   if (comparison.incomplete > 0) {
-    text.push(comparison.incomplete === 1
-      ? '  1 reading is incomplete: what its story does not hold was not compared'
-      : `  ${comparison.incomplete} readings are incomplete: what their stories do not hold was not compared`);
+    const readings = comparison.incomplete === 1 ? '1 reading is' : `${comparison.incomplete} readings are`;
+    text.push(`  ${readings} incomplete: ${MAY_BE_LOST}`);
   }
   for (const only of comparison.only) {
     text.push('', `  only ${phrase(only.sides)}, on every reading:`);
