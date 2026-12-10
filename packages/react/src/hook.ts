@@ -3,11 +3,20 @@
  * commits to, and the shape a tap installs when nothing else has.
  */
 
+import type { Fiber } from './fiber.js';
+
 export const HOOK_KEY = '__REACT_DEVTOOLS_GLOBAL_HOOK__';
 const CONTAINER_KEY_PREFIX = '__reactContainer$';
 
+/** What a renderer gives the hook as it loads, of what is read here. */
+interface Renderer {
+  version?: string;
+  /** The fiber React is working on now; only a development build gives it. */
+  getCurrentFiber?: () => Fiber | null;
+}
+
 export interface DevToolsHook {
-  renderers?: Map<number, { version?: string }>;
+  renderers?: Map<number, Renderer>;
   supportsFiber?: boolean;
   inject?: (internals: unknown) => number;
   // `| undefined` in the value type, not only optional: `stop()` restores
@@ -27,7 +36,7 @@ export interface DevToolsHook {
  * be observing. `supportsFiber` is what it checks before talking at all.
  */
 export function installHook(scope: Record<string, unknown>): DevToolsHook {
-  const renderers = new Map<number, { version?: string }>();
+  const renderers = new Map<number, Renderer>();
   let nextId = 1;
 
   const hook: DevToolsHook = {
@@ -35,7 +44,7 @@ export function installHook(scope: Record<string, unknown>): DevToolsHook {
     supportsFiber: true,
     inject: (internals: unknown) => {
       const id = nextId++;
-      renderers.set(id, (internals as { version?: string }) ?? {});
+      renderers.set(id, (internals as Renderer) ?? {});
       return id;
     },
     onCommitFiberRoot: () => {},

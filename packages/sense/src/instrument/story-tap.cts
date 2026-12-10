@@ -69,7 +69,8 @@
  * How each value is spelled, and each path a guard tests below a parameter,
  * is [`story-handed.cts`](story-handed.cts)'s. A function a framework puts in
  * the realm's `Symbol.for('variance-authority.story.kind')` array is asked
- * first what an object is.
+ * first what an object is, and a component's own call says its instance and
+ * render, `handed #3.2 loading=true`.
  *
  * ## Written to be sent as text
  *
@@ -262,6 +263,8 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   const handing =
     (module: ModuleId) =>
     (region: number, names: string, ...values: unknown[]): void => {
+      // Asked before the room is, so a render the tape has no room for is still counted.
+      const rendering = region === 0 || names.startsWith('=') ? '' : handed.rendering(module, region, names);
       // A function that hands what a call returned marks its entry's step first, whatever room is left.
       if (names.startsWith('@')) {
         // Every visit is kept until the tape fills, so one was dropped exactly when the counts part.
@@ -279,7 +282,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
         // A name marked `=` is a local's a guard tests, handed after its declaration what a
         // call returned into it, `returned parts=ref1 Array(3)`, on the step its function's entry marked.
         if (names.startsWith('=')) put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, `${module}\0${region}`);
-        else if (region !== 0) put(`handed ${handed.said(names.split(','), values).join(', ')}`);
+        else if (region !== 0) put(`handed ${rendering}${handed.said(names.split(','), values).join(', ')}`);
         else held.set(module, put(`holds ${handed.said(names.split(','), values).join(', ')}`));
       } catch {
         // What the story could not say never reaches the code that said it.

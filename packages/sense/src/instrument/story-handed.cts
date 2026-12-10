@@ -9,6 +9,14 @@
  * follows one value from a provider to its consumer, and the word is what it
  * is, read without calling any of its code. What it holds is never shown.
  *
+ * A framework that renders components can say whose call it is: a function it
+ * puts at the realm's `Symbol.for('variance-authority.story.instance')`
+ * answers, while a component runs, its instance and its function. The
+ * component's own note then opens with both numbers, `#3.2`: the third
+ * instance the realm met, at its second render. A reader follows one instance
+ * from render to render by them, and a number that is missing is a render the
+ * story did not keep.
+ *
  * A page is sent {@link createHanded} as source: it closes over nothing.
  */
 
@@ -16,7 +24,9 @@
 interface Handed {
   /** Each name with its value: the bindings `values` holds, then each path below one that can be read. */
   said(names: readonly string[], values: readonly unknown[]): string[];
-  /** Ask the namers in `scope`'s kind array, as it holds them then, what each object is. */
+  /** `#3.2 ` where the call is a component's own, and nothing for any other: a helper's or a callback's it makes. */
+  rendering(module: string | number, region: number, names: string): string;
+  /** Ask the namers in `scope`'s kind array, as it holds them then, what each object is, and its frameworks whose call it is. */
   nameIn(scope: object): void;
 }
 
@@ -26,7 +36,26 @@ function createHanded(): Handed {
   let refs = 0;
   const describe = Function.prototype.toString;
   const KIND = Symbol.for('variance-authority.story.kind');
-  let namers: { [KIND]?: unknown } | undefined;
+  const INSTANCE = Symbol.for('variance-authority.story.instance');
+  let namers: { [KIND]?: unknown; [INSTANCE]?: unknown } | undefined;
+
+  // A component's own hand-over, read once off its text: a function's first region is numbered before any inside it.
+  // One that hands nothing over has none. Regions are numbered per module, and the first call that matches is the
+  // component's, so it says which module is meant.
+  const owns = new WeakMap<object, { region: number; names: string | undefined; module?: string | number }>();
+  const ownOf = (component: object): { region: number; names: string | undefined; module?: string | number } => {
+    let own = owns.get(component);
+    if (own === undefined) {
+      const text = describe.call(component);
+      let region = Infinity;
+      for (const [, entered] of text.matchAll(/\b__va\(\s*(\d+)/g)) region = Math.min(region, Number(entered));
+      own = { region, names: new RegExp(`\\b__vaL\\(\\s*${region}\\s*,\\s*(["'])(.*?)\\1`).exec(text)?.[2] };
+      owns.set(component, own);
+    }
+    return own;
+  };
+  const instances = new WeakMap<object, { number: number; renders: number }>();
+  let met = 0;
 
   // What the realm's frameworks call an object, from the first namer that answers: a framework that knows its own
   // objects better names them, as `@variance-authority/react/story` answers `react.memo` for a memo. One that throws
@@ -124,8 +153,25 @@ function createHanded(): Handed {
       }
       return said;
     },
+    rendering(module, region, names) {
+      const asked = namers?.[INSTANCE];
+      if (typeof asked !== 'function') return '';
+      try {
+        const now = asked() as { instance: object; component: object } | undefined;
+        if (now === undefined) return '';
+        const own = ownOf(now.component);
+        if (own.region !== region || own.names !== names || (own.module ??= module) !== module) return '';
+        let instance = instances.get(now.instance);
+        if (instance === undefined) instances.set(now.instance, (instance = { number: (met += 1), renders: 0 }));
+        instance.renders += 1;
+        return `#${instance.number}.${instance.renders} `;
+      } catch {
+        // A framework that cannot tell is not the story's failure.
+        return '';
+      }
+    },
     nameIn(scope) {
-      namers = scope as { [KIND]?: unknown };
+      namers = scope as { [KIND]?: unknown; [INSTANCE]?: unknown };
     },
   };
 }

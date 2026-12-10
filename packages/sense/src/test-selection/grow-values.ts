@@ -125,11 +125,13 @@ const THROWS = new Set(['undefined', 'null']);
  */
 export function handedOf(note: string, names: readonly string[] = []): ReadonlyMap<string, string> {
   const values = new Map<string, string>();
-  if (!note.startsWith('handed ')) return values;
+  // A component's own note opens with its instance and render, which are no value.
+  const opening = /^handed (?:#\d+\.\d+ )?/.exec(note);
+  if (opening === null) return values;
   const pairs: [string, string][] = [];
   // After the names, only a path of one of them follows; with no names, any name may.
   const bound = (name: string): boolean => names.length === 0 || (name !== BINDING.exec(name)?.[0] && names.includes(BINDING.exec(name)?.[0] ?? ''));
-  let rest = note.slice('handed '.length);
+  let rest = note.slice(opening[0].length);
   for (const [index, name] of names.entries()) {
     if (!rest.startsWith(`${name}=`)) break;
     const value = rest.slice(name.length + 1);

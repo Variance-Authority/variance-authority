@@ -6,10 +6,16 @@
 // showed the fiber difference would be a demonstration that fibers differ, which
 // is not interesting; the finding is that they differ where nothing else does.
 
-import { createElement as h, act, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { markRender, remountedSince } from './identity.js';
+import type { Fiber } from './fiber.js';
+import { HOOK_KEY, installHook, type DevToolsHook } from './hook.js';
+import { markRender, remountedSince, renderingInstance } from './identity.js';
+
+// A renderer gives itself to the hook as react-dom loads, so the hook is there first, as a setup file has it.
+installHook(globalThis as unknown as Record<string, unknown>);
+
+const { createElement: h, act, forwardRef, memo, StrictMode, useEffect, useState } = await import('react');
+const { createRoot } = await import('react-dom/client');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -242,5 +248,52 @@ describe('what is not a remount', () => {
     // rebuilt on the first state update anywhere near it.
     expect(at('sibling').textContent).toBe('1');
     expect(remountedSince(subject(), mark)).toEqual([]);
+  });
+});
+
+describe('the instance React is rendering', () => {
+  const instances = new WeakMap<Fiber, Fiber>();
+  const rendering = () => renderingInstance((globalThis as { [HOOK_KEY]?: DevToolsHook })[HOOK_KEY], instances);
+  let seen: { name: string; instance: object | undefined; component: object | undefined }[];
+  const see = (name: string): void => {
+    const now = rendering();
+    seen.push({ name, instance: now?.instance, component: now?.component });
+  };
+  const Row = ({ name }: { name: string; n?: number }): null => (see(name), null);
+  const distinct = (name: string): number => new Set(seen.filter((one) => one.name === name).map((one) => one.instance)).size;
+  beforeEach(() => {
+    seen = [];
+  });
+
+  it('is one object across its updates and StrictMode\'s second call, and another for a sibling or a changed key', async () => {
+    for (const n of [1, 2, 3]) await render(h(StrictMode, null, h(Row, { name: 'a', n }), h(Row, { name: 'b', n }), h(Row, { name: 'keyed', key: n })));
+
+    expect(seen.filter((one) => one.name === 'a').length).toBeGreaterThanOrEqual(6);
+    expect(seen.every((one) => one.instance !== undefined && one.component === Row)).toBe(true);
+    expect([distinct('a'), distinct('b'), distinct('keyed')]).toEqual([1, 1, 3]);
+    expect(new Set(seen.map((one) => one.instance)).size).toBe(5);
+  });
+
+  it('names the function inside memo and forwardRef, the one whose text a call is matched to', async () => {
+    const Inner = (_: object): null => (see('memo'), null);
+    const Forwarded = (_: object, _ref: unknown): null => (see('ref'), null);
+    const [Memo, Ref] = [memo(Inner), forwardRef(Forwarded)];
+    for (const n of [1, 2]) await render(h('p', null, h(Memo, { n }), h(Ref, { n } as object)));
+
+    expect(seen.map(({ name, component }) => [name, component])).toEqual([['memo', Inner], ['ref', Forwarded], ['memo', Inner], ['ref', Forwarded]]);
+    expect([distinct('memo'), distinct('ref')]).toEqual([1, 1]);
+  });
+
+  it('is nobody outside a render, nor where the renderer gives no current fiber, as in production', async () => {
+    const Late = (): null => {
+      useEffect(() => void setTimeout(() => see('later')));
+      return null;
+    };
+    await render(h(Late));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    expect(seen).toEqual([{ name: 'later', instance: undefined, component: undefined }]);
+    expect(renderingInstance({ renderers: new Map([[1, { version: '19.0.0' }]]) }, instances)).toBeUndefined();
+    expect(renderingInstance(undefined, instances)).toBeUndefined();
   });
 });

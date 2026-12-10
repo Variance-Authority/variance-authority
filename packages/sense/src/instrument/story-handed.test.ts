@@ -97,6 +97,59 @@ describe('what a function was handed, and what a module holds', () => {
     expect(tap.read().notes.map(([, , text]) => text)).toEqual(['holds Theme=ref1 ui.theme, Plain=ref2 Object']);
   });
 
+  it('opens a component\'s own note with its instance and render, when the framework says whose call it is', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    let rendering: { instance: object; component: unknown } | undefined;
+    const scope = { __VA__: tap.root, [Symbol.for('variance-authority.story.instance')]: () => rendering };
+    listen(tap, scope);
+    const context = createContext(scope);
+    // Each in a function of its own, as a module is: the instrumented code declares its probes with `var`.
+    const load = (source: string, file: string, name: string): void =>
+      void runInContext(`globalThis.${name} = (() => {${instrument(source, file)!.code}; return ${name} })()`, context, { filename: file });
+    // A helper of the same parameters, in this module and at the same place in another, is called while the component renders.
+    load('function other(a) { return a }', 'other.js', 'other');
+    load('function List({ a }) { if (a) return help(a) + other(a); return [a].map((a) => a) }\nfunction help(a) { return a }', 'list.js', 'List');
+    const run = (code: string, instance?: object): void => {
+      rendering = instance && { instance, component: runInContext('List', context) };
+      runInContext(code, context);
+    };
+    const [first, second] = [{}, {}];
+
+    run('List({ a: 1 })', first);
+    run('List({ a: 0 })', second);
+    run('List({ a: 0 })', first);
+    run('List({ a: 2 })');
+
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('handed '))).toEqual([
+      'handed #1.1 a=1', 'handed a=1', 'handed a=1',
+      'handed #2.1 a=0', 'handed a=0',
+      'handed #1.2 a=0', 'handed a=0',
+      'handed a=2', 'handed a=2', 'handed a=2',
+    ]);
+  });
+
+  it('counts a render its tape had no room for, so the next one kept shows the gap', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const instance = {};
+    const scope: Record<string | symbol, unknown> = { __VA__: tap.root };
+    listen(tap, scope);
+    const context = createContext(scope);
+    runInContext(instrument('function List(a) { return a }', 'list.js')!.code, context, { filename: 'list.js' });
+    const component = runInContext('List', context) as object;
+    scope[Symbol.for('variance-authority.story.instance')] = () => ({ instance, component });
+
+    for (let render = 0; render < storyTap.NOTE_LIMIT + 5; render += 1) runInContext('List(1)', context);
+    tap.read();
+    tap.reset();
+    runInContext('List(1)', context);
+
+    expect(tap.read().notes.map(([, , text]) => text)).toEqual([`handed #1.${storyTap.NOTE_LIMIT + 6} a=1`]);
+  });
+
   it('never crowds out what the code said, however often a function is handed something', () => {
     const { tap, run } = handed(true);
 

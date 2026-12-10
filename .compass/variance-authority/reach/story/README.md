@@ -81,6 +81,8 @@ by guess.
 - `packages/react/src/story-suspense.ts` — the watch that tells the story each
   Suspense boundary that shows its fallback or unlocks, as it does, started on
   the realm's page by `@variance-authority/react/story`
+- `packages/react/src/identity.ts` — which component instance is rendering, as
+  the tap asks it through the same entry
 - `packages/sense/src/instrument/story-frames.cts` — what a browser reports of
   its frames, placed on the tap by the time it gives
 - `packages/sense/src/test-selection/journey-story.ts` — a live head's tap,

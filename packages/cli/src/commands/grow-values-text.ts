@@ -5,7 +5,9 @@
  * classes none handed that a guard tells apart, grouped by the guard and its
  * line, one sent where no handed value went before a conflation; then each
  * call whose return a guard tests, with what it returned, read the same way;
- * then the states its calls reached by those guards, and those none reached.
+ * then the states its calls reached by those guards, and those none reached,
+ * and the moves a mounted component made between the reached ones, and those
+ * none made.
  */
 
 import { plural } from '@variance-authority/help/tools';
@@ -51,13 +53,25 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
 }
 
 /** The states under their guards, each reached one with its cases, then each one none reached with the case nearest it. */
-function statesText({ axes, reached, missing, unreached }: FunctionStates): readonly string[] {
+function statesText({ axes, reached, missing, unreached, moves }: FunctionStates): readonly string[] {
   const said = (outcomes: FunctionStates['reached'][number]['outcomes']): string => outcomes.map((went) => went ?? 'unread').join(', ');
   return [
     `    states, by ${axes.map((axis) => `${axis.guard} (line ${axis.line})`).join(', ')}:`,
     ...reached.map((state) => `      reached ${said(state.outcomes)}: ${state.cases.map((one) => one.name).join(', ')}`),
     ...missing.map((state) => `      not reached ${said(state.outcomes)}: like ${state.like.name}, but ${state.but.map((one) => `${one.name}=${one.value}`).join(', ')}`),
     ...(unreached > missing.length ? [`      and ${unreached - missing.length} more not reached; --limit widens it`] : []),
+    ...(moves === undefined ? [] : movesText(moves, said)),
+  ];
+}
+
+/** The moves made, each with its cases, then those no case made, then the calls no move is read of. */
+function movesText({ made, missing, unmade, unread }: NonNullable<FunctionStates['moves']>, said: (outcomes: FunctionStates['reached'][number]['outcomes']) => string): readonly string[] {
+  if (made.length + unmade === 0) return ['      moves between them unread: no call says which component instance it rendered'];
+  return [
+    ...made.map((move) => `      moved from ${said(move.from)} to ${said(move.to)}: ${move.cases.map((one) => one.name).join(', ')}`),
+    ...missing.map((move) => `      no case moved from ${said(move.from)} to ${said(move.to)}`),
+    ...(unmade > missing.length ? [`      and ${plural(unmade - missing.length, 'more move', 'more moves')} no case made; --limit widens it`] : []),
+    ...(unread === 0 ? [] : [`      moves of ${plural(unread, 'call', 'calls')} unread: no component instance is known for ${unread === 1 ? 'it' : 'them'}`]),
   ];
 }
 

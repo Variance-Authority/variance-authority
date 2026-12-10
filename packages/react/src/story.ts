@@ -10,15 +10,21 @@
  * makes to the page: it tells the story's page watch the commit landed, so what
  * the commit changed is written under it, names the component that rendered a
  * changed node, and tells the story each Suspense boundary that shows its
- * fallback or unlocks as it does.
+ * fallback or unlocks as it does. It also answers the tap which instance of a
+ * component is rendering, so a reader can follow one instance through its states.
  */
 
 import { tapCommits } from './commits.js';
+import type { Fiber } from './fiber.js';
+import { HOOK_KEY, type DevToolsHook } from './hook.js';
+import { renderingInstance } from './identity.js';
 import { pageOwner } from './story-page.js';
 import { readSuspense } from './story-suspense.js';
 
 const KIND = Symbol.for('variance-authority.story.kind');
 const NOTE = Symbol.for('variance-authority.story.note');
+// Where the story's tap asks which component instance the call it was handed belongs to.
+const INSTANCE = Symbol.for('variance-authority.story.instance');
 // Where the story's page watch hears a commit land, and asks who rendered a node.
 const COMMIT = Symbol.for('variance-authority.story.page-commit');
 const OWNER = Symbol.for('variance-authority.story.page-owner');
@@ -36,6 +42,8 @@ export function reactKind(value: object): string | undefined {
 const realm = globalThis as {
   [KIND]?: unknown[];
   [NOTE]?: unknown;
+  [INSTANCE]?: unknown;
+  [HOOK_KEY]?: DevToolsHook;
   [COMMIT]?: unknown;
   [OWNER]?: unknown;
   [SUSPENSE]?: unknown;
@@ -46,6 +54,9 @@ if (!namers.includes(reactKind)) namers.push(reactKind);
 // TODO: (#1448) a Playwright spec's page and a Storybook story's page import no setup file, so no watch is put there.
 if (realm[SUSPENSE] === undefined && realm.document !== undefined) {
   realm[OWNER] = pageOwner;
+  const instances = new WeakMap<Fiber, Fiber>();
+  // The hook is looked up at each call, for a renderer gives itself to it when it loads, after this.
+  realm[INSTANCE] = () => renderingInstance(realm[HOOK_KEY], instances);
   // The story's channels are looked up at each commit, for a realm's collector replaces them.
   const suspense = readSuspense((text) => {
     const channel = realm[NOTE];

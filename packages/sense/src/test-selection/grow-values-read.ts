@@ -12,6 +12,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { Route, StoryEntry } from '../story/read.js';
 import { numbered } from '../story/view.js';
+import type { StateMove, StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
 import { valuesOf, type ParameterValues } from './grow-values.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
@@ -51,6 +52,8 @@ export interface FunctionStates {
   readonly missing: readonly { readonly outcomes: StateOutcomes; readonly like: CaseName; readonly but: readonly { readonly name: string; readonly value: string }[] }[];
   /** How many states none reached, those `missing` leaves out counted. */
   readonly unreached: number;
+  /** Where two or more were reached: the moves one component instance made between them, with each case named, and those none made. */
+  readonly moves?: Omit<StateMoves, 'made'> & { readonly made: readonly (StateMove & { readonly cases: readonly CaseName[] })[] };
 }
 
 /** The checkout's stories, as `listStories` lists them, and how to read one's route, as `readRoute` does. */
@@ -122,6 +125,7 @@ export function valuesRead(
           reached: states.reached.map((state) => ({ outcomes: state.outcomes, cases: state.cases.map(caseName) })),
           missing: states.missing.map((state) => ({ ...state, like: caseName(state.like) })),
           unreached: states.unreached,
+          ...(states.moves === undefined ? {} : { moves: { ...states.moves, made: states.moves.made.map((move) => ({ ...move, cases: move.cases.map(caseName) })) } }),
         },
       }),
     }];

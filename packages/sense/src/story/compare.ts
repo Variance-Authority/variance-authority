@@ -257,9 +257,12 @@ function summary(side: LoadedSide): SideSummary {
 // value is its kind, and a ref says only that it is an object.
 const REF = /(?<=^(?:handed|holds|returned) (?:.*, )?[\p{ID_Continue}$]+=)ref\d+(?!\d)/gu;
 
-/** What a line said means in another run: a handed object's ref without its number. */
+// An instance and its render are numbered the same way, by the order the run met them.
+const RENDERED = /^handed #\d+\.\d+ /u;
+
+/** What a line said means in another run: a handed object's ref without its number, and no instance or render. */
 export function acrossRuns(said: string): string {
-  return said.replace(REF, 'ref');
+  return said.replace(RENDERED, 'handed ').replace(REF, 'ref');
 }
 
 /**

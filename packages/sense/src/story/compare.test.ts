@@ -181,6 +181,16 @@ describe('two sides of a case', () => {
     expect(comparison.unsteady.said).toBe(0);
   });
 
+  it('leave out which instance and render a component was handed its values in', () => {
+    const comparison = compareLoaded(ROOT, [
+      passed(reading([1, 4], [[1, 'handed #2.1 cart=ref2 Object']]), reading([1, 4], [[1, 'handed #7.3 cart=ref3 Object']])),
+      threw(reading([1, 4], [], true), reading([1, 4], [], true)),
+    ]);
+
+    expect(comparison.only.map((only) => only.said)).toEqual([['handed cart=ref Object']]);
+    expect(comparison.unsteady.said).toBe(0);
+  });
+
   it('put a line said in order with the places around it', () => {
     const comparison = compareLoaded(ROOT, [
       passed(reading([1, 4], [[1, 'eyes click on button "Save"']]), reading([1, 4], [[1, 'eyes click on button "Save"']])),

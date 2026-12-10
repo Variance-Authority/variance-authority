@@ -1,4 +1,5 @@
 import { FiberTag, findFiber, isOwnerFrame, type Fiber } from './fiber.js';
+import type { DevToolsHook } from './hook.js';
 import { fiberComponentName } from './names.js';
 
 /**
@@ -196,6 +197,45 @@ function depthOf(fiber: Fiber): number {
   let node = fiber.return;
   for (; node !== null && depth < MAX_FIBER_DEPTH; depth += 1) node = node.return;
   return depth;
+}
+
+/**
+ * The component React is running now, and which instance of it, as one object
+ * for as long as the instance lives; `undefined` outside a render, for a class,
+ * and in a production build, whose renderer gives the hook no current fiber.
+ *
+ * An instance is a fiber and its `alternate`, as above: an update renders on
+ * the one the last commit did not use. `instances` holds the first of the two
+ * met, under both.
+ *
+ * Measured on 18.3.1 and 19.3.1: one instance across updates, `StrictMode`'s
+ * second call, `memo`, `forwardRef` and an update that suspended, and another
+ * for a second root, a sibling and a changed key. An effect or an event handler
+ * also finds a fiber, so an answer says whose turn it is, not that the calling
+ * function is the component: compare `component` to tell.
+ */
+export function renderingInstance(
+  hook: Pick<DevToolsHook, 'renderers'> | undefined,
+  instances: WeakMap<Fiber, Fiber>,
+): { readonly instance: object; readonly component: object } | undefined {
+  for (const renderer of hook?.renderers?.values() ?? []) {
+    const fiber = renderer.getCurrentFiber?.();
+    if (fiber === null || fiber === undefined) continue;
+    const component = functionOf(fiber);
+    if (component === undefined) continue;
+    const instance = instances.get(fiber) ?? (fiber.alternate === null ? undefined : instances.get(fiber.alternate)) ?? fiber;
+    instances.set(fiber, instance);
+    return { instance, component };
+  }
+  return undefined;
+}
+
+/** The function React calls to render `fiber`: a `forwardRef`'s is inside its type, and a simple `memo`'s is its type. */
+function functionOf(fiber: Fiber): object | undefined {
+  if (fiber.tag === FiberTag.ClassComponent) return undefined;
+  const type = fiber.type as { readonly render?: unknown } | null;
+  const called = fiber.tag === FiberTag.ForwardRef ? type?.render : type;
+  return typeof called === 'function' ? called : undefined;
 }
 
 const MAX_FIBER_DEPTH = 10_000;
