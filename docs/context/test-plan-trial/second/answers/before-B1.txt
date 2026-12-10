@@ -1,0 +1,95 @@
+# before-B1
+
+| | |
+|---|---|
+| Test file | `tests/playwright/e2e/pane.spec.ts` |
+| Setup commit | `8665f2ee4a2f`, Variance Authority `d9cf24f36315` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-10T20:54:22Z, 2026-12-10T20:55:40Z |
+| Load averages, start and end | 7.46 7.85 10.04; 7.41 7.77 9.82 |
+| Wall time, turns | 77 s, 14 |
+| Tokens: input, cache written, cache read, output | 26, 48981, 481696, 7383 |
+| Cost at list price | $0.64 |
+| Skill files opened | `variance-testing`, `variance-authority/SKILL.md` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+npm exec -- variance ask test-claims --file tests/playwright/e2e/pane.spec.ts --name "$n" 2>&1 | head -60
+npm exec -- variance covering --file $f --suite e2e --format json 2>/dev/null | jq -c '.ranges[] | select(.state != null and .state != "walked") | {lines, state, cases: ([.cases[]?] | map(.name? // .) | .[0:3])}' 2>/dev/null | head -40
+npm exec -- variance covering --file packages/system/src/xypanzoom/filter.ts --suite e2e 2>/dev/null | head -50
+npm exec -- variance grow --file $f --suite e2e 2>/dev/null | grep -Ev "^\s*$" | head -40
+```
+
+## Answer, word for word
+
+````markdown
+## What `pane.spec.ts` tests
+
+It has 15 Playwright cases spread over three example pages. Every case checks the result by reading the viewport's CSS transform.
+
+**`Pane default`** (`/pane/general`, with `minZoom 0.25`, `maxZoom 4` and `fitView`)
+- Dragging with the left button pans by the distance moved (`:58`).
+- Scrolling the wheel changes the zoom (`:82`).
+- A large wheel movement stops at exactly 0.25 or exactly 4 (`:100`, `:115`).
+- Holding a dragged node near the corner pans the view, and the test checks the direction (`:132`).
+- Dragging a connection to the corner pans the view (`:156`).
+
+**`Pane non-default`** (`panOnScroll`, `panOnDrag: [1,2]`, `selectionOnDrag`, `defaultViewport`)
+- Scrolling pans the view (`:188`).
+- The starting transform is `1.23 / 9.87 / 1.234` (`:205`).
+- Touch drag pans and doesn't select. With Shift held, touch drag selects and doesn't pan. Both run only in Chromium (`:222`, `:240`).
+- Left-button drag draws a selection box and doesn't pan. Right-button drag pans by −80 and draws no box (`:266`, `:288`).
+
+**`Pane activation keys`**
+- Ctrl plus a left-button drag pans (`:317`).
+
+## Weaknesses in the existing cases
+
+- **Checks that pass when they shouldn't:**
+  - `panning the pane moves it` (`:78`) and the Ctrl-drag test (`:336`) assert `100 - floor(delta) < 1`. That only checks the lower bound, so a pan of 500 px still passes. `toBeCloseTo(100, 0)` would catch it, as the right-drag test already does.
+  - `scrolling the default pane zooms it` only checks that the scale *changed*, not that scrolling down zoomed *out*. The coverage record shows it runs exactly the same code as the minZoom and maxZoom tests. Fold it into the minZoom test as one more assertion: the scale goes down. Don't keep it as a separate case.
+  - `panOnScroll pans the pane on scrolling` checks only that the transform changed. No direction or amount is checked, so a reversed scroll or a wrong speed would pass. It is also the **only** test in the e2e suite that runs the body of the scroll-to-pan handler (`eventhandler.ts:77-144`).
+- **`autoPanOnConnect` (`:156`)** is the weakest case:
+  - It waits a fixed `waitForTimeout(500)` instead of polling.
+  - It never releases the mouse button.
+  - It wraps plain values in `await expect(...)`.
+  - It accepts any change at all. Moving back to (100,100) can itself change the view, so the check can't tell auto-pan apart from that move. It should poll for a change in the right direction while the pointer is held at the corner, as `autoPanOnNodeDrag` does.
+- **`intialViewport`:** the name has a typo. The test isn't about panning or zooming either: it renders the page and reads the starting transform. It belongs in `view-props.spec.ts`, next to `clamps a default viewport zoom above maxZoom`.
+- **Ctrl-drag:** this is the only test that reaches `Pane/onContextMenu:147`, probably because Ctrl+click opens the context menu on macOS. So it depends on the operating system, and the test doesn't say so.
+
+## What it misses
+
+**Settings the pages turn on but no test checks:**
+- The non-default page sets `autoPanOnConnect: false` and `autoPanOnNodeDrag: false`, yet no test checks that auto-pan stays off.
+- `panOnDrag: [1,2]` allows the middle button, but only right-button panning is tested.
+- The activation-keys page sets `panOnDrag: [1]` and `zoomOnScroll: false`. Nothing here checks that a left drag *without* Ctrl doesn't pan, or that the wheel doesn't zoom. `keyboard.spec.ts` covers only the case where Ctrl's key-up gets lost.
+
+**Code that no e2e test runs** (`variance grow`):
+- **Scroll-to-pan handler:** the `noWheel` branch (`eventhandler.ts:78-83`), pinch zoom while scroll-to-pan is on, the horizontal-only and vertical-only scroll modes, Shift+scroll on non-Mac, and Firefox's line-based scroll units.
+- **`createFilter`** (`filter.ts`): the cases that block a gesture are never taken:
+  - every interaction disabled (`:57`)
+  - a selection in progress (`:62`)
+  - a connection in progress (`:67`)
+  - `nowheel` (`:72`)
+  - Ctrl+wheel with pinch zoom off (`:84`)
+  - a two-finger touch start (`:88`)
+- **`XYPanZoom`:** `syncViewport` never runs, and the calls after `setTransform`, `scaleTo` and `scaleBy` finish (`XYPanZoom.ts:129`, `:309`, `:321`) never run.
+
+**No unit tests:** no test in `@xyflow/system` runs `createFilter` or the event handlers at all. They are reached only through these browser tests. `createFilter` is a pure function that returns true or false, so a table of cases in a Vitest unit test would cover all its branches far more cheaply than more Playwright tests.
+
+## Should it be divided?
+
+At 339 lines it isn't too big. The real problem is how it's grouped: by example page ("default" / "non-default") rather than by behaviour. For example, `non-default > pan & zoom` holds touch, selection and starting-viewport tests. If you split it, I'd split by behaviour:
+
+1. **`pane-pan-zoom.spec.ts`**: drag to pan, wheel zoom, the zoom limits (with the zoom-direction test merged in) and scroll-to-pan (with direction and amount checked).
+2. **`pane-autopan.spec.ts`**: auto-pan on node drag and on connect, plus the two missing "turned off" tests on the non-default page.
+3. **`pane-drag-input.spec.ts`**: which input pans and which selects. That means the mouse-button tests, the touch tests, the activation-key tests, and the missing middle-button and "left drag without Ctrl doesn't pan" tests.
+4. Move `intialViewport` to `view-props.spec.ts` and rename it to something like `defaultViewport sets the initial transform`.
+5. Add a `createFilter` unit test in `packages/system` for the blocking branches listed above.
+
+I only read files and the existing coverage record, and ran no tests. The working tree is unchanged.
+````
