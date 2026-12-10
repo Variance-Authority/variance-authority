@@ -8,14 +8,24 @@
  * Where a concern stands.
  *
  * `open` is suspected and nobody has picked it up; `investigating` is somebody
- * looking; `resolved` is answered, either way. Three because the rail counts
- * three, and none of them is a verdict on the pixels — that is a decision.
+ * looking; `resolved` is answered, either way; `noted` is a remark that asks for
+ * nothing. None of them is a verdict on the pixels — that is a decision.
  */
-export type ConcernState = 'open' | 'investigating' | 'resolved';
+export type ConcernState = 'open' | 'investigating' | 'resolved' | 'noted';
 
-export const CONCERN_STATES: readonly ConcernState[] = ['open', 'investigating', 'resolved'];
+export const CONCERN_STATES: readonly ConcernState[] = ['open', 'investigating', 'resolved', 'noted'];
 
-/** A rectangle on the after image of the build the concern was raised in. */
+/** The picture a concern was raised on. It is named for good, and not kept for it. */
+export interface ConcernPicture {
+  /** The stored image's name, as the catalog's picture route takes it. */
+  readonly id: string;
+  /** A side of the concern's build, or a baseline read apart from any build. */
+  readonly side: 'before' | 'after' | 'baseline';
+  /** Whether this deployment can still show it for this subject. */
+  readonly held: boolean;
+}
+
+/** A rectangle on the picture the concern was raised on. */
 export interface ConcernRegion {
   readonly x: number;
   readonly y: number;
@@ -44,10 +54,20 @@ export interface ConcernEvent {
  * Anchored to the subject, not to the build it was raised in: `build` says where
  * it was seen, and every later build of the subject shows it. A concern never
  * moves a baseline and an approval never resolves a concern.
+ *
+ * `commit` and `branch` are the build's, copied, so they outlast it. They and
+ * `picture` are absent on a concern raised before they were kept.
  */
 export interface Concern {
   readonly id: number;
-  readonly build: string;
+  /** Absent when it was raised on a baseline. */
+  readonly build?: string;
+  /** Set when this deployment no longer keeps `build`. */
+  readonly expired?: true;
+  readonly commit?: string;
+  readonly branch?: string;
+  /** Absent too when the build kept no picture of the subject. */
+  readonly picture?: ConcernPicture;
   readonly subject: string;
   readonly title: string;
   /** Absent when the concern is about the whole render. */
@@ -66,8 +86,13 @@ export interface Concern {
 /** How many concerns stand in each state, over the subjects one build showed. */
 export type ConcernTally = Readonly<Record<ConcernState, number>>;
 
+/** Raised on a build's picture or on a baseline: exactly one of `build` and `picture`. */
 export interface RaiseConcern {
-  readonly build: string;
+  readonly build?: string;
+  /** Which of the build's pictures: `after` when unset. A stated side must have one. */
+  readonly side?: 'before' | 'after';
+  /** A baseline of the subject, by the id the catalog gives its picture. */
+  readonly picture?: string;
   readonly subject: string;
   readonly title: string;
   readonly by: string;
@@ -96,4 +121,17 @@ export interface ConcernQuery {
    */
   readonly seenIn?: string;
   readonly state?: ConcernState;
+  /** Words that must each be in the title, the subject, or a note or hypothesis of the trail. */
+  readonly query?: string | undefined;
+  /** The newest this many. Every match when unset. */
+  readonly limit?: number | undefined;
+  /** Only concerns raised before this one: the `next` of the page before. */
+  readonly before?: number | undefined;
+}
+
+export interface ConcernPage {
+  /** In the order they were raised, whichever page this is. */
+  readonly concerns: readonly Concern[];
+  /** What to pass as `before` for the page of older ones. Absent on the last. */
+  readonly next?: number;
 }

@@ -36,4 +36,6 @@ export const SubjectUnchanged = at({ page: 'subject', build: CHANGED, subject: '
 export const Run = at({ page: 'run', build: CHANGED });
 export const Catalog = at({ page: 'catalog' });
 export const CatalogSearch = at({ page: 'catalog', query: 'button' });
+export const Notes = at({ page: 'notes' });
+export const NotesSearch = at({ page: 'notes', query: 'padding', state: 'noted' });
 export const Changelog = at({ page: 'changelog' });

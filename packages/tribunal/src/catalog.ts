@@ -1,7 +1,7 @@
 import type { ObservationRecord, SubjectOrigin } from '@variance-authority/report';
 import type { D1Like, R2Like } from './bindings.js';
 import { placeFrom, type CatalogPlace } from './catalog-place.js';
-import { optionalText, text, type Row } from './review-rows.js';
+import { number, optionalText, text, type Row } from './review-rows.js';
 import { recordedImage } from './objects.js';
 import { HELD } from './subjects.js';
 
@@ -40,6 +40,8 @@ export interface CatalogItem extends CatalogPlace {
     /** The build that kept it. Absent when it is a baseline's. */
     readonly build?: string;
   };
+  /** How many concerns were ever raised on it, in any state. */
+  readonly notes: number;
 }
 
 export interface CatalogPage {
@@ -105,7 +107,8 @@ export function createCatalog({
                 ORDER BY place, subject LIMIT ?5)
              SELECT page.subject, page.place, page.origin, page.build, b.branch, b.at, s.verdict,
                     CASE WHEN page.drawn = page.build OR baseline IS NULL THEN d.after_key ELSE baseline END AS picture,
-                    CASE WHEN page.drawn = page.build OR baseline IS NULL THEN page.drawn END AS drawn
+                    CASE WHEN page.drawn = page.build OR baseline IS NULL THEN page.drawn END AS drawn,
+                    (SELECT count(*) FROM concerns c WHERE c.project = ?1 AND c.subject = page.subject) AS notes
                FROM page
                LEFT JOIN builds b ON b.project = ?1 AND b.build = page.build
                LEFT JOIN build_subjects s
@@ -132,17 +135,19 @@ export function createCatalog({
 
     async picture(subject, picture) {
       const held = await db
-        .prepare(
-          `SELECT 1 AS held
-            WHERE EXISTS (SELECT 1 FROM build_subjects WHERE after_key = ?3 AND project = ?1 AND subject = ?2)
-               OR EXISTS (SELECT 1 FROM baselines WHERE object_key = ?3 AND project = ?1 AND subject = ?2)`,
-        )
+        .prepare(`SELECT 1 AS held WHERE ${pictureHeld('?1', '?2', '?3')}`)
         .bind(project, subject, picture)
         .first<Row>();
       return held === null ? null : recordedImage(bucket, picture, `the catalog has a picture of ${subject}`);
     },
   };
 }
+
+/** SQL: whether a kept build or a baseline of this subject holds this picture. Each argument is SQL too. */
+export const pictureHeld = (project: string, subject: string, picture: string): string => `(
+     EXISTS (SELECT 1 FROM build_subjects h WHERE h.after_key = ${picture} AND h.project = ${project} AND h.subject = ${subject})
+  OR EXISTS (SELECT 1 FROM build_subjects h WHERE h.before_key = ${picture} AND h.project = ${project} AND h.subject = ${subject})
+  OR EXISTS (SELECT 1 FROM baselines h WHERE h.object_key = ${picture} AND h.project = ${project} AND h.subject = ${subject}))`;
 
 /** The newest kept build that has the subject of a `subjects` row, and meets `also`. */
 const newestBuild = (also: string): string => `(
@@ -173,5 +178,6 @@ function toItem(row: Row): CatalogItem {
           },
         }),
     ...(picture === undefined ? {} : { picture: { id: picture, ...(drawn === undefined ? {} : { build: drawn }) } }),
+    notes: number(row, 'notes', WHAT),
   };
 }

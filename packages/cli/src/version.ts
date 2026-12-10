@@ -29,7 +29,7 @@ import type { BaselinesConfig } from './config-baselines.js';
  * number is the contract, and the contract is the thing a deployment can be
  * older than.
  */
-export const NEEDS_API = 9;
+export const NEEDS_API = 10;
 
 /** This package's own version, from the manifest rather than from a copy of it. */
 export const CLI_VERSION: string = manifest.version;
@@ -139,6 +139,10 @@ const ADDED: readonly {
   {
     api: 9,
     symptom: 'The deployment has no catalog and drops where a subject comes from: its story title, address or file',
+  },
+  {
+    api: 10,
+    symptom: 'The deployment takes no note on a baseline and has no page that searches the notes people wrote',
   },
 ];
 

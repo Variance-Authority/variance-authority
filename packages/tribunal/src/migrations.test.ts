@@ -160,6 +160,36 @@ describe('the D1 migrations are the schema', () => {
     expect(migrated.length).toBeGreaterThan(0);
   });
 
+  it('leaves a concern raised before it named a picture as it was', () => {
+    const database = new Database(':memory:');
+    try {
+      // Version 22 is the last whose concerns hold a build and no picture.
+      const run = (statements: readonly string[]): void => statements.forEach((statement) => database.exec(statement));
+      run([...INITIAL, ...MIGRATIONS.slice(0, 22 - INITIAL_VERSION).flat()]);
+      run([
+        `INSERT INTO concerns (id, project, build, subject, title, region, evidence, raised_by, at, at_ms)
+         VALUES (7, 'p', 'ci-1', 's', 'Spacing', NULL, '["baseline"]', 'marina', 'then', 1)`,
+        `INSERT INTO concern_events (seq, project, concern, state, note, moved_by, at, at_ms)
+         VALUES (3, 'p', 7, 'open', 'why', 'marina', 'then', 1), (4, 'p', 7, 'resolved', NULL, 'anton', 'later', 2)`,
+      ]);
+      const read = (): unknown => [
+        database.prepare('SELECT id, project, build, subject, title, region, evidence, raised_by, at, at_ms FROM concerns').all(),
+        database.prepare('SELECT * FROM concern_events ORDER BY seq').all(),
+      ];
+      const was = read();
+      run(MIGRATIONS.slice(22 - INITIAL_VERSION).flat());
+
+      expect(read()).toEqual(was);
+      expect(database.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+      expect(() => database.exec(`UPDATE concerns SET title = 'other'`)).toThrow(/append-only/);
+      expect(() => database.exec('DELETE FROM concern_events')).toThrow(/append-only/);
+      expect(() => database.exec(`INSERT INTO concern_events (project, concern, state, moved_by, at, at_ms)
+        VALUES ('p', 99, 'noted', 'marina', 'now', 3)`)).toThrow(/FOREIGN KEY/);
+    } finally {
+      database.close();
+    }
+  });
+
   it('applies the complete schema as one batch', async () => {
     const prepared: D1PreparedLike = {
       bind: () => prepared,

@@ -114,18 +114,18 @@ const bare = (render: Render): Story => ({ render, parameters: STAGE });
 
 /* --- concerns ------------------------------------------------------------ */
 
-export const ConcernsRaised = beside(() => <Concerns client={client} reviewer="marina" build={CHANGED} subject={rebranded} />);
+export const ConcernsRaised = beside(() => <Concerns client={client} reviewer="marina" on={{ build: CHANGED }} subject={rebranded} />);
 
 // The bar asked for the form after the card mounted, as Investigate does.
 function AskedLater(): ReactElement {
   const [asked, setAsked] = useState<Asked | undefined>(undefined);
   useEffect(() => setAsked({ state: 'investigating', seq: 1 }), []);
-  return <Concerns client={client} reviewer="marina" build={CHANGED} subject={rebranded} asked={asked} />;
+  return <Concerns client={client} reviewer="marina" on={{ build: CHANGED }} subject={rebranded} asked={asked} />;
 }
 
 export const ConcernsWritingBesideTrail = beside(() => <AskedLater />);
 
-export const ConcernTrailOpen = side('Concerns', () => <ConcernTrail concern={concern} build={CHANGED} busy={false} onMove={go} />);
+export const ConcernTrailOpen = side('Notes', () => <ConcernTrail concern={concern} build={CHANGED} pictureUrl={client.pictureUrl} busy={false} onMove={go} />);
 
 const pay = first(rebranded.regions, 'region on card-rebranded');
 
@@ -138,7 +138,7 @@ const investigating: Concern = {
   events: [...concern.events, { state: 'investigating', by: 'anton', at: rejected.at, note: 'Reproduced at 375px.' }],
 };
 
-export const ConcernTrailInvestigating = side('Concerns', () => <ConcernTrail concern={investigating} build={CHANGED} busy={false} onMove={go} />);
+export const ConcernTrailInvestigating = side('Notes', () => <ConcernTrail concern={investigating} build={CHANGED} pictureUrl={client.pictureUrl} busy={false} onMove={go} />);
 
 // Resolved: the investigation closed it.
 const resolved: Concern = {
@@ -147,18 +147,18 @@ const resolved: Concern = {
   events: [...investigating.events, { state: 'resolved', by: 'anton', at: approved.at, note: 'Intended: the card follows its content.' }],
 };
 
-export const ConcernTrailResolved = side('Concerns', () => <ConcernTrail concern={resolved} build={CHANGED} busy={false} onMove={go} />);
+export const ConcernTrailResolved = side('Notes', () => <ConcernTrail concern={resolved} build={CHANGED} pictureUrl={client.pictureUrl} busy={false} onMove={go} />);
 
 export const ConcernTallyCounted = bare(() => <ConcernTallyLine tally={raised.tally} />);
 
 export const ConcernTallyUnread = bare(() => <ConcernTallyLine tally="Failed to fetch" />);
 
-export const ConcernFormOnRegions = side('Concerns', () => <ConcernForm subject={composed} build={CHANGED} reviewer="marina" busy={false} onSave={go} onCancel={go} />);
+export const ConcernFormOnRegions = side('Notes', () => <ConcernForm subject={composed} on={{ build: CHANGED }} reviewer="marina" busy={false} onSave={go} onCancel={go} />);
 
-export const ConcernFormWholeRender = side('Concerns', () => (
+export const ConcernFormWholeRender = side('Notes', () => (
   <ConcernForm
     subject={loading}
-    build={CHANGED}
+    on={{ build: CHANGED }}
     reviewer="marina"
     busy={false}
     initial="investigating"

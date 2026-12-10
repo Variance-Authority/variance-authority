@@ -52,6 +52,9 @@ export function BuildsPage({
           <Go to={{ page: 'catalog' }} go={go} className="va-mode">
             Catalog
           </Go>
+          <Go to={{ page: 'notes' }} go={go} className="va-mode">
+            Notes
+          </Go>
           <Go to={{ page: 'changelog' }} go={go} className="va-mode">
             Changelog
           </Go>

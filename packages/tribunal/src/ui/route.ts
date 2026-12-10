@@ -24,7 +24,7 @@
  *
  * The service answers `/review/…`, `/baseline/…`, `/cache/…`, `/history/…` and
  * `/share/…`.
- * Pages live at `/builds/…`, `/catalog` and `/changelog`, which share no first segment with
+ * Pages live at `/builds/…`, `/catalog`, `/notes` and `/changelog`, which share no first segment with
  * any of them. `serve.test.ts` holds that apart rather than trusting the reading:
  * a page pattern that swallowed an API route would take the surface down and the
  * ingest with it.
@@ -37,6 +37,8 @@
  * `decodeURIComponent` — and `route.test.ts` asserts the round trip on the
  * awkward ones rather than on `Button`.
  */
+
+import { CONCERN_STATES, type ConcernState } from '../concern-types.js';
 
 /** How the docket is arranged. Part of the address, so an arrangement is shareable. */
 export type Order = 'story' | 'name' | 'size' | 'places';
@@ -57,6 +59,7 @@ export type Route =
   | { readonly page: 'subject'; readonly build: string; readonly subject: string; readonly task?: Task }
   | { readonly page: 'run'; readonly build: string }
   | { readonly page: 'catalog'; readonly query?: string }
+  | { readonly page: 'notes'; readonly query?: string; readonly state?: ConcernState }
   | { readonly page: 'changelog' };
 
 /** One row of the route table: a page, the paths it answers, and what they carry. */
@@ -77,6 +80,7 @@ export interface PagePattern {
 export const PAGE_PATTERNS: readonly PagePattern[] = [
   { page: 'builds', at: /^\/(?:index\.html)?$/, parts: [] },
   { page: 'catalog', at: /^\/catalog$/, parts: [] },
+  { page: 'notes', at: /^\/notes$/, parts: [] },
   { page: 'changelog', at: /^\/changelog$/, parts: [] },
   { page: 'run', at: /^\/builds\/([^/]+)\/run$/, parts: ['build'] },
   { page: 'change', at: /^\/builds\/([^/]+)\/changes\/([^/]+)$/, parts: ['build', 'change'] },
@@ -119,6 +123,12 @@ export function parseRoute(href: string): Route | undefined {
       const query = url.searchParams.get('query') ?? '';
       return { page: 'catalog', ...(query === '' ? {} : { query }) };
     }
+    if (pattern.page === 'notes') {
+      const query = url.searchParams.get('query') ?? '';
+      const asked = url.searchParams.get('state');
+      const state = CONCERN_STATES.find((each) => each === asked);
+      return { page: 'notes', ...(query === '' ? {} : { query }), ...(state === undefined ? {} : { state }) };
+    }
     if (pattern.page !== 'build') return { page: pattern.page, ...carried } as Route;
 
     const asked = url.searchParams.get('order');
@@ -152,6 +162,13 @@ export function hrefOf(route: Route): string {
       return `/builds/${at(route.build)}/run`;
     case 'catalog':
       return route.query === undefined ? '/catalog' : `/catalog?query=${at(route.query)}`;
+    case 'notes': {
+      const asked = [
+        ...(route.query === undefined ? [] : [`query=${at(route.query)}`]),
+        ...(route.state === undefined ? [] : [`state=${route.state}`]),
+      ];
+      return asked.length === 0 ? '/notes' : `/notes?${asked.join('&')}`;
+    }
     case 'changelog':
       return '/changelog';
   }

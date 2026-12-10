@@ -86,10 +86,10 @@ describe('knowing which halves are talking', () => {
   });
 
   it('says nothing to a deployment from the same release', () => {
-    // API 9 is the release that keeps where a subject comes from; a CLI from it
+    // API 10 is the release that takes a note on any kept picture; a CLI from it
     // that called itself the older half sends somebody after a version number
     // that is not the problem.
-    expect(versionNote({ known: true, api: 9 }, SHARE)).toBeUndefined();
+    expect(versionNote({ known: true, api: 10 }, SHARE)).toBeUndefined();
   });
 
   it('names every capability a deployment lacks, and only those this project uses', () => {

@@ -46,7 +46,7 @@ describe('the header counts the concerns the build showed', () => {
     const asked: unknown[] = [];
     await open(build('6', [subject()]), build('5', [subject()]), async (query) => {
       asked.push(query);
-      return { concerns: [], tally: { open: 2, investigating: 1, resolved: 0 } };
+      return { concerns: [], tally: { open: 2, investigating: 1, resolved: 0, noted: 0 } };
     });
 
     expect(asked).toEqual([{ seenIn: '6' }]);
@@ -203,7 +203,7 @@ describe('an approval on a subject page reads the concerns again', () => {
     const client = {
       ...clientThat(now, build('5', []), async () => {
         asked += 1;
-        return { concerns: [], tally: { open: 0, investigating: 0, resolved: 0 } };
+        return { concerns: [], tally: { open: 0, investigating: 0, resolved: 0, noted: 0 } };
       }),
       imageBlob: () => new Promise(() => undefined),
       decide: async () => ({ decision: 'approved', by: 'marina', at: '2026-06-01T12:01:00.000Z', concern: 1 }),
@@ -247,7 +247,7 @@ describe('an approval on a subject page reads the concerns again', () => {
     const client = {
       ...clientThat(now, build('5', []), async () => ({
         concerns: decided ? [opened] : [],
-        tally: { open: decided ? 1 : 0, investigating: 0, resolved: 0 },
+        tally: { open: decided ? 1 : 0, investigating: 0, resolved: 0, noted: 0 },
       })),
       imageBlob: () => new Promise(() => undefined),
       decide: async () => {
@@ -289,7 +289,7 @@ describe('an approval on a subject page reads the concerns again', () => {
       state: 'open',
       events: [],
     };
-    const tally = { open: 0, investigating: 0, resolved: 0 };
+    const tally = { open: 0, investigating: 0, resolved: 0, noted: 0 };
     const now = build('6', [subject()]);
     const client = {
       ...clientThat(now, build('5', []), (query: { subject?: string }) => {

@@ -1,17 +1,17 @@
-import { CONCERN_STATES, type ConcernRegion, type ConcernState } from './concern-types.js';
+import { CONCERN_STATES, type ConcernRegion, type ConcernState, type RaiseConcern } from './concern-types.js';
 import { createConcernStore, regionOf, type ConcernStore } from './concerns.js';
 import type { D1Like } from './bindings.js';
 import { attested, attributed, requires, type Principal } from './worker-auth.js';
-import { BadRequest, MethodNotAllowed, asRecordBody, describe, json, optional, string } from './worker-http.js';
+import { BadRequest, MethodNotAllowed, asRecordBody, count, describe, json, optional, string } from './worker-http.js';
 
 /**
  * The concern routes: what reviewers suspect about a render, beside whether its
  * baseline moves. The store and its reasons are in [`concerns.ts`](./concerns.ts).
  *
  * ```
- * GET  /review/concerns?build=&subject=&state=   → { concerns, tally? }
- * POST /review/concerns/raise                    → 201 { concern }
- * POST /review/concerns/<id>                     → { concern }
+ * GET  /review/concerns?build=&subject=&state=&query=&limit=&before=   → { concerns, next?, tally? }
+ * POST /review/concerns/raise   → 201 { concern }
+ * POST /review/concerns/<id>    → { concern }
  * ```
  *
  * ## Raised by a reviewer, read by the share token too
@@ -53,7 +53,13 @@ export function createConcernRoutes(options: {
       const build = optional(url, 'build');
       const subject = optional(url, 'subject');
       const state = optional(url, 'state');
-      const found = await concerns.list({
+      const limit = optional(url, 'limit');
+      const before = optional(url, 'before');
+      if (limit !== undefined && count(limit) === 0) throw new BadRequest(`${path} reads at least 1 concern; received limit=0`);
+      const found = await concerns.page({
+        query: optional(url, 'query'),
+        limit: limit === undefined ? undefined : count(limit),
+        before: before === undefined ? undefined : count(before),
         ...(build !== undefined ? { seenIn: build } : {}),
         ...(subject !== undefined ? { subject } : {}),
         ...(state !== undefined ? { state: stateOf(state) } : {}),
@@ -61,7 +67,7 @@ export function createConcernRoutes(options: {
       // The tally is over what the build showed, whatever the other filters
       // narrowed the list to, so a rail can count without a second request.
       return json(200, {
-        concerns: found,
+        ...found,
         ...(build !== undefined ? { tally: await concerns.tally(build) } : {}),
       });
     }
@@ -76,7 +82,7 @@ export function createConcernRoutes(options: {
       if (request.method !== 'POST') throw new MethodNotAllowed(`${path} is raised with POST`, 'POST');
       const body = await asRecordBody(request);
       const concern = await concerns.raise({
-        build: string(body, 'build', 'the concern'),
+        ...raisedOn(body),
         subject: string(body, 'subject', 'the concern'),
         title: titleOf(body),
         by: attributed(principal, body['by'], path),
@@ -113,6 +119,22 @@ function words(body: Readonly<Record<string, unknown>>): { note?: string; hypoth
     if (value.trim() !== '') out[key] = value;
   }
   return out;
+}
+
+/** The picture the concern is about: a build's, by its side, or a baseline's, by its id. */
+function raisedOn(body: Readonly<Record<string, unknown>>): Pick<RaiseConcern, 'build' | 'side' | 'picture'> {
+  const { side } = body;
+  if ((body['build'] === undefined) === (body['picture'] === undefined)) {
+    throw new BadRequest('the concern names either the `build` it is about or the `picture` of a baseline');
+  }
+  if (body['picture'] !== undefined) {
+    if (side !== undefined) throw new BadRequest('`side` names a picture of a `build`, and a baseline has no side');
+    return { picture: string(body, 'picture', 'the concern') };
+  }
+  if (side !== undefined && side !== 'before' && side !== 'after') {
+    throw new BadRequest(`\`side\` must be before or after; received ${describe(side)}`);
+  }
+  return { build: string(body, 'build', 'the concern'), ...(side === undefined ? {} : { side }) };
 }
 
 function titleOf(body: Readonly<Record<string, unknown>>): string {

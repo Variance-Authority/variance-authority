@@ -396,7 +396,7 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 |---|---|---|
 | `GET /auth/me` | none needed | `{"capability":"review","name":"…","signIn":"…"}`: who this request is, and where a person signs in. Each key is absent when it has no value |
 | `GET /auth/github/login[?return]`, `GET /auth/github/callback` | none needed | the sign-in, with `github` declared. `return` is a path on this deployment to come back to |
-| `GET /version` | any | `{"service":"variance-authority-tribunal","api":9,"schema":22}` |
+| `GET /version` | any | `{"service":"variance-authority-tribunal","api":10,"schema":23}` |
 | `POST /baseline/find` | ingest | the approved image for a key, bytes and all |
 | `POST /baseline/describe` | ingest | the same lookup without moving the image |
 | `POST /baseline/put` | ingest, from `GITHUB_ACTIONS_BASELINE_REF` under `github-actions` | store an approved image |
@@ -420,9 +420,9 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 | `GET /review/changelog[?component&subject&since&limit]` | review, share or view | every approval, grouped by shape |
 | `GET /review/decisions[?build&subject&limit]` | review, share or view | every decision, newest first, reversals included: `{"decisions":[{"build","subject","decision","by","at","note"}]}`. Names `build`, `subject` or both; `limit` defaults to 200 and goes no higher |
 | `POST /review/sweep[?days=N]` | review | retention, below |
-| `GET /review/concerns[?build&subject&state]` | review, share or view | the concerns on a subject, or on every subject a build showed, with the build's `tally` per state |
-| `POST /review/concerns/raise` | review | `{"build","subject","title","by","note","hypothesis","region":{x,y,width,height,component},"evidence":["…"],"state"}`. 201 |
-| `POST /review/concerns/{id}` | review | `{"state":"open"\|"investigating"\|"resolved","by","note","hypothesis"}`: the next step of its trail |
+| `GET /review/concerns[?build&subject&state&query&limit&before]` | review, share or view | the project's concerns, or those on a subject or on every subject a build showed, with the build's `tally` per state. [Notes](#notes) says how it is searched and paged |
+| `POST /review/concerns/raise` | review | `{"build","side","picture","subject","title","by","note","hypothesis","region":{x,y,width,height,component},"evidence":["…"],"state"}`. 201. Names a `build`, with `side` as `before` or `after`, or the `picture` of a baseline |
+| `POST /review/concerns/{id}` | review | `{"state":"open"\|"investigating"\|"resolved"\|"noted","by","note","hypothesis"}`: the next step of its trail |
 | `GET /share/<mainline\|branch>/<line>/manifest.json` | ingest or share | the line's manifest, with its version as the `ETag`. 404 when nothing was published |
 | `PUT /share/<mainline\|branch>/<line>/manifest.json` | ingest | replace the manifest. With `If-Match: <ETag>` it replaces only that version, and with `If-None-Match: *` only when there is none. A stale version answers 412, and a write with neither header answers 428 |
 | `GET /share/<mainline\|branch>/<line>/entries/<sha256>` | ingest or share | one entry's bytes, immutable and cacheable |
@@ -499,8 +499,9 @@ else — before API 2 as upload it could have skipped and as an approved subject
 that stays `new`, before API 3 as a share that is always empty, and before API 4
 as a review page that answers 404 when you flag a concern, before API 5 as a
 share token refused at `/review/changelog` with no `/review/decisions` to read,
-before API 6 as every baseline description refused as malformed, and before API 9
-as subjects whose origin is dropped when they are pushed.
+before API 6 as every baseline description refused as malformed, before API 9 as
+subjects whose origin is dropped when they are pushed, and before API 10 as a note
+that cannot be written on a baseline.
 Until something prints both numbers, neither looks like a version mismatch.
 
 ## What a reviewer sees
@@ -578,10 +579,12 @@ title, the region you mean or the whole render, the components, files or the
 baseline you are pointing at, a note and your hypothesis. It moves between
 open, investigating and resolved, each step with a name on it. It stays on the
 subject, shown with its trail on every later build that reports it; resolving it
-closes it without removing it. Its region is a place on the image of the build
-it was raised in, so it names a place nobody can see once that build is swept;
-the component it carries still says what was there, as `Button · 24×18 at
-154,85`. A concern and a decision never settle each other: approving does not resolve
+closes it without removing it. A remark that asks for nothing is
+written with *Write a note*, saved as *noted*, and can be opened as a concern later. Its region is a place on
+the picture it was raised on, the after picture unless you choose the before one,
+so it names a place nobody can see once that picture is swept; the component it
+carries still says what was there, as `Button · 24×18 at 154,85`. [Notes](#notes)
+has the rest. A concern and a decision never settle each other: approving does not resolve
 a concern, and resolving one approves nothing. One approval does open a concern:
 approving an image an earlier build rejected, which accepts a known defect and
 keeps it on record. The build's header counts the
@@ -597,7 +600,8 @@ its renders, and J, K and the bar walk that list. The render on screen keeps its
 place in that list until you move on, even once approving it or resolving its
 concern takes it out of the task, so J still goes to the row below. The header's
 own line counts concerns, not renders, as
-`concerns: 2 open · 1 investigating · 0 resolved`. The address carries the
+`concerns: 2 open · 1 investigating · 0 resolved`, and adds the noted ones when there
+are any. They are no task in the rail. The address carries the
 task, as `?task=open`, so a link opens the same list. A concern task includes renders the build left unchanged: a concern
 raised two builds ago still stands on a render that has not moved since, and
 nothing else on the page would lead you to it. A task with nothing in it cannot
@@ -682,9 +686,33 @@ The catalog keeps nothing of its own: [retention](#retention) decides how far ba
 it goes, and the page gives the date of the oldest kept build.
 
 `GET /review/catalog` answers the same list as
-`{"items":[{"subject","section","path","origin","latest","picture"}],"next","buildsSince"}`.
+`{"items":[{"subject","section","path","origin","latest","picture","notes"}],"next","buildsSince"}`.
 Pass `next` back as `after` for the page that follows; the last page has none.
 `limit` defaults to 200, and above 500 it answers 400.
+
+## Notes
+
+A person can write on any picture this deployment keeps: the before or the after of
+a build, merged or not, from the subject's page, and the picture the catalog shows.
+What they write is a concern, or a note when its state is *noted*. Both are one
+record with one trail, so a note can be opened as a concern.
+
+`/notes` lists all of them, newest first. The search takes words, and finds a note
+when each of them is in its title, its subject, or the note or hypothesis of one of
+its steps. It can be narrowed to one state, and the address carries both. The catalog
+shows how many a subject has, and opens them under its picture.
+
+Each one says which picture it was written on, with the build, its branch and its
+commit. These are copied when it is written, so they stay after
+[retention](#retention) removes the build. A note does not keep its picture: when the
+picture is gone, the page says so and offers no new note on it. A concern raised
+before API 10 has its build and no picture, commit or branch.
+
+`GET /review/concerns` answers `{"concerns":[…]}` in the order they were raised.
+With `limit` it answers the newest that many. Pass `next` back as `before` for older
+ones; the last page has none. Each concern has `build`, `commit`, `branch` and
+`picture` as `{"id","side","held"}` where they were recorded, and `"expired":true`
+when its build is no longer kept.
 
 ## The changelog
 

@@ -10,9 +10,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import type { Concern, ConcernState, ConcernTally, RaiseConcern } from '../concern-types.js';
-import type { SubjectView } from '../review-types.js';
 import type { ReviewClient } from './client.js';
-import { ConcernForm, named } from './concern-form.js';
+import { ConcernForm, named, type Noted, type RaisedOn } from './concern-form.js';
 import { useReading } from './reading.js';
 import { messageOf } from './shell.js';
 import { when } from './text.js';
@@ -53,11 +52,11 @@ function readTrail(
   };
 }
 
-/** The concerns card on a subject page, drawn once it has a trail or a form to hold. */
+/** One subject's concerns, on its page in a build or under it in the catalog, drawn once there is a trail or a form. */
 export function Concerns({
   client,
   reviewer,
-  build,
+  on,
   subject,
   asked,
   onWriting,
@@ -66,14 +65,15 @@ export function Concerns({
 }: {
   readonly client: ReviewClient;
   readonly reviewer: string;
-  readonly build: string;
-  readonly subject: SubjectView;
+  /** The picture a new one is raised on. Absent when none is kept, and then no form is offered. */
+  readonly on?: RaisedOn | undefined;
+  readonly subject: Noted;
   /** The bar under the page asking for the form, and the state to start it in. */
   readonly asked?: Asked | undefined;
   /** Told when the form opens and closes, so a key elsewhere cannot leave a draft behind. */
   readonly onWriting?: ((writing: boolean) => void) | undefined;
   /** Told after every concern that landed, so a count elsewhere can follow. */
-  readonly onChanged?: (() => void) | undefined;
+  readonly onChanged?: ((concern: Concern) => void) | undefined;
   /** Moves when something other than this card may have written to the trail — a decision can. */
   readonly read?: number;
 }): ReactElement {
@@ -142,22 +142,22 @@ export function Concerns({
     });
 
   const write = async (action: () => Promise<Concern>): Promise<boolean> => {
-    const on = subject.subject;
+    const wrote = subject.subject;
     setBusy(true);
     setFailed(null);
     try {
       const concern = await action();
-      onChanged?.();
-      if (shown.current !== on) return false;
+      onChanged?.(concern);
+      if (shown.current !== wrote) return false;
       keep(concern);
       return true;
     } catch (error) {
       // Kept on the page, as a failed decision is: a concern that silently did not
       // land is a reviewer who believes the next one will see it.
-      if (shown.current === on) setFailed(messageOf(error));
+      if (shown.current === wrote) setFailed(messageOf(error));
       return false;
     } finally {
-      if (shown.current === on) setBusy(false);
+      if (shown.current === wrote) setBusy(false);
     }
   };
 
@@ -168,7 +168,7 @@ export function Concerns({
   const move = (concern: Concern, state: ConcernState): void =>
     void write(() => client.moveConcern(concern.id, { state, by: reviewer }));
 
-  const viewing = useReading();
+  const viewing = useReading() || on === undefined;
   // Nobody flagging a render is the ordinary case, not a thing to read a card about.
   const quiet =
     (!writing || viewing) &&
@@ -179,7 +179,7 @@ export function Concerns({
     <div className="va-concerns" ref={card}>
       {quiet ? null : (
         <section className="va-card">
-          <h2>Concerns</h2>
+          <h2>Notes</h2>
           {failed === null ? null : <p className="va-failure">{failed}</p>}
           {loaded.kind === 'failed' ? <p className="va-failure">{loaded.message}</p> : null}
           {loaded.kind === 'ready'
@@ -187,17 +187,18 @@ export function Concerns({
                 <ConcernTrail
                   key={concern.id}
                   concern={concern}
-                  build={build}
+                  build={on?.build}
+                  pictureUrl={client.pictureUrl}
                   busy={busy}
                   onMove={(state) => move(concern, state)}
                 />
               ))
             : null}
 
-          {writing && !viewing ? (
+          {writing && !viewing && on !== undefined ? (
             <ConcernForm
               subject={subject}
-              build={build}
+              on={on}
               reviewer={reviewer}
               busy={busy}
               initial={startAs}
@@ -220,18 +221,21 @@ const NEXT: Readonly<Record<ConcernState, readonly (readonly [ConcernState, stri
   ],
   investigating: [['resolved', 'Resolve']],
   resolved: [['open', 'Reopen']],
+  noted: [['open', 'Open as a concern']],
 };
 
 /** One concern: what was suspected, where, on what, and every step since. */
 export function ConcernTrail({
   concern,
   build,
+  pictureUrl,
   busy,
   onMove,
 }: {
   readonly concern: Concern;
   /** The build on screen, so a concern raised in another one says so. */
-  readonly build: string;
+  readonly build?: string | undefined;
+  readonly pictureUrl: ReviewClient['pictureUrl'];
   readonly busy: boolean;
   readonly onMove: (state: ConcernState) => void;
 }): ReactElement {
@@ -244,7 +248,19 @@ export function ConcernTrail({
       </header>
       <p className="va-note">
         {concern.region === undefined ? 'the whole render' : named(concern.region)}
-        {concern.build === build ? null : <> · raised in {concern.build}</>}
+        {concern.picture?.side === 'before' ? ' · on the before picture' : null}
+        {concern.picture?.side === 'baseline' ? ' · on the baseline' : null}
+        {concern.build === undefined || concern.build === build ? null : <RaisedIn concern={concern} />}
+        {concern.picture === undefined ? null : concern.picture.held ? (
+          <>
+            {' · '}
+            <a href={pictureUrl(concern.subject, concern.picture.id)} target="_blank" rel="noreferrer">
+              open its picture
+            </a>
+          </>
+        ) : (
+          ' · its picture is no longer kept'
+        )}
       </p>
       {concern.evidence.length === 0 ? null : (
         <p className="va-evidence-list">
@@ -276,6 +292,24 @@ export function ConcernTrail({
         ))}
       </p>
     </article>
+  );
+}
+
+/** The build it was raised in, with what that build was of: the name alone says nothing once the build is gone. */
+function RaisedIn({ concern }: { readonly concern: Concern }): ReactElement {
+  return (
+    <>
+      {' · raised in '}
+      {concern.build}
+      {concern.branch === undefined ? null : ` on ${concern.branch}`}
+      {concern.commit === undefined ? null : (
+        <>
+          {' at '}
+          <code className="va-commit">{concern.commit.slice(0, 8)}</code>
+        </>
+      )}
+      {concern.expired === true ? ', a build no longer kept' : null}
+    </>
   );
 }
 
@@ -337,10 +371,11 @@ export function ConcernTallyLine({
       </span>
     );
   }
-  if (tally.open + tally.investigating + tally.resolved === 0) return null;
+  if (tally.open + tally.investigating + tally.resolved + tally.noted === 0) return null;
   return (
     <span className="va-concern-tally">
       concerns: <b>{tally.open} open</b> · {tally.investigating} investigating · {tally.resolved} resolved
+      {tally.noted === 0 ? null : ` · ${tally.noted} noted`}
     </span>
   );
 }

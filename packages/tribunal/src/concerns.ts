@@ -1,8 +1,11 @@
 import type { D1Like, D1PreparedLike } from './bindings.js';
+import { pictureHeld } from './catalog.js';
 import {
   CONCERN_STATES,
   type Concern,
   type ConcernEvent,
+  type ConcernPage,
+  type ConcernPicture,
   type ConcernQuery,
   type ConcernRegion,
   type ConcernState,
@@ -38,6 +41,8 @@ export interface ConcernStore {
   raise(input: RaiseConcern): Promise<Concern>;
   move(id: number, input: MoveConcern): Promise<Concern>;
   list(query?: ConcernQuery): Promise<readonly Concern[]>;
+  /** What {@link list} reads, and where the next page starts when `limit` left some out. */
+  page(query?: ConcernQuery): Promise<ConcernPage>;
   /** How many concerns stand in each state on the subjects this build showed. */
   tally(build: string): Promise<ConcernTally>;
 }
@@ -72,19 +77,24 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
       );
   }
 
-  /** `where` names columns of `concerns` as `c`, which both statements alias. */
-  async function read(where: string, values: readonly (string | number)[]): Promise<readonly Concern[]> {
+  /** `where` names columns of `concerns` as `c`. The newest `limit` of them are read, or all. */
+  async function read(
+    where: string,
+    values: readonly (string | number)[],
+    limit = -1,
+  ): Promise<readonly Concern[]> {
+    const picked = `(SELECT c.id FROM concerns c WHERE c.project = ?${where} ORDER BY c.id DESC LIMIT ?)`;
     const [concerns, events] = await db.batch<Row>([
       db
-        .prepare(`SELECT c.* FROM concerns c WHERE c.project = ?${where} ORDER BY c.id`)
-        .bind(project, ...values),
-      db
         .prepare(
-          `SELECT e.* FROM concern_events e JOIN concerns c ON c.id = e.concern
-            WHERE e.project = ? AND c.project = ?${where}
-            ORDER BY e.seq`,
+          `SELECT c.*, ${pictureHeld('c.project', 'c.subject', 'c.picture')} AS held,
+                  EXISTS (SELECT 1 FROM builds b WHERE b.project = c.project AND b.build = c.build) AS kept
+             FROM concerns c WHERE c.id IN ${picked} ORDER BY c.id`,
         )
-        .bind(project, project, ...values),
+        .bind(project, ...values, limit),
+      db
+        .prepare(`SELECT e.* FROM concern_events e WHERE e.project = ? AND e.concern IN ${picked} ORDER BY e.seq`)
+        .bind(project, project, ...values, limit),
     ]);
     const trail = new Map<number, ConcernEvent[]>();
     for (const row of events?.results ?? []) {
@@ -92,6 +102,50 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
       trail.set(id, [...(trail.get(id) ?? []), toEvent(row)]);
     }
     return (concerns?.results ?? []).map((row) => toConcern(row, trail.get(number(row, 'id', 'a concern')) ?? []));
+  }
+
+  /** What a concern copies from the picture it is raised on, so it still says it once that is swept. */
+  async function raisedOn({ build, side, picture, subject }: RaiseConcern): Promise<RaisedOn> {
+    if ((build === undefined) === (picture === undefined)) {
+      throw new ReviewError('a concern is raised on a build or a baseline: name one `build` or one `picture`');
+    }
+    if (picture !== undefined) {
+      if (side !== undefined) throw new ReviewError('a baseline has no side: `side` names a picture of a `build`');
+      const held = await db
+        .prepare('SELECT 1 FROM baselines WHERE project = ? AND subject = ? AND object_key = ?')
+        .bind(project, subject, picture)
+        .first<Row>();
+      if (held === null) {
+        throw new ReviewError(`"${subject}" has no baseline with the picture "${picture}" here. It may have been replaced`);
+      }
+      return { build: null, commit: null, branch: null, side: 'baseline', picture };
+    }
+
+    const row = await db
+      .prepare(
+        `SELECT b."commit", b.branch, s.before_key, s.after_key
+           FROM build_subjects s JOIN builds b ON b.project = s.project AND b.build = s.build
+          WHERE s.project = ? AND s.build = ? AND s.subject = ?`,
+      )
+      .bind(project, build!, subject)
+      .first<Row>();
+    if (row === null) {
+      throw new ReviewError(
+        `build "${build}" has no subject "${subject}". A concern names a render ` +
+          'somebody looked at, and this build never showed that one',
+      );
+    }
+    const key = optionalText(row, side === 'before' ? 'before_key' : 'after_key', 'a build subject');
+    if (key === undefined && side !== undefined) {
+      throw new ReviewError(`build "${build}" kept no ${side} picture of "${subject}"`);
+    }
+    return {
+      build: build!,
+      commit: text(row, 'commit', 'a build'),
+      branch: optionalText(row, 'branch', 'a build') ?? null,
+      side: key === undefined ? null : (side ?? 'after'),
+      picture: key ?? null,
+    };
   }
 
   async function one(id: number): Promise<Concern> {
@@ -109,29 +163,24 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
       const region = input.region === undefined ? undefined : regionOf(input.region);
       const state = stateOf(input.state ?? 'open');
 
-      const subject = await db
-        .prepare('SELECT 1 FROM build_subjects WHERE project = ? AND build = ? AND subject = ?')
-        .bind(project, input.build, input.subject)
-        .first<Row>();
-      if (subject === null) {
-        throw new ReviewError(
-          `build "${input.build}" has no subject "${input.subject}". A concern names a render ` +
-            'somebody looked at, and this build never showed that one',
-        );
-      }
-
+      const on = await raisedOn(input);
       const at = now().toISOString();
       // Both rows or neither: a concern with no first step has no state, and the
       // triggers would never let it be removed.
       const [inserted] = await db.batch<Row>([
         db
           .prepare(
-            `INSERT INTO concerns (project, build, subject, title, region, evidence, raised_by, at, at_ms)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+            `INSERT INTO concerns
+               (project, build, "commit", branch, side, picture, subject, title, region, evidence, raised_by, at, at_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
           )
           .bind(
             project,
-            input.build,
+            on.build,
+            on.commit,
+            on.branch,
+            on.side,
+            on.picture,
             input.subject,
             title,
             region === undefined ? null : JSON.stringify(region),
@@ -157,28 +206,60 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
     },
 
     list,
+    page,
 
     async tally(build): Promise<ConcernTally> {
-      const tally = { open: 0, investigating: 0, resolved: 0 };
+      const tally = { open: 0, investigating: 0, resolved: 0, noted: 0 };
       for (const concern of await list({ seenIn: build })) tally[concern.state] += 1;
       return tally;
     },
   };
 
-  async function list(query: ConcernQuery = {}): Promise<readonly Concern[]> {
-    let where = '';
-    const values: string[] = [];
-    if (query.subject !== undefined) {
-      where += ' AND c.subject = ?';
-      values.push(query.subject);
-    }
-    if (query.seenIn !== undefined) {
-      where += ' AND c.subject IN (SELECT subject FROM build_subjects WHERE project = c.project AND build = ?)';
-      values.push(query.seenIn);
-    }
-    const all = await read(where, values);
-    return query.state === undefined ? all : all.filter((concern) => concern.state === query.state);
+  async function list(query?: ConcernQuery): Promise<readonly Concern[]> {
+    return (await page(query)).concerns;
   }
+
+  async function page(query: ConcernQuery = {}): Promise<ConcernPage> {
+    let where = '';
+    const values: (string | number)[] = [];
+    const narrow = (sql: string, value: string | number | undefined): void => {
+      if (value === undefined) return;
+      where += ` AND ${sql}`;
+      values.push(value);
+    };
+    narrow('c.subject = ?', query.subject);
+    narrow('c.subject IN (SELECT subject FROM build_subjects WHERE project = c.project AND build = ?)', query.seenIn);
+    narrow('c.id < ?', query.before);
+    narrow(`(SELECT e.state FROM ${TRAIL} ORDER BY e.seq DESC LIMIT 1) = ?`, query.state);
+    const words = (query.query ?? '').split(/\s+/).filter((word) => word !== '');
+    narrow(MENTIONS, words.length === 0 ? undefined : JSON.stringify(words));
+
+    // One more than the page says whether there is a next.
+    const { limit } = query;
+    const found = await read(where, values, limit === undefined ? undefined : limit + 1);
+    if (limit === undefined || found.length <= limit) return { concerns: found };
+    const concerns = found.slice(1);
+    return { concerns, next: concerns[0]!.id };
+  }
+}
+
+/** The steps of the concern `c`. */
+const TRAIL = 'concern_events e WHERE e.project = c.project AND e.concern = c.id';
+
+/** Every word is somewhere in the concern. `instr`, for the reason the catalog's search uses it. */
+const MENTIONS = `NOT EXISTS (
+  SELECT 1 FROM json_each(?) word
+   WHERE instr(lower(c.title || char(10) || c.subject), lower(word.value)) = 0
+     AND NOT EXISTS (
+           SELECT 1 FROM ${TRAIL}
+              AND instr(lower(coalesce(e.note, '') || char(10) || coalesce(e.hypothesis, '')), lower(word.value)) > 0))`;
+
+interface RaisedOn {
+  readonly build: string | null;
+  readonly commit: string | null;
+  readonly branch: string | null;
+  readonly side: ConcernPicture['side'] | null;
+  readonly picture: string | null;
 }
 
 function toEvent(row: Row): ConcernEvent {
@@ -201,9 +282,25 @@ function toConcern(row: Row, events: readonly ConcernEvent[]): Concern {
     throw new ReviewError(`concern ${String(row['id'])} has no recorded state`);
   }
   const region = optionalText(row, 'region', 'a concern');
+  const build = optionalText(row, 'build', 'a concern');
+  const commit = optionalText(row, 'commit', 'a concern');
+  const branch = optionalText(row, 'branch', 'a concern');
+  const picture = optionalText(row, 'picture', 'a concern');
   return {
     id: number(row, 'id', 'a concern'),
-    build: text(row, 'build', 'a concern'),
+    ...(build !== undefined ? { build } : {}),
+    ...(build !== undefined && number(row, 'kept', 'a concern') === 0 ? { expired: true } : {}),
+    ...(commit !== undefined ? { commit } : {}),
+    ...(branch !== undefined ? { branch } : {}),
+    ...(picture !== undefined
+      ? {
+          picture: {
+            id: picture,
+            side: text(row, 'side', 'a concern') as ConcernPicture['side'],
+            held: number(row, 'held', 'a concern') === 1,
+          },
+        }
+      : {}),
     subject: text(row, 'subject', 'a concern'),
     title: text(row, 'title', 'a concern'),
     ...(region !== undefined ? { region: regionOf(JSON.parse(region) as unknown) } : {}),

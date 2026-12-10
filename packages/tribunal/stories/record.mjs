@@ -8,7 +8,7 @@
  * is made the way an adopter's is: `variance run` photographs
  * `cases/storybook-case` twice — as it is, then with the `wide-button` mutation —
  * `variance push` files both runs with a real tribunal, and a reviewer decides
- * on two of the changes and raises a concern about a third.
+ * on two of the changes, raises a concern about a third and leaves a note on one.
  *
  * What it writes is what that service then answers: every read the review page
  * makes, in `recorded/answers.json`, and every image it serves, in
@@ -195,7 +195,7 @@ function fileAt(path, one) {
 
 /**
  * A reviewer's pass over the second build: one approval, one rejection, one
- * concern, each on the subject its note is about. A subject the mutation no
+ * concern, each on the subject its note is about, and a remark on a before picture. A subject the mutation no
  * longer changes stops the recording rather than deciding on something else.
  */
 async function review(client) {
@@ -218,6 +218,14 @@ async function review(client) {
     note: 'The card follows its content; check whether a fixed height was intended.',
     hypothesis: 'the card has no min-height, so the button padding reflows it',
   });
+  await client.raise({
+    build: changed.build,
+    side: 'before',
+    subject: approve,
+    title: 'The padding before the redesign, for the release notes',
+    by: REVIEWER,
+    state: 'noted',
+  });
 }
 
 /**
@@ -233,6 +241,8 @@ async function read(client, files) {
   await client.changelog();
   await client.catalog();
   await client.catalog({ query: 'button' });
+  await client.concerns({ limit: 50 });
+  await client.concerns({ query: 'padding', state: 'noted', limit: 50 });
   for (const build of builds) {
     const detail = await client.build(build);
     await client.concerns({ seenIn: build });

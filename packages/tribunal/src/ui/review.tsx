@@ -27,13 +27,13 @@
  * ordering below comes from the tier that has provenance, which is why `cause`
  * is a field on a region rather than a guess made here.
  *
- * ## Seven addresses, because this is a service and not a report
+ * ## Eight addresses, because this is a service and not a report
  *
  * This file is the router and nothing else. Every page is its own module and its
  * own URL: [`builds.tsx`](./builds.tsx), [`docket.tsx`](./docket.tsx) for a build
  * and the three stages inside it, [`change.tsx`](./change.tsx),
  * [`subject.tsx`](./subject.tsx), [`run.tsx`](./run.tsx),
- * [`history.tsx`](./history.tsx), [`catalog.tsx`](./catalog.tsx).
+ * [`history.tsx`](./history.tsx), [`catalog.tsx`](./catalog.tsx), [`notes.tsx`](./notes.tsx).
  *
  * The version this replaced held all of that in one component and three pieces of
  * `useState`, which made every reading of a build the same address. A reviewer
@@ -61,6 +61,7 @@ import { BuildsPage } from './builds.js';
 import { BuildPage } from './docket.js';
 import { CatalogPage } from './catalog.js';
 import { ChangelogPage } from './history.js';
+import { NotesPage } from './notes.js';
 import { useRoute } from './navigation.js';
 import { Reading, SignIn } from './reading.js';
 import { hrefOf, type Route } from './route.js';
@@ -125,7 +126,26 @@ export function ReviewApp({
   if (here.page === 'catalog') {
     return (
       <SignIn.Provider value={entry}>
-        <CatalogPage key={here.query ?? ''} client={client} query={here.query} go={go} />
+        <Reading.Provider value={reviewer === undefined}>
+          <CatalogPage key={here.query ?? ''} client={client} reviewer={reviewer ?? ''} query={here.query} go={go} />
+        </Reading.Provider>
+      </SignIn.Provider>
+    );
+  }
+
+  if (here.page === 'notes') {
+    return (
+      <SignIn.Provider value={entry}>
+        <Reading.Provider value={reviewer === undefined}>
+          <NotesPage
+            key={hrefOf(here)}
+            client={client}
+            reviewer={reviewer ?? ''}
+            query={here.query}
+            state={here.state}
+            go={go}
+          />
+        </Reading.Provider>
       </SignIn.Provider>
     );
   }

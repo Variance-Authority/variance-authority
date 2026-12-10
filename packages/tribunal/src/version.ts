@@ -38,9 +38,10 @@ import { SCHEMA_VERSION } from './schema.js';
  * review settled. 6 a baseline keeps its nodes' snapshot. 7 `GET /auth/me`, a run under
  * a GitHub Actions identity, and a decision under the name the credential carries.
  * 8 a concern is raised at `POST /review/concerns/raise`. 9 `GET /review/catalog`, and a
- * subject keeps the origin its run or its baseline's key states.
+ * subject keeps the origin its run or its baseline's key states. 10 a concern names its
+ * picture, may be raised on a baseline or left as `noted`, and is searched and paged.
  */
-export const TRIBUNAL_API = 9;
+export const TRIBUNAL_API = 10;
 
 export const VERSION_PATH = '/version';
 

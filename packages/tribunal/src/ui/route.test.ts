@@ -16,6 +16,8 @@ const AWKWARD: readonly Route[] = [
   { page: 'changelog' },
   { page: 'catalog' },
   { page: 'catalog', query: 'a/b & c?d' },
+  { page: 'notes' },
+  { page: 'notes', query: 'a/b & c?d', state: 'noted' },
   { page: 'build', build: '7' },
   { page: 'build', build: '7', order: 'name' },
   { page: 'build', build: '7', order: 'size' },

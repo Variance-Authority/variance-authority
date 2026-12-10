@@ -4,6 +4,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TRIBUNAL_API, createTribunal, type Tribunal } from './worker.js';
+import type { Concern } from './concern-types.js';
 import { ingest } from './__fixtures__/review.js';
 import { bearerPolicy, createMemoryR2, createSqliteD1 } from './testing.js';
 import { createReviewClient } from './ui/client.js';
@@ -58,7 +59,7 @@ describe('the concern routes', () => {
     const listed = await call(`/review/concerns?build=ci-1001`, { token: REVIEW });
     const body = (await listed.json()) as { concerns: { state: string }[]; tally: unknown };
     expect(body.concerns.map((c) => c.state)).toEqual(['resolved']);
-    expect(body.tally).toEqual({ open: 0, investigating: 0, resolved: 1 });
+    expect(body.tally).toEqual({ open: 0, investigating: 0, resolved: 1, noted: 0 });
   });
 
   it('keeps concerns from the ingest token, read or written', async () => {
@@ -86,6 +87,55 @@ describe('the concern routes', () => {
     const raised = await call('/review/concerns/raise', { token: REVIEW, body: { ...RAISE, region: null } });
     expect(raised.status).toBe(201);
     expect(((await raised.json()) as { concern: Record<string, unknown> }).concern).not.toHaveProperty('region');
+  });
+
+  it('raises a note on a side of a build or on a baseline, and refuses a body that names neither or both', async () => {
+    const raise = (body: object): Promise<Response> =>
+      call('/review/concerns/raise', { token: REVIEW, body: { subject: SUBJECT, title: 'Nice', by: 'marina', ...body } });
+    const decided = await call(`/review/builds/ci-1001/subjects/${encodeURIComponent(SUBJECT)}/decision`, {
+      token: REVIEW,
+      body: { decision: 'approved', by: 'marina' },
+    });
+    expect(decided.status).toBe(200);
+
+    const before = await raise({ build: 'ci-1001', side: 'before', state: 'noted' });
+    expect(((await before.json()) as { concern: Concern }).concern).toMatchObject({ state: 'noted', picture: { side: 'before' } });
+    // An approval makes the after picture the baseline.
+    const after = (await (await raise({ build: 'ci-1001' })).json()) as { concern: Concern };
+    const baseline = await raise({ picture: after.concern.picture!.id });
+    expect(baseline.status).toBe(201);
+    expect(((await baseline.json()) as { concern: Concern }).concern.picture?.side).toBe('baseline');
+
+    for (const body of [{}, { build: 'ci-1001', picture: 'x' }, { build: 'ci-1001', side: 'diff' }, { picture: 'x', side: 'after' }]) {
+      expect((await raise(body)).status).toBe(400);
+    }
+    expect((await raise({ picture: 'x' })).status).toBe(422);
+  });
+
+  it('serves the picture a note names, the before side too', async () => {
+    const raised = await call('/review/concerns/raise', { token: REVIEW, body: { ...RAISE, side: 'before' } });
+    const { concern } = (await raised.json()) as { concern: Concern };
+    const at = new URLSearchParams({ subject: SUBJECT, picture: concern.picture!.id });
+
+    expect((await call(`/review/catalog/picture?${at}`, { token: REVIEW })).status).toBe(200);
+  });
+
+  it('searches and pages what it lists, and refuses a page it cannot answer', async () => {
+    for (const title of ['Banner one', 'Icons', 'Banner two']) {
+      await call('/review/concerns/raise', { token: REVIEW, body: { ...RAISE, title } });
+    }
+    const read = async (query: string): Promise<{ concerns: Concern[]; next?: number }> =>
+      (await call(`/review/concerns?${query}`, { token: REVIEW })).json() as never;
+
+    const newest = await read('query=banner&limit=1');
+    expect(newest.concerns.map((concern) => concern.title)).toEqual(['Banner two']);
+    const older = await read(`query=banner&limit=1&before=${newest.next}`);
+    expect(older.concerns.map((concern) => concern.title)).toEqual(['Banner one']);
+    expect(older).not.toHaveProperty('next');
+
+    for (const query of ['limit=0', 'limit=x', 'before=x']) {
+      expect((await call(`/review/concerns?${query}`, { token: REVIEW })).status).toBe(400);
+    }
   });
 
   it('answers a stranger as it answers every other path', async () => {
@@ -137,7 +187,7 @@ describe('the concern routes', () => {
 
     expect(moved.events.map((event) => event.state)).toEqual(['open', 'investigating']);
     expect(listed.concerns.map((concern) => concern.id)).toEqual([raised.id]);
-    expect(listed.tally).toEqual({ open: 0, investigating: 1, resolved: 0 });
+    expect(listed.tally).toEqual({ open: 0, investigating: 1, resolved: 0, noted: 0 });
   });
 });
 

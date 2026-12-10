@@ -17,26 +17,30 @@ const STORY: CatalogItem = {
   origin: { kind: 'story', title: 'Shop/Card', name: 'On sale', file: 'src/Card.stories.tsx' },
   latest: { build: 'ci-7', branch: 'main', at: '2026-06-01T10:00:00.000Z', verdict: 'unchanged' },
   picture: { id: 'objects/card', build: 'ci-7' },
+  notes: 0,
 };
 const ROUTE: CatalogItem = {
   subject: 'cart',
   section: 'route',
   path: ['checkout', 'cart'],
   origin: { kind: 'route', address: 'https://shop.example/checkout/cart' },
+  notes: 0,
 };
 const SCRIPT: CatalogItem = {
   subject: 'odd',
   section: 'route',
   path: ['odd'],
   origin: { kind: 'route', address: 'javascript:alert(1)' },
+  notes: 0,
 };
 const TEST: CatalogItem = {
   subject: 'test:total',
   section: 'file',
   path: ['test', 'cart', 'total.test.ts'],
   origin: { file: 'test/cart/total.test.ts', name: 'adds tax' },
+  notes: 0,
 };
-const BARE: CatalogItem = { subject: 'bare', section: 'none', path: [] };
+const BARE: CatalogItem = { subject: 'bare', section: 'none', path: [], notes: 0 };
 
 let host: HTMLDivElement;
 let root: Root;

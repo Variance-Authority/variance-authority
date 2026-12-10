@@ -181,7 +181,8 @@ other:
   candidate the baseline;
 - a **concern** says the render looks wrong, where, and why you think so. It
   blocks nothing and moves no baseline, and it stays on the subject across
-  builds, with every step somebody took on it.
+  builds, with every step somebody took on it. A remark that asks for nothing is
+  the same record, saved as *noted*.
 
 A retention sweep, run when you call it, removes builds older than 30 days by
 default and keeps baselines, decisions and concerns. A deployment uses a

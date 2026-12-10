@@ -27,7 +27,7 @@ worst direction, into a link the client renders and the host answers with a 404.
 
 - [`build-store`](../build-store/README.md) — the docket, the subject views, and the images
 - [`decision`](../decision/README.md) — what a press settles
-- [`concern`](../concern/README.md) — the trail a subject's concerns card draws, and a build's tally
+- [`concern`](../concern/README.md) — the trail a subject's notes card and the notes page draw, and a build's tally
 - [`identity`](../identity/README.md) — the name written on every decision
 
 ## Used by
@@ -65,7 +65,9 @@ made, to recover from a network error.
   paths by construction, with identifiers encoded because a subject has slashes
   in it
 - `packages/tribunal/src/ui/docket.tsx`, `change.tsx`, `subject.tsx`, `run.tsx`,
-  `viewer.tsx`, `history.tsx`, `catalog.tsx` — the pages
+  `viewer.tsx`, `history.tsx`, `catalog.tsx`, `notes.tsx` — the pages
+- `packages/tribunal/src/ui/paged.tsx` — the search and the paging the catalog and
+  the notes share
 - `packages/tribunal/src/ui/decision.tsx` — the verdict at the top right of a
   render, and the one reading of what it lets a reviewer do
 - `packages/tribunal/src/ui/opening.tsx` — the overview's first line, on the count

@@ -90,12 +90,15 @@ describe('planning a storybook run', () => {
 
     const stories = await planned({ kind: 'storybook', index, excludeTags: ['wip'] });
     const listed = await planned({ kind: 'list', ids: ['cart/empty'] });
+    const itsOwn = await planned({ kind: 'collector' });
 
     expect(stories?.subjects.map((one) => one.subject.id)).toEqual(['story:a--kept']);
     expect(stories?.notObserved).toEqual([
       { subject: 'story:a--left', kind: 'excluded', because: expect.stringContaining('wip') },
     ]);
     expect(listed?.subjects.map((one) => one.subject.id)).toEqual(['cart/empty']);
+    // Absent, not empty: the collector's own plan is the answer.
+    expect(itsOwn).toBeUndefined();
   });
 
   it('keys a listed subject by its id alone', () => {

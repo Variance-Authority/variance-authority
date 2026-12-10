@@ -22,6 +22,7 @@ import type { CatalogPage } from '../catalog.js';
 import type { Introduced } from '../worker-auth.js';
 import type {
   Concern,
+  ConcernPage,
   ConcernQuery,
   ConcernTally,
   MoveConcern,
@@ -120,9 +121,9 @@ export interface ReviewClient {
    *
    * `seenIn` reads every concern on a subject that build showed, whichever build
    * raised it, and brings the build's tally with it; without it there is no
-   * build to count over and `tally` is absent.
+   * build to count over and `tally` is absent. With a `limit` it is one page.
    */
-  concerns(query?: ConcernQuery): Promise<{ readonly concerns: readonly Concern[]; readonly tally?: ConcernTally }>;
+  concerns(query?: ConcernQuery): Promise<ConcernPage & { readonly tally?: ConcernTally }>;
   raise(input: RaiseConcern): Promise<Concern>;
   moveConcern(id: number, input: MoveConcern): Promise<Concern>;
   /** The URL of one image, for an `<img src>`. Never fetched here. */
@@ -253,8 +254,15 @@ export function createReviewClient(options: ReviewClientOptions): ReviewClient {
       }),
 
     concerns: (query = {}) =>
-      call<{ readonly concerns: readonly Concern[]; readonly tally?: ConcernTally }>(
-        `/review/concerns${search({ build: query.seenIn, subject: query.subject, state: query.state })}`,
+      call<ConcernPage & { readonly tally?: ConcernTally }>(
+        `/review/concerns${search({
+          build: query.seenIn,
+          subject: query.subject,
+          state: query.state,
+          query: query.query,
+          limit: query.limit,
+          before: query.before,
+        })}`,
       ),
 
     async raise(input): Promise<Concern> {
