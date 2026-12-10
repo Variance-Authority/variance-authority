@@ -12,7 +12,7 @@
  */
 
 import { renderedOf } from '../story/rendered.js';
-import { movesOf, type StateCall, type StateMoves } from './grow-moves.js';
+import { movesOf, type StateCall, type StateCalls, type StateMoves } from './grow-moves.js';
 import { classOf, guardText, handedOf, offered, outcome, valueOf, type HandedCandidate, type HandedNotes, type ParameterGuard } from './grow-values.js';
 
 /** One guard a state is read by. */
@@ -87,10 +87,10 @@ export function statesOf(
 
   const reached = new Map<string, { outcomes: StateOutcomes; cases: string[] }>();
   const shown = new Map<string, Set<string>>();
-  const stories: { case: string; calls: StateCall[] }[] = [];
-  for (const { case: one, notes } of handed) {
+  const stories: StateCalls[] = [];
+  for (const { case: one, notes, partial } of handed) {
     const calls: StateCall[] = [];
-    stories.push({ case: one, calls });
+    stories.push({ case: one, calls, ...(partial === true ? { partial } : {}) });
     for (const note of notes) {
       const call = handedOf(note, parameters);
       if (call.size === 0) continue;

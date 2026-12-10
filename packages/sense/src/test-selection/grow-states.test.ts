@@ -194,6 +194,19 @@ describe('the moves one component instance made between states', () => {
       .toMatchObject({ made: [], missing: [{ from: SHOWS, to: LOADS }, { from: SHOWS, to: FAILS }, { from: FAILS, to: LOADS }, { from: FAILS, to: SHOWS }], undecided: 2 });
   });
 
+  it('are not called unmade where the case may have made them in what its story dropped, or before the first render it holds', () => {
+    const fails = { case: 'fails', notes: [at('#9.1 ', false, 'ref1 Error')] };
+    expect(movesOf({ case: 'full', notes: [at('#1.1 ', true)], partial: true }, fails)).toMatchObject({ made: [], missing: [], unmade: 0, undecided: 2 });
+    expect(movesOf({ case: 'loads', notes: [at('#1.1 ', true)] }, fails, { case: 'told nothing', notes: [], partial: true })).toMatchObject({ missing: [], undecided: 2 });
+    // Mounted loading in one case and updated in the next.
+    expect(movesOf({ case: 'mounts', notes: [at('#1.1 ', true)] }, { case: 'updates', notes: [at('#1.2 ', false)] })).toMatchObject({ made: [], missing: [{ from: SHOWS, to: LOADS }], undecided: 1 });
+  });
+
+  it('are not called unmade where one case reached both states in calls of no known instance', () => {
+    expect(movesOf({ case: 'unknown', notes: [at('', true), at('', false)] }, { case: 'two', notes: [at('#1.1 ', true), at('#2.1 ', false)] }))
+      .toMatchObject({ made: [], missing: [], undecided: 2, unread: 2 });
+  });
+
   it('are none inside one render, however often its component is called with the same props or calls itself', () => {
     expect(movesOf({ case: 'twice', notes: [at('#1.1 ', true), at('#1.1 ', true), at('#1.2 ', false), at('#1.2 ', false)] })).toMatchObject({ made: [{ from: LOADS, to: SHOWS }], undecided: 0 });
     expect(movesOf({ case: 'itself', notes: [at('#1.1 ', false), at('#1.1 ', true), at('#1.1 ', false)] })).toEqual({ unread: 3 });

@@ -78,6 +78,8 @@ export interface ParameterValues {
 export interface HandedNotes {
   readonly case: string;
   readonly notes: readonly string[];
+  /** The story dropped visits or notes, so the function may have been handed more. */
+  readonly partial?: boolean;
 }
 
 const FAMILIES: readonly (readonly string[])[] = [

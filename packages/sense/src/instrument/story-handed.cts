@@ -38,18 +38,20 @@ function createHanded(): Handed {
   const INSTANCE = Symbol.for('variance-authority.story.instance');
   let namers: { [KIND]?: unknown; [INSTANCE]?: unknown } | undefined;
 
-  // A component's own hand-over, read once off its text: a function's first region is numbered before any inside it.
-  // One that hands nothing over has none. Regions are numbered per module, and the first call that matches is the
-  // component's, so it says which module is meant.
-  const owns = new WeakMap<object, { region: number; names: string | undefined; module?: string | number }>();
-  const ownOf = (component: object): { region: number; names: string | undefined; module?: string | number } => {
+  // A component's own hand-over, read once off its text: a function's region is numbered before any inside it. Regions
+  // are numbered per module, and the first call that matches is the component's, so it says which module is meant. One
+  // that hands nothing over, or that calls anything before it does, as a parameter's default may, has none: what it
+  // called could match first.
+  const owns = new WeakMap<object, { region?: number; names?: string | undefined; module?: string | number }>();
+  const ownOf = (component: object): { region?: number; names?: string | undefined; module?: string | number } => {
     let own = owns.get(component);
     if (own === undefined) {
       const text = describe.call(component);
-      let region = Infinity;
-      for (const [, entered] of text.matchAll(/\b__va\(\s*(\d+)/g)) region = Math.min(region, Number(entered));
+      const region = Math.min(...Array.from(text.matchAll(/\b__vaL\(\s*(\d+)/g), ([, handed]) => Number(handed)));
       // A lone `@` marks the step in front of the parameters, and hands nothing.
-      own = { region, names: new RegExp(`\\b__vaL\\(\\s*${region}\\s*,\\s*(["'])(?!@\\1)(.*?)\\1`).exec(text)?.[2] };
+      const hands = new RegExp(`\\b__vaL\\(\\s*${region}\\s*,\\s*(["'])(?!@\\1)(.*?)\\1`).exec(text);
+      const before = text.slice(text.indexOf('(') + 1, hands?.index).replace(/\b__vaL?\(/g, '');
+      own = hands === null || /[\w$\])]\s*(?:\?\.\s*)?[(`]|\bnew\b/.test(before) ? {} : { region, names: hands[2] };
       owns.set(component, own);
     }
     return own;

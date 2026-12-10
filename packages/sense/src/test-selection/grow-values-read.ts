@@ -97,13 +97,13 @@ export function valuesRead(
     const own = read === undefined || 'unread' in read ? undefined : read.find((fn) => fn.address === joined?.region.address);
     const at = { file: row.file, name: row.name, startLine: row.startLine };
     if (own?.generator === true) return [{ ...at, stories: 0, params: [], generator: true }];
-    const stopping = stories
+    const ran = stories
       .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
-      .flatMap((entry) => {
+      .map((entry) => {
         const { partial, handed } = toldBy(entry.path);
-        const notes = handed.get(placeKey(row));
-        return notes === undefined ? [] : [{ case: `${entry.file}\0${entry.name}`, partial, notes }];
+        return { case: `${entry.file}\0${entry.name}`, partial, notes: handed.get(placeKey(row)) };
       });
+    const stopping = ran.flatMap(({ notes, ...one }) => (notes === undefined ? [] : [{ ...one, notes }]));
     // A story that stopped at the function and lost what it was handed there, or kept a note cut at the tap's length,
     // kept only part of it.
     const incomplete = stopping.filter(({ partial, notes }) => partial || notes.some((note) => note.endsWith('…'))).length;
@@ -111,8 +111,10 @@ export function valuesRead(
     // A function of no parameter and no local a call returned into that no story noted a value of has nothing to say.
     if (reaching.length === 0 && own !== undefined && own.parameters.length === 0 && !own.guards.some((guard) => guard.returned != null)) return [];
     const reached = new Set(reaching.map((one) => one.case)).size;
+    // What a partial story dropped may hold a move, so one that kept no note of the function is told too.
+    const calls = ran.filter((one) => one.partial || (one.notes ?? []).length > 0).map((one) => ({ ...one, notes: one.notes ?? [] }));
     // A path holds what its parameter holds, so only a parameter's own guards are an axis of the states.
-    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => own!.parameters.includes(guard.name)), reaching, limit);
+    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => own!.parameters.includes(guard.name)), calls, limit);
     return [{
       ...at,
       stories: reached,

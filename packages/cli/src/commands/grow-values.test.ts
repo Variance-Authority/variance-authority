@@ -313,7 +313,7 @@ describe('variance grow --function, on what its cases handed', () => {
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain([
       '      no case moved from false, truthy to true, truthy',
-      '      1 more move unread: a render that may have made it was dropped, cut short or told two ways',
+      '      1 more move unread: the stories do not show whether a case made it',
     ].join('\n'));
     expect(out).not.toContain('no case moved from true, truthy to false, truthy');
   });

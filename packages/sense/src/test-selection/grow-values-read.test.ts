@@ -20,7 +20,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 /** The values of `functions`, and how many times the record's cases and the story's steps were read to say them. */
-function asked(functions: readonly string[], said = (at: number) => [`handed fee: ${at + 1}`], documents?: number) {
+function asked(functions: readonly string[], said = (at: number) => [`handed fee: ${at + 1}`], lost: Pick<Route, 'documents' | 'unnoted'> = {}) {
   const reads = { record: 0, story: 0 };
   const regions = NAMES.map((name, at): CoveringRegion => ({
     kind: 'function', name, startLine: at + 1, endLine: at + 1, stopped: [], address: `${name}\0entry\0${1}`,
@@ -32,7 +32,7 @@ function asked(functions: readonly string[], said = (at: number) => [`handed fee
   const readings: readonly GrowReading[] = [{ changes: [{ file: 'pay.ts', recorded: true, regions, cases: [] }] }];
   const now = areaOf(readings, { packages: new Map(), functions, limit: 3 });
   const route: Route = {
-    file: charges.file, name: charges.name, before: [], files: ['pay.ts'], unresolved: [], untaken: [], untaped: 0, interleaved: 0, ...(documents === undefined ? {} : { documents }),
+    file: charges.file, name: charges.name, before: [], files: ['pay.ts'], unresolved: [], untaken: [], untaped: 0, interleaved: 0, ...lost,
     get route() {
       reads.story += 1;
       return NAMES.map((name, at) => ({
@@ -64,6 +64,13 @@ describe('the values of many functions, read together', () => {
     const said = () => ['handed #1.1 fee=1', 'handed #1.2 fee=0'];
 
     expect(asked(['one'], said).values[0]!.states?.moves).toMatchObject({ made: [{ from: ['truthy'], to: ['falsy'], cases: [{ file: charges.file, name: charges.name }] }], unread: 0 });
-    expect(asked(['one'], said, 2).values[0]!.states?.moves).toEqual({ unread: 2 });
+    expect(asked(['one'], said, { documents: 2 }).values[0]!.states?.moves).toEqual({ unread: 2 });
+  });
+
+  it('says no move is unmade where the case\'s story dropped notes', () => {
+    const said = () => ['handed #1.1 fee=1', 'handed #1.2 fee=0'];
+
+    expect(asked(['one'], said).values[0]!.states?.moves).toMatchObject({ unmade: 1, undecided: 0 });
+    expect(asked(['one'], said, { unnoted: 1 }).values[0]!.states?.moves).toMatchObject({ missing: [], unmade: 0, undecided: 1 });
   });
 });

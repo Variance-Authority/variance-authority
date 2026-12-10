@@ -129,9 +129,27 @@ describe('what a function was handed, and what a module holds', () => {
     ]);
   });
 
+  it('marks no call of a component whose default calls a function, which could be taken for it', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const scope: Record<string | symbol, unknown> = { __VA__: tap.root };
+    listen(tap, scope);
+    const context = createContext(scope);
+    for (const [name, source] of [['pick', 'function pick(a) { return a }'], ['List', 'function List(a = pick(1)) { return a }']] as const) {
+      runInContext(`globalThis.${name} = (() => {${instrument(source, `${name}.js`)!.code}; return ${name} })()`, context, { filename: `${name}.js` });
+    }
+    const component = runInContext('List', context) as object;
+    scope[Symbol.for('variance-authority.story.instance')] = () => ({ instance: 1, render: 1, component });
+
+    runInContext('List()', context);
+
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('handed '))).toEqual(['handed a=1', 'handed a=1']);
+  });
+
   it.each([
     // A probe moved in front of the parameters marks the step there, in a call of its own.
-    ['whose default calls a function', 'function List(a = [1].map((a) => a)) { const got = Object(a); return got ? [a].map((a) => a) : 0 }', 0],
+    ['whose default is a function', 'function List(a = (a) => a) { const got = Object(a); return got ? [a].map((a) => a) : 0 }', 0],
     ['in a text a transform put functions in front of', 'function List(a) { return [a].map((a) => a) }', 2],
   ])('opens the note of a component %s, and no callback\'s', (_, source, helpers) => {
     const engine = probeLog.createEngine(false, probeSet.probeSet);

@@ -231,7 +231,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   const handed = storyHanded.createHanded();
 
   // Where the last entry to each function that marks its entry stood on the tape, 0 when the tape did not keep it,
-  // by module and the first region its probe fires.
+  // by module and the function's own region.
   let steps = new Map<string, number>();
 
   // A note stands on the step of the visit taped before it; one given `step`, on the step marked under that key.

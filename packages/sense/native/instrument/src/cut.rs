@@ -214,7 +214,7 @@ pub(crate) fn walk_firing<'a>(
     program: &'a Program<'a>,
     typescript: bool,
     entries: bool,
-    fires: Option<Vec<Vec<u32>>>,
+    fires: Option<crate::fires::Fires>,
 ) -> Walker {
     let mut walker = Walker::new(entries, crate::crossing::crossing(program));
     walker.fires = fires;

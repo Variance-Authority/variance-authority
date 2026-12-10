@@ -80,9 +80,9 @@ Never record:
   needs `@variance-authority/react/story` in the suite's setup files; without
   it, a memo or a context is `Object`, no note says when a `Suspense`
   boundary fell back or unlocked, and no component's `handed` line opens with its
-  instance and render, such as `#3.2`: instance 3, the second props it was given. Add a `console.log` of the value in
-  the code under test, not in the test, and record again, or use a debugger at
-  the line it names.
+  instance and render, such as `#3.2`: instance 3, the second props it was given.
+  Add a `console.log` of the value in the code under test, not in the test, and
+  record again, or use a debugger at the line it names.
 - **When a stack trace already names the line.** Open that line.
 
 ```bash

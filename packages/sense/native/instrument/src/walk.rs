@@ -130,8 +130,8 @@ pub struct Walker {
     /// function's region: `walk_capture.rs`' `returned`.
     returning: HashMap<u32, (u32, Vec<String>)>,
     /// The authored regions each region of this text fires, when the text is a
-    /// project's transform of the file the regions were cut from: `place.rs`.
-    pub fires: Option<Vec<Vec<u32>>>,
+    /// project's transform of the file the regions were cut from: `fires.rs`.
+    pub fires: Option<crate::fires::Fires>,
 }
 
 impl Walker {
@@ -315,9 +315,8 @@ impl Walker {
             Body::Expression(expression) => (None, Some(expression)),
             Body::None => (None, None),
         };
-        // What it hands over names the first region its probe fires, so one number says both calls are one function's.
-        // A function only the project's transform wrote is visited by no probe: it has no step to stand on.
-        let fired = self.fires.as_ref().map_or(Some(entry), |fires| fires[entry as usize].first().copied());
+        // One number says the probe and what is handed over are one function's.
+        let fired = self.hands(entry);
         let hands = fired.filter(|_| !generator);
         let returns = hands.map_or_else(Vec::new, |_| guarded::returns(params, block));
         let marks = !returns.is_empty();

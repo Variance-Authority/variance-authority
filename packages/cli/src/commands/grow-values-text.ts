@@ -72,7 +72,7 @@ function movesText(moves: NonNullable<FunctionStates['moves']>, said: (outcomes:
     ...made.map((move) => `      moved from ${said(move.from)} to ${said(move.to)}: ${move.cases.map((one) => one.name).join(', ')}`),
     ...missing.map((move) => `      no case moved from ${said(move.from)} to ${said(move.to)}`),
     ...(unmade > missing.length ? [`      and ${plural(unmade - missing.length, 'more move', 'more moves')} no case made; --limit widens it`] : []),
-    ...(undecided === 0 ? [] : [`      ${plural(undecided, 'more move', 'more moves')} unread: a render that may have made ${undecided === 1 ? 'it' : 'one'} was dropped, cut short or told two ways`]),
+    ...(undecided === 0 ? [] : [`      ${plural(undecided, 'more move', 'more moves')} unread: the stories do not show whether a case made ${undecided === 1 ? 'it' : 'them'}`]),
     ...(unread === 0 ? [] : [`      moves of ${plural(unread, 'call', 'calls')} unread: no component instance is known for ${unread === 1 ? 'it' : 'them'}`]),
   ];
 }

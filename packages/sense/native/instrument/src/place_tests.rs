@@ -112,6 +112,20 @@ fn a_function_hands_over_under_the_authored_region_its_probe_fires_and_one_only_
 }
 
 #[test]
+fn a_function_fires_the_code_inlined_into_it_before_its_own_region_and_hands_over_under_that() {
+    // `K` is module code and `g` another function: what is inlined of them fires first.
+    let authored = "const K = 1;\nfunction f(x) { return x + K + g(x) }\nfunction g(y) { return y * 2 }\n";
+    let transformed = "const K = 1;\nfunction f(x) { return x + 1 + x * 2 }\nfunction g(y) { return y * 2 }\n";
+    let mut points: Vec<_> = (0..12).map(|column| (0, column, 0, column)).collect();
+    points.extend((0..27).map(|column| (1, column, 1, column)));
+    points.extend([(1, 27, 0, 10), (1, 31, 2, 23), (1, 36, 1, 36)]);
+    points.extend((0..30).map(|column| (2, column, 2, column)));
+    let placed = place(authored, transformed, "f.js", &map(&points), 0, "f.js@00", false, false).expect("it parses");
+    let code = &placed.cut.code;
+    assert!(code.contains("__va(0),__va(2),__va(1);__vaL&&__vaL(1,\"x\",x);"), "{code}");
+}
+
+#[test]
 fn a_region_with_no_origin_in_front_of_it_in_an_enclosing_region_is_module_code() {
     // With no map at all, nothing vouches for either function: both fire when
     // the module loads, over-charged rather than recorded as never running.
