@@ -133,9 +133,10 @@ workspace packages passed through, then declarations, files, packages — and th
 header names the level and how long the answer would be one level down. What
 was said before the first step gives way first, counted as `» and 12 more
 lines`. When even the coarsest level does not fit, it is cut, and ends in `…
-and 40 more files`. `--whole` prints every step, at any length. A short test
-comes back step by step, with a key for the marks and each step's branches and
-loops drawn as the code nests them:
+and 40 more files`. `--whole` prints every step and the lines cut before the
+first one, at any length. `--format json` is drawn at the same level and is
+never cut. A short test comes back step by step, with a key for the marks and
+each step's branches and loops drawn as the code nests them:
 
 ```text
   1  Cart/removeItem  cart.ts:13-23
