@@ -234,6 +234,15 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
+  it('reads a break noticed by code when a line of the case crashes on what it gave, and proven when an earlier check of a case rejects it', async () => {
+    const answer = rowsOf(await proves('test/used.case.ts', 'src/made.ts'));
+
+    expect(answer.slice(3, 5)).toEqual([
+      '  src/made.ts:1  function made  property `at` removed at column 58  1/2 proven: 1 at test/used.case.ts:12; 1 noticed by code: 1 at test/used.case.ts:6',
+      '  src/made.ts:1  function made  property `n` removed at column 64  2/2 proven: 1 at test/used.case.ts:12, 1 at test/used.case.ts:6',
+    ]);
+  }, 300_000);
+
   it('reads a break noticed by code when it sends the source into a probed file the case loaded but never entered, and that file throws', async () => {
     const answer = rowsOf(await proves('test/kept.case.ts', 'src/kept.ts'));
 

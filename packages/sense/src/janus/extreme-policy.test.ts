@@ -23,15 +23,17 @@ describe('EXTREME.stop', () => {
 });
 
 describe('EXTREME.verdict', () => {
-  it('reads a named stop under a fine break by where it was thrown: noticed by code in a file the record probes, proven in the test, a helper or a library alone; failed from a failure its runner names no error for, and survived or not reached from a test that passed', () => {
+  it('reads a stop under a fine break noticed when the language itself threw it, and any other named stop by where it was thrown: noticed by code in a file the record probes, proven in the test, a helper or a library alone; failed from a failure its runner names no error for, and survived or not reached from a test that passed', () => {
     const sources = new Set(['src/total.ts', 'src/log.ts']);
     const ended = (error: string | undefined, frame: string | undefined, known: ReadonlySet<string> | null = sources) =>
       EXTREME.verdict({ stopped: true, entered: true, fine: true, asked: 'test/total.test.ts', ...(known === null ? {} : { sources: known }), last: { ended: 'failed', ...(error === undefined ? {} : { error }), ...(frame === undefined ? {} : { frame }) } });
 
     expect(ended('AssertionError', 'test/total.test.ts:5')).toBe('proven');
-    // A check that throws a plain error, or the test's own code failing on what the break gave, is the test's judgement.
+    // A check that throws a plain error is the test's judgement.
     expect(ended('Error', 'test/total.test.ts:5')).toBe('proven');
-    expect(ended('TypeError', 'test/total.test.ts:5')).toBe('proven');
+    // A line of the test, a helper or a library that could not run on what the break gave checked nothing.
+    expect(['TypeError', 'SyntaxError', 'ReferenceError', 'RangeError'].map((name) => ended(name, 'test/total.test.ts:5'))).toEqual(['noticed', 'noticed', 'noticed', 'noticed']);
+    expect([ended('TypeError', 'test/helpers.ts:9'), ended('SyntaxError', undefined)]).toEqual(['noticed', 'noticed']);
     expect(ended('AssertionError', 'test/helpers.ts:9')).toBe('proven');
     // A throw with no frame in the checkout came from a library alone, such as a property runner the test hands its body to.
     expect(ended('Error', undefined)).toBe('proven');

@@ -22,7 +22,7 @@ import type { ExtremePolicy } from './extreme-policy.js';
 import type { Kept, KeptVerdict, Learnt } from './reuse.js';
 
 /** Bumped when what a kept file holds changes shape, or a verdict it keeps would now be read otherwise, so an older one is read as none. */
-const VERSION = 5;
+const VERSION = 6;
 
 /** A test as the unbroken run left it: what it read, why it was left out of every verdict when it was, and the digest that names those reads. */
 interface KeptTest {

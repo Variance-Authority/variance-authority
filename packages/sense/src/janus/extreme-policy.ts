@@ -39,11 +39,12 @@ export type Stop = 'timedOut' | { readonly at: string };
 
 /**
  * What the test did under a break that ran and was judged. A stop under a fine
- * break is read from where the error its runner names was thrown, never from
- * the error's name: `proven` when on the test's side — the asked test file, a
- * helper the record does not probe, or a library alone, with no frame in the
- * checkout — `noticed` when in a file the record probes, the code crashing on
- * what the break gave, and `failed` when its runner names no error. Every stop
+ * break is `noticed` when its error has a name the language itself throws, a
+ * line that could not run on what the break gave. Any other is read from where
+ * it was thrown, since a check may throw an error of any name: `proven` when on
+ * the test's side — the asked test file, a helper the record does not probe, or
+ * a library alone, with no frame in the checkout — `noticed` when in a file the
+ * record probes, and `failed` when its runner names no error. Every stop
  * under the break of a whole region is `failed`: the test needs the region to
  * run, and nothing says it checks what the region works out.
  */
@@ -72,6 +73,9 @@ export interface ExtremePolicy {
   readonly leftOut: (stopped: readonly (boolean | undefined)[], exit: number) => string | undefined;
 }
 
+/** The names taken for a line that could not run on the values it got: a read of `undefined`, a text that does not parse. */
+const ENGINE_ERRORS: ReadonlySet<string> = new Set(['TypeError', 'SyntaxError', 'ReferenceError', 'RangeError']);
+
 /** The policy `variance proves` asks with: the four kinds of region whose break skips code, each broken every way its kind allows, every fine break of a function's own code, five times the unbroken run's time to answer, three times a test's own clean attempt where tests share a run, and the run's own record for a verdict. */
 export const EXTREME: ExtremePolicy = {
   // Not a loop body: emptying one can leave the loop running for ever.
@@ -93,6 +97,8 @@ export const EXTREME: ExtremePolicy = {
     if (stopped === undefined) return 'unjudged';
     if (!stopped) return !entered ? 'notReached' : unseen === true ? 'unjudged' : 'survived';
     if (fine !== true || last?.error === undefined) return 'failed';
+    // A matcher that refuses its input with a `TypeError` reads so too: the name cannot tell the two apart.
+    if (ENGINE_ERRORS.has(last.error)) return 'noticed';
     // A suite that judges by a plain throw, as a property runner does, gives no assertion's name: where the throw stands tells a check from a crash.
     const at = last.frame?.slice(0, last.frame.lastIndexOf(':'));
     if (at === undefined || at === asked) return 'proven';
