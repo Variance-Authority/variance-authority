@@ -4,7 +4,9 @@ import {
   PACKED_SNAPSHOT_HEADER,
   type RenderIdentity,
 } from '@variance-authority/core/format';
+import type { ComponentRecord } from '@variance-authority/report';
 import type { D1Like, D1PreparedLike, R2Like } from './bindings.js';
+import { knowSubject } from './catalog-place.js';
 import { ReviewError, instant } from './review-rows.js';
 import type { BuildIngest, SubjectImages } from './review-ingest-types.js';
 import { promotedIdentity, store } from './review-write.js';
@@ -122,6 +124,7 @@ export async function ingestBuild(
       ),
   ];
 
+  const drawn = componentsBySubject(report.composition?.components);
   for (const observation of report.observations) {
     const keys = written.get(observation.subject) ?? {};
     const after = images[observation.subject]?.after;
@@ -191,6 +194,14 @@ export async function ingestBuild(
           before?.width ?? null,
           before?.height ?? null,
         ),
+    );
+    statements.push(
+      knowSubject(db, project, {
+        subject: observation.subject,
+        origin: observation.origin ?? {},
+        components: drawn?.get(observation.subject) ?? (drawn === undefined ? undefined : []),
+        atMs,
+      }),
     );
     // Filed under the identity an approval would file it under, read off the
     // same column value.
@@ -372,6 +383,22 @@ export async function ingestBuild(
   }
 
   await db.batch(statements);
+}
+
+/** The census turned round, or `undefined` when the run took none. */
+function componentsBySubject(
+  census: readonly ComponentRecord[] | undefined,
+): ReadonlyMap<string, readonly string[]> | undefined {
+  if (census === undefined) return undefined;
+  const drawn = new Map<string, string[]>();
+  for (const { component, subjects } of census) {
+    for (const subject of subjects) {
+      const held = drawn.get(subject);
+      if (held === undefined) drawn.set(subject, [component]);
+      else held.push(component);
+    }
+  }
+  return drawn;
 }
 
 /**

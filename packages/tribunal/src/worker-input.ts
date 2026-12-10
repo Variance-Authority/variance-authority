@@ -12,7 +12,7 @@ import {
   type TokenValue,
   type Window,
 } from '@variance-authority/history';
-import { identityFrom } from '@variance-authority/raster';
+import { identityFrom, type BaselineKey } from '@variance-authority/raster';
 import type { RunReport } from '@variance-authority/report';
 import type { BuildIngest, SubjectImages } from './review-ingest-types.js';
 import type { Decision } from './review-types.js';
@@ -45,16 +45,17 @@ import {
  * 4xx nobody mistakes for an answer.
  */
 
-export function asKey(value: unknown): { readonly subject: string; readonly label?: string } {
+/** A baseline's key: the subject and label that find it, and the names that place it in the catalog. */
+export function asKey(value: unknown): Pick<BaselineKey, 'subject' | 'label' | 'file' | 'title' | 'name'> {
   const source = record(value, '`key`');
-  const label = source['label'];
-  if (label !== undefined && typeof label !== 'string') {
-    throw new BadRequest('`key.label` must be a string when present');
+  const stated: { label?: string; file?: string; title?: string; name?: string } = {};
+  for (const field of ['label', 'file', 'title', 'name'] as const) {
+    const given = source[field];
+    if (given === undefined) continue;
+    if (typeof given !== 'string') throw new BadRequest(`\`key.${field}\` must be a string when present`);
+    stated[field] = given;
   }
-  return {
-    subject: string(source, 'subject', '`key`'),
-    ...(typeof label === 'string' ? { label } : {}),
-  };
+  return { subject: string(source, 'subject', '`key`'), ...stated };
 }
 
 export function asIdentity(value: unknown): ReturnType<typeof identityFrom> & object {

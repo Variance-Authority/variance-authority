@@ -202,4 +202,34 @@ export const LATER_MIGRATIONS: readonly (readonly string[])[] = [
     `ALTER TABLE baselines ADD COLUMN snapshot TEXT`,
     `UPDATE schema_version SET version = 21`,
   ],
+  // 21 → 22: every subject the project has, and where it comes from.
+  [
+    // One row per subject, written by a build and by a baseline alike, so the
+    // catalog reads one page of one index instead of the union of every kept
+    // build. `place` is the section and the folders as sortable text
+    // (`catalog-place.ts`).
+    //
+    // A null `origin` is *nobody stated one*, and a null `components` is *not
+    // read*. Subjects already here start with neither: the rows they came from
+    // never held a title or a file, and section 3 is where such a subject goes
+    // until a run states its origin.
+    `CREATE TABLE subjects (
+       project          TEXT NOT NULL,
+       subject          TEXT NOT NULL,
+       place            TEXT NOT NULL,
+       origin           TEXT,
+       origin_at_ms     INTEGER NOT NULL,
+       components       TEXT,
+       components_at_ms INTEGER NOT NULL,
+       PRIMARY KEY (project, subject)
+     ) STRICT`,
+    `CREATE INDEX subjects_by_place ON subjects (project, place, subject)`,
+    `INSERT INTO subjects (project, subject, place, origin_at_ms, components_at_ms)
+       SELECT project, subject, '3', 0, 0 FROM build_subjects
+       UNION
+       SELECT project, subject, '3', 0, 0 FROM baselines`,
+    // The latest build of one subject. The primary key leads with the build.
+    `CREATE INDEX build_subjects_by_subject ON build_subjects (project, subject, build)`,
+    `UPDATE schema_version SET version = 22`,
+  ],
 ];
