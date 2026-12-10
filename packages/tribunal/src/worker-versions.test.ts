@@ -49,8 +49,9 @@ const before = { bytes: PREVIOUS };
 async function push(
   build: string,
   images: Record<string, object>,
-  { hour = 10, variations, signals, ...run }: {
+  { hour = 10, minute = 0, variations, signals, ...run }: {
     hour?: number;
+    minute?: number;
     variations?: readonly VariationRecord[];
     signals?: ObservationRecord['signals'];
     commit?: string;
@@ -67,7 +68,7 @@ async function push(
       ...(signals === undefined ? {} : { signals }),
     }),
   );
-  const at = `2026-06-01T${hour}:00:00.000Z`;
+  const at = new Date(Date.UTC(2026, 5, 1, hour, minute)).toISOString();
   const body = ingest({
     build,
     ...run,
@@ -119,31 +120,33 @@ describe('the versions of a subject', () => {
   });
 
   it('are read a page of builds at a time, with the picture an address names on every page', async () => {
-    for (const hour of [10, 11, 12]) await push(`ci-${hour}`, { [CARD]: { after } }, { hour });
-    await push('ci-old', { [CARD]: { after: { ...after, bytes: PREVIOUS } } }, { hour: 13 });
+    for (let n = 0; n < 103; n += 1) {
+      await push(`ci-${n}`, { [CARD]: { after: n < 3 ? after : { ...after, bytes: PREVIOUS } } }, { minute: n });
+    }
     const builds = (read: CatalogVersions): unknown[] => read.pictures.map(({ build }) => build);
+    const newest = Array.from({ length: 100 }, (_, n) => `ci-${102 - n}`);
 
-    const first = await versions(CARD, { limit: '2' });
-    expect(builds(first)).toEqual(['ci-old', 'ci-12']);
-    const second = await versions(CARD, { limit: '2', after: first.next ?? '' });
-    expect(builds(second)).toEqual(['ci-11', 'ci-10']);
+    const first = await versions(CARD);
+    expect(builds(first)).toEqual(newest);
+    const second = await versions(CARD, { after: first.next ?? '' });
+    expect(builds(second)).toEqual(['ci-2', 'ci-1', 'ci-0']);
     expect(second.next).toBeUndefined();
 
     const { id } = second.pictures[0]!;
-    expect(builds(await versions(CARD, { limit: '1', picture: id, from: 'after:ci-10' }))).toEqual(['ci-old', 'ci-10']);
+    expect(builds(await versions(CARD, { picture: id, from: 'after:ci-0' }))).toEqual([...newest, 'ci-0']);
     // The build in the address is gone and another keeps the same picture.
-    expect(builds(await versions(CARD, { limit: '1', picture: id, from: 'after:ci-gone' }))).toEqual(['ci-old', 'ci-12']);
+    expect(builds(await versions(CARD, { picture: id, from: 'after:ci-gone' }))).toEqual([...newest, 'ci-2']);
   });
 
   it('come with the baselines and the variants on the first page only', async () => {
-    for (const hour of [10, 11]) await push(`ci-${hour}`, { [CARD]: { after }, 'story:card--dark': { after } }, { hour });
+    for (let n = 0; n < 101; n += 1) await push(`ci-${n}`, { [CARD]: { after }, 'story:card--dark': { after } }, { minute: n });
     await put({ subject: CARD });
-    const first = await versions(CARD, { limit: '1' });
-    expect(first.pictures.map(({ from }) => from)).toEqual([expect.stringMatching(/^baseline:/), 'after:ci-11']);
+    const first = await versions(CARD);
+    expect(first.pictures.slice(0, 2).map(({ from }) => from)).toEqual([expect.stringMatching(/^baseline:/), 'after:ci-100']);
     expect(first.variants).toHaveLength(1);
 
-    const second = await versions(CARD, { limit: '1', after: first.next ?? '' });
-    expect(second.pictures.map(({ from }) => from)).toEqual(['after:ci-10']);
+    const second = await versions(CARD, { after: first.next ?? '' });
+    expect(second.pictures.map(({ from }) => from)).toEqual(['after:ci-0']);
     expect(second).not.toHaveProperty('variants');
   });
 
@@ -275,7 +278,6 @@ describe('the versions route', () => {
     expect((await call(path, INGEST)).status).toBe(403);
     expect((await call(path, REVIEW, {})).status).toBe(405);
     expect((await call('/review/catalog/versions', REVIEW)).status).toBe(400);
-    expect((await call(`${path}&limit=100000`, REVIEW)).status).toBe(400);
     expect((await call(`${path}&after=nonsense`, REVIEW)).status).toBe(400);
   });
 });

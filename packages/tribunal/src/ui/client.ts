@@ -90,7 +90,7 @@ export interface ReviewClient {
   /** The bytes of that picture, to compute a difference from. */
   pictureBlob(subject: string, picture: string): Promise<Blob>;
   /** The pictures kept of a subject, a page of builds at a time, and its variants. `after` is the `next` of the page before. */
-  versions(query: Omit<VersionsQuery, 'after' | 'limit'> & { readonly after?: string | undefined }): Promise<CatalogVersions>;
+  versions(query: Omit<VersionsQuery, 'after'> & { readonly after?: string | undefined }): Promise<CatalogVersions>;
   /** Why the baselines are what they are, grouped by shape. */
   changelog(query?: TribunalChangelogQuery): Promise<TribunalChangelog>;
   /**

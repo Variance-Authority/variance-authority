@@ -15,9 +15,7 @@ import { HELD } from './subjects.js';
  * others, and keeps nothing: a picture leaves it with its build or its baseline.
  */
 
-/** The most builds one page holds. */
-export const VERSIONS_LIMIT = 500;
-
+/** How many builds one page holds. */
 const VERSIONS_PAGE = 100;
 
 export interface KeptPicture {
@@ -60,7 +58,6 @@ export interface VersionsQuery {
   /** The {@link KeptPicture.from} to prefer, when more than one place keeps that picture. */
   readonly from?: string | undefined;
   readonly after?: VersionsCursor | undefined;
-  readonly limit?: number | undefined;
 }
 
 /** The time and the id of the last build read. */
@@ -69,7 +66,7 @@ export type VersionsCursor = readonly [atMs: number, build: string];
 export async function readVersions(
   db: D1Like,
   project: string,
-  { subject, picture = '', from = '', after, limit = VERSIONS_PAGE }: VersionsQuery,
+  { subject, picture = '', from = '', after }: VersionsQuery,
 ): Promise<CatalogVersions> {
   const [atMs, build] = after ?? [Number.MAX_SAFE_INTEGER, ''];
   const base = widenedFrom(subject) ?? subject;
@@ -127,7 +124,7 @@ export async function readVersions(
         `${BUILDS} AND (s.at_ms, s.build) < (?3, ?4)
           ORDER BY s.at_ms DESC, s.build DESC LIMIT ?5`,
       )
-      .bind(project, subject, atMs, build, limit + 1),
+      .bind(project, subject, atMs, build, VERSIONS_PAGE + 1),
     db
       .prepare(
         `${BUILDS} AND (s.after_key = ?3 OR s.before_key = ?3)
@@ -138,8 +135,8 @@ export async function readVersions(
   ]);
 
   const rows = builds?.results ?? [];
-  const page = rows.slice(0, limit);
-  const last = rows.length > limit ? page.at(-1) : undefined;
+  const page = rows.slice(0, VERSIONS_PAGE);
+  const last = rows.length > VERSIONS_PAGE ? page.at(-1) : undefined;
   const asked = (named?.results ?? []).filter((row) => !page.some((each) => each['build'] === row['build']));
   return {
     pictures: [...(baselines?.results ?? []).map(toPicture), ...[...page, ...asked].flatMap(sidesOf)],

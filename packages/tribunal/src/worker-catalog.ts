@@ -1,16 +1,16 @@
-import { CATALOG_LIMIT, createCatalog, type CatalogCursor } from './catalog.js';
-import { VERSIONS_LIMIT, readVersions, type VersionsCursor } from './catalog-versions.js';
+import { createCatalog, type CatalogCursor } from './catalog.js';
+import { readVersions, type VersionsCursor } from './catalog-versions.js';
 import type { TribunalBindings } from './bindings.js';
 import { seen, type Granted } from './worker-auth.js';
-import { BadRequest, count, imageResponse, json, optional, requireMethod, required } from './worker-http.js';
+import { BadRequest, imageResponse, json, optional, requireMethod, required } from './worker-http.js';
 
-/** Every subject the deployment knows, `?query=` narrowing it, `?after=` and `?limit=` paging it. */
+/** Every subject the deployment knows, `?query=` narrowing it, `?after=` paging it. */
 export const CATALOG_PATH = '/review/catalog';
 
 /** The picture a catalog item names, by `?subject=` and `?picture=`. */
 const CATALOG_PICTURE_PATH = `${CATALOG_PATH}/picture`;
 
-/** Every picture kept of `?subject=`, and its variants. `?after=` and `?limit=` page its builds. */
+/** Every picture kept of `?subject=`, and its variants. `?after=` pages its builds. */
 const CATALOG_VERSIONS_PATH = `${CATALOG_PATH}/versions`;
 
 /** Answers one request on a path this file owns. Each is a read of what a reviewer sees. */
@@ -38,7 +38,6 @@ export function createCatalogRoutes(
           subject: required(url, 'subject'),
           picture: optional(url, 'picture'),
           from: optional(url, 'from'),
-          limit: limitOf(url, VERSIONS_LIMIT, 'builds'),
           after: cursorOf<VersionsCursor>(url, ['number', 'string']),
         }),
       );
@@ -49,20 +48,10 @@ export function createCatalogRoutes(
       200,
       await catalog.page({
         query: optional(url, 'query'),
-        limit: limitOf(url, CATALOG_LIMIT, 'subjects'),
         after: cursorOf<CatalogCursor>(url, ['string', 'string']),
       }),
     );
   };
-}
-
-function limitOf(url: URL, most: number, what: string): number | undefined {
-  const asked = optional(url, 'limit');
-  const limit = asked === undefined ? undefined : count(asked);
-  if (limit !== undefined && (limit < 1 || limit > most)) {
-    throw new BadRequest(`${url.pathname} reads 1 to ${most} ${what} at once; received limit=${limit}`);
-  }
-  return limit;
 }
 
 /** `after`, when it is a JSON list of these types, as the `next` it was sent as is. */
