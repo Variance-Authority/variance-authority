@@ -43,6 +43,20 @@ Real changes, with the tests at the parent's text. Every case stayed green.
 | `528c479b6` | 2, 2 | the two unsteady cases above | noise |
 | the other six | 0, 0 | | |
 
+The case pairs behind that table, 4,386 in all, under B:
+
+| Change | Same | Cannot tell | Parted |
+|---|---|---|---|
+| `ee0897943` | 19 | 0 | 0 |
+| `528c479b6` | 804 | 7 | 2 |
+| `3df015d5a` | 977 | 3 | 0 |
+| `408dd6b24` | 574 | 0 | 11 |
+| `e04b4f2fd` | 264 | 0 | 0 |
+| `397574c1a` | 260 | 0 | 0 |
+| `79bd2775d` | 258 | 0 | 0 |
+| `1821a1c16` | 1,196 | 11 | 0 |
+| all | 4,352 | 21 | 13 |
+
 Refactors: `dac5d5794` parts 58 cases at `addRoute`, handed `"GET"` for `"get"`;
 this is *internal*, and no first parting reached the test. The other three part
 none.
@@ -108,6 +122,12 @@ are filtered out afterwards, so this is provisional. Cases green on both sides:
 | same side, parted | 2 of 990 | 2 of 990 | not scored here |
 
 - The ref defect above causes most of the false partings: 214 of 225.
+- The 18 planted cases that stop parting, 499 to 481, parted only by an
+  object's number. All are under one plant. 25 of its 60 parted cases have no
+  place or line apart from such a number, on `task.suite`, `app.routes` or
+  `request.raw`, and 7 of the 25 still part by an order. The number says that
+  another count of objects was made before, not what the plant did, so no
+  finding about the plant is lost.
 - The planted file was left out of all 515 planted cases, so today's comparison
   finds them only by what the difference did to other files.
 - The 34 planted cases it misses all had that file left out.
