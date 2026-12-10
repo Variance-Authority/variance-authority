@@ -43,22 +43,35 @@ still look for the class that is missing.
 5. **Look beside the file** before you call a cell open:
    `variance covering --file <source> --function <name>` names the other tests
    that enter the function, and `--line <a>-<b>` only those that enter the
-   cell's own lines. Open the ones that could hold the cell, and cite the case
-   whose input and assertion fill it.
+   cell's own lines. Open the ones that could hold the cell, and write down the
+   file and the case whose input and assertion fill it. Entering the function is
+   not holding the cell.
 6. **Confirm what is left** with a break that applies only in that cell. In a
    table, guard it by every condition of the row: a break of the whole region
    is caught by a case for any one of them. Run this file, then the tests
-   `covering` named, and restore the source and the record as
+   `covering` named. Read how each run ended, not only its list of cases: a run
+   can fail with every case passing, on an unhandled error or a crash. Copy the
+   title of a case that fails; it holds the cell. Then restore the source and the record as
    [`proves`](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
    says of a break by hand.
 
-Each open cell then has one mark:
+Every behaviour you say this file misses then has one mark, also one you
+mention in passing:
 
 | Mark | When |
 |---|---|
-| Confirmed | The break survived this file and every test `covering` names for the lines it changed. Give the break |
-| Held elsewhere | A case in another file fills it, read in step 5 or seen failing in step 6. Give the file and the case |
-| A question | Anything else. Say which: *what is right here?*, when no source states the outcome, or *does a test notice?*, when the break was not run or only some of those tests were |
+| Confirmed | With the break in, this file and every test `covering` names for the lines it changed ran, and each run succeeded as a whole. Give the break |
+| Held elsewhere | A case in another file fills it, read in step 5 or seen failing in step 6. Give the file and the case, for each behaviour on its own. "Other tests" or a package's name is not a mark |
+| A question | Anything else. Say which: *what is right here?*, when no source states the outcome, or *does a test notice?*, when the break was not run, only some of those tests were, or you cannot name the case that holds it |
+
+A run that failed with no failing case did notice the break, so the cell is not
+confirmed. If the failure is a side effect of how you wrote the break, such as an
+error it leaves unhandled, change the break so that only the cell's behaviour
+differs, and run it again. If the failure stays, the mark is *does a test
+notice?*, with what failed: no case states the behaviour.
+
+Before you answer, go through the behaviours you call missing, untested or held
+elsewhere, and check each mark against this table.
 
 The code can show that a cell exists, not what is right in it. A cell excluded
 on purpose carries its reason. A plan counts no percentage.
