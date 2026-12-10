@@ -173,8 +173,8 @@ describe('the values of a function\'s parameters', () => {
     ['>', '1', [1], ['Array(n)']],
     ['>=', '2', [1], ['Array(n)']],
     // `Array(n)` is two items or more, so it does not say which of its lengths the guard asks for.
-    ['===', '2', [1], ['length 2']],
-    ['!==', '2', [1], ['length 2']],
+    ['===', '2', [1], ['Array(n)', 'length 2']],
+    ['!==', '2', [1], ['Array(n)', 'length 2']],
     // Both ways taken already, and a length no array has.
     ['>', '4', [1, 7], []],
     ['>=', '0', [1], []],
@@ -197,6 +197,18 @@ describe('the values of a function\'s parameters', () => {
     const GUARD: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '===', literal, line: 2 };
     const [s] = valuesOf(['s'], [GUARD], shown.map((value) => ({ case: value, notes: [`handed s=${value}`] })));
     expect(s!.unhanded.map((one) => one.class).filter((kind) => kind.startsWith('length'))).toEqual(classes);
+  });
+
+  it('names each length at the limit that asks for it, where a string is put to two', () => {
+    const guards: ParameterGuard[] = [
+      { name: 's', subject: 'length', test: 'compare', operator: '<', literal: '2', line: 2 },
+      { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '100', line: 3 },
+    ];
+    const [s] = valuesOf(['s'], guards, [{ case: 'a', notes: ["handed s='a'"] }]);
+    expect(s!.unhanded.filter((one) => one.class.startsWith('length'))).toEqual([
+      { class: 'length 2', tier: 1, line: 2, guard: 's.length < 2' },
+      { class: 'length 101', tier: 1, line: 3, guard: 's.length > 100' },
+    ]);
   });
 
   it.each([[2, 3], [3, 2]])('names a length beside a compared string of that length, with the length guard at line %i and the string\'s at line %i', (length, value) => {

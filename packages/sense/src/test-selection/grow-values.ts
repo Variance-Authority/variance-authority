@@ -254,8 +254,9 @@ function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>
   const ordered = [...guards].sort((a, b) => a.line - b.line);
   const put = offered([...shown.keys()], ordered);
   const unhanded = put.unhanded.flatMap((candidate) => {
-    // A class offered for its length is told apart at the guard that asks for the length.
-    const ranked = rank(candidate, candidate.partly === 'length' ? ordered.filter((guard) => guard.subject === 'length') : ordered, put.handed);
+    // A class offered for its length is told apart at a guard that asks for that length.
+    const asks = (guard: ParameterGuard): boolean => guard.subject === 'length' && literalsOf(guard).includes(lengthOf(candidate, candidate));
+    const ranked = rank(candidate, candidate.partly === 'length' ? ordered.filter(asks) : ordered, put.handed);
     return ranked === undefined ? [] : [ranked];
   });
   return { name, handed, unhanded: [...unhanded.filter((one) => one.tier === 1), ...unhanded.filter((one) => one.tier === 2)] };
@@ -296,13 +297,10 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
   const add = (kind: string, value: unknown): void => {
     if (!handed.has(kind) && !out.some((one) => one.class === kind)) out.push({ class: kind, value });
   };
-  for (const family of FAMILIES) if (family.some((kind) => handed.has(kind))) for (const kind of family) add(kind, OPEN.has(kind) ? unasked(SAMPLE.get(kind) as string | readonly unknown[], guards) : SAMPLE.get(kind));
+  for (const family of FAMILIES) if (family.some((kind) => handed.has(kind))) for (const kind of family) add(kind, SAMPLE.get(kind));
   for (const guard of guards) {
     if (guard.test !== 'compare' || guard.literal == null) continue;
-    const literal = literalOf(guard.literal);
-    // A sample need not cross a relational literal, so the number just across it is put too.
-    const step = typeof literal === 'number' && Number.isFinite(literal) ? ACROSS[guard.operator ?? ''] : undefined;
-    const literals = step === undefined ? [literal] : [literal, (literal as number) + step];
+    const literals = literalsOf(guard), [literal] = literals;
     if (guard.subject === 'typeof' && typeof literal === 'string') {
       const kind = TYPE_CLASS[literal];
       if (kind !== undefined) add(kind, SAMPLE.has(kind) ? SAMPLE.get(kind) : {});
@@ -325,6 +323,14 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
   return out;
 }
 
+/** What a comparison asks for: its literal and, as a sample need not cross a relational one, the number just across it. */
+function literalsOf(guard: ParameterGuard): readonly unknown[] {
+  if (guard.test !== 'compare' || guard.literal == null) return [];
+  const literal = literalOf(guard.literal);
+  const step = typeof literal === 'number' && Number.isFinite(literal) ? ACROSS[guard.operator ?? ''] : undefined;
+  return step === undefined ? [literal] : [literal, (literal as number) + step];
+}
+
 /**
  * A string or an array of a length, whichever the cases handed, a string where they handed both. None where neither
  * was handed, where nothing has that length, or where a note cut a string short, since it may have had it.
@@ -341,21 +347,16 @@ function lengthOf({ value }: Candidate, { value: like }: Candidate): number | un
   return typeof value === 'string' && typeof like === 'string' ? value.length : Array.isArray(value) && Array.isArray(like) ? value.length : undefined;
 }
 
-/** Whether a class already says what a length would: it has only that length, or every length it has goes the same way at the guard. */
+/**
+ * Whether a class already says what a length would: it has only that length, or every length it has goes the same way
+ * at the guard. An open class has no longest member, so its shortest and `Infinity` are put to the guard.
+ */
 function standsFor(one: Candidate, sized: Candidate, guard: ParameterGuard): boolean {
   const own = lengthOf(one, sized), length = lengthOf(sized, sized)!;
   if (own === undefined) return false;
   if (!OPEN.has(one.class)) return own === length && (SAMPLE.has(one.class) || one.class === sized.class);
   const went = (n: number): boolean => compared(n, guard.operator!, literalOf(guard.literal!));
   return !EQUALITY.has(guard.operator!) && own <= length && went(own) === went(length) && went(Infinity) === went(length);
-}
-
-/** An open class's sample, of the first length no guard asks for by name: most of the class has another length. */
-function unasked(sample: string | readonly unknown[], guards: readonly ParameterGuard[]): unknown {
-  const asked = new Set(guards.filter((guard) => guard.subject === 'length' && guard.literal != null && EQUALITY.has(guard.operator ?? '')).map((guard) => literalOf(guard.literal!)));
-  let { length } = sample;
-  while (asked.has(length)) length += 1;
-  return length === sample.length ? sample : typeof sample === 'string' ? sample.repeat(length) : sparse(length);
 }
 
 /** An array of a length that holds no element, so a huge one costs nothing. */

@@ -120,6 +120,16 @@ describe('the states a function\'s calls reached, and those its guards allow tha
     expect(states.missing.filter((state) => state.outcomes.join() === outcomes).flatMap((state) => state.but.map((one) => one.value))).toEqual(values);
   });
 
+  it('names the array a length guard asks for where the cases handed a string and an array', () => {
+    const guards: ParameterGuard[] = [
+      { name: 's', subject: 'typeof', test: 'compare', operator: '===', literal: '"string"', line: 2 },
+      { name: 's', subject: 'length', test: 'compare', operator: '===', literal: '2', line: 3 },
+    ];
+    const states = statesOf(['s'], guards, [{ case: 'a', notes: ["handed s='a'"] }, { case: 'b', notes: ['handed s=ref1 Array(1)'] }]);
+    const named = (outcomes: string): string[] => states.missing.filter((state) => state.outcomes.join() === outcomes).flatMap((state) => state.but.map((one) => one.value));
+    expect([named('true,true'), named('false,true')]).toEqual([['length 2'], ['Array(n)']]);
+  });
+
   it('names no state by a length where a story cut a handed string short', () => {
     const LIMIT: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '100', line: 2 };
     const states = statesOf(['s'], [LIMIT], [{ case: 'a', notes: ["handed s='abc'"] }, { case: 'b', notes: [`handed s='${'a'.repeat(39)}…'`] }]);
