@@ -97,7 +97,13 @@ export function Viewer({
           ? { name: 'baseline', alt: `${name} baseline`, src: url('before'), size: subject.baseline }
           : undefined
       }
-      after={{ name: 'this build', alt: `${name} candidate`, src: url('after'), size: subject.size }}
+      after={{
+        name: 'this build',
+        alt: `${name} candidate`,
+        // `modesFor` offers no mode that draws a candidate the build did not keep.
+        src: subject.has.after ? url('after') : '',
+        size: subject.size,
+      }}
       read={read}
       mask={stored}
       measured={subject}
