@@ -156,11 +156,13 @@ member accesses, which are not conditions, so its count is not a share of the at
    ten fixes, none turns on a state its arguments carry: the one that turns on time (T1)
    keeps its state in the query. A smaller read, a handed class beside the branch the call
    took, would separate I2. Count how many of those a package lists before building it.
-4. **#2273: do not build now.** There is no evidence for it here, which is not evidence
-   against it: the ten fixes were not picked to show boundaries. The shipped section
-   already offers the empty, the nullish and the number across an ordered constant, so
-   what is left is mostly printing them as arbitraries. The packages have 0 to 7 named
-   comparisons with a number each.
+4. **#2273: not supported by this sample; do not build as written.** Ten fixes from two
+   small libraries, with 0 to 7 named comparisons with a number per package, give no
+   evidence for numeric boundaries. They do not show that the direction is wrong. For
+   recorded arguments to define the boundaries of a property, it would need relations
+   between arguments, object shapes, and a corpus with ordered or numeric domains to
+   measure it on. The shipped section already offers the empty, the nullish and the
+   number across an ordered constant.
 
 Relations are the largest gap no issue holds: T3, I4 and I5 turn on one, and 2 to 57
 conditions per package test one. For T3 both lengths are already in the note. For I4
