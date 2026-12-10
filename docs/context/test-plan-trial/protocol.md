@@ -153,3 +153,10 @@ Time, tokens and cost are reported beside the result and decide nothing.
 The named commit is `64645301bb03`, for every run. The blind run's baseline uses
 packages built from the same one. **After** is that commit plus the plan's
 change to the skill, and nothing the blind run changes.
+
+## Amendment 2, 10 December 2026, before the first run
+
+The machine is shared, so test runs are capped at four workers, for every run in
+both arms and for the recording and the breaks: `VITEST_MAX_WORKERS=4` in the
+environment, and `workers: 4` in the Playwright configuration. The agent is not
+told.
