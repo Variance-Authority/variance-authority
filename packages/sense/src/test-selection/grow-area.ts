@@ -185,11 +185,12 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
   return areaOf(readings, ask).area;
 }
 
-/** {@link areaOf}'s answer: the area, and every region it says by id, folded parts apart. */
+/** {@link areaOf}'s answer: the area, every region it says by id, folded parts apart, and every row it was joined from by the same id. */
 export interface GrowAreaOf {
   readonly area: GrowArea;
   readonly regions: ReadonlyMap<string, GrowRegion>;
   readonly parts: ReadonlyMap<string, GrowRegion>;
+  readonly rows: ReadonlyMap<string, Row>;
 }
 
 /**
@@ -313,7 +314,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
     effectsUnread: [...[...(ask.effects ?? [])].flatMap(([file, effects]) => ('unread' in effects ? [{ file, reason: effects.unread }] : [])), ...unaddressed]
       .sort((one, other) => codeUnitOrder(one.file, other.file) || codeUnitOrder(one.reason, other.reason)),
   };
-  return { area, regions, parts };
+  return { area, regions, parts, rows: new Map(all.map((row) => [growId(row.file, row.key), row])) };
 }
 
 /** The rows of `area` counted by kind, and how many of them are observability holes. */

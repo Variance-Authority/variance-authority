@@ -22,7 +22,7 @@ import { nearest } from '@variance-authority/core/nearest';
 import type { CaseBody } from '../journeys.js';
 import { failedAttempt, unpassedAttempt } from '../recorded-attempts.js';
 import { areaOf, growCounts, type GrowAreaOf, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
-import { framesOf, growId, joinedRows } from './grow-rows.js';
+import { framesOf } from './grow-rows.js';
 import type { CoveringRegion } from './covering-change.js';
 import { declaredCaseKey } from './range-state.js';
 import type { ExecutionTest } from './reverse.js';
@@ -114,7 +114,7 @@ export interface GrowUnplaced {
  * `now` is `areaOf(readings, ask)`, the change's area as `grow` read it.
  * The region, its move and the counts before are read from `base` alone, joined to the change's frame, so the
  * answer holds whatever order the change's cases were written, run or claimed in; the counts after, from
- * `readings`. `joined` is `growCallers(readings, claim.id)`, read by the caller to place the runs.
+ * `readings`. `joined` is `growCallers(now, claim.id)`, read by the caller to place the runs.
  */
 export function growCloses(
   readings: readonly GrowReading[], now: GrowAreaOf, base: GrowBase | undefined, ask: GrowAsk, claim: GrowClaim, held: ClaimedCase, joined: GrowCallers,
@@ -252,13 +252,13 @@ function rejection(
 }
 
 /**
- * The region with `id` among every row `growArea` joins, guarded or
+ * The region with `id` among every row `now` was joined from, guarded or
  * not: its file, the cases the record shows entering it, a loaded one left
  * out, and for each of them, by `declaredCaseKey`, the readings whose own run
- * shows it entering. Absent when no region of the readings has that id.
+ * shows it entering. Absent when no region of the area has that id.
  */
-export function growCallers(readings: readonly GrowReading[], id: string): GrowCallers | undefined {
-  const row = joinedRows(readings).all.find((one) => growId(one.file, one.key) === id);
+export function growCallers(now: Pick<GrowAreaOf, 'rows'>, id: string): GrowCallers | undefined {
+  const row = now.rows.get(id);
   if (row === undefined) return undefined;
   const entered = new Map<string, number[]>();
   for (const test of row.callers!) {

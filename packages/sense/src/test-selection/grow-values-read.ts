@@ -12,11 +12,10 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { Route, StoryEntry } from '../story/read.js';
 import { numbered } from '../story/view.js';
-import { growCallers } from './grow-closes.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
 import { valuesOf, type ParameterValues } from './grow-values.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
-import type { GrowReading, GrowRegion } from './grow-area.js';
+import type { GrowAreaOf, GrowRegion } from './grow-area.js';
 
 /** What one function was handed, by the stories of the cases that ran it. */
 export interface FunctionValues {
@@ -61,34 +60,33 @@ export interface StoriesHeld {
 }
 
 /**
- * Each touched function of the area, as `areaOf` says it by id, with what its cases' stories say it was handed, and
+ * Each touched function of `now`, `areaOf`'s answer, with what its cases' stories say it was handed, and
  * no more than `limit` of the states its guards allow that no call reached. Only the routes of a function's cases are
  * read, each once.
  */
 export function valuesRead(
   root: string,
-  regions: ReadonlyMap<string, GrowRegion>,
-  readings: readonly GrowReading[],
+  now: Pick<GrowAreaOf, 'regions' | 'rows'>,
   cuts: ReadonlyMap<string, RecordOfRows | undefined>,
   limit: number,
   held: StoriesHeld,
 ): readonly FunctionValues[] {
   // Every row by its id, guarded or not: a region to read says no id of its own.
-  const functions = [...regions].filter(([, row]) => row.role === 'touched' && row.region === 'function')
+  const functions = [...now.regions].filter(([, row]) => row.role === 'touched' && row.region === 'function')
     .sort(([, a], [, b]) => codeUnitOrder(a.file, b.file) || a.startLine - b.startLine);
   const files = new Set(functions.map(([, row]) => row.file));
   // Only a module's text is read for guards, and only a module's calls are told by a story's `handed` notes.
   const guards = regionGuards(root, new Map([...cuts].filter(([file]) => files.has(file))));
-  const told = functions.filter(([, row]) => guards.has(row.file));
+  const modular = functions.filter(([, row]) => guards.has(row.file));
   const stories = held.entries;
-  const routes = new Map<string, Route>();
-  const routeOf = (path: string): Route => {
-    let route = routes.get(path);
-    if (route === undefined) routes.set(path, route = held.route(path));
-    return route;
+  const told = new Map<string, Told>();
+  const toldBy = (path: string): Told => {
+    let story = told.get(path);
+    if (story === undefined) told.set(path, story = toldOf(held.route(path)));
+    return story;
   };
-  return told.flatMap(([id, row]): FunctionValues[] => {
-    const joined = growCallers(readings, id);
+  return modular.flatMap(([id, row]): FunctionValues[] => {
+    const joined = now.rows.get(id);
     const cases = new Set((joined?.callers ?? []).map((test) => `${test.file}\0${test.name}`));
     const read = guards.get(row.file);
     const unread = read !== undefined && 'unread' in read ? read.unread : undefined;
@@ -97,14 +95,14 @@ export function valuesRead(
     if (own?.generator === true) return [{ ...at, stories: 0, params: [], generator: true }];
     const stopping = stories
       .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
-      .map((entry) => ({ case: `${entry.file}\0${entry.name}`, route: routeOf(entry.path) }))
-      .flatMap((one) => {
-        const notes = handedAt(one.route, row);
-        return notes === undefined ? [] : [{ ...one, notes }];
+      .flatMap((entry) => {
+        const { partial, handed } = toldBy(entry.path);
+        const notes = handed.get(placeKey(row));
+        return notes === undefined ? [] : [{ case: `${entry.file}\0${entry.name}`, partial, notes }];
       });
     // A story that stopped at the function and lost what it was handed there, or kept a note cut at the tap's length,
     // kept only part of it.
-    const incomplete = stopping.filter(({ route, notes }) => route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true || notes.some((note) => note.endsWith('…'))).length;
+    const incomplete = stopping.filter(({ partial, notes }) => partial || notes.some((note) => note.endsWith('…'))).length;
     const reaching = stopping.filter((one) => one.notes.length > 0);
     // A function of no parameter and no local a call returned into that no story noted a value of has nothing to say.
     if (reaching.length === 0 && own !== undefined && own.parameters.length === 0 && !own.guards.some((guard) => guard.returned != null)) return [];
@@ -130,18 +128,33 @@ export function valuesRead(
   });
 }
 
+/** What one story says the functions it stopped at were handed. */
+interface Told {
+  /** Whether the story dropped visits or notes, or lost a page. */
+  readonly partial: boolean;
+  /** Every `handed` and `returned` note by the place it stands on ({@link placeKey}): none under a place it stopped at and said nothing of, and no entry for one it never stopped at. */
+  readonly handed: ReadonlyMap<string, readonly string[]>;
+}
+
+function toldOf(route: Route): Told {
+  const handed = new Map<string, string[]>();
+  for (const { stop } of numbered(route)) {
+    if (stop === undefined || !('place' in stop)) continue;
+    const key = placeKey(stop.place);
+    let notes = handed.get(key);
+    if (notes === undefined) handed.set(key, notes = []);
+    for (const said of stop.said ?? []) if (said.startsWith('handed ') || said.startsWith('returned ')) notes.push(said);
+  }
+  return { partial: route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true, handed };
+}
+
 /**
- * Every `handed` and `returned` note one story says at the function's stops: a place of its
- * file and name that starts where the row does, so two declarations of one
- * name are two. None where the story stops at no such place, as one told on a
- * text where the function starts elsewhere does not.
+ * A function by its file, its name and the line it starts on, so two
+ * declarations of one name are two, and a story told on a text where the
+ * function starts elsewhere stops at none of its places.
  */
-function handedAt(route: Route, row: GrowRegion): readonly string[] | undefined {
-  const stops = numbered(route).flatMap(({ stop }) => {
-    const place = stop !== undefined && 'place' in stop ? stop.place : undefined;
-    return place?.file === row.file && place.name === row.name && place.startLine === row.startLine ? [stop!] : [];
-  });
-  return stops.length === 0 ? undefined : stops.flatMap((stop) => (stop.said ?? []).filter((said) => said.startsWith('handed ') || said.startsWith('returned ')));
+function placeKey({ file, name, startLine }: Pick<GrowRegion, 'file' | 'name'> & { readonly startLine?: number }): string {
+  return `${file}\0${name}\0${startLine}`;
 }
 
 /** A case as the stories key it, `file\0name`, by its file and its name. */

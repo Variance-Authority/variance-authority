@@ -35,7 +35,7 @@ export async function growClosed(request: ParsedGrow & { readonly closes: GrowCl
   const areaRead = await readArea(request);
   const { readings, ask, read, records, refused } = areaRead;
   const { closes } = request;
-  const joined = growCallers(readings, closes.id);
+  const joined = growCallers(areaRead.now, closes.id);
   if (joined === undefined) throw unnamed(closes.id);
   // Each reading's record says whether it holds the case and, where it does, how each attempt ended and which modules its newest run entered.
   const bytes = records.map((record) => readFileSync(record.from));
