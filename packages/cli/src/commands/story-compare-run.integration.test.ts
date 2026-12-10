@@ -29,6 +29,8 @@ const FILES: Record<string, string> = {
   'src/charge.js': [
     'export function charge(rate, total) { return total; }',
     'export function open(drawer) { return 1; }',
+    'export function tick(at) { return at; }',
+    'export function tag(name) { return name; }',
     "export function route(app) { if (app.routes === undefined) return 'none'; return 'some'; }",
     'export function stamp(at) { return 1; }',
     '',
@@ -43,6 +45,15 @@ const FILES: Record<string, string> = {
     "test('prepares', () => expect(prepare()).toBe(1));",
     "test('routes', () => expect(route({ routes: [1] })).toBe('some'));",
     "test('stamps', () => expect(stamp(process.hrtime.bigint())).toBe(1));",
+    '',
+  ].join('\n'),
+  // A story keeps 4,096 handed lines: `tag` is the last one kept where `prepare` opens one object, and past the end where it opens two.
+  'src/long.test.js': [
+    "import { expect, test } from 'vitest';",
+    "import { tag, tick } from './charge.js';",
+    "import { prepare } from './pay.js';",
+    "test('tags last', () => { prepare(); for (let at = 0; at < 4094; at += 1) tick(at % 2); expect(tag('x')).toBe('x'); });",
+    "test('ticks on', () => { for (let at = 0; at < 5000; at += 1) tick(at % 2); expect(tag('x')).toBe('x'); });",
     '',
   ].join('\n'),
 };
@@ -75,9 +86,12 @@ describe('a served change compared over a whole run, on the stories Vitest write
     writeFileSync(join(root, 'src/pay.js'), pay(2, 'open({}) && open({ more: 1 })'));
     git('commit', '-qam', 'head');
     const janus = [process.execPath, join(repository, 'packages/cli/dist/bin.js'), 'janus', '--since', 'base', '--file', 'src/pay.js', '--', ...command];
-    record('head', ...command);
-    record('base', ...janus);
-    for (const label of ['one', 'two', 'one', 'two']) record(label, ...command);
+    record('head', ...command, 'src/pay.test.js');
+    record('base', ...janus, 'src/pay.test.js');
+    for (const label of ['one', 'two', 'one', 'two']) record(label, ...command, 'src/pay.test.js');
+    record('part', ...command, 'src/pay.test.js', '-t', 'routes');
+    record('long', ...command, 'src/long.test.js');
+    record('long-base', ...janus, 'src/long.test.js');
   }, 120_000);
 
   afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -103,6 +117,17 @@ describe('a served change compared over a whole run, on the stories Vitest write
 
   it('cannot tell a case that differs only inside the served file, and names the file', async () => {
     expect((await compare('head,base')).cannotTell).toEqual({ cases: 1, leftOut: { 'src/pay.js': 1 }, incomplete: 0 });
+  });
+
+  it('counts the cases one label did not run, and does not compare them', async () => {
+    expect(await compare('head,part')).toMatchObject({ cases: 1, same: 1, missing: { head: 0, part: 4 } });
+  });
+
+  it('says a story was cut off, both where nothing separates the case and where a difference may be the cut', async () => {
+    const run = await compare('long,long-base');
+
+    expect(run).toMatchObject({ cases: 2, parted: 1, cannotTell: { cases: 1, incomplete: 1 } });
+    expect(run.entries).toMatchObject([{ cases: 1, incomplete: 1, open: { name: 'tags last' } }]);
   });
 
   it('separates nothing between two readings of one side on each label, and counts the value that changes every run', async () => {

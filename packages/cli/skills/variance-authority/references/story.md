@@ -300,6 +300,10 @@ compare  4 cases with a reading under head and base
   recorder did not see how that case ended, so it may have thrown.
 - *cannot tell* is not *nothing separates*: a file was left out, or the story is
   incomplete, and the difference may be there.
+- *an incomplete story* under an entry means a side lost part of its run, so what
+  it lacks may have run. Read that case before you act on the entry.
+- After you edit the code, record under a new label. A label keeps its earlier
+  readings, and what differs among them is left out.
 - *no reading under* counts cases one label ran and the other did not. They are
   not compared.
 - With *one reading on a side*, record both labels again before you act on an

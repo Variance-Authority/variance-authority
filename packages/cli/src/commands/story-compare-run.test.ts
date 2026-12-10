@@ -81,6 +81,13 @@ describe('two labels compared with no case named', () => {
     expect((await json()).entries[0].threw).toEqual({ head: 1, base: 0 });
   });
 
+  it('says how many cases of an entry have an incomplete story, since what one side lacks may only be lost', async () => {
+    answers = { charges: { only: [rate('head', 2)], incomplete: 1 }, refunds: { only: [rate('head', 2)] } };
+
+    expect(await text()).toContain('    1 of them has an incomplete story: what one side lacks may be in the part not recorded\n');
+    expect((await json()).entries[0]).toMatchObject({ cases: 2, incomplete: 1 });
+  });
+
   it('does not say none threw of a case whose end was not seen', async () => {
     const { stopped: _, ...unseen } = entry('refunds', 'head');
     written = [...both('charges'), unseen, entry('refunds', 'base')];
@@ -112,7 +119,7 @@ describe('two labels compared with no case named', () => {
   it('counts a case with one of the labels apart, and leaves a case with neither out', async () => {
     written = [...both('charges'), entry('refunds', 'head'), entry('lists', 'other')];
 
-    expect(await text()).toContain('  1 more case has no reading under base\n');
+    expect(await text()).toContain('  not compared, with no reading under base: 1 case\n');
     expect(await json()).toMatchObject({ cases: 1, same: 1, missing: { head: 0, base: 1 } });
   });
 

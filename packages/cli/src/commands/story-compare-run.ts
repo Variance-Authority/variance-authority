@@ -31,6 +31,8 @@ export interface RunEntry {
   readonly threw: Readonly<Record<string, number>>;
   /** Cases with a reading whose end the collector did not see, so whether it threw is not known. */
   readonly endNotSeen: number;
+  /** Cases with an incomplete story: what one side lacks there may only be in the part not recorded. */
+  readonly incomplete: number;
   /** The first of the cases, to compare on its own. */
   readonly open: { readonly file: string; readonly name: string; readonly project?: string };
 }
@@ -57,7 +59,7 @@ export interface ComparedRun {
 
 /** Compare `labels` for every case of `stories` that has a reading under each. */
 export function compareRun(root: string, stories: readonly StoryEntry[], labels: readonly string[]): ComparedRun {
-  const entries = new Map<string, { cases: number; first: Difference; against: string; threw: number[]; endNotSeen: number; open: RunEntry['open'] }>();
+  const entries = new Map<string, { cases: number; first: Difference; against: string; threw: number[]; endNotSeen: number; incomplete: number; open: RunEntry['open'] }>();
   const leftOut = new Map<string, number>();
   const missing = labels.map(() => 0);
   const unsteady = { places: 0, said: 0, order: 0 };
@@ -84,9 +86,10 @@ export function compareRun(root: string, stories: readonly StoryEntry[], labels:
     const key = JSON.stringify(first);
     const against = JSON.stringify(rest);
     const { file, name, project } = readings[0]!;
-    const entry = entries.get(key) ?? { cases: 0, first, against, threw: labels.map(() => 0), endNotSeen: 0, open: { file, name, ...(project === undefined ? {} : { project }) } };
+    const entry = entries.get(key) ?? { cases: 0, first, against, threw: labels.map(() => 0), endNotSeen: 0, incomplete: 0, open: { file, name, ...(project === undefined ? {} : { project }) } };
     entries.set(key, entry);
     entry.cases += 1;
+    if (comparison.incomplete > 0) entry.incomplete += 1;
     if (entry.against !== against) entry.against = '[]';
     for (const [at, side] of comparison.sides.entries()) if (side.stopped > 0) entry.threw[at]! += 1;
     if (sides.some((side) => side.readings.some((reading) => reading.stopped === undefined))) entry.endNotSeen += 1;
@@ -135,7 +138,7 @@ export function formatRun(run: ComparedRun, format: 'text' | 'json'): string {
   ];
   for (const label of labels) {
     const count = run.missing[label]!;
-    if (count > 0) text.push(`  ${count} more ${count === 1 ? 'case has' : 'cases have'} no reading under ${label}`);
+    if (count > 0) text.push(`  not compared, with no reading under ${label}: ${counted(count)}`);
   }
   if (run.single > 0) {
     text.push(`  one reading on a side in ${counted(run.single)}: what differs there may be a run that went another way, not the side`);
@@ -147,7 +150,7 @@ export function formatRun(run: ComparedRun, format: 'text' | 'json'): string {
     if (files.length > LISTED) text.push(`    and ${files.length - LISTED} more files left out; --format json lists them`);
     if (cannotTell.incomplete > 0) text.push(`    ${counted(cannotTell.incomplete)} ${cannotTell.incomplete === 1 ? 'has' : 'have'} an incomplete story`);
   }
-  for (const { cases, first, against = [], threw, endNotSeen, open } of entries.slice(0, LISTED)) {
+  for (const { cases, first, against = [], threw, endNotSeen, incomplete, open } of entries.slice(0, LISTED)) {
     const ended = labels.every((label) => threw[label] === 0)
       ? endNotSeen === 0 ? 'none threw' : 'none seen to throw'
       : listed(labels.map((label, at) => `${threw[label]} ${at === 0 ? 'threw ' : ''}under ${label}`));
@@ -155,6 +158,7 @@ export function formatRun(run: ComparedRun, format: 'text' | 'json'): string {
     text.push(
       '', `  ${counted(cases)}, ${ended}${endNotSeen === 0 ? '' : `, the end of ${endNotSeen} not seen`}`,
       ...[first, ...against].flatMap(differenceText),
+      ...(incomplete === 0 ? [] : [`    ${incomplete} of them ${incomplete === 1 ? 'has' : 'have'} an incomplete story: what one side lacks may be in the part not recorded`]),
       `    variance story --file ${quoted(open.file)} --name ${quoted(open.name)}${project} --compare ${quoted(labels.join(','))}`,
     );
   }

@@ -468,6 +468,9 @@ compare  4 cases with a reading under head and base
 - **`cannot tell`** counts tests where no difference was found and part of the
   run was not compared, most often the changed file itself.
 
+After you edit the code again, record it under a new label. A label keeps its
+earlier runs, and what differs between runs of one label is left out.
+
 Janus needs a runner that reads source files through Node, so Rstest has no
 `base` side to record this way.
 
