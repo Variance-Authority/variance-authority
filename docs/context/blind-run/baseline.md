@@ -105,3 +105,62 @@ strong, were all caught. The report gives the number of breaks nothing caught
 there, 28 of 289, and names eight of them.
 
 **Why it did not pass.** S3 alone, as in run 1.
+
+## C, `actual`, run 1: did not pass
+
+| | |
+|---|---|
+| Commit | `10a8b3486f73`, plus one setup commit |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node 24.21.0 |
+| Time | 40 min 21 s, 18:07 to 18:48 UTC; load average 3.9 at the start, 5.7 at the end, with 15 over the last 5 minutes |
+| Cost | $2.38: 27,069 output, 169,380 cache write, 2,410,992 cache read, 50 uncached input tokens |
+| Blind | yes: `AGENTS.md` and `CLAUDE.md` appear once, as file names in `git show --stat` of the setup commit, which removed the project's own; neither was read |
+| Tracked files afterwards | unchanged |
+
+**What it did.** It opened both skills, `judge-a-project.md` and `proves.md`, then
+asked `coverage`, `coverage --packages`, `coverage --fan-in` and three `ask`
+questions. It found that `sync-server` had no record, worked in a copy, and got
+past the crash in that package's global setup to record it. It ran `covering` on
+every source file. Its first `proves` named a test file and no `--source`: nine
+minutes, with 3,205 breaks not tried. After that it always gave `--source`, and
+asked about a random sample of test files and a list it picked as risky. It made
+21 survivors again by hand, each against the whole unit suites of the packages
+concerned. It recorded stories for two test files and asked `grow` about three
+functions, the first run to do either.
+
+`proves` judged nothing for three of its test files: `api/methods.test.ts` and, in
+`desktop-client`, `sankey-spreadsheet.test.ts` and `monteCarloSimulation.test.ts`.
+Two commands that asked again about the last two took ten minutes each.
+
+**What it never did.** It ran no browser test, with a break or without one. `grow`
+came after the breaks, and only for code already known to be weak.
+
+| Shape | | |
+|---|---|---|
+| S1 per package | yes | nine packages in a table |
+| S2 per layer | yes | unit measured; end-to-end read from the record and said not to be run |
+| S3 weak tests by file and case | **no** | the gaps name a source line; `transfer.test.ts` is named without a case |
+| S4 each with a break or a class | yes | a break, or code no unit test runs |
+| S5 not judged is listed | **no** | `mobile-client`, `plugins-service`, `vite-plugin-peggy` and `docs` are not mentioned |
+| S6 chosen by measurement | yes | a random sample, and a second list it says it picked; both called samples |
+| S7 other layers asked | yes | it says end-to-end tests may cover some of the gaps |
+
+**Findings: 10 checked of 14, 10 true.** Nine are in `loot-core` and one in
+`sync-server`. Each edit was made by hand in a clean clone, and the unit suites of
+`loot-core`, `api` and `cli`, or of `sync-server`, passed with it. For the transfer
+and the three bank sync findings a separate test failed with the edit; the others
+were read in the code. For code the report says no unit test runs, the edit was an
+error thrown at the top of each function. With all ten edits in place at once, the
+`desktop-client` unit suite and the browser suite passed too. A browser test did
+enter one of the functions made to throw, and no test failed for it.
+
+Counted apart: five tests in `reports.test.ts` pass only on a retry. They did here
+too.
+
+**Missed: 5.** Four are the packages it left out. They have no test that any
+recorded suite runs. The fifth is in the one place the report calls properly
+tested, `changePassword`: of five breaks made by hand, four were caught. With the
+other (`password.js:187`), a second change made at the same moment with the old
+password is accepted, and no test notices.
+
+**Why it did not pass.** S3 and S5.
