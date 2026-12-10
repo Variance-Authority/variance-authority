@@ -14,7 +14,7 @@ import { markRender, remountedSince, renderingInstance } from './identity.js';
 // A renderer gives itself to the hook as react-dom loads, so the hook is there first, as a setup file has it.
 installHook(globalThis as unknown as Record<string, unknown>);
 
-const { createElement: h, act, forwardRef, memo, StrictMode, useState } = await import('react');
+const { Component, createElement: h, act, forwardRef, memo, StrictMode, useState } = await import('react');
 const { createRoot } = await import('react-dom/client');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -289,6 +289,18 @@ describe('the instance React is rendering', () => {
 
     expect(seen.map(({ name, component }) => [name, component])).toEqual([['memo', Inner], ['ref', Forwarded], ['memo', Inner], ['ref', Forwarded]]);
     expect([distinct('memo'), distinct('ref')]).toEqual([1, 1]);
+  });
+
+  it('is nobody while a class component renders, whose props are no argument of a call', async () => {
+    class Panel extends Component {
+      override render() {
+        see('class');
+        return h(Row, { name: 'inside' });
+      }
+    }
+    await render(h(Panel));
+
+    expect(seen.map(({ name, component }) => [name, component])).toEqual([['class', undefined], ['inside', Row]]);
   });
 
   it('is nobody while React runs a component only to find its stack frame, as 18 does to word a warning', async () => {
