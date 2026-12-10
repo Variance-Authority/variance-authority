@@ -101,9 +101,10 @@ before a check did: the break was felt, but no check names it. Either a line
 could not run on what the break gave, in the source or in the test, and the
 language threw a `TypeError`, `SyntaxError`, `ReferenceError` or `RangeError`;
 or the test failed in a file the record probes, the asked file or one it hands
-its result to. When the row names a line of the test, check the value before
-that line uses it. A matcher that refuses its input with a `TypeError` reads so
+its result to. A matcher that refuses its input with a `TypeError` reads so
 too, and so does a helper the record probes, which it cannot tell from source.
+When the row names a line of the test that only uses the value, check the value
+before that line.
 `Failed
 with no error named` is a test that failed under a fine break where its runner
 named no error, as a process exit: nothing says what stopped it. After each

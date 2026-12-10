@@ -473,11 +473,11 @@ variance proves --file src/permissions.test.ts -- <command>...
    broken. A row that breaks a whole region, `returns nothing`, `skipped` or
    `always taken`, counts the tests that `failed`: they need the region to run,
    which is no proof that they check what it works out. Only a fine break, one
-   condition, operator, value, call or property changed, reads `proven`: a test that
-   failed on its own side, in the asked file, a helper the record does not
-   probe, or a library such as a property runner. `Noticed by code` is a test
-   that failed in a file the record probes, the source crashing: neither proof
-   nor a finding. Only Vitest tries fine breaks, so no row reads `proven`
+   condition, operator, value, call or property changed, reads `proven`: a test
+   whose check, in the asked file, a helper the record does not probe, or a
+   library such as a property runner, rejected what the break gave. `Noticed by
+   code` is a test that code stopped instead, a crash in the source or on a line
+   of the test: neither proof nor a finding. Only Vitest tries fine breaks, so no row reads `proven`
    under another runner.
 4. Ask again while a line counts a `more break` as `not tried`. One ask gives at most
    20 breaks a run of their own; the next ask reuses the verdicts the earlier

@@ -97,7 +97,7 @@ export const EXTREME: ExtremePolicy = {
     if (stopped === undefined) return 'unjudged';
     if (!stopped) return !entered ? 'notReached' : unseen === true ? 'unjudged' : 'survived';
     if (fine !== true || last?.error === undefined) return 'failed';
-    // A line of the test that crashed before any check read the value, as one of the source's would.
+    // A matcher that refuses its input with a `TypeError` reads so too: the name cannot tell the two apart.
     if (ENGINE_ERRORS.has(last.error)) return 'noticed';
     // A suite that judges by a plain throw, as a property runner does, gives no assertion's name: where the throw stands tells a check from a crash.
     const at = last.frame?.slice(0, last.frame.lastIndexOf(':'));
