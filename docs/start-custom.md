@@ -301,9 +301,8 @@ receives a plan and returns one because two different things can produce it:
   ```
 
   Only `subject` is required. The others say where people find the picture: in
-  the [catalog](../packages/tribunal/README.md#the-catalog) of Tribunal, the review
-  service you can host, this one is under `templates/receipt.html`, then
-  `Receipts`. Without them it is listed by its id, under "No known origin".
+  the catalog of [Tribunal](../packages/tribunal/README.md), the review service you
+  can host, this one is under `templates/receipt.html`, then `Receipts`. Without them it is listed by its id, under "No known origin".
 
 `notObserved` is for subjects you know about and are not observing; they appear
 in the report by name rather than vanishing. Each entry is
