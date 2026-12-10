@@ -182,10 +182,12 @@ beyond the shared part (1 region):
 To settle a group, read its tests, then break a line they all ran and run the
 group:
 
-- **All of them fail, whatever you break.** They check the same thing. Keep one,
-  or make them rows of one parameterised test.
-- **Only one fails for some break.** Its input or its assertion catches
-  something the others miss. Keep it, as a test or as a row.
+- **Every break fails all of them.** You found nothing that tells them apart.
+  Keep one, or make them rows of one parameterised test.
+- **A break fails only some of them.** Their inputs or assertions catch
+  something the others miss. Keep those, as tests or as rows.
+- **A break fails none of them.** They run that line and do not check it. An
+  assertion is missing, whatever you do with the group.
 
 Merge one group at a time, and run the breaks again after each.
 
