@@ -4,6 +4,7 @@ import { placeFrom, type CatalogPlace } from './catalog-place.js';
 import { number, optionalText, text, type Row } from './review-rows.js';
 import { recordedImage } from './objects.js';
 import { HELD, pictureHeld } from './subjects.js';
+import { everyWord, holdsWord, wordsOf } from './word-search.js';
 
 /**
  * Everything this deployment knows a project has, read a page at a time.
@@ -76,9 +77,7 @@ export function createCatalog({
 }): Catalog {
   return {
     async page({ query = '', after = ['', ''] }) {
-      const words = query.split(/\s+/).filter((word) => word !== '');
-      // `instr`, because D1 refuses a `LIKE` pattern over 50 bytes and a file
-      // path is longer. One more row than the page says whether there is a next.
+      // One more row than the page says whether there is a next.
       const [listed, oldest] = await db.batch<Row>([
         db
           .prepare(
@@ -92,14 +91,7 @@ export function createCatalog({
                         ORDER BY b.label <> '', b.at_ms DESC LIMIT 1) AS baseline
                  FROM subjects
                 WHERE project = ?1 AND (place, subject) > (?2, ?3)
-                  AND NOT EXISTS (
-                        SELECT 1 FROM json_each(?4) word
-                         WHERE instr(lower(subject || char(10)
-                                 || coalesce(origin ->> 'title', '') || char(10)
-                                 || coalesce(origin ->> 'name', '') || char(10)
-                                 || coalesce(origin ->> 'address', '') || char(10)
-                                 || coalesce(origin ->> 'file', '') || char(10)
-                                 || coalesce(components, '')), lower(word.value)) = 0)
+                  AND ${everyWord('?4', SEARCHED)}
                   AND (${HELD})
                 ORDER BY place, subject LIMIT ?5)
              SELECT page.subject, page.place, page.origin, page.build, b.branch, b.at, s.verdict,
@@ -114,7 +106,7 @@ export function createCatalog({
                  ON d.project = ?1 AND d.build = page.drawn AND d.subject = page.subject
               ORDER BY page.place, page.subject`,
           )
-          .bind(project, after[0], after[1], JSON.stringify(words), CATALOG_PAGE + 1),
+          .bind(project, after[0], after[1], wordsOf(query), CATALOG_PAGE + 1),
         db.prepare('SELECT at FROM builds WHERE project = ? ORDER BY at_ms LIMIT 1').bind(project),
       ]);
 
@@ -139,6 +131,16 @@ export function createCatalog({
     },
   };
 }
+
+/** What a search looks for a word in. */
+const SEARCHED = holdsWord(
+  'subject',
+  "origin ->> 'title'",
+  "origin ->> 'name'",
+  "origin ->> 'address'",
+  "origin ->> 'file'",
+  'components',
+);
 
 /** The newest kept build that has the subject of a `subjects` row, and meets `also`. */
 const newestBuild = (also: string): string => `(
