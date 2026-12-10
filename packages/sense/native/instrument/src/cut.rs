@@ -104,7 +104,7 @@ pub(crate) fn splice(source: &str, program: &Program, mut walker: Walker, keep: 
         (None, None) => prologue,
     };
     let from = walker.texts.len() as u32;
-    if let Some(held) = capture::call(0, &capture::module(program)) {
+    if let Some(held) = capture::call(0, &capture::module(program), &[]) {
         walker.texts.push(';');
         walker.texts.push_str(&held);
     }

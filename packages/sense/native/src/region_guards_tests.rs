@@ -98,3 +98,39 @@ fn a_generator_is_said_to_be_one() {
     let generators: Vec<bool> = guards_of(source, "f.ts").expect("it parses").into_iter().map(|function| function.generator).collect();
     assert_eq!(generators, [true, false]);
 }
+
+#[test]
+fn a_property_or_an_element_a_guard_tests_is_named_by_its_path() {
+    let source = "export function f(o: object, key: unknown[]) {\n  if (o.constructor === undefined) return true;\n  return key[1] ? o.x : null;\n}\n";
+    assert_eq!(guards(source), ["f o.constructor value compare === undefined 2", "f key[1] value truthy 3"]);
+}
+
+#[test]
+fn a_member_of_a_path_tests_it_and_a_local_that_holds_a_path_is_the_path() {
+    let source = "export function f(o: object, s: { copy_?: object }, k: string) {\n  const ctor = o.constructor;\n  if (ctor === undefined) return ctor;\n  delete s.copy_[k];\n  return o[k] || ctor.prototype;\n}\n";
+    assert_eq!(guards(source), ["f o.constructor value compare === undefined 3", "f s.copy_ value member 4", "f o.constructor value member 5"]);
+}
+
+#[test]
+fn a_local_written_or_of_a_path_written_holds_no_path() {
+    let source = "export function f(o: { a?: object; b?: object }) {\n  let a = o.a;\n  a = {};\n  const b = o.b;\n  o.b = {};\n  return a.x || b.y;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_path_written_has_no_guard_and_an_element_has_none_once_its_array_s_length_changes() {
+    let source = "export function f(o: { a?: number; b?: number }, xs: number[]) {\n  o.a = 1;\n  xs.push(1);\n  return o.a || o.b || xs[0];\n}\n";
+    assert_eq!(guards(source), ["f o.b value truthy 4"]);
+}
+
+#[test]
+fn a_mutator_named_in_brackets_moves_the_elements_as_a_dotted_one_does() {
+    let source = "export function f(xs: number[]) {\n  xs['reverse']();\n  return xs[0] === 2 || xs.length > 1;\n}\n";
+    assert_eq!(guards(source), ["f xs length compare > 1 3"]);
+}
+
+#[test]
+fn a_reordered_array_keeps_its_length_guard_and_no_element_guard_and_a_computed_write_drops_every_path() {
+    let source = "export function f(xs: number[], o: { a?: number }, k: string) {\n  xs.sort();\n  o[k] = 1;\n  if (xs[0] || o.a) return 1;\n  return xs.length > 1;\n}\n";
+    assert_eq!(guards(source), ["f xs length compare > 1 5"]);
+}

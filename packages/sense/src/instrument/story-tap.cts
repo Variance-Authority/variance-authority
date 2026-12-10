@@ -66,23 +66,20 @@
  * tax=2` for a function, `holds cart=ref1 Object, Till=ref2 class Till` for a
  * module — said where the region was entered.
  *
- * A value is shown as it is when it is a primitive, and a string is cut. An
- * object is a ref and a word: the ref is its identity, the same wherever it is
- * handed, so a reader follows one value from a provider to its consumer, and
- * the word is what it is, read without calling any of its code. What it holds
- * is never shown. A framework that knows its own objects better names them: a
- * function it puts in the realm's `Symbol.for('variance-authority.story.kind')`
- * array is asked first, and the word it answers is the kind —
- * `@variance-authority/react/story` answers `react.memo` for a memo.
+ * How each value is spelled, and each path a guard tests below a parameter,
+ * is [`story-handed.cts`](story-handed.cts)'s. A function a framework puts in
+ * the realm's `Symbol.for('variance-authority.story.kind')` array is asked
+ * first what an object is.
  *
  * ## Written to be sent as text
  *
- * {@link createTap} closes over everything it uses but {@link NOTE_LIMIT} and
- * {@link NOTE_LENGTH}, so a page that carries stories is sent its source with
- * the two constants before it: see `story/page.ts`.
+ * {@link createTap} closes over everything it uses but {@link NOTE_LIMIT},
+ * {@link NOTE_LENGTH} and `story-handed.cts`' `createHanded`, so a page that
+ * carries stories is sent its source with those before it: see `story/page.ts`.
  */
 
 import probeLog = require('./probe-log.cjs');
+import storyHanded = require('./story-handed.cjs');
 import storyParts = require('./story-parts.cjs');
 import type { ModuleId } from './index.js';
 
@@ -231,71 +228,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   // Every object a region handed over, by identity, for as long as the realm
   // holds it: refs outlive a reset, so a module's bindings, held once when it
   // ran, still name what a later case is handed.
-  const sightings = new WeakMap<object, { ref: string; kind?: string }>();
-  let refs = 0;
-  const describe = Function.prototype.toString;
-  const KIND = Symbol.for('variance-authority.story.kind');
-  let namers: { [KIND]?: unknown } | undefined;
-
-  // What the realm's frameworks call an object, from the first namer that
-  // answers. One that throws or answers anything but a word is passed over.
-  const named = (value: object): string | undefined => {
-    const asked = namers?.[KIND];
-    if (!Array.isArray(asked)) return undefined;
-    for (const namer of asked) {
-      if (typeof namer !== 'function') continue;
-      try {
-        const kind: unknown = namer(value);
-        if (typeof kind === 'string' && kind !== '') return kind;
-      } catch {
-        // A namer that cannot tell is not the story's failure.
-      }
-    }
-    return undefined;
-  };
-
-  // What an object is, in a word, read without running any of its code: no getter, no `toString` of its own, no proxy
-  // trap. Node is asked at run time, since this source is also sent to a page. FIXME: a page cannot tell, so runs it.
-  const isProxy = globalThis.process?.getBuiltinModule?.('node:util').types.isProxy;
-  const kindOf = (value: object): string => {
-    const framed = named(value) ?? (isProxy?.(value) === true ? 'proxy' : undefined);
-    if (framed !== undefined) return framed;
-    try {
-      if (typeof value === 'function') {
-        const name = Object.getOwnPropertyDescriptor(value, 'name')?.value;
-        const named = typeof name === 'string' && name !== '' ? ` ${name}` : '';
-        return describe.call(value).startsWith('class') ? `class${named}` : `function${named}`;
-      }
-      if (Array.isArray(value)) return `Array(${value.length})`;
-      const prototype = Object.getPrototypeOf(value) as object | null;
-      if (prototype === null) return 'Object';
-      const made = Object.getOwnPropertyDescriptor(prototype, 'constructor')?.value;
-      const name = typeof made === 'function' ? Object.getOwnPropertyDescriptor(made, 'name')?.value : undefined;
-      return typeof name === 'string' && name !== '' ? name : 'Object';
-    } catch {
-      return 'Object';
-    }
-  };
-
-  const shown = (value: unknown): string => {
-    if (typeof value === 'string') {
-      const cut = value.length > 39 ? `${value.slice(0, 39)}…` : value;
-      // One note is one line: a string's own line breaks are spelled.
-      return `'${cut.replace(/\r/g, '\\r').replace(/\n/g, '\\n')}'`;
-    }
-    if (typeof value === 'bigint') return `${value}n`;
-    if ((typeof value !== 'object' && typeof value !== 'function') || value === null) return String(value);
-    let sighting = sightings.get(value);
-    if (sighting === undefined) {
-      refs += 1;
-      sighting = { ref: `ref${refs}` };
-      sightings.set(value, sighting);
-    }
-    // A function's kind is its source's first word and its name, which do not change.
-    if (typeof value !== 'function') return `${sighting.ref} ${kindOf(value)}`;
-    sighting.kind ??= kindOf(value);
-    return `${sighting.ref} ${sighting.kind}`;
-  };
+  const handed = storyHanded.createHanded();
 
   const put = (text: string): string => {
     const line = text.length > NOTE_LENGTH ? `${text.slice(0, NOTE_LENGTH - 1)}…` : text;
@@ -319,7 +252,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
         if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;
       } else if (!room('handed')) return;
       try {
-        const said = names.split(',').map((name, index) => `${name}=${shown(values[index])}`);
+        const said = handed.said(names.split(','), values);
         if (region !== 0) put(`handed ${said.join(', ')}`);
         else held.set(module, put(`holds ${said.join(', ')}`));
       } catch {
@@ -463,7 +396,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       drain?.(false);
     },
     nameIn(scope: object): void {
-      namers = scope as { [KIND]?: unknown };
+      handed.nameIn(scope);
     },
     reset(): void {
       notes = [];

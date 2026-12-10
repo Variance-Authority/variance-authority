@@ -80,6 +80,8 @@ mod block;
 pub mod capture;
 #[path = "walk_decisions.rs"]
 mod decisions;
+#[path = "walk_guarded.rs"]
+pub mod guarded;
 #[path = "walk_hoisted.rs"]
 mod hoisted;
 #[path = "walk_names.rs"]
@@ -298,7 +300,16 @@ impl Walker {
 
         let entry = self.at("", owner, |w| w.open(Kind::Function, "entry", params.span.start, end, Some(owner)));
         let plan = params::plan(params, &self.probe(entry), arrow);
-        let handed = if generator { None } else { capture::call(entry, &capture::parameters(params)) };
+        let handed = if generator {
+            None
+        } else {
+            let (block, expression) = match body {
+                Body::Block(body) => (Some(body), None),
+                Body::Expression(expression) => (None, Some(expression)),
+                Body::None => (None, None),
+            };
+            capture::call(entry, &capture::parameters(params), &guarded::paths(params, block, expression))
+        };
         self.at("", entry, |w| {
             for (at, text) in plan.iter().flat_map(|plan| &plan.before) {
                 w.push(*at, format_args!("{text}"));

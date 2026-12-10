@@ -1,0 +1,218 @@
+import { createRequire } from 'node:module';
+import { createContext, runInContext } from 'node:vm';
+import { describe, expect, it } from 'vitest';
+import { instrument } from './index.js';
+import probeLists from './probe-lists.cjs';
+import probeLog from './probe-log.cjs';
+import probeSet from './probe-set.cjs';
+
+/**
+ * The tap as a seam loads it: built, because it `require`s the engine and the
+ * spelling by the names the build gives them.
+ */
+const storyTap = createRequire(import.meta.url)(
+  '../../dist/instrument/story-tap.cjs',
+) as typeof import('./story-tap.cjs');
+const { listen } = createRequire(import.meta.url)('../../dist/instrument/story-listen.cjs') as typeof import('./story-listen.cjs');
+
+type Engine = ReturnType<typeof probeLog.createEngine>;
+
+/** What each bucket's read-out holds, with the evaluating bit beside each ordinal. */
+function presence(engine: Engine, bucket: ReturnType<Engine['open']>): unknown {
+  return probeLists.lists(engine.read(bucket), true);
+}
+
+const HANDED = `
+const cart = { items: new Array(1000).fill(0) };
+const label = 'x'.repeat(100);
+class Till {}
+function total(c, { tax }, ...rest) { return c.items.length + tax + rest.length }
+function* lines(c) { yield c }
+function checkout(n) { out.push(total(cart, { tax: n }, label, new Till())); out.push([...lines(cart)].length) }
+`;
+
+/** {@link HANDED} evaluated once against a fresh engine's root, or a tap in front of it. */
+function handed(tapped: boolean) {
+  const engine = probeLog.createEngine(false, probeSet.probeSet);
+  engine.use(engine.open('case'));
+  const tap = tapped ? storyTap.createTap(engine, storyTap.TAPE_LIMIT) : undefined;
+  const context = createContext({ out: [], __VA__: tap?.root ?? engine.root });
+  runInContext(instrument(HANDED, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+  return { tap, run: (code: string): unknown => runInContext(code, context) };
+}
+
+describe('what a function was handed, and what a module holds', () => {
+  it('names an object by a ref, the same one wherever it goes, and never its contents', () => {
+    const { tap, run } = handed(true);
+
+    run('checkout(2)');
+
+    expect(tap!.read().notes.map(([, , text]) => text)).toEqual([
+      `holds cart=ref1 Object, label='${'x'.repeat(39)}…', Till=ref2 class Till, total=ref3 function total, lines=ref4 function lines, checkout=ref5 function checkout`,
+      'handed n=2',
+      'handed c=ref1 Object, tax=2, rest=ref6 Array(2), c.items=ref7 Array(1000)',
+    ]);
+    // A generator's body is left as it was: what it was handed is not asked for.
+    expect(run('out')).toEqual([1004, 1]);
+  });
+
+  it('names an object by the same ref in a later case, since the realm still holds it', () => {
+    const { tap, run } = handed(true);
+
+    run('checkout(2)');
+    tap!.reset();
+    run('checkout(3)');
+
+    expect(tap!.read().notes.map(([, , text]) => text)).toContain('handed c=ref1 Object, tax=3, rest=ref8 Array(2), c.items=ref7 Array(1000)');
+  });
+
+  it('keeps what each module holds past a reset, since a module runs once and its cases come after', () => {
+    const { tap, run } = handed(true);
+
+    tap!.reset();
+    run('checkout(2)');
+
+    const { held, notes } = tap!.read();
+    expect(notes.map(([, , text]) => text)).not.toContainEqual(expect.stringMatching(/^holds /));
+    expect([...held]).toEqual([['fixture.js', expect.stringMatching(/^holds cart=ref1 Object, label=/)]]);
+  });
+
+  it('names an object by what its framework calls it, when the framework said so to the realm', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const branded = (value: object): string | undefined => {
+      const brand = Object.getOwnPropertyDescriptor(value, 'brand')?.value;
+      return typeof brand === 'string' ? brand : undefined;
+    };
+    const failing = (): string => {
+      throw new Error('a framework that cannot tell');
+    };
+    const scope = { __VA__: tap.root, [Symbol.for('variance-authority.story.kind')]: [failing, branded] };
+    listen(tap, scope);
+    const source = "const Theme = { brand: 'ui.theme' };\nconst Plain = { other: 1 };\n";
+    runInContext(instrument(source, 'fixture.js')!.code, createContext(scope), { filename: 'fixture.js' });
+
+    // A namer that throws is passed over, and an object no namer knows is named as before.
+    expect(tap.read().notes.map(([, , text]) => text)).toEqual(['holds Theme=ref1 ui.theme, Plain=ref2 Object']);
+  });
+
+  it('never crowds out what the code said, however often a function is handed something', () => {
+    const { tap, run } = handed(true);
+
+    for (let call = 0; call <= storyTap.NOTE_LIMIT; call += 1) run('total(cart, { tax: 0 })');
+    tap!.note('console.log done');
+
+    const notes = tap!.read().notes.map(([, , text]) => text);
+    expect(notes.at(-1)).toBe('console.log done');
+    expect(notes.filter((text) => text.startsWith('handed '))).toHaveLength(storyTap.NOTE_LIMIT - 1);
+  });
+
+  it('spells a string on one line', () => {
+    const { tap, run } = handed(true);
+
+    run(`total(cart, { tax: 'a\\nb' })`);
+
+    expect(tap!.read().notes.at(-1)![2]).toBe("handed c=ref1 Object, tax='a\\nb', rest=ref6 Array(0), c.items=ref7 Array(1000)");
+  });
+
+  it('names a proxy without running its traps, so no trap is taped, says what it was handed, or is present', () => {
+    const source = `let trapped = 0;
+const draft = new Proxy({}, { getPrototypeOf(target) { trapped += 1; return Object.getPrototypeOf(target) } });
+function keep(d) { return d }`;
+    const [plain, engine] = [probeLog.createEngine(false, probeSet.probeSet), probeLog.createEngine(false, probeSet.probeSet)];
+    const [plainCase, bucket] = [plain.open('case'), engine.open('case')];
+    plain.use(plainCase);
+    engine.use(bucket);
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const contexts = [createContext({ __VA__: plain.root }), createContext({ __VA__: tap.root })];
+    for (const context of contexts) runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+    const [, context] = contexts;
+    const before = tap.read().taped;
+
+    for (const each of contexts) runInContext('keep(draft)', each);
+
+    // The trap is the handler's code: had it run, the story would record a presence the run without it does not.
+    expect(presence(engine, bucket)).toEqual(presence(plain, plainCase));
+    expect(tap.read().notes.map(([, , text]) => text)).toEqual([
+      expect.stringMatching(/^holds trapped=0, draft=ref1 proxy, keep=ref\d+ function keep$/),
+      'handed d=ref1 proxy',
+    ]);
+    expect(tap.read().taped - before).toBe(1);
+    expect(runInContext('trapped', context)).toBe(0);
+  });
+
+  it('says the property a guard tests below a parameter, and leaves out one only a getter or a proxy holds', () => {
+    const source = `let got = 0, trapped = 0;
+const plain = { size: 2, tags: ['a'] };
+const lazy = { get size() { got += 1; return 2 }, tags: [] };
+const draft = new Proxy({ size: 1 }, { getOwnPropertyDescriptor(target, key) { trapped += 1; return Reflect.getOwnPropertyDescriptor(target, key) } });
+function weigh(o) { if (o.size === 0 || !o.tags || o.constructor === undefined) return 0; return 1 }`;
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const context = createContext({ __VA__: tap.root });
+    runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+
+    for (const call of ['weigh(plain)', 'weigh(lazy)', 'weigh(draft)', 'weigh(null)']) {
+      try {
+        runInContext(call, context);
+      } catch {
+        // `weigh(null)` throws in the code itself, after the tap has said what it was handed.
+      }
+    }
+
+    // What a getter or a trap holds is the object's code: read, it would run in the story and nowhere else.
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('handed '))).toEqual([
+      'handed o=ref1 Object, o.size=2, o.tags=ref5 Array(1), o.constructor=ref6 function Object',
+      'handed o=ref2 Object, o.tags=ref7 Array(0), o.constructor=ref6 function Object',
+      'handed o=ref3 proxy',
+      'handed o=null',
+    ]);
+    expect(runInContext('[got, trapped]', context)).toEqual([1, 0]);
+  });
+
+  it('reads a path below a string as the code does, and runs no trap and no inherited field to name the value at a path', () => {
+    const source = `let trapped = 0;
+const handler = { getOwnPropertyDescriptor(t, k) { trapped += 1; return Reflect.getOwnPropertyDescriptor(t, k) }, getPrototypeOf(t) { trapped += 1; return Reflect.getPrototypeOf(t) } };
+const kid = { kid: new Proxy({}, handler) };
+const odd = { kid: Object.create(new Proxy({}, handler)) };
+const lazy = { get kid() { return 1 } };
+function look(o) { return !o.kid }
+function second(key) { return key[1] === 'a' }`;
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    // A framework's namer reads the value it is asked about, so a proxy must never reach it.
+    const branded = (value: object): string | undefined => {
+      const brand = Object.getOwnPropertyDescriptor(value, 'brand')?.value;
+      return typeof brand === 'string' ? brand : undefined;
+    };
+    const scope = { __VA__: tap.root, [Symbol.for('variance-authority.story.kind')]: [branded] };
+    listen(tap, scope);
+    const context = createContext(scope);
+    runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+
+    for (const call of ['look(kid)', 'look(odd)', "second('xa')", "second(['x', 'a'])", "Object.prototype.value = 'inherited'; look(lazy)"]) {
+      runInContext(call, context);
+    }
+
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('handed '))).toEqual([
+      expect.stringMatching(/^handed o=ref\d+ Object, o\.kid=ref\d+ proxy$/),
+      expect.stringMatching(/^handed o=ref\d+ Object, o\.kid=ref\d+ Object$/),
+      "handed key='xa', key[1]='a'",
+      expect.stringMatching(/^handed key=ref\d+ Array\(2\), key\[1\]='a'$/),
+      expect.stringMatching(/^handed o=ref\d+ Object$/),
+    ]);
+    expect(runInContext('trapped', context)).toBe(0);
+  });
+
+  it('asks nothing of a module when no story listens', () => {
+    const { run } = handed(false);
+
+    run('checkout(2)');
+
+    expect(run('out')).toEqual([1004, 1]);
+    expect(run('__vaL')).toBeUndefined();
+  });
+});

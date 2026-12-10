@@ -627,8 +627,13 @@ Object`, `ref6 Array(3)`, `ref2 function ThemeProvider`, `ref3 react.memo`.
 A React context, memo or element is named by React's own word, such as
 `react.context`, when the suite's setup files include
 `@variance-authority/react/story` from [React](../packages/react); without it,
-each is an `Object`. A story never shows what an object holds, and it calls none of its getters to
-say what it is, though a `Proxy` still runs its traps. A string, a number or
+each is an `Object`. A story shows what an object holds only where a guard in
+the function tests it one level below a parameter, such as `o.size` or
+`key[1]`: `handed o=ref1 Object, o.size=2`. It reads that value as an own data
+property up the prototype chain, so no getter and no `Proxy` trap runs for it,
+and it leaves the path out where a getter or a proxy holds it, and in a browser
+page, where a proxy cannot be told apart. It runs no getter and no trap to say
+what an object is either: a `Proxy` is a `proxy`. A string, a number or
 any other primitive is written as it is, so a token a function is handed lands
 in the story file beside the rest. The ref is the object's identity for the
 whole run, so the same ref at two steps is the same object: here `Panel` read
@@ -648,7 +653,8 @@ neither is what a function returned.
 
 ## What the code prints
 
-For any other value — one inside an object, or one no function was handed —
+For any other value — one inside an object that no guard tests, or one no
+function was handed —
 the lines the code prints are what give it, printed from the code under test,
 never from the test, and three sources write them under
 their step:
