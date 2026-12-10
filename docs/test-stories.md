@@ -13,8 +13,9 @@ once](#what-did-a-change-do-under-tests-that-still-pass), before and after a cha
 
 ## Explain a test without recording a story
 
-Name a test no story was recorded for, and `variance story` explains it from
-the record every ordinary run keeps:
+With [Sense set up for your runner](#record-one), name a test no story was
+recorded for, and `variance story` explains it from the record every ordinary
+run keeps:
 
 ```bash
 variance story --file src/cart.test.ts --name "cart > removes the last item"
@@ -432,7 +433,8 @@ holds on every reading.
 
 A green run shows that no assertion failed. It does not show what the code did
 differently. Record the tests of the change on both sides of it, then compare
-the two labels without naming a test.
+the two labels without naming a test. Name only the test files that cover the
+changed code: a recorded run of a whole suite is slow, and its stories are large.
 
 Say a change to `src/checkout.ts` hands `charge` the currency as `'eur'`, where
 it was `'EUR'`. Record the test file twice as it is, and twice with
