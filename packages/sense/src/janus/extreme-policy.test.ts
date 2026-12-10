@@ -50,6 +50,15 @@ describe('EXTREME.verdict', () => {
     expect(EXTREME.verdict({ stopped: undefined, entered: true })).toBe('unjudged');
   });
 
+  it('reads every stop under the break of a whole region failed, wherever its error was thrown, and a pass under it as under any break', () => {
+    const under = (frame: string) => EXTREME.verdict({ stopped: true, entered: true, whole: true, asked: 'test/total.test.ts', sources: new Set(['src/total.ts']), last: { ended: 'failed', error: 'AssertionError', frame } });
+
+    expect([under('test/total.test.ts:5'), under('test/helpers.ts:9'), under('src/total.ts:2')]).toEqual(['failed', 'failed', 'failed']);
+    expect(EXTREME.verdict({ stopped: false, entered: true, whole: true })).toBe('survived');
+    expect(EXTREME.verdict({ stopped: false, entered: false, whole: true })).toBe('notReached');
+    expect(EXTREME.verdict({ stopped: undefined, entered: true, whole: true })).toBe('unjudged');
+  });
+
   it('leaves a pass unjudged when its run saw the function entered but not the broken site reached, and judges a stop in that run as any other', () => {
     expect(EXTREME.verdict({ stopped: false, entered: true, unseen: true })).toBe('unjudged');
     expect(EXTREME.verdict({ stopped: false, entered: false, unseen: true })).toBe('notReached');

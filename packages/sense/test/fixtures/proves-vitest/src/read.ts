@@ -1,1 +1,1 @@
-export function read(made: { n: number }): number { return made.n; }
+export function read(made: { at: { n: number } }): number { return made.at.n; }

@@ -1,9 +1,7 @@
 // compass: variance-authority.reach
 /**
- * What the recorded tests of one test file would not notice broken. A region
- * every asked test that entered it passed without an assertion is answered
- * from the record, and none of its breaks is run. Each other region an asked
- * test entered is broken in the extreme every way the policy names for its
+ * What the recorded tests of one test file would not notice broken. Each
+ * region an asked test entered is broken in the extreme every way the policy names for its
  * kind, served under a command that runs the tests, and every
  * asked test that entered it is judged by its own record of that run: the
  * extreme mutation of pseudo-tested code (Niedermayr, Juergens & Wagner, CSED
@@ -362,7 +360,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
           if (served.late) return [testName, { verdict: 'hung' }];
           const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, so only a fine break the shared runs left unjudged is unseen.
-          const verdict = judging.verdict({ ...end, unseen: !own(item) });
+          const verdict = judging.verdict({ ...end, unseen: !own(item), whole: row.site === undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });

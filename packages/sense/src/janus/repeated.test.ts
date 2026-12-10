@@ -183,7 +183,7 @@ describe('repeatedRun', () => {
     expect((await judged(false))?.get('one')?.verdict).toBe('failed');
   });
 
-  it('gives a break the verdicts of the tests the runs judged when another test of it failed after its closing attempt, fine or region alike, leaving the caller to say which waits for a run of its own', async () => {
+  it('gives a break the verdicts of the tests the runs judged when another test of it failed after its closing attempt, fine or region alike, a fine one proven and a region\'s failed by the same stop, leaving the caller to say which waits for a run of its own', async () => {
     const [region] = breaks();
     const fine = { ...region!, span: fineSites('src.js', SOURCE, region!.span, [region!.span])[0]!, operator: 'bumped' as const };
     const judged = async (each: NonNullable<typeof region> | typeof fine) => {
@@ -192,7 +192,7 @@ describe('repeatedRun', () => {
         const said = ['one', 'two'].flatMap((name) => [
           { name, repeat: 0, hit: [0], failed: false },
           { name, repeat: 1, break: 0, begun: true },
-          { name, repeat: 1, break: 0, reached: true, failed: true, message: 'broke' },
+          { name, repeat: 1, break: 0, reached: true, failed: true, message: 'broke', error: 'AssertionError' },
           { name, repeat: 2, control: true, hit: [0], failed: false },
         ]);
         appendFileSync(join(out, '1.jsonl'), [{ planned: 2 }, ...said, { name: 'two', late: true }].map((line) => `${JSON.stringify(line)}\n`).join(''));
@@ -202,7 +202,7 @@ describe('repeatedRun', () => {
       return ends[0] === undefined ? undefined : Object.fromEntries([...ends[0]].map(([name, end]) => [name, end.verdict]));
     };
 
-    expect([await judged(fine), await judged(region!)]).toEqual([{ one: 'failed' }, { one: 'failed' }]);
+    expect([await judged(fine), await judged(region!)]).toEqual([{ one: 'proven' }, { one: 'failed' }]);
   });
 
   it('hands the seam a deadline scaled from each test\'s own clean attempt, so a 1 s test may take 2 s but not 5 s, and a few-ms test is stopped well before 2 s, and calls hung the test whose break attempt the seam stopped at it, while another test of the break keeps its verdict', async () => {

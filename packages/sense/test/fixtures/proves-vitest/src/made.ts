@@ -1,1 +1,1 @@
-export function made(): { n: number } { return { n: 1 }; }
+export function made(): { at: { n: number } } { return { at: { n: 1 } }; }
