@@ -14,6 +14,7 @@ import {
 } from './concern-types.js';
 import { ReviewError, instant, number, optionalText, text, type Row } from './review-rows.js';
 import { pictureHeld } from './subjects.js';
+import { everyWord, holdsWord, wordsOf } from './word-search.js';
 
 /**
  * "Looks suspicious", kept.
@@ -235,8 +236,7 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
     narrow('c.subject IN (SELECT subject FROM build_subjects WHERE project = c.project AND build = ?)', query.seenIn);
     narrow('c.id < ?', query.before);
     narrow(`(SELECT e.state FROM ${TRAIL} ORDER BY e.seq DESC LIMIT 1) = ?`, query.state);
-    const words = (query.query ?? '').split(/\s+/).filter((word) => word !== '');
-    narrow(MENTIONS, words.length === 0 ? undefined : JSON.stringify(words));
+    narrow(MENTIONS, query.query === undefined ? undefined : wordsOf(query.query));
 
     // One more than the page says whether there is a next.
     const { limit } = query;
@@ -250,13 +250,11 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
 /** The steps of the concern `c`. */
 const TRAIL = 'concern_events e WHERE e.project = c.project AND e.concern = c.id';
 
-/** Every word is somewhere in the concern. `instr`, for the reason the catalog's search uses it. */
-const MENTIONS = `NOT EXISTS (
-  SELECT 1 FROM json_each(?) word
-   WHERE instr(lower(c.title || char(10) || c.subject), lower(word.value)) = 0
-     AND NOT EXISTS (
-           SELECT 1 FROM ${TRAIL}
-              AND instr(lower(coalesce(e.note, '') || char(10) || coalesce(e.hypothesis, '')), lower(word.value)) > 0))`;
+/** Every word is somewhere in the concern or its steps. */
+const MENTIONS = everyWord(
+  '?',
+  `${holdsWord('c.title', 'c.subject')} OR EXISTS (SELECT 1 FROM ${TRAIL} AND ${holdsWord('e.note', 'e.hypothesis')})`,
+);
 
 interface RaisedOn {
   readonly build: string | null;
