@@ -20,6 +20,7 @@ import {
   numbered,
   pick,
   readRoute,
+  SAID,
   saidText,
   STORY_VARIABLE,
   through,
@@ -28,6 +29,7 @@ import {
   untapedText,
   window,
   type Comparison,
+  type Drawing,
   type Gap,
   type Line,
   type Route,
@@ -190,11 +192,34 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
   const drawn = drawings(part.lines, packageOf, part.open);
   const width = String(steps).length;
   const starts = armStarts(lines, route.untaken);
-  const texts = drawn.map((drawing) => drawingText(drawing, route.before.length > 0, width, route.untaken, starts));
-  const chosen = pick(texts.map(size), answer.zoom !== undefined && 'whole' in answer.zoom);
+  const draw = (drawing: Drawing) => drawingText(drawing, route.before.length > 0, width, route.untaken, starts);
+  const whole = answer.zoom !== undefined && 'whole' in answer.zoom;
+  const sizes: number[] = [];
+  // Everything the answer says with the part drawn at one level: its length is what a level is chosen by.
+  const told = (at: number, body: readonly string[], opening?: number): string => {
+    const text = header(route, steps, answer.reading, opening);
+    const reading = drawn[at]!;
+    if (steps === 0) text.push('', '  the test ran no instrumented code');
+    else if (part.lines.length === 0) text.push('', `  the test does not go through ${part.asked ?? 'such a step'}`);
+    else {
+      if (at + 1 < drawn.length) {
+        text.push(
+          `  drawn by ${reading.level}: by ${drawn[at + 1]!.level} it would be ${sizes[at + 1]} characters, and a story is kept under ${BUDGET};`,
+          '  narrow it with --in <file>, --package <name> or --around <step>, or read every step with --whole',
+        );
+      }
+      if (part.kept !== undefined) text.push(`  ${part.kept}`);
+      text.push(...keyOf(reading), ...body);
+    }
+    return `${text.join('\n')}\n`;
+  };
+  // Finest first: a level says how long the next one down would be.
+  const texts = drawn.map(draw);
+  for (let at = drawn.length - 1; at >= 0; at -= 1) sizes[at] = told(at, texts[at]!).length;
+  const chosen = pick(sizes, whole);
   const reading = drawn[chosen]!;
-  const finer = chosen + 1 < drawn.length ? { level: drawn[chosen + 1]!.level, characters: size(texts[chosen + 1]!) } : undefined;
   if (format === 'json') {
+    const finer = chosen + 1 < drawn.length ? { level: drawn[chosen + 1]!.level, characters: sizes[chosen + 1] } : undefined;
     const shown = 'lines' in reading ? { ...reading, lines: reading.lines.map(lineJson) } : reading;
     const never = 'lines' in reading ? drawnUntaken(reading.lines, route.untaken) : [];
     return `${JSON.stringify({
@@ -202,45 +227,63 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
       ...(finer === undefined ? {} : { finer }),
     }, null, 2)}\n`;
   }
-  const text = header(route, steps, answer.reading);
-  if (steps === 0) text.push('', '  the test ran no instrumented code');
-  else if (part.lines.length === 0) text.push('', `  the test does not go through ${part.asked ?? 'such a step'}`);
-  else {
-    if (finer !== undefined) {
-      text.push(
-        `  drawn by ${reading.level}: by ${finer.level} it would be ${finer.characters} characters, and a story is kept under ${BUDGET};`,
-        '  narrow it with --in <file>, --package <name> or --around <step>, or read every step with --whole',
-      );
-    }
-    if (part.kept !== undefined) text.push(`  ${part.kept}`);
-    if (reading.level === 'steps') {
-      text.push(`  passed through ${listed(reading.passed)}, one line for each series of steps in a row there; open one with --package <name>`);
-    }
-    if (reading.level === 'declarations') {
-      text.push('  key  step   the test going into a function or coming back to it; 39×6 is step 39, repeated 6 times');
-    }
-    if ('lines' in reading) {
-      text.push(
-        '  key  step   one function, method or callback, from the test going in or coming back until it goes to another',
-        '       ×N     beside a function, how many times the test called it at this step; beside a branch or a loop, how',
-        '              many times it ran there; under `steps a-b ran N times`, every pass of them is added',
-        '       ✗      a branch the test never took, or a loop whose body never ran',
-        '       ↑      a branch or a loop body the test went into at an earlier step; this step runs inside it',
-        '       in 255 then:  inside the `then` branch of the `if` on line 255',
-      );
-    }
-    text.push(...texts[chosen]!);
+  if (whole || sizes[chosen]! < BUDGET) return told(chosen, texts[chosen]!);
+  return fitted(reading, (drawing, left, opening) =>
+    told(chosen, left === undefined ? draw(drawing) : [...draw(drawing), `  … and ${left}`], opening));
+}
+
+/**
+ * The coarsest drawing, when the answer is too long even with it: fewer of the
+ * lines said before the first step, which count the rest, and only then fewer
+ * of the packages or files, with how many are left out.
+ */
+function fitted(reading: Drawing, told: (drawing: Drawing, left: string | undefined, opening: number) => string): string {
+  for (let opening = SAID - 1; opening >= 0; opening -= 1) {
+    const text = told(reading, undefined, opening);
+    if (text.length < BUDGET) return text;
   }
-  return `${text.join('\n')}\n`;
+  const rows = 'packages' in reading ? reading.packages.length : 'files' in reading ? reading.files.length : 0;
+  const cut = (shown: number): string => {
+    const left = rows - shown;
+    if ('packages' in reading) return told({ ...reading, packages: reading.packages.slice(0, shown) }, `${left} more ${left === 1 ? 'package' : 'packages'}`, 0);
+    if ('files' in reading) return told({ ...reading, files: reading.files.slice(0, shown) }, `${left} more ${left === 1 ? 'file' : 'files'}`, 0);
+    return told(reading, undefined, 0);
+  };
+  // The most rows that fit: `fits` do, `over` do not.
+  let fits = 0;
+  let over = rows;
+  while (over - fits > 1) {
+    const middle = (fits + over) >> 1;
+    if (cut(middle).length < BUDGET) fits = middle;
+    else over = middle;
+  }
+  return cut(fits);
 }
 
-/** How long a reading is, in characters. */
-function size(text: readonly string[]): number {
-  return text.reduce((sum, line) => sum + line.length + 1, 0);
+/** What a drawing's marks mean, said above it. */
+function keyOf(reading: Drawing): string[] {
+  const text: string[] = [];
+  if (reading.level === 'steps') {
+    text.push(`  passed through ${listed(reading.passed)}, one line for each series of steps in a row there; open one with --package <name>`);
+  }
+  if (reading.level === 'declarations') {
+    text.push('  key  step   the test going into a function or coming back to it; 39×6 is step 39, repeated 6 times');
+  }
+  if ('lines' in reading) {
+    text.push(
+      '  key  step   one function, method or callback, from the test going in or coming back until it goes to another',
+      '       ×N     beside a function, how many times the test called it at this step; beside a branch or a loop, how',
+      '              many times it ran there; under `steps a-b ran N times`, every pass of them is added',
+      '       ✗      a branch the test never took, or a loop whose body never ran',
+      '       ↑      a branch or a loop body the test went into at an earlier step; this step runs inside it',
+      '       in 255 then:  inside the `then` branch of the `if` on line 255',
+    );
+  }
+  return text;
 }
 
-
-function header(route: Route, steps: number, reading: Extract<StoryAnswer, { route: Route }>['reading']): string[] {
+/** What is said above a drawing, with up to `opening` lines of each kind said before the first step. */
+function header(route: Route, steps: number, reading: Extract<StoryAnswer, { route: Route }>['reading'], opening = SAID): string[] {
   const files = route.files.length;
   const lines = [
     `story  ${route.file} > ${route.name}`,
@@ -268,7 +311,7 @@ function header(route: Route, steps: number, reading: Extract<StoryAnswer, { rou
   lines.push(...unnotedText(route).map((line) => `  ${line}`));
   for (const [part, said] of [['before the test', route.opening?.before], ['the test', route.opening?.route]] as const) {
     if (said === undefined) continue;
-    lines.push(`  said as ${part} began, before its first step:`, ...saidText(said, '    '));
+    lines.push(`  said as ${part} began, before its first step:`, ...saidText(said, '    ', opening));
   }
   lines.push(...unresolvedText(route).map((line) => `  ${line}`));
   return lines;

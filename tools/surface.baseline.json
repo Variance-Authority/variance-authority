@@ -4051,6 +4051,7 @@
         "RecordedExplanation": "interface",
         "Region": "interface",
         "Route": "interface",
+        "SAID": "const",
         "STORY_VARIABLE": "const",
         "Side": "interface",
         "SideSummary": "interface",
