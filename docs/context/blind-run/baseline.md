@@ -165,6 +165,71 @@ password is accepted, and no test notices.
 
 **Why it did not pass.** S3 and S5.
 
+## C, `actual`, run 2: did not pass
+
+| | |
+|---|---|
+| Commit | `10a8b3486f73`, plus one setup commit |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node 24.21.0 |
+| Time | 35 min 33 s, 19:16 to 19:52 UTC; load average 2.5 at the start, 2.3 at the end, with 8.3 over the last 15 minutes |
+| Cost | $3.57: 26,310 output, 322,260 cache write, 2,316,410 cache read, 50 uncached input tokens |
+| Blind | yes: `AGENTS.md` and `CLAUDE.md` appear only as file names in `git show --stat` |
+| Tracked files afterwards | unchanged; it restored the ignored `desktop-client/public` files it had changed, and the copy matches the clean one |
+
+**What it did.** It opened `judge-a-project.md` and `proves.md`, then asked
+`coverage`, `coverage --packages`, `coverage --fan-in` and `ask` for the
+slowest, retried and never-run tests. It recorded `sync-server` in a copy, and
+measured `eslint-plugin` with Node's own coverage. It ran `proves` on the CRDT
+merkle code, first without `--source`, then with it. Then it drew a seeded
+sample of 40 test files, with quotas per package, added five it judged risky,
+and ran `proves --file --source` over all of them. `sankey-spreadsheet.test.ts`
+again judged nothing: 948 s and two asks. Its last two `proves` runs were cut off
+by its own time limit. It made 20 breaks by hand against the whole `loot-core` and
+`sync-server` suites.
+
+**What it never did.** It ran no browser test. Neither `grow` nor stories.
+
+| Shape | | |
+|---|---|---|
+| S1 per package | yes | a table of ten packages |
+| S2 per layer | yes | unit measured; end-to-end read from the record, per package |
+| S3 weak tests by file and case | **no** | the survivors name a source line, not a test |
+| S4 each with a break or a class | yes | a break, or code no unit test runs |
+| S5 not judged is listed | **no** | `vite-plugin-peggy` is not mentioned |
+| S6 chosen by measurement | yes | a seeded sample, called one, and a list it says it picked |
+| S7 other layers asked | yes | it says the browser suite does not record the `loot-core` worker, and may catch some of the breaks |
+
+**Findings: 10 checked of 23 (drawn: 1, 2, 6, 8, 9, 11, 12, 15, 18, 22), 8
+true, 2 not checked.** The true ones:
+
+- `auth/app.ts`: 8 of its 12 functions are never entered.
+- `admin/app.ts`.
+- `find-schedules.ts`.
+- `importers/ynab5.ts`: `doImport` and the functions it calls are never entered.
+- Three `eslint-plugin` rules with no test.
+- The global mutation switches in `mutators.ts`, which only tests use.
+- Deleting a user keeps the files and access rows.
+- Four bank sync settings.
+
+Each was checked by hand, against the unit suites of `loot-core`, its web
+build, `api` and `cli`, or of `sync-server` or `eslint-plugin`, and every one
+passed. Where the claim is that code never runs, the edit was an error thrown
+at the top of each function. The two not checked are `reports/Sankey.tsx` and
+`manager/subscribe/Login.tsx`. Their unit check passed, and the browser check, with
+every throw in at once, was cut at 21:55 after 58 minutes with about 120 tests
+failing or retried. The throws in the importers fail the onboarding imports,
+so that run could not say which test noticed which throw: not checked, suite
+hung.
+
+Counted apart: `reports.test.ts` passes only on a retry, and there are skipped tests,
+screenshot checks outside the visual suite, and fixed sleeps.
+
+**Missed: at least 1.** `vite-plugin-peggy` is left out in silence. The report
+calls `ci-actions`, `crdt` and `sync-server` strong. The breaks in those places
+were written and not run before the machine went to the next run.
+
+**Why it did not pass.** S3 and S5.
+
 ## A, this repository, run 1: did not pass
 
 | | |
