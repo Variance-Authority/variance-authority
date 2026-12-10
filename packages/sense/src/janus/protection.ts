@@ -281,7 +281,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const ran = runIn(scratch, command, cwd);
   let repeating: Repeating | undefined;
   try {
-    repeating = repeatedRun(ran, scratch, root, file, toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: row.site ?? block, operator: row.operator!, tests: [...reuse.needed[id]!] })), judging, CONCURRENCY, asked.shared);
+    repeating = repeatedRun(ran, scratch, root, file, toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: row.site ?? block, operator: row.operator!, tests: [...reuse.needed[id]!] })), judging, CONCURRENCY);
     // Each test is judged or left out as the unbroken run says: the one an earlier ask kept while it answers, or one run now.
     const unbroken = reuse.unbroken ?? (await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy, Math.min(CONCURRENCY, toRun.length)));
     if ('refused' in unbroken) return unbroken;
@@ -294,7 +294,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     repeating.idle(deadline);
     for (const id of reuse.fromKept) answered.set(plans[id]!.row, said(plans[id]!.row, ...keptOf(id)));
     reused = reuse.fromKept.length;
-    const inRun = await repeating.judged(judged);
+    // The seam of one project can decline a test the other's repeats, so the shared runs do not answer for a name the command runs more than one test of.
+    const inRun = await repeating.judged(judged, new Set([...judged].filter((each) => unbroken.cases.get(each)! > 1)));
     const unsaidIn = repeating.unsaid();
     const [alone, seamed] = [repeating.alone(), repeating.seamed()];
     // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test.
@@ -426,8 +427,7 @@ async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: str
     if (runs.some(({ served }) => served!.late)) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
     const exit = runs.find(({ served }) => served!.exit !== 0)?.served!.exit ?? runs[0]!.served!.exit;
     const ends = tests.map((test) => runs.map(({ served, cache }) => ({ ...judgedBy(root, file, test, cache), exit: served!.exit })));
-    // A body that ended in a run where nothing failed is a pass, also where the record cannot say which case of a name it was.
-    const left = ends.map((each) => policy.leftOut(each.map(({ stopped, threw, exit: code }) => stopped ?? (threw === false && code === 0 ? false : undefined)), exit));
+    const left = ends.map((each) => policy.leftOut(each, exit));
     const cases = new Map(tests.map((test, at) => [test.name, Math.max(1, ...ends[at]!.map((end) => end.cases ?? 0))]));
     if (left.every((why) => why !== undefined)) {
       const why = tests.map((test, at) => `${test.name}: ${left[at]}`).join('; ');
@@ -435,7 +435,7 @@ async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: str
     }
     // What each test read, from the first run whose record says.
     const learnt = new Map(tests.map((test, at) => {
-      const reads = runs.reduce<TestRead | undefined>((found, { cache }) => found ?? readBy(root, file, test, cache), undefined);
+      const reads = runs.reduce<TestRead | undefined>((found, { cache }) => found ?? readBy(root, file, test, cache, cases.get(test.name)! > 1), undefined);
       return [test.name, { reads, cases: cases.get(test.name)!, ...(left[at] === undefined ? {} : { left: left[at] }) }] as const;
     }));
     return { deadline: caseBreaks.deadlineAfter(policy.deadline, elapsed), left, cases, learnt };

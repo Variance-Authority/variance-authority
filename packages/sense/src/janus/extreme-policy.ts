@@ -15,7 +15,7 @@ export interface RunEnd {
   readonly stopped: boolean | undefined;
   /** Whether the test's body was cut short, whatever its runner made of that: a test expected to fail passes with it. Undefined when the record does not say. */
   readonly threw?: boolean | undefined;
-  /** How many cases of that run are called what the test is. */
+  /** How many cases that run had of the test's name, at least: one its record gives no attempt, where it kept them, counts as two. */
   readonly cases?: number;
   /** Whether the test entered the broken region in that run. */
   readonly entered: boolean;
@@ -68,11 +68,11 @@ export interface ExtremePolicy {
   /** How the test stopped, for a run end whose verdict is `proven`, `noticed` or `failed`; undefined when its record does not say. */
   readonly stop: (end: RunEnd) => Stop | undefined;
   /**
-   * Why a test's breaks cannot be judged, given whether it stopped in each run
-   * with nothing broken, run at once as wide as the breaks; undefined when they
-   * can be.
+   * Why a test's breaks cannot be judged, given how it ended in each run
+   * with nothing broken, run at once as wide as the breaks, and how each of
+   * those runs exited; undefined when they can be.
    */
-  readonly leftOut: (stopped: readonly (boolean | undefined)[], exit: number) => string | undefined;
+  readonly leftOut: (ends: readonly (Pick<RunEnd, 'stopped' | 'threw'> & { readonly exit: number })[], exit: number) => string | undefined;
 }
 
 /** The names taken for a line that could not run on the values it got: a read of `undefined`, a text that does not parse. */
@@ -113,7 +113,9 @@ export const EXTREME: ExtremePolicy = {
     if (last.ended === 'timedOut') return 'timedOut';
     return last.frame === undefined ? undefined : { at: last.frame };
   },
-  leftOut: (stopped, exit) => {
+  leftOut: (ends, exit) => {
+    // The one place an exit code is read: with nothing broken, a body that ended in a run that exited 0 is a pass, also where the report cannot say which test of a name it was.
+    const stopped = ends.map((end) => end.stopped ?? (end.threw === false && end.exit === 0 ? false : undefined));
     if (stopped.some((each) => each === undefined)) return 'the command leaves no record of how it ended';
     const stops = stopped.filter(Boolean).length;
     if (stops === 0) return undefined;

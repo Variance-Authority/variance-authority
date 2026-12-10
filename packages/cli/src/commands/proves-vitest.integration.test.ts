@@ -16,10 +16,13 @@ describe('variance proves under two Vitest projects', () => {
     const answer = rowsOf(await proves('test/projects.case.ts', 'src/projects.ts'));
 
     expect(answer.filter((row) => row.includes('returns nothing'))).toEqual([
-      expect.stringMatching(/function rate {2}returns nothing {2}1\/1 failed: 1 at test\/projects\.case\.ts:11$/u),
+      expect.stringMatching(/function rate {2}returns nothing {2}1\/1 failed: 1 at test\/projects\.case\.ts:12$/u),
       expect.stringMatching(/function unread {2}returns nothing {2}0\/1 failed; survived: reads the rate$/u),
       expect.stringMatching(/function setUp {2}returns nothing {2}0\/1 failed; 1 not judged$/u),
+      // The shared runs reach it too, and repeat only the copy that checks nothing.
+      expect.stringMatching(/function fee {2}returns nothing {2}1\/1 failed: 1 at test\/projects\.case\.ts:12$/u),
     ]);
+    expect(answer.filter((row) => row.includes('function fee  `9`'))).toEqual([expect.stringContaining('1/1 proven: 1 at test/projects.case.ts:12')]);
   }, 300_000);
 });
 

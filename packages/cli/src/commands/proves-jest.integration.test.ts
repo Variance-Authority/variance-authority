@@ -38,4 +38,10 @@ describe.each(['jest.projects.config.mjs', 'jest.unnamed.config.mjs'])('variance
       expect.stringMatching(/^ {2}src\/greet\.ts:1-3 {2}function greet {2}returns nothing {2}1\/4 failed.*; 3 not judged$/u),
     ]);
   }, 120_000);
+
+  it('does not judge a test that passed in one project and never started in the other', async () => {
+    const answer = rowsOf(await proves('test/set-up.case.ts', 'src/set-up.ts'));
+
+    expect(answer.filter((row) => row.includes('function setUp'))).toEqual(['  src/set-up.ts:1  function setUp  returns nothing  0/1 failed; 1 not judged']);
+  }, 120_000);
 });

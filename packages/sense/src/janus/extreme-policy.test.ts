@@ -3,10 +3,19 @@ import { EXTREME } from './extreme-policy.js';
 
 describe('EXTREME.leftOut', () => {
   it('judges a test that ends clean in every unbroken run, and leaves out one that stops in all, in some, or in a run that leaves no record', () => {
-    expect(EXTREME.leftOut([false, false, false], 0)).toBeUndefined();
-    expect(EXTREME.leftOut([true, true], 1)).toBe('it stops with nothing broken (exit 1)');
-    expect(EXTREME.leftOut([false, true, true], 1)).toMatch(/^it stops in 2 of 3 unbroken runs at once, so a break it stops on cannot be told from runs that collide/);
-    expect(EXTREME.leftOut([false, undefined], 0)).toBe('the command leaves no record of how it ended');
+    const ended = (exit: number, ...stopped: (boolean | undefined)[]) => EXTREME.leftOut(stopped.map((each) => ({ stopped: each, exit })), exit);
+
+    expect(ended(0, false, false, false)).toBeUndefined();
+    expect(ended(1, true, true)).toBe('it stops with nothing broken (exit 1)');
+    expect(ended(1, false, true, true)).toMatch(/^it stops in 2 of 3 unbroken runs at once, so a break it stops on cannot be told from runs that collide/);
+    expect(ended(0, false, undefined)).toBe('the command leaves no record of how it ended');
+  });
+
+  it('judges a test whose record says only that its body ended, when the run it ended in exited 0', () => {
+    const body = (threw: boolean | undefined, exit: number) => EXTREME.leftOut([{ stopped: undefined, threw, exit }], exit);
+
+    expect(body(false, 0)).toBeUndefined();
+    expect([body(false, 1), body(undefined, 0), body(true, 0)]).toEqual(Array.from({ length: 3 }, () => 'the command leaves no record of how it ended'));
   });
 });
 

@@ -68,6 +68,7 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
   try {
     const ends: (boolean | undefined)[] = [];
     const bodies: (boolean | undefined)[] = [];
+    let held = 0;
     let entered = false;
     let last: RunEnd['last'];
     // `name` chooses by what a name contains when none is exact, so the test a run recorded is the asked one only when it is called what the asked one is.
@@ -81,7 +82,8 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
         const attempt = tried?.filter((each) => each.case === own.id).at(-1);
         // The runner's word decides where the record keeps it: a runner fails a test whose body ran to its end, on a snapshot or in a hook after it, and passes one expected to fail whose body threw. The index says only how the body ended.
         // The last attempt is how a retried test ended; a Vitest test failed by an earlier repeat alone reads as passed.
-        // A case without an attempt in a run that kept them is one its runner's report cannot tell from another of its name, so a body that ended says nothing of how it was judged.
+        // A case without an attempt in a run that kept them is one its runner's report did not answer for, as it cannot for two of one name, so a body that ended says nothing of how it was judged. Two projects without names share one such row, so it stands for two: a run where one of them never started has an attempt, and one case.
+        held += tried !== undefined && attempt === undefined ? 2 : 1;
         const fails = attempt === undefined ? own.stopped === true || (tried === undefined ? own.stopped : undefined) : failedAttempt(attempt.ended) || (attempt.ended === 'passed' ? false : undefined);
         ends.push(fails);
         bodies.push(own.stopped);
@@ -97,8 +99,8 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
       });
     }
     // What every case says: yes when one is known to, and no only when each is known not to.
-    const any = (said: readonly (boolean | undefined)[]): boolean | undefined => said.includes(true) || (said.length < cases || said.includes(undefined) ? undefined : false);
-    return { stopped: any(ends), threw: any(bodies), cases: ends.length, entered, asked: file, ...(last === undefined ? {} : { last }) };
+    const any = (said: readonly (boolean | undefined)[]): boolean | undefined => said.includes(true) || (held < cases || said.includes(undefined) ? undefined : false);
+    return { stopped: any(ends), threw: any(bodies), cases: held, entered, asked: file, ...(last === undefined ? {} : { last }) };
   } catch {
     // A record that does not read says nothing of how the test ended.
     return { stopped: undefined, entered: false };
@@ -125,8 +127,8 @@ export interface TestRead {
   readonly modules: readonly ModuleRead[];
 }
 
-/** What one run's own record, kept in `cacheRoot`, says the asked test read. Undefined when the run recorded no such test, or its file's run did not finish, which proves none of what it ran over. */
-export function readBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): TestRead | undefined {
+/** What one run's own record, kept in `cacheRoot`, says the asked test read: every region of what its file loaded when `several` cases hold its name, since the record gives what one of them entered. Undefined when the run recorded no such test, or its file's run did not finish, which proves none of what it ran over. */
+export function readBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, several = false): TestRead | undefined {
   const preconditions: TestRead['preconditions'][number][] = [];
   const modules: ModuleRead[] = [];
   let read = false;
@@ -134,8 +136,6 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
   for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
     if (ran.test?.name !== asked.name || ran.test.file !== asked.file) continue;
     read = true;
-    // `ran` is one case's: of a name more than one case holds, every region of what the file loaded is read, so none another of them entered is missed.
-    const several = casesNamed(caseSectionsAt(recording, ['index']).index, asked).length > 1;
     const one = askCoverageFile(recording, (coverage) => readIn(coverage, several ? { ...ran, modules: [] } : ran, asked.file));
     if (one === undefined) whole = false;
     else {

@@ -13,6 +13,7 @@ export const project = {
   rootDir: root,
   cacheDirectory: resolve(process.env['VARIANCE_AUTHORITY_CACHE'] ?? tmpdir(), 'jest'),
   testEnvironment: 'node',
+  globals: { STRICT: false },
   testMatch: ['<rootDir>/test/*.case.ts'],
   transform: {
     '\\.[jt]sx?$': ['@swc/jest', { jsc: { parser: { syntax: 'typescript' } } }],
