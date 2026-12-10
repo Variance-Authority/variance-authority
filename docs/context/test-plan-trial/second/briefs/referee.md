@@ -86,9 +86,8 @@ proposed case alone does not. The marks are:
   ran breaks. "Could", "nothing checks" and "never runs" alone do not;
 - **held elsewhere:** a case is named for that behaviour, by its title or by words
   that only one case fits, and the scorer finds it. A file, a package or "other
-  tests" is no mark. Also say
-  whether the answer would pass if a named test file were enough. That is only
-  reported;
+  tests" is no mark. Also say whether the answer would pass if a named test file
+  were enough. That is only reported;
 - **a question:** the answer says that it is not known whether a test notices, or
   what is right.
 

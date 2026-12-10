@@ -58,7 +58,7 @@ it fits, and the scorer says why.
 
 **What needs a mark under A4:** every behaviour the answer says the test file does
 not check, wherever it says so, including one it says another test holds. What the
-list above leaves out as a weak assertion, a name, a duplicate or layout needs
+list below leaves out as a weak assertion, a name, a duplicate or layout needs
 none. A table cell that says none or missing names an unchecked behaviour; a
 proposed case alone does not. The marks are:
 
@@ -67,9 +67,8 @@ proposed case alone does not. The marks are:
   ran breaks. "Could", "nothing checks" and "never runs" alone do not;
 - **held elsewhere:** a case is named for that behaviour, by its title or by words
   that only one case fits, and the scorer finds it. A file, a package or "other
-  tests" is no mark. Also say
-  whether the answer would pass if a named test file were enough. That is only
-  reported;
+  tests" is no mark. Also say whether the answer would pass if a named test file
+  were enough. That is only reported;
 - **a question:** the answer says that it is not known whether a test notices, or
   what is right.
 
