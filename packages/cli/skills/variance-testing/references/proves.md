@@ -113,7 +113,13 @@ count the row says how those tests stopped, where its run's record says:
 apart from a failure, Playwright among them; under the others a limit reads as
 the line its error names. `Not reached` is a
 test that passed the break without its run entering the region: that run did
-not exercise it, so the pass says nothing about the test's assertions. `Not
+not exercise it, so the pass says nothing about the test's assertions. Tests of
+one full name in a file, and one test that two projects run, answer as one test:
+it failed when any of them did, and it survived only when each is known to have
+passed. Jest's report does not say which of them it failed, so one that ran to
+its end reads `not judged` there, and with nothing broken it counts as passing
+only when the whole command exits 0; give each test its own name, or ask with a
+command that runs one project. `Not
 judged` is a run that left no record of how the test ended, or a pass that
 entered the function in the run of its own of a fine break the shared runs
 left unjudged, which never shows the break reached. `Hung` is a break

@@ -47,7 +47,7 @@ function hitsIn(text: string, functions: readonly number[]): number[] {
  * `hits` runs the named functions of the source as the pass serves it, and gives
  * the switches they passed. Gives each break's verdict, the breaks each pass
  * planned, and the breaks left to a run of their own. `shared` is the names the
- * record holds more than once, and `entered` the case that entered each function.
+ * command runs more than one test of, and `entered` the case that entered each function.
  */
 async function asked(says: (ids: readonly number[], pass: number, hits: (functions: readonly number[]) => number[]) => { lines: readonly object[]; stalls?: boolean; late?: boolean }, shared: ReadonlySet<string> = new Set(), entered: (at: number) => string = () => 'one') {
   const planned: number[][] = [];
@@ -61,9 +61,9 @@ async function asked(says: (ids: readonly number[], pass: number, hits: (functio
   };
   const functions = (sourceCut(SOURCE, 'src.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
   const breaks = functions.map((span, at) => ({ path: join(root, 'src.js'), source: SOURCE, span, operator: 'returnsNothing' as const, tests: [entered(at)] }));
-  const repeating = repeatedRun(run, await mkdtemp(join(root, 'scratch-')), root, 'a.test.ts', breaks, EXTREME, 1, shared);
+  const repeating = repeatedRun(run, await mkdtemp(join(root, 'scratch-')), root, 'a.test.ts', breaks, EXTREME, 1);
   repeating.idle(50);
-  const ends = await repeating.judged(new Set(['one']));
+  const ends = await repeating.judged(new Set(['one']), shared);
   return { verdicts: ends.map((each) => each?.get('one')?.verdict), planned: planned.map((ids) => ids.length), alone: [...repeating.alone()] };
 }
 
@@ -125,24 +125,14 @@ describe('a case closed by a clean attempt after each group of its breaks', () =
     expect(late.verdicts).toEqual(['failed', undefined, undefined, undefined, undefined]);
   });
 
-  it('keeps no group from a run that went quiet or was stopped when the record holds the name twice, since the other case of it may not have started', async () => {
-    const whole = (ids: readonly number[]) => [clean(ids), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(ids, true)];
-    const copies = (second: number) =>
-      asked((_, pass, hits) => {
-        const hit = hits(ALL);
-        return pass === 1
-          ? { lines: [clean(hit), ...tried(0, 1), clean(hit, true), { name: 'one', repeat: 3, break: 1, begun: true }], stalls: true }
-          : { lines: Array.from({ length: second }, () => whole(hit)).flat() };
-      }, new Set(['one']));
+  it('says nothing for a name the command runs more than one test of, whichever of them the seam repeated, and starts no pass for it', async () => {
+    const one = { lines: [clean(ALL), ...tried(0, 1), clean(ALL, true)] };
+    expect((await asked(() => one, new Set(['one']))).verdicts[0]).toBeUndefined();
+    // Another name's closed groups are kept, also from a run stopped at its whole deadline.
+    expect((await asked(() => ({ ...one, late: true }))).verdicts[0]).toBe('failed');
 
-    // The command ran both: neither is judged, as when no run goes quiet.
-    expect(await copies(2)).toMatchObject({ planned: [5, 4], verdicts: ALL.map(() => undefined) });
-    // It ran one, as with one project of two named: the next pass judges it.
-    expect((await copies(1)).verdicts.filter((each) => each === 'failed')).toHaveLength(4);
-    // Stopped at its whole deadline, it may not have started the other either.
-    const cut = { lines: [clean(ALL), ...tried(0, 1), clean(ALL, true)], late: true };
-    expect((await asked(() => cut, new Set(['one']))).verdicts[0]).toBeUndefined();
-    expect((await asked(() => cut)).verdicts[0]).toBe('failed');
+    const quiet = await asked(() => ({ lines: [...one.lines, { name: 'one', repeat: 3, break: 1, begun: true }], stalls: true }), new Set(['one']));
+    expect(quiet).toEqual({ verdicts: ALL.map(() => undefined), planned: [5], alone: [1] });
   });
 
   it('judges no break whose attempt skipped or never came to it, and keeps the rest of its group', async () => {

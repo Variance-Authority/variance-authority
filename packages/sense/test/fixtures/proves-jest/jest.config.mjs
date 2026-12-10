@@ -8,15 +8,16 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 // As in `proves-vitest`: the fixture records as the repository's first suite, into the cache the run is given.
 const suite = declaredSuites(resolve(root, '../../../../..'))?.[0]?.name;
 
-export default withTestSelection(
-  {
-    rootDir: root,
-    cacheDirectory: resolve(process.env['VARIANCE_AUTHORITY_CACHE'] ?? tmpdir(), 'jest'),
-    testEnvironment: 'node',
-    testMatch: ['<rootDir>/test/*.case.ts'],
-    transform: {
-      '\\.[jt]sx?$': ['@swc/jest', { jsc: { parser: { syntax: 'typescript' } } }],
-    },
+export const options = suite === undefined ? {} : { suite };
+export const project = {
+  rootDir: root,
+  cacheDirectory: resolve(process.env['VARIANCE_AUTHORITY_CACHE'] ?? tmpdir(), 'jest'),
+  testEnvironment: 'node',
+  globals: { STRICT: false },
+  testMatch: ['<rootDir>/test/*.case.ts'],
+  transform: {
+    '\\.[jt]sx?$': ['@swc/jest', { jsc: { parser: { syntax: 'typescript' } } }],
   },
-  suite === undefined ? {} : { suite },
-);
+};
+
+export default withTestSelection(project, options);

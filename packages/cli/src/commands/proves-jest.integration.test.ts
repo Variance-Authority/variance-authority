@@ -4,11 +4,13 @@ import { provesRecorded, repository } from './proves-recorded.fixture.js';
 
 // `variance proves` over a suite recorded through the real Jest seam, and asked with the command that runs it.
 const fixture = 'packages/sense/test/fixtures/proves-jest';
-const { proves, rowsOf } = provesRecorded(fixture, [
-  process.execPath, resolve(repository, 'node_modules/jest/bin/jest.js'), '--config', resolve(repository, fixture, 'jest.config.mjs'), '--watchman=false', '--ci',
+const recorded = (config: string) => provesRecorded(fixture, [
+  process.execPath, resolve(repository, 'node_modules/jest/bin/jest.js'), '--config', resolve(repository, fixture, config), '--watchman=false', '--ci',
 ]);
 
 describe('variance proves under Jest', () => {
+  const { proves, rowsOf } = recorded('jest.config.mjs');
+
   it('counts a test as failed when Jest fails it after its body ended, by a snapshot, in a hook or by an expected failure that did not come, and as survived when Jest passes it', async () => {
     const answer = rowsOf(await proves('test/greet.case.ts', 'src/greet.ts'));
 
@@ -17,5 +19,29 @@ describe('variance proves under Jest', () => {
     ]);
     // The expected failure passes on the canary's throw, and the other tests' survivors are vouched for all the same.
     expect(answer.filter((row) => row.includes('canary'))).toEqual([]);
+  }, 120_000);
+
+  it('does not judge two tests of one name that each ran to its end, since Jest\'s report does not say which of them failed', async () => {
+    const answer = rowsOf(await proves('test/twice.case.ts', 'src/greet.ts'));
+
+    expect(answer.filter((row) => row.includes('function greet'))).toEqual(['  src/greet.ts:1-3  function greet  returns nothing  0/1 failed; 1 not judged']);
+  }, 120_000);
+});
+
+describe.each(['jest.projects.config.mjs', 'jest.unnamed.config.mjs'])('variance proves under two Jest projects, configured by %s', (config) => {
+  const { proves, rowsOf } = recorded(config);
+
+  it('counts a test whose body stopped as failed, and judges none that ran to its end in both', async () => {
+    const answer = rowsOf(await proves('test/greet.case.ts', 'src/greet.ts'));
+
+    expect(answer.filter((row) => row.includes('function greet'))).toEqual([
+      expect.stringMatching(/^ {2}src\/greet\.ts:1-3 {2}function greet {2}returns nothing {2}1\/4 failed.*; 3 not judged$/u),
+    ]);
+  }, 120_000);
+
+  it('does not judge a test that passed in one project and never started in the other', async () => {
+    const answer = rowsOf(await proves('test/set-up.case.ts', 'src/set-up.ts'));
+
+    expect(answer.filter((row) => row.includes('function setUp'))).toEqual(['  src/set-up.ts:1  function setUp  returns nothing  0/1 failed; 1 not judged']);
   }, 120_000);
 });
