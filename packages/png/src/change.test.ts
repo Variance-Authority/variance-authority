@@ -1,9 +1,8 @@
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { isolateRegions } from '@variance-authority/core/attribute';
 import { changeImages } from './change.js';
 import { CHANGE_COLOURS, changeLayout } from './change-draw.js';
-import { comparePngs } from './compare.js';
+import { BLACK, GREY, RED, WHITE, block, colour, image, panelPixels, regionsOf, rowsOf, shade, sheetOf, washed } from './change.fixture.js';
 
 /**
  * The change at its own size, before beside after.
@@ -16,97 +15,6 @@ import { comparePngs } from './compare.js';
  * reads as unchanged; and what changed is marked on both sides, over the
  * pages' own pixels rather than in a separate panel of red.
  */
-
-const BLACK = [0, 0, 0, 255];
-const GREY = [0x80, 0x80, 0x80, 255];
-const RED = [255, 0, 0, 255];
-const WHITE = [255, 255, 255, 255];
-/** A row of its own: no two shades are alike, so a row pairs only with its copy. */
-const shade = (y: number) => [y % 256, Math.floor(y / 256), 100, 255];
-
-/** A white image with full-width rows painted, by row number. */
-function image(width: number, height: number, painted: Record<number, readonly number[]> = {}, base = WHITE): Buffer {
-  const png = new PNG({ width, height });
-  for (let index = 0; index < width * height * 4; index += 4) png.data.set(base, index);
-  for (const [row, colour] of Object.entries(painted)) {
-    for (let x = 0; x < width; x += 1) png.data.set(colour, (Number(row) * width + x) * 4);
-  }
-  return PNG.sync.write(png);
-}
-
-/** `image`, with a block painted. */
-function block(source: Buffer, left: number, top: number, size: number, colour: readonly number[]): Buffer {
-  const png = PNG.sync.read(source);
-  for (let y = top; y < top + size; y += 1) {
-    for (let x = left; x < left + size; x += 1) png.data.set(colour, (y * png.width + x) * 4);
-  }
-  return PNG.sync.write(png);
-}
-
-function regionsOf(before: Buffer, after: Buffer) {
-  return isolateRegions(comparePngs(before, after).mask).regions;
-}
-
-/**
- * The sheet, cut into its parts: the two panels' columns, inside the margin,
- * and the rows from the first window's top. Each window is found by its frame,
- * down the column just left of the before panel.
- */
-function sheetOf(change: Buffer | undefined) {
-  const png = PNG.sync.read(change!);
-  // The margin, the gutter and the frame follow the crop's width, which is the panel's.
-  const across = (panel: number) => 2 * changeLayout(panel).unit + 2 * panel + changeLayout(panel).gutter;
-  let panel = 1;
-  while (across(panel) < png.width) panel += 1;
-  const layout = changeLayout(panel);
-  const { unit, gutter, frame } = layout;
-  const pixel = (x: number, y: number) => [...png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 4)].join(',');
-  const framed: { top: number; bottom: number }[] = [];
-  for (let y = 0; y < png.height; y += 1) {
-    if (pixel(unit - frame, y) !== CHANGE_COLOURS.frame.join(',')) continue;
-    const last = framed.at(-1);
-    if (last !== undefined && last.bottom === y) last.bottom = y + 1;
-    else framed.push({ top: y, bottom: y + 1 });
-  }
-  const first = framed[0]!.top + frame;
-  return {
-    png,
-    panel,
-    layout,
-    /** Rows from the top of the sheet to the first window's. */
-    header: first,
-    /** Each window's rows, from the first window's top. */
-    windows: framed.map(({ top, bottom }) => ({ top: top + frame - first, bottom: bottom - frame - first })),
-    /** A pixel of the before panel, at a row from the first window's top. */
-    before: (x: number, y: number) => pixel(unit + x, first + y),
-    /** A pixel of the after panel. */
-    after: (x: number, y: number) => pixel(unit + panel + gutter + x, first + y),
-    /** A pixel of the gutter between them. */
-    gutter: (x: number, y: number) => pixel(unit + panel + x, first + y),
-    /** A pixel of the sheet, from its top left corner. */
-    pixel,
-    /** Rows from the first window's top to the last one's bottom. */
-    rows: framed.at(-1)!.bottom - frame - first,
-  };
-}
-
-const colour = (rgba: readonly number[]) => rgba.join(',');
-
-/** `pixel` under the wash a mark lays over what changed. */
-const washed = (pixel: readonly number[], side: 'before' | 'after') =>
-  colour([...[0, 1, 2].map((channel) => Math.round(pixel[channel]! * 0.7 + CHANGE_COLOURS[side][channel]! * 0.3)), 255]);
-
-/** Every pixel of one panel, as colour strings. */
-function panelPixels(sheet: ReturnType<typeof sheetOf>, side: 'before' | 'after'): string[] {
-  const out: string[] = [];
-  for (let y = 0; y < sheet.rows; y += 1) for (let x = 0; x < sheet.panel; x += 1) out.push(sheet[side](x, y));
-  return out;
-}
-
-/** The rows of the sheet's windows from window `from` on, without the canvas between them. */
-function rowsOf(sheet: ReturnType<typeof sheetOf>, from = 0): number[] {
-  return sheet.windows.slice(from).flatMap(({ top, bottom }) => Array.from({ length: bottom - top }, (_, at) => top + at));
-}
 
 describe('the picture of an insertion', () => {
   // Twenty before rows; three black rows go in above row 7, so the grey row
@@ -156,6 +64,35 @@ describe('the picture of an insertion', () => {
     const gutter = (y: number) => Array.from({ length: sheet.layout.gutter }, (_, x) => sheet.gutter(x, y));
     expect(gutter(18)).toContain(colour(CHANGE_COLOURS.moved));
     expect(gutter(1)).not.toContain(colour(CHANGE_COLOURS.moved));
+  });
+});
+
+describe('a page aligned in strips', () => {
+  // A sidebar that stays beside a main column where 48 rows go in at row 60:
+  // the main column is the wider strip, and the sheet reads through its rows.
+  const width = 60;
+  const side = 20;
+  const sidebar = (y: number) => [(y * 11) % 256, 50, (y * 5) % 256, 255];
+  const main = (y: number) => [(y * 7) % 256, (y * 13) % 256, 100, 255];
+  const draw = (height: number, paint: (x: number, y: number) => readonly number[]) => {
+    const png = new PNG({ width, height });
+    for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) png.data.set(paint(x, y), (y * width + x) * 4);
+    return PNG.sync.write(png);
+  };
+  const before = draw(200, (x, y) => (x < side ? sidebar(y) : main(y)));
+  const after = draw(248, (x, y) => (x < side ? sidebar(Math.min(y, 199)) : y < 60 ? main(y) : y < 108 ? BLACK : main(y - 48)));
+  const sheet = sheetOf(changeImages(PNG.sync.read(before), PNG.sync.read(after), regionsOf(before, after)).change);
+
+  it('sets the main column under the insertion level with where it moved to', () => {
+    // The rows the sheet shows unmarked, each a main row of its own.
+    const unmarked = new Set(Array.from({ length: 200 }, (_, y) => colour(main(y))));
+    const level = rowsOf(sheet).filter((y) => unmarked.has(sheet.after(40, y)));
+    expect(level.length).toBeGreaterThan(0);
+    for (const y of level) expect(sheet.before(40, y)).toBe(sheet.after(40, y));
+  });
+
+  it('marks the rows inserted into the main column on the after panel', () => {
+    expect(rowsOf(sheet).map((y) => sheet.after(40, y))).toContain(washed(BLACK, 'after'));
   });
 });
 
@@ -214,28 +151,6 @@ describe('the crop of a long insertion', () => {
     // The sheet stops at 400 rows, from 32 rows above the insertion.
     expect(sheet.rows).toBe(400);
     expect(sheet.before(20, 0)).toBe(colour(shade(18)));
-  });
-});
-
-describe('the picture of a removal', () => {
-  it('shows the removed rows on the before panel, outlined, opposite nothing', () => {
-    // Every row its own shade, and three black rows taken out at row 10.
-    const after = image(40, 30, Object.fromEntries(Array.from({ length: 30 }, (_, y) => [y, shade(y)])));
-    const before = image(
-      40,
-      33,
-      Object.fromEntries(Array.from({ length: 33 }, (_, y) => [y, y < 10 ? shade(y) : y < 13 ? BLACK : shade(y - 3)])),
-    );
-
-    const sheet = sheetOf(changeImages(PNG.sync.read(before), PNG.sync.read(after), regionsOf(before, after)).change);
-
-    // The after rows and the removed ones: 33 rows, the removed three level with nothing.
-    expect(sheet.rows).toBe(33);
-    expect([10, 11, 12].map((y) => sheet.before(20, y))).toEqual(Array(3).fill(washed(BLACK, 'before')));
-    expect(CHANGE_COLOURS.filler.map(colour)).toContain(sheet.after(20, 11));
-    expect(sheet.before(20, 20)).toBe(colour(shade(17)));
-    expect(sheet.after(20, 20)).toBe(colour(shade(17)));
-    expect(panelPixels(sheet, 'before')).toContain(colour(CHANGE_COLOURS.before));
   });
 });
 

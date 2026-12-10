@@ -1,131 +1,105 @@
-//! Which directories could have answered a record's resolution: `witnessesOf`
-//! in `witness.ts`, for the records a cold build settles on this side.
-//!
-//! The rule is the TypeScript one and so is its arithmetic. A witness is a
-//! repository path spelled by Node's POSIX `normalize`, `dirname` and `join`,
-//! and a wildcard alias is substituted by `String.prototype.replace`, so each
-//! of those is ported here rather than approximated with `std::path`: a
-//! witness spelled differently is a directory the next run never finds moved,
-//! and a record reused past the change that should have rebuilt it.
-//!
-//! The alias patterns are not read here. `aliasesIn` has already read every
-//! configuration and placed each target, and hands the result over as a table
-//! (`Aliases.table`); this side only asks it the question `candidatesFor` asks.
+//! Names within directories that lexical requests, resolver-owned candidates and settled edges asked for.
 
 // compass: variance-authority.reach.source-index
 
 use std::collections::{BTreeSet, HashSet};
+use std::sync::OnceLock;
 
-use serde::Deserialize;
-
+use crate::read_any::Language;
 use crate::specifier::{is_relative, request_of};
+use crate::style::style_requests;
+use crate::tree::{basename, stem_key};
 
-/// One `paths` pattern, placed: `Mapping` in `witness.ts`.
-#[derive(Debug, Deserialize)]
-pub struct Mapping {
-    prefix: String,
-    /// Absent when the pattern is exact.
-    suffix: Option<String>,
-    targets: Vec<String>,
-}
-
-/// What `aliasesIn` read: the `baseUrl` directories in the order they were
-/// declared, and every mapping.
-#[derive(Debug, Deserialize)]
-pub struct AliasTable {
-    bases: Vec<String>,
-    mappings: Vec<Mapping>,
-}
-
-impl AliasTable {
-    /// `candidatesFor`: every repository path this request could name through
-    /// a configuration, in the order JavaScript lists them.
-    fn candidates_for(&self, request: &str) -> Vec<String> {
-        let mut found: Vec<String> = self.bases.iter().map(|base| join(&[base, request])).collect();
-        for mapping in &self.mappings {
-            match &mapping.suffix {
-                None if request == mapping.prefix => found.extend(mapping.targets.iter().cloned()),
-                None => {}
-                Some(suffix) => {
-                    if request.starts_with(&mapping.prefix)
-                        && request.ends_with(suffix.as_str())
-                        && request.len() >= mapping.prefix.len() + suffix.len()
-                    {
-                        let matched = &request[mapping.prefix.len()..request.len() - suffix.len()];
-                        found.extend(mapping.targets.iter().map(|target| replace_star(target, matched)));
-                    }
-                }
-            }
-        }
-        found
-    }
-}
-
-/// `target.replace('*', matched)`: the first `*` only, with the replacement's
-/// `$` patterns honoured the way `GetSubstitution` honours them for a string
-/// pattern — `$$`, `$&`, `` $` `` and `$'`; anything else after a `$` is text.
-fn replace_star(target: &str, matched: &str) -> String {
-    let Some(at) = target.find('*') else {
-        return target.to_owned();
-    };
-    let (before, after) = (&target[..at], &target[at + 1..]);
-    let mut out = String::with_capacity(target.len() + matched.len());
-    out.push_str(before);
-    let mut characters = matched.chars().peekable();
-    while let Some(character) = characters.next() {
-        if character != '$' {
-            out.push(character);
-            continue;
-        }
-        match characters.peek() {
-            Some('$') => out.push('$'),
-            Some('&') => out.push('*'),
-            Some('`') => out.push_str(before),
-            Some('\'') => out.push_str(after),
-            _ => {
-                out.push('$');
-                continue;
-            }
-        }
-        characters.next();
-    }
-    out.push_str(after);
-    out
-}
-
-/// `witnessesOf`: the directories every request named, lexically, and the
-/// directory each settled edge landed in — sorted by code unit, once each.
+/// What every request named, lexically, and where each settled edge landed —
+/// sorted by code unit, once each.
+///
+/// A module or a stylesheet asks a directory for one name, so it witnesses
+/// that name's stem there ([`stem_key`]) rather than the whole directory: only
+/// an entry sharing the stem can answer it. A stylesheet's request witnesses
+/// every spelling [`style_requests`] tries, its Sass partial too. A request
+/// naming a directory asks it for the resolver's description file and main
+/// file, and witnesses those stems; where a manifest there sends the lookup
+/// further, the resolver's own tries arrive as `candidates`. Other languages read a directory whole — a
+/// Java package, a Swift target — and keep the directory, as a request naming
+/// the repository root does.
 pub fn witnesses_of<'a>(
     file: &str,
+    language: Language,
     requests: impl IntoIterator<Item = &'a str>,
     edges: impl IntoIterator<Item = &'a str>,
     directories: &HashSet<String>,
-    aliases: Option<&AliasTable>,
+    candidates: impl IntoIterator<Item = &'a str>,
 ) -> Vec<String> {
     let directory = parent(file);
+    let stems = matches!(language, Language::Module | Language::Style);
+    let named = |at: &str| -> String {
+        if stems && !at.is_empty() { stem_key(&parent(at), basename(at)) } else { parent(at) }
+    };
     let mut found = BTreeSet::new();
     let mut candidate = |path: &str| {
         let Some(at) = within(path) else { return };
-        if directories.contains(&at) {
-            found.insert(Ordered(at.clone()));
+        let at = at.as_str();
+        if at.is_empty() {
+            found.insert(Ordered(String::new()));
+            return;
         }
-        found.insert(Ordered(parent(&at)));
+        if directories.contains(at) {
+            if stems {
+                found.extend(directory_names(language).iter().map(|name| Ordered(stem_key(at, name))));
+            } else {
+                found.insert(Ordered(at.to_owned()));
+            }
+        }
+        found.insert(Ordered(named(at)));
     };
     for value in requests {
         let Some(request) = request_of(value) else { continue };
-        let bare = request.strip_prefix('~').unwrap_or(request);
-        if is_relative(bare) {
-            candidate(&join(&[&directory, bare]));
-        } else if let Some(aliases) = aliases {
-            for alias in aliases.candidates_for(bare) {
-                candidate(&alias);
+        let spellings = if language == Language::Style { style_requests(request) } else { vec![request.to_owned()] };
+        for spelling in &spellings {
+            let bare = spelling.strip_prefix('~').unwrap_or(spelling);
+            if is_relative(bare) {
+                candidate(&join(&[&directory, bare]));
             }
         }
     }
+    for path in candidates {
+        candidate(path);
+    }
     for edge in edges {
-        found.insert(Ordered(parent(edge)));
+        found.insert(Ordered(named(edge)));
+        // A manifest appearing where an edge landed opens a scope there — its
+        // `imports`, its `type` — that could change the answer.
+        if stems {
+            found.insert(Ordered(stem_key(&parent(edge), "package")));
+        }
+        // An edge on a directory's main file landed through that directory — asked
+        // for it, or named by a manifest's `main` — so a file appearing under the
+        // directory's own name, or a manifest appearing in it, could answer first.
+        let landed = parent(edge);
+        if stems && !landed.is_empty() && directory_names(language).iter().any(|name| stem_key("", name) == stem_key("", basename(edge))) {
+            found.extend(directory_names(language).iter().map(|name| Ordered(stem_key(&landed, name))));
+            found.insert(Ordered(named(&landed)));
+        }
     }
     found.into_iter().map(|Ordered(value)| value).collect()
+}
+
+/// What a resolver asks a directory for: `package.json`, the one description
+/// file OXC reads, and the main files every resolver in `resolve.rs` keeps at
+/// OXC's default; for a stylesheet, each spelling [`style_requests`] gives a
+/// main file too, Sass's `_index`.
+fn directory_names(language: Language) -> &'static [String] {
+    static MODULE: OnceLock<Vec<String>> = OnceLock::new();
+    static STYLE: OnceLock<Vec<String>> = OnceLock::new();
+    let names = |spell: fn(&str) -> Vec<String>| -> Vec<String> {
+        let mains = oxc_resolver::ResolveOptions::default().main_files;
+        std::iter::once("package".to_owned()).chain(mains.iter().flat_map(|main| spell(main))).collect()
+    };
+    if language == Language::Style {
+        STYLE.get_or_init(|| names(style_requests))
+    } else {
+        MODULE.get_or_init(|| names(|main| vec![main.to_owned()]))
+    }
 }
 
 /// A string ordered as JavaScript's default `sort` orders it.
@@ -151,12 +125,14 @@ fn parent(path: &str) -> String {
 }
 
 /// A repository-relative path, or nothing when it names something outside.
+/// `./button/` names the directory `./button` does.
 fn within(path: &str) -> Option<String> {
     let normalized = normalize(path);
+    let normalized = normalized.trim_end_matches('/');
     if normalized == "." || normalized.is_empty() {
         return Some(String::new());
     }
-    (!(normalized.starts_with("../") || normalized == "..")).then_some(normalized)
+    (!(normalized.starts_with("../") || normalized == "..")).then(|| normalized.to_owned())
 }
 
 /// Node's `path.posix.dirname`.

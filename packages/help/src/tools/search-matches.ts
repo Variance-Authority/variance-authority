@@ -1,3 +1,4 @@
+import type { CandidateMap } from './search-map.js';
 import type { LexiconMatches } from '../dependency-lexicon.js';
 import type { Area } from './area.js';
 import type { PublishedMatch } from './published-match.js';
@@ -22,6 +23,8 @@ import type { PublishedMatch } from './published-match.js';
 
 /** What a question to `search` says. */
 export interface SearchQuestion {
+  /** Explicit candidate-file map or one emitted drill id; absent keeps the name pages. */
+  readonly map?: string;
   /**
    * A substring of a name or its documentation, matched case-insensitively; or
    * several words, which also match a name whose own words — split where the
@@ -32,6 +35,16 @@ export interface SearchQuestion {
   readonly from?: string | readonly string[] | undefined;
   /** Paths whose importers the answer is confined to. */
   readonly to?: string | readonly string[] | undefined;
+  /** The rows each list shows; each list's own cap when absent. With `map`, the groups one page shows. */
+  readonly limit?: number;
+  /** With `map`, the groups a page skips. */
+  readonly offset?: number;
+}
+
+/** A line of a file. */
+export interface Place {
+  readonly at: string;
+  readonly line: number;
 }
 
 /** A name the source exports without publishing. */
@@ -40,10 +53,26 @@ export interface ExportedMatch {
   readonly name: string;
   /** The package that holds it; absent at the repository root. */
   readonly package?: string;
-  /** The file shown: the row that ranks it, where the question was found first, then `exportedOrder`; in the described section, the row it is weighed through. */
+  /**
+   * Where it is declared, when the source index walks to it; else the file
+   * shown: the row that ranks it, where the question was found first, then
+   * `exportedOrder`; in the described section, the row it is weighed through.
+   */
   readonly at: string;
   readonly line: number;
-  /** How many files export it, the one shown included. */
+  /** Set when `at` and `line` are the declaration's, walked to by the source index. */
+  readonly declared?: true;
+  /**
+   * The file another package enters the declaring package through — a source
+   * one of its entries opens, or the file its imports resolve to — that passes
+   * the declaration on, and the line that exports it there; no line for an
+   * `export *`. Absent when no other package enters through such a file.
+   */
+  readonly exportedFrom?: { readonly at: string; readonly line?: number };
+  /**
+   * How many files export it, the one shown included. With `declared`, the
+   * files that pass that declaration on count as the one shown.
+   */
   readonly files: number;
   /**
    * What the shown row's own documentation says of the question, on one line,
@@ -145,6 +174,8 @@ export interface SearchArea {
  * runs beside it. No section runs when `refused` is set.
  */
 export interface SearchAnswer {
+  /** Complete canonical candidate-file membership placed on the code map, when explicitly requested. */
+  readonly candidateMap?: CandidateMap;
   /** The query as it was matched: lowercase. */
   readonly query: string;
   /** Absent when no start point was said. */
@@ -172,7 +203,7 @@ export interface SearchAnswer {
   readonly aliases?: Matches<AliasMatch>;
   /** Recorded test cases whose names hold every word of the question. Absent when no checkout was named. */
   readonly tests?: RecordedTests;
-  /** The languages of this workspace whose members were not read, by name, when nothing answered; absent otherwise and when there are none. */
+  /** Languages in the search scope whose members were not read; absent when none are present or no source index was read. */
   readonly membersUnread?: readonly string[];
   /**
    * Present only when the exact sections are empty, which is when it runs: the
@@ -210,6 +241,8 @@ export type RecordedTests = Matches<TestMatch> & {
 export interface CasesUnread {
   readonly suite?: string;
   readonly why: string;
+  /** Set where its cases are unknown, a record or the root config there and not read; a suite that kept none has none. */
+  readonly unreadable?: true;
 }
 
 /** The answer, and the resolved area the text renders its header from. */
@@ -219,3 +252,6 @@ export interface Searched {
   /** The entries and barrels that publish the rows counted; absent when none was. */
   readonly publishing?: ReadonlySet<string>;
 }
+
+/** Register a deferred visit of already matched coordinates, before any display cap. */
+export type MatchingFiles = (visit: (file: (at: string, line?: number) => void) => void) => void;

@@ -8,9 +8,9 @@ import { publishing, UNCOMPARED } from './__fixtures__/published-then-written.js
 
 /**
  * A question about a name written after the last published generation, asked
- * of `variance-authority-help`. A generation is reused for an hour, and a name
- * it does not hold is answered from it, as `variance ask` answers it: the
- * answer says the checkout was not compared with it.
+ * of `variance-authority-help`. A question answers from the published
+ * generation at any age, as `variance ask` answers it: the answer says it
+ * may miss later changes, and `variance index` publishes a new one.
  */
 
 const BIN = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
@@ -28,7 +28,7 @@ function bin(root: string, args: readonly string[]): Promise<{ code: number; out
 }
 
 describe('variance-authority-help about a name written after the published generation', () => {
-  it('answers `symbol` for a name written since from the generation, saying the checkout was not compared with it', async () => {
+  it('answers `symbol` for a name written since from the generation, saying it may miss later changes', async () => {
     const { code, out, err } = await bin(await fixture.published(), ['symbol', '--name', 'keptOf']);
     expect(err).toBe('');
     expect(code).toBe(0);
@@ -37,22 +37,22 @@ describe('variance-authority-help about a name written after the published gener
     expect(out).toMatch(UNCOMPARED);
   });
 
-  it('reads the checkout again before answering `symbol` for a name renamed since the generation', async () => {
+  it('answers `symbol` from the published generation for a name renamed since, and says it may miss later changes', async () => {
     const root = await fixture.published();
     const tax = join(root, 'packages/kit/src/tax.ts');
     writeFileSync(tax, readFileSync(tax, 'utf8').replace('taxOf', 'dutyOf'));
 
     const { code, out } = await bin(root, ['symbol', '--name', 'taxOf']);
     expect(code).toBe(0);
-    expect(out).toContain('`taxOf` is not');
-    expect(out).not.toContain('tax.ts:1');
+    expect(out).toContain('tax.ts');
+    expect(out).not.toContain('`taxOf` is not');
+    expect(out).toMatch(UNCOMPARED);
   });
 
-  it('answers a name it does not find under `--just-answer` with when the generation was published and that the checkout was not compared with it', async () => {
-    const { code, out, err } = await bin(await fixture.published(), ['symbol', '--name', 'keptOf', '--just-answer']);
-    expect(err).toBe('');
+  it('dates a `discover` answer with the generation it read, as every other answer is', async () => {
+    const { code, out } = await bin(await fixture.published(), ['discover', '--declares', '^taxOf$']);
     expect(code).toBe(0);
-    expect(out).toContain('`keptOf` is not published by this workspace');
+    expect(out).toContain('tax.ts');
     expect(out).toMatch(UNCOMPARED);
   });
 
@@ -61,4 +61,12 @@ describe('variance-authority-help about a name written after the published gener
     expect(code).toBe(0);
     expect(JSON.parse(out)).toMatchObject({ compared: false });
   });
+});
+
+it.each(['text', 'json'])('passes the selected checkout to search candidate maps in %s', async (format) => {
+  const { code, out, err } = await bin(await fixture.published(), ['search', '--query', 'tax', '--map', 'root', '--format', format]);
+  expect(err).toBe('');
+  expect(code).toBe(0);
+  if (format === 'text') expect(out).toContain('Candidate file map: 1 candidate files');
+  else expect(JSON.parse(out)).toMatchObject({ candidateMap: { files: 1, selector: 'root' } });
 });

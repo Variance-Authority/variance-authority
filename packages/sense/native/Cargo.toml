@@ -6,7 +6,12 @@ publish = false
 description = "The scanning path of @variance-authority/sense, where a cold repository is the cost."
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "variance"
+path = "src/bin/variance.rs"
+required-features = ["standalone-cli"]
 
 # The instrumenter is its own crate so that a Rust transform pipeline can depend
 # on it from `node_modules`; this addon is one of its two callers. The vendored
@@ -29,6 +34,7 @@ exclude = ["vendor"]
 # records every file in them as unknown (`read_any.rs`).
 [features]
 default = ["grammars"]
+standalone-cli = ["dep:jiff", "dep:regress", "serde_json/preserve_order", "napi/noop", "napi/dyn-symbols"]
 grammars = [
     "dep:tree-sitter",
     "dep:tree-sitter-java",
@@ -39,11 +45,17 @@ grammars = [
 ]
 
 [dependencies]
+jiff = { version = "0.2.45", optional = true }
+tempfile = "3"
+yaml_serde = "0.10.7"
+# rustc's coverage map and a `.profraw`'s counters, read in-process for a Rust
+# suite's recording (`rust_coverage.rs`) instead of through `llvm-cov`.
+llvm_profparser = { version = "0.16", default-features = false }
 napi = { version = "3", default-features = false, features = ["napi8"] }
 napi-derive = "3"
 # The sharded map and the hasher `oxc_resolver` caches paths with, so the
 # layouts `Emitted` keeps beside that cache cost what it costs.
-dashmap = "6"
+dashmap = { version = "6", features = ["rayon"] }
 # The matcher `oxc_resolver` already builds, and the one rolldown reads a
 # `sideEffects` glob with.
 fast-glob = "1"
@@ -70,11 +82,16 @@ gix-utils = "=0.5.2"
 gix-worktree = { version = "=0.58.0", default-features = false }
 # ripgrep's searcher and its regex matcher: `ask grep` and `discover` search
 # text in-process, with ripgrep's pattern language, encodings and binary rules.
+grep-matcher = "0.1"
 grep-regex = "0.1"
 grep-searcher = "0.1"
 # The comment and trailing-comma stripper `oxc_resolver` reads a `tsconfig` with,
 # so `customConditions` is read from the same text it parses.
 json-strip-comments = "3"
+# A reader maps each segment of the source index chain, and a walk the file it
+# wrote its parse runs to, rather than holding a heap copy. gix already builds
+# it into the addon.
+memmap2 = "0.9"
 # The SIMD substring search a name question scans the lowered name table with.
 memchr = "2"
 oxc_allocator = { version = "0.157.0", features = ["pool"] }
@@ -90,8 +107,10 @@ rayon = "1"
 # `oxc_resolver` already builds with.
 self_cell = "1"
 regex = "1"
+# A discover path pattern uses JavaScript RegExp syntax, including lookaround.
+regress = { version = "0.11.1", features = ["utf16"], optional = true }
 rustc-hash = "2"
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["raw_value"] }
 # Git's name for a blob, to tell bytes read off the disk from the blob the listing named.
 sha1 = "0.11"
@@ -111,11 +130,19 @@ zstd = "0.14"
 # same map during a cold scan. The vendored copy shares the map and its built
 # form. It also keeps a tsconfig that failed to load per path, as upstream
 # keeps one that loaded, so an unbootstrapped monorepo stops re-reading a
-# broken config for every file (216k reads of 1,585 configs on Kibana).
-# Resolution answers are the upstream ones; both deltas are re-applied on an
-# upgrade (`src/cache/cache_impl.rs`: `tsconfigs_failed`).
-# TODO: drop the patch once upstream shares an inherited `paths` map and
-# caches a failed load.
+# broken config for every file (216k reads of 1,585 configs on Kibana). And
+# `resolve_file_with_context` asks as `resolve_file` does while collecting what
+# it found missing, as `resolve_with_context` does, so a witnessed request keeps
+# the importer's project. A file system may name a bare package's directories
+# (`package_directories`), as the index does from the member lists, and the
+# resolver loads each in place of walking every ancestor's `node_modules`.
+# Resolution answers are the upstream ones; the deltas are re-applied on an
+# upgrade (`src/cache/cache_impl.rs`: `tsconfigs_failed`; `src/file_system.rs`:
+# `package_directories`; `src/lib.rs`: `resolve_file_with_context`,
+# `load_node_modules`, its per-package step `load_in_package` shared by the
+# walk and the named directories).
+# TODO: drop the patch once upstream shares an inherited `paths` map, caches a
+# failed load and collects dependencies for `resolve_file`.
 [patch.crates-io]
 oxc_resolver = { path = "vendor/oxc_resolver" }
 
@@ -133,15 +160,29 @@ napi-build = "2"
 [dev-dependencies]
 napi = { version = "3", default-features = false, features = ["napi8", "dyn-symbols"] }
 
+# What every optimised build starts from. Thin LTO over the default sixteen
+# codegen units links on every core. One unit under fat LTO linked on one, and a
+# pull request that changed the crate waited twelve minutes for it. A published
+# binary is still built that way: `PUBLISHED` in `targets.mjs` asks for it.
 [profile.release]
-lto = true
-codegen-units = 1
+lto = "thin"
 opt-level = 3
 
-# `mmap`, `munmap` and `mremap`, which the addon's allocator maps a large block
-# with on macOS and Linux, whose allocators keep a freed large block resident.
+# No debug info in a debug build, so none in the tests, which inherit it. On
+# macOS rustc leaves a build's debug info in its object files, and cargo deletes
+# none of them when the crate is built again: one checkout's `target/` grew past
+# 50 GB. A failing assertion and a panic still print their file and line.
+[profile.dev]
+debug = false
+
+# The addon's allocator on macOS and Linux (`large_alloc.rs`): jemalloc for the
+# small blocks, whose pages the system allocators keep resident once freed, and
+# `mmap`, `munmap` and `mremap` for a large block, which they keep resident too.
+# Node loads the addon with `dlopen`, after startup, where glibc may have no
+# static TLS left for jemalloc's initial-exec model.
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 libc = "0.2"
+tikv-jemallocator = { version = "0.7", features = ["disable_initial_exec_tls"] }
 
 # The tests' dependencies, oxc above all, built optimised: the instrument crate
 # walks every installed module through the parser, and a debug parser made that

@@ -4,13 +4,14 @@
 //! A record is read into owned values rather than viewed in place: it is a
 //! handful of short lists, `RecordColumns` already takes it in that shape, and
 //! a second row trait for it would be a second layout to keep in step. A list
-//! the row marks absent is absent, as `decodeSourceIndex` reads it.
+//! the row marks absent is absent, as the reader reads it.
 
 // compass: variance-authority.reach.source-index
 
 use crate::record::{Edge, FileRecord, Indexed};
 use crate::stored::{same_length, Stored, U32s};
 
+use super::check::{held, maybe};
 use super::flag;
 
 pub(crate) struct Records<'a> {
@@ -26,6 +27,7 @@ pub(crate) struct Records<'a> {
     unresolved: U32s<'a>,
     unresolved_present: &'a [u8],
     unknown: U32s<'a>,
+    not_held: &'a [u8],
     witnesses: U32s<'a>,
     pub targets: U32s<'a>,
     pub targets_present: &'a [u8],
@@ -67,6 +69,7 @@ impl<'a> Records<'a> {
             unresolved: stored.offsets("records.unresolved", rows, unresolved_value.len())?,
             unresolved_present: stored.codes("records.unresolved-present", 1)?,
             unknown: u32s("records.unknown")?,
+            not_held: stored.codes("records.not-held", 1)?,
             witnesses: stored.offsets("records.witnesses", rows, witness_directory.len())?,
             targets: stored.offsets("records.targets", rows, target_path.len())?,
             targets_present: stored.codes("records.targets-present", 1)?,
@@ -86,6 +89,7 @@ impl<'a> Records<'a> {
             ("records.packages-present", records.packages_present.len()),
             ("records.unresolved-present", records.unresolved_present.len()),
             ("records.unknown", records.unknown.len()),
+            ("records.not-held", records.not_held.len()),
             ("records.targets-present", records.targets_present.len()),
         ])?;
         same_length(records.edge_to.len(), &[("edges.kind", records.edge_kind.len())])?;
@@ -107,7 +111,16 @@ impl<'a> Records<'a> {
     /// ascending: `targets.path` read backwards, from the columns the encoder
     /// writes beside it.
     pub fn importing(&self, stored: &Stored<'a>, path: &str) -> impl Iterator<Item = usize> + use<'a> {
-        let rows = stored.id_of(path).and_then(|id| self.reverse_to.search(id)).map_or(0..0, |at| self.reverse.range(at));
+        self.importing_any(stored.id_of(path).map_or(0..0, |id| id..id + 1))
+    }
+
+    /// The rows of the records here whose imports resolve to a path whose id
+    /// is in `ids`, the rows of each path ascending: `importing` over a run of
+    /// the dictionary, such as every path under one directory.
+    pub fn importing_any(&self, ids: std::ops::Range<u32>) -> impl Iterator<Item = usize> + use<'a> {
+        let to = self.reverse_to;
+        let (low, high) = (crate::stored::partition(to.len(), |at| to.at(at) < ids.start), crate::stored::partition(to.len(), |at| to.at(at) < ids.end));
+        let rows = if low < high { self.reverse.at(low) as usize..self.reverse.at(high) as usize } else { 0..0 };
         let reverse_row = self.reverse_row;
         rows.map(move |at| reverse_row.at(at) as usize)
     }
@@ -119,8 +132,41 @@ impl<'a> Records<'a> {
     }
 
     /// Why the file at `row` could not be read, when it could not.
+    /// Whether the record at `row` says git's objects hold no blob for its file.
+    pub fn not_held_of(&self, row: usize) -> bool {
+        flag(self.not_held, row)
+    }
+
     pub fn unknown_of<'s>(&self, stored: &'s Stored<'a>, row: usize) -> Option<&'s str> {
         stored.optional(self.unknown.at(row))
+    }
+
+    /// Whether every record reads: every id it names is one the dictionary
+    /// holds, absent where the column allows it, checked a column at a time by
+    /// [`super::check`]. A list a row marks absent is checked all the same.
+    pub fn check(&self, stored: &Stored<'a>) -> Result<(), String> {
+        for (column, what) in [
+            (self.edge_to, "edge targets"),
+            (self.edge_kind, "edge kinds"),
+            (self.declare_name, "record declarations"),
+            (self.unresolved_value, "unresolved requests"),
+            (self.witness_directory, "witnesses"),
+            (self.package_to, "package targets"),
+            (self.package_kind, "package kinds"),
+        ] {
+            held(stored, column, what)?;
+        }
+        for (column, what) in [(self.digest, "record digests"), (self.unknown, "record unknowns"), (self.target_path, "targets")] {
+            maybe(stored, column, what)?;
+        }
+        // A package is named as `package_of` names it: anything else is a column read through the wrong dictionary.
+        let none = std::collections::HashSet::new();
+        let mut named = true;
+        for at in 0..self.package_to.len() {
+            let to = stored.text(self.package_to.at(at));
+            named &= crate::specifier::package_of(to, &none) == Some(to);
+        }
+        super::check::need(named, "package targets")
     }
 
     /// The record at `row`, its absent lists absent.
@@ -141,6 +187,7 @@ impl<'a> Records<'a> {
                 declares: present(self.declares_present).then(|| texts(self.declares, self.declare_name)),
                 unresolved: present(self.unresolved_present).then(|| texts(self.unresolved, self.unresolved_value)),
                 unknown: stored.optional(self.unknown.at(row)).map(str::to_owned),
+                not_held: present(self.not_held),
             },
             witnesses: texts(self.witnesses, self.witness_directory),
             targets: present(self.targets_present).then(|| {

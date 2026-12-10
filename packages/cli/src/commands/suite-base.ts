@@ -17,7 +17,7 @@
  */
 
 import { readFile } from 'node:fs/promises';
-import type { LastFetched, OwnLayer, Repin } from '@variance-authority/sense/test-selection';
+import type { LastFetched, OwnLayer, RecordOrigin, Repin } from '@variance-authority/sense/test-selection';
 import type { Env } from '../share-lines.js';
 import { checkoutRead } from './checkout-read.js';
 import { mainlineBase, mainlineMissed, mainlineRead, primaryRead, type MainlineAsk, type MainlineMissed, type MainlineRecord } from './mainline-base.js';
@@ -121,6 +121,10 @@ export interface FoundRecord {
   readonly source?: RecordSource;
   /** Present when the share was asked and gave no record. */
   readonly missed?: MainlineMissed;
+  /** Whose record {@link at} is: this checkout's own, the mainline's, or the primary checkout's; absent when none is held. */
+  readonly origin?: RecordOrigin;
+  /** The mainline record {@link at} was laid on: its own ledger's pin, or the mainline's record itself; absent when nothing names one. */
+  readonly pinned?: NonNullable<OwnLayer['pinned']>;
 }
 
 /**
@@ -139,20 +143,26 @@ export async function recordedOrMainline(
   const { name, declared } = await namedSuite(request.root, request.suite);
   if (declared?.carry !== 'share') {
     const { file, origin } = await recordedSuite(request.root, name, request.beneath === true ? { beneath: true } : {});
-    return { at: file, held: origin !== undefined };
+    if (origin === undefined) return { at: file, held: false };
+    const pinned = origin === 'own' ? (await (await import('@variance-authority/sense/test-selection')).readOwnLayer(file))?.pinned : undefined;
+    return { at: file, held: true, origin, ...(pinned === undefined ? {} : { pinned }) };
   }
   const suite = declared.name;
   const base = await suiteBase(request.root, { suite, ...options, ...(request.beneath === true ? { beneath: true } : {}) });
-  if (base.from === 'own') return { at: base.file, held: true, source: { from: 'checkout', says: await checkoutRead(suite, request.root, base) } };
+  if (base.from === 'own') {
+    const pinned = base.layer?.pinned === undefined ? {} : { pinned: base.layer.pinned };
+    return { at: base.file, held: true, origin: 'own', ...pinned, source: { from: 'checkout', says: await checkoutRead(suite, request.root, base) } };
+  }
   if (base.from === 'mainline') {
     const read = base.mainline;
     const distance = read.distance === undefined ? {} : { distance: read.distance };
-    return { at: read.coverage, held: true, source: { from: 'mainline', mainline: read.mainline, ...distance, says: mainlineRead(read) } };
+    const pinned = { mainline: read.mainline, commit: read.commit, ...(read.partial === true ? { partial: true as const } : {}) };
+    return { at: read.coverage, held: true, origin: 'mainline', pinned, source: { from: 'mainline', mainline: read.mainline, ...distance, says: mainlineRead(read) } };
   }
   const mainline = base.missed?.mainline === undefined ? {} : { mainline: base.missed.mainline };
   if (base.from === 'primary') {
     const missed = base.missed === undefined ? {} : { missed: base.missed };
-    return { at: base.file, held: true, source: { from: 'checkout', ...mainline, says: primaryRead(suite, base.file, base.missed) }, ...missed };
+    return { at: base.file, held: true, origin: 'primary', source: { from: 'checkout', ...mainline, says: primaryRead(suite, base.missed) }, ...missed };
   }
   if (base.missed === undefined) return { at: base.file, held: false };
   return { at: base.file, held: false, source: { ...mainline, says: mainlineMissed(base.missed) }, missed: base.missed };

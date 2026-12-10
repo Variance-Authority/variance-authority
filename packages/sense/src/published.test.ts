@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { native } from './addon.js';
 import { openImmutableLog } from './immutable-log.js';
+import { parseStoresFor } from './parse-store.js';
 import {
   publishedSources,
   readPublishedSources,
@@ -13,7 +15,7 @@ import {
   updateSourceIndex,
   SourceIndexUnpublished,
 } from './published.js';
-import { scanRelations } from './scan.js';
+import { scanRelations } from './test-support/scan.js';
 import { sourceIndexPath } from './source-index.js';
 import { SOURCE_INDEX_VERSION } from './source-index-format.js';
 
@@ -70,6 +72,14 @@ describe('the published source index', () => {
     expect(read.state).toBe('published');
     expect(read.generation.length).toBeGreaterThan(0);
     expect(read.records).toEqual(await scanRelations({ root, dirs: ['.'] }));
+  });
+
+  it('hands back the parse and targets it holds for a file, and nothing for a file it does not hold', async () => {
+    const at = index('indexed');
+    await updateSourceIndex(root, { index: at });
+    const read = await readPublishedSources(at);
+    expect(read.indexed('app/lens.ts')).toMatchObject({ parsed: expect.anything(), targets: ['lib/unit.ts'] });
+    expect(read.indexed('app/missing.ts')).toBeUndefined();
   });
 
   it('absorbs an edit as a layer, reading only the file that moved', async () => {
@@ -166,30 +176,148 @@ describe('the published source index', () => {
     expect(sourceIndexPath(link, cache)).toBe(sourceIndexPath(root, cache));
   });
 
-  it("starts a worktree's index from nothing, parsing only what its primary checkout's update did not", async () => {
+  /**
+   * `run` with `names` cut as worktrees of the fixture at its commit, and `VARIANCE_AUTHORITY_CACHE` set to `cache`, a
+   * directory beside them that every checkout shares. With `cache` undefined, the setting is unset, and every checkout keeps its
+   * default cache, inside it, as a checkout with no setting has.
+   */
+  async function worktrees(names: readonly string[], run: (paths: string[]) => Promise<void>, cache: string | undefined): Promise<void> {
     const layers = await mkdtemp(join(tmpdir(), 'variance-published-layers-'));
-    const worktree = join(layers, 'worktree');
+    const paths = names.map((name) => join(layers, name));
     const cacheHome = process.env['VARIANCE_AUTHORITY_CACHE'];
-    process.env['VARIANCE_AUTHORITY_CACHE'] = layers;
+    if (cache === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
+    else process.env['VARIANCE_AUTHORITY_CACHE'] = join(layers, cache);
     try {
-      const primary = await updateSourceIndex(root);
-      const published = await openImmutableLog(primary.path);
-      git('worktree', 'add', '--quiet', '--detach', worktree);
-      await writeFile(join(worktree, 'lib/alone.ts'), 'export const alone = 3;\n');
-
-      const first = await updateSourceIndex(worktree);
-      expect(first).toMatchObject({ was: 'missing', files: 5, reread: 5, parsed: 1 });
-      expect(first).not.toHaveProperty('from');
-      expect(first.path).not.toBe(primary.path);
-      expect((await readPublishedSources(first.path)).records)
-        .toEqual(await scanRelations({ root: worktree, dirs: ['.'] }));
-      expect((await openImmutableLog(primary.path)).digests).toEqual(published.digests);
+      for (const path of paths) git('worktree', 'add', '--quiet', '--detach', path);
+      await run(paths);
     } finally {
       if (cacheHome === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
       else process.env['VARIANCE_AUTHORITY_CACHE'] = cacheHome;
-      git('worktree', 'remove', '--force', worktree);
+      for (const path of paths) git('worktree', 'remove', '--force', path);
       await rm(layers, { recursive: true, force: true });
     }
+  }
+
+  /** Each file of the parse store `checkout` writes, and of the signatures beside it, by its digest; locks aside. */
+  async function storeOf(checkout: string): Promise<Record<string, string>> {
+    const at = dirname((await parseStoresFor(checkout))![0]!);
+    const files = (await readdir(at, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile() && !entry.name.endsWith('.lock'));
+    const digests = await Promise.all(files.map(async (entry) => {
+      const path = join(entry.parentPath, entry.name);
+      return [path, createHash('sha256').update(await readFile(path)).digest('hex')] as const;
+    }));
+    return Object.fromEntries(digests.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)));
+  }
+
+  it("starts a worktree's index from its primary checkout's, reading only the files that differ", async () => {
+    await worktrees(['same', 'edited', 'damaged'], async ([same, edited, damaged]) => {
+      const primary = await updateSourceIndex(root);
+      const published = await openImmutableLog(primary.path);
+
+      const first = await updateSourceIndex(same!);
+      expect(first).toMatchObject({ was: 'missing', from: primary.path, files: 5, reread: 0, parsed: 0 });
+      expect(first.path).not.toBe(primary.path);
+      // Nothing differs, so no record is encoded: the primary's segments are its own,
+      // under one that holds only its configuration.
+      expect((await openImmutableLog(first.path)).digests.slice(0, published.digests.length)).toEqual(published.digests);
+      expect((await readPublishedSources(first.path)).records).toEqual(await scanRelations({ root: same!, dirs: ['.'] }));
+
+      // An edit made there first costs what an update for that edit costs: the file that moved.
+      await writeFile(join(edited!, 'lib/alone.ts'), 'export const alone = 3;\n');
+      const moved = await updateSourceIndex(edited!);
+      expect(moved).toMatchObject({ was: 'missing', files: 5, reread: 1, parsed: 1 });
+      expect((await readPublishedSources(moved.path)).records).toEqual(await scanRelations({ root: edited!, dirs: ['.'] }));
+      expect((await openImmutableLog(primary.path)).digests).toEqual(published.digests);
+
+      // One it cannot stand on starts there too, rather than from every file.
+      await mkdir(dirname(sourceIndexPath(damaged!)), { recursive: true });
+      await writeFile(sourceIndexPath(damaged!), 'not an index');
+      expect(await updateSourceIndex(damaged!)).toMatchObject({ was: 'damaged', from: primary.path, files: 5, reread: 0, parsed: 0 });
+    }, 'cache');
+  });
+
+  it("starts a checkout's index from any other checkout of the repository that holds one", async () => {
+    await worktrees(['first', 'second'], async ([first, second]) => {
+      // No checkout holds an index yet, so the first reads every file.
+      expect(await updateSourceIndex(first!)).toMatchObject({ was: 'missing', files: 5, reread: 5 });
+      expect(await updateSourceIndex(second!)).toMatchObject({ was: 'missing', files: 5, reread: 0, parsed: 0 });
+      const primary = await updateSourceIndex(root);
+      expect(primary).toMatchObject({ was: 'missing', files: 5, reread: 0, parsed: 0 });
+      expect((await readPublishedSources(primary.path)).records).toEqual(await scanRelations({ root, dirs: ['.'] }));
+    }, 'cache');
+  });
+
+  // `variance docs` keeps a workspace's index beside the checkout's own, under another name.
+  it("starts an index kept beside a checkout's own from the one another checkout keeps under the same name", async () => {
+    await worktrees(['first', 'second'], async ([first, second]) => {
+      const named = (checkout: string) => `${sourceIndexPath(checkout)}.workspace.bin`;
+      await updateSourceIndex(first!);
+      expect(await updateSourceIndex(first!, { index: named(first!) })).toMatchObject({ was: 'missing', parsed: 0 });
+      const seeded = await updateSourceIndex(second!, { index: named(second!) });
+      expect(seeded).toMatchObject({ was: 'missing', from: named(first!), files: 5, reread: 0, parsed: 0 });
+    }, 'cache');
+  });
+
+  // Each checkout's cache is inside it, so the parses the first one read are in its store, not the second's or the primary's.
+  it("starts a worktree's index from another worktree's that keeps its cache inside it, reading no file again", async () => {
+    await worktrees(['first', 'second'], async ([first, second]) => {
+      expect(await updateSourceIndex(first!)).toMatchObject({ was: 'missing', files: 5, reread: 5 });
+      const donor = await storeOf(first!);
+      const seeded = await updateSourceIndex(second!);
+      expect(seeded).toMatchObject({ was: 'missing', from: sourceIndexPath(first!), files: 5, reread: 0, parsed: 0 });
+      expect(await storeOf(first!)).toEqual(donor);
+      expect((await readPublishedSources(seeded.path)).records).toEqual(await scanRelations({ root: second!, dirs: ['.'] }));
+    }, undefined);
+  });
+
+  // The second worktree parses nothing, so the parses its records hold are in the first's store; a third
+  // seeded from it reaches them through the store the second started from, with the first no donor.
+  it("starts a worktree's index from one that was itself seeded, through the store that one started from", async () => {
+    await worktrees(['first', 'second', 'third'], async ([first, second, third]) => {
+      expect(await updateSourceIndex(first!)).toMatchObject({ was: 'missing', files: 5, reread: 5 });
+      expect(await updateSourceIndex(second!)).toMatchObject({ from: sourceIndexPath(first!), parsed: 0 });
+      await rm(dirname(sourceIndexPath(first!)), { recursive: true, force: true });
+      const seeded = await updateSourceIndex(third!);
+      expect(seeded).toMatchObject({ was: 'missing', from: sourceIndexPath(second!), files: 5, reread: 0, parsed: 0 });
+      expect((await readPublishedSources(seeded.path)).records).toEqual(await scanRelations({ root: third!, dirs: ['.'] }));
+    }, undefined);
+  });
+
+  // The primary checkout parses nothing when it starts from a worktree's index, so a worktree that starts
+  // from the primary's reaches those parses through the store the primary started from.
+  it("starts a worktree's index from a primary checkout that was itself seeded, through the store the primary started from", async () => {
+    await worktrees(['first', 'second'], async ([first, second]) => {
+      try {
+        expect(await updateSourceIndex(first!)).toMatchObject({ was: 'missing', files: 5, reread: 5 });
+        expect(await updateSourceIndex(root)).toMatchObject({ from: sourceIndexPath(first!), parsed: 0 });
+        await rm(dirname(sourceIndexPath(first!)), { recursive: true, force: true });
+        const seeded = await updateSourceIndex(second!);
+        expect(seeded).toMatchObject({ was: 'missing', from: sourceIndexPath(root), files: 5, reread: 0, parsed: 0 });
+        expect((await readPublishedSources(seeded.path)).records).toEqual(await scanRelations({ root: second!, dirs: ['.'] }));
+      } finally {
+        await rm(join(root, 'node_modules'), { recursive: true, force: true });
+      }
+    }, undefined);
+  });
+
+  // A file added beside others moves its directory, so every record that listed it is resolved again;
+  // their parses are the other worktree's, kept and signed in its store, so only the added file is parsed.
+  it("takes the parses of the files a seeded worktree resolves again from the other worktree's store", async () => {
+    await worktrees(['first', 'second'], async ([first, second]) => {
+      expect(await updateSourceIndex(first!)).toMatchObject({ was: 'missing', files: 5, reread: 5 });
+      await writeFile(join(second!, 'lib/extra.ts'), 'export const extra = 3;\n');
+      execFileSync('git', ['add', 'lib/extra.ts'], { cwd: second! });
+      const donor = await storeOf(first!);
+      expect(Object.keys(donor).map((path) => basename(path))).toEqual(expect.arrayContaining(['parses.bin', 'signatures.bin']));
+      const seeded = await updateSourceIndex(second!);
+      expect(seeded).toMatchObject({ was: 'missing', from: sourceIndexPath(first!), files: 6, parsed: 1 });
+      // The added file's parse and signature are written to this worktree's store, never the other's.
+      expect(await storeOf(first!)).toEqual(donor);
+      expect(Object.keys(await storeOf(second!)).length).toBeGreaterThan(0);
+      // Its later updates and `ask grep` read the other worktree's store after its own.
+      expect((await parseStoresFor(second!))?.at(-1)).toBe(await realpath((await parseStoresFor(first!))![0]!));
+      expect((await readPublishedSources(seeded.path)).records).toEqual(await scanRelations({ root: second!, dirs: ['.'] }));
+    }, undefined);
   });
 
   it('publishes a file it could not read as unknown, rather than leaving it out', async () => {

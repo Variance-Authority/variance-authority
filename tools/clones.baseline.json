@@ -176,13 +176,6 @@
   },
   {
     "files": [
-      "packages/package/src/help.ts",
-      "packages/package/src/surface.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
       "packages/playwright-test/src/acquire.ts",
       "packages/presentation/src/playwright.ts"
     ],
@@ -351,13 +344,6 @@
   },
   {
     "files": [
-      "packages/sense/src/source-index-mocks.ts",
-      "packages/sense/src/taint/mocks.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
       "packages/sense/src/source-index.ts",
       "packages/sense/src/source-index.ts"
     ],
@@ -402,20 +388,6 @@
     "files": [
       "packages/sense/src/test-selection/execution-format.ts",
       "packages/sense/src/test-selection/format-view.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/sense/src/test-selection/execution-format.ts",
-      "packages/sense/src/test-selection/format.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/sense/src/test-selection/jest-reporter.ts",
-      "packages/sense/src/test-selection/selection-fold.ts"
     ],
     "count": 1
   },

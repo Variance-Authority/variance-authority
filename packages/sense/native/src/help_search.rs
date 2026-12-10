@@ -7,6 +7,7 @@
 
 // compass: variance-authority.report.agent-surface
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -46,25 +47,81 @@ pub(crate) fn headed(kind: &str) -> bool {
 /// and, when it is written in several words, each word (`words_of`); short
 /// terms dropped, counted in UTF-16 code units, the rest lowercased; once each.
 pub(crate) fn terms_of(split: &Regex, text: &str) -> HashSet<String> {
-    let long = |term: &str| term.encode_utf16().nth(1).is_some();
     let mut found = HashSet::new();
     for token in split.split(text) {
-        if long(token) {
+        if long_term(token) {
             found.insert(token.to_lowercase());
         }
         let words = words_of(token);
         if words.len() < 2 {
             continue;
         }
-        found.extend(words.into_iter().filter(|word| long(word)).map(str::to_lowercase));
+        found.extend(words.into_iter().filter(|word| long_term(word)).map(str::to_lowercase));
     }
     found
+}
+
+/// A doc's terms by `terms_of`, read `without_inline_tags`.
+pub(crate) fn doc_terms(split: &Regex, doc: &str) -> HashSet<String> {
+    terms_of(split, &without_inline_tags(doc))
+}
+
+/// `text` less the name of each inline doc tag: `code` in `{@code x}` is
+/// markup, no word of the doc. The one reading of it, for the store's terms
+/// and the phrase reader alike.
+pub(crate) fn without_inline_tags(text: &str) -> Cow<'_, str> {
+    INLINE_TAG.replace_all(text, "{")
+}
+
+/// An inline doc tag's opening and its name: `{@code`, `{@link`, `{@inheritDoc`.
+static INLINE_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{@[\p{L}\p{N}]+").expect("the pattern is fixed"));
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn name_presence_matches_the_tokenizer_without_building_its_terms() {
+        let pieces = ["", "x", "é", "𐐀", "😀", "worker", "HTTP2", "_", "-", " ", "`", "+", "\u{301}"];
+        for left in pieces {
+            for middle in pieces {
+                for right in pieces {
+                    let name = format!("{left}{middle}{right}");
+                    assert_eq!(name_has_terms(&name), !name_terms(&name).is_empty(), "{name:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_inline_tag_is_no_term_of_the_doc() {
+        // Javadoc's `{@code <layer>/coverage.bin}` writes `layer`, not `code`.
+        let terms = doc_terms(&SPLIT, "Goes to {@code <layer>/coverage.bin}, see {@link Sink sink} and {@inheritDoc}.");
+        for markup in ["code", "link", "inheritdoc", "inherit"] {
+            assert!(!terms.contains(markup), "{markup} is a term");
+        }
+        for word in ["layer", "coverage", "sink"] {
+            assert!(terms.contains(word), "{word} is no term");
+        }
+        assert!(doc_terms(&SPLIT, "The code of it.").contains("code"));
+    }
 }
 
 /// What a token ends at: a line break, a space, a punctuation mark, a backtick,
 /// which is a symbol (`Sk`) and a code span's delimiter, never a word's, or a
 /// math symbol (`Sm`), which a type writes between names: `Promise<Node>`, `A | B`.
 pub(crate) static SPLIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\n\r\p{Z}\p{P}\p{Sm}`]+").expect("the pattern is fixed"));
+
+/// The minimum term length is measured in UTF-16 code units, as in the search writer.
+fn long_term(term: &str) -> bool {
+    term.encode_utf16().nth(1).is_some()
+}
+
+/// Whether a name contributes any search term. Every qualifying whole token
+/// is a term, so splitting its words and lowercasing cannot change presence.
+pub(crate) fn name_has_terms(name: &str) -> bool {
+    SPLIT.split(name).any(long_term)
+}
 
 /// A name's terms as the search file indexes an exported one, so a name the
 /// file does not hold answers the loose pass by the same rule.
@@ -116,19 +173,41 @@ fn words_of(token: &str) -> Vec<&str> {
 }
 
 /// `joined`: strings as UTF-8 with a separator, and where each one starts.
-pub(crate) fn joined<S: AsRef<str>>(values: &[S], separator: &str) -> (Vec<u32>, Vec<u8>) {
-    let mut off = Vec::with_capacity(values.len() + 1);
-    let mut blob = Vec::new();
-    for (at, value) in values.iter().enumerate() {
-        if at > 0 {
-            blob.extend_from_slice(separator.as_bytes());
+pub(crate) fn joined<S: AsRef<str>>(values: impl IntoIterator<Item = S>, separator: &str) -> (Vec<u32>, Vec<u8>) {
+    let values = values.into_iter();
+    let mut runs = Runs::new(separator, values.size_hint().0);
+    for value in values {
+        runs.push(value.as_ref());
+    }
+    runs.done()
+}
+
+/// `joined`, a value at a time: a run of rows met in parts is written as it
+/// would be at once.
+pub(crate) struct Runs<'s> {
+    separator: &'s str,
+    off: Vec<u32>,
+    blob: Vec<u8>,
+}
+
+impl<'s> Runs<'s> {
+    pub(crate) fn new(separator: &'s str, count: usize) -> Self {
+        Runs { separator, off: Vec::with_capacity(count + 1), blob: Vec::new() }
+    }
+
+    pub(crate) fn push(&mut self, value: &str) {
+        if !self.off.is_empty() {
+            self.blob.extend_from_slice(self.separator.as_bytes());
         }
         // Each start counts a separator after every earlier value.
-        off.push((blob.len()) as u32);
-        blob.extend_from_slice(value.as_ref().as_bytes());
+        self.off.push(self.blob.len() as u32);
+        self.blob.extend_from_slice(value.as_bytes());
     }
-    off.push(if values.is_empty() { 0 } else { (blob.len() + separator.len()) as u32 });
-    (off, blob)
+
+    pub(crate) fn done(mut self) -> (Vec<u32>, Vec<u8>) {
+        self.off.push(if self.off.is_empty() { 0 } else { (self.blob.len() + self.separator.len()) as u32 });
+        (self.off, self.blob)
+    }
 }
 
 /// `postings`: for each key, the ascending rows that hold it.

@@ -29,18 +29,32 @@ pub fn parse_segment(
     reads: &[Answer],
     kept: &[bool],
 ) -> Vec<u8> {
-    let mut rows: Vec<(String, usize)> = files
-        .iter()
-        .zip(digests)
-        .zip(reads)
-        .enumerate()
-        .filter(|(index, (_, (_, _, outcome)))| outcome.parsed() && !kept.get(*index).copied().unwrap_or(false))
-        .map(|(index, ((file, digest), _))| (crate::parse_store::key(digest, &way(file)), index))
-        .collect();
-    rows.sort_unstable_by(|left, right| order::code_unit(&left.0, &right.0));
-    rows.dedup_by(|left, right| left.0 == right.0);
-    let rows: Vec<(&str, &Read)> = rows.iter().map(|(key, index)| (key.as_str(), &reads[*index].0)).collect();
-    parses_only(&rows)
+    let fresh = |row: usize| reads[row].2.parsed() && !kept.get(row).copied().unwrap_or(false);
+    placed_segment(files, digests, |row| &reads[row].0, fresh).0
+}
+
+/// The parse-only segment of the rows `fresh` names, each keyed by its digest
+/// and the way its file is read, and where each row's parse lies in it: rows
+/// sharing a key share one row, as they share one in a generation, and a row
+/// left out has none.
+pub(crate) fn placed_segment<'r>(
+    files: &[String],
+    digests: &[String],
+    read: impl Fn(usize) -> &'r Read,
+    fresh: impl Fn(usize) -> bool,
+) -> (Vec<u8>, Vec<Option<u32>>) {
+    let mut keyed: Vec<(String, usize)> =
+        (0..files.len()).filter(|&row| fresh(row)).map(|row| (crate::parse_store::key(&digests[row], &way(&files[row])), row)).collect();
+    keyed.sort_unstable_by(|left, right| order::code_unit(&left.0, &right.0));
+    let mut places = vec![None; files.len()];
+    let mut rows: Vec<(&str, &Read)> = Vec::with_capacity(keyed.len());
+    for (key, row) in &keyed {
+        if rows.last().is_none_or(|(last, _)| *last != key.as_str()) {
+            rows.push((key.as_str(), read(*row)));
+        }
+        places[*row] = Some(rows.len() as u32 - 1);
+    }
+    (parses_only(&rows), places)
 }
 
 /// The generation for parse rows alone, keyed and sorted by the caller.
@@ -81,6 +95,7 @@ impl ParseRow for Read {
         values.extend(self.members.iter().map(|member| member.name.as_str()));
         for declared in &self.member_declarations {
             values.insert(&declared.name);
+            values.insert(declared.kind);
             values.insert(&declared.on);
         }
         for used in &self.member_uses {
@@ -125,7 +140,7 @@ impl ParseRow for Read {
             );
         }
         for symbol in &self.symbols {
-            into.symbol(id(&symbol.name), id(symbol.kind), symbol.line, span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach));
+            into.symbol(id(&symbol.name), id(symbol.kind), (symbol.line, symbol.end_line), span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach));
         }
         for name in &self.declares {
             into.declare(id(name));
@@ -135,7 +150,7 @@ impl ParseRow for Read {
             into.member(member.request, id(&member.name), member.line, member.through_default);
         }
         for declared in &self.member_declarations {
-            into.member_declaration(id(&declared.name), declared.line, id(&declared.on), span(&declared.doc), declared.line_text.as_deref());
+            into.member_declaration(id(&declared.name), id(declared.kind), (declared.line, declared.end_line), id(&declared.on), span(&declared.doc), declared.line_text.as_deref());
         }
         for used in &self.member_uses {
             into.member_use(id(&used.name), used.line, id(&used.of), id(&used.how));
@@ -145,7 +160,7 @@ impl ParseRow for Read {
         }
         for nested in &self.nested {
             let holder = strings.optional(nested.holder.as_deref());
-            into.nested(id(&nested.name), id(nested.kind), nested.line, Some((nested.signature.start, nested.signature.end, nested.signature.text.as_deref())), span(&nested.doc), holder, nested.holder_line);
+            into.nested(id(&nested.name), id(nested.kind), (nested.line, nested.end_line), Some((nested.signature.start, nested.signature.end, nested.signature.text.as_deref())), span(&nested.doc), holder, nested.holder_line);
         }
         for read in &self.binding_members {
             into.binding_member(read.request, id(&read.binding), read.within.iter().map(|name| id(name)), id(&read.name), read.line);
@@ -196,14 +211,11 @@ fn raw(span: &Option<crate::harvest::TextSpan>) -> Option<(u32, u32, Option<&str
 /// What the path says about reading it: `parseWay` and the second half of
 /// `keyFor` in `files.ts`.
 pub(crate) fn way(file: &str) -> String {
-    let name = file.rsplit('/').next().unwrap_or(file);
-    let suffix = name
-        .char_indices()
-        .skip(1)
-        .find(|(_, value)| *value == '.')
-        .map_or("", |(at, _)| &name[at..]);
+    let (stem, suffix) = crate::path::name_and_suffix(file);
+    // The leading dot in `.d.css.ts` belongs to the declaration extension.
+    let leading = if stem == ".d" && crate::resolve::is_declaration(file) { stem } else { "" };
     let declaring = ![".test.", ".spec.", ".stories.", ".d.ts"]
         .iter()
         .any(|part| file.contains(part));
-    format!("{suffix}\0{}", if declaring { "+" } else { "-" })
+    format!("{leading}{suffix}\0{}", if declaring { "+" } else { "-" })
 }

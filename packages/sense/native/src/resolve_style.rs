@@ -8,26 +8,31 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use super::{request_of, Landing, Resolvers};
+use super::{request_of, Landing, ResolutionKind, Resolvers, Target};
 use crate::style::style_requests;
 
 impl Resolvers {
     /// The repository file a stylesheet's specifier names, or nothing.
-    pub fn resolve_style(&self, root: &Path, from: &Path, written: &str, known: Option<&HashMap<String, u32>>) -> Option<String> {
+    pub(crate) fn resolve_style(&self, root: &Path, from: &Path, written: &str, known: Option<&HashMap<String, u32>>, candidates: &mut Vec<String>) -> Option<String> {
         let request = request_of(written)?;
         let attempts = style_requests(request);
-        let modules = self.modules_for(from);
-        for resolver in [&self.styles, modules.as_ref()] {
-            for attempt in &attempts {
-                let Ok(answer) = resolver.resolve_file(from, attempt) else {
-                    continue;
-                };
-                if let Landing::File(file) = self.land(root, attempt, answer.path(), known) {
-                    return Some(file);
-                }
+        let modules = self.project_for(from, ResolutionKind::Runtime).1;
+        for attempt in &attempts {
+            let witnesses = super::package_request(attempt).then_some((root, &mut *candidates));
+            let answer = match self.lookup(&self.styles, &modules, from, attempt, ResolutionKind::Runtime, witnesses, None) {
+                Some(Target::File(file)) => file,
+                Some(Target::NoFile) => return None,
+                _ => continue,
+            };
+            match self.land(root, super::Spelling::Request(attempt), answer.path(), known) {
+                Landing::File(file) if !super::is_declaration(&file) => return Some(file),
+                Landing::Elsewhere => return None,
+                _ => {}
             }
         }
-        None
+        // A package refusal bars root mappings for later Sass spellings of the same request.
+        let mut allow_root_paths = true;
+        attempts.iter().find_map(|attempt| self.answer(root, from, attempt, known, &modules, ResolutionKind::Runtime, Some(candidates), &mut allow_root_paths))
     }
 }
 
@@ -58,8 +63,8 @@ mod tests {
         let root = checkout("import", &[("design/tokens.css", ":root {}"), ("design/button.css", "@import './tokens.css';")]);
         let resolvers = Resolvers::new(Tsconfig::Auto, None);
         let from = root.join("design/button.css");
-        assert_eq!(resolvers.resolve_style(&root, &from, "./tokens.css", None), Some("design/tokens.css".to_owned()));
-        assert_eq!(resolvers.resolve_style(&root, &from, "./missing.css", None), None);
+        assert_eq!(resolvers.resolve_style(&root, &from, "./tokens.css", None, &mut Vec::new()), Some("design/tokens.css".to_owned()));
+        assert_eq!(resolvers.resolve_style(&root, &from, "./missing.css", None, &mut Vec::new()), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -71,8 +76,25 @@ mod tests {
         let resolvers = Resolvers::new(Tsconfig::Auto, None);
         let from = root.join("src/c.scss");
         let known = listed(&["src/c.scss", "src/build/_d.scss"]);
-        assert_eq!(resolvers.resolve_style(&root, &from, "./build/d", Some(&known)), Some("src/build/_d.scss".to_owned()));
-        assert_eq!(resolvers.resolve_style(&root, &from, "./build/d", None), None);
+        assert_eq!(resolvers.resolve_style(&root, &from, "./build/d", Some(&known), &mut Vec::new()), Some("src/build/_d.scss".to_owned()));
+        assert_eq!(resolvers.resolve_style(&root, &from, "./build/d", None, &mut Vec::new()), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_root_mapped_sass_partial_requires_a_genuine_package_miss() {
+        let root = checkout("mapped-partial", &[
+            ("src/theme.scss", "@use 'missing'; @use 'forbidden';"),
+            ("node_modules/forbidden/package.json", r#"{ "name": "forbidden", "exports": { ".": null } }"#),
+            ("tsconfig.json", r#"{ "compilerOptions": { "paths": { "*": ["./styles/*"] } } }"#),
+            ("styles/_missing.scss", "a {}"),
+            ("styles/_forbidden.scss", "b {}"),
+        ]);
+        let resolvers = Resolvers::new(Tsconfig::Auto, None);
+        let from = root.join("src/theme.scss");
+        let resolve = |request| resolvers.resolve_style(&root, &from, request, None, &mut Vec::new());
+        assert_eq!(resolve("missing").as_deref(), Some("styles/_missing.scss"));
+        assert_eq!(resolve("forbidden"), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -83,8 +105,8 @@ mod tests {
         let root = checkout("tilde", &[("a/b.scss", ""), ("a/theme.scss", ""), ("a/vars.json", "{}")]);
         let resolvers = Resolvers::new(Tsconfig::Auto, None);
         let from = root.join("a/b.scss");
-        assert_eq!(resolvers.resolve_style(&root, &from, "~./theme", None), Some("a/theme.scss".to_owned()));
-        assert_eq!(resolvers.resolve_style(&root, &from, "./vars", None), Some("a/vars.json".to_owned()));
+        assert_eq!(resolvers.resolve_style(&root, &from, "~./theme", None, &mut Vec::new()), Some("a/theme.scss".to_owned()));
+        assert_eq!(resolvers.resolve_style(&root, &from, "./vars", None, &mut Vec::new()), Some("a/vars.json".to_owned()));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

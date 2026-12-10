@@ -47,8 +47,6 @@ pub struct IndexGraphOptions {
     pub condition_names: Option<Vec<String>>,
     /// Whether records keep the directories that answered them, for reuse.
     pub remembering: bool,
-    /// `Aliases.table` as JSON, when a configuration maps specifiers.
-    pub aliases: Option<String>,
     /// `builtinModules` that `isBuiltin` accepts: never a package edge.
     pub builtins: Vec<String>,
     /// Extensions whose target keeps its request's kind.
@@ -81,7 +79,7 @@ pub(crate) fn index_graph(
     from_blob: &crate::parse_origin::FromBlob,
     objects: &crate::acquire::TreeObjects,
 ) -> napi::Result<IndexGraph> {
-    let settled = Settled::of(options.remembering, options.aliases.as_deref(), options.builtins, options.code_extensions, options.directories)?;
+    let settled = Settled::of(options.remembering, options.builtins, options.code_extensions, options.directories);
     // A module the caller's cache or a store holds is answered from it, under
     // the size and link rules every walk keeps (`read_kept`), rather than read again.
     let kept = |identity: &str, file: &str| store?.view(identity, &way(file))?.read();
@@ -113,7 +111,7 @@ pub(crate) fn index_graph(
     // whole, from the store, as a warm update writes one (`source_update.rs`).
     let mut rows: Vec<(String, Parse)> = (0..files.len())
         .filter(|&index| read[index].2.parsed() && !identities[index].is_empty())
-        .filter_map(|index| Parse::of(store, &identities[index], &files[index], answered[index], &read[index].0))
+        .filter_map(|index| Parse::of(store, &identities[index], &files[index], answered[index], Some(Parse::Read(&read[index].0))))
         .collect();
     rows.sort_unstable_by(|left, right| code_unit(&left.0, &right.0));
     rows.dedup_by(|left, right| left.0 == right.0);

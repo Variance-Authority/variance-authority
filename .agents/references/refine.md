@@ -152,9 +152,15 @@ section to a heading:
   acts above the root says why it stops there.
 - **Done when**: a checklist of tests or checks that, together, fail on today's
   code where the Evidence saw the problem and pass only once it is gone. Each
-  `Then` is one of them. Where the problem can only be measured once the change
-  runs, an item names that measurement, taken after the merge, and the pull
-request says `Part of #<n>`, so the issue stays open until it is taken.
+  `Then` is one of them. A cost or a miss the Evidence already measured is
+  measured again before the change, under that run's conditions — a watch, a
+  flag, the command as typed, a checkout of its size, public where theirs is
+  private — and an item says where; a run that does not show it has found a
+  condition the Situation is missing, not a measurement to leave for after the
+  merge. Only where nothing can show the problem until the change runs does an
+  item name that measurement, on a checkout an agent can run, taken after the
+  merge, and the pull request says `Part of #<n>`, so the issue stays open
+  until it is taken.
 
 **Absence of evidence rejects nothing.** Almost nothing can be measured before
 it is built, and merging is often the only way to learn whether an idea holds.
@@ -208,6 +214,12 @@ no count of reviews closes one. Nobody else is asked: the loop decides, and a ti
 goes to the smaller change. A closed issue is reopened when new evidence arrives,
 and the review starts over; the owner may reopen one at any time.
 
+**A change that stands on another is reviewed now.** File it blocked by the one
+it stands on, both sub-issues of one epic, filed when none holds them. Review it
+as if that one had landed as its issue says; one closed as not planned is
+nothing to stand on, and the change is reviewed without it. The blocked-by link
+orders the building; it never holds back a brief, a review or a `build`.
+
 **A verdict is a comment.** Whoever runs the review posts the verdict on the
 issue, with its reason, ending in `<!-- idea-verdict: <name> -->`, where the name
 is `incomplete`, `build`, `yes-but` or `no-because`. Whoever picks an issue up
@@ -244,11 +256,14 @@ belongs, outranks any missing feature, because every feature built on the wrong
 model inherits it. The idea loop's queue puts briefs ahead of this
 order, as [the loop](#the-idea-loop) says.
 
-The project is one problem at depth: keep fine-grained evidence of what code
-did, at hundreds of thousands of files and tests, so a question is asked of the
-record instead of re-running everything. It is parts and principles a team
-arranges, not a complete product, and a source's own diff tool owns that
-source's diff. Two standing goals rank within that. Visual review gates in
+The product's purpose is established in
+[First principles](../../docs/first-principles.md). Judge new work by whether it
+helps people and agents understand software well enough to change it. Source
+exploration, retained execution and live observation can each answer a question
+on their own, and their tools can be assembled around a task. A source's own
+diff tool owns that source's diff.
+
+Two standing goals rank within that purpose. Visual review gates in
 order: replace Percy, then Argos without its web interface, then Chromatic; the
 cross-browser grid of spec 0020 is parked, and flake prevention, detection and
 resolution come first. Test understanding has three pillars: every test knows

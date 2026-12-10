@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CaseLinesBuilder, lineValue } from '../test-selection/case-lines.js';
-import { encodeOwnedSetExecutionIndex } from '../test-selection/execution-set-format.js';
+import { encodeAsSetExecutionIndex } from '../test-selection/execution-set-format.js';
 import { writeTestCoverage } from '../test-selection/index.js';
 import { testCoverageFile } from '../test-selection/record-location.js';
 import type { ReadRegion } from '../test-selection/readings-bytes.js';
@@ -78,6 +78,14 @@ describe('statementsOf', () => {
 
     expect(explained).toMatchObject({ timed: true, lined: true, statements: [{ line: 4, time: 1500, regions: [] }] });
   });
+
+  it('keeps beside a statement\'s time what surrounded it, and nothing where it was not read', () => {
+    const times = [{ line: 4, time: 1500, load: 2.5, rss: 300, free: 0, added: 12 }, { line: 5, time: 10 }];
+    const [read, unread] = statementsOf({ ...CASE, duration: 2, times }, []).statements;
+
+    expect(read).toEqual({ line: 4, time: 1500, share: 75, load: 2.5, rss: 300, free: 0, added: 12, regions: [], declarations: [] });
+    expect(unread).toEqual({ line: 5, time: 10, share: 1, regions: [], declarations: [] });
+  });
 });
 
 describe('declarations', () => {
@@ -135,7 +143,7 @@ describe('recordedStatements', () => {
       return builder.finish();
     });
     await writeTestCoverage(testCoverageFile(root), { version: 3, instrumentation: 'fixture', tests: [], modules: [] }, {
-      index: encodeOwnedSetExecutionIndex({ tests, modules: [{ file: 'src/page.ts', blocks }] }, [], lines),
+      index: encodeAsSetExecutionIndex({ tests, modules: [{ file: 'src/page.ts', blocks }] }, [], lines),
     });
     return root;
   }

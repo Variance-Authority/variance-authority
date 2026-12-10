@@ -37,7 +37,7 @@ impl TsconfigResolveContext {
 impl ResolverImpl {
     /// Finds the `tsconfig` to which this `path` belongs.
     ///
-    /// If the `path` is inside `node_modules`, this function always returns `None`.
+    /// The `path` is a file's. If it is inside `node_modules`, this function always returns `None`.
     ///
     /// Algorithm:
     ///
@@ -74,9 +74,11 @@ impl ResolverImpl {
         }
         let span = tracing::debug_span!("find_tsconfig", path = %cached_path);
         let _enter = span.enter();
+        // A failure is kept like an answer: the configs it came from are kept,
+        // failures included, so asking again would only walk to it again.
         cached_path
             .resolved_tsconfig
-            .get_or_try_init(|| {
+            .get_or_init(|| {
                 self.find_tsconfig_impl(cached_path).map(|option_tsconfig| {
                     option_tsconfig.map(|tsconfig| {
                         let r = TsConfig::resolve_tsconfig_solution(tsconfig, cached_path.path());
@@ -85,7 +87,7 @@ impl ResolverImpl {
                     })
                 })
             })
-            .cloned()
+            .clone()
     }
 
     /// Find tsconfig.json of a path by traversing parent directories.
@@ -109,9 +111,11 @@ impl ResolverImpl {
         cached_path: &CachedPath,
     ) -> Result<Option<Arc<TsConfig>>, ResolveError> {
         let mut ctx = Ctx::default();
-        let mut cache_value = Some(cached_path.clone());
+        // The path is a file, which holds no `tsconfig.json`: asking for one
+        // inside it would cost a lookup and a cache entry per file.
+        let mut cache_value = cached_path.parent(&self.cache);
         while let Some(cv) = cache_value {
-            if let Some(tsconfig) = cv.tsconfig.get_or_try_init(|| {
+            if let Some(tsconfig) = cv.tsconfig.get_or_init(|| {
                 let tsconfig_path = cv.path.join("tsconfig.json");
                 let tsconfig_path = self.cache.value(&tsconfig_path);
                 if self.is_file(&tsconfig_path, &mut ctx) {
@@ -129,12 +133,12 @@ impl ResolverImpl {
                 } else {
                     Ok(None)
                 }
-            })? {
+            }).clone()? {
                 // Return the nearest tsconfig that owns the file (directly via
                 // `files`/`include`/`exclude`, or via a matching reference);
                 // otherwise keep walking up to an ancestor that does.
                 if tsconfig.claims_ownership_of(cached_path.path()) {
-                    return Ok(Some(Arc::clone(tsconfig)));
+                    return Ok(Some(tsconfig));
                 }
             }
             cache_value = cv.parent(&self.cache);
@@ -162,7 +166,7 @@ impl ResolverImpl {
         self.cache
             .value(Path::new("/"))
             .tsconfig
-            .get_or_try_init(|| {
+            .get_or_init(|| {
                 let mut ctx = TsconfigResolveContext::default();
                 self.load_tsconfig(
                     true,
@@ -172,7 +176,7 @@ impl ResolverImpl {
                 )
                 .map(Some)
             })
-            .cloned()
+            .clone()
     }
 
     /// Resolve `tsconfig`.
@@ -203,8 +207,9 @@ impl ResolverImpl {
         references: TsconfigReferences,
         ctx: &mut TsconfigResolveContext,
     ) -> Result<Arc<TsConfig>, ResolveError> {
-        self.cache.get_tsconfig(root, path, |tsconfig| {
-            let directory = self.cache.value(tsconfig.directory());
+        let cache = self.cache.for_tsconfig();
+        cache.get_tsconfig(root, path, |tsconfig| {
+            let directory = cache.value(tsconfig.directory());
             tracing::trace!(tsconfig = ?tsconfig, "load_tsconfig");
 
             if ctx.is_already_extended(tsconfig.path()) {
@@ -244,7 +249,7 @@ impl ResolverImpl {
                 let directory = tsconfig.directory().to_path_buf();
                 for reference in &tsconfig.references {
                     let reference_tsconfig_path = directory.normalize_with(&reference.path);
-                    let referenced_tsconfig = self.cache.get_tsconfig(
+                    let referenced_tsconfig = cache.get_tsconfig(
                         /* root */ true,
                         &reference_tsconfig_path,
                         |reference_tsconfig| {
@@ -254,7 +259,7 @@ impl ResolverImpl {
                                 ));
                             }
                             self.extend_tsconfig(
-                                &self.cache.value(reference_tsconfig.directory()),
+                                &cache.value(reference_tsconfig.directory()),
                                 reference_tsconfig,
                                 ctx,
                             )?;
@@ -429,9 +434,7 @@ impl ResolverImpl {
         .sanitize();
         let alias = crate::alias::compile_alias(&options.alias);
         let fallback = crate::alias::compile_alias(&options.fallback);
-        // Extends-resolution never toggles `yarn_pnp`, so reuse the same cache (and thus the
-        // same underlying filesystem) rather than rebuilding it.
-        Self { options, cache: Arc::clone(&self.cache), alias, fallback }
+        Self { options, cache: Arc::clone(self.cache.for_tsconfig()), alias, fallback }
     }
 
     fn get_extended_tsconfig_path(
@@ -441,29 +444,31 @@ impl ResolverImpl {
         specifier: &str,
     ) -> Result<PathBuf, ResolveError> {
         match specifier.as_bytes().first() {
-            None => Err(ResolveError::Specifier(SpecifierError::Empty(specifier.to_string()))),
-            Some(b'/') => Ok(PathBuf::from(specifier)),
-            Some(b'.') => Ok(tsconfig.directory().normalize_with(specifier)),
+            None => return Err(ResolveError::Specifier(SpecifierError::Empty(specifier.to_string()))),
+            Some(b'/') => return Ok(PathBuf::from(specifier)),
+            Some(b'.') => return Ok(tsconfig.directory().normalize_with(specifier)),
+            _ => {}
+        }
+        let mut ctx = Ctx::default();
+        match specifier.as_bytes().first() {
             // Node.js subpath imports, e.g. `extends: "#config"`, resolved
             // through the nearest `package.json` `imports` field — the same
             // path the resolver takes for `require("#config")`.
             Some(b'#') => {
-                let resolved = self
-                    .tsconfig_extends_resolver()
-                    .load_package_imports(directory, specifier, Some(tsconfig), &mut Ctx::default())
+                self.tsconfig_extends_resolver()
+                    .load_package_imports(directory, specifier, Some(tsconfig), &mut ctx)
                     .map_err(|err| match err {
                         ResolveError::PackageImportNotDefined(..) | ResolveError::NotFound(..) => {
                             ResolveError::TsconfigNotFound(PathBuf::from(specifier))
                         }
                         _ => err,
-                    })?;
-                resolved
-                    .map(|p| p.path().to_path_buf())
-                    .ok_or_else(|| ResolveError::TsconfigNotFound(PathBuf::from(specifier)))
+                    })
+                    .and_then(|resolved| resolved.map(|p| p.path().to_path_buf())
+                        .ok_or_else(|| ResolveError::TsconfigNotFound(PathBuf::from(specifier))))
             }
             _ => self
                 .tsconfig_extends_resolver()
-                .load_package_self_or_node_modules(directory, specifier, None, &mut Ctx::default())
+                .load_package_self_or_node_modules(directory, specifier, None, &mut ctx)
                 .map(|p| p.to_path_buf())
                 .map_err(|err| match err {
                     ResolveError::NotFound(_) => {

@@ -2,40 +2,38 @@ import { digestString } from '@variance-authority/core/format';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
 import {
+  openWorkspace,
+  physical,
   readHelp,
   sourceIndexPath,
   stepped,
   updateSourceIndex,
+  reusableHelpPublication,
+  type CheckoutLook,
+  type HelpEncoded,
+  type SourceUpdate,
   type Progress,
-  type PublishedName,
 } from '@variance-authority/sense';
 
 import {
-  assembleHelp,
   readWorkspaceManifests,
-  type DeclarationKind,
   type Help,
   type HelpOptions,
   type ImportTargets,
-  type Names,
   type Offering,
-  type Reached,
-  type Use,
 } from '@variance-authority/package/help';
 import {
   hexDigestOf,
-  indexManifestDigest,
-  publishedHead,
+  indexManifest,
+  publishLayer,
   publishStore,
   workspaceGeneration,
-  workspaceTreeOpens,
+  workspaceSnapshotPath,
 } from './snapshot.js';
 import { coversWhole, scanScope, scopeSourceIndexPath } from './scan-scope.js';
-import { storeOf } from './store-encode.js';
-import { useOf } from './native-use.js';
+import { publishedPackages } from './walk.js';
 
 // compass: variance-authority.report.agent-surface
-
 
 /** How a value is published from an index `variance index` wrote a moment before. */
 export type FromIndexOptions = HelpOptions & {
@@ -45,6 +43,8 @@ export type FromIndexOptions = HelpOptions & {
   readonly progress?: Progress;
   /** When the update of that index began reading the checkout: the read this publish rests on is the caller's. */
   readonly readStartedAt: string;
+  /** The listing of the checkout that update's scan took: with it, a value nothing moved under is kept before a manifest is read. */
+  readonly listing?: Pick<NonNullable<SourceUpdate['listing']>, 'manifestsDigest'>;
 };
 
 /** What {@link publishWorkspaceFromIndex} did: the generation it published, or the one it kept. */
@@ -66,10 +66,22 @@ export interface IndexPublication {
  */
 export async function publishWorkspaceFromIndex(root: string, options: FromIndexOptions): Promise<IndexPublication | undefined> {
   const where = resolve(root);
-  const { offerings, targets } = await stepped(options.progress, `reading the package manifests of ${where}`, () =>
-    readWorkspaceManifests(where, { ...options, tolerant: options.tolerant ?? true }));
-  const scope = scanScope(where, offerings);
   const own = options.index ?? sourceIndexPath(where);
+  const listed = listedDigest(options);
+  // The members and their manifests as git listed them, and every other look the last reading took at the disk,
+  // stand for the manifests: a value nothing moved under is kept without reading one.
+  if (listed !== undefined) {
+    const manifest = await indexManifest(own);
+    const real = realpathSync(where);
+    const kept = manifest?.source === undefined ? undefined : await reusableHelpPublication(real, real, own, own, manifest.digest, manifest.source, listed);
+    if (kept !== undefined) return { generation: kept, kept: true };
+  }
+  const [{ offerings, targets }, observed] = await stepped(options.progress, `reading the package manifests of ${where}`, () => {
+    const checkout = openWorkspace(where, { observing: true });
+    // bound: one look per path the manifests and the member globs named, never per file of the checkout.
+    return [readWorkspaceManifests(where, { ...options, tolerant: options.tolerant ?? true }, checkout), checkout.observed()] as const;
+  });
+  const scope = scanScope(where, offerings);
   const index = scopeSourceIndexPath(own, scope.dirs);
   // A member list reaching beside the root keeps its own index, which only the list can update.
   if (!coversWhole(scope.dirs)) {
@@ -80,16 +92,18 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
       ...(options.progress === undefined ? {} : { progress: options.progress }),
     });
   }
-  const indexDigest = await indexManifestDigest(index);
-  if (indexDigest === undefined) return undefined;
-  // A value published from this very manifest over these manifests is what this publish would write: an index that did
-  // not move costs nothing, while the tree beside it still opens.
-  const held = publishedHead(where, own);
-  if (
-    held !== undefined && held.indexDigest === indexDigest
-    && held.packagesDigest === packagesDigest(scope.root, offerings) && await workspaceTreeOpens(held, own)
-  ) return { generation: held.generatedAt, kept: true };
-  const help = await publishHelp({
+  const manifest = await indexManifest(index);
+  if (manifest === undefined) return undefined;
+  const { digest: indexDigest, source: sourceIdentity } = manifest;
+  // A member list reaching beside the root reads an index only that list says, so the listing does not stand for it.
+  const byListing = listed !== undefined && coversWhole(scope.dirs);
+  // A store the standalone binary published is stamped with the offerings it read, and holds over them too.
+  const kept = sourceIdentity === undefined ? undefined : await reusableHelpPublication(
+    realpathSync(where), realpathSync(scope.root), own, index, indexDigest, sourceIdentity, packagesDigest(scope.root, offerings, targets),
+  );
+  if (kept !== undefined) return { generation: kept, kept: true };
+  // Nothing here reads the value back, so a small change is published as a layer over the rows standing.
+  const encoded = await encodedHelp({
     workspace: where,
     root: scope.root,
     offerings,
@@ -97,9 +111,14 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
     index,
     own,
     readStartedAt: options.readStartedAt,
+    ...(byListing ? { packages: listed, observed } : {}),
     ...(options.progress === undefined ? {} : { progress: options.progress }),
-  });
-  const generation = help === undefined ? undefined : workspaceGeneration(help.help);
+  }, workspaceSnapshotPath(own));
+  if (encoded === undefined) return undefined;
+  const { store, head, base, graphDigest } = encoded.encoded;
+  const generation = base === undefined || base === null
+    ? workspaceGeneration(await publishStore(own, store, head, encoded.tree, graphDigest))
+    : await publishLayer(own, base, store, head, encoded.tree, graphDigest);
   return generation === undefined ? undefined : { generation, kept: false };
 }
 
@@ -116,6 +135,10 @@ export interface HelpPublication {
   /** The workspace's own index, beside which the value is published. */
   readonly own: string;
   readonly readStartedAt: string;
+  /** What the store's head says the value was read over, in place of the digest of `offerings`. */
+  readonly packages?: string;
+  /** What reading the manifests saw on disk, for a later keep to ask again. */
+  readonly observed?: readonly CheckoutLook[];
   /** The tree to publish in place of the one the addon draws off the index, such as one a caller's taints joined. */
   readonly tree?: Uint8Array;
   readonly progress?: Progress;
@@ -125,87 +148,91 @@ export interface HelpPublication {
  * The one producer of the published value: the chain at `index` read by the
  * addon — the uses, the names each entry hands out and the declarations they
  * are read from, the export list, the imports by path and the tree — joined
- * here with the manifests and the READMEs into the documented surface,
- * encoded, and published beside `own`. No parse row crosses into JavaScript.
+ * by the addon with the manifests read here and the READMEs into the
+ * documented surface, encoded, and published beside `own`. No name, use or
+ * parse row crosses into JavaScript.
  * The value as published, and the tree it was published with; `undefined`
  * when no index was published at `index`. Throws with the first export whose
  * declaration the chain cannot say.
  */
 export async function publishHelp(publication: HelpPublication): Promise<{ readonly help: Help; readonly tree: Uint8Array } | undefined> {
+  const encoded = await encodedHelp(publication);
+  if (encoded === undefined) return undefined;
+  const { store, head, graphDigest } = encoded.encoded;
+  return { help: await publishStore(publication.own, store, head, encoded.tree, graphDigest), tree: encoded.tree };
+}
+
+/**
+ * {@link publishHelp}'s value encoded and not yet published: rows of its own,
+ * or, `over` the store published at that path, a layer over its rows when
+ * what changed is small beside them.
+ */
+async function encodedHelp(publication: HelpPublication, over?: string): Promise<{ readonly encoded: HelpEncoded; readonly tree: Uint8Array } | undefined> {
   const { workspace, root, offerings, targets, index, progress } = publication;
   // The manifest the value is read from names it, so the next index over the same manifest writes nothing; a tree handed
   // in, such as one a caller's taints joined, holds what no manifest says.
-  const indexDigest = publication.tree === undefined ? await indexManifestDigest(index) : undefined;
+  const manifest = publication.tree === undefined ? await indexManifest(index) : undefined;
+  const indexDigest = manifest?.digest;
+  const sourceIdentity = manifest?.source;
   const sources = offerings.flatMap((offering) => offering.entrypoints.map((entry) => ({ offering, entry })));
   const entries = sources.map(({ offering, entry }) => ({ key: `${offering.name} ${entry.subpath}`, file: pathOf(root, entry.source) }));
   const reading = await stepped(progress, 'reading what each file imports and exports, from the index', () =>
     readHelp(root, entries, targets, index, publication.tree === undefined));
   if (reading === null) return undefined;
 
-  const read = reading.usage();
-  const names = new Map<string, Map<string, Use[]>>();
-  for (const use of read.names) {
-    const held = names.get(use.key) ?? new Map<string, Use[]>();
-    names.set(use.key, held);
-    const uses = held.get(use.name) ?? [];
-    held.set(use.name, uses);
-    uses.push(useOf(use));
-  }
-  const published = reading.names();
-  const namesBySource = new Map<string, Names>();
-  sources.forEach(({ entry }, at) => namesBySource.set(entry.source, namesOf(published[at]!)));
-  // The export list and the imports by path are the reading's, encoded by the addon; the value joined here carries the packages.
-  const help = await stepped(progress, 'reading the signatures and comments of the exported names', async () =>
-    assembleHelp(root, offerings, { names, deep: [], byPath: [], unfollowed: [], exported: [], unreadable: read.unreadable }, (source) =>
-      namesBySource.get(source) ?? new Map()));
-
   return stepped(progress, 'publishing the questions', async () => {
     const graphDigest = publication.tree === undefined ? undefined : hexDigestOf(publication.tree);
-    const encoded = await reading.encode({
+    const where = resolve(root);
+    const encoded = await reading.publish({
       root: realpathSync(workspace),
       graphRoot: realpathSync(root),
       generatedAt: new Date().toISOString(),
       readStartedAt: publication.readStartedAt,
       ...(indexDigest === undefined ? {} : { indexDigest }),
-      packagesDigest: packagesDigest(root, offerings),
-      packages: storeOf(help).packages,
-      unreadable: help.unreadable,
+      ...(sourceIdentity === undefined ? {} : { sourceIdentity }),
+      packagesDigest: publication.packages ?? packagesDigest(root, offerings, targets),
+      ...(publication.observed === undefined ? {} : { observed: publication.observed }),
+      readmeRoot: where,
+      unreadable: offerings.flatMap((offering) => offering.unreadable ?? []),
+      // In the order of `entries`: the addon pairs each opening with the names the reading read for it.
+      packages: publishedPackages(where, offerings),
       ...(graphDigest === undefined ? {} : { graphDigest }),
+      ...(over === undefined ? {} : { over }),
     });
     const tree = publication.tree ?? encoded.tree;
     if (tree === undefined || tree === null) throw new Error('the reading drew no tree, and none was handed to it');
-    return { help: await publishStore(publication.own, encoded.store, tree, encoded.graphDigest), tree };
+    return { encoded, tree };
   });
-}
-
-/** One entry's names as the documented surface reads them: by name, then by kind. */
-function namesOf(published: readonly PublishedName[]): Names {
-  return new Map(published.map(({ name, kinds }) => [name, new Map(kinds.map((kind): [DeclarationKind, Reached] => [kind.kind as DeclarationKind, {
-    kind: kind.kind as DeclarationKind,
-    at: kind.at,
-    line: kind.line,
-    ...(kind.signature === undefined || kind.signature === null ? {} : { signature: kind.signature }),
-    ...(kind.doc === undefined || kind.doc === null ? {} : { doc: kind.doc }),
-    declared: kind.declared,
-  }]))]));
 }
 
 /** An entry's file as the index records it: relative to `root`, through any link on the way. */
 function pathOf(root: string, file: string): string {
   if (!isAbsolute(file)) return file;
   try {
-    return relative(root, realpathSync(file));
+    return relative(root, physical(file));
   } catch {
     return relative(root, file);
   }
 }
 
 /**
- * The offerings a value is documented from, as a digest: names, declarations,
- * whether each declares an entry, and openings. The store keeps it in its head,
- * so a refresh compares manifests without keeping them.
+ * What a value read over `listing` is kept by: the digest of every manifest
+ * git listed, beside the options the offerings are read under. `undefined`
+ * when no listing was carried, or git gave no blob id for a manifest.
  */
-export function packagesDigest(root: string, offerings: readonly Offering[]): string {
+function listedDigest(options: FromIndexOptions): string | undefined {
+  const listed = options.listing?.manifestsDigest();
+  return listed === null || listed === undefined
+    ? undefined
+    : digestString(JSON.stringify(['listed', listed, options.offered ?? null, options.tolerant ?? true]));
+}
+
+/**
+ * The offerings a value is documented from, as a digest: names, declarations,
+ * entry status, openings, physical entry files, classification targets and
+ * unreadable inputs. The store keeps it in its head for later reuse checks.
+ */
+export function packagesDigest(root: string, offerings: readonly Offering[], targets: ImportTargets): string {
   const shape = offerings.map((offering) => ({
     name: offering.name,
     declared: offering.declared,
@@ -215,5 +242,7 @@ export function packagesDigest(root: string, offerings: readonly Offering[]): st
       source: relative(root, entry.source),
     })),
   }));
-  return digestString(JSON.stringify(shape));
+  const entered = offerings.flatMap((offering) => offering.entrypoints.map((entry) => [`${offering.name} ${entry.subpath}`, pathOf(root, entry.source)]));
+  const targetSets = [targets.published, targets.unentered, targets.declared].map((set) => [...set].sort());
+  return digestString(JSON.stringify([shape, targetSets, entered, offerings.flatMap((offering) => offering.unreadable ?? [])]));
 }

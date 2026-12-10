@@ -18,6 +18,14 @@
 //! names are the parameters' bindings, however destructured; `arguments` and a
 //! TypeScript `this` parameter are not among them.
 //!
+//! A local a function's own declaration statement assigns from a call, when a
+//! guard tests it, is handed the same way after that statement, its name
+//! marked with `=`: what the call returned is a value the function decides
+//! on that no parameter holds. The guards that ask for it are
+//! `walk_guarded.rs`'. Such a function's call at entry is made even with no
+//! parameter, its names led by `@`, so the tap knows the step the note
+//! belongs on.
+//!
 //! At the end of a module the names are the bindings its own statements
 //! declare: variables, functions and classes, exported or not. An import is
 //! not one — a circular import can leave it in its dead zone when this module
@@ -63,18 +71,47 @@ pub fn module(program: &Program) -> Vec<String> {
 }
 
 /// The dormant call for `region`, or nothing when there is nothing to hand.
-pub fn call(region: u32, names: &[String]) -> Option<String> {
-    if names.is_empty() {
+///
+/// `paths` are named after the bindings and handed no value: the tap reads
+/// each from the binding it starts with, inside its own guard, so the call
+/// runs no getter the function would not. `marks` leads the names with `@`,
+/// for a function that hands what a call returned later: the tap keeps the
+/// step its entry stands on, which that note is placed on.
+pub fn call(region: u32, names: &[String], paths: &[String], marks: bool) -> Option<String> {
+    if names.is_empty() && !marks {
         return None;
     }
     let mut out = format!("__vaL&&__vaL({region},");
-    json_string(&mut out, &names.join(","));
+    let mut said = if marks { String::from("@") } else { String::new() };
+    said.push_str(&names.join(","));
+    for path in paths {
+        said.push(',');
+        said.push_str(path);
+    }
+    json_string(&mut out, &said);
     for name in names {
         out.push(',');
         out.push_str(name);
     }
     out.push(')');
     Some(out)
+}
+
+/// The dormant call that marks `region`'s entry where a probe moved in front of its parameters stands:
+/// `__vaL&&__vaL(region,"@")`.
+pub fn mark(region: u32) -> String {
+    format!("__vaL&&__vaL({region},\"@\")")
+}
+
+/// The dormant call that hands what a call returned into `name`, said after the declaration that assigns it:
+/// `__vaL&&__vaL(region,"=parts",parts)`. The `=` tells the tap the name is a local's, not a parameter's.
+pub fn returned(region: u32, name: &str) -> String {
+    let mut out = format!("__vaL&&__vaL({region},");
+    json_string(&mut out, &format!("={name}"));
+    out.push(',');
+    out.push_str(name);
+    out.push(')');
+    out
 }
 
 /// Whether a declaration's names include what TypeScript erases: a `declare`,
@@ -158,6 +195,46 @@ mod tests {
         let out = code("function f(a) { \"use strict\"; return a }\nfunction g(b) { 'use strict'\n return b }\n", "f.js");
         assert!(out.contains("\"use strict\";;__vaL&&__vaL(1,\"a\",a); return a }"), "{out}");
         assert!(out.contains("'use strict';__vaL&&__vaL(2,\"b\",b);\n return b }"), "{out}");
+    }
+
+    #[test]
+    fn a_function_names_the_paths_its_guards_test_and_hands_no_value_for_them() {
+        let out = code("function f(o, key, n) {\n  if (o.constructor === undefined) return key[1] ? n : o.x;\n  return o.y?.z ?? n.length;\n}\n", "f.js");
+        assert!(out.contains("__vaL&&__vaL(1,\"o,key,n,o.constructor,key[1],o.y\",o,key,n);"), "{out}");
+    }
+
+    #[test]
+    fn a_path_whose_member_is_read_or_that_a_local_holds_is_named() {
+        let out = code("function f(o, s, k) {\n  const ctor = o.constructor;\n  delete s.copy_[k];\n  return ctor === undefined || o.a.b;\n}\n", "f.js");
+        assert!(out.contains("__vaL&&__vaL(1,\"o,s,k,s.copy_,o.constructor,o.a\",o,s,k);"), "{out}");
+    }
+
+    #[test]
+    fn a_path_compared_with_no_literal_or_only_read_is_not_named() {
+        let out = code("function f(o, p) {\n  return o.a === p.b ? o.c : p.d;\n}\n", "f.js");
+        assert!(out.contains("__vaL&&__vaL(1,\"o,p\",o,p);"), "{out}");
+    }
+
+    #[test]
+    fn a_local_a_guard_tests_what_a_call_returned_into_is_handed_after_its_declaration() {
+        let out = code("async function f(v) {\n  const parts = split(v), n = 1;\n  const got = await load(v)\n  if (parts.length === 0 || !got) return null;\n  const kept = keep(v);\n  return () => { const inner = g(); return inner ? kept : n };\n}\n", "f.js");
+        // The function marks its entry's step, and the call names its region: the tap puts the note on that step,
+        // not on the callee's it taped last, whatever region numbers a transformed text gives.
+        assert!(out.contains("__vaL&&__vaL(1,\"@v\",v);"), "{out}");
+        assert!(out.contains("const parts = split(v), n = 1;;__vaL&&__vaL(1,\"=parts\",parts);\n"), "{out}");
+        assert!(out.contains("const got = __vaR(await load(v),2);__vaL&&__vaL(1,\"=got\",got);\n"), "{out}");
+        // A local no guard tests is not handed, and one of a nested function is that function's.
+        assert!(!out.contains("\"=kept\""), "{out}");
+        assert!(out.contains("{__va(6);__vaL&&__vaL(6,\"@\");"), "{out}");
+        assert!(out.contains("const inner = g();;__vaL&&__vaL(6,\"=inner\",inner);"), "{out}");
+    }
+
+    #[test]
+    fn a_function_whose_probe_moves_in_front_of_its_parameters_marks_its_entry_there() {
+        let out = code("function f(v = def()) {\n  const got = load(v);\n  if (!got) return 0;\n  return 1;\n}\n", "f.js");
+        // Marked before the default calls `def`, so the note does not stand on `def`'s step; the handed call marks nothing.
+        assert!(out.contains("__va(1),__vaL&&__vaL(1,\"@\")"), "{out}");
+        assert!(out.contains("__vaL&&__vaL(1,\"v\",v);"), "{out}");
     }
 
     #[test]

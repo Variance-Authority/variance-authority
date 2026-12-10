@@ -108,7 +108,7 @@ walked and your visual suite never loaded reads as exactly that. `--suite
 
 ## What each host records
 
-Six hosts write this file, and they write the same structures into it. What
+Seven hosts write this file, and they write the same structures into it. What
 differs is the owner of an observation — the key a crossing joins, which is
 whatever that host schedules — and where the bracket goes that separates one
 case from the next.
@@ -121,6 +121,8 @@ case from the next.
 | Playwright | the spec file | the test, which is already the window the driver closes |
 | Storybook | the story | the story, which is already the unit the preview shows |
 | [A JVM on the JUnit Platform](jvm.md) | the test class's source file | the top-level test class, which the listener closes as the next one starts |
+| [Cargo](rust.md) | the `.rs` file the tests are declared in | the test, which runs alone in its own process |
+| [pytest](python.md) | the `.py` file the tests are declared in | the test, by its pytest node id |
 | [Any other runner](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for) | the test file it observes | the body it hands to `observer.case` |
 
 None of the Node seams asks you to change a runner option to record cases, and the
@@ -490,6 +492,8 @@ parent has rows: child rows for parent `i` are `[off[i], off[i + 1])`.
 | tests | `tests.complete` | one byte, `1` when every case in the file ran and passed |
 | tests | `tests.duration` | the whole milliseconds the test runner reported for the file, `0xffffffff` when it reported none |
 | tests | `tests.phases` | five words a file, the whole milliseconds of its prepare, environment, setup, collect and cases phases, `0xffffffff` for a phase the runner did not time |
+| tests | `tests.start` | two words a file, the epoch milliseconds the runner started it at, low word then high, `0xffffffff` in both when it gave none |
+| tests | `tests.lane` | one word a file, the Playwright worker lane (`parallelIndex`) of the attempt that started first, `0xffffffff` when none was recorded |
 | tests | `tests.preconditions` | range into the precondition rows |
 | preconditions | `preconditions.name`, `preconditions.digest` | a path the test's answer depends on, and the digest it had |
 | modules | `modules.path`, `modules.source` | the module path, sorted by code unit, and the digest of its source |
@@ -542,6 +546,21 @@ is the render through `afterEach`, or to the phase it ended on when it errored,
 was aborted or was read before `afterEach` finished. Phases are summed across
 projects and readings as durations are. A record written before phases were kept
 opens with every file unphased.
+
+**Lane.** `tests.lane` is the worker lane (`parallelIndex`) the file's earliest attempt ran on. Only Playwright records one. A file with none stores the sentinel and a reader answers it as absent, never as lane 0; a record written before lanes were kept opens with every file unlaned. A join keeps the lane of the earlier start.
+
+**Start.** `tests.start` is when the runner started the file, in milliseconds
+since the epoch on the runner's own clock, the earliest of its attempts. Only
+Playwright records one today: its fixture reads the clock when it is set up, before
+the test's own hooks. A file whose runner gave none stores the sentinel and a reader
+answers it as absent, never as zero. When a join folds two records that carry the same file, the
+earlier start stands. A record written before starts were kept opens with every
+file unstarted. `variance trace --format otlp` prints a recorded run as
+OpenTelemetry spans — the run, each file with a start, the phases it timed one
+after another from that start, and its cases inside the `cases` phase, the
+latter two marked as placed, not measured — so any
+trace viewer draws it on a real time axis. A file with no start has no span.
+[Trace](trace.md) walks the journey from recording to viewer.
 
 **A file's cost.** What running a file cost is the larger of its duration and
 its phases summed. Each counts part of the same run: Jest's runtime spans the
@@ -605,20 +624,31 @@ digest reads the section.
 **Attempts.** A runner that retries a case reports one outcome for it, the last,
 so a case that failed and then passed reads as a pass. The record keeps what
 that outcome folds away, in a `cases.attempts` section beside the case index:
-one row for each attempt of a retried case, in order, with how the attempt
+one row for each attempt the runner reported, in order, the one attempt of a
+case it ran once included, with how the attempt
 ended and, where the runner says them, how long it ran and, for an attempt that
 did not pass, the failure's message cut at five hundred characters and its
-nearest frame inside the checkout as `path:line`. Every field is the runner's
-own report of the attempt. Nothing watches the case's body, because a runner
-ends an attempt for reasons the body never sees: its limit, a soft assertion, a
-failing hook.
+nearest frame inside the checkout as `path:line`, and how many assertions the
+attempt ran, where its runner counted them. Every field but that count is the
+runner's own report of the attempt; the count is the runner's own `expect`'s:
+under Vitest and Rstest the assertions it ran, and under Jest those that passed.
+A pass that ran none reads `0`, and an attempt nobody counted holds no count. Nothing watches the
+case's body, because a runner ends an attempt for reasons the body never sees:
+its limit, a soft assertion, a failing hook.
 
-| Runner | How an attempt ended | Message and frame | Duration |
-|---|---|---|---|
-| Vitest 4.1 and newer | `passed`, `failed` or `skipped`; a limit reads `failed` | every attempt that did not pass | every attempt |
-| Jest | the last attempt as Jest reports it, each earlier one `failed`; a limit reads `failed` | the last attempt; an earlier one only under `jest.retryTimes(n, { logErrorsBeforeRetry: true })` | none |
-| Rstest | the last attempt as `passed`, `failed` or `skipped`, each earlier one `failed`; a limit reads `failed` | every attempt that did not pass | none |
-| Playwright | `testInfo.status`, `timedOut` included | `testInfo.error` | `testInfo.duration` |
+| Runner | How an attempt ended | Message and frame | Duration | Assertions |
+|---|---|---|---|---|
+| Vitest 4.1 and newer | `passed`, `failed` or `skipped`; a limit reads `failed` | every attempt that did not pass | every attempt | every attempt of a case that is not concurrent, under the case runner this package installs |
+| Jest | the last attempt as Jest reports it, each earlier one `failed`; a limit reads `failed` | the last attempt; an earlier one only under `jest.retryTimes(n, { logErrorsBeforeRetry: true })` | none | the last attempt, when it passed and is not `test.failing`; none for a `test.concurrent` case |
+| Rstest | the last attempt as `passed`, `failed` or `skipped`, each earlier one `failed`; a limit reads `failed` | every attempt that did not pass | none | every attempt of a case that is not concurrent, unless that attempt took its context's `expect` |
+| Playwright | `testInfo.status` read against `testInfo.expectedStatus`: an attempt that ended as expected is `passed`, so a `test.fail()` case whose body threw passed, and one expected to fail that passed is `failed`; `timedOut` and `interrupted` kept as Playwright spells them | `testInfo.error`, unless the attempt passed | `testInfo.duration` | none |
+
+A case declared skipped, with `it.skip` or `test.skip` outside its body, never
+runs and reaches nothing, so the case index has no row of it and the record
+keeps no end. A case that skips once it has started, through `context.skip()`
+under Vitest or Rstest or `test.skip()` inside a Playwright body, reached code
+before it stopped and keeps the attempt as `skipped`. Jest has no way to skip a
+case that is running, so a Jest record holds no `skipped` end.
 
 Under Playwright an attempt's ending is the status Playwright held when the
 recorder's fixture was torn down, so a failure in `afterAll`, or in a fixture
@@ -630,15 +660,22 @@ a trailing `#1`, and has its own rows. Rstest adds the retries of every repeat
 of `repeats` into one count and says nowhere that the case was repeated: a
 repeat that passed at once is no attempt, and a case whose count cannot be one
 run of retries, because two of its failures carry one retry number, has no
-rows. If two shards of one run both hand over a row for one attempt of one
-case, the record keeps the row whose JSON text sorts first. A Vitest older than 4.1 reports no
+rows. The section lays a case's rows at its row in the case index, as the
+last-run layer names a case, so no row repeats the case's id, and stores the
+text compressed. A run whose attempts take more than 64 KiB a case of the
+index keeps none of them, and says so on stderr rather than failing. A section read against an index of another length, or one an
+older build laid by id, reads as not kept. A case keeps the attempts of one
+run whole: if two shards of one run both ran it, the record keeps the sequence
+whose JSON text sorts first, never one spliced from both. A Vitest older than 4.1 reports no
 attempts, and its record has no section. A case you pass to
 `startRecording().finish()` carries its own `attempts`. The case's `stopped`,
 duration and limit are what they are without the section.
 
-Only a case whose runner reported more than one attempt has rows, so a suite
-nobody retried pays 28 bytes for an empty section, and a retried case between
-about 150 and 450 bytes for a failed and a passed attempt. A record without the
+Every case the runner reported an attempt of has a row, so a case run once
+pays one. Laid by row and compressed, that costs about 1.3 bytes a case in this
+repository: its unit suite of about 15,000 cases records about 20 KB more with a
+row for each, 0.4% of its 4.5 MB record. A case was retried when it has an attempt past its
+first, never because it has rows. A record without the
 section says that attempts were not kept, never that no case was retried: a
 build older than attempts wrote it, or its runner reports none, or a shard of
 its run kept none, because shards of one run keep the section only when every
@@ -657,6 +694,15 @@ other attempts. No selection reads the section and no digest a selection compare
 in, so a record with attempts selects the tests the same record without them
 selects. `variance ask retried-tests` lists the cases whose attempts ended
 differently.
+
+The record also carries the checks a run's Playwright cases declared, in a
+`run.checks` section: each declaring case with its file, line and project, the
+checks it declares, and per attempt how it ended and which of them it entered as
+a step, then the scope the run covered and whether its runner ended it.
+Each run replaces the section whole, a run that lands no case included, so it is
+this checkout's last run and never crosses a shard landing; a run whose reporter
+kept no checks leaves none, which reads as not kept. No selection reads it.
+`variance ask not-run` names each declared check a passed attempt did not enter.
 
 The case index also carries what each case said, its
 [case preconditions](case-preconditions.md), in a `tests.said` section. Each
@@ -679,6 +725,10 @@ was read, and a story the run did not time is recorded without one.
 how old, then lists the cases closest to their limit and the slowest recorded
 files and cases, anywhere or under the paths you name. `--over` lists cases alone.
 A listed case that timed its statements carries the slowest on one more line.
+Where the runs record names the machine each file last ran on, the files are
+ranked once per class of machine, under a line that names it: a file that took
+4 s on a two-core runner and one that took 1 s on a laptop are two readings,
+never one ranking.
 
 **Runs.** A section over sixty-four kilobytes is cut into runs — four thousand
 and ninety-six rows of a column, five hundred and twelve strings of the blob —

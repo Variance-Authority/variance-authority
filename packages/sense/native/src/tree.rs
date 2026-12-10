@@ -1,14 +1,11 @@
 //! What the path set says, without the path set crossing the boundary.
 //!
-//! `reuse.ts` asks a repository's paths three questions before a file is opened:
-//! which of them decide how resolution is configured, what each directory holds,
-//! and — when no configuration bounds where a bare specifier could land — the
-//! digest of the whole listing. All three are folds over strings, and a fold
-//! whose input is four hundred thousand paths is a fold that should happen where
-//! the paths already are.
+//! `reuse.ts` asks a repository's paths two questions before a file is opened:
+//! which of them are configuration files, and what each directory holds. Both
+//! are folds over strings, and a fold whose input is four hundred thousand paths
+//! is a fold that should happen where the paths already are.
 
 use rayon::prelude::*;
-use sha2::{Digest as _, Sha256};
 use std::collections::HashMap;
 
 use crate::digest;
@@ -28,14 +25,34 @@ pub fn named(path: &str, names: &[String]) -> bool {
     base.starts_with("tsconfig") && base.ends_with(".json")
 }
 
-fn basename(path: &str) -> &str {
+/// A path's last segment.
+pub(crate) fn basename(path: &str) -> &str {
     match path.rfind('/') {
         Some(at) => &path[at + 1..],
         None => path,
     }
 }
 
-/// Every directory in the tree, named by the entries it holds.
+/// The key a directory's names sharing one stem are digested under: the
+/// directory, a NUL no path holds, and the stem.
+///
+/// A stem is a name lowercased up to its first `.`, so every name a resolver
+/// tries for a request's last segment — its extensions, an extension alias, a
+/// module suffix — shares it, on a filesystem that folds case too.
+pub(crate) fn stem_key(directory: &str, name: &str) -> String {
+    keyed(directory, &stem(name))
+}
+
+fn keyed(directory: &str, stem: &str) -> String {
+    format!("{directory}\0{stem}")
+}
+
+fn stem(name: &str) -> String {
+    name.split('.').next().unwrap_or_default().to_lowercase()
+}
+
+/// Every directory in the tree, named by the entries it holds, and every stem
+/// in it ([`stem_key`]), named by the entries that share it.
 ///
 /// The repository root is the empty string, which is what `witness.ts` spells it
 /// as and what a record's witnesses are compared against.
@@ -67,51 +84,17 @@ pub fn directories(paths: &[String]) -> HashMap<String, String> {
     // and sorting is what the digest wanted anyway.
     members
         .into_par_iter()
-        .map(|(directory, mut held)| {
+        .flat_map_iter(|(directory, mut held)| {
             held.sort_unstable_by(|a, b| order::code_unit(a, b));
             held.dedup();
-            (directory.to_string(), digest::of_string(&held.join("\n")))
+            let mut stems: HashMap<String, Vec<&str>> = HashMap::new();
+            for name in &held {
+                stems.entry(stem(name)).or_default().push(name);
+            }
+            let whole = (directory.to_string(), digest::of_string(&held.join("\n")));
+            std::iter::once(whole).chain(stems.into_iter().map(move |(stem, names)| {
+                (keyed(directory, &stem), digest::of_string(&names.join("\n")))
+            }))
         })
         .collect()
-}
-
-/// The configuration digest, over lines that never become JavaScript strings.
-///
-/// The header is the caller's — version, root, the resolver options — because
-/// those are its decisions. What is folded here is the part that is the size of
-/// the repository: the digest of every path whose name decides configuration,
-/// and, when aliases are unknown, every path there is.
-pub fn config_digest(
-    header: &[String],
-    paths: &[String],
-    digests: &[String],
-    names: &[String],
-    aliases_unknown: bool,
-) -> String {
-    let mut hasher = Sha256::new();
-    let mut first = true;
-    let mut line = |hasher: &mut Sha256, text: &str| {
-        if !first {
-            hasher.update(b"\n");
-        }
-        first = false;
-        hasher.update(text.as_bytes());
-    };
-
-    for entry in header {
-        line(&mut hasher, entry);
-    }
-    for (path, spelled) in paths.iter().zip(digests) {
-        if named(path, names) {
-            line(&mut hasher, &format!("{path} {spelled}"));
-        }
-    }
-    if aliases_unknown {
-        line(&mut hasher, "aliases unknown");
-        for path in paths {
-            line(&mut hasher, path);
-        }
-    }
-
-    digest::of_sha256(hasher.finalize().as_slice())
 }

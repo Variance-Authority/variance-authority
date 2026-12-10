@@ -259,6 +259,30 @@ describe('what a case says on the way', () => {
     expect(tap.read().lines).toEqual([[0, 'case', 8, 0, 1]]);
   });
 
+  it('puts what a call returned on the step of the function it returned to, before a test line its callee cut, and counts it when that step was not kept', () => {
+    const source = 'function f(v, cb) { const got = cb(v); if (!got) return 0; return 1 }\nfunction g(v) { return v }';
+    const told = (limit: number, run = 'f(1, (v) => (g(v), cut(9), v))') => {
+      const engine = probeLog.createEngine(false, probeSet.probeSet);
+      engine.use(engine.open('case'));
+      const tap = storyTap.createTap(engine, limit);
+      const context = createContext({ __VA__: tap.root, cut: (line: number) => tap.root.c(line) });
+      runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+      tap.reset();
+      runInContext(run, context);
+      const { lines, notes, unnoted } = tap.read();
+      return [...lines.map(([, , line, said]) => [said, 0, `line ${line}`] as const), ...notes.map(([, , text], index) => [index, 1, text] as const)]
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+        .map(([, , text]) => text)
+        .concat(`unnoted ${unnoted}`);
+    };
+
+    expect(told(storyTap.TAPE_LIMIT)).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=1', 'line 9', 'unnoted 0']);
+    expect(told(0)).toEqual(['handed v=1, cb=ref3 function', 'handed v=1', 'line 9', 'unnoted 1']);
+    // A second call whose entry was the last the tape kept is placed; one it had no room for stays off the first call's step.
+    expect(told(4, 'f(1, (v) => v); f(2, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=2, cb=ref4 function', 'returned got=2', 'unnoted 0']);
+    expect(told(3, 'f(1, (v) => v); f(2, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=2, cb=ref4 function', 'unnoted 1']);
+  });
+
   it('places what is reported late after the last turn that began before it happened', async () => {
     const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));
@@ -381,109 +405,5 @@ describe('what a case says on the way', () => {
       "rendered Label — onPick ref1 function onPickRow → ref1 function onPickRow, text 'a\\nb' → 10n",
       'rendered Label — onPick ref1 function onPickRow',
     ]);
-  });
-});
-
-const HANDED = `
-const cart = { items: new Array(1000).fill(0) };
-const label = 'x'.repeat(100);
-class Till {}
-function total(c, { tax }, ...rest) { return c.items.length + tax + rest.length }
-function* lines(c) { yield c }
-function checkout(n) { out.push(total(cart, { tax: n }, label, new Till())); out.push([...lines(cart)].length) }
-`;
-
-/** {@link HANDED} evaluated once against a fresh engine's root, or a tap in front of it. */
-function handed(tapped: boolean) {
-  const engine = probeLog.createEngine(false, probeSet.probeSet);
-  engine.use(engine.open('case'));
-  const tap = tapped ? storyTap.createTap(engine, storyTap.TAPE_LIMIT) : undefined;
-  const context = createContext({ out: [], __VA__: tap?.root ?? engine.root });
-  runInContext(instrument(HANDED, 'fixture.js')!.code, context, { filename: 'fixture.js' });
-  return { tap, run: (code: string): unknown => runInContext(code, context) };
-}
-
-describe('what a function was handed, and what a module holds', () => {
-  it('names an object by a ref, the same one wherever it goes, and never its contents', () => {
-    const { tap, run } = handed(true);
-
-    run('checkout(2)');
-
-    expect(tap!.read().notes.map(([, , text]) => text)).toEqual([
-      `holds cart=ref1 Object, label='${'x'.repeat(39)}…', Till=ref2 class Till, total=ref3 function total, lines=ref4 function lines, checkout=ref5 function checkout`,
-      'handed n=2',
-      'handed c=ref1 Object, tax=2, rest=ref6 Array(2)',
-    ]);
-    // A generator's body is left as it was: what it was handed is not asked for.
-    expect(run('out')).toEqual([1004, 1]);
-  });
-
-  it('names an object by the same ref in a later case, since the realm still holds it', () => {
-    const { tap, run } = handed(true);
-
-    run('checkout(2)');
-    tap!.reset();
-    run('checkout(3)');
-
-    expect(tap!.read().notes.map(([, , text]) => text)).toContain('handed c=ref1 Object, tax=3, rest=ref7 Array(2)');
-  });
-
-  it('keeps what each module holds past a reset, since a module runs once and its cases come after', () => {
-    const { tap, run } = handed(true);
-
-    tap!.reset();
-    run('checkout(2)');
-
-    const { held, notes } = tap!.read();
-    expect(notes.map(([, , text]) => text)).not.toContainEqual(expect.stringMatching(/^holds /));
-    expect([...held]).toEqual([['fixture.js', expect.stringMatching(/^holds cart=ref1 Object, label=/)]]);
-  });
-
-  it('names an object by what its framework calls it, when the framework said so to the realm', () => {
-    const engine = probeLog.createEngine(false, probeSet.probeSet);
-    engine.use(engine.open('case'));
-    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
-    const branded = (value: object): string | undefined => {
-      const brand = Object.getOwnPropertyDescriptor(value, 'brand')?.value;
-      return typeof brand === 'string' ? brand : undefined;
-    };
-    const failing = (): string => {
-      throw new Error('a framework that cannot tell');
-    };
-    const scope = { __VA__: tap.root, [Symbol.for('variance-authority.story.kind')]: [failing, branded] };
-    listen(tap, scope);
-    const source = "const Theme = { brand: 'ui.theme' };\nconst Plain = { other: 1 };\n";
-    runInContext(instrument(source, 'fixture.js')!.code, createContext(scope), { filename: 'fixture.js' });
-
-    // A namer that throws is passed over, and an object no namer knows is named as before.
-    expect(tap.read().notes.map(([, , text]) => text)).toEqual(['holds Theme=ref1 ui.theme, Plain=ref2 Object']);
-  });
-
-  it('never crowds out what the code said, however often a function is handed something', () => {
-    const { tap, run } = handed(true);
-
-    for (let call = 0; call <= storyTap.NOTE_LIMIT; call += 1) run('total(cart, { tax: 0 })');
-    tap!.note('console.log done');
-
-    const notes = tap!.read().notes.map(([, , text]) => text);
-    expect(notes.at(-1)).toBe('console.log done');
-    expect(notes.filter((text) => text.startsWith('handed '))).toHaveLength(storyTap.NOTE_LIMIT - 1);
-  });
-
-  it('spells a string on one line', () => {
-    const { tap, run } = handed(true);
-
-    run(`total(cart, { tax: 'a\\nb' })`);
-
-    expect(tap!.read().notes.at(-1)![2]).toBe("handed c=ref1 Object, tax='a\\nb', rest=ref6 Array(0)");
-  });
-
-  it('asks nothing of a module when no story listens', () => {
-    const { run } = handed(false);
-
-    run('checkout(2)');
-
-    expect(run('out')).toEqual([1004, 1]);
-    expect(run('__vaL')).toBeUndefined();
   });
 });

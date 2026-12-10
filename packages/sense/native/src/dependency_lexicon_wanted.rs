@@ -2,13 +2,15 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::{fs, path::Path};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::Path;
 
+use super::catalogue::Catalogue;
 use super::sites::{sites, State};
 use super::view::Owning;
 use super::Owner;
-use crate::package_owners::{is_package, NO_OWNER};
+use crate::package_owners::{is_manifest, parent, read_manifests, Manifest, NO_OWNER};
+use crate::publication_inputs::State as Observed;
 
 /// The `package.json` paths git tracks under `root`, in code-unit order. A manifest that is not yet added is
 /// not listed: the walk for untracked files costs half a second on a checkout the size of Kibana, and a
@@ -45,30 +47,51 @@ pub(super) fn of(owners: &[Owner], state: Option<&State>) -> BTreeMap<(String, S
     wanted
 }
 
-/// The owner rows: every tracked `package.json` the package owner would read (`crate::package_owners::is_package`),
-/// so a file is judged against the manifest nearest above it (ADR-0082) whether or not the root's `workspaces` list
-/// it. A project nested in the checkout with a manifest and an install of its own declares its own dependencies. A
-/// manifest without a `name` declares them all the same: a name makes a package importable, not its declarations.
-pub(super) fn owners(root: &Path, paths: &[String]) -> Vec<Owner> {
-    let manifests = paths.iter().filter(|path| path.rsplit('/').next() == Some("package.json") && is_package(path));
-    let mut found = Vec::new();
-    for manifest in manifests {
-        let directory = manifest.strip_suffix("/package.json").unwrap_or("");
-        let value: serde_json::Value = match fs::read(root.join(manifest)).ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok()) { Some(value) => value, None => continue };
-        // A package in more than one field is reported under the strongest: what ships, then what a consumer must bring, then what only builds.
-        let mut kinds = BTreeMap::<String, &'static str>::new();
-        for (field, kind) in [("dependencies", "dependency"), ("optionalDependencies", "optional"), ("peerDependencies", "peer"), ("devDependencies", "dev")] {
-            for package in value.get(field).and_then(serde_json::Value::as_object).into_iter().flat_map(|map| map.keys()) {
-                kinds.entry(package.clone()).or_insert(kind);
-            }
+/// Every tracked manifest can declare dependencies, including an unnamed one. The package owner decides
+/// which of the same files name internal packages. Both readers see the same bytes.
+pub(super) fn owners(root: &Path, paths: &[String]) -> (Vec<Owner>, Vec<String>) {
+    let mut owners: Vec<Owner> = read_manifests(root, paths, read);
+    owners.sort_by(|a, b| a.manifest.cmp(&b.manifest));
+    let names = internal(&owners);
+    (owners, names)
+}
+
+/// The names the package owner reads in `owners`, in its order, which a manifest's directory sets.
+pub(super) fn internal(owners: &[Owner]) -> Vec<String> {
+    let mut named: Vec<(&str, &str)> = owners.iter().filter_map(|owner| Some((owner.directory.as_str(), owner.internal.as_deref()?))).collect();
+    named.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
+    named.into_iter().map(|(_, name)| name.to_owned()).collect()
+}
+
+/// What each of `moved`, manifests git lists, was observed as when it read as the owner row `catalogue` holds
+/// for it; none when one reads otherwise. Only they are read, each once by `reader`, so a stamp taken from the
+/// answer vouches for the bytes compared and an edit landing after the comparison is a miss the next refresh sees.
+pub(super) fn held(root: &Path, catalogue: &Catalogue, moved: &[&str], reader: impl Fn(&Path) -> std::io::Result<(Vec<u8>, Observed)>)
+    -> Option<HashMap<String, Observed>> {
+    moved.iter().map(|at| {
+        let (bytes, observed) = match reader(&root.join(at)) {
+            Ok((bytes, observed)) => (Some(bytes), observed),
+            Err(_) => (None, crate::publication_inputs::observed(&root.join(at))),
+        };
+        let now = bytes.filter(|_| is_manifest(at)).and_then(|bytes| read(at, &bytes));
+        (now == catalogue.owner_of(at)).then(|| ((*at).to_owned(), observed))
+    }).collect()
+}
+
+/// A manifest's owner row; none when it is not JSON, where the package owner reads no name either.
+fn read(manifest: &str, bytes: &[u8]) -> Option<Owner> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    // A package in more than one field is reported under the strongest: what ships, then what a consumer must bring, then what only builds.
+    let mut kinds = BTreeMap::<String, &'static str>::new();
+    for (field, kind) in [("dependencies", "dependency"), ("optionalDependencies", "optional"), ("peerDependencies", "peer"), ("devDependencies", "dev")] {
+        for package in value.get(field).and_then(serde_json::Value::as_object).into_iter().flat_map(|map| map.keys()) {
+            kinds.entry(package.clone()).or_insert(kind);
         }
-        let declared = kinds.keys().cloned().collect();
-        found.push(Owner { manifest: manifest.clone(), directory: directory.to_owned(),
-            name: value.get("name").and_then(serde_json::Value::as_str).unwrap_or("").to_owned(), declared, kinds });
     }
-    found.sort_by(|a, b| a.manifest.cmp(&b.manifest));
-    found
+    let declared = kinds.keys().cloned().collect();
+    Some(Owner { manifest: manifest.to_owned(), directory: parent(manifest).to_owned(),
+        name: value.get("name").and_then(serde_json::Value::as_str).unwrap_or("").to_owned(),
+        internal: Manifest::named(bytes).map(|(name, _)| name), declared, kinds })
 }
 
 /// What a pair's readings are shared by: the installed manifest it resolved to, or the pair's own owner when nothing did.

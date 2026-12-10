@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Relations } from '@variance-authority/core/relate';
-import { scanRelations } from '../scan.js';
+import { scanRelations } from '../test-support/scan.js';
 import { runGraphOf } from '../taint/graph.js';
 import { driftChange, type DriftSide } from './drift-change.js';
 import { driftFromWalk } from './drift.js';
@@ -23,7 +23,7 @@ const temporary: string[] = [];
 let relations: Relations;
 
 beforeAll(async () => {
-  const records = await scanRelations({ root: repository, dirs: [FIXTURE], before: [SETUP], digests: false });
+  const records = await scanRelations({ root: repository, dirs: [FIXTURE], before: [SETUP], digests: false, tsconfig: resolve(fixture, 'tsconfig.json') });
   relations = await runGraphOf(records, { root: repository });
 });
 

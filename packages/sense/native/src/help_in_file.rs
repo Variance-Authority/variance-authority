@@ -9,10 +9,9 @@ use napi_derive::napi;
 
 use crate::compact::Layer;
 use crate::help_usage::kind_of;
-use crate::orient_map_read::beside;
 use crate::chain_lookup::record;
 use crate::package_graph::{join_parses, Crossing};
-use crate::package_owners::{owners, NO_OWNER};
+use crate::package_owners::{Ownership, NO_OWNER};
 
 /// One line of a file that uses a name the file declares at its top level.
 #[napi(object)]
@@ -24,7 +23,7 @@ pub struct InFile {
 }
 
 /// The lines of each of `files` that use `name`, a name the file declares.
-pub(crate) fn in_file(root: &str, layers: &[Layer], files: &[String], name: &str) -> Vec<InFile> {
+pub(crate) fn in_file(owners: &Ownership, layers: &[Layer], files: &[String], name: &str) -> Vec<InFile> {
     let mut crossings: Vec<Crossing> = files
         .iter()
         .filter_map(|file| record(layers, file))
@@ -34,8 +33,6 @@ pub(crate) fn in_file(root: &str, layers: &[Layer], files: &[String], name: &str
     crossings.sort_unstable_by(|a, b| crate::order::code_unit(a.file, b.file));
     crossings.dedup_by(|a, b| a.file == b.file);
     join_parses(layers, &mut crossings);
-    let paths = beside(root, crossings.iter().map(|crossing| crossing.file));
-    let owners = owners(root, &paths);
     let mut found = Vec::new();
     for crossing in &crossings {
         let Some((layer, row)) = crossing.parse else { continue };

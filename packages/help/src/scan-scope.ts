@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { relative } from 'node:path';
 import type { Offering } from '@variance-authority/package/help';
+import { physical } from '@variance-authority/sense';
 
 // compass: variance-authority.report.agent-surface
 
@@ -24,7 +25,7 @@ import type { Offering } from '@variance-authority/package/help';
  */
 export function scanScope(root: string, offerings: readonly Offering[]): { readonly root: string; readonly dirs: readonly string[] } {
   const real = realpathSync(root);
-  const crossesRoot = offerings.some((offering) => relative(real, realpathSync(offering.dir)).startsWith('..'));
+  const crossesRoot = offerings.some((offering) => relative(real, physical(offering.dir)).startsWith('..'));
   if (!crossesRoot) return { root: real, dirs: ['.'] };
   let repository = real;
   try {
@@ -34,7 +35,7 @@ export function scanScope(root: string, offerings: readonly Offering[]): { reado
 
   const named = new Set<string>();
   for (const path of [root, ...offerings.map((offering) => offering.dir)]) {
-    const from = relative(repository, realpathSync(path));
+    const from = relative(repository, physical(path));
     if (from === '' || from.startsWith('..')) continue;
     named.add(from);
   }

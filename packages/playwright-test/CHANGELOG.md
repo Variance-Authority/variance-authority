@@ -1,5 +1,70 @@
 # @variance-authority/playwright-test
 
+## 0.38.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.37.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.36.0
+
+### Minor Changes
+
+- bcfcd3a: The Timeline groups test files by worker lane
+
+  The Playwright recorder keeps, per test file, the worker lane
+  (`parallelIndex`) of its earliest attempt, in a new `tests.lane` column
+  (record format 14). `variance view` draws one row group per lane; a record
+  with no lane is drawn as before.
+- d781755: `variance trace` prints a recorded run as OTLP spans
+
+  A recorded Playwright run now carries the epoch millisecond each file started
+  at, and `variance trace --format otlp` renders the run as OpenTelemetry spans —
+  run, file, phase, case — that any trace viewer opens on the runner's own clock.
+  A file whose runner gave no start has no span. Records written before this open
+  with every file unstarted.
+
+### Patch Changes
+
+- c1c21d7: A subject that holds a `<canvas>` or `<video>` is no longer compared from a replay of its markup, which draws it blank and reads `unchanged` whatever the drawing does. The deferred capture, in the Playwright fixture and in `observe`, refuses it and names the fix: `materialization: { kind: 'in-place', browser }`, which photographs the live page.
+- 7b6e13d: A spec only a head reported on is now recorded with the time the runner measured for it, where its row used to carry no duration and no start.
+- 9b1c890: Each landing in the runs record names the class of machine its run ran on: the CPU and architecture, the OS, the cores (with a Linux cgroup CPU quota beside them), the memory (with the cgroup limit), Node, the CI image where the environment names one, and the workers Vitest, Jest or Playwright ran in. Each field is absent where unknown, and none names a host. A fold of shards keeps each shard's machine, and `variance ask slowest-tests` ranks files once per class of machine rather than across them. Selection never reads it, and it enters no cache key. `recordExecution` takes `workers`.
+
+## 0.35.0
+
+### Minor Changes
+
+- cafa7c9: `variance ask not-run` names each check a Playwright test declared and an attempt passed without executing: `expected check <id> did not execute in case <name>`, with the file and line of the case and its project, so a test that passed without its check is told apart from one that checked. A test declares a check with the annotation `variance:check` and runs it as a step of the same title. The reporter records the checks each attempt entered and the scope the run was asked for — projects, `grep`, shard — and a run stopped before Playwright ended it names no check missing.
+
+### Patch Changes
+
+- 8b504d9: On a Playwright client without context instrumentation, the first test in each worker no longer has variance-authority's own warning in its story as a line the test printed.
+
+## 0.34.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
+## 0.33.0
+
+### Minor Changes
+
+- 7cf4bd3: A Playwright story names the requests each line of the spec sent, each answer
+  that came back on it with its status, and what was still out when the line
+  ended, by method and path alone: `sent POST /api/order, GET /api/price`,
+  `POST /api/order 201`, `still out GET /api/price`. The query and the body are
+  never written. `@variance-authority/playwright` exports `awaitedRequest`, the
+  test both its arrival watch and the story apply to what a page sends.
+- 2dbcebe: A story recorded under a document says what each test line did to the page
+
+  With `VARIANCE_AUTHORITY_STORY=1` and a `document`, as under jsdom, in the browser modes of Vitest and Rstest, or in the page a Playwright spec drives, the story watches the page and writes one note on each test line that changed it: `page +1 −0 nodes, 2 attributes, 0 text`, counted since the line opened. A line that changed nothing has no note, so a `findBy` or `waitFor` that passed on such a line waited on no change to the markup, unless it waited on a property such as an input's `value`. React commits stay with Eyes, which already writes each one under its step. A hook's line and the end of the test close the watch until the next test line, so what hooks and a testing library's cleanup change has no note. A run without a document, and any run that records no story, starts no watch. Under Playwright, a hook declared in a helper file closes the watch too, a fixture's teardown after `use` lands on the last line, and a document a statement loads is counted from the statement after it.
+- a6b7aea: The record keeps how each attempt of a retried case ended. A runner that retries a failing case reports the last attempt, so a case that failed and then passed read as a pass. A recorded run under Vitest, Jest, Rstest or Playwright now writes one row per attempt of every case its runner reported more than one attempt of: how the attempt ended, in the runner's own word, and where the runner says them how long it ran and, for one that did not pass, the failure's message and its frame inside the checkout. Vitest 4.1 and Playwright say all of it; Jest and Rstest time no single attempt, and Jest names what an earlier attempt failed with only under `logErrorsBeforeRetry`. A case that ran once adds nothing, and its `stopped`, duration and limit are unchanged.
+
+  `variance ask retried-tests` (`docs_retried_tests`) lists the cases whose attempts ended differently in the recorded run, each with its attempts and its limit, under the record's origin, commit and age. A record whose run kept no attempts says that they were not kept, not that no case was retried.
+
+  A build older than this one refuses a record that holds the new `cases.attempts` section, as it refuses any section it does not know. No selection reads the section.
+
 ## 0.32.1
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

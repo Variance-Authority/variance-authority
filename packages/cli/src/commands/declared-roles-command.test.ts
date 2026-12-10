@@ -90,7 +90,7 @@ describe('variance restrictions over declared roles', () => {
 
   it('passes a shipped file that uses a test-only name only as a type', async () => {
     checkout({
-      'lib/src/index.ts': "import type { makeFixture } from './fixture';\nimport { type makeFixture as again } from './testing';\nexport type Made = ReturnType<typeof makeFixture> | ReturnType<typeof again>;\nexport const run = () => 1;\n",
+      'lib/src/index.ts': "import type { makeFixture } from './fixture';\nimport { type makeFixture as again } from './testing';\nexport { type makeFixture as Forwarded } from './fixture';\nexport type Made = ReturnType<typeof makeFixture> | ReturnType<typeof again>;\nexport const run = () => 1;\n",
     });
     await run(['index']);
 

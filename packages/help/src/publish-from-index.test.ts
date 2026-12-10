@@ -2,14 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { codeUnitOrder, SegmentCutShort } from '@variance-authority/core/segment';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import * as help from '@variance-authority/package/help';
 import * as sense from '@variance-authority/sense';
-import { updateSourceIndex } from '@variance-authority/sense';
+import { openQuestionsStore, updateSourceIndex } from '@variance-authority/sense';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as read from './read.js';
 import { publishedGeneration, publishedHead, readWorkspaceSnapshot, workspaceSnapshotPath } from './snapshot.js';
-import { storeHeadOf } from './store-layout.js';
 import { publishWorkspaceFromIndex } from './refresh-native.js';
 
 /**
@@ -35,7 +34,7 @@ vi.mock('@variance-authority/package/help', async (original) => {
 
 vi.mock('@variance-authority/sense', async (original) => {
   const actual = await original<typeof import('@variance-authority/sense')>();
-  return { ...actual, scanRelations: vi.fn(actual.scanRelations) };
+  return { ...actual, updateSourceIndex: vi.fn(actual.updateSourceIndex) };
 });
 
 /** Every read of the manifests since `beforeEach`, by the function that made it. */
@@ -53,7 +52,7 @@ function forget(): void {
   vi.mocked(help.readImportTargets).mockClear();
   vi.mocked(help.readOfferings).mockClear();
   vi.mocked(help.readWorkspaceManifests).mockClear();
-  vi.mocked(sense.scanRelations).mockClear();
+  vi.mocked(sense.updateSourceIndex).mockClear();
 }
 
 /** When `variance index` began reading, which the publish that follows it cannot know for itself. */
@@ -93,8 +92,8 @@ afterAll(() => {
 });
 
 /** The time the published value says its read began. */
-function publishedReadStart(): unknown {
-  return publishedHead(root, index)?.readStartedAt;
+async function publishedReadStart(): Promise<unknown> {
+  return (await publishedHead(root, index))?.readStartedAt;
 }
 
 describe('publishing the questions from the index', () => {
@@ -104,7 +103,7 @@ describe('publishing the questions from the index', () => {
     expect(published).toEqual({ generation: expect.any(String), kept: false });
     expect(await publishedGeneration(root, index)).toBe(published?.generation);
     expect(manifestReads()).toEqual(ONCE);
-    expect(sense.scanRelations).not.toHaveBeenCalled();
+    expect(sense.updateSourceIndex).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -122,7 +121,7 @@ describe('publishing the questions from the index', () => {
 
     expect(await publishedGeneration(root, index)).toBe(published?.generation);
     expect(manifestReads()).toEqual(ONCE);
-    expect(sense.scanRelations).not.toHaveBeenCalled();
+    expect(sense.updateSourceIndex).not.toHaveBeenCalled();
   });
 
   /** Every file beside the index, with its size and when it was last written. */
@@ -138,28 +137,23 @@ describe('publishing the questions from the index', () => {
     expect(written()).toEqual(before);
   });
 
-  /** Cut the published store to its head: all a keep check reads, with no body behind it. */
-  function cutToHead(): void {
-    const at = workspaceSnapshotPath(index);
-    const bytes = readFileSync(at);
-    let length = 4;
-    for (;;) {
-      try {
-        storeHeadOf(bytes.subarray(0, length));
-        break;
-      } catch (error) {
-        if (!(error instanceof SegmentCutShort)) throw error;
-        length = error.needed;
-      }
-    }
-    writeFileSync(at, bytes.subarray(0, length));
+  /** The file the published store's rows are in. */
+  async function rowsFile(): Promise<string> {
+    const files = await openQuestionsStore(workspaceSnapshotPath(index));
+    files.close();
+    return files.rows.path;
   }
 
-  /** Cut the last `bytes` bytes off the published store's body. */
-  function cutBody(bytes: number): void {
-    const at = workspaceSnapshotPath(index);
-    const held = readFileSync(at);
-    writeFileSync(at, held.subarray(0, held.length - bytes));
+  /** Take the published store's rows away, and leave its head: all a keep check reads of its generation. */
+  async function cutToHead(): Promise<void> {
+    rmSync(await rowsFile());
+  }
+
+  /** Cut the last `bytes` bytes off the published store's rows. */
+  async function cutBody(bytes: number): Promise<void> {
+    const rows = await rowsFile();
+    const held = readFileSync(rows);
+    writeFileSync(rows, held.subarray(0, held.length - bytes));
   }
 
   it.each([
@@ -167,7 +161,7 @@ describe('publishing the questions from the index', () => {
     ['cut a few bytes short', () => cutBody(11)],
   ])('publishes again over a store %s, though its head says it is current', async (_cut, cut) => {
     await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
-    cut();
+    await cut();
     await expect(readWorkspaceSnapshot(root, { index })).rejects.toThrow('no readable workspace snapshot');
 
     expect(await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN })).toMatchObject({ kept: false });
@@ -188,7 +182,7 @@ describe('publishing the questions from the index', () => {
     cpSync(root, other, { recursive: true });
 
     expect(await publishWorkspaceFromIndex(other, { index, readStartedAt: BEGAN })).toMatchObject({ kept: false });
-    expect(publishedHead(other, index)?.root).toBe(other);
+    expect((await publishedHead(other, index))?.root).toBe(other);
   });
 
   it('names the openings the manifests could not read first, then the files the index could not, then why, each in path order', async () => {
@@ -214,8 +208,8 @@ describe('publishing the questions from the index', () => {
   it('reads the workspace for a question with no parse handed to JavaScript', async () => {
     await read.readWorkspace(root, { index });
 
-    expect(sense.scanRelations).toHaveBeenCalled();
-    for (const [options] of vi.mocked(sense.scanRelations).mock.calls) {
+    expect(sense.updateSourceIndex).toHaveBeenCalled();
+    for (const [, options] of vi.mocked(sense.updateSourceIndex).mock.calls) {
       expect(options).not.toHaveProperty('parsed');
       expect(options).not.toHaveProperty('indexed');
     }
@@ -226,6 +220,22 @@ describe('publishing the questions from the index', () => {
     .flatMap((held) => held.openings)
     .flatMap((opening) => opening.entries)
     .find((entry) => entry.name === name);
+
+  it('publishes each re-export from the target of its binding', async () => {
+    write('packages/a/package.json', JSON.stringify({ name: 'a', exports: './src/index.ts', imports: { '#dep': './src/runtime.js' } }));
+    write('tsconfig.json', JSON.stringify({ compilerOptions: { paths: { '#dep': ['./packages/a/src/project.d.ts'] } } }));
+    write('packages/a/src/index.ts', "import type { Other as Shape } from './provider';\nexport { type Shape } from './provider';\nexport type { Shape as LocalAlias };\nexport { observe, type Mode } from '#dep';\n");
+    write('packages/a/src/provider.d.ts', 'export interface Shape { size: number }\nexport type Other = string;\n');
+    write('packages/a/src/runtime.js', 'export function observe() {}\n');
+    write('packages/a/src/project.d.ts', "export type Mode = 'observed';\n");
+    await updateSourceIndex(root, { index });
+    await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
+
+    expect.soft(await published('Shape')).toMatchObject({ at: 'packages/a/src/provider.d.ts', kind: 'interface' });
+    expect.soft(await published('LocalAlias')).toMatchObject({ at: 'packages/a/src/provider.d.ts', kind: 'type', declared: 'Other' });
+    expect.soft(await published('observe')).toMatchObject({ at: 'packages/a/src/runtime.js', kind: 'function' });
+    expect.soft(await published('Mode')).toMatchObject({ at: 'packages/a/src/project.d.ts', kind: 'type' });
+  });
 
   it.each([
     ['moved', '// one\n// two\nexport const see = 1;\n', { line: 3 }],
@@ -351,7 +361,7 @@ describe('publishing the questions from the index', () => {
   it('publishes the time its caller began reading, when nothing was published before', async () => {
     await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
 
-    expect(publishedReadStart()).toBe(BEGAN);
+    expect(await publishedReadStart()).toBe(BEGAN);
   });
 
   it('publishes the time its caller began reading, when it publishes over a value', async () => {
@@ -362,7 +372,7 @@ describe('publishing the questions from the index', () => {
 
     await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
 
-    expect(publishedReadStart()).toBe(BEGAN);
+    expect(await publishedReadStart()).toBe(BEGAN);
   });
 
   it('writes the export rows a read writes, whichever way each export binds', async () => {

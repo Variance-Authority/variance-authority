@@ -240,11 +240,6 @@
     "count": 1
   },
   {
-    "idiom": "code-unit-order",
-    "at": "packages/help/src/tools/grep.ts",
-    "count": 1
-  },
-  {
     "idiom": "timer",
     "at": "packages/history/src/client.ts",
     "count": 1
@@ -282,11 +277,6 @@
   {
     "idiom": "code-unit-order",
     "at": "packages/package/src/help.ts",
-    "count": 2
-  },
-  {
-    "idiom": "code-unit-order",
-    "at": "packages/package/src/members.ts",
     "count": 1
   },
   {
@@ -425,6 +415,16 @@
     "count": 1
   },
   {
+    "idiom": "timer",
+    "at": "packages/sense/src/janus/repeated.ts",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
+    "at": "packages/sense/src/janus/supervised.ts",
+    "count": 2
+  },
+  {
     "idiom": "digest",
     "at": "packages/sense/src/story/format.cts",
     "count": 1
@@ -497,7 +497,7 @@
   {
     "idiom": "atomic-write",
     "at": "packages/sense/src/test-selection/mainline-layer.ts",
-    "count": 2
+    "count": 1
   },
   {
     "idiom": "timer",
@@ -517,6 +517,11 @@
   {
     "idiom": "atomic-write",
     "at": "packages/sense/src/test-selection/stage.ts",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
+    "at": "packages/sense/src/test-selection/vitest-case-breaks.cts",
     "count": 1
   },
   {
@@ -765,9 +770,19 @@
     "count": 1
   },
   {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/coverage-page.chromium.test.ts",
+    "count": 2
+  },
+  {
     "idiom": "timer",
     "at": "packages/cli/src/commands/index-command.integration.test.ts",
     "count": 2
+  },
+  {
+    "idiom": "timer",
+    "at": "packages/cli/src/commands/index-wait.integration.test.ts",
+    "count": 1
   },
   {
     "idiom": "fresh-page",
@@ -778,6 +793,21 @@
     "idiom": "fresh-page",
     "at": "packages/cli/src/commands/report-page.chromium.test.ts",
     "count": 2
+  },
+  {
+    "idiom": "timer",
+    "at": "packages/cli/src/commands/source-index-share.test.ts",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/view-history.chromium.test.ts",
+    "count": 3
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "packages/cli/src/commands/view-page.chromium.test.ts",
+    "count": 3
   },
   {
     "idiom": "timer",
@@ -862,7 +892,7 @@
   {
     "idiom": "fresh-page",
     "at": "packages/playwright/src/harness.chromium.test.ts",
-    "count": 1
+    "count": 2
   },
   {
     "idiom": "fresh-page",

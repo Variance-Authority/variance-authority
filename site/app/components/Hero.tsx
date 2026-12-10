@@ -1,6 +1,7 @@
 import Timelines from "./Timelines";
 import AgentFlow from "./AgentFlow";
 import IntegrationLogos from "./IntegrationLogos";
+import Capabilities from "./Capabilities";
 
 /** A first introduction, paired with the problem the project exists to solve. */
 export default function Hero() {
@@ -31,17 +32,18 @@ export default function Hero() {
       <div className="mt-10 grid items-start gap-10 lg:mt-12 lg:grid-cols-[1fr_1.06fr] lg:gap-12 [&>*]:min-w-0">
         <div className="rise" style={{ animationDelay: "0.1s" }}>
           <p className="leading-7 text-quiet sm:text-lg sm:leading-8">
-            Find the APIs your project already uses. Inspect a test while it
-            runs. Trace a changed interface back to its source. Give your coding
-            agent the tools to investigate, focus its tests, and check whether
-            an edit achieved what you intended.
+            An edit can take seconds. Understanding where it belongs and what
+            it did takes investigation. Variance gives you and your coding
+            agent tools to find the relevant source, inspect an execution, and
+            follow a change into the interface. Use one answer to decide what
+            to do next.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <a
-              href="#questions"
+              href="#proof"
               className="rounded-lg bg-gradient-to-t from-fold to-orange px-5 py-2.5 text-sm font-semibold text-deep shadow-lg shadow-orange/25 ring-1 ring-inset ring-white/20 transition-transform hover:-translate-y-0.5"
             >
-              See what you can do
+              See the real answers
             </a>
             <a
               href="#agents"
@@ -54,6 +56,13 @@ export default function Hero() {
             Open source · CLI, libraries, MCP, and agent skills · Runs in your
             infrastructure
           </p>
+          <a
+            href="/docs/first-principles"
+            className="mt-3 inline-block text-sm text-orange transition-colors hover:text-ivory"
+          >
+            Why we build it this way →
+          </a>
+          <Capabilities />
 
           {/* A phone opens a narrower window onto the fork. */}
           <div className="relative mt-10 h-28 sm:h-40 lg:hidden">

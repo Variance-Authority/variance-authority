@@ -1,4 +1,3 @@
-import type { SearchAnswer } from './search-matches.js';
 import type { Help } from '@variance-authority/package/help';
 import { type ImportedIn, importingIn } from './uses-count.js';
 import { publishedSitesOf } from './uses-of.js';
@@ -70,16 +69,6 @@ export function counting(importingOf: ImportingOf): Counting {
   };
 }
 
-/**
- * Whether `answer` shows a row a search counts: a published row in a section
- * that shows one. Only then is the value those counts are read from worth
- * opening.
- */
-export function showsPublished(answer: SearchAnswer): boolean {
-  const { published, loose, described } = answer;
-  return [published?.shown, loose?.shown, described?.shown].some((shown) => shown?.some((match) => match.source === 'published') === true);
-}
-
 /** What imports one published declaration, and why the imports within its package were not read, when they were not. */
 export interface ImportingOne {
   readonly importing: ImportedIn;
@@ -92,9 +81,9 @@ export interface ImportingOne {
 export type ImportingOf = (name: string, at: string, specifier: string) => ImportingOne;
 
 /**
- * The count `uses` gives for a published declaration when asked for its name
- * and its file, read for each declaration the first time it is asked for: a
- * question reads it for the rows it shows, not for every name it holds.
+ * The count a search row shows beside a published declaration, read for each
+ * declaration the first time a row asks for it: a question reads it for the
+ * rows it shows, not for every name it holds.
  */
 export function importingOf(help: Help, root: string | undefined): ImportingOf {
   const read = new Map<string, ImportingOne>();

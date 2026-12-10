@@ -7,11 +7,10 @@
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { recordedCommit } from '@variance-authority/sense/test-selection';
+import { aroundText, recordedCommit } from '@variance-authority/sense/test-selection';
 import { recordedStatements, STORY_VARIABLE, type Declaration, type RecordedExplanation, type Statement, type StoryEntry } from '@variance-authority/sense/story';
 import { packageName, packageOf } from '../package-home.js';
-import { ranOf } from './covering-ran.js';
-import { runsOnce } from './record-runs.js';
+import { caseRanOver } from './case-ran-over.js';
 import { LISTED } from './story-compare.js';
 import { regionText, untapedCase } from './story-outcomes.js';
 
@@ -58,23 +57,12 @@ export async function explainedCase(root: string, stories: readonly StoryEntry[]
   };
 }
 
-/** Whether `held`, the test file as the checkout holds it, is not the text the case's newest run ran over, as {@link ranOf} reads the runs record. */
+/** Whether the test file on disk is not the text the case's newest run ran over, as {@link caseRanOver} reads the runs record. */
 async function movedSince(root: string, record: string, test: { id: string; file: string; name: string }, held: string | undefined): Promise<Explained['moved']> {
   if (held === undefined) return { unknown: 'the test file is not on disk' };
   const at = await recordedCommit(record);
-  const { ran } = await ranOf({ file: test.file, tests: [test] }, {
-    root,
-    snapshot: at === undefined ? undefined : record,
-    at,
-    runs: runsOnce(record, root),
-    held,
-  });
-  if (ran === undefined) return { unknown: 'the record names no run of it' };
-  if ('unread' in ran) return { unknown: ran.unread };
-  const stand = ran.stands[0];
-  if (stand?.text === 'held') return false;
-  if (stand?.text === 'other') return true;
-  return { unknown: stand?.unknown ?? 'the runs record holds no text it ran over' };
+  const over = await caseRanOver(root, { from: record, ...(at === undefined ? {} : { at }) }, test, [test.file]);
+  return over === 'held' ? false : 'other' in over ? true : over;
 }
 
 /** A case explained as text: its statements in the order first reached, each with the regions it was the first to run, then its hooks' and the unlined. */
@@ -115,6 +103,8 @@ export function formatExplained(explained: Explained, format: 'text' | 'json'): 
       const time = statement.time === undefined ? '' : `  ${timeText(statement.time).padStart(8)}`;
       const share = statement.share === undefined ? '' : `  ${`${statement.share}%`.padStart(4)}`;
       text.push('', `  line ${String(statement.line).padEnd(width)}${time}${share}${statement.text === undefined ? '' : `  ${statement.text}`}`);
+      const around = aroundText(statement);
+      if (around !== undefined) text.push(`    ${around}`);
     }
     regions(statement.declarations, '    ');
   }

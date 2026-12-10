@@ -87,6 +87,8 @@ line happens to spell:
 ```bash
 yarn variance ask symbol --name <name>     # what it is and where it is declared
 yarn variance ask uses --name <name>       # who imports it
+yarn variance ask uses --name <name> --consumer <importer>   # read its bound use lines
+yarn variance ask orient --files <path>:<line> --budget <tokens>   # read the declaration and recorded neighbors
 yarn variance ask search --query <words>   # find a name by what it does
 yarn variance ask grep --query <pattern> --from <path>   # a local name, a string or a pattern in code
 yarn variance covering --file <path>       # which tests entered a file
@@ -96,9 +98,10 @@ Ask by what you hold. A name goes to `symbol`, a meaning to `search`, and a
 local name, a string or a pattern to `grep`, from the file or folder you are
 working in, or a top folder such as `packages/` or `tools/` at the widest.
 
-Read an answer whole: widen it with `--limit` where it says rows were not
-shown, and never cut it with `head` or `tail`, whose dropped rows read later as
-a defect `variance` does not have.
+Read an answer whole: follow the `--offset` it names, or widen it with
+`--limit` where it says rows were not shown and names no offset, and never
+cut it with `head` or `tail`, whose dropped rows read later as a defect
+`variance` does not have.
 
 `symbol`, `uses` and `search` answer from the files the index parses: JavaScript
 and TypeScript, stylesheets, Python, Rust, Java, Kotlin and Swift. Those files
@@ -319,9 +322,11 @@ Look around:
 
 - Every check but `site`, until each has finished, with the watch in
   [validate and correct](.agents/references/outer-loop.md).
-- CodeRabbit's inline comments, when its check reads `Review completed`. It is
-  an opportunity, never a blocker: a push it skipped or was rate limited on is
-  named, not waited for.
+- Everything CodeRabbit said: `yarn review:coderabbit <n>` prints its summary
+  comment, with the pre-merge checks and the merge risk, its review bodies and
+  its inline comments. It is an opportunity, never a blocker: a push it skipped
+  or was rate limited on is named, not waited for, and its summary is read all
+  the same.
 - What Codex finds on the open PR: `yarn review:codex <n>`, a reader from another
   model family that knows nothing but the PR. A run that could not happen is
   named, not waited for.
@@ -344,8 +349,9 @@ same failure on `main`. A CodeRabbit comment or a Codex finding is a signal, not
 an instruction: fix what is real, set aside what is not, and never reply to or
 resolve a thread.
 
-A PR is handed over only when every check but a running `site` is green and
-every finding is classified. The report starts from the task as it was set —
+A PR is handed over only when every check but a running `site` is green, every
+comment on the head handed over has been read, and every finding is
+classified. The report starts from the task as it was set —
 where it stands, what is not done — and ends with the merge, the one step
 that is the owner's.
 

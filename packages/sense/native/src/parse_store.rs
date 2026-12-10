@@ -21,25 +21,23 @@
 // compass: variance-authority.reach.source-index
 
 use std::collections::HashSet;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use napi_derive::napi;
 
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
-use sha2::{Digest, Sha256};
 
+use crate::chain_lookup::parse_fold;
 use crate::compact::{compacted, Layer, ParseView};
 use crate::read::Read;
 use crate::segment::{Collected, Strings};
 use crate::index::parses_only;
 use crate::index_chain::{read_chain, Chain};
-use crate::log::{file_name, written, LogSegment, Over};
+use crate::log::{Store, SEGMENTS};
 use crate::order::code_unit;
 use crate::parse_columns::{ParseColumns, ParseRow};
-
-/// Past this many segments an append writes the store as one.
-const SEGMENTS: usize = 16;
 
 /// The stores an update reads, opened: the first is the one it appends to.
 pub(crate) struct Stores {
@@ -90,52 +88,106 @@ impl Stores {
         // left in place, it would refuse every append after, and every root would parse again.
         let chain = match chain {
             Held::Read(chain) => chain,
-            Held::Missing => return written(path, Over::Nothing, &[], &[&segment], &[], 0),
-            Held::Unreadable(bytes) => return written(path, Over::Published(bytes), &[], &[&segment], &[], 0),
+            Held::Missing => return Store { path, published: None, references: &[] }.appended(&segment),
+            Held::Unreadable(bytes) => return Store { path, published: Some(bytes), references: &[] }.appended(&segment),
         };
-        let references = references(chain);
+        let store = Store { path, published: Some(chain.published()), references: &chain.references };
         // A store that is damaged, or holds a layer this build cannot open, is written whole from
         // what reads: appending past the gap would add what no reader reaches, and every root
         // after would parse it again.
         let readable = opened(chain).len();
-        if chain.damaged() == 0 && readable == chain.segments.len() && (references.len() < SEGMENTS || chain.dropped > 0) {
-            return written(path, Over::Published(chain.published()), &references, &[&segment], &[], 0);
+        if chain.damaged() == 0 && readable == chain.segments.len() && (chain.references.len() < SEGMENTS || chain.dropped > 0) {
+            return store.appended(&segment);
         }
-        let mut layers: Vec<&[u8]> = chain.segments.iter().take(readable).map(Vec::as_slice).collect();
+        let mut layers: Vec<&[u8]> = chain.segments.iter().take(readable).map(|segment| &segment[..]).collect();
         layers.push(&segment);
-        let whole = compacted(&layers).map_err(std::io::Error::other)?;
-        let oldest = oldest(path, &chain.references);
-        let wrote = written(path, Over::Published(chain.published()), &[], &[&whole], &references, 0)?;
-        if wrote {
-            aged(path, &whole, oldest);
-        }
-        Ok(wrote)
+        store.rewritten(&compacted(&layers).map_err(std::io::Error::other)?)
     }
 
     /// Add to the first store each of `read`, as `(digest, way, parse)`, that
     /// none of the stores holds. A store not written costs the next root a
     /// parse, never an answer, so a failed write is dropped.
-    pub(crate) fn add_unheld<'r>(&self, opened: &Opened, read: impl Iterator<Item = (&'r str, String, &'r Read)>) {
-        let mut rows: Vec<(String, &Read)> =
+    pub(crate) fn add_unheld<'r, P: ParseRow>(&self, opened: &Opened, read: impl Iterator<Item = (&'r str, String, P)>) {
+        let mut rows: Vec<(String, P)> =
             read.filter(|(digest, way, _)| !opened.holds(digest, way)).map(|(digest, way, read)| (key(digest, &way), read)).collect();
         rows.sort_by(|left, right| code_unit(&left.0, &right.0));
         rows.dedup_by(|left, right| left.0 == right.0);
-        let rows: Vec<(&str, &Read)> = rows.iter().map(|(key, read)| (key.as_str(), *read)).collect();
+        let rows: Vec<(&str, &P)> = rows.iter().map(|(key, read)| (key.as_str(), read)).collect();
         let _ = self.append(&rows);
     }
 }
 
-/// A parse an update writes into the index: read now, or copied from a store as it lies there.
+/// Every key of the stores, when they were read to answer an update.
+type Folded<'c> = Option<Opened<'c>>;
+
+self_cell::self_cell!(
+    /// Stores as read, with every key they hold when the read was for an update.
+    pub(crate) struct OpenStores {
+        owner: Stores,
+        #[covariant]
+        dependent: Folded,
+    }
+);
+
+impl OpenStores {
+    /// The stores at `paths`; with `fold`, every key they hold too, as an update asks them.
+    pub(crate) fn read(paths: &[String], fold: bool) -> Self {
+        Self::new(Stores::read(paths), |stores| fold.then(|| stores.open()))
+    }
+
+    pub(crate) fn stores(&self) -> &Stores {
+        self.borrow_owner()
+    }
+
+    /// Every key, when it was folded as the stores were read.
+    pub(crate) fn folded(&self) -> Option<&Opened<'_>> {
+        self.borrow_dependent().as_ref()
+    }
+}
+
+/// The parse stores a tree last read, under the paths they were read at: a
+/// scan reads them once for every frontier, and an update takes the ones its
+/// listing read beside git.
+#[derive(Default)]
+pub(crate) struct TreeStores(Mutex<Option<(Vec<String>, Arc<OpenStores>)>>);
+
+impl TreeStores {
+    /// The stores at `paths`, read now unless they are the ones held. None named
+    /// leaves the ones held in place.
+    pub(crate) fn at(&self, paths: Vec<String>) -> Arc<OpenStores> {
+        if paths.is_empty() {
+            return Arc::new(OpenStores::read(&paths, false));
+        }
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match held.as_ref() {
+            Some((named, stores)) if *named == paths => Arc::clone(stores),
+            _ => Arc::clone(&held.insert((paths.clone(), Arc::new(OpenStores::read(&paths, false)))).1),
+        }
+    }
+
+    /// Hold `stores`, read at `paths`.
+    pub(crate) fn hold(&self, paths: Vec<String>, stores: OpenStores) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some((paths, Arc::new(stores)));
+    }
+
+    /// Hold nothing: the stores were written to since they were read.
+    pub(crate) fn forget(&self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+}
+
+/// A parse an index is written with: read now, or copied as it lies in an
+/// encoded segment — a store's, or a run an update encoded as it read.
 pub(crate) enum Parse<'r, 's, 'a> {
     Read(&'r Read),
-    Kept(ParseView<'s, 'a>),
+    View(ParseView<'s, 'a>),
 }
 
 macro_rules! either {
     ($self:ident, $row:ident => $body:expr) => {
         match $self {
             Parse::Read($row) => $body,
-            Parse::Kept($row) => $body,
+            Parse::View($row) => $body,
         }
     };
 }
@@ -163,7 +215,7 @@ impl<'c> Opened<'c> {
             layers.extend(opened(chain));
         }
         layers.extend(held.and_then(|bytes| Layer::open(bytes).ok()));
-        let keys = folded(&layers);
+        let keys = parse_fold(&layers);
         Opened { layers, keys }
     }
 
@@ -189,86 +241,46 @@ impl<'c> Opened<'c> {
     }
 }
 
-fn references(chain: &Chain) -> Vec<LogSegment> {
-    chain.references.iter().map(|reference| LogSegment { digest: reference.digest.clone(), length: reference.length as i64 }).collect()
-}
-
 /// The layers of `chain` up to the first that does not open, which ends what
 /// it answers, as it ends a chain.
 fn opened(chain: &Chain) -> Vec<Layer<'_>> {
     chain.segments.iter().map_while(|bytes| Layer::open(bytes).ok()).collect()
 }
 
-/// Every parse key `layers` hold, as `(digest, way)`, to the layer and row that
-/// hold it: the last layer to put or delete a key decides.
-fn folded<'c>(layers: &[Layer<'c>]) -> FxHashMap<(&'c str, &'c str), (usize, usize)> {
-    let mut keys = FxHashMap::default();
-    for (at, layer) in layers.iter().enumerate() {
-        let (stored, parses) = (&layer.stored, &layer.parses);
-        for row in 0..parses.deleted.len() {
-            keys.remove(&(stored.text(parses.deleted.at(row)), stored.text(parses.deleted_way.at(row))));
-        }
-        for row in 0..parses.key.len() {
-            keys.insert((stored.text(parses.key.at(row)), stored.text(parses.way.at(row))), (at, row));
-        }
-    }
-    keys
-}
-
-/// When the segment named `digest` of the store at `path` was written.
-fn written_at(path: &str, digest: &str) -> Option<SystemTime> {
-    std::fs::metadata(file_name(&format!("{path}.segments"), digest)).and_then(|meta| meta.modified()).ok()
-}
-
-/// When the oldest of `references` in the store at `path` was written, read
-/// before a rewrite removes them.
-fn oldest(path: &str, references: &[crate::index_chain::Reference]) -> Option<SystemTime> {
-    references.iter().filter_map(|reference| written_at(path, &reference.digest)).min()
-}
-
-/// Date the segment `bytes` just written to the store at `path` as `oldest`,
-/// the oldest of the segments it replaced: a key's age runs from when it was
-/// added, and a rewrite that reset it would keep a busy store from ever passing
-/// the grace. A key added since reads as older than it is, which costs at most
-/// a parse dropped before its root is published, and a reparse.
-fn aged(path: &str, bytes: &[u8], oldest: Option<SystemTime>) {
-    let Some(oldest) = oldest else { return };
-    let digest = crate::digest::of_sha256(Sha256::digest(bytes).as_slice());
-    let name = file_name(&format!("{path}.segments"), &digest);
-    if let Ok(file) = std::fs::File::options().write(true).open(name) {
-        let _ = file.set_modified(oldest);
-    }
-}
-
 impl<'r, 's, 'c> Parse<'r, 's, 'c> {
     /// The keyed parse a walk's row of `file` puts in the index it publishes:
-    /// the store's, whole, when the store answered it (`kept`), else the one
-    /// read now. `None` when the store no longer holds a kept row.
-    pub(crate) fn of(store: Option<&'s Opened<'c>>, digest: &str, file: &str, kept: bool, read: &'r Read) -> Option<(String, Self)> {
+    /// the store's, whole, when the store answered it (`kept`), else `fresh`,
+    /// the one parsed now. `None` when the store no longer holds a kept row.
+    pub(crate) fn of(store: Option<&'s Opened<'c>>, digest: &str, file: &str, kept: bool, fresh: Option<Self>) -> Option<(String, Self)> {
         let way = crate::index::way(file);
-        let parse = if kept { Parse::Kept(store?.view(digest, &way)?) } else { Parse::Read(read) };
+        let parse = if kept { Parse::View(store?.view(digest, &way)?) } else { fresh? };
         Some((key(digest, &way), parse))
     }
 }
 
 /// The row key the encoder writes for `digest` and `way`.
-pub(crate) fn key(digest: &str, way: &str) -> String {
-    if way.is_empty() { digest.to_owned() } else { format!("{digest}\0{way}") }
-}
+pub(crate) use crate::compact::joined as key;
 
 /// The parse keys the chain at `path` holds, as `(digest, way)`; `None` when it
 /// cannot be read, which says nothing of what it names. No chain names nothing.
 fn named(path: &str) -> Option<HashSet<(String, String)>> {
     match read_chain(path) {
-        Ok(Some(chain)) => Some(folded(&opened(&chain)).into_keys().map(|(digest, way)| (digest.to_owned(), way.to_owned())).collect()),
+        Ok(Some(chain)) => Some(parse_fold(&opened(&chain)).into_keys().map(|(digest, way)| (digest.to_owned(), way.to_owned())).collect()),
         Ok(None) => Some(HashSet::new()),
         Err(_) => None,
     }
 }
 
+/// The git blob a parse key reads, when its identity is one.
+fn blob_of(key: &str) -> Option<crate::git::Oid> {
+    crate::git::parse_oid(key.strip_prefix("git:")?.split('\0').next()?.as_bytes())
+}
+
 /// Drop from the store at `store` every key no chain in `chains` names, unless
 /// the segment that holds it was written less than `grace_ms` ago; how many
-/// keys went. The store is written again as one segment, and only when a key goes.
+/// keys went. The store is written again as one segment, and only when a key
+/// goes; the signatures beside it are pruned in the same pass, keeping the blobs
+/// of the parses kept (`grep_signatures.rs`).
 #[napi(catch_unwind)]
 pub fn prune_parse_store(store: String, chains: Vec<String>, grace_ms: f64) -> napi::Result<u32> {
     let fail = |error: String| napi::Error::from_reason(format!("the parse store at {store} was not pruned: {error}"));
@@ -286,33 +298,27 @@ pub fn prune_parse_store(store: String, chains: Vec<String>, grace_ms: f64) -> n
     };
     let grace = Duration::from_millis(grace_ms.max(0.0) as u64);
     let now = SystemTime::now();
+    let log = Store { path: &store, published: Some(chain.published()), references: &chain.references };
     let layers = opened(&chain);
-    let young: Vec<bool> = chain
-        .references
-        .iter()
-        .take(layers.len())
-        .map(|reference| now.duration_since(written_at(&store, &reference.digest).unwrap_or(now)).unwrap_or_default() < grace)
-        .collect();
-    let keys = folded(&layers);
+    let young: Vec<bool> = chain.references.iter().take(layers.len()).map(|reference| log.young(reference, grace, now)).collect();
+    let keys = parse_fold(&layers);
     let mut kept: Vec<(String, ParseView)> = Vec::new();
     for (&(digest, way), &(layer, row)) in &keys {
         if young[layer] || live.contains(&(digest.to_owned(), way.to_owned())) {
             kept.push((key(digest, way), ParseView::of(&layers[layer], row)));
         }
     }
+    // The signatures beside the store keep the blobs these parses read, by the same grace.
+    let blobs: HashSet<crate::git::Oid> = kept.iter().filter_map(|(key, _)| blob_of(key)).collect();
+    let _ = crate::grep_signatures::prune(&store, |blob| blobs.contains(blob), grace);
     let dropped = (keys.len() - kept.len()) as u32;
     if dropped == 0 {
         return Ok(0);
     }
     kept.sort_by(|left, right| code_unit(&left.0, &right.0));
     let rows: Vec<(&str, &ParseView)> = kept.iter().map(|(key, view)| (key.as_str(), view)).collect();
-    let whole = parses_only(&rows);
-    let oldest = oldest(&store, &chain.references);
-    match written(&store, Over::Published(chain.published()), &[], &[&whole], &references(&chain), 0) {
-        Ok(true) => {
-            aged(&store, &whole, oldest);
-            Ok(dropped)
-        }
+    match log.rewritten(&parses_only(&rows)) {
+        Ok(true) => Ok(dropped),
         // Another writer appended meanwhile; the next prune sees what it added.
         Ok(false) => Ok(0),
         Err(error) => Err(fail(error.to_string())),

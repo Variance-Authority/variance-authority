@@ -21,17 +21,17 @@ last:
   query**, which is [its own page](scale.md).
 
 This is that sequence, in the order it was met. Almost every figure in it was
-measured on an M4 Max with twelve performance cores, four efficiency cores and a
-warm filesystem cache, over two repositories this project did not write. Both
-are public and pinned: [Material UI](https://github.com/mui/material-ui) at
-`8f19b1009b`, and [Kibana](https://github.com/elastic/kibana) at `df0daaddcc`.
-Kibana has about four times as many modules as Material UI, 105,900 against
-24,519 in the first table below, and its average module is about four times the
-size, 4.4 KB against 1.0 KB. The
-two figures that come from somewhere else say so where they appear. [The closing
-section](#what-these-were-measured-on) is the full stamp, and it is also where
-the different counts of each repository are reconciled, because the tables below
-are not all charged per the same one.
+measured on macOS, on an M4 Max with twelve performance cores, four efficiency
+cores and a warm filesystem cache, over two repositories this project did not
+write. Both are public and pinned: [Material
+UI](https://github.com/mui/material-ui) at `8f19b1009b`, and
+[Kibana](https://github.com/elastic/kibana) at `df0daaddcc`. Kibana has about
+four times as many modules as Material UI, 105,900 against 24,519 in the first
+table below, and its average module is about four times the size, 4.4 KB
+against 1.0 KB. The figures that come from somewhere else say so where they
+appear. [The closing section](#what-these-were-measured-on) is the full stamp,
+and it is also where the different counts of each repository are reconciled,
+because the tables below are not all charged per the same one.
 
 ## A parser was never the problem
 
@@ -45,6 +45,8 @@ show it:
 | parse them with oxc | 155 ms | 3,336 ms |
 | **read and parse, back to back** | **476 ms** | **5,484 ms** |
 
+On Material UI the read is the longer of the two bars, twice the parse:
+
 ```mermaid
 xychart-beta horizontal
   accTitle: Milliseconds on one thread for Material UI's 24,519 modules
@@ -56,6 +58,12 @@ xychart-beta horizontal
   bar [0, 0]
 ```
 
+[oxc](https://oxc.rs) parses every module in the checkout in 155 ms. Handing it
+the files costs more than twice that, on the same thread, off a warm page
+cache, with no syntax tree built and nothing resolved. Whatever else a scan
+does, it cannot go below this pair, and the larger half of the pair is not
+parsing.
+
 ```mermaid
 xychart-beta horizontal
   accTitle: Milliseconds on one thread for Kibana's 105,900 modules
@@ -66,12 +74,6 @@ xychart-beta horizontal
   bar [0, 0]
   bar [0, 0]
 ```
-
-[oxc](https://oxc.rs) parses every module in the checkout in 155 ms. Handing it
-the files costs more than twice that, on the same thread, off a warm page
-cache, with no syntax tree built and nothing resolved. Whatever else a scan
-does, it cannot go below this pair, and the larger half of the pair is not
-parsing.
 
 On Kibana the larger half is the parse: 3,336 ms against 2,148 ms of reading.
 Per file, the parse costs about five times what it costs on Material UI, 31.5 µs
@@ -158,7 +160,7 @@ It does not go flat. Past four readers it goes back up, and keeps going up.
 
 Same files, same work, only the width moving. The width is the size of the
 addon's read pool — the parse pool stays at machine width in every row, so the
-only thing changing is how many threads are inside the filesystem at once.
+only thing changing is how many threads open files at once.
 `packages/sense/scripts/read-width.mjs` is a driver that calls into it, forty
 lines of JavaScript around `readBatch`, so what the table prices is the Rust:
 
@@ -180,7 +182,17 @@ system time rises tenfold across its 106,971 `open` calls, from 2,455 ms to
 24,721 ms, and the per-file kernel cost with it, from 23.0 µs to 231.1 µs. At
 every width a Kibana file costs the kernel more than a Material UI file does.
 
-Drawn, Material UI's wall clock bottoms out at six readers and Kibana's at four:
+```mermaid
+xychart-beta
+  accTitle: Kernel microseconds per file for Material UI and Kibana, by number of readers
+  x-axis "readers" ["1", "2", "3", "4", "6", "8", "12", "16"]
+  y-axis "microseconds" 0 --> 250
+  line "Material UI" [16.5, 20.0, 26.4, 31.0, 42.8, 59.5, 131.0, 190.8]
+  line "Kibana" [23.0, 29.2, 39.4, 45.6, 63.9, 90.1, 174.6, 231.1]
+```
+
+The wall clock falls before it climbs. Material UI's bottoms out at six
+readers, 271.4 ms, and at sixteen it is slower than one reader:
 
 ```mermaid
 xychart-beta
@@ -190,6 +202,9 @@ xychart-beta
   line [449.6, 310.9, 301.3, 280.7, 271.4, 281.3, 398.6, 480.8]
 ```
 
+Kibana's bottoms out at four readers, 1,947.8 ms, and at sixteen it is slower
+than one reader too:
+
 ```mermaid
 xychart-beta
   accTitle: Wall milliseconds to read Kibana's 106,971 files, by number of readers
@@ -198,27 +213,60 @@ xychart-beta
   line [2792.5, 2130.2, 2053.4, 1947.8, 1971.9, 2119.9, 2658.9, 2864.5]
 ```
 
-What the kernel spends on one file climbs the whole way on both, Material UI in
-orange and Kibana in grey:
-
-```mermaid
-xychart-beta
-  accTitle: Kernel microseconds per file for Material UI and Kibana, by number of readers
-  x-axis "readers" ["1", "2", "3", "4", "6", "8", "12", "16"]
-  y-axis "microseconds" 0 --> 250
-  line [16.5, 20.0, 26.4, 31.0, 42.8, 59.5, 131.0, 190.8]
-  line [23.0, 29.2, 39.4, 45.6, 63.9, 90.1, 174.6, 231.1]
-```
-
 The kernel column is the finding, and it is what separates the two explanations.
 A saturated device — one serving as fast as it can while callers queue — holds
 the per-call cost flat: the wall clock stops improving because each caller
 waits longer, not because each call costs more. Here the call itself gets more
 expensive, sixteen threads paying eleven times the kernel time of one for
 exactly the same 27,748 `open` calls. The readers are not queueing behind the work.
-They are making each other's work more expensive, because an `open` walks the
-path under locks on directory vnodes and the name cache, and those locks are
-shared.
+They are making each other's work more expensive, and the profile says what
+work. `open-profile.mjs` holds the read pool at one reader and then at eight
+over Material UI for five seconds each, and samples the kernel with `spindump`
+every millisecond, with System Integrity Protection on. The read pool runs as
+the user, as it did in the sweep above; only the sampler is root. It was run
+twice. Of the samples inside `open()`, this is the share spent inside each part
+of the kernel in each run — the parts nest, so the rows do not add up:
+
+| Inside `open()` | 1 reader, run A | 1 reader, run B | 8 readers, run A | 8 readers, run B |
+| --- | ---: | ---: | ---: | ---: |
+| Samples | 2,303 | 2,462 | 27,510 | 23,499 |
+| MAC policy check, `mac_vnode_check_open` | 77.1% | 84.0% | 92.5% | 92.2% |
+| Sandbox evaluation | 63.6% | 74.6% | 82.2% | 75.5% |
+| Sandbox: app-bundle pattern match | 11.5% | 11.8% | 19.1% | 29.2% |
+| Sandbox: home-directory pattern match | 6.3% | 7.3% | 39.1% | 19.0% |
+| Endpoint Security | 13.3% | 9.0% | 10.0% | 16.4% |
+| Entitlement and code-signing checks | 7.4% | 6.2% | 5.0% | 8.5% |
+| Walk to the parent directory, `vnode_getparent` and `vnode_getname` | 6.1% | 6.5% | 14.5% | 21.5% |
+| APFS, the filesystem itself | 5.7% | 6.7% | 1.7% | 2.3% |
+| Unnamed kernel frames, where samples end | 29.4% | 30.1% | 24.8% | 32.5% |
+| On a core when sampled, not blocked | 97.5% | 96.3% | 92.5% | 94.2% |
+
+Almost every sample inside `open()` caught its thread on a core rather than
+blocked, so these shares are processor time, the kernel column above, and
+almost all of it is the kernel's security policy deciding whether the open is
+allowed — the Sandbox, Endpoint Security and the entitlement
+checks — and almost none of it is APFS. What grows with width is two of the
+Sandbox's pattern matches. The one for an unregistered app bundle walks up
+through the opened file's parent directories, and every sample of that walk is
+inside it; the one for any home directory holds most of the shared-lock
+releases, which grow from 1–2% of the samples at one reader to 7–15% at eight,
+and nearly all of them at eight. How far each of the two grows varies between
+runs — the home-directory match is 39.1% of one run at eight and 19.0% of the
+other — while the policy check as a whole is about 92% at eight in both. So the
+old explanation, contention over the vnode and name caches, is right only in
+part: the walk to the parent directory does grow, from about 6% to between 14.5%
+and 21.5%, but the policy asks for it on every open, and finding the file is not
+what is slow. Which lock the readers wait on the profile does not name. Between
+a quarter and a third of the samples end in kernel frames `spindump` could not
+name, and these are two widths, not a sweep. No Endpoint Security client is
+installed on this machine, so its row is macOS's own share with nobody
+listening.
+
+The kernel's own source says why every open pays it. Opening an existing file
+[calls `mac_vnode_check_open`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/vfs/vfs_subr.c#L8386),
+and that [runs every registered policy](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/security/mac_vfs.c#L1637)
+on the file in turn — the sandbox, code signing, Endpoint Security — before the
+filesystem is asked for anything.
 
 Contention, not saturation. A saturated device is widened by a faster device.
 This is not.
@@ -241,15 +289,22 @@ BitLocker and LUKS sit in the same place.
 
 **An endpoint security agent does not.** Falcon, Defender, any filter driver or
 kernel extension that inspects file access is asked about an `open` before the
-filesystem does its own work, and it is asked inside the contended path. That
-makes it a multiplier on the thing that already costs everything rather than a
-tax on the thing that costs nothing, and **a managed machine or a CI image has
-more of it in that path than that one did.** What it comes to is your image, your agent and your
-policy, so the numbers above are not transferable and the sweep that produced
-them is committed for exactly that reason — run it where the answer matters.
-What an agent in the path changes is not mainly which width to pick. It is how
-much a descriptor is worth not buying at all, which is where this ends up
-anyway.
+filesystem does its own work, and it is asked inside the contended path. The
+part macOS does itself is measured: the profile above puts Endpoint Security at
+9.0% to 13.3% of an `open` at one reader and 10.0% to 16.4% at eight on the
+machine these were measured on, so it does not grow with width in both runs. That machine has no system extension
+installed (`systemextensionsctl list` reports none), so that share is what
+macOS pays with no third-party client listening; an agent adds its own work on
+top of it.
+Where the agent sits is what makes it costly: it multiplies the thing that
+already costs everything, where it could have been a tax on the thing that costs
+nothing. **A managed machine, or a CI image with an agent installed, should have
+more in that path than the machine these were measured on.** What it comes to is
+your image, your agent and your policy, so the numbers above are not
+transferable, and the sweep and the profile that produced them are committed for
+exactly that reason — run them where the answer matters. What an agent in the
+path changes is not mainly which width to pick. It is how much a descriptor is
+worth not buying at all, which is where this ends up anyway.
 
 ## The bytes are free; the descriptor is not
 
@@ -279,31 +334,28 @@ it. Thirty megabytes is not a small cost here. It is a cost that does not
 survive the noise of the thing it is sitting on top of, and twenty-seven
 thousand `open` calls is that thing.
 
+```mermaid
+xychart-beta
+  accTitle: Milliseconds for open then read, and open then close, over Material UI's files, by number of threads
+  x-axis "threads" ["1", "2", "4", "6", "8", "16"]
+  y-axis "milliseconds" 0 --> 750
+  line "open then read" [350, 211, 198, 190, 237, 622]
+  line "open then close" [354, 201, 150, 170, 258, 705]
+```
+
 Kibana has nearly fifteen times Material UI's bytes, 446.0 MiB. At one, two and
 four threads, reading all of them costs 6.8%, 5.5% and 2.2% more than opening
 and closing the same files. At the other three of the six widths, six, eight and
 sixteen, the version that reads every byte finishes ahead, by 0.4%, 0.1% and
 1.2%.
 
-`open` then `read` and `open` then `close` drawn for each repository, the first
-in orange and the second in grey, Material UI first:
-
-```mermaid
-xychart-beta
-  accTitle: Milliseconds for open then read, and open then close, over Material UI's files, by number of threads
-  x-axis "threads" ["1", "2", "4", "6", "8", "16"]
-  y-axis "milliseconds" 0 --> 750
-  line [350, 211, 198, 190, 237, 622]
-  line [354, 201, 150, 170, 258, 705]
-```
-
 ```mermaid
 xychart-beta
   accTitle: Milliseconds for open then read, and open then close, over Kibana's files, by number of threads
   x-axis "threads" ["1", "2", "4", "6", "8", "16"]
   y-axis "milliseconds" 0 --> 4000
-  line [1941.0, 1185.3, 1154.0, 1293.6, 1966.3, 3862.5]
-  line [1817.7, 1123.7, 1129.3, 1298.2, 1968.2, 3908.8]
+  line "open then read" [1941.0, 1185.3, 1154.0, 1293.6, 1966.3, 3862.5]
+  line "open then close" [1817.7, 1123.7, 1129.3, 1298.2, 1968.2, 3908.8]
 ```
 
 The same probes give three more findings. The last two are optimizations that
@@ -319,7 +371,10 @@ look obvious, and neither is worth shipping:
   106,971 files sit in 23,759 directories, one for every 4.5 files, so `openat`
   makes 22% more `open` calls there than plain opens do, one extra for each
   directory's descriptor. Material UI's 27,748 files sit in 1,161 directories,
-  4% more calls.
+  4% more calls. A short path saves only the walk down from the root, and the
+  [profile](#opening-the-files-in-parallel-makes-them-slower) puts the growing
+  cost in the walk up from the opened file that the security policy makes,
+  which costs the same either way.
 - **Sorting by directory is worth at most 5%.** Sorting reads by parent
   directory, so that threads share a vnode instead of colliding over one, lost
   on Material UI at every width worth using: the checkout's 1,161 directory
@@ -363,14 +418,15 @@ files per step wins, at 1,882.8 ms, and 128 loses, at 2,408.0; every step from
 2,048 to 8,192 finishes within 3.0% of the others.
 
 **Both widths belong to the machine, and both are constants that should not
-be.** The read width is the filesystem's answer, and four to six is what APFS
-admitted there — the sweep above bottoms out at six, which is the shipped
+be.** The read width is the machine's answer — on macOS, its security policy's —
+and four to six is what this one admitted — the sweep above bottoms out at six, which is the shipped
 constant, but four and eight are within four percent of it and twelve is half
 again worse, so the range is the finding and the exact winner is not. Kibana's
 sweep bottoms out at four, with six 1.2% behind, inside the same range.
-ext4 and XFS admit more; an overlay filesystem in a container, or anything over
-a network, usually admits fewer. The parse width is the performance
-core count's, and on a large machine it is the larger lever of the two: over a
+An overlay filesystem in a container, or anything over a network,
+usually admits fewer. The parse width is the
+performance core count's, and on a large machine it is the larger lever of the
+two: over a
 306,694-file scan on an M4 Pro — ten performance cores, four efficiency — four
 parser threads finish in 8.8 s where fourteen take 10.9, and spend a third less
 CPU doing it. The arithmetic accounts for it: six readers plus fourteen parsers
@@ -394,17 +450,19 @@ object store — packed, for everything that arrived with the clone.
 
 So stop asking the filesystem for them and ask git.
 
-The address is already in hand. A scan takes its digests from `ls-tree` — a
-blob's name is the hash of its contents, which is what spares it hashing the
-repository itself — and that name is also where the bytes sit in the pack. The
-key carried to decide whether a file needs reading is the key that fetches it.
+The address is already in hand. Git's index supplies each tracked path and its
+blob id; the scan overlays local changes. A blob's name is the hash of its
+contents, which spares the scan hashing unchanged files, and that name is also
+where the bytes sit in the pack. The key used to decide whether a file needs
+reading is the key that fetches it.
 Every `open` in the sections above took the long way round to bytes that a
 process one pipe away had indexed under an id the scan was already holding.
 
 A reader opens that pack once, and every object after that is a seek and an
-inflate: no path walk, no name cache, no vnode lock shared with five other
-readers, and nothing for a filter driver to intercept. Objects written since the
-last repack are loose rather than packed and cost one open each, which is the
+inflate: no path walk, no `open` per file, no lock shared with five
+other readers, and nothing for a filter driver to intercept. Objects written
+since the last repack are loose rather than packed and cost one open each,
+which is the
 worktree price for the handful of files that have it — the same lookup answers
 for both and the caller never learns which it got. The figures in this section
 up to the wave threshold were taken with `cat-file --batch`, the reader the scan
@@ -451,12 +509,12 @@ files take 2.53 ms against 3.71, 500 take 7.83 against 10.34, 800 take 12.54
 against 15.59, and 2,000 take 28.91 against 38.41. That saving, about 5 µs a
 file, pays for the open after about 3,000 files. On a first pass over files not
 read before, the disk is ahead up to 160 files and the store from 300 (9.50 ms
-against 10.18), and at 2,000 it takes 30.20 against 58.58. A cold cache, and a
-machine whose endpoint agent inspects every open, are where the store should
-win most, and neither is measured here. Below the crossover a scan reads from
-disk, where the chunked pipeline overlaps the next open with the current
-parse. Both give the same answers, and the incremental table below is all
-below it.
+against 10.18), and at 2,000 it takes 30.20 against 58.58. A cold cache and a
+machine whose endpoint agent inspects every open are where the store should win
+most, and neither is measured here. Below the crossover a scan reads
+from disk, where the chunked pipeline overlaps the next open with the current
+parse. Both give the same answers, and the incremental table below is all below
+it.
 
 Nothing changes for dirty or untracked files. Those are hashed with
 `hash-object`, which does not write the object, so the store holds nothing by
@@ -531,7 +589,7 @@ process filter other than git-lfs's, a `working-tree-encoding` in any
 attributes file, which can rewrite a file at its length, an object format other
 than SHA-1, or more than fifty packs and no multi-pack index. The untracked
 attributes files below the root are read beside the search rather than before
-it, since on APFS the lookups queue behind each other; one naming
+it, since on macOS the lookups queue behind each other; one naming
 `working-tree-encoding` or `ident` runs the search again from disk.
 
 ## After the first read, you do not read it again
@@ -620,19 +678,14 @@ wherever a barrel sits under a generated directory. Kibana's worst directory is
 `src/platform/packages/shared`. Its root `tsconfig.base.json` maps 222 package
 names straight onto directories inside it, `@kbn/i18n` onto
 `src/platform/packages/shared/kbn-i18n` among them, and a `kbn-i18n.ts` added
-beside that directory would be what `@kbn/i18n` resolves to. So every record
-that imports one of those packages watches the directory, 35% of the index.
+beside that directory can change which file the mapping selects. In this
+measurement, records watching that directory made up 35% of the index.
 
-One repository shape removes the per-directory bound: a `tsconfig` the scan
-cannot follow, because it is not valid JSON or because its `extends` does not
-land on a `tsconfig*.json` or `jsconfig.json` your repository tracks — a base
-installed from a registry, say, rather than one of your workspace's own
-packages. A bare specifier is bounded by the `paths` a configuration declares, so
-a configuration that cannot be read is no bound at all, and there every added
-path invalidates every record. The symptom is a warm run that costs what a cold
-one does. [A `tsconfig` the scan cannot
-follow](source-structures.md#a-tsconfig-the-scan-cannot-follow) lists every such
-`extends`.
+For imports using project mappings, one repository shape removes the
+per-directory bound for a project's patterns. If its `tsconfig` or a base it
+`extends` is unreadable, a package name mapped only there can miss a newly
+added target until the importing file is edited. [A `tsconfig` the scan cannot
+follow](source-structures.md#a-tsconfig-the-scan-cannot-follow) lists the cases.
 
 ### Where the third of a second is
 
@@ -666,8 +719,15 @@ base.
 ### git, and the two accelerators
 
 Everything Variance Authority knows about a working tree comes from git.
-`ls-tree` reads the commit and does not grow with the checkout. `status` reads
-the working tree and does, so it is the row that matters, and git ships two
+Reading the commit's tree does not grow with the checkout, and `variance index`
+reads it only where it changed: it keeps the tree beside the index by the tree
+id of every package, so an unchanged `HEAD` reads no tree. A commit, a pull or a
+branch switch compares each changed package's old tree with its new one in git's
+object store and reads only the trees on the changed paths. With `HEAD`
+unchanged, that part falls from about 80 ms to about 20 ms on Kibana and from
+about 1.1 s to about 50 ms on Firefox, and the run as a whole does not move on
+either, because the tree is read while the working tree is walked. `status` reads the
+working tree and grows with it, so it is the row that matters, and git ships two
 accelerators for it that are off by default:
 
 | Asking git for `status` | Material UI | Kibana |
@@ -707,24 +767,54 @@ container boundary. When it is, git recomputes.
 ### A Watchman that already watches the checkout
 
 When a Watchman server already watches your checkout, an update asks it which
-files changed since the last update, and asks git only when one did. The update
+files changed since the last update, and compares only those. The update
 keeps, beside the index it writes, the listing git made and the Watchman clock
 taken before git made it. Next time, when the same server reports no change since
 that clock, and none of git's own files changed — `HEAD`, the index, a ref, an
 exclude or configuration file — the update reads the listing it kept and runs
 no git at all. When all it reports are paths git ignores — a tool's cache, a
-build's output — the update asks git only `check-ignore` about them. On Material
+build's output — the update asks git only `check-ignore` about them. A watch that ignores
+directories itself, such as `node_modules` or `dist`, vouches the same way:
+what it ignores is out of the source. On Material
 UI's 41,171 paths an update that runs no git takes 22 ms against 121 ms with git.
 
-Anything else lists with git, as above: a change Watchman reports, a server
-that restarted, a checkout no server watches, a machine with no Watchman. Nothing
-starts a server or adds a watch. Under a watch, an update that lists with git
-costs 5 ms more when only git's files changed, and 29 ms more when a tracked file
-did: the Watchman round trips that found the change. The watch is yours to add:
+When files did change, through an edit, a branch switch, a reset or a commit,
+the same server names every file that moved since the kept listing's clock. The
+update reads git's index, but compares only those files, and the files the
+kept listing did not hold clean, against the working tree; the kept listing answers for every other path. The
+files git does not track are the kept listing's and the moved ones, less those
+git ignores. A directory whose `.gitignore` moved is walked again, since a
+changed rule may show a file no listing held. So a switch costs what it moved,
+not the size of the checkout. Under a watch, a switch one commit away and back
+takes the listing from about 0.66 s to about 0.23 s on Kibana, and from about
+2.2 s to about 0.67 s on Firefox, where the run as a whole falls from about
+5.9 s to about 4.4 s. A switch 60 commits away on Firefox, 308 files, costs the
+same as one commit away. On Kibana, 200 commits away moves 4,039 files and the
+root `.gitignore`, so every directory is walked again for untracked files.
+
+Git answers first, and Watchman only skips work. Each question an update asks
+the server waits no longer than a settled watch takes to answer, about a second. A watch that is
+still crawling a fresh worktree, or still catching up after a large switch, is
+no answer, and the update lists with git at git's speed. The question whether
+the watch has caught up runs beside git's listing, not before it, and only a
+watch that has caught up gives the next update its clock. On Firefox, a fresh
+worktree under a crawling watch takes the same time as one with no watch, about
+15 s for the run. On Kibana, the switch 200 commits away is still being reported
+when the update asks, so the update waits that second, lists with git, and
+takes about 6 s for the run.
+
+Anything else lists with git, as above: an exclude or configuration file that
+changed, a server that restarted, a checkout no server watches, a machine with
+no Watchman. Nothing starts a server or adds a watch. The watch is yours to
+add:
 
 ```bash
 watchman watch-project .
 ```
+
+The same watch narrows `variance ask grep` through the
+[grep index](source-index.md#publishing-it), and each question a query asks the
+server waits no longer than an update's does.
 
 ## The same wall, in somebody else’s program
 
@@ -766,34 +856,33 @@ Milliseconds throughout:
 | Kibana | 8 | 2,310.0 | 330 | 18,110 | 2,148.4 | 11,400 | 12,646 |
 | Kibana | 16 | 4,920.0 | 540 | 66,320 | 3,060.7 | 13,427 | 26,087 |
 
-The two wall columns drawn for each repository, sense in orange and ripgrep in
-grey, Material UI first:
+On Material UI both wall columns reach their lowest at six, ripgrep tied with
+four, both climb again, and both spend most of what they spend in the kernel:
 
 ```mermaid
 xychart-beta
   accTitle: Wall milliseconds for sense and ripgrep over Material UI's files, by number of threads
   x-axis "threads" ["1", "2", "4", "6", "8", "16"]
   y-axis "milliseconds" 0 --> 600
-  line [594.1, 315.8, 285.5, 218.2, 293.6, 430.8]
-  line [420.0, 240.0, 180.0, 180.0, 240.0, 550.0]
+  line "sense" [594.1, 315.8, 285.5, 218.2, 293.6, 430.8]
+  line "ripgrep" [420.0, 240.0, 180.0, 180.0, 240.0, 550.0]
 ```
+
+On Kibana ripgrep bottoms out at four and sense at six, and both climb again:
 
 ```mermaid
 xychart-beta
   accTitle: Wall milliseconds for sense and ripgrep over Kibana's files, by number of threads
   x-axis "threads" ["1", "2", "4", "6", "8", "16"]
   y-axis "milliseconds" 0 --> 5500
-  line [5479.4, 2360.2, 1870.6, 1543.8, 2148.4, 3060.7]
-  line [2980.0, 1610.0, 1400.0, 1580.0, 2310.0, 4920.0]
+  line "sense" [5479.4, 2360.2, 1870.6, 1543.8, 2148.4, 3060.7]
+  line "ripgrep" [2980.0, 1610.0, 1400.0, 1580.0, 2310.0, 4920.0]
 ```
 
-Two curves, one shape. On Material UI both bottom out at six, both climb again,
-and both spend almost everything they spend in the kernel. On Kibana ripgrep
-bottoms out at four and sense at six, and both climb again. That is what the
-table is here for:
-a program with no parser, no resolver, no tree and no index collapses at width
-on the same machine, which is what makes the collapse the machine's rather than
-the scanner's.
+Two curves, one shape, and that is what the table is here for: a program with
+no parser, no resolver, no tree and no index collapses at width on the same
+machine, which is what makes the collapse the machine's rather than the
+scanner's.
 
 The two user columns are the control, and this is the one table on the page that
 can carry them, because here the thread count is set per process before either
@@ -820,8 +909,9 @@ against 1,400, and 38% ahead at sixteen.
 
 Every millisecond above was taken on an Apple M4 Max (Mac16,9) — 12 performance
 cores, 4 efficiency, 64 GB, macOS 27.0 on arm64, Node v26.7.0, Yarn 4.18.0,
-ripgrep 15.2.0 — on a local SSD with a warm filesystem cache. Two things above
-are not from that machine and say so where they appear: the 306,694-file scan,
+ripgrep 15.2.0 — on a local SSD with a warm filesystem cache. No figure on this
+page was taken on Linux. Two things above are not from that machine and say so
+where they appear: the 306,694-file scan,
 stamped with the M4 Pro it was taken on, and the 200,000-blob row, which is a
 generated repository rather than a real one. A warm cache makes the rest of it
 the fast end of the range and a floor rather than a budget: size a CI container
@@ -881,6 +971,10 @@ disk-against-store waves with the store opened once are the median of seven,
 each run a different sample of Kibana's files, under a load near 26; and each
 opening of the store is the median of nine, the scan's under a load of 9 and the
 search's under 14.
+The profile of `open()` is one `spindump` per width in each of two runs, five
+seconds at one sample a millisecond, with System Integrity Protection on. The
+read pool runs as the user who runs the script and only the sampler is root,
+because the policy an `open` is checked against depends on who makes it.
 **Every other row of the incremental table is one timing of one run**: read
 Material UI's column for its shape and not for a difference of a few tens of
 milliseconds, because a single sample is worth about that much either way. On
@@ -890,7 +984,8 @@ timings span 2,103 ms to 2,144, and the four-file run's 2,277 ms to 2,584.
 The committed scripts are under `packages/sense/scripts`, and each runs against
 a clone of either checkout: `source-index.mjs` for the floor table, the
 incremental table and Material UI's git rows, `read-width.mjs` for the width
-sweep, `scan-cost.mjs` for ripgrep. The rest come from harnesses that are not
+sweep, `open-profile.mjs` for the profile of `open()`, `scan-cost.mjs` for
+ripgrep. The rest come from harnesses that are not
 in the repository. On both repositories, that is the probes, the chunk sweep,
 the pack table, the `cat-file` start-up, the pack-against-disk scans, the
 store's crossover, the scan's wave and the `ask grep` figures. On

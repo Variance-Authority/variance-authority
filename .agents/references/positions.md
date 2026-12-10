@@ -32,9 +32,9 @@ pull request, with the new reason.
   fan-out heuristic or folder-only mode narrows it, as [escapes](escapes.md)
   keeps hop narrowing out, because code jumps folders at any real scale.
 - **Distance selects and cost ranks.** The two never merge into one number,
-  which would hide depth inside a factor. The hop constants match measured
-  co-change in this repository's history;
-  [`hops.ts`](../../packages/mcp/src/tools/hops.ts) holds the measurement.
+  which would hide depth inside a factor. No ranking reads a cost today: the
+  half-hop constants measured against co-change were removed unread, and
+  their measurement stays in commit 66417b44e.
 - **Text finds the file and the record finds the case.** An orientation answer
   prints the text search's list first, with the record's leads beside it, not a
   fused ranking. No routing rule has beaten always searching text out of sample.
@@ -144,6 +144,12 @@ pull request, with the new reason.
 - **CI runs like a clock.** Anything unexpected fails loudly and is reported,
   never absorbed by a workaround, which turns a defect into a result that
   depends on the machine.
+- **Merge fast, revert cheap.** The owner, 2026-11-29: "At high merge rates
+  we would like to have high merge rates even at a cost of small possibility to
+  cause red master. It's cheaper to revert a few times a day rather than over
+  test every time." The queue's gate keeps the selection ADR 0102 gives it,
+  and a red main is answered by a faster verdict and a cheaper revert, never by
+  widening that selection to make main safe.
 - **A process is codified in the action or the CLI, never pasted.** The
   owner, 2026-11-12: "We avoid any imperative code that someone should copy
   past and rely on codified process in action or cli. We pick the abstraction

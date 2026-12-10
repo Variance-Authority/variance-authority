@@ -16,6 +16,7 @@ const COMPARISON: Comparison = {
   ],
   orders: [{ pair: [{ said: 'eyes click on button "Save" in SaveBar' }, { place: PRICE }], before: ['passed'], after: ['threw'] }],
   unsteady: { places: 1, said: 4, order: 37 },
+  leftOut: [],
   single: false,
 };
 
@@ -78,6 +79,27 @@ describe('readings of one case compared', () => {
       '  one reading on a side: what differs below may be a run that went another way, not the side',
       '',
       '  nothing separates the sides: whatever differs between them differs between readings of one side too',
+      '',
+    ]);
+  });
+
+  it('names the files left out of the comparison, each run at a text whose regions the record cannot name', () => {
+    const leftOut: Comparison = { ...COMPARISON, leftOut: ['src/cart.ts', 'src/price.ts'] };
+    expect(formatComparison(leftOut, 'text').split('\n').slice(0, 3)).toEqual([
+      'compare  src/cart.test.ts > cart > removes the last item',
+      '  passed (3 readings) against threw (2 readings, every one threw)',
+      '  left out of the comparison: src/cart.ts and src/price.ts, each run at a text whose regions the record cannot name',
+    ]);
+  });
+
+  it('says nothing separates the sides only in the files compared when a file was left out', () => {
+    const none: Comparison = { ...COMPARISON, only: [], orders: [], unsteady: { places: 0, said: 0, order: 0 }, leftOut: ['src/cart.ts'] };
+    expect(formatComparison(none, 'text').split('\n')).toEqual([
+      'compare  src/cart.test.ts > cart > removes the last item',
+      '  passed (3 readings) against threw (2 readings, every one threw)',
+      '  left out of the comparison: src/cart.ts, each run at a text whose regions the record cannot name',
+      '',
+      '  nothing separates the sides in the files compared: whatever differs between them there differs between readings of one side too',
       '',
     ]);
   });

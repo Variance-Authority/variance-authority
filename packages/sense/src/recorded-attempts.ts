@@ -19,7 +19,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { endedDifferently, type RecordedAttempt } from './test-selection/attempts-record.js';
-import { keepsCases, recordedAttemptsAt } from './test-selection/case-record.js';
+import { keptAttemptsOf, retriedRows } from './test-selection/attempts-kept.js';
+import { caseSectionsOf, keepsCases } from './test-selection/case-record.js';
+import { newestRegions } from './test-selection/case-readings.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
 import { nearestRecord, type RecordOrigin } from './test-selection/record-location.js';
@@ -70,11 +72,11 @@ export function recordedAttempts(root: string, limit: number): readonly Recorded
     if (!existsSync(recording)) return { ...read, unread: 'nothing is recorded there' };
     if (!keepsCases(recording)) return { ...read, unread: 'no run kept its cases there' };
     try {
-      const rows = recordedAttemptsAt(recording);
+      const record = readFileSync(recording);
+      const tests = decodeExecutionTests(record);
       const taken = takenAt(recording, askCoverageFile(recording, (view) => view.commit));
-      if (rows === undefined) return { ...read, ...taken, unkept: true };
-      const tests = decodeExecutionTests(readFileSync(recording));
-      const retried = retriedCases(rows, new Map(tests.map((test) => [test.id, test])));
+      const retried = retriedAmong(record, tests);
+      if (retried === undefined) return { ...read, ...taken, unkept: true };
       const differed = retried.filter(({ attempts }) => endedDifferently(attempts));
       return { ...read, ...taken, differed: differed.slice(0, limit), differing: differed.length, retried: retried.length, cases: tests.length };
     } catch (error) {
@@ -83,17 +85,77 @@ export function recordedAttempts(root: string, limit: number): readonly Recorded
   });
 }
 
-/** `rows` as one entry per case, in code-unit order of path and then of name; the section orders a case's attempts. */
-function retriedCases(
-  rows: readonly RecordedAttempt[],
-  cases: ReadonlyMap<string, { readonly file: string; readonly name: string; readonly limit?: number }>,
-): RetriedCase[] {
-  const held = new Map<string, Omit<RecordedAttempt, 'case'>[]>();
-  for (const { case: id, ...attempt } of rows) held.set(id, [...(held.get(id) ?? []), attempt]);
-  return [...held]
-    .map(([id, attempts]) => {
-      const named = cases.get(id);
-      if (named === undefined) throw new Error(`an attempt names a case the record does not hold: ${id}`);
+/**
+ * Every case the record in `record` reports more than one attempt of, with
+ * each attempt, read the way `recordedAttempts` reads a record on disk;
+ * `undefined` where the record kept no attempts — a section of a layout this
+ * build does not read, or one laid over another case index, included.
+ */
+export function retriedIn(record: Uint8Array): readonly RetriedCase[] | undefined {
+  return retriedAmong(record, decodeExecutionTests(record));
+}
+
+/**
+ * The end `recordedEnds` gives an attempt that left no row: its runner retried
+ * it, so it did not pass, and said nothing more of it. Never a word a runner says.
+ */
+export const UNREPORTED = 'unreported';
+
+/** Whether an attempt's end is a failure its runner reported: `failed`, or `timedOut`. A skip, a stop (`interrupted`) and {@link UNREPORTED} are not. */
+export function failedAttempt(ended: string): boolean {
+  return ended === 'failed' || ended === 'timedOut';
+}
+
+/** Whether an attempt's end tells against a pin: neither a pass nor a skip, so a reported failure, a stop (`interrupted`) or {@link UNREPORTED}. */
+export function unpassedAttempt(ended: string): boolean {
+  return ended !== 'passed' && ended !== 'skipped';
+}
+
+/** {@link recordedEnds}'s answer. */
+export interface RecordedEnds {
+  /** The case's id in this record. */
+  readonly id: string;
+  /** Each attempt's end, first first; absent where the record kept none of this case. */
+  readonly attempts?: readonly string[];
+  /** The modules the case's newest run entered, in code-unit order; absent where the record keeps no case index to read them from. */
+  readonly files?: readonly string[];
+}
+
+/**
+ * How the case `name` declared in `file` ended in the run `record` holds:
+ * how each attempt ended, as its runner said, the one attempt of a case it ran
+ * once included, and an attempt that left no row {@link UNREPORTED}, which
+ * stands only before a later attempt, so its runner retried it. `attempts` is
+ * absent where the record kept none of this case: it kept no attempts at all,
+ * or its runner reported none for the case. The case index's `stopped` is not
+ * that end: it says the body was cut short, which a case expected to fail
+ * passes with. `files` are the modules the newest run of the case entered,
+ * the texts its ends were reached over. The whole answer is absent where the
+ * record holds no such case.
+ */
+export function recordedEnds(record: Uint8Array, file: string, name: string): RecordedEnds | undefined {
+  const held = decodeExecutionTests(record).find((test) => test.file === file && test.name === name);
+  if (held === undefined) return undefined;
+  const { attempts, index } = caseSectionsOf(record);
+  const regions = index === undefined ? undefined : newestRegions(index, held.id);
+  const files = regions === undefined ? {} : { files: [...new Set(regions.map(([module]) => module))].sort(codeUnitOrder) };
+  const rows = keptAttemptsOf(attempts, index, [held.id]);
+  if (rows === undefined || rows.length === 0) return { id: held.id, ...files };
+  const last = rows.at(-1)!.attempt;
+  return { id: held.id, attempts: Array.from({ length: last }, (_, at) => rows.find((row) => row.attempt === at + 1)?.ended ?? UNREPORTED), ...files };
+}
+
+/**
+ * `retriedIn`, with the record's cases already decoded by a caller that counts
+ * them too, in code-unit order of path and then of name. The section keeps the
+ * one end of a case run once, so a case is retried by an attempt past its
+ * first, never by having rows.
+ */
+function retriedAmong(record: Uint8Array, tests: ReturnType<typeof decodeExecutionTests>): readonly RetriedCase[] | undefined {
+  const { attempts, index } = caseSectionsOf(record);
+  return retriedRows(attempts, index)
+    ?.map(({ row, attempts }) => {
+      const named = tests[row]!; // the section reads against this index, so it names no other row
       return { file: named.file, name: named.name, ...(named.limit === undefined ? {} : { limit: named.limit }), attempts };
     })
     .sort((left, right) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));

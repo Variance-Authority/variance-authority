@@ -3,9 +3,10 @@ import { serve } from '@variance-authority/mcp';
 import type { Tree } from '@variance-authority/mcp/tools';
 import { readOfferings, type Help } from '@variance-authority/package/help';
 import { caughtUp, foundNothingAnswer, madeBefore, outlived } from './caught-up.js';
+import { generationSourceIndex } from './names-read.js';
 import { readWorkspaceForAnswer, type AnsweringOptions } from './read.js';
 import { readAgain, workspaceGeneration } from './snapshot.js';
-import { containment, HELP, UNCOMPARED_HELP } from './tools.js';
+import { concurrent, containment, HELP, UNCOMPARED_HELP } from './tools.js';
 
 /**
  * The transport, and one decision that could not go anywhere else.
@@ -15,10 +16,11 @@ import { containment, HELP, UNCOMPARED_HELP } from './tools.js';
  * Git what changed or to rebuild that value, and {@link readAgain} decides when
  * the generation held is replaced: expired, or one newer was published. Every answer says when that
  * generation was produced, so freshness is evidence rather than hidden work,
- * and a `justAnswer` answer says it was not compared with the checkout. A
+ * and a `justAnswer` answer says it may miss later changes. A
  * refusal from a reused generation, or an answer whose named files changed
  * since it, is asked again of one read now, as {@link caughtUp} decides for
- * every surface that asks a source question.
+ * this server and `variance serve`; `variance ask` and the binary answer from
+ * the published generation and never ask again.
  *
  * `tools/surface.check.ts` holds the shape of what is served to the recorded
  * surface. No prose in this file reaches a client — `initialize` sends a name
@@ -67,10 +69,6 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
   // questions name no path, and a reading where nothing moved hands back the
   // same array, so an unchanged checkout folds the graph once however many
   // paths are asked about it.
-  // FIXME: no names are handed to `discover` here. The reading may come
-  // from the published snapshot, which holds no parses, so its `declares`, and
-  // `imports` of anything but a name out of a repository file, are refused over
-  // MCP and answered by `variance ask`.
   let tree: Tree | undefined;
 
   const readNow = async (after: number): Promise<Help> => {
@@ -93,6 +91,8 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     output: output ?? process.stdout,
     served: justAnswer ? UNCOMPARED_HELP : HELP,
     tree: () => tree,
+    // The index the reading opened, so a question that names a name reads the generation it answers from.
+    sourceIndex: (subject: Help) => generationSourceIndex(subject, root, reading.index),
     root,
     // `justAnswer` reads nothing but what was published, so its answer stands.
     ...(justAnswer ? {} : {
@@ -108,15 +108,15 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
         outlived(asked, subject, input, { root, ...(tree === undefined ? {} : { tree }) }, started),
     }),
     // A name nothing declares is the answer, said as `variance ask` says it: from
-    // the generation it was refused from, which says when it was made before the
-    // call and so not compared with the checkout. Keeping it fresh is `variance index`'s job.
+    // the generation it was refused from, whose date line says it may miss later
+    // changes when it was made before the call. Keeping it fresh is `variance index`'s job.
     answered: (thrown: unknown, subject: Help, again, started) => foundNothingAnswer(thrown, again, workspaceGeneration(subject), justAnswer || (again === undefined && madeBefore(workspaceGeneration(subject), started))),
     // No question here compares one call with the last, and a copy of the whole
     // reading, held beside the one a changed file asks for, is what ran a large
     // checkout's server out of heap.
     remember: (help: Help) => help,
     subject: async (asked) => {
-      if (asked === containment.name) return NOTHING_READ;
+      if (asked === containment.name || asked === concurrent.name) return NOTHING_READ;
       try {
         if (cached === undefined || await readAgain(cached, root, { ...(reading.index === undefined ? {} : { index: reading.index }), justAnswer, refreshAfterMs })) cached = await readNow(refreshAfterMs);
       } catch (failure) {

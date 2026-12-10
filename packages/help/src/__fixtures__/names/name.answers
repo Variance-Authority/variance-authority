@@ -17,7 +17,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -33,8 +33,9 @@ interface Clock
 A source of the time.
 
 Members:
-packages/kit/src/clock.ts:4 — now(): number;
-packages/kit/src/clock.ts:5 — zone: string;
+packages/kit/src/clock.ts
+  4: now(): number;
+  5: zone: string;
 
 `variance-authority-help uses` names the 1 place that imports this, from another package, nearest to a file you name first.
 Snapshot <masked>
@@ -45,7 +46,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app (type only)
+packages/app/src/main.ts:1 — app (type only); used on line 5
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -69,7 +70,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -93,7 +94,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -117,7 +118,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -141,7 +142,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -160,7 +161,9 @@ Member declarations:
 
 packages/kit/src/clock.ts:4 — Clock
 
-No line uses `now` through a value whose type is written as `Clock` at packages/kit/src/clock.ts:4.
+`Clock.now`, declared at packages/kit/src/clock.ts:4, is used in 1 place:
+
+packages/app/src/main.ts:6 — app, read
 
 An implementation of `Clock.now` that takes its type from where it goes — an argument, a property, a returned value — writes no type on its line and is not listed: TypeScript's language service's go-to-implementation on packages/kit/src/clock.ts:4 names it.
 A use is listed here only where its line writes the value's type. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
@@ -219,7 +222,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -235,39 +238,34 @@ refused: `nothing` is not published by this workspace, and no published name con
 
 kit · freeze [function] imported in 1 place in 1 package — Freezes a value and everything it holds.
 
-No recorded case was read: no run kept its cases there.
-
-No third-party name matches `freeze`. No dependency was searched: no manifest in reach declares or imports one.
+Next: `variance-authority-help symbol --name freeze --package kit`
 Snapshot <masked>
 
 ## search --query numbers add
 No export, top-level declaration or member of a class, an interface or a type in this repository, nor the doc of one, nor a function inside a function, writes `numbers add`. The nearest follow.
 
-No recorded case was read: no run kept its cases there.
-
-2 names and files in this repository hold most of `numbers add`, the rarer words counting for more, read by stem as the packages are, best first: the words held, each counted by how few rows hold it and more in the name than in a doc, more in a doc than in a signature, then the words in the name, then the phrase its doc writes; a row for each word these rows hold is shown however it sorts.
+Near matches, not exact: 2 hold most of `numbers add`:
 
 kit · count [function] imported in 1 place in 1 package — Adds the numbers it is given. [holds: add, numbers]
 tally — kit · packages/kit/src/tally.ts:2 — Adds the numbers it is given. [holds: add, numbers]
 
-No third-party name matches `numbers add`. No dependency was searched: no manifest in reach declares or imports one.
+Next: `variance-authority-help symbol --name count --package kit`
 Snapshot <masked>
 
 ## search --query clock time
 No export, top-level declaration or member of a class, an interface or a type in this repository, nor the doc of one, nor a function inside a function, writes `clock time`. The nearest follow.
 
-No recorded case was read: no run kept its cases there.
-
-3 names and files in this repository hold most of `clock time`, the rarer words counting for more, read by stem as the packages are, best first: the words held, each counted by how few rows hold it and more in the name than in a doc, more in a doc than in a signature, then the words in the name, then the phrase its doc writes; a row for each word these rows hold is shown however it sorts.
+Near matches, not exact: 3 hold most of `clock time`:
 
 kit · Clock [interface] imported in 1 place in 1 package — A source of the time. [holds: clock, time]
 packages/kit/src/clock.ts [file] — kit [holds: clock]
 kit/extra · walk [function] imported in 1 place in 1 package — Walks a tree, one level at a time. [holds: time]
 
-No third-party name matches `clock time`. No dependency was searched: no manifest in reach declares or imports one.
+Next: `variance-authority-help symbol --name Clock --package kit`
 Snapshot <masked>
 
 ## packages
+Published entries, one row per import specifier:
 app — 1 name, 0 imported elsewhere, 1 documented
 kit — 6 names, 6 imported elsewhere, 4 documented
 kit/extra — 1 name, 1 imported elsewhere, 1 documented

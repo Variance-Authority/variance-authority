@@ -31,27 +31,33 @@
 // compass: variance-authority.reach.relations
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::Path;
 
 use rayon::prelude::*;
 
 use crate::package_owners::Package;
-use crate::resolve::{Resolvers, Tsconfig};
+use crate::orient_map_inputs::Notes;
+
+/// What resolving one package's entries found: the files it offers, and
+/// what that read when the notes are taken.
+pub(crate) struct Declared {
+    pub(crate) entries: Vec<usize>,
+    pub(crate) reads: Option<crate::orient_map_inputs::Reads>,
+}
 
 /// Each package's declared entries, as indices into the counted files, by the
 /// package's index in `packages`: the files its manifest offers that resolve to
 /// a counted file it owns. Empty when it offers nothing that does, which is the
 /// caller's to fall back from and to say so. `owner` is each counted file's
-/// package. `tsconfig` is the config the scan that built the index resolved
-/// under.
-pub(crate) fn declared(root: &str, packages: &[&Package], counted: &HashMap<&str, usize>, owner: &[u32], tsconfig: Tsconfig) -> Vec<Vec<usize>> {
+/// package. Each package is resolved by resolvers of its own from `notes`,
+/// over the listing the scan used, under the default conditions; `None` for a
+/// package `asked` leaves out, which is not resolved.
+pub(crate) fn declared(root: &str, packages: &[&Package], counted: &HashMap<&str, usize>, owner: &[u32], notes: &Notes, asked: impl Fn(usize) -> bool + Sync) -> Vec<Option<Declared>> {
+    let unresolved = |at: usize, package: &Package| asked(at).then(|| Declared { entries: Vec::new(), reads: notes.reads(&package.directory, None) });
     if packages.iter().all(|package| package.offers.is_empty()) {
-        return vec![Vec::new(); packages.len()];
+        return packages.iter().enumerate().map(|(at, package)| unresolved(at, package)).collect();
     }
-    // The resolver answers with the path a symlink leads to, and a repository
-    // path is cut from the root that path lies under.
-    let root = std::fs::canonicalize(root).unwrap_or_else(|_| PathBuf::from(root));
-    let resolvers = Resolvers::new(tsconfig, None);
+    let root = crate::resolve::checkout_root(Path::new(root));
     // A counted file under a directory the disk alone declines, such as a
     // tracked `build/`, is one git listed, and that is the word `resolve` takes.
     let known: HashMap<String, u32> = counted.keys().map(|&path| (path.to_owned(), 0)).collect();
@@ -59,10 +65,16 @@ pub(crate) fn declared(root: &str, packages: &[&Package], counted: &HashMap<&str
     for (&path, &at) in counted {
         path_of[at] = path;
     }
+    let mut owned = vec![Vec::new(); packages.len()];
+    for (file, &package) in owner.iter().enumerate() {
+        owned[package as usize].push(file);
+    }
     packages
         .par_iter()
         .enumerate()
         .map(|(at, package)| {
+            if package.offers.is_empty() || !asked(at) { return unresolved(at, package) }
+            let (resolvers, seen) = notes.package();
             let from = root.join(&package.directory).join("package.json");
             let reaches = |request: &str| resolvers.resolve(&root, &from, request, Some(&known)).and_then(|file| counted.get(file.as_str()).copied());
             let (patterns, targets): (Vec<String>, Vec<String>) = package
@@ -76,14 +88,15 @@ pub(crate) fn declared(root: &str, packages: &[&Package], counted: &HashMap<&str
             let mut entries: Vec<usize> = targets.iter().filter_map(|target| reaches(target)).filter(|&file| owner[file] as usize == at).collect();
             let prefix = if package.directory.is_empty() { String::new() } else { format!("{}/", package.directory) };
             for pattern in patterns.iter().filter_map(|pattern| pattern.split_once('*')).filter(|(_, tail)| !tail.contains('*')) {
-                entries.extend((0..path_of.len()).filter(|&file| owner[file] as usize == at).filter(|&file| {
+                entries.extend(owned[at].iter().copied().filter(|&file| {
                     let Some(inside) = path_of[file].strip_prefix(&prefix) else { return false };
                     substitutions(inside, pattern.1).any(|x| reaches(&format!("{}{x}{}", pattern.0, pattern.1)) == Some(file))
                 }));
             }
             entries.sort_unstable();
             entries.dedup();
-            entries
+            drop(resolvers);
+            Some(Declared { entries, reads: notes.reads(&package.directory, seen.as_deref()) })
         })
         .collect()
 }

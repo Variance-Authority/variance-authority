@@ -10,8 +10,8 @@
 //! compaction's whole generation cross the same way
 //! (`encode_source_index` in `graph_index.rs`), so the layout has one author.
 //!
-//! The reader is `decodeSourceIndex` in `source-index-format.ts`, and a warm
-//! run compares what it decodes against what it rebuilt: a generation laid
+//! The reader is `index_reader.rs`, and a warm run compares what it reads
+//! against what it rebuilt: a generation laid
 //! out differently is one that never answers a warm run.
 
 // compass: variance-authority.reach.source-index
@@ -33,9 +33,8 @@ pub fn directory_columns(directories: &[(String, String)], deleted: &[String], s
     ]
 }
 
-/// A parse key's content digest and the way it was read, which `joinedKey` in
-/// `source-index-format.ts` joins again. A key read the default way has no
-/// second part.
+/// A parse key's content digest and the way it was read, which `joined` in
+/// `compact.rs` joins again. A key read the default way has no second part.
 pub fn key_parts(key: &str) -> (&str, &str) {
     key.split_once('\0').unwrap_or((key, ""))
 }
@@ -70,6 +69,7 @@ pub struct RecordColumns {
     unresolved: Vec<u32>,
     unresolved_present: Vec<u8>,
     unknown: Vec<u32>,
+    not_held: Vec<u8>,
     witnesses: Vec<u32>,
     targets: Vec<u32>,
     targets_present: Vec<u8>,
@@ -113,6 +113,7 @@ impl RecordColumns {
             columns.unresolved_present.push(u8::from(record.unresolved.is_some()));
             columns.unresolved_value.extend(record.unresolved.iter().flatten().map(|value| id(value)));
             columns.unknown.push(strings.optional(record.unknown.as_deref()));
+            columns.not_held.push(u8::from(record.not_held));
         }
         columns.open();
         columns
@@ -171,6 +172,7 @@ impl RecordColumns {
             u32s("records.unresolved", self.unresolved),
             u8s("records.unresolved-present", self.unresolved_present),
             u32s("records.unknown", self.unknown),
+            u8s("records.not-held", self.not_held),
             u32s("records.witnesses", self.witnesses),
             u32s("records.targets", self.targets),
             u8s("records.targets-present", self.targets_present),
@@ -207,6 +209,39 @@ pub struct Deleted<'a> {
     pub directories: &'a [String],
 }
 
+/// Each group collects independently. Merge the smaller set into the larger
+/// so fewer strings are rehashed. The dictionary assigns IDs after the merge
+/// in code-unit order.
+fn row_strings<'s, P: ParseRow>(parses: &[(&'s str, &'s P)], records: &[(&'s str, &'s Indexed)], groups: usize) -> Collected<'s> {
+    if groups > 1 {
+        let left = groups / 2;
+        let (left_parses, right_parses) = parses.split_at(parses.len() * left / groups);
+        let (left_records, right_records) = records.split_at(records.len() * left / groups);
+        let (mut larger, mut smaller) = rayon::join(
+            || row_strings(left_parses, left_records, left),
+            || row_strings(right_parses, right_records, groups - left),
+        );
+        if smaller.len() > larger.len() {
+            std::mem::swap(&mut larger, &mut smaller);
+        }
+        for value in smaller {
+            larger.insert(value);
+        }
+        return larger;
+    }
+    let mut values = Collected::default();
+    for (key, row) in parses {
+        let (digest, way) = key_parts(key);
+        values.insert(digest);
+        values.insert(way);
+        row.strings(&mut values);
+    }
+    for (file, held) in records {
+        record_strings(file, held, &mut values);
+    }
+    values
+}
+
 /// The segment bytes, dictionary first: every string any part names, once.
 pub fn encode_generation<P: ParseRow>(generation: &Generation<P>) -> Vec<u8> {
     encode_generation_carrying(generation, Vec::new())
@@ -217,20 +252,15 @@ pub fn encode_generation<P: ParseRow>(generation: &Generation<P>) -> Vec<u8> {
 /// encode. Carrying a listing into a segment already encoded copies the whole
 /// segment twice more, and a cold build's segment is the largest there is.
 pub fn encode_generation_carrying<P: ParseRow>(generation: &Generation<P>, trailing: Vec<Column>) -> Vec<u8> {
-    let mut values = Collected::default();
+    // Keep at least 1,024 rows together and bound the sets that can hold
+    // the same strings before merging, even on a many-core machine.
+    let rows = generation.parses.len().max(generation.records.len());
+    let groups = (rows / 1024).clamp(1, rayon::current_num_threads().min(4));
+    let mut values = row_strings(generation.parses, generation.records, groups);
     values.extend(generation.config);
     for (path, digest) in generation.directories {
         values.insert(path);
         values.insert(digest);
-    }
-    for (key, row) in generation.parses {
-        let (digest, way) = key_parts(key);
-        values.insert(digest);
-        values.insert(way);
-        row.strings(&mut values);
-    }
-    for (file, held) in generation.records {
-        record_strings(file, held, &mut values);
     }
     let deleted = generation.deleted;
     for key in deleted.parses {

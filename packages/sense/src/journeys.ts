@@ -18,18 +18,17 @@ import { existsSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { checkoutListing, checkoutPath, existedAt, type CheckoutListing } from './checkout-path.js';
 import { native, nativeRefusal } from './addon.js';
-import type { NativeForksBetween, NativeJourneyEnd, NativeJourneyMap, NativeJourneyMapFile, NativePathsThrough, NativeJourneysAmong, NativeJourneysAnswer, NativeJourneysAsk, NativeJourneysCommit, NativeJourneysPrepared, NativeLinesThen, NativeRanModule, NativeRanRegion, NativeTestComposition, NativeTestRan } from './native-journeys.js';
+import type { NativeForksBetween, NativeJourneyEnd, NativeJourneyMap, NativeJourneyMapFile, NativePathsThrough, NativeJourneysAmong, NativeJourneysAnswer, NativeJourneysAsk, NativeJourneysCommit, NativeJourneysPrepared, NativeLinesThen, NativeTestComposition, NativeTestRan } from './native-journeys.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredTsconfig } from './typescript.js';
-import { blocksChargedAt } from './test-selection/blocks-around.js';
 import { nearestTestCoverage } from './test-selection/record-location.js';
 import { keepsCases } from './test-selection/case-record.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
 import { declaredSuites } from './test-selection/suites.js';
 
-function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testRan' | 'linesThen'>(name: Name) {
+function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testsRan' | 'linesThen' | 'caseBody'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -46,10 +45,10 @@ export function journeysPath(index: string, suite?: string): string {
 }
 
 /** One suite's recording, found the way every reader of one finds it: the nearest snapshot, when it carries its cases. */
-function recordings(root: string): readonly { readonly suite?: string; readonly recording?: string; readonly looked: string }[] {
+function recordings(root: string, cacheRoot?: string): readonly { readonly suite?: string; readonly recording?: string; readonly looked: string }[] {
   const suites = declaredSuites(root)?.map((suite) => suite.name) ?? [undefined];
   return suites.map((suite) => {
-    const looked = nearestTestCoverage(root, { suite });
+    const looked = nearestTestCoverage(root, { suite, cacheRoot });
     return { ...(suite === undefined ? {} : { suite }), ...(keepsCases(looked) ? { recording: looked } : {}), looked };
   });
 }
@@ -340,6 +339,8 @@ export function testCompositions(root: string, file: string, name?: string): rea
 export interface SuiteTestRan {
   readonly suite?: string;
   readonly ran: NativeTestRan;
+  /** The recording the suite's answer is read from, for a reader that asks it more of the same run. */
+  readonly recording: string;
   /** The commit the recording ran at, whose lines its regions are spans of, when it names one. */
   readonly commit?: string;
 }
@@ -349,16 +350,32 @@ export interface SuiteTestRan {
  * in every module it entered, asked of every declared suite that has a
  * recording. `name` chooses among several tests of the file as it does for
  * {@link testCompositions}. A module the test entered nothing of is left out.
+ * `cacheRoot` reads the recordings a run kept in that cache instead of the
+ * checkout's own.
  */
-export function testsRan(root: string, file: string, name?: string): readonly SuiteTestRan[] {
-  return ofTest<Omit<SuiteTestRan, 'suite'>>(
+export function testsRan(root: string, file: string, name?: string, cacheRoot?: string): readonly SuiteTestRan[] {
+  return eachTestRan(root, file, [name], cacheRoot).map(({ ran, ...suite }) => ({ ...suite, ran: ran[0]! }));
+}
+
+/** One suite's answers for several tests of one file: one to a name, in the order asked. */
+export interface SuiteTestsRan extends Omit<SuiteTestRan, 'ran'> {
+  readonly ran: readonly NativeTestRan[];
+}
+
+/**
+ * {@link testsRan} for each of `names`, every suite's recording found and read
+ * once for them all: one answer to a name, in the order asked, in each suite.
+ */
+export function eachTestRan(root: string, file: string, names: readonly (string | undefined)[], cacheRoot?: string): readonly SuiteTestsRan[] {
+  return ofTest<Omit<SuiteTestsRan, 'suite'>>(
     root,
     file,
-    (notRecorded) => ({ ran: { notRecorded, suite: 0, modules: [] } }),
+    (notRecorded, recording) => ({ ran: names.map(() => ({ notRecorded, suite: 0, modules: [] })), recording }),
     (recording, path) => {
       const { commit } = commitOf(recording);
-      return { ran: entry('testRan')(recording, path, name ?? null), ...(commit == null ? {} : { commit }) };
+      return { ran: entry('testsRan')(recording, path, names.map((name) => name ?? null)), recording, ...(commit == null ? {} : { commit }) };
     },
+    cacheRoot,
   ).map(({ answer, ...named }) => ({ ...named, ...answer }));
 }
 
@@ -371,31 +388,23 @@ export function linesThen(root: string, commit: string, file: string, lines: rea
   return entry('linesThen')(root, commit, file, [...lines]);
 }
 
+/** The lines of a case's `it`, or why the file that declares it is not read. */
+export type CaseBody = { readonly line: number; readonly end: number } | { readonly unread: string };
+
 /**
- * The outermost region of `module` holding `line` that the test did not enter,
- * or `undefined` when it ran the line: when an innermost region holding it was
- * entered, or none holds it. `partly` says the rest of the line ran.
+ * The lines of the `it` that declares the case `name` in the test file `file`
+ * under `root`, as the checkout has it: off the disk, or for a file a sparse
+ * checkout leaves out of the working tree, its committed blob. Why the file is
+ * not read where git holds no blob for it, as a `blob:none` clone leaves one,
+ * its blob is not the file checkout writes, or the disk refuses it; `null`
+ * when neither holds the file, or it declares no body for the case, as a
+ * shared or data-driven suite does not.
  */
-export function passedAt(module: NativeRanModule, line: number): { readonly region: NativeRanRegion; readonly partly: boolean } | undefined {
-  const holding = module.regions.filter((region) => region.kind !== 'module' && region.source && region.line <= line && line <= region.end);
-  const span = (region: NativeRanRegion): number => region.end - region.line;
-  // Lines cannot nest two regions of one span: a function holds a branch of its
-  // own on it, its one-line guard; two functions or two branches sit side by side.
-  const holds = (outer: NativeRanRegion) => (inner: NativeRanRegion): boolean =>
-    outer.line <= inner.line && inner.end <= outer.end &&
-    (span(inner) < span(outer) || (outer.kind === 'function' && inner.kind !== 'function' && inner.function === outer.function));
-  const innermost = holding.filter((region) => !holding.some(holds(region)));
-  if (innermost.length === 0 || innermost.some((region) => region.entered)) return undefined;
-  // `covering --line` charges a line that opens a region to the enclosing one
-  // too: safe for choosing tests, wrong here, so it only says the rest ran.
-  const charged = blocksChargedAt(
-    module.regions.map((region) => ({ region, kind: region.kind, startLine: region.line, endLine: region.end, source: region.source })),
-    line,
-  );
-  const region = holding
-    .filter((region) => !region.entered)
-    .reduce((best, region) => (span(region) > span(best) ? region : best));
-  return { region, partly: charged.some(({ region }) => region.entered) };
+export function caseBody(root: string, file: string, name: string): CaseBody | null {
+  const body = entry('caseBody')(root, file, name);
+  if (body?.unread != null) return { unread: body.unread };
+  if (body?.line == null || body.end == null) return null;
+  return { line: body.line, end: body.end };
 }
 
 /**
@@ -406,20 +415,21 @@ export function passedAt(module: NativeRanModule, line: number): { readonly regi
 function ofTest<T>(
   root: string,
   file: string,
-  refuse: (notRecorded: string) => T,
+  refuse: (notRecorded: string, recording: string) => T,
   read: (recording: string, path: string) => T,
+  cacheRoot?: string,
 ): readonly { readonly suite?: string; readonly answer: T }[] {
   const asked = checkoutPath(root, file);
-  return recordings(root).flatMap(({ suite, recording }) => {
+  return recordings(root, cacheRoot).flatMap(({ suite, recording }) => {
     if (recording === undefined) return [];
     const named = suite === undefined ? {} : { suite };
-    return [{ ...named, answer: 'outside' in asked ? refuse(asked.outside) : read(recording, asked.path) }];
+    return [{ ...named, answer: 'outside' in asked ? refuse(asked.outside, recording) : read(recording, asked.path) }];
   });
 }
 
 /** A composition with nothing in it, for a test the recording cannot hold. */
 function uncomposed(notRecorded: string): NativeTestComposition {
-  return { notRecorded, suite: 0, structure: 0, alike: 0, pieces: [], wholes: [], explained: 0, own: [], reached: [] };
+  return { notRecorded, suite: 0, structure: 0, alike: [], pieces: [], wholes: [], explained: 0, own: [], reached: [] };
 }
 
 /** A map with nothing on it, for a path the recording cannot hold. */

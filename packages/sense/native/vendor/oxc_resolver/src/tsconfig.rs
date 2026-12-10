@@ -536,7 +536,7 @@ impl TsConfig {
     // Copied from parcel
     // <https://github.com/parcel-bundler/parcel/blob/b6224fd519f95e68d8b93ba90376fd94c8b76e69/packages/utils/node-resolver-rs/src/tsconfig.rs#L93>
     #[must_use]
-    pub(crate) fn resolve_path_alias(&self, specifier: &str) -> Vec<PathBuf> {
+    pub fn resolve_path_alias(&self, specifier: &str) -> Vec<PathBuf> {
         if specifier.starts_with('.') {
             return Vec::new();
         }
@@ -560,7 +560,8 @@ impl TsConfig {
         Vec::new()
     }
 
-    pub(crate) fn resolve_base_url(&self, specifier: &str) -> Option<PathBuf> {
+    /// The normalized baseUrl fallback, including its declaring config's directory.
+    pub fn resolve_base_url(&self, specifier: &str) -> Option<PathBuf> {
         self.compiler_options
             .base_url
             .is_some()

@@ -75,8 +75,10 @@ top folder at the widest. A string in a YAML, JSON, Markdown or shell file no
 code imports — prose, configuration, workflows and logs — is `rg`'s. When you
 cannot tell which kind of file holds it, run both at once: each reads files the
 other does not. An `ask grep` that comes back empty is either a true answer
-about the files it searched or a sign that something you assumed is wrong. Widen
-its start point one step to find out which.
+about the files it searched or a sign that something you assumed is wrong. Asked
+with one start point and no `limit` or `offset`, it answers from the nearest
+folder around that path with a match. Where it finds one, the string was
+outside what you assumed held it.
 
 ## What Variance searches
 
@@ -91,7 +93,7 @@ stem and with rarer words counting for more, come back before any installed
 package that says the same words.
 
 ```bash
-variance ask search --query createStore --from src/checkout/ --just-answer
+variance ask search --query createStore --from src/checkout/
 ```
 
 `--from` walks the imports of the named path at any depth. `--to` walks the
@@ -130,18 +132,27 @@ in the files a path names and reaches along the imports, a Markdown or JSON file
 that code imports among them, nearest first, and a top folder is the widest path
 it takes.
 
+A name you hold in another notation or a letter off, such as `load_user` for
+`loadUser` or `savedObjectsClinet`, goes to `ask grep` too: where no line holds
+it as written, it reads every line again with case and punctuation set aside, so
+it finds the name inside any identifier, call or comment. `ask search` takes the
+same input as words, and reaches only a declared name with a whole term equal to
+one of them, starting with it, or one letter off it, where a swap of neighbours
+counts as two letters.
+
 ## Choose the entrance from what you have
 
 | What you have | Ask | What you get |
 | --- | --- | --- |
 | Nothing yet, in a repository you do not know | `variance ask orient` | The code map: the repository's packages in areas, each with its size, its dependency layers and the packages the rest of the repository imports most from it; `--area <id>` opens one area |
 | Text outside the source: YAML, JSON, Markdown, shell, workflows, logs | `rg -n <text> .` | Current files containing that text |
-| A string or a regular expression in code | `variance ask grep --query <pattern> --from <path>`, from the file or folder you are working in, or a top folder at the widest | The lines that match in the files that path reaches, nearest first; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b` |
+| A string or a regular expression in code | `variance ask grep --query <pattern> --from <path>`, from the file or folder you are working in, or a top folder at the widest | The lines that match in the files that path reaches, nearest first, or, past 20 of them and with no `limit` or `offset` said, the first 10, then the folders and files they are all in with how many lines each holds, or, where one path not found or reaching no match is all that was asked from, those of the nearest folder around it with one; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b` |
+| A name you half remember, in another notation or a letter off | `variance ask grep --query <name> --from <path>` | Any line, not only a declaration, that holds the name with case and punctuation aside, or one letter off in a word of five letters or more, under a first line that says so; a plain name (letters, digits, `_`, `-`, spaces) is read so only [where no line holds it as written](agent-workspace-api.md#a-name-you-half-remember), and a pattern always as written |
 | An exact string in a committed tree | `git grep -n <text> <tree>` | Committed files containing that text |
-| Files from a stack trace, a ticket or a search | `variance ask orient --files <path>[:<line>][,...]` | Each file's package, the names crossing its package boundary, external packages requested along its local imports, the recorded tests that ran each file, the functions in other files that call into it and those it calls, and the package flows those tests take through it; a line narrows the calls to the function holding it |
-| Words for a source name | `variance ask search --query <words>` | Candidate names, not every match |
+| Files from a stack trace, a ticket or a search | `variance ask orient --files <path>[:<line>][,...]` | What each file declares at its top level, with lines and a class's members, each file's package, the names crossing its package boundary, external packages requested along its local imports, the recorded tests that ran each file, the functions in other files that call into it and those it calls, and the package flows those tests take through it; a line names the declarations it is in, whether or not a test ran it, and narrows the calls to the function it is in |
+| Words for a declared name you do not hold | `variance ask search --query <words>` | Candidate declared names, each word matched by a whole term of the name, its start, or the term one letter off; where no name writes the words as asked, the names and files holding most of them lead; installed packages whose names hold the words or that describe them; not every match |
 | Words plus a file or directory | Add `--from <path>` or `--to <path>` | Matching names inside the related module area |
-| An exact exported name | `variance ask symbol --name <name>` | Its declaration, signature, documentation, the members of an interface, type alias or class, and consumers; for a name only a member declares, each container and its `file:line`, pointing to `uses` |
+| An exact exported name, or several | `variance ask symbol --name <name>[,...]` | Its declaration, signature, documentation, the members of an interface, type alias or class, and consumers; for a name only a member declares, each container and its `file:line`, pointing to `uses` |
 | A name whose examples you need | `variance ask uses --name <name> --from <path>` | Exact import sites, inside the declaring package and from other packages apart, ordered near the path, each with the lines that use it, the lines of the declaring file that use it, then the interface or class members by that name, the lines that use each through a value whose type they write, the classes that implement each, and the declaration to ask its language's find-references and go-to-implementation about for the rest |
 | Several facts about the file you want | `variance ask discover --from <path> --imports <module#name> --declares <regex>` | The files every fact holds for, each fact checked against every file rather than its nearest fifty, with the line behind each fact |
 | Two questions you could ask alone, and want where they agree | `variance ask intersection '<question>' '<question>'` | The files every question answers, each question read whole rather than its first fifty, with the lines that put each file in each |
@@ -209,9 +220,15 @@ the installed runtime and declaration provider for each public entrypoint.
 The catalogue keeps names, signatures and JSDoc in `dependency-lexicon.bin`
 beside the source index, and the import requests each source file writes in
 `dependency-lexicon.sites.bin`. An edit adds the requests of the files it changed
-to the second file. The catalogue is written again only when a manifest, an
-installed package or a specifier no source file imported before changes, and
-then it keeps the declaration readings whose files are unchanged. `ask search`
+to the second file. The catalogue is made again only when a workspace's name or
+declared dependencies, an installed package or a specifier no source file
+imported before changes, and then it keeps the declaration readings whose files
+are unchanged. A manifest edit that changes neither, such as a description, a
+version or a dependency's range, resolves nothing again, unless the resolver or
+an entry read that manifest: an installed package's own manifest, or one any
+failed resolution looked in, a dependency's, one of its subpaths' or an imported
+specifier's, is read again when it is edited, since a `tsconfig` path can map
+any of them into a workspace. `ask search`
 uses this catalogue alongside local names and the test cases the last run
 recorded; `--from` and `--to` constrain which
 workspace's available packages it shows. `orient --files` keeps the dependency
@@ -222,21 +239,19 @@ a job, and the agent skills a package ships.
 
 ## Ask the record, or produce a new one
 
-An ordinary source question reuses a published workspace generation for one
-hour and refreshes it after that. Use `--just-answer` when an editor, watcher or
-CI job owns freshness and question latency must contain no Git status, scan or
-regeneration:
+A source question answers from the workspace generation `variance index` last
+published, at any age. It reads no Git status, scans nothing and writes no
+index, so after you edit, run `variance index`, then ask:
 
 ```bash
-variance ask search --query createStore --from src/checkout/ --just-answer
+variance index
+variance ask search --query createStore --from src/checkout/
 ```
 
-Every answer prints when its workspace generation was produced. If no
-generation exists, `--just-answer` refuses instead of turning the question into
-an index build. `search` opens a published search this way, with or without
-the flag. With none published, it reads the checkout like any other question
-unless you passed `--just-answer`. [The source index](source-index.md) explains production,
-incremental reuse and CI caching.
+Every answer prints when its workspace generation was produced and that it
+may miss later changes. If no generation exists, the question
+refuses in one line that names `variance index`. [The source index](source-index.md)
+explains production, incremental reuse and CI caching.
 
 Subject orientation reads the report a completed run already produced. Its
 [lexicon](lexicon.md) records the words observed per subject and builds its

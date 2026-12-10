@@ -1,10 +1,9 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { workspaceSnapshotPath } from '@variance-authority/help';
 import { sourceIndexPath } from '@variance-authority/sense';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EXIT_CLEAN } from '../exit.js';
+import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { checkout, run } from './ask-packages.fixture.js';
 
 /**
@@ -147,12 +146,14 @@ describe('variance ask search counts the places that import a published name as 
     expect(greetRows(search.out)).toEqual(['@acme/lib · greet [function] imported nowhere — UNDOCUMENTED']);
   });
 
-  it('counts what uses counts when the source index does not read, and says what is left out', async () => {
+  it('counts the imports by published path alone when the source index does not read, which uses refuses, and says what is left out', async () => {
     const root = checkout(FIVE_WITHIN);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     writeFileSync(sourceIndexPath(root), 'not a source index');
 
-    expect(await usesCount('greet')).toBe(1);
+    const uses = await run(['ask', 'uses', '--name', 'greet']);
+    expect(uses.code).toBe(EXIT_OPERATOR);
+    expect(uses.err).toMatch(/^the source index at .* did not read: .+$/m);
     const { code, out } = await run(['ask', 'search', '--query', 'greet']);
     expect(code).toBe(EXIT_CLEAN);
     expect(greetRows(out)).toEqual(['@acme/lib · greet [function] imported in 1 place in 1 package — UNDOCUMENTED']);
@@ -170,16 +171,5 @@ describe('variance ask search counts the places that import a published name as 
 
     const { out } = await run(['ask', 'search', '--query', 'tone']);
     expect(out.split('\n').filter((line) => / · toneQuiet \[/u.test(line))).toEqual(['@acme/lib · toneQuiet [const] no other package imports it by its published path — UNDOCUMENTED']);
-  });
-
-  it('says the published store did not open, and counts from the checkout it read instead', async () => {
-    const root = checkout(FIVE_WITHIN);
-    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
-    writeFileSync(workspaceSnapshotPath(sourceIndexPath(root)), 'not a store');
-
-    const { code, out } = await run(['ask', 'search', '--query', 'greet']);
-    expect(code).toBe(EXIT_CLEAN);
-    expect(greetRows(out)).toEqual(['@acme/lib · greet [function] imported in 6 places in 2 packages — UNDOCUMENTED']);
-    expect(out).toMatch(/^The published value at .* did not open \(.*\); the checkout was read instead\.$/mu);
   });
 });

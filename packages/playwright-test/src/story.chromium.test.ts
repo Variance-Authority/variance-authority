@@ -137,7 +137,32 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright case run in a page', () => {
       'test line leaves',
       "handed item='jam'",
       'console.log chose jam',
+      'page navigated http://shop.test/checkout',
       'holds open=ref1 function open, choose=ref2 function choose, pay=ref3 function pay',
+      'test line pays',
+      'handed amount=20',
+    ]);
+  }, 120_000);
+
+  it('names a reload the page made itself on the statement it happened during', async () => {
+    const { byName } = await storiesWritten();
+    const story = byName.get('reads across a reload the page made itself')!;
+
+    const requests = /^(sent |still out |GET \/)/;
+    expect((await toldIn('reloads-itself.spec.ts', story)).filter((told) => !requests.test(told))).toEqual([
+      'test line opens',
+      'holds open=ref1 function open, choose=ref2 function choose, pay=ref3 function pay',
+      'test line chooses',
+      "handed item='tea'",
+      'console.log chose tea',
+      'test line restarts',
+      'console.log server connection lost',
+      'test line reads',
+      'console.log reloading now',
+      'page reloaded http://reloading.test/',
+      'holds open=ref1 function open, choose=ref2 function choose, pay=ref3 function pay',
+      'test line says',
+      'console.log lost: Error: page.evaluate: Execution context was destroyed, most likely because of a navigation.',
       'test line pays',
       'handed amount=20',
     ]);
@@ -222,7 +247,7 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright case run in a page', () => {
       // A line's second cut is not told again.
       .filter((note, index, all) => !note.startsWith('test line ') || lines(all.slice(0, index)).at(-1) !== note)
       .map((note) => note.replace(/^held a frame \(\d+ ms\)$/, 'held a frame (N ms)').replace(/^layout moved 0\.\d\d$/, 'layout moved 0.NN'));
-    expect(told).toEqual([
+    expect(told.slice(0, -2)).toEqual([
       'test line opens',
       'holds open=ref1 function open, choose=ref2 function choose, pay=ref3 function pay',
       'first paint',
@@ -233,9 +258,9 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright case run in a page', () => {
       'held a frame (N ms)',
       'test line pushes',
       'dom + div',
-      'page +1 −0 nodes, 0 attributes, 0 text',
-      'layout moved 0.NN',
     ]);
+    // The cut after the click says the count, and the browser delivers the report before it or after.
+    expect(told.slice(-2).sort()).toEqual(['layout moved 0.NN', 'page +1 −0 nodes, 0 attributes, 0 text']);
   }, 120_000);
 
   it('records what a replaced document entered at the statement that replaced it', async () => {

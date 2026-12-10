@@ -513,7 +513,7 @@ Every answer read from the share opens with a sentence starting `report:` that
 says which line it came from. From a branch line:
 
 ```text
-report: read from branch feat/cart, evaluated at 51ab09e… for pull request head 9c4e1d2…, 2 commit(s) before HEAD; kept at <cache>/report/<digest>/.variance/report.json.
+report: read from branch feat/cart, evaluated at 51ab09e… for pull request head 9c4e1d2…, 2 commit(s) before HEAD.
 ```
 
 The commit the run report was published at is compared with your `HEAD`, the
@@ -533,7 +533,7 @@ a lookup prints, and when your branch's line did not answer, the reason follows
 underneath:
 
 ```text
-report: read from mainline main, evaluated at 3f1c9a2…, 2 commit(s) behind the merge base with this checkout; kept at <cache>/report/<digest>/.variance/report.json.
+report: read from mainline main, evaluated at 3f1c9a2…, 2 commit(s) behind the merge base with this checkout.
 branch feat/cart: https://variance.example.com/share/branch/feat/cart/manifest.json: HTTP 403.
 ```
 
@@ -609,10 +609,20 @@ Records are read in this order:
    worktree's own, not the primary checkout's.
 2. **The mainline's record.** It is kept at
    `<cache>/share/read/<suite>/<commit>/coverage.bin`, apart from every record a
-   run writes, so it is never read as your checkout's own. The record read is
-   the one kept at your `HEAD`'s merge base with the mainline when the share
-   keeps one there. Until it does, because that commit's CI has not published
-   yet, it is the newest kept behind your merge base that holds your suite's
+   run writes, so it is never read as your checkout's own. In a worktree,
+   `<cache>` is the primary checkout's, so every checkout of the repository
+   reads the record any of them fetched, and removing a worktree keeps it. Each
+   checkout reads the nearest kept record its `HEAD` contains, so a sibling's
+   fetch of a newer commit does not change what an older checkout reads, and a
+   checkout that merges the mainline reads the newer record without fetching
+   again. A directory or HTTP share is the exception: it keeps only its newest
+   record, which every checkout reads, since that share has nothing nearer to
+   give. A worktree that cannot write there, as in a sandbox, keeps the record
+   in its own cache, and the answer says why.
+
+   The record fetched is the one at your `HEAD`'s merge base with the mainline
+   when the share keeps one there. Until it does, because that commit's CI has
+   not published yet, it is the newest kept behind your merge base that holds your suite's
    record, and the remote is asked again on each read, at most once a minute,
    until your merge base's record is there. With nothing kept at or behind
    your merge base, it is the mainline's newest. A record fetched at your merge
@@ -630,7 +640,7 @@ Records are read in this order:
 The answer prints which one it read:
 
 ```text
-record of "stories": read from mainline main, published at 3f1c9a2…, 2 commit(s) behind the merge base with this checkout; kept at <cache>/share/read/stories/3f1c9a2…/coverage.bin
+record of "stories": read from mainline main, published at 3f1c9a2…, 2 commit(s) behind the merge base with this checkout
 ```
 
 `variance share --suite <name>` queries the remote now, whenever the last fetch
@@ -652,7 +662,8 @@ moves onto it: every test file you did not run reads the newer record, and a
 file you ran keeps your rows if it ran at that commit or after it. A newer
 record of a commit your branch does not contain changes nothing, so long work
 keeps the record it started from until you merge or rebase. The answer names
-both:
+both, the latest state your runs landed over by name and the earlier ones as
+one count, so the line stays one line however long the checkout has run:
 
 ```text
 record of "unit": read from this checkout's own, over mainline main at 3f1c9a2…, 4 commit(s) before HEAD; 2 test file(s) ran here, every other is the mainline's: test/cart.test.ts, test/total.test.ts at 8e01b44…
@@ -764,6 +775,40 @@ file already has:
 Paths resolve against this file's own directory, and unknown keys are refused by
 name. Every kind takes `mainlines` and `remote`. There are three kinds, and a
 Tribunal deployment is an `http` share.
+
+Every kind also takes `sourceIndex`, which is off by default. It is for a
+repository where building the [source index](source-index.md) from nothing
+takes minutes, so that a release that changes the index's format does not cost
+every checkout those minutes:
+
+- **A mainline's publish adds the index CI built** as one more entry beside the
+  record, at the same commit.
+- **An update with no index, or over one a release in another format wrote,
+  fetches it** as it starts, while it lists the checkout; the mainline's record
+  never waits for it. The update reads only the files that differ from CI's
+  index. When another checkout on the machine has an index in this release's
+  format that opens, the update starts from that one and drops the download
+  without waiting for it. A download that stops part way places nothing, and
+  the next update asks again.
+- **`variance index` layers an index it fetched again once the merge base
+  moves.** It asks the share once for each merge base the checkout has with the
+  mainline, and not again while that base stays, so a CI that has not yet
+  published at it is not asked on every run. When the share holds an index at
+  or behind the new base, at a commit other than the one the index stands on,
+  the update downloads only the segments its own index does not hold, and
+  reads again only the files the checkout changed. Commands that only read the
+  index never ask, and an index no fetch was layered under is never replaced.
+- **The index is large, and stored once.** On Firefox, about 200,000 files, it
+  is about 2 GB, or 0.7 GB compressed. It is published in pieces of 32 MiB, and
+  the share stores each piece once by its content, however many commits name
+  it. A commit uploads only the pieces of the segments its update wrote: little
+  while CI keeps its index between runs, and all of it when a CI job builds the
+  index from nothing. A git share keeps the pieces in each kept commit's tree,
+  where git stores an object once, until `--purge-older-than` deletes them. A
+  directory or HTTP share deletes no piece, so it grows by what each commit
+  uploads.
+- **A checkout that updates `variance` before CI publishes** an index in the new
+  format finds none, and reads every file.
 
 ### The repository's own refs
 
@@ -1219,12 +1264,23 @@ push to a mainline, `--from-queue` publishes it:
   that step's `if:`.
 - **The run is the latest green `merge_group` run of the same workflow** whose
   head is `HEAD`, found and downloaded with `gh`, which reads `GH_TOKEN`.
+- **When the queue's run kept no record, the pull request's run is read.** A
+  group that ran no shard, or failed and was retried, keeps none. `HEAD` then
+  merged the pull request's head into its first parent, and the latest green
+  `pull_request` run of the same workflow at that head ran on the head merged
+  with the record's commit, as [`carry merge`](#a-pull-request-that-runs-the-mainlines-changes-too)
+  makes it. Its records are published at `HEAD` only when the head merged with
+  `HEAD`'s first parent is `HEAD`'s own tree, and the records name the merge
+  `carry merge` makes of those two commits, made again to compare. The run
+  then tested the exact files that landed. A different tree, another merge, no
+  green run or no record publishes nothing, and the line says which.
 - **The entry is marked partial.** What the queue ran stands at this commit,
   and every other test keeps the stand the mainline's record gave it. The whole
   run's publish at the same commit replaces it. A test file no run has listed,
   such as one the group added, stands nowhere, so a checkout runs it. A suite the
-  queue ran none of is skipped with a line, and a group whose tests had already
-  run on the pull request's head may have run none, so it publishes nothing.
+  queue ran none of is skipped with a line. A group whose tests had already run
+  on the pull request's head may have run none, and keeps no record: then the
+  pull request's run is read, as above.
 - **A newer commit's entry wins.** When the next push's partial entry lands
   before this commit's whole run publishes, the whole one is kept off the line as
   older. A partial publish never replaces a whole entry at its own commit, and
@@ -1234,10 +1290,10 @@ push to a mainline, `--from-queue` publishes it:
 kept suite-v1/unit: the line holds the whole run at 3f1c…, and this run ran part of it.
 ```
 
-A push with no such run publishes nothing, exits 0, and says why:
+A push with neither run publishes nothing, exits 0, and says why:
 
 ```text
-nothing published from the merge queue: no green merge-queue run of .github/workflows/check.yml tested 3f1c…; the whole run at this commit publishes its record.
+nothing published from the merge queue: no green merge-queue run of .github/workflows/check.yml tested 3f1c…; no green pull_request run of .github/workflows/check.yml tested its head 9a7e…; the whole run at this commit publishes its record.
 ```
 
 Without `--publish` it reads the mainline's record the way `select` does, and

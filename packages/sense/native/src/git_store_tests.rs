@@ -10,7 +10,10 @@ use crate::git_fixture::{commit, git, repository, settle, write};
 /// The bytes the store gives for `file` under `root`, or `None` when the file
 /// is to be read from the worktree.
 fn stored(store: &Store, file: &str) -> Option<Vec<u8>> {
-    let blob = store.checked_out(file)?;
+    if store.rewritten(&[file.to_owned()]) != [false] {
+        return None;
+    }
+    let blob = store.recorded(file).and_then(|record| store.fresh(record))?;
     store.reader().checkout_bytes(&blob).map(<[u8]>::to_vec)
 }
 
@@ -123,7 +126,7 @@ fn an_object_whose_pack_is_gone_from_under_the_store_is_read_from_the_worktree()
     let root = repository("git-store-repacked", &[("a.ts", A)]);
     git(&root, &["gc", "--quiet"]);
     let store = Store::open(&root).unwrap();
-    let blob = store.checked_out("a.ts").expect("fresh");
+    let blob = store.recorded("a.ts").and_then(|record| store.fresh(record)).expect("fresh");
     for entry in std::fs::read_dir(root.join(".git/objects/pack")).unwrap() {
         std::fs::remove_file(entry.unwrap().path()).unwrap();
     }
@@ -166,7 +169,6 @@ fn a_replace_ref_even_packed_keeps_the_store_shut() {
 
     assert!(Store::open(&root).is_none());
     assert!(super::Objects::open(&root).is_none(), "the scan's reader refuses it too");
-    assert!(super::head(&root).is_some_and(|head| head.blobs().is_none()), "the listing leaves it to `ls-tree`");
 }
 
 #[test]
@@ -176,7 +178,6 @@ fn a_loose_replace_ref_seen_from_a_linked_worktree_keeps_the_store_shut() {
     let _ = std::fs::remove_dir_all(&linked);
     git(&root, &["worktree", "add", "-q", "--detach", linked.to_str().unwrap()]);
     assert!(super::Objects::open(&linked).is_some());
-    assert!(super::head(&linked).is_some_and(|head| head.blobs().is_some()));
 
     let a = git(&root, &["rev-parse", "HEAD:a.ts"]);
     let b = git(&root, &["rev-parse", "HEAD:b.ts"]);
@@ -184,58 +185,59 @@ fn a_loose_replace_ref_seen_from_a_linked_worktree_keeps_the_store_shut() {
 
     assert!(Store::open(&linked).is_none());
     assert!(super::Objects::open(&linked).is_none());
-    assert!(super::head(&linked).is_some_and(|head| head.blobs().is_none()));
     std::fs::remove_dir_all(&linked).unwrap();
 }
 
 #[test]
-fn a_custom_smudge_filter_keeps_the_store_shut_and_lfs_does_not() {
-    let root = repository("git-store-filter", &[("a.ts", A)]);
+fn a_file_a_custom_filter_cleans_or_smudges_is_read_from_the_worktree_and_lfs_is_not() {
+    let root = repository("git-store-filter", &[(".gitattributes", b"a.ts filter=same\nb.ts filter=canonical\nc.ts filter=lfs\n"), ("a.ts", A), ("b.ts", A), ("c.ts", A), ("d.ts", A)]);
     git(&root, &["config", "filter.lfs.clean", "git-lfs clean -- %f"]);
     git(&root, &["config", "filter.lfs.smudge", "git-lfs smudge -- %f"]);
     git(&root, &["config", "filter.lfs.process", "git-lfs filter-process"]);
-    assert!(Store::open(&root).is_some(), "git-lfs smudges into the bytes a pointer stands for, which the pointer check refuses");
-
+    // A smudge that keeps the length is caught by nothing else; a clean filter
+    // commits other bytes than the checkout holds, at the same length.
     git(&root, &["config", "filter.same.smudge", "tr a b"]);
-    assert!(Store::open(&root).is_none(), "a smudge that keeps the length is caught by nothing per file");
-}
-
-#[test]
-fn a_custom_clean_filter_alone_keeps_the_store_shut() {
-    let root = repository("git-store-clean-filter", &[("a.ts", A)]);
     git(&root, &["config", "filter.canonical.clean", "tr b a"]);
-    assert!(Store::open(&root).is_none(), "a clean filter commits other bytes than the checkout holds, at the same length");
+
+    let store = Store::open(&root).expect("a filter is a file's, not the store's");
+    assert_eq!(stored(&store, "a.ts"), None, "a smudge filter");
+    assert_eq!(stored(&store, "b.ts"), None, "a clean filter");
+    // git-lfs smudges into the bytes a pointer stands for, which the pointer
+    // check refuses whenever the blob is one: its attribute rewrites nothing.
+    assert_eq!(store.rewritten(&["c.ts".to_owned()]), [false], "git-lfs");
+    assert_eq!(stored(&store, "d.ts").as_deref(), Some(A), "no filter");
 }
 
 #[test]
-fn a_working_tree_encoding_anywhere_keeps_the_store_shut() {
-    // `中中a\n` is eight bytes in UTF-8 and in UTF-16LE: the size proves nothing.
-    let utf16: Vec<u8> = "中中a\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
-    assert_eq!(utf16.len(), "中中a\n".len());
-    let root = repository("git-store-encoding", &[(".gitattributes", b"a.ts working-tree-encoding=UTF-16LE\n"), ("a.ts", &utf16)]);
-    assert!(Store::open(&root).is_none(), "a checked-in attribute");
-
-    let root = repository("git-store-encoding-info", &[("a.ts", A)]);
+fn a_file_under_a_working_tree_encoding_from_any_attributes_source_is_read_from_the_worktree() {
+    let root = repository("git-store-encoding-info", &[("a.ts", A), ("a.js", A)]);
     write(&root, ".git/info/attributes", b"*.ts working-tree-encoding=UTF-16LE\n");
-    assert!(Store::open(&root).is_none(), "the repository's own attributes");
+    let store = Store::open(&root).unwrap();
+    assert_eq!([stored(&store, "a.ts"), stored(&store, "a.js")], [None, Some(A.to_vec())], "the repository's own attributes");
 
     // Git reads a relative `core.attributesFile` from the top of the worktree,
     // whatever directory asked: here neither this process's nor the root's.
-    let root = repository("git-store-encoding-global", &[("apps/x/a.ts", A)]);
+    let root = repository("git-store-encoding-global", &[("apps/x/a.ts", A), ("apps/x/a.js", A)]);
     write(&root, "attrs", b"*.ts working-tree-encoding=UTF-16LE\n");
     git(&root, &["config", "core.attributesFile", "attrs"]);
-    assert!(Store::open(&root.join("apps/x")).is_none(), "a relative global attributes file");
+    let store = Store::open(&root.join("apps/x")).unwrap();
+    assert_eq!([stored(&store, "a.ts"), stored(&store, "a.js")], [None, Some(A.to_vec())], "a relative global attributes file");
+
+    let root = repository("git-store-encoding-below", &[("in/a.ts", A), ("a.ts", A)]);
+    write(&root, "in/.gitattributes", b"*.ts working-tree-encoding=UTF-16LE\n");
+    let store = Store::open(&root).unwrap();
+    assert_eq!([stored(&store, "in/a.ts"), stored(&store, "a.ts")], [None, Some(A.to_vec())], "an untracked attributes file below the root");
 }
 
 #[test]
-fn a_blob_holding_an_id_under_an_ident_attribute_is_read_from_the_worktree() {
+fn a_file_under_an_ident_attribute_is_read_from_the_worktree() {
     // Checkout writes `$Id: <the blob's id> $` over whatever `$Id: … $` the
     // blob holds, at the same length when the blob holds forty characters there.
-    let root = repository("git-store-ident", &[(".gitattributes", b"*.txt ident\n"), ("a.txt", b"$Id$ x\n"), ("b.txt", b"plain\n")]);
+    let root = repository("git-store-ident", &[(".gitattributes", b"*.txt ident\n"), ("a.txt", b"$Id$ x\n"), ("b.ts", b"plain\n")]);
 
     let store = Store::open(&root).unwrap();
     assert_eq!(stored(&store, "a.txt"), None);
-    assert_eq!(stored(&store, "b.txt").as_deref(), Some(&b"plain\n"[..]), "a blob holding no id");
+    assert_eq!(stored(&store, "b.ts").as_deref(), Some(&b"plain\n"[..]), "a file the attribute does not name");
 }
 
 #[test]
@@ -299,64 +301,174 @@ fn any_git_call_that_failed_keeps_the_store_shut() {
     let root = repository("git-store-asked", &[("a.ts", A)]);
     assert!(Store::answered(&root, super::Answers::asked(&root)).is_some());
 
-    for failed in ["located", "unfiltered", "replaced", "attributes"] {
+    for failed in ["located", "replaced", "rewrites"] {
         let mut answers = super::Answers::asked(&root);
         match failed {
             "located" => answers.located = None,
-            "unfiltered" => answers.unfiltered = None,
             "replaced" => answers.replaced = None,
-            _ => answers.attributes = None,
+            _ => answers.rewrites = super::Rewrites::unread(),
         }
         assert!(Store::answered(&root, answers).is_none(), "{failed}");
     }
 }
 
-/// `ls-tree -r -z HEAD -- .` run in `at`, as `(path, object, mode)` with the path from `at`.
-fn ls_tree(at: &std::path::Path) -> Vec<(Vec<u8>, String, String)> {
-    let out = Command::new("git").args(["ls-tree", "-r", "-z", "HEAD", "--", "."]).current_dir(at).output().unwrap().stdout;
-    out.split(|byte| *byte == 0)
-        .filter(|entry| !entry.is_empty())
-        .filter_map(|entry| {
-            let tab = entry.iter().position(|byte| *byte == b'\t')?;
-            let head = String::from_utf8_lossy(&entry[..tab]).into_owned();
-            let mut fields = head.split(' ');
-            let (mode, kind, object) = (fields.next()?.to_owned(), fields.next()?, fields.next()?.to_owned());
-            (kind == "blob").then(|| (entry[tab + 1..].to_vec(), object, mode))
-        })
-        .collect()
+#[test]
+fn a_file_the_sparse_checkout_leaves_out_is_its_blob_and_one_it_holds_is_the_disk() {
+    let root = repository("git-store-left-out", &[("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n"), ("out/c.ts", b"export const c = 3;\n")]);
+    git(&root, &["update-index", "--skip-worktree", "out/b.ts", "out/c.ts"]);
+    std::fs::remove_file(root.join("out/b.ts")).unwrap();
+    std::fs::remove_file(root.join("out/c.ts")).unwrap();
+    let lost = git(&root, &["rev-parse", "HEAD:out/c.ts"]);
+    std::fs::remove_file(root.join(".git/objects").join(&lost[..2]).join(&lost[2..])).unwrap();
+
+    let left_out = super::LeftOutLazily::new(&root);
+    assert_eq!(left_out.bytes(&root.join("out/b.ts")).unwrap(), b"export const b = 2;\n");
+    assert_eq!(left_out.bytes(&root.join("in/a.ts")).unwrap(), A);
+    assert!(matches!(left_out.read("out/c.ts"), Some(super::Committed::NotHeld)), "a blob git never fetched is not held");
+    assert!(left_out.read("in/a.ts").is_none(), "a file the checkout holds is not left out");
+    assert_eq!(left_out.bytes(&root.join("out/c.ts")).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+}
+
+/// A checkout made without git-lfs holds the pointer itself on disk: the
+/// by-path read refuses it, as the scan fails it, so no reader parses it as
+/// source; a file the disk holds is its bytes, and one neither holds is none.
+#[test]
+fn a_file_checked_out_as_an_lfs_pointer_is_refused_by_the_by_path_read() {
+    const POINTER: &[u8] = b"version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 22\n";
+    let root = repository("git-store-lfs-on-disk", &[("a.ts", POINTER), ("b.ts", A)]);
+
+    let left_out = super::LeftOutLazily::new(&root);
+    let pointer = left_out.file("a.ts");
+    let held = left_out.file("b.ts");
+    let gone = left_out.file("gone.ts");
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let Err(super::Unread::Refused(refused)) = pointer else { panic!("a pointer on disk is refused, never read as the file") };
+    assert_eq!(refused, crate::lfs::checked_out("a.ts"));
+    assert!(matches!(held, Ok(Some(bytes)) if bytes == A));
+    assert!(matches!(gone, Ok(None)), "a file neither the disk nor git holds is none");
 }
 
 #[test]
-fn the_blobs_of_head_are_listed_as_ls_tree_lists_them_from_the_root() {
-    let root = repository(
-        "git-store-head-blobs",
-        &[("apps/x/a.ts", A), ("apps/x/a.b", A), ("apps/x/a/c.ts", A), ("apps/x/deep/er/d.ts", A), ("apps/y/e.ts", A), ("top.ts", A)],
-    );
-    std::os::unix::fs::symlink("a.ts", root.join("apps/x/link.ts")).unwrap();
-    std::fs::set_permissions(root.join("apps/x/a.b"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    commit(&root);
-    // A gitlink is a commit in the tree, not a blob, and neither lister descends into it.
-    let commit_id = git(&root, &["rev-parse", "HEAD"]);
-    git(&root, &["update-index", "--add", "--cacheinfo", &format!("160000,{},apps/x/sub", commit_id.trim())]);
-    git(&root, &["commit", "--quiet", "-m", "gitlink"]);
+fn a_file_left_out_whose_checkout_would_filter_its_blob_is_not_read() {
+    let root = repository("git-store-left-out-filtered", &[(".gitattributes", b"out/*.ts filter=upper\n"), ("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n")]);
+    git(&root, &["config", "filter.upper.smudge", "tr a-z A-Z"]);
+    git(&root, &["update-index", "--skip-worktree", "out/b.ts"]);
+    std::fs::remove_file(root.join("out/b.ts")).unwrap();
 
-    for at in [root.clone(), root.join("apps/x"), root.join("apps/x/deep")] {
-        let listed = super::head(&at).and_then(|head| head.blobs()).expect("a tree HEAD holds is listed");
-        let ours: Vec<(Vec<u8>, String, String)> = listed
-            .into_iter()
-            .map(|(path, id, link)| (path, id.to_string(), if link { "120000".to_owned() } else { String::new() }))
-            .collect();
-        let theirs: Vec<(Vec<u8>, String, String)> =
-            ls_tree(&at).into_iter().map(|(path, id, mode)| (path, id, if mode == "120000" { mode } else { String::new() })).collect();
-        assert_eq!(ours, theirs, "from {}", at.display());
+    let left_out = super::LeftOutLazily::new(&root);
+    let read = left_out.read("out/b.ts");
+    let bytes = left_out.bytes(&root.join("out/b.ts"));
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let Some(super::Committed::Rewritten(why)) = read else { panic!("a blob checkout filters is not the file's bytes") };
+    assert_eq!(why, "out/b.ts is not read: the checkout leaves it out of the working tree, and would rewrite its blob through the `upper` filter, which this scan does not apply");
+    assert_eq!(bytes.unwrap_err().kind(), std::io::ErrorKind::NotFound, "a reader by path keeps the disk's answer");
+}
+
+#[test]
+fn a_file_left_out_under_an_untracked_attributes_file_that_rewrites_it_is_not_read() {
+    let root = repository("git-store-left-out-untracked-attributes", &[("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n")]);
+    git(&root, &["update-index", "--skip-worktree", "out/b.ts"]);
+    std::fs::remove_file(root.join("out/b.ts")).unwrap();
+    write(&root, ".gitattributes", b"*.ts ident\n");
+
+    let read = super::LeftOutLazily::new(&root).read("out/b.ts");
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let Some(super::Committed::Rewritten(why)) = read else { panic!("an untracked attributes file applies to checkout as a tracked one does") };
+    assert!(why.ends_with("would rewrite its blob through ident, which this scan does not apply"), "{why}");
+}
+
+/// The scan's read by the listing's id and a read by path, through the index,
+/// are one read: each left-out file answers alike through both.
+#[test]
+fn a_file_left_out_reads_alike_by_the_id_its_caller_holds_and_by_its_path() {
+    const POINTER: &[u8] = b"version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 20\n";
+    let root = repository("git-store-left-out-one-read", &[("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n"), ("out/c.ts", b"export const c = 3;\n"), ("out/d.ts", POINTER)]);
+    git(&root, &["update-index", "--skip-worktree", "out/b.ts", "out/c.ts", "out/d.ts"]);
+    for file in ["out/b.ts", "out/c.ts", "out/d.ts"] {
+        std::fs::remove_file(root.join(file)).unwrap();
+    }
+    let id = |file: &str| gix_hash::ObjectId::from_hex(git(&root, &["rev-parse", &format!("HEAD:{file}")]).as_bytes()).unwrap();
+    let lost = git(&root, &["rev-parse", "HEAD:out/c.ts"]);
+    std::fs::remove_file(root.join(".git/objects").join(&lost[..2]).join(&lost[2..])).unwrap();
+    let asked = [("out/b.ts", id("out/b.ts")), ("out/c.ts", id("out/c.ts")), ("out/d.ts", id("out/d.ts"))];
+
+    let objects = super::Objects::open(&root).unwrap();
+    let by_id = super::committed(&objects, &super::Rewrites::asked(&root), &root, &asked, u64::MAX);
+    let left_out = super::LeftOutLazily::new(&root);
+    let by_path: Vec<_> = asked.iter().map(|(file, _)| left_out.read(file)).collect();
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let spelled = |read: &super::Committed| match read {
+        super::Committed::Blob(bytes) => format!("blob {}", String::from_utf8_lossy(bytes)),
+        super::Committed::NotHeld => "not held".to_owned(),
+        super::Committed::Pointer => "pointer".to_owned(),
+        super::Committed::Large(size) => format!("large {size}"),
+        super::Committed::Rewritten(why) => why.clone(),
+    };
+    assert_eq!(by_id.iter().map(spelled).collect::<Vec<_>>(), ["blob export const b = 2;\n", "not held", "pointer"]);
+    assert_eq!(by_path.iter().map(|read| read.as_ref().map(spelled)).collect::<Vec<_>>(), by_id.iter().map(|read| Some(spelled(read))).collect::<Vec<_>>());
+}
+
+/// A directory read once for one file is not where a later file's walk stops:
+/// an attributes file above it still applies.
+#[test]
+fn files_left_out_beside_each_other_under_an_untracked_attributes_file_are_none_read() {
+    let root = repository("git-store-left-out-siblings", &[("in/a.ts", A), ("out/x/b.ts", b"export const b = 2;\n"), ("out/x/c.ts", b"export const c = 3;\n")]);
+    git(&root, &["update-index", "--skip-worktree", "out/x/b.ts", "out/x/c.ts"]);
+    std::fs::remove_file(root.join("out/x/b.ts")).unwrap();
+    std::fs::remove_file(root.join("out/x/c.ts")).unwrap();
+    write(&root, ".gitattributes", b"*.ts ident\n");
+
+    let left_out = super::LeftOutLazily::new(&root);
+    let reads = [left_out.read("out/x/b.ts"), left_out.read("out/x/c.ts")];
+    std::fs::remove_dir_all(&root).unwrap();
+
+    for read in reads {
+        assert!(matches!(read, Some(super::Committed::Rewritten(_))), "the second file under the same directory is declined as the first is");
     }
 }
 
+/// `core.autocrlf` is read as git reads a boolean: `yes`, `on` and `1` turn
+/// it on, and `input` rewrites nothing on checkout.
 #[test]
-fn a_root_head_does_not_hold_lists_nothing() {
-    let root = repository("git-store-head-absent", &[("a.ts", A)]);
-    write(&root, "new/b.ts", A);
+fn a_file_left_out_reads_core_autocrlf_as_git_does() {
+    let spellings: Vec<_> = ["yes", "on", "1", "input", "off"]
+        .into_iter()
+        .map(|value| {
+            let root = repository(&format!("git-store-left-out-autocrlf-{value}"), &[("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n")]);
+            git(&root, &["update-index", "--skip-worktree", "out/b.ts"]);
+            std::fs::remove_file(root.join("out/b.ts")).unwrap();
+            git(&root, &["config", "core.autocrlf", value]);
+            let read = super::LeftOutLazily::new(&root).read("out/b.ts");
+            std::fs::remove_dir_all(&root).unwrap();
+            (value, matches!(read, Some(super::Committed::Rewritten(_))))
+        })
+        .collect();
+    assert_eq!(spellings, [("yes", true), ("on", true), ("1", true), ("input", false), ("off", false)]);
+}
 
-    let at = root.join("new");
-    assert_eq!(super::head(&at).and_then(|head| head.blobs()), Some(Vec::new()));
+/// Git's default `core.eol` is `native`: a file marked `text` checks out with
+/// CRLF where the platform's line ending is CRLF, and as committed where it is
+/// LF. The platform is passed in, so every platform runs both.
+#[test]
+fn a_file_left_out_marked_text_is_rewritten_where_the_native_line_ending_is_crlf() {
+    let root = repository("git-store-left-out-native-eol", &[(".gitattributes", b"*.ts text\n"), ("in/a.ts", A), ("out/b.ts", b"export const b = 2;\n")]);
+    git(&root, &["update-index", "--skip-worktree", "out/b.ts"]);
+    std::fs::remove_file(root.join("out/b.ts")).unwrap();
+    let mut seen = Vec::new();
+    for eol in ["unset", "native", "lf"] {
+        if eol != "unset" {
+            git(&root, &["config", "core.eol", eol]);
+        }
+        for native_crlf in [true, false] {
+            let why = super::Rewrites::asked_on(&root, native_crlf).of(&root, &["out/b.ts"]).pop().flatten();
+            seen.push((eol, native_crlf, why.is_some()));
+        }
+    }
+    std::fs::remove_dir_all(&root).unwrap();
+
+    assert_eq!(seen, [("unset", true, true), ("unset", false, false), ("native", true, true), ("native", false, false), ("lf", true, false), ("lf", false, false)]);
 }

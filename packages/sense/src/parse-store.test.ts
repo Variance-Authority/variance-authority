@@ -1,21 +1,21 @@
-import { execFileSync } from 'node:child_process';
-import { appendFile, cp, mkdtemp, mkdir, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appendFile, cp, readdir, rm, symlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { native } from './addon.js';
 import { openImmutableLog } from './immutable-log.js';
-import { parseStorePath, pruneParseStore } from './parse-store.js';
+import { parseStorePath } from './parse-store.js';
 import { updateSourceIndex } from './published.js';
-import { realPath } from './resolve.js';
 import { nativeGraph } from './native.js';
 import { shapeOf } from './reuse.js';
-import { LARGEST_FILE, scanRelations } from './scan.js';
+import { LARGEST_FILE } from './record.js';
+import { scanRelations } from './test-support/scan.js';
 import { openSourceIndexFile } from './source-index-file.js';
-import { decodeSourceIndex, encodeSourceIndex, SOURCE_INDEX_VERSION } from './source-index-format.js';
+import { encodeSourceIndex, SOURCE_INDEX_VERSION } from './source-index-format.js';
+import { readSourceIndexSegment } from './source-index-reader.js';
 import { openSourceIndex, sourceIndexPath } from './source-index.js';
 import { CACHE_VARIABLE } from './test-selection/cache-layers.js';
 import { gitTreeOf } from './tree.js';
+import { git, parseStoreCases, write } from './test-support/parse-store-fixture.js';
 
 /**
  * A parse is a function of the bytes and the way they are read, so one read
@@ -24,63 +24,11 @@ import { gitTreeOf } from './tree.js';
  * update parsed, which is what the store exists to save.
  */
 describe('the parse store a cache keeps', () => {
-  const made: string[] = [];
-  const before = process.env[CACHE_VARIABLE];
-  let cache: string;
-
-  beforeEach(async () => {
-    cache = await temporary('variance-parse-store-cache-');
-    process.env[CACHE_VARIABLE] = cache;
-  });
-
-  afterEach(() => {
-    if (before === undefined) delete process.env[CACHE_VARIABLE];
-    else process.env[CACHE_VARIABLE] = before;
-  });
-
-  afterAll(async () => {
-    for (const path of made) await rm(path, { recursive: true, force: true });
-  });
-
-  async function temporary(prefix: string): Promise<string> {
-    const path = realPath(await mkdtemp(join(tmpdir(), prefix)));
-    made.push(path);
-    return path;
-  }
-
-  async function write(root: string, file: string, text: string): Promise<void> {
-    await mkdir(dirname(join(root, file)), { recursive: true });
-    await writeFile(join(root, file), text);
-  }
-
-  function git(root: string, ...args: string[]): void {
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root, stdio: 'ignore' });
-  }
-
-  /** A workspace of two packages, committed. */
-  async function checkout(): Promise<string> {
-    const root = await temporary('variance-parse-store-');
-    await write(root, 'package.json', '{ "name": "fixture", "private": true, "workspaces": ["packages/*"] }');
-    await write(root, 'packages/a/package.json', '{ "name": "@fixture/a" }');
-    await write(root, 'packages/a/src/index.ts', "import { lens } from './lens.js';\nexport const a = lens;\n");
-    await write(root, 'packages/a/src/lens.ts', 'export const lens = 1;\n');
-    await write(root, 'packages/b/package.json', '{ "name": "@fixture/b" }');
-    await write(root, 'packages/b/src/index.ts', "import { only } from './only.js';\nexport const b = only;\n");
-    await write(root, 'packages/b/src/only.ts', 'export const only = 2;\n');
-    git(root, 'init', '--quiet');
-    git(root, 'add', '.');
-    git(root, 'commit', '--quiet', '-m', 'fixture');
-    return root;
-  }
+  const { cache, temporary, checkout, storedKeys } = parseStoreCases();
 
   async function records(root: string): Promise<string> {
     const file = await openSourceIndexFile(sourceIndexPath(root));
     return JSON.stringify([...file.stored.records].sort((left, right) => (left[0] < right[0] ? -1 : 1)));
-  }
-
-  async function storedKeys(): Promise<readonly string[]> {
-    const file = await openSourceIndexFile(parseStorePath(cache));
-    return [...file.stored.parses.keys()];
   }
 
   it('parses nothing again for a directory of a checkout the cache has read', async () => {
@@ -159,51 +107,6 @@ describe('the parse store a cache keeps', () => {
     expect(await records(root)).toEqual(edges);
   });
 
-  it('reclaims the parses only a removed root named, and keeps every one a standing root or a young write names', async () => {
-    const root = await checkout();
-    await updateSourceIndex(join(root, 'packages/a'));
-    const named = new Set(await storedKeys());
-    await updateSourceIndex(join(root, 'packages/b'));
-    const all = await storedKeys();
-    expect(all.length).toBeGreaterThan(named.size);
-
-    await rm(dirname(sourceIndexPath(join(root, 'packages/b'))), { recursive: true, force: true });
-    // Within the grace period nothing goes: a writer may not have published the root that names it yet.
-    expect((await pruneParseStore(cache, { graceMs: 60 * 60 * 1000 })).dropped).toBe(0);
-    expect(await storedKeys()).toEqual(all);
-
-    const swept = await pruneParseStore(cache, { graceMs: 0 });
-    expect(swept.dropped).toBe(all.length - named.size);
-    expect(new Set(await storedKeys())).toEqual(named);
-  });
-  it('keeps the parses of a root whose chain cannot be read, which says nothing of what it names', async () => {
-    const root = await checkout();
-    await updateSourceIndex(join(root, 'packages/a'));
-    await updateSourceIndex(join(root, 'packages/b'));
-    const all = await storedKeys();
-    // The header names a length the manifest no longer has.
-    await appendFile(sourceIndexPath(join(root, 'packages/b')), 'x');
-
-    expect((await pruneParseStore(cache, { graceMs: 0 })).dropped).toBe(0);
-    expect(await storedKeys()).toEqual(all);
-  });
-
-  it('leaves the store as it is without the addon, which is all that reads or writes it', async () => {
-    const root = await checkout();
-    await updateSourceIndex(join(root, 'packages/a'));
-    const all = await storedKeys();
-    vi.resetModules();
-    vi.doMock('./addon.js', () => ({ native: () => undefined }));
-    try {
-      const without = await import('./parse-store.js');
-      expect(await without.pruneParseStore(cache, { graceMs: 0 })).toEqual({ dropped: 0 });
-    } finally {
-      vi.doUnmock('./addon.js');
-      vi.resetModules();
-    }
-    expect(await storedKeys()).toEqual(all);
-  });
-
   it('parses nothing again for a directory whose checkout names its own index', async () => {
     const root = await checkout();
     await updateSourceIndex(root);
@@ -241,7 +144,7 @@ describe('the parse store a cache keeps', () => {
     const root = await checkout();
     await updateSourceIndex(join(root, 'packages/a'));
     await updateSourceIndex(join(root, 'packages/b'));
-    const segments = `${parseStorePath(cache)}.segments`;
+    const segments = `${parseStorePath(cache())}.segments`;
     const [lost] = await readdir(segments);
     await rm(join(segments, lost!));
 
@@ -259,7 +162,7 @@ describe('the parse store a cache keeps', () => {
     const current = encodeSourceIndex({ config: '', parses: new Map(), records: new Map(), directories: new Map() });
     const other = Buffer.from(current.toString('latin1').replace(`"version":${SOURCE_INDEX_VERSION}`, `"version":${SOURCE_INDEX_VERSION - 1}`), 'latin1');
     expect(other.equals(current)).toBe(false);
-    const store = parseStorePath(cache);
+    const store = parseStorePath(cache());
     const held = await openImmutableLog(store);
     await rm(store);
     // Written as a base, which is never opened on the way in.
@@ -276,7 +179,7 @@ describe('the parse store a cache keeps', () => {
     const root = await checkout();
     await updateSourceIndex(join(root, 'packages/a'));
     // The header names a length the manifest no longer has.
-    await appendFile(parseStorePath(cache), 'x');
+    await appendFile(parseStorePath(cache()), 'x');
 
     expect((await updateSourceIndex(root)).parsed).toBeGreaterThan(0);
     const after = await updateSourceIndex(join(root, 'packages'));
@@ -324,7 +227,7 @@ describe('the parse store a cache keeps', () => {
     options: { readonly stored: boolean; readonly largestFile?: number },
     file = 'packages/a/src/entry.css',
   ): Promise<unknown> {
-    const stores = options.stored ? [parseStorePath(cache)] : [];
+    const stores = options.stored ? [parseStorePath(cache())] : [];
     const source = await openSourceIndex(join(await temporary('variance-parse-store-index-'), 'index.bin'), { stores });
     const found = await scanRelations({
       root,
@@ -354,7 +257,7 @@ describe('the parse store a cache keeps', () => {
   it.each([
     ['a module over the size limit', 'packages/a/src/entry.ts', `export const entry = '${'x'.repeat(64)}';\n`, 16],
     ['a stylesheet, whose parse carries no size', 'packages/a/src/entry.css', 'a { color: red; }\n', undefined],
-  ])('reads again, as a fresh scan does, %s, when the store holds its parse and its file is not on disk', async (_, entry, text, largestFile) => {
+  ])('records, as a full checkout does, %s, when the store holds its parse and its file is not on disk', async (_, entry, text, largestFile) => {
     const sparse = async () => {
       const root = await checkout();
       await write(root, entry, text);
@@ -363,13 +266,14 @@ describe('the parse store a cache keeps', () => {
       return root;
     };
     await updateSourceIndex(await sparse());
+    const limit = largestFile === undefined ? {} : { largestFile };
+    const full = await entryRecord(await sparse(), { stored: false, ...limit }, entry);
     // Tracked, and absent from the working tree, as a sparse checkout leaves it.
     const second = await sparse();
     git(second, 'update-index', '--skip-worktree', entry);
     await rm(join(second, entry));
-    const limit = largestFile === undefined ? {} : { largestFile };
     const fresh = await entryRecord(second, { stored: false, ...limit }, entry);
-    expect(fresh).toMatchObject({ unknown: expect.any(String) });
+    expect(fresh).toEqual(full);
     expect(await entryRecord(second, { stored: true, ...limit }, entry)).toEqual(fresh);
   });
 
@@ -387,17 +291,17 @@ describe('the parse store a cache keeps', () => {
     };
     // An update under a larger limit fills the store with what the default declines.
     vi.resetModules();
-    vi.doMock('./scan.js', async (actual) => ({ ...await actual<typeof import('./scan.js')>(), LARGEST_FILE: 2 * LARGEST_FILE }));
+    vi.doMock('./record.js', async (actual) => ({ ...await actual<typeof import('./record.js')>(), LARGEST_FILE: 2 * LARGEST_FILE }));
     try {
       const { updateSourceIndex: larger } = await import('./published.js');
       await larger(join(await committed(), 'packages/a'));
     } finally {
-      vi.doUnmock('./scan.js');
+      vi.doUnmock('./record.js');
       vi.resetModules();
     }
     const second = await committed();
     const scan = async (largestFile?: number) => {
-      const { files, kept } = (await gitTreeOf(second, ['packages/a']))!.native!.scanGraph(second, [file], largestFile, 1, false, undefined, false, [parseStorePath(cache)]);
+      const { files, kept } = (await gitTreeOf(second, ['packages/a']))!.native!.scanGraph(second, [file], largestFile, 1, false, undefined, false, [parseStorePath(cache())]);
       return kept[files.indexOf(file)];
     };
     expect(await scan(2 * LARGEST_FILE)).toBe(1);
@@ -407,7 +311,7 @@ describe('the parse store a cache keeps', () => {
 
   it('publishes the parse of every module a store answered, when another root appended it after the index was opened', async () => {
     const root = await checkout();
-    const stores = [parseStorePath(cache)];
+    const stores = [parseStorePath(cache())];
     const path = join(await temporary('variance-parse-store-index-'), 'index.bin');
     const source = await openSourceIndex(path, { stores });
     // Another root fills the store between the index's read of it and the scan's.
@@ -428,7 +332,7 @@ describe('the parse store a cache keeps', () => {
     git(root, 'add', '.');
     git(root, 'commit', '--quiet', '-m', 'fresh');
     const tree = (await gitTreeOf(root, ['packages/a']))!;
-    const { shape, aliases } = await shapeOf({ root, tree });
+    const { shape } = await shapeOf({ root, tree });
     const files = ['packages/a/src/fresh.ts', 'packages/a/src/index.ts', 'packages/a/src/lens.ts'];
     const { built, parseLayer } = nativeGraph({
       addon: native()!,
@@ -438,12 +342,11 @@ describe('the parse store a cache keeps', () => {
       digests: files.map(() => undefined),
       largestFile: LARGEST_FILE,
       remembering: true,
-      aliases,
       directories: shape.directories,
-      stores: [parseStorePath(cache)],
+      stores: [parseStorePath(cache())],
     }, true);
     expect(built.filter((answer) => answer.kept === true).map((answer) => answer.record.file)).toEqual(files.slice(1));
-    expect([...parseLayer!.keys]).toEqual([...decodeSourceIndex(parseLayer!.bytes).parses.keys()]);
+    expect([...parseLayer!.keys]).toEqual([...readSourceIndexSegment(parseLayer!.bytes).parses.keys()]);
     expect(parseLayer!.keys.size).toBe(1);
   });
 
@@ -470,27 +373,4 @@ describe('the parse store a cache keeps', () => {
     expect((await updateSourceIndex(root)).parsed).toBe(3);
   });
 
-  it('keeps every parse through a compaction, and reclaims one no root names once it is old', async () => {
-    const root = await checkout();
-    await updateSourceIndex(join(root, 'packages/b'));
-    await rm(dirname(sourceIndexPath(join(root, 'packages/b'))), { recursive: true, force: true });
-    // Enough roots, each adding a parse of its own, to bring the store past the segments it keeps apart.
-    for (let at = 0; at < 16; at += 1) {
-      await write(root, `packages/many${String(at)}/index.ts`, `export const many = ${String(at)};\n`);
-    }
-    git(root, 'add', '.');
-    git(root, 'commit', '--quiet', '-m', 'many');
-    const segments = `${parseStorePath(cache)}.segments`;
-    for (let at = 0; at < 15; at += 1) await updateSourceIndex(join(root, `packages/many${String(at)}`));
-    const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
-    for (const name of await readdir(segments)) await utimes(join(segments, name), old, old);
-    const before = await storedKeys();
-    // This append compacts the store into one segment, which holds every parse the segments did.
-    await updateSourceIndex(join(root, 'packages/many15'));
-    expect((await readdir(segments)).length).toBe(1);
-    expect((await storedKeys()).length).toBe(before.length + 1);
-
-    const swept = await pruneParseStore(cache, { graceMs: 60 * 60 * 1000 });
-    expect(swept.dropped).toBeGreaterThan(0);
-  });
 });

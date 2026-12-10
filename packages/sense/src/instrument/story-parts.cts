@@ -25,14 +25,15 @@ interface Engine {
 
 /**
  * How many visits, and notes of each kind, one execution's part keeps: told,
- * it fits the 1 MiB a watcher keeps of an execution.
+ * at twelve bytes a visit, it fits the 1 MiB a watcher keeps of an execution.
  */
-const PART_LIMIT = 1 << 16;
+const PART_LIMIT = 30 << 10;
 const PART_NOTES = 1024;
 // The bytes a part's notes and the rows of the modules it entered take in the
-// story's JSON, a note with its place and key, a row with its count: with the
-// visits, base64 keeps the telling under the watcher's 1 MiB whatever script a
-// note is written in and however many modules the execution entered.
+// story's JSON, a note with its place and key, a row with its count, and each
+// position another's work crossed it at, up to six characters: with the visits,
+// base64 keeps the telling under the watcher's 1 MiB whatever script a note is
+// written in and however many modules the execution entered.
 const PART_TEXT_BYTES = 384 << 10;
 // Counted by hand: a jsdom suite's realm loads this module and has no `TextEncoder`.
 const utf8Length = (text: string): number => {
@@ -48,9 +49,19 @@ const utf8Length = (text: string): number => {
   return bytes;
 };
 const encodedLength = (text: string): number => 12 + utf8Length(JSON.stringify(text));
+// Where a note at tape position `at` goes among notes kept in order of position: after those already there.
+const placeOf = (notes: readonly (readonly [number, ...unknown[]])[], at: number): number => {
+  let index = notes.length;
+  while (index > 0 && notes[index - 1]![0] > at) index -= 1;
+  return index;
+};
 
 interface Part {
   tape: number[];
+  // When each visit on the tape was made, in milliseconds since the epoch.
+  stamps: number[];
+  // What the monotonic clock is short of the wall clock by, read once as the part opened.
+  opened: number;
   at: number[];
   keys: string[];
   visits: number;
@@ -67,11 +78,17 @@ interface Part {
   opening: string | undefined;
   // Whether its last visit was not kept, so a note said now has no step to stand under.
   dropped: boolean;
+  // Where the last entry to each function that marks its entry stood on the tape, 0 when the part did not keep it.
+  steps: Map<string, number>;
 }
 
 /** One execution's part, as {@link Parts.take} hands it over. */
 interface Taken {
   readonly tape: Int32Array;
+  /** When each visit was made, in milliseconds since the epoch. */
+  readonly stamps: Float64Array;
+  /** When it was taken, on the clock its stamps are on. */
+  readonly end: number;
   readonly visits: number;
   readonly at: readonly number[];
   readonly keys: readonly string[];
@@ -86,8 +103,10 @@ interface Parts {
   tape(entry: number): void;
   /** Whether `into` has room for a note of `kind`, and kept the visit it would stand under, counting the note as said or as lost. */
   room(into: Part, kind: 'spoken' | 'handed'): boolean;
-  /** Put `line` in the part now, while its notes' bytes allow. */
-  note(line: string): void;
+  /** Keep where the entry just taped stands, under `step`, for a note placed after it. */
+  mark(step: string): void;
+  /** Put `line` in the part now, while its notes' bytes allow: on the step last marked under `step` when given. */
+  note(line: string, step?: string): void;
   /** The part of bucket `key` since it was last taken, and let go of. */
   take(key: string): Taken | undefined;
   /** How many visits and notes the parts not yet taken hold. */
@@ -110,6 +129,9 @@ interface Rows {
  */
 function createParts(engine: Engine, limit: number, rows: Rows): Parts {
   const inner = engine.root;
+  // Captured before the app can fake either.
+  const clock = typeof performance === 'object' ? performance.now.bind(performance) : Date.now.bind(Date);
+  const wall = Date.now.bind(Date);
   const parts = new Map<string, Part>();
   // The part the realm writes to now, and the last one it wrote to that was not idle.
   let part: Part | undefined;
@@ -120,7 +142,7 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
     if (key === '') return undefined;
     let found = parts.get(key);
     if (found === undefined) {
-      found = { tape: [], at: [], keys: [], visits: 0, notes: [], unnoted: 0, spoken: 0, handed: 0, bytes: 0, modules: new Set(), left: false, opening: undefined, dropped: false };
+      found = { tape: [], stamps: [], opened: wall() - clock(), at: [], keys: [], visits: 0, notes: [], unnoted: 0, spoken: 0, handed: 0, bytes: 0, modules: new Set(), left: false, opening: undefined, dropped: false, steps: new Map() };
       parts.set(key, found);
     }
     return found;
@@ -146,6 +168,9 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
       part.visits += 1;
       part.dropped = true;
       if (part.tape.length >= limit) return;
+      // Resumed after another's work: the position it resumes at takes up to six bytes in the header.
+      const resumed = part.opening !== undefined && part.left && part.at.length > 0;
+      if (resumed && part.bytes + 6 > PART_TEXT_BYTES) return;
       const row = storyBytes.rowAt(rows.bases, entry & 0x7fffffff);
       if (!part.modules.has(row)) {
         // A row is its id, a count of at most ten digits, two brackets and two commas.
@@ -156,13 +181,14 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
       }
       // A segment opens with the first visit kept, so a part keeping none no longer grows with uptime.
       if (part.opening !== undefined) {
-        const resumed = part.left && part.at.length > 0;
+        if (resumed) part.bytes += 6;
         part.at.push(...Array<number>(resumed ? 2 : 1).fill(part.tape.length));
         part.keys.push(...(resumed ? ['\u0000elsewhere', part.opening] : [part.opening]));
         part.left = false;
         part.opening = undefined;
       }
       part.tape.push(entry);
+      part.stamps.push(part.opened + clock());
       part.dropped = false;
       open += 1;
     },
@@ -174,16 +200,21 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
       into[kind] += 1;
       return true;
     },
-    note(line: string): void {
+    mark(step: string): void {
+      const into = here();
+      if (into !== undefined) into.steps.set(step, into.dropped ? 0 : into.tape.length);
+    },
+    note(line: string, step?: string): void {
       const into = here();
       if (into === undefined) return;
       const bytes = encodedLength(line);
-      if (into.bytes + bytes > PART_TEXT_BYTES) {
+      const at = step === undefined ? into.tape.length : (into.steps.get(step) ?? 0);
+      if (into.bytes + bytes > PART_TEXT_BYTES || (step !== undefined && at === 0)) {
         into.unnoted += 1;
         return;
       }
       into.bytes += bytes;
-      into.notes.push([into.tape.length, engine.current().key, line]);
+      into.notes.splice(placeOf(into.notes, at), 0, [at, engine.current().key, line]);
     },
     take(key: string): Taken | undefined {
       const taken = parts.get(key);
@@ -192,8 +223,13 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
       if (taken === last) last = undefined;
       if (taken === undefined) return undefined;
       open -= taken.tape.length;
-      const { tape, at, keys, visits, notes, unnoted } = taken;
-      return { tape: Int32Array.from(tape), visits, at, keys, notes, unnoted };
+      const { tape, stamps, opened, left, at, keys, visits, notes, unnoted } = taken;
+      // Left and never resumed: what came after its last visit crossed another's work.
+      if (left && at.length > 0) {
+        at.push(tape.length);
+        keys.push('\u0000elsewhere');
+      }
+      return { tape: Int32Array.from(tape), stamps: Float64Array.from(stamps), end: opened + clock(), visits, at, keys, notes, unnoted };
     },
     holding() {
       let notes = 0;
@@ -204,4 +240,4 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
 }
 
 // The constants and helpers `createParts` closes over, for a page that is sent its source: see `story/page.ts`.
-export = { createParts, PART_LIMIT, PART_NOTES, PART_TEXT_BYTES, utf8Length, encodedLength };
+export = { createParts, PART_LIMIT, PART_NOTES, PART_TEXT_BYTES, utf8Length, encodedLength, placeOf };

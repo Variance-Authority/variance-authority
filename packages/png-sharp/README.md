@@ -56,6 +56,19 @@ that costs you:
   edge runtime, a bundle that cannot contain one — cannot use this package. Use
   `@variance-authority/png` alone there; it needs only `Buffer`, and compares,
   but cannot accept a baseline.
+- Keep one `sharp` version in the tree. Each `sharp` release pins its own
+  libvips package, and its binary opens the first libvips package it finds
+  beside its own folder, not the one Node would resolve for it. When another
+  dependency brings a second `sharp`, a package manager that hoists can leave
+  that one's libvips beside ours, and on Linux the binary then fails to load
+  with `ERR_DLOPEN_FAILED` naming a `libvips-cpp.so` file. Pin one version with
+  `resolutions` (yarn), `overrides` (npm) or `pnpm.overrides` (pnpm).
+
+`variance accept` and the CLI's `decoder: "sharp"` setting name this case when
+`sharp` does not load: the libvips version this `sharp` pins, the one beside
+its binary, and where that one was found. The advice is
+`sharpLoadAdvice(error)` from `@variance-authority/png-sharp/load-failure`,
+which loads without `sharp`.
 
 [Native code](https://variance-authority.dev/docs/native-code) has the full
 picture, including what a CI image needs.
@@ -138,7 +151,8 @@ colour change of up to 1%, `strict` forgives nothing. Both are reported so that
 forgiveness". `total` is the pixels on the compared canvas — the union of the
 two boxes, so a size change is a difference in the padded rows rather than a
 refusal to compare. `mask.data` (omitted above, it is 1,024,000 bytes) is one
-byte per pixel, `1` where the pixel differs.
+byte per pixel, `0` where the pixel is the same and otherwise its grade, 1 to 4,
+by how far its colour moved.
 
 Drop `{ decoder: sharpDecoder }` and the same call decodes with `pngjs` and
 prints the same numbers. `sharpDecoder.decode(bytes)` is the lower seam, when

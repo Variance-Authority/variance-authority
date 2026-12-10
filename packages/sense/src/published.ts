@@ -20,21 +20,31 @@
 // compass: variance-authority.reach.source-index
 
 import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import type { FileRecord, Uses } from '@variance-authority/core/relate';
 import type { Digest } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { ParseCache, ParseKey, Parsed } from './cache.js';
-import { seedPaths } from './files.js';
+import { keyFor, parseWay, seedPaths } from './files.js';
 import type { NativeGitTree } from './native.js';
 import { realPath } from './resolve.js';
 import { placesOf, type Progress } from './progress.js';
 import { sourceIndexPath } from './source-index.js';
-import { updateNatively } from './native-update.js';
+import { updateNatively, type OtherIndex } from './native-update.js';
 import { parseStoresFor } from './parse-store.js';
+import { native as addon } from './addon.js';
 import { markCheckout } from './test-selection/cache-layers.js';
 import { openSourceIndexFile, type SourceIndexState } from './source-index-file.js';
 import { SOURCE_INDEX_VERSION } from './source-index-format.js';
+import {
+  dropSourceIndex,
+  fetchedSourceIndexPath,
+  keepSourceIndexLayered,
+  sourceIndexLayered,
+  sourceIndexWrittenIn,
+  sweepFetchedSourceIndexes,
+  type SourceIndexLayered,
+} from './source-index-copy.js';
 import { usesOf } from './uses.js';
 
 /** One published generation, opened for reading. */
@@ -60,6 +70,18 @@ export interface PublishedSources {
    * above when a walk asks for an edge. Nothing is stored for it.
    */
   readonly uses: Uses;
+  /**
+   * What the generation holds of one file beyond its record: the parse its
+   * text was read into, and what each of the parse's specifiers resolved to,
+   * in the parse's order. Undefined for a file the generation does not hold.
+   */
+  readonly indexed: (file: string) => IndexedFile | undefined;
+}
+
+/** {@link PublishedSources.indexed}: a file's parse and the targets its specifiers resolved to. */
+export interface IndexedFile {
+  readonly parsed?: Parsed;
+  readonly targets: readonly (string | undefined)[];
 }
 
 /** Open the published generation at `path`. Reads the index and nothing else. */
@@ -82,6 +104,13 @@ export async function readPublishedSources(path: string): Promise<PublishedSourc
     cache,
     generation: file.generation,
     uses: usesOf(stored.records, cache),
+    indexed: (file) => {
+      const held = stored.records.get(file);
+      if (held === undefined) return undefined;
+      const digest = held.record.digest;
+      const parsed = digest === undefined ? undefined : cache.get(keyFor(digest, parseWay(file)));
+      return { ...(parsed === undefined ? {} : { parsed }), targets: held.targets ?? [] };
+    },
   };
 }
 
@@ -114,15 +143,46 @@ export function sourcesWithin(
 export interface SourceUpdateOptions {
   /** The index to update. The checkout's own, from `sourceIndexPath`, when absent. */
   readonly index?: string;
-  /** `false` reads each file's bytes from the working tree, as `scanRelations` takes it. */
+  /** `false` reads each file's bytes from the working tree rather than from git's packs. */
   readonly packs?: boolean;
   /** Told each step as it starts and ends: the git listing, then the read of what changed. */
   readonly progress?: Progress;
   /**
-   * The directories below `root` the index covers, as `scanRelations` takes
-   * them: what they hold and what it reaches. The whole of `root` when absent.
+   * The directories below `root` the index covers: what they hold and what
+   * it reaches. The whole of `root` when absent.
    */
   readonly dirs?: readonly string[];
+  /**
+   * Asked when the index is missing or another release's: places at `into` one
+   * CI published, such as the mainline's, and says whose it is. The update asks
+   * it as it starts, lists the checkout meanwhile, and offers the addon what it
+   * placed to start from; the addon writes the index, and `into` is removed.
+   * `signal` aborts when another checkout's index fits, which the update starts
+   * from without waiting: the fetch then stops and places nothing.
+   */
+  readonly fetch?: SourceFetch;
+  /**
+   * Ask `fetch` over an index this release wrote too, once an update started
+   * it from a fetched index: `held` names it, and the addon writes the
+   * checkout's part over what `fetch` places. `variance index` asks; a reader
+   * that only brings the index up to date does not.
+   */
+  readonly layer?: boolean;
+}
+
+/**
+ * {@link SourceUpdateOptions.fetch}: whose index it placed at `into`, if any,
+ * and what to keep as the index's layered base: kept once the addon started
+ * from the placed index, and, over `held`, when nothing was placed. `held` is
+ * the index the update writes, given only when it stands, whose segments the
+ * fetch links rather than downloads and whose layered base it reads.
+ */
+export type SourceFetch = (root: string, into: string, signal: AbortSignal, held?: string) => Promise<SourceFetched | undefined>;
+
+/** What a {@link SourceFetch} placed, and the layered base it asks the update to keep. */
+export interface SourceFetched {
+  readonly whose?: string;
+  readonly layered: SourceIndexLayered;
 }
 
 /** What one update read and what it published. */
@@ -132,6 +192,10 @@ export interface SourceUpdate {
   readonly was: SourceIndexState;
   /** The format version the index was written in, when `was` is `other-version`. */
   readonly written?: number;
+  /** The index of another checkout this one started from, when it had none to stand on. */
+  readonly from?: string;
+  /** Whose index this update started from, fetched in place of one another release wrote. */
+  readonly fetched?: string;
   /**
    * What the file system refused when this update wrote the index. Present only
    * then: the counts describe the scan, and the index on disk is what it was.
@@ -181,15 +245,65 @@ export async function updateSourceIndex(
   const missing = !existsSync(path);
   // An index kept in the checkout's own cache, its own or one beside it, reads the cache's parse store before it opens a file.
   // Asked now, answered while git lists: every route below awaits it.
-  const asked = dirname(path) === dirname(sourceIndexPath(where)) ? parseStoresFor(where) : undefined;
+  const cached = dirname(path) === dirname(sourceIndexPath(where));
+  const asked = cached ? parseStoresFor(where) : undefined;
   asked?.catch(() => undefined);
-  const everything = `reading every file of ${placesOf(where, dirs)}, because there is no index to update`;
-  const natively = await updateNatively(realPath(where), path, options.progress, dirs, asked, missing ? everything : undefined, options.packs);
+  // A checkout with none to stand on — missing, damaged, another release's — starts from another checkout's, and reads what differs from it.
+  // Asked while the tree is listed, as the stores are: only the addon knows whether this checkout's own chain stands.
+  // A missing index waits for the answer before the listing, to say what it will read; only the addon knows whether one fits.
+  const beside = cached ? indexesBeside(where, basename(path)) : undefined;
+  // Started before the listing: a fetch is the slowest thing an update can wait on, and the listing does not need it.
+  // Dropped when another checkout's index fits: the update starts from that one, and waits on no download.
+  const into = fetchedSourceIndexPath(path);
+  const dropped = new AbortController();
+  const standing = options.fetch === undefined ? undefined : missing ? Promise.resolve('missing' as const) : standingOf(path);
+  // Whether the update has no chain of its own: only then does another checkout's index stand in for CI's.
+  const over = standing?.then((state) => state !== 'stands');
+  const fetching = standing?.then(async (state) => {
+    if (state === 'damaged') return undefined;
+    // Over an index that stands, only one an update started from a fetched index is layered again, and only when asked.
+    const held = state === 'stands' ? path : undefined;
+    if (held !== undefined && (options.layer !== true || await sourceIndexLayered(held) === undefined)) return undefined;
+    await sweepFetchedSourceIndexes(path);
+    // Dropped while the sweep ran: the download is not started at all.
+    return dropped.signal.aborted ? undefined : options.fetch?.(where, into, dropped.signal, held);
+  }).catch(() => undefined);
+  // Removed once both the fetch and the addon are done with it, whichever ends last: a fetch that ends while git lists leaves it for the addon to open.
+  // `into` is this update's alone, so a fetch that outlives it removes nothing of another's.
+  let finished = (): void => undefined;
+  const opened = new Promise<void>((resolve) => { finished = resolve; });
+  const removed = fetching?.then(() => opened).then(() => dropSourceIndex(into)).catch(() => undefined);
+  let waited = false;
+  const reading = !missing ? undefined : (await beside ?? []).length > 0
+    ? `reading the files of ${placesOf(where, dirs)} that differ from another checkout's index, or every file if none of theirs fits`
+    : `reading every file of ${placesOf(where, dirs)}, because there is no index to update`;
+  // The addon tries CI's after every checkout's: one on this machine is nearer.
+  const published = over === undefined || fetching === undefined ? undefined : {
+    over,
+    placed: async () => {
+      waited = true;
+      return (await fetching)?.whose === undefined ? undefined : into;
+    },
+    drop: () => { dropped.abort(); },
+  };
+  // A fetch the update waited on has ended, and its copy is gone before the update answers.
+  // One it never waited on is dropped, and neither it nor what removes its copy holds the update: a remote that hears no abort keeps neither.
+  const natively = await updateNatively(realPath(where), path, options.progress, dirs, asked, reading, options.packs, beside, published)
+    .finally(async () => {
+      dropped.abort();
+      finished();
+      if (waited) await removed;
+    });
+  const answer = waited ? await fetching : undefined;
   if (options.index === undefined) markCheckout(realPath(where));
+  const fetched = answer?.whose !== undefined && natively.from === into ? answer.whose : undefined;
+  await keepLayered(path, missing || natively.rebuilt !== undefined, natively.refused === undefined ? answer : undefined, fetched !== undefined);
   return {
     path,
     was: missing ? 'missing' : natively.rebuilt ?? 'published',
     ...(natively.written === undefined ? {} : { written: natively.written }),
+    ...(fetched === undefined ? {} : { fetched }),
+    ...(natively.from === undefined || fetched !== undefined ? {} : { from: natively.from }),
     ...(natively.refused === undefined ? {} : { refused: natively.refused }),
     files: natively.files,
     reread: natively.reread,
@@ -197,6 +311,39 @@ export async function updateSourceIndex(
     readStartedAt,
     ...(natively.listing === undefined ? {} : { listing: natively.listing }),
   };
+}
+
+/**
+ * Keep what the index at `path` is now layered over. An index the update
+ * started from the fetched one is layered over it; one that was built or
+ * rebuilt otherwise over none. Over one that stands, a fetch that placed
+ * nothing keeps the merge base it asked about; one the addon did not start
+ * from keeps nothing, so the next update asks again.
+ */
+async function keepLayered(path: string, built: boolean, answer: SourceFetched | undefined, started: boolean): Promise<void> {
+  if (started) await keepSourceIndexLayered(path, answer?.layered);
+  else if (built) await keepSourceIndexLayered(path, undefined);
+  else if (answer !== undefined && answer.whose === undefined) await keepSourceIndexLayered(path, answer.layered);
+}
+
+/**
+ * What the index at `path` is to a fetch: one this release wrote, which CI's is
+ * layered under again only once the merge base moved; another release's, which
+ * CI's replaces; or one that is damaged, which is the primary checkout's to
+ * stand in for, by `others`, and never CI's.
+ */
+async function standingOf(path: string): Promise<'stands' | 'other' | 'damaged'> {
+  const written = await sourceIndexWrittenIn(path);
+  return written === undefined ? 'damaged' : written === SOURCE_INDEX_VERSION ? 'stands' : 'other';
+}
+
+/**
+ * The index named `name` every other checkout of the repository keeps for `where`, the primary first, where one does, with the
+ * parse store that checkout fills: its records are proven against that store, where this run would find it. The addon
+ * lists them (`native/src/checkout_layers.rs`), as it does for the native CLI. None without the addon.
+ */
+async function indexesBeside(where: string, name: string): Promise<readonly OtherIndex[]> {
+  return await addon()?.indexesBeside(realPath(where), name) ?? [];
 }
 
 /** The refusal a reader gives in CI when the index it reads was never published. */
@@ -215,6 +362,8 @@ export interface PublishedSourcesOptions {
   readonly index?: string;
   /** How a local update reads bytes, as {@link SourceUpdateOptions} takes it. */
   readonly packs?: boolean;
+  /** What a local update starts from when the index is another release's, as {@link SourceUpdateOptions} takes it. */
+  readonly fetch?: SourceFetch;
 }
 
 /**
@@ -263,6 +412,7 @@ export async function publishedThrough<Read extends { readonly state: SourceInde
   await updateSourceIndex(root, {
     index: path,
     ...(options.packs === undefined ? {} : { packs: options.packs }),
+    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
   });
   return read(path);
 }

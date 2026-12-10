@@ -12,12 +12,11 @@ use std::collections::HashSet;
 
 use napi_derive::napi;
 
-use crate::chain_lookup::fold;
+use crate::chain_lookup::live_records;
 use crate::compact::Layer;
 use crate::help_usage::kind_of;
-use crate::orient_map_read::beside;
 use crate::package_graph::{join_parses, Crossing};
-use crate::package_owners::{owners, NO_OWNER};
+use crate::package_owners::{Ownership, NO_OWNER};
 
 /// One import that binds a local name to an export named otherwise.
 #[napi(object)]
@@ -43,7 +42,7 @@ pub struct Alias {
 /// A namespace import names no export and is left out. So is a binding an
 /// `export … from` writes: its name is the one the file publishes, not one it
 /// binds, and the export list is what answers it.
-pub(crate) fn aliases(root: &str, layers: &[Layer], local: &str) -> Vec<Alias> {
+pub(crate) fn aliases(owners: &Ownership, layers: &[Layer], local: &str) -> Vec<Alias> {
     // The digests whose parse binds the name somewhere on the chain; the
     // file's newest parse is joined below and asked again. A layer whose
     // dictionary never names it binds it nowhere, and is not read.
@@ -61,7 +60,7 @@ pub(crate) fn aliases(root: &str, layers: &[Layer], local: &str) -> Vec<Alias> {
         }
     }
     if binding.is_empty() { return Vec::new(); }
-    let mut crossings: Vec<Crossing> = fold(layers)
+    let mut crossings: Vec<Crossing> = live_records(layers)
         .into_iter()
         .filter(|&(_, (layer, row))| {
             let (stored, records) = (&layers[layer].stored, &layers[layer].records);
@@ -71,8 +70,6 @@ pub(crate) fn aliases(root: &str, layers: &[Layer], local: &str) -> Vec<Alias> {
         .collect();
     crossings.sort_unstable_by(|a, b| crate::order::code_unit(a.file, b.file));
     join_parses(layers, &mut crossings);
-    let paths = beside(root, crossings.iter().map(|crossing| crossing.file));
-    let owners = owners(root, &paths);
     let mut found = Vec::new();
     for crossing in &crossings {
         let Some((layer, row)) = crossing.parse else { continue };

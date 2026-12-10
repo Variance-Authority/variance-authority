@@ -1,17 +1,19 @@
 //! What a Rust file asks for and what it publishes.
 //!
 //! [`resolve_rust.rs`](../resolve_rust.rs) carries the argument, and
-//! `rust.test.ts` holds this reader to it: a `mod` declaration names a file and
+//! `rust.test.ts` holds this reader to it, and `rust_tests.rs` to the items a
+//! macro call writes: a `mod` declaration names a file and
 //! can be a hole, a `use` path names an item whose module prefix is a fact about
 //! the disk, so every `use` is guessed and a written `mod` beats it.
 
 use std::collections::{HashMap, HashSet};
 
-use tree_sitter::{Node, Tree};
+use tree_sitter::{Node, Range, Tree};
 
-use super::rust_paths::{anchored, qualified, Named, Scope};
+use super::rust_paths::{anchored, binding, qualified, used, Named, Scope};
 use super::shape::{Binding, Export, Kind, Read, Request, NAMESPACE_NAME};
-use super::{declaration, kind_of, line_of, named_children, text_of, visibility};
+use super::{declaration, kind_of, line_of, named_children, text_of, visibility, RustKind};
+use crate::grammar::{self, Grammar};
 use crate::harvest::SourceSymbol;
 
 struct Gathering {
@@ -21,7 +23,7 @@ struct Gathering {
     broken: bool,
 }
 
-pub fn read(file: &str, source: &str, tree: &Tree) -> Read {
+pub fn read(source: &str, tree: &Tree) -> Read {
     let root = tree.root_node();
     let mut held = Gathering {
         requests: Vec::new(),
@@ -40,7 +42,7 @@ pub fn read(file: &str, source: &str, tree: &Tree) -> Read {
             Some(held.exports)
         },
         unknown: held.broken.then(|| {
-            format!("{file} did not parse cleanly as Rust, so what it imports may be incomplete.")
+            "did not parse cleanly as Rust, so what it imports may be incomplete.".to_owned()
         }),
         ..Read::default()
     }
@@ -60,42 +62,97 @@ pub fn declarations(tree: &Tree, source: &str) -> Vec<SourceSymbol> {
 /// `open` is whether every inline module of `prefix` is `pub`.
 fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, held: &mut Vec<SourceSymbol>) {
     let children = named_children(node);
+    let written = written_among(&children, source);
+    let children = spliced(&children, &written);
     for at in 0..children.len() {
         let node = children[at];
-        let Some(name) = (match node.kind() {
+        let Some(name) = (match node.rust_kind() {
             "mod_item" | "macro_definition" => node.child_by_field_name("name").map(|name| text_of(name, source).to_string()),
             _ => named(node, source),
         }) else {
             continue;
         };
-        let Some(kind) = kind_of(node.kind()) else { continue };
+        let Some(kind) = kind_of(node.rust_kind()) else { continue };
         let path: Vec<String> = prefix.iter().cloned().chain([name]).collect();
         let shared = published(node, source);
         if prefix.is_empty() || !(open && shared) {
             // A `macro_rules!` has no module path: it is named as written.
-            let named = if node.kind() == "macro_definition" { path[path.len() - 1].clone() } else { path.join("::") };
+            let named = if node.rust_kind() == "macro_definition" { path[path.len() - 1].clone() } else { path.join("::") };
             let mut symbol = declaration(&children, at, named, kind, source, between_doc_and_item);
             // A `macro_rules!` is in scope by where it is written, and
             // `#[macro_export]` or `#[macro_use]` carry it further: never by
             // the module rule an item's visibility follows. A `pub` item
             // inside a private inline module reaches as far as the modules
             // around it let it, which the item alone does not say.
-            if node.kind() != "macro_definition" && (prefix.is_empty() || !shared) {
+            if node.rust_kind() != "macro_definition" && (prefix.is_empty() || !shared) {
                 symbol.reach = Some("module");
             }
             held.push(symbol);
         }
-        if let Some(body) = (node.kind() == "mod_item").then(|| node.child_by_field_name("body")).flatten() {
+        if let Some(body) = (node.rust_kind() == "mod_item").then(|| node.child_by_field_name("body")).flatten() {
             declared_in(body, source, &path, open && shared, held);
         }
     }
+}
+
+/// The macro calls among `children` that write items, each with what it writes.
+pub(super) fn written_among<'t>(children: &[Node<'t>], source: &str) -> Vec<(Node<'t>, Tree)> {
+    children.iter().filter_map(|child| Some((*child, written_in(*child, source)?))).collect()
+}
+
+/// `children` with the items each macro call among them writes right after
+/// the call, read as if written in its place.
+pub(super) fn spliced<'a>(children: &[Node<'a>], written: &'a [(Node<'a>, Tree)]) -> Vec<Node<'a>> {
+    let mut all = Vec::with_capacity(children.len());
+    for child in children {
+        all.push(*child);
+        if let Some((_, tree)) = written.iter().find(|(call, _)| call == child) {
+            all.extend(named_children(tree.root_node()));
+        }
+    }
+    all
+}
+
+/// The macro call a node in an item's place is: the node itself, or the call
+/// a statement `call!( … );` holds.
+pub(super) fn call_of(node: Node) -> Option<Node> {
+    match node.rust_kind() {
+        "macro_invocation" => Some(node),
+        "expression_statement" => node.named_child(0).filter(|call| call.rust_kind() == "macro_invocation"),
+        _ => None,
+    }
+}
+
+/// The items a macro call written in an item's place writes, parsed from its
+/// arguments as if nothing else were written, each keeping its line in the
+/// file: `self_cell!( … struct Opened … )`, `thread_local! { static … }`. A
+/// macro may take any tokens and expand them to anything, so only arguments
+/// that parse cleanly as Rust count, and a call such as `paste!` that reshapes
+/// its tokens writes nothing here.
+fn written_in(node: Node, source: &str) -> Option<Tree> {
+    let call = call_of(node)?;
+    let tokens = named_children(call).into_iter().find(|child| child.rust_kind() == "token_tree")?;
+    let (open, close) = (tokens.child(0)?, tokens.child(tokens.child_count().checked_sub(1)?)?);
+    if open.end_byte() >= close.start_byte() {
+        return None;
+    }
+    let range = Range {
+        start_byte: open.end_byte(),
+        end_byte: close.start_byte(),
+        start_point: open.end_position(),
+        end_point: close.start_position(),
+    };
+    let written = grammar::parse_within(Grammar::Rust, source, range)?;
+    let root = written.root_node();
+    let item = |item: &Node| item.rust_kind() == "use_declaration" || kind_of(item.rust_kind()).is_some();
+    (!root.has_error() && named_children(root).iter().any(item)).then_some(written)
 }
 
 /// What rustdoc attaches a doc across: an attribute, and a plain comment, which
 /// the lexer drops before rustdoc sees a token. The grammar marks a doc comment
 /// `outer` or `inner`, so a comment with neither is plain.
 fn between_doc_and_item(node: Node) -> bool {
-    match node.kind() {
+    match node.rust_kind() {
         "attribute_item" => true,
         "line_comment" | "block_comment" => node.child_by_field_name("outer").is_none() && node.child_by_field_name("inner").is_none(),
         _ => false,
@@ -108,12 +165,14 @@ fn between_doc_and_item(node: Node) -> bool {
 fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
     let top = prefix.is_empty();
     let children = named_children(node);
+    let written = written_among(&children, source);
+    let children = spliced(&children, &written);
     let scope = scope_of(&children, source, prefix);
     for (at, child) in children.iter().enumerate() {
-        if child.kind() == "ERROR" || child.is_missing() {
+        if child.rust_kind() == "ERROR" || child.is_missing() {
             held.broken = true;
         }
-        match child.kind() {
+        match child.rust_kind() {
             "mod_item" => {
                 let Some(name) = child
                     .child_by_field_name("name")
@@ -286,24 +345,21 @@ fn scope_of(children: &[Node], source: &str, prefix: &[String]) -> Scope {
         prefix: prefix.to_vec(),
         mods: children
             .iter()
-            .filter(|child| child.kind() == "mod_item")
+            .filter(|child| child.rust_kind() == "mod_item")
             .filter_map(|child| child.child_by_field_name("name"))
             .map(|name| text_of(name, source).to_string())
             .collect::<HashSet<_>>(),
         bound: HashMap::new(),
     };
     let mut bound = HashMap::new();
-    for child in children.iter().filter(|child| child.kind() == "use_declaration") {
+    for child in children.iter().filter(|child| child.rust_kind() == "use_declaration") {
         let Some(argument) = child.child_by_field_name("argument") else {
             continue;
         };
         for (path, local, glob) in used(argument, source, &[]) {
-            let Some(local) = local.or_else(|| path.last().cloned()) else {
+            let Some(local) = binding(&path, local, glob) else {
                 continue;
             };
-            if glob || local == "self" || local == "super" || local == "crate" {
-                continue;
-            }
             if let Some(full) = anchored(&path, &scope) {
                 bound.insert(local, full);
             }
@@ -318,8 +374,8 @@ fn attributes<'tree>(before: &[Node<'tree>]) -> Vec<Node<'tree>> {
     before
         .iter()
         .rev()
-        .take_while(|node| matches!(node.kind(), "attribute_item" | "line_comment" | "block_comment"))
-        .filter(|node| node.kind() == "attribute_item")
+        .take_while(|node| matches!(node.rust_kind(), "attribute_item" | "line_comment" | "block_comment"))
+        .filter(|node| node.rust_kind() == "attribute_item")
         .copied()
         .collect()
 }
@@ -353,7 +409,7 @@ pub(super) const ITEMS: [&str; 8] = [
 ];
 
 fn named(node: Node, source: &str) -> Option<String> {
-    if !ITEMS.contains(&node.kind()) {
+    if !ITEMS.contains(&node.rust_kind()) {
         return None;
     }
     node.child_by_field_name("name")
@@ -364,20 +420,22 @@ fn named(node: Node, source: &str) -> Option<String> {
 /// `pub(super)` among them, but not `pub(self)` or `pub(in self)`, which are
 /// no `pub` at all.
 fn published(node: Node, source: &str) -> bool {
-    named_children(node)
-        .into_iter()
-        .filter(|child| child.kind() == "visibility_modifier")
-        .any(|modifier| !matches!(visibility(modifier, source).as_str(), "pub(self)" | "pub(inself)"))
+    let mut cursor = node.walk();
+    let published = node
+        .named_children(&mut cursor)
+        .filter(|child| child.rust_kind() == "visibility_modifier")
+        .any(|modifier| !matches!(visibility(modifier, source).as_str(), "pub(self)" | "pub(inself)"));
+    published
 }
 
 /// The filename in `#[path = "other.rs"]`, when `node` is that attribute.
 fn path_attribute(node: Node, source: &str) -> Option<String> {
-    if node.kind() != "attribute_item" {
+    if node.rust_kind() != "attribute_item" {
         return None;
     }
     let attribute = named_children(node)
         .into_iter()
-        .find(|child| child.kind() == "attribute")?;
+        .find(|child| child.rust_kind() == "attribute")?;
     let parts = named_children(attribute);
     let key = parts.first()?;
     if text_of(*key, source) != "path" {
@@ -386,7 +444,7 @@ fn path_attribute(node: Node, source: &str) -> Option<String> {
     let value = attribute
         .child_by_field_name("value")
         .or_else(|| parts.get(1).copied())?;
-    if !value.kind().ends_with("string_literal") {
+    if !value.rust_kind().ends_with("string_literal") {
         return None;
     }
     Some(unquoted(text_of(value, source)))
@@ -405,90 +463,6 @@ fn unquoted(text: &str) -> String {
     rest.strip_suffix('"').unwrap_or(rest).to_string()
 }
 
-/// One `use` argument flattened into the item paths it names, each with the
-/// name it binds when it renames one, and whether it is a `*`, whose path is
-/// the module it takes every item of.
-pub(super) fn used(node: Node, source: &str, prefix: &[String]) -> Vec<(Vec<String>, Option<String>, bool)> {
-    match node.kind() {
-        "scoped_identifier" => {
-            let mut path = prefix.to_vec();
-            path.extend(segments(Some(node), source));
-            vec![(without_self(path), None, false)]
-        }
-        "scoped_use_list" => {
-            let mut base = prefix.to_vec();
-            base.extend(segments(node.child_by_field_name("path"), source));
-            match node.child_by_field_name("list") {
-                None => Vec::new(),
-                Some(list) => named_children(list)
-                    .into_iter()
-                    .flat_map(|child| used(child, source, &base))
-                    .collect(),
-            }
-        }
-        "use_list" => named_children(node)
-            .into_iter()
-            .flat_map(|child| used(child, source, prefix))
-            .collect(),
-        "use_as_clause" => {
-            let mut path = prefix.to_vec();
-            path.extend(segments(node.child_by_field_name("path"), source));
-            let alias = node
-                .child_by_field_name("alias")
-                .map(|alias| text_of(alias, source).to_string());
-            vec![(without_self(path), alias, false)]
-        }
-        "use_wildcard" => {
-            // `use a::b::*` — the module is the whole path, and the `*` names no item.
-            match named_children(node).first() {
-                None => Vec::new(),
-                Some(inner) => {
-                    let mut path = prefix.to_vec();
-                    path.extend(segments(Some(*inner), source));
-                    vec![(without_self(path), None, true)]
-                }
-            }
-        }
-        _ => {
-            let own = segments(Some(node), source);
-            if own.is_empty() {
-                return Vec::new();
-            }
-            let mut path = prefix.to_vec();
-            path.extend(own);
-            vec![(without_self(path), None, false)]
-        }
-    }
-}
-
-/// `self` inside a list names the module the list hangs off, not a thing in it.
-///
-/// `use crate::git::{self, Oid}` asks for `crate::git` twice over — once as the
-/// module and once as a name in it — and only the first spelling is a module
-/// path. Left in, the same file is asked for under two keys and the request the
-/// dedupe keeps is the one nobody wrote.
-fn without_self(path: Vec<String>) -> Vec<String> {
-    if path.len() > 1 && path.last().is_some_and(|last| last == "self") {
-        return path[..path.len() - 1].to_vec();
-    }
-    path
-}
-
-fn segments(node: Option<Node>, source: &str) -> Vec<String> {
-    let Some(node) = node else {
-        return Vec::new();
-    };
-    if node.kind() == "scoped_identifier" {
-        let mut held = segments(node.child_by_field_name("path"), source);
-        if let Some(name) = node.child_by_field_name("name") {
-            held.push(text_of(name, source).to_string());
-        }
-        return held;
-    }
-    // `crate`, `super`, `self` are their own node types, and their text is the word.
-    let text = text_of(node, source);
-    if text.is_empty() || text.contains('\n') {
-        return Vec::new();
-    }
-    vec![text.to_string()]
-}
+#[cfg(test)]
+#[path = "rust_tests.rs"]
+mod tests;

@@ -18,7 +18,7 @@ Six fields touch this project, and only one of them is the one people assume.
 | Regression test selection | Which tests need to run for this change? | [`selecting.md`](../selecting.md), [`source.md`](../source.md) |
 | Flake detection | Is this failure about the change? | [`flakiness.md`](../flakiness.md) |
 | Fault localization | Which line caused it? | [`attribution.md`](../attribution.md) |
-| Coverage adequacy | Is this suite good enough? | [`better-tests.md`](../better-tests.md), [`tests.md`](../tests.md) |
+| Coverage adequacy | Is this suite good enough? | [`better-tests.md`](../better-tests.md), [`tests.md`](../tests.md), [`own-fewer-tests.md`](../own-fewer-tests.md) |
 | Codebase orientation for agents | Where should an agent read first? | [`orientation.md`](../orientation.md) |
 
 ## Test-to-code traceability
@@ -222,6 +222,24 @@ above) applied per commit; we found no work that publishes a record that way.
 [Journal 0078](journal/0078-a-record-behind-the-merge-base-narrows-best-effort.md)
 models a record behind the merge base, what selection over it can promise,
 and measures its lag here.
+
+### Parallel changes seen before the merge
+
+**Proactive conflict detection** finds where unmerged changes meet before any
+of them lands. **Palantír** (Sarma, Redmiles and van der Hoek, *Palantír: Early
+Detection of Development Conflicts Arising from Parallel Code Changes*, TSE
+2012) shows each developer which artifacts other workspaces are changing, and
+how much. **Crystal** (Brun, Holmes, Ernst and Notkin, *Proactive Detection of
+Collaboration Conflicts*, ESEC/FSE 2011) speculatively merges collaborators'
+repositories in the background and reports textual, build and test conflicts
+before anyone pulls. SubmitQueue's conflict analysis (above) does the same over
+build targets, inside the queue.
+
+**What it means here.** `ask concurrent` is Palantír's awareness over git's
+own places — worktrees and open pull requests — at the granularity of a line
+in one merge base, and it stops there: it merges nothing, builds nothing and
+calls no meeting a conflict. Crystal's speculative merge and test run are the
+step beyond it.
 
 ## Flake detection without a rerun
 
@@ -433,6 +451,98 @@ has to say which of the two it is beating it on. Nothing here slices to the
 assertion, and [spec 0035](../specs/0035-a-flake-is-what-the-run-did-not-execute.md)
 is the nearest place that changes.
 
+### Reduction: what a test adds alone
+
+**Harrold, Gupta and Soffa** (*A Methodology for Controlling the Size of a Test
+Suite*, TOSEM 1993) started the field: keep a representative subset of a suite
+that meets every requirement the whole suite meets, and drop a test whose
+requirements the others already meet. The smallest such subset is hard to find,
+so a heuristic approximates it. A requirement is anything mapped to the tests
+that satisfy it, and they showed it with data-flow testing.
+
+What that costs was measured twice, with opposite answers. **Wong, Horgan,
+London and Mathur** (*Effect of Test Set Minimization on Fault Detection
+Effectiveness*, ICSE 1995) shrank test sets with coverage held constant and
+found little or no loss of fault detection. **Rothermel, Harrold, Ostrin and
+Hong** (*An Empirical Study of the Effects of Minimization on the Fault
+Detection Capabilities of Test Suites*, ICSM 1998; with von Ronne in place of
+Ostrin, *Empirical Studies of Test-Suite Reduction*, STVR 2002) asked the same
+question on other suites and found that minimization can severely
+compromise it. Coverage kept is not detection kept, and
+[`on-testing.md`](../on-testing.md#coverage-opens-the-question-it-does-not-close-it)
+tells its reader so.
+
+**Shi, Gyori, Gligoric, Zaytsev and Marinov** (*Balancing Trade-offs in
+Test-suite Reduction*, FSE 2014) changed the requirement and the yardstick. A
+test is kept for the mutants it kills, a reduced suite may give up some
+requirements for size (*inadequate* reduction), and a reduction is judged over
+the versions after the one it was cut on. They compared reductions on 18
+projects, 261,235 tests and 3,590 commits. Reduction by statement coverage cut
+suites by 62.9% on average and lost up to 20.5% of killed mutants; reduction by
+killed mutants lost none, with reduced suites 11.9 percentage points larger.
+The reductions held across the later versions, whichever requirement they
+used.
+
+**What it means here.** What one test adds over the tests inside it is
+[ADR 0086](adr/0086-a-subject-is-read-as-the-narrower-subjects-inside-it.md)'s
+`own` / `reached` split, which that ADR sets against minimization, and
+whether a suite can lose a test is checked by removing one candidate at a time
+and seeing that the rest still fail for its risks, as
+[`own-fewer-tests.md`](../own-fewer-tests.md) tells its reader. Neither reads
+redundancy from coverage alone, and Rothermel et al. measured what that would
+cost.
+[#2039](https://github.com/Variance-Authority/variance-authority/issues/2039)
+proposes reading a test as unique or redundant by the breaks it alone notices,
+over the tests a team already has, naming a candidate rather than deleting one.
+That is Shi et al.'s redundancy with killed mutants as the requirement: a test
+is redundant when the others kill every mutant it kills, so two tests that kill
+the same mutant are each redundant, and a suite can lose only one of them. Shi
+et al.'s yardstick is the check that reading would not make: whether a
+reduction cut at one commit still loses nothing at the next. In their projects
+it did.
+
+### Recorded sessions in place of tests
+
+**Mugshot** (Mickens, Elson and Howell, *Mugshot: Deterministic Capture and
+Replay for JavaScript Applications*, NSDI 2010) is the published form. It logs
+the events and nondeterministic inputs of a running JavaScript page in an
+unmodified browser, so a past execution can be replayed exactly, and reported
+20–80 KB of log a minute and a slowdown of about 7% for games with high event
+rates. It was built to replay an execution for debugging and analysis, not to
+test a change.
+
+**Meticulous** turns the same capture into regression testing, and its own
+documentation states the mechanism. A script tag on development and staging
+environments, or on every environment including production, records the sessions
+people and agents run there, with their user events, browser storage, and every
+request and response body, and agents generate more sessions where coverage is
+thin. It keeps a set of sessions chosen to cover the code they ran together, and
+replaces sessions that "no longer add unique coverage". On a pull request it
+replays the sessions that run the changed code on base and head with "no live
+backend": by default each request the browser makes is answered from the
+recording, and a recording that no longer matches is patched from a newer
+response of the same shape. A team can choose which requests pass through to the
+running app, and a Next.js App Router app passes its server-component requests
+through by default. It compares the screenshots pixel by pixel, in a browser it
+describes as deterministic at every layer. Its figures (runs under two minutes,
+noise down "a couple orders of magnitude") name no codebase and no baseline, and
+a co-founder's case for replacing hand-written tests (Quentin Spencer-Harper,
+*Testing Frontend — Lessons from over a million lines of TypeScript at
+Palantir*, meticulous.ai, January 2025) is argued, not measured.
+
+**What it means here.** Meticulous replaces a team's tests with recorded
+sessions, where this project reads the tests a team has, and the session
+capture and recorded network replay it is built on are what
+[#2041](https://github.com/Variance-Authority/variance-authority/issues/2041)
+lists as not this project's. Two of its parts sit in fields above. Its
+retirement rule is reduction by coverage, the requirement Wong et al. and
+Rothermel et al. measured with opposite answers. Its answer to flakes is an
+environment that cannot vary, where DeFlaker's is a judgement over what a run
+executed, and it publishes no flake rate to set beside either. The nearest
+decision here is narrower: a visual session detects what one subject left
+behind for the next instead of rinsing the world between them
+([ADR 0009](adr/0009-sessions-detect-instead-of-rinse.md)).
+
 ## Codebase orientation for agents
 
 The field that asks where an agent should read before it edits. It splits into
@@ -556,6 +666,39 @@ with no `or` and no user-written query. `variance ask intersection` takes the
 same step one level up: its operands are whole questions, each read uncapped,
 which is the composition a query language gives for free and a fixed set of
 questions has to name.
+
+**Grouping a search answer by structure** answers the step before reading:
+which part of the codebase do these words land in? CodeScaleBench's first two
+failures, above, are an agent without that step: a flat list of hits across
+dozens of directories, followed import by import, or the wrong one of them
+picked. The post names the gap as tools to narrow the search space, narrows by
+package and by a hand-written scope, and says nothing of layers. The field has
+three ways to group results:
+
+- **By path or declaration.** IntelliJ IDEA's Find Usages groups usages by
+  module, package, directory and usage type. Sourcegraph's `repo:` and `file:`
+  filters and GitHub's `repo:` and `path:` qualifiers narrow by path, but only
+  to a scope the asker already wrote.
+- **By vertical.** Aggregated web search picks which verticals a query belongs
+  to before it ranks inside one (Arguello, Diaz, Callan & Crespo, *Sources of
+  evidence for vertical selection*, SIGIR 2009).
+- **By cluster.** Scatter/Gather clustered a whole collection by text, and the
+  reader picked clusters to gather and cluster again (Cutting, Karger, Pedersen
+  & Tukey, SIGIR 1992); Hearst & Pedersen (SIGIR 1996) applied it to a query's
+  results. Information foraging (Pirolli & Card, Psychological Review, 1999)
+  names that choice: a reader picks a patch by its scent, then reads inside it.
+
+Conway (*How do committees invent?*, Datamation, 1968) is why a codebase has
+such groups at all: a system's structure follows the organisation that built
+it. The layer is Lakos's levelization ([`on-dependencies.md`](../on-dependencies.md)).
+None of the three ways groups by the import graph, and here the code map
+already computes each area, its dependency layer and its foundation or
+application role (ADR-0082). Placing a search hit on that map would give groups
+that are the same on every run and that no model drew, each area a scope a
+follow-up search can enter; that is what
+[#1652](https://github.com/Variance-Authority/variance-authority/issues/1652)
+proposes. Whether it saves the calls CodeScaleBench counted is measured the
+way it measured them: on large public repositories, never on this one.
 
 ## Architecture that keeps what matters
 

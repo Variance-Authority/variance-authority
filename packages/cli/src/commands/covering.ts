@@ -32,6 +32,7 @@
 
 import {
   recordedCommit,
+  type ChangingCommit,
   type CoveringChange,
   type CoveringRegion,
   type CoveringTest,
@@ -43,17 +44,17 @@ import {
 import { OperatorError } from '../exit.js';
 import { answerGap, GapRefusal, type EvidenceGap } from './evidence-gap.js';
 import { refusalGap } from './refusal-gap.js';
-import { recordedExecutionFile } from './execution-input.js';
 import { recordedOrMainline, type FoundRecord, type RecordSource } from './suite-base.js';
 import { cutGap, probesGap, probesNote, type CutGap, type ProbesGap } from './probes-gap.js';
 import { hopsToTests } from './covering-reach.js';
-import { coveringFiles, type CoveringFile } from './covering-files.js';
+import { calledInto, coveringFiles, type CoveringFile } from './covering-files.js';
 import { RecordOlder } from './covering-unloaded.js';
 import { motionFor, type CoveringMotion } from './covering-motion.js';
 import { scopeCases, type CoveringScope } from './covering-scope.js';
 import { nothingChanged } from './covering-since.js';
 import { listedIn, whereCases, whereOver, type CoveringWhere } from './covering-where.js';
-import { heldText, placementFor, recordOf, type CoveringRange } from './covering-frame.js';
+import { heldText, placementFor, type recordOf, type CoveringRange } from './covering-frame.js';
+import { missedSaid, recordAt } from './covering-read.js';
 import { ranOf, type CoveringRan } from './covering-ran.js';
 import { runsOnce } from './record-runs.js';
 import type { UnrunPart } from './covering-at.js';
@@ -71,11 +72,17 @@ export type CoveringFormat = 'text' | 'refs' | 'json';
 /** A changed region, and the one state it is painted as. */
 export interface StatedRegion extends CoveringRegion {
   readonly state?: RangeState;
+  /** Under `--since` with `--cases`: `entered` when a chosen case ran it, `overwritten` when they ran only the text an edit replaced. */
+  readonly stood?: 'entered' | 'overwritten';
 }
 
 /** A changed file, its regions stated. */
 export interface StatedChange extends Omit<CoveringChange, 'regions'> {
   readonly regions: readonly StatedRegion[];
+  /** Under `--cases`: the commits since the ref that changed the file, newest first; none when only the working tree did. */
+  readonly commits?: readonly ChangingCommit[];
+  /** Under `--cases`: how many of its changes the record cannot say the cases reached. Absent when none. */
+  readonly unknown?: number;
 }
 
 /** A line, a run of lines, or a recorded function or the scope that holds some. */
@@ -90,8 +97,13 @@ export interface Covering {
   readonly file?: string;
   /** The ref a diff was taken against, present only under `--since`. */
   readonly since?: string;
-  /** Present when the question named a diff: one entry per changed file. */
+  /** Present when the question named a diff: one entry per changed file, or under `--cases` per changed file the cases stood on. */
   readonly changed?: readonly StatedChange[];
+  /**
+   * Under `--since` with `--cases`, the changed files left out: `files` the record
+   * says the cases did not reach, and `unknown` the record cannot say of.
+   */
+  readonly unreached?: { readonly files: number; readonly unknown: number };
   /** The line, run of lines or function the question named, in the text as it is now; absent when it named none. */
   readonly target?: CoveringTarget;
   /**
@@ -134,7 +146,7 @@ export interface Covering {
   readonly overwritten?: readonly HeldLines[];
   /** Present when the question named a line or a function. */
   readonly tests?: readonly CoveringTest[];
-  /** With `tests`: the same cases gathered by test file, nearest first under `--hops`. */
+  /** With `tests` or `ranges`: the cases gathered by test file, the most cases first, nearest first under `--hops`. */
   readonly files?: readonly CoveringFile[];
   /** Under `--hops`, when no distance could be measured: why. */
   readonly hopsGap?: string;
@@ -192,7 +204,7 @@ export interface Covering {
   readonly frame?: 'recorded' | 'mapped' | 'stale';
   /** The asked file is not on disk and no `--text` was given, so nothing is framed, and any lines given are the record's. */
   readonly unheld?: true;
-  /** Where the index was read, so an empty answer can be checked against a path. */
+  /** Where the index was read, for a program to check an empty answer against; the text answers name no file. */
   readonly from: string;
   /** Present under `--cases`: the cases the answer was read from, which are not the suite. */
   readonly scope?: CoveringScope;
@@ -286,12 +298,9 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   let found: FoundRecord | undefined;
   let from = request.execution;
   try {
-    if (from === undefined) {
-      found = await recordedOrMainline(request, handed ? { fetch: 'never' } : {});
-      from = await recordedExecutionFile(request.root, request.suite, found.at);
-      request = { ...request, record: found.at };
-    }
-    record = await recordOf(request, from);
+    if (request.execution === undefined) found = await recordedOrMainline(request, handed ? { fetch: 'never' } : {});
+    ({ from, record } = await recordAt(request, found));
+    if (found !== undefined) request = { ...request, record: found.at };
     text = request.since === undefined ? await heldText(request as CoveringAt) : undefined;
     const held = {
       text,
@@ -323,7 +332,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     // The refusal is the answer; a record that cannot be found again only leaves it without a note.
     const probes = from === undefined || !RECORD_SHAPED.has(error.kind ?? '') ? undefined : await gapOf(request, from, undefined);
     // No record was held: what the mainline answered is why, and the only thing a reader can act on.
-    const missed = found?.held === false ? found.source?.says : undefined;
+    const missed = missedSaid(found);
     if (probes === undefined && gap === undefined && missed === undefined) throw error;
     const said = [error.message, ...(probes === undefined ? [] : [probes.note]), ...(missed === undefined ? [] : [`${missed}.`])].join(' ');
     const kind = error.kind === undefined ? {} : { kind: error.kind };
@@ -338,7 +347,9 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   const runs = runsOnce(answer.from, request.root);
   const motion = await motionFor(request, answer.from, scope, full, runs);
   const hops = answer.tests !== undefined && request.since === undefined && request.hops === true ? await hopsToTests(request) : undefined;
-  const files = answer.tests === undefined || whole === undefined ? undefined : coveringFiles(answer.tests, whole, hops?.byFile);
+  // A whole file ranks its test files as a line does, over every case that called into one of its ranges.
+  const called = answer.tests ?? (answer.ranges === undefined ? undefined : calledInto(answer.ranges));
+  const files = called === undefined || whole === undefined ? undefined : coveringFiles(called, whole, hops?.byFile);
   const probes = await gapOf(request, answer.from, whole);
   const at = record?.at;
   const framed = placed === undefined ? undefined : await placed;
@@ -350,6 +361,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
       snapshot: record?.snapshot,
       at,
       runs,
+      ...('listed' in request ? { base: request.listed.base } : {}),
       ...(text === undefined ? {} : { held: text }),
       // A text handed in is not the one on disk the source index names.
       ...(text !== undefined && handed ? { handed: true as const } : {}),

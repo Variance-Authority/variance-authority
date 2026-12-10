@@ -5,8 +5,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
-import { readHelp, type Help } from '@variance-authority/package/help';
-import { restampHelpStore } from '@variance-authority/sense';
+import { type Help } from '@variance-authority/package/help';
+import { readHelp } from './walk.js';
+import { openQuestionsStore, restampHelpStore } from '@variance-authority/sense';
 import { taintTable } from '@variance-authority/sense/taint';
 import { publishedHead, readWorkspaceSnapshot, workspaceGeneration, workspaceReadStarted, workspaceSnapshotPath } from './snapshot.js';
 import { readWorkspace, readWorkspaceForAnswer, refreshWorkspace } from './read.js';
@@ -164,12 +165,12 @@ describe('reading a workspace through the source index', () => {
       expect(entryNamed(recorded, 'measure')?.doc).toContain('Measures the thing');
       expect(entryNamed(recorded, 'measure')?.doc).not.toContain('Changed later');
       expect(records.length).toBeGreaterThan(0);
-      expect(tree?.files).toEqual(treeOf(records, root).files);
+      expect([...(tree?.files() ?? [])]).toEqual([...treeOf(records, root).files()]);
       expect(workspaceGeneration(recorded)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       const tool = HELP.tools.find((candidate) => candidate.name === 'docs_search')!;
       expect(tool.run(recorded, { query: 'measure' })).toContain('\nSnapshot ');
 
-      const digest = publishedHead(root, at)?.graphDigest;
+      const digest = (await publishedHead(root, at))?.graphDigest;
       expect(digest).toBeDefined();
       if (digest === undefined) throw new Error('snapshot did not name its graph');
       await writeFile(`${at}.help-tree.${digest}.bin`, new Uint8Array([0]));
@@ -193,7 +194,7 @@ describe('reading a workspace through the source index', () => {
       const at = join(root, '.index');
       await readWorkspace(root, { index: at });
       const snapshot = workspaceSnapshotPath(at);
-      await writeFile(snapshot, restampHelpStore(await readFile(snapshot), '2000-01-01T00:00:00.000Z'));
+      await backdate(snapshot);
       const values = join(root, 'packages/alpha/src/values.ts');
       await writeFile(values, (await readFile(values, 'utf8')).replace('Measures the thing', 'Changed later'));
 
@@ -228,13 +229,13 @@ describe('reading a workspace through the source index', () => {
       const at = join(root, '.index');
       const first = await readWorkspace(root, { index: at });
       const snapshot = workspaceSnapshotPath(at);
-      await writeFile(snapshot, restampHelpStore(await readFile(snapshot), '2000-01-01T00:00:00.000Z'));
+      await backdate(snapshot);
 
       const republished = await readWorkspaceForAnswer(root, { index: at, changed: [] });
 
       expect(republished).toEqual(first);
       expect(workspaceGeneration(republished)).not.toBe('2000-01-01T00:00:00.000Z');
-      expect(publishedHead(root, at)?.generatedAt).toBe(workspaceGeneration(republished));
+      expect((await publishedHead(root, at))?.generatedAt).toBe(workspaceGeneration(republished));
     } finally {
       await rm(temporary, { recursive: true, force: true });
     }
@@ -367,3 +368,10 @@ describe('reading a workspace through the source index', () => {
     );
   });
 });
+
+/** Stamp the store published at `at` as generated in 2000, its rows as they were. */
+async function backdate(at: string): Promise<void> {
+  const files = await openQuestionsStore(at);
+  files.close();
+  if (restampHelpStore(at, files.rows.digest, '2000-01-01T00:00:00.000Z') === undefined) throw new Error(`no store at ${at} to backdate`);
+}

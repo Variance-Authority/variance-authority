@@ -93,10 +93,7 @@ pub fn place(
     let mut regions = std::mem::take(&mut walked.blocks);
     if !transformed.is_ascii() {
         let table = Utf16::new(transformed);
-        for block in &mut regions {
-            block.start = table.at(block.start);
-            block.end = table.at(block.end);
-        }
+        regions.iter_mut().for_each(|block| table.block(block));
     }
     let units: [Vec<u16>; 2] = [transformed.encode_utf16().collect(), authored.encode_utf16().collect()];
     let mut segments = segments(mappings, source, &starts(transformed), &starts(authored), &units);

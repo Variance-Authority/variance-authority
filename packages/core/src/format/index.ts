@@ -31,6 +31,8 @@ export { JSDOM_PROFILE, CHROMIUM_PROFILE, profileById, tierOfProfile } from './p
 
 export { assetUrl, pageOrigin, withoutOrigin } from './origin.js';
 
+export { navigationNote } from './navigation.js';
+
 export type { Tier } from './tier.js';
 export { tierReaches } from './tier.js';
 
@@ -104,7 +106,7 @@ export type {
 } from './snapshot.js';
 export { isRenderDocument, isSemanticSnapshot, isSubjectRef } from './shape.js';
 
-export { documentDigest, identityDigest, occupiesPixels, pictured, picture } from './document.js';
+export { blackBoxRefusal, documentDigest, identityDigest, occupiesPixels, pictured, picture } from './document.js';
 export type {
   RenderDocument,
   RenderFrame,

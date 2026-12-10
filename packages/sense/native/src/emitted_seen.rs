@@ -1,0 +1,86 @@
+//! What a view notes of the questions it asks, so a kept publication can ask
+//! them again: the disk's answers in [`Seen`], and the listing's spelled as
+//! [`Seen`] keeps them.
+// compass: variance-authority.reach.source-scan
+
+use std::ffi::OsString;
+use std::path::Path;
+use std::sync::Arc;
+
+use super::{Emitted, Listing};
+use crate::listing::{Entry, Known};
+use crate::publication_inputs::{Look, Seen};
+
+impl Emitted {
+    /// This view, noting in `seen` each question it asks of the disk and of
+    /// git's listing, before it uses the answer.
+    pub(crate) fn seeing(mut self, seen: Arc<Seen>) -> Self {
+        self.configs.seen = Some(seen);
+        self.links_seen = Arc::default();
+        if self.indexes() { return self.with_configs_view() }
+        self
+    }
+
+    pub(crate) fn see(&self, path: &Path, look: Look) {
+        if let Some(seen) = &self.configs.seen { seen.disk(path, look) }
+    }
+
+    /// The listing's answer to `question` about `path`, spelled as [`Seen`] keeps it; `None` for a question it is never asked.
+    pub(crate) fn answer(&self, path: &Path, question: char) -> Option<String> {
+        let (root, listing) = match &self.listed { Some((root, listing)) => (Some(root.as_path()), Some(listing.as_ref())), None => (None, None) };
+        Some(match question {
+            'k' => format!("{:?}", self.known_now(path).0),
+            'v' => self.vouched_now(path).0.to_string(),
+            'd' => spelled_names(names_listed(root.zip(listing), path)),
+            's' => format!("{:?}", listing.and_then(|listing| listing.spelled(&path.to_string_lossy()))),
+            'm' => {
+                let (root, listing) = root.zip(listing)?;
+                let directory = path.strip_prefix(root).ok()?.to_str()?;
+                listing.links_at(root, directory, || self.manifest(path)).map_or_else(|| super::index::NO_MEMBERS.to_owned(), |links| links.answer())
+            }
+            _ => return None,
+        })
+    }
+
+    /// Note what the listing knows at `path`: `unlisted`, its spelling when
+    /// git lists nothing there nor any file above, joins those found unlisted
+    /// with its spellings above, and any other answer is noted as it is spelled.
+    pub(super) fn saw_known(&self, path: &Path, known: Option<Known>, unlisted: Option<String>) {
+        let Some(seen) = &self.configs.seen else { return };
+        match unlisted {
+            Some(spelled) => seen.unlisted_beneath(&spelled),
+            None => seen.listed(path, 'k', || format!("{known:?}")),
+        }
+    }
+
+    /// Note whether git vouches for `path`: `unlisted`, its spelling when
+    /// git lists nothing at it, joins the spellings found unlisted, since only
+    /// listing it as a regular file vouches for it.
+    pub(super) fn saw_vouched(&self, path: &Path, vouched: bool, unlisted: Option<String>) {
+        let Some(seen) = &self.configs.seen else { return };
+        match unlisted {
+            Some(spelled) => seen.unlisted(&spelled),
+            None => seen.listed(path, 'v', || vouched.to_string()),
+        }
+    }
+
+    /// Note what the listing answered at `spelled`: nothing listed joins the
+    /// spellings found unlisted, any other answer is noted as it is spelled.
+    pub(super) fn saw_spelled(&self, spelled: &str, entry: Option<Entry>) {
+        let Some(seen) = &self.configs.seen else { return };
+        if entry == Some(Entry::Unlisted) { seen.unlisted(spelled) } else { seen.listed(Path::new(spelled), 's', || format!("{entry:?}")) }
+    }
+}
+
+/// The declaration names git lists in `directory`, when it lists it.
+pub(super) fn names_listed<'a>(listed: Option<(&Path, &'a Listing)>, directory: &Path) -> Option<&'a Vec<OsString>> {
+    let (root, listing) = listed?;
+    listing.directories.get(directory.strip_prefix(root).ok()?)
+}
+
+/// Names as [`Seen`] keeps them: sorted, since the listing holds them in no order.
+pub(super) fn spelled_names(names: Option<&Vec<OsString>>) -> String {
+    let mut names: Option<Vec<&OsString>> = names.map(|names| names.iter().collect());
+    if let Some(names) = &mut names { names.sort() }
+    format!("{names:?}")
+}

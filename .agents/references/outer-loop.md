@@ -2,8 +2,8 @@
 
 Phases 6 and 7 of [`AGENTS.md`](../../AGENTS.md). Once the PR is open, other
 parties answer: CI, CodeRabbit and Codex. A PR is handed over only
-when every check except a running `site` is green and every finding is
-classified.
+when every check except a running `site` is green, every comment on the head
+handed over has been read, and every finding is classified.
 
 **`site` reports; it is not waited for.** It photographs variance-authority.dev,
 takes the longest of any check, and a change it finds is a warning on a green
@@ -33,7 +33,7 @@ gh pr edit <n> --remove-label agent:debugging --add-label agent:done
 ```
 
 `agent:done` means what handing over means: every check except a running
-`site` green, and every finding classified. A cycle that stops short of that,
+`site` green, every comment on the head read, and every finding classified. A cycle that stops short of that,
 because you are blocked on something outside the repository, takes
 `agent:debugging` off and does not put `agent:done` on. A PR with neither label is one nobody is working on and nobody
 has finished, and the report says why.
@@ -56,7 +56,8 @@ gh pr checks <n>
 
 CodeRabbit is one of those checks, and an opportunity, never a blocker: its
 check passes when it skipped a push or ran out of reviews, and neither is waited
-for. Read what it found, classify it, and either go round again or hand over.
+for. A skipped check is not a silent one, so read what it said all the same,
+classify it, and either go round again or hand over.
 A cycle you had to start by fixing something ends the same way, after
 the push. A cycle that stops blocked does not wait for the checks: it takes the
 label off and says why, and the next cycle watches them.
@@ -78,20 +79,29 @@ is still reviewed: the public pages are the project's face.
 
 **Every check but `site`, until each has finished**, with the watch above.
 
-**CodeRabbit.** It reviews pull requests here and reports as the `CodeRabbit` check, which
-reads `Review completed` when it reviewed, and something else, such as `Review
-skipped` or `Review rate limited`, when it did not. A review it did not make is
-named in the report, never waited for. The inline comments are where the
-findings are:
+**CodeRabbit.** It reports as the `CodeRabbit` check, and the check says
+whether it reviewed the push, not whether it said anything: a push it skipped
+or was rate limited on still gets a summary comment carrying the pre-merge
+checks `.coderabbit.yaml` declares, and the merge-risk note of any push it
+reviewed. A skip, a rate limit
+or a failed review is named in the report, by the check's own title, never
+waited for. Everything it wrote — the summary comment, each
+review's body with the comments outside the diff and the nitpicks, and each
+inline comment — comes from one command, which posts nothing:
 
 ```bash
-gh api --paginate repos/{owner}/{repo}/pulls/<n>/comments --jq '.[] | select(.user.login == "coderabbitai[bot]") | "\(.path):\(.line)\n\(.body)\n"'
+yarn review:coderabbit <n>
 ```
 
-Its walkthrough also carries the pre-merge checks `.coderabbit.yaml` declares.
-An **Alignment** check that reads failed asks the same questions as the
+Read it whole. It prints each body as CodeRabbit wrote it, less the tips and
+the autofix box it marks as its own. A review or an inline comment that judged
+an older commit says which, and the summary names the commits it reviewed:
+classify an older part against the head, and read again once the check
+finishes. An
+**Alignment** check that reads failed asks the same questions as the
 `alignment` reviewer of the pushed diff. Its finding is classified like a
-comment; one that is real goes back to the inner loop.
+comment; one that is real goes back to the inner loop. The merge-risk note and
+every other finding the summary names are classified the same way.
 
 **Codex.** The reviewers before the push and the agent that wrote the change
 share a model family, and they share its blind spots. Codex reads the open PR
@@ -173,6 +183,16 @@ it.
 ## Handing over
 
 Swap `agent:debugging` for `agent:done` when you hand over, and not before.
+
+**Before the swap, read the comments again on the head you hand over**, once
+its checks have finished. A green `CodeRabbit` check does not mean its
+pre-merge checks passed. `yarn review:coderabbit <n>` prints only CodeRabbit's
+comments, so read everybody else's too, inline ones included:
+
+```bash
+gh pr view <n> --comments
+gh api repos/{owner}/{repo}/pulls/<n>/comments --paginate --jq '.[] | "\(.user.login) \(.path):\(.line // .original_line) \(.body)"'
+```
 
 Never report a PR as done, ready or passing while any check is red, or any
 check but `site` is still running. Say which check, what it said, and what you did about it.

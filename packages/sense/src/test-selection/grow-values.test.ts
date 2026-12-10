@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import { classOf, handedOf, valuesOf, type ParameterGuard } from './grow-values.js';
+
+const ABOVE_ZERO: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '>', literal: '0', line: 2 };
+const NOT_S: ParameterGuard = { name: 's', subject: 'value', test: 'truthy', line: 3 };
+
+describe('a handed note', () => {
+  it('gives each name its value as shown, with a string\'s own comma kept in it', () => {
+    expect([...handedOf("handed n=5, s='a, b', d=ref1 Object")]).toEqual([['n', '5'], ['s', "'a, b'"], ['d', 'ref1 Object']]);
+  });
+
+  it('keeps in a string what reads like the next name inside it', () => {
+    expect([...handedOf("handed s='a, b=c', n=1")]).toEqual([['s', "'a, b=c'"], ['n', '1']]);
+  });
+
+  it('leaves out the last value of a note cut at the tap\'s length', () => {
+    expect([...handedOf("handed n=5, s='abc…")]).toEqual([['n', '5']]);
+  });
+
+  it('gives nothing for a note of another kind', () => {
+    expect(handedOf('returned 5').size).toBe(0);
+  });
+
+  it('splits by the names the function binds, so a quote and a name inside a string start no other parameter', () => {
+    expect([...handedOf("handed s='a', b=1', t=2", ['s', 't'])]).toEqual([['s', "'a', b=1'"], ['t', '2']]);
+  });
+
+  it('gives the last bound parameter what reads like an earlier one inside its string, and lets nothing overwrite a value read', () => {
+    expect([...handedOf("handed a=1, s='x', a=1'", ['a', 's'])]).toEqual([['a', '1'], ['s', "'x', a=1'"]]);
+  });
+
+  it('ends the last bound parameter\'s string at a path of a bound parameter that follows it', () => {
+    expect([...handedOf("handed o=ref1 Object, s='x', o.a=2", ['o', 's'])]).toEqual([['o', 'ref1 Object'], ['s', "'x'"], ['o.a', '2']]);
+  });
+});
+
+describe('a shown value\'s class', () => {
+  it.each([
+    ['0', '0'], ['-3', 'neg'], ['5', 'num'], ['NaN', 'NaN'], ["''", "''"], ["'a'", 'str'], ['0n', '0n'], ['5n', 'bigint'],
+    ['true', 'true'], ['undefined', 'undefined'], ['null', 'null'], ['ref1 Array(0)', 'Array(0)'], ['ref2 Array(7)', 'Array(n)'],
+    ['ref3 function pay', 'function'], ['ref4 Map', 'Map'], ['Symbol(a)', 'symbol'],
+  ])('reads %s as %s', (shown, kind) => {
+    expect(classOf(shown)).toBe(kind);
+  });
+});
+
+describe('the values of a function\'s parameters', () => {
+  it('names what no case handed that a guard sends where no handed value went, at that guard\'s line', () => {
+    const values = valuesOf(['n', 's'], [ABOVE_ZERO, NOT_S], [
+      { case: 'a', notes: ["handed n=5, s='a'"] },
+      { case: 'b', notes: ["handed n=7, s='bc'"] },
+    ]);
+    expect(values).toEqual([
+      {
+        name: 'n',
+        handed: [{ class: 'num', cases: 2 }],
+        unhanded: ['0', 'neg', 'NaN', 'undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 2, guard: 'n > 0' })),
+      },
+      {
+        name: 's',
+        handed: [{ class: 'str', cases: 2 }],
+        unhanded: ["''", 'undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 3, guard: 's as a condition' })),
+      },
+    ]);
+  });
+
+  it('names a falsy class a condition reads as a handed falsy value of another family second', () => {
+    const [s] = valuesOf(['s'], [NOT_S], [{ case: 'a', notes: ["handed s='a'", 'handed s=undefined'] }]);
+    // `null` goes where the handed `undefined` went: a case that hands it is told nothing new by this guard, but a reader of it is.
+    expect(s!.unhanded).toEqual([
+      { class: "''", tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' },
+      { class: 'null', tier: 2, line: 3, guard: 's as a condition', conflated: 'undefined' },
+    ]);
+  });
+
+  it('lists only what was handed for a parameter no guard reads', () => {
+    expect(valuesOf(['n'], [], [{ case: 'a', notes: ['handed n=5'] }])).toEqual([{ name: 'n', handed: [{ class: 'num', cases: 1 }], unhanded: [] }]);
+  });
+
+  it('names a parameter no note says, with nothing handed and nothing unhanded', () => {
+    expect(valuesOf(['n', 'm'], [], [{ case: 'a', notes: ['handed n=5'] }])[1]).toEqual({ name: 'm', handed: [], unhanded: [] });
+  });
+
+  it('names a symbol no case handed where a typeof guard asks for one', () => {
+    const SYMBOL: ParameterGuard = { name: 'x', subject: 'typeof', test: 'compare', operator: '===', literal: '"symbol"', line: 2 };
+    const [x] = valuesOf(['x'], [SYMBOL], [{ case: 'a', notes: ["handed x='a'"] }]);
+    expect(x!.unhanded).toContainEqual({ class: 'symbol', tier: 1, line: 2, guard: 'typeof x === "symbol"' });
+  });
+
+  it('reads a handed array by the length the note shows it with', () => {
+    const LONG: ParameterGuard = { name: 'xs', subject: 'length', test: 'compare', operator: '>', literal: '1', line: 4 };
+    const [xs] = valuesOf(['xs'], [LONG], [{ case: 'a', notes: ['handed xs=ref1 Array(3)'] }]);
+    // `Array(n)` was handed, and each length above 1 goes where it went; `Array(0)` and `Array(1)` do not.
+    expect(xs!.unhanded.filter((one) => one.class.startsWith('Array'))).toEqual(['Array(0)', 'Array(1)'].map((kind) => ({ class: kind, tier: 1, line: 4, guard: 'xs.length > 1' })));
+  });
+
+  it('names a compared literal of a class already offered by the value it compares with', () => {
+    const FIVE: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '===', literal: '5', line: 2 };
+    const [n] = valuesOf(['n'], [FIVE], [{ case: 'a', notes: ['handed n=-1'] }]);
+    expect(n!.unhanded).toContainEqual({ class: '5', tier: 1, line: 2, guard: 'n === 5' });
+  });
+
+  it('reads a handed class as a function to a typeof guard', () => {
+    const FUNCTION: ParameterGuard = { name: 'f', subject: 'typeof', test: 'compare', operator: '===', literal: '"function"', line: 2 };
+    const [f] = valuesOf(['f'], [FUNCTION], [{ case: 'a', notes: ['handed f=ref1 class Pay'] }]);
+    expect(f!.unhanded.map((one) => one.class)).toEqual(['undefined', 'null']);
+  });
+
+  it('reads a huge array without building it', () => {
+    const EMPTY: ParameterGuard = { name: 'xs', subject: 'length', test: 'compare', operator: '===', literal: '0', line: 2 };
+    const [xs] = valuesOf(['xs'], [EMPTY], [{ case: 'a', notes: ['handed xs=ref1 Array(4294967295)'] }]);
+    expect(xs!.unhanded.map((one) => one.class)).toContain('Array(0)');
+  });
+
+  it('reads a symbol a relational guard throws on as sent where it throws', () => {
+    const ABOVE: ParameterGuard = { name: 'x', subject: 'value', test: 'compare', operator: '>', literal: '0', line: 2 };
+    const SYMBOL: ParameterGuard = { name: 'x', subject: 'typeof', test: 'compare', operator: '===', literal: '"symbol"', line: 3 };
+    const [x] = valuesOf(['x'], [ABOVE, SYMBOL], [{ case: 'a', notes: ['handed x=5'] }]);
+    expect(x!.unhanded).toContainEqual({ class: 'symbol', tier: 1, line: 2, guard: 'x > 0' });
+  });
+
+  it.each([
+    ['!==', ['0']], ['==', ['0']], ['!=', ['0']], ['<', ['neg']], ['<=', ['0', 'neg', 'null']], ['>=', ['neg', 'NaN', 'undefined']],
+  ])('puts each class to the guard\'s own %s', (operator, classes) => {
+    const GUARD: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator, literal: '0', line: 2 };
+    const [n] = valuesOf(['n'], [GUARD], [{ case: 'a', notes: ['handed n=5'] }]);
+    expect(n!.unhanded.map((one) => one.class)).toEqual(classes);
+  });
+
+  it('names the nullish two where a `??` sends them and no handed value went', () => {
+    const DEFAULTED: ParameterGuard = { name: 'x', subject: 'value', test: 'nullish', line: 2 };
+    const [x] = valuesOf(['x'], [DEFAULTED], [{ case: 'a', notes: ['handed x=5'] }]);
+    expect(x!.unhanded).toEqual(['undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 2, guard: 'x ?? …' })));
+  });
+
+  it('reads a handed bigint by its value', () => {
+    const SET: ParameterGuard = { name: 'b', subject: 'value', test: 'truthy', line: 2 };
+    const [b] = valuesOf(['b'], [SET], [{ case: 'a', notes: ['handed b=5n'] }]);
+    expect(b!.unhanded.map((one) => one.class)).toEqual(['0n', 'undefined', 'null']);
+  });
+
+  it('reads a string shorter than the tap clips at as whole, though it ends in an ellipsis', () => {
+    const [s] = valuesOf(['s'], [NOT_S], [{ case: 'a', notes: ["handed s='…'"] }]);
+    expect(s!.unhanded).toContainEqual({ class: "''", tier: 1, line: 3, guard: 's as a condition' });
+  });
+
+  it('reads an object the note shows only by its kind as loosely equal to neither nullish one', () => {
+    const NULL: ParameterGuard = { name: 'd', subject: 'value', test: 'compare', operator: '==', literal: 'null', line: 2 };
+    const [d] = valuesOf(['d'], [NULL], [{ case: 'a', notes: ['handed d=ref1 Object'] }]);
+    expect(d!.unhanded).toEqual(['undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 2, guard: 'd == null' })));
+  });
+
+  it('names a number past a relational literal where neither a sample nor the literal crosses it', () => {
+    const ABOVE_FIVE: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '>', literal: '5', line: 2 };
+    const [n] = valuesOf(['n'], [ABOVE_FIVE], [{ case: 'a', notes: ['handed n=0'] }]);
+    expect(n!.unhanded).toEqual([{ class: '6', tier: 1, line: 2, guard: 'n > 5' }]);
+  });
+
+  it('tells nothing apart by a guard whose outcome on a handed value the note does not show', () => {
+    const LOOSE: ParameterGuard = { name: 'd', subject: 'value', test: 'compare', operator: '==', literal: '"a"', line: 2 };
+    const LONG: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '3', line: 3 };
+    const [d, s] = valuesOf(['d', 's'], [LOOSE, LONG], [{ case: 'a', notes: [`handed d=ref1 Object, s='${'a'.repeat(39)}…'`] }]);
+    // An object's contents and a clipped string's length are not in the note, so neither guard is read: only the nullish ones stay.
+    expect(d!.unhanded.filter((one) => one.line === 2).map((one) => one.class)).toEqual([]);
+    expect(s!.unhanded.filter((one) => one.line === 3).map((one) => one.class)).toEqual([]);
+  });
+
+  it('lists a local a call returned into after the parameters, and reads no class from a returned note cut at the tap\'s length', () => {
+    const EMPTY: ParameterGuard = { name: 'parts', subject: 'length', test: 'compare', operator: '===', literal: '0', line: 3, returned: 'split(value)' };
+    const notes = ["handed value='a b'", 'returned parts=ref1 Array(2)', "returned parts='abc…"];
+    const [value, parts] = valuesOf(['value'], [EMPTY], [{ case: 'a', notes }]);
+    expect(value!.name).toBe('value');
+    expect(parts).toMatchObject({ name: 'parts', returned: 'split(value)', handed: [{ class: 'Array(n)', cases: 1 }] });
+  });
+});

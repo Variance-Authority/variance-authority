@@ -61,9 +61,12 @@ export interface LexiconMatches {
   readonly describedUnread?: string;
 }
 
+/** Installed names a lexicon question answers when it says no `limit`. */
+export const LEXICON_INSTALLED_CAP = 20;
+
 /** Return names the native lexicon found, or absence when it is unpublished. */
 export function queryDependencyLexicon(root: string, query: string, files?: readonly string[],
-  exact = false, packageName?: string, limit = 20): LexiconMatches | undefined {
+  exact = false, packageName?: string, limit = LEXICON_INSTALLED_CAP): LexiconMatches | undefined {
   const answer = queryDependencyLexiconNative(root, query, files, exact, packageName, limit);
   return answer === undefined ? undefined : JSON.parse(answer) as LexiconMatches;
 }
@@ -83,7 +86,6 @@ export interface StackRow {
 export interface Stack {
   readonly location: readonly string[]; readonly total: number;
   readonly imported: number; readonly unused: number; readonly unread: number;
-  readonly offset: number; readonly remaining: number;
   readonly rows: readonly StackRow[];
   readonly unreadable: readonly { readonly manifest: string; readonly package: string; readonly reason: string }[];
   /** Rows, across every page, whose package ships skills. */

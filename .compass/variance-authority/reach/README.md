@@ -3,7 +3,8 @@
 ## Responsibility
 
 Decides which **subjects** a change could have moved, on the shape of source at
-rest and on what an execution was witnessed to enter.
+rest and on what an execution was witnessed to enter; and names the other
+unmerged changes that touch the same files and lines.
 
 ## Logical role
 
@@ -20,6 +21,19 @@ computes no build graph: a **job** is one unit with the files it touched, and
 another tool's affected-project answer arrives as a **seed** rather than as a
 selection. It does not gate — a **subject** it
 excluded is stated by name for [report](../report/README.md) to carry.
+
+Beside `job`'s recorded run, it starts `janus`'s, which rolls named files back to their base
+text under a command on the head's code. It fails that run only when a served file went
+unread: a proof the run saw the base, not a verdict on what the tests found.
+
+It starts `proves`'s runs the same way: each region one recorded test entered,
+broken in the extreme and served under a command that runs that test. What each
+run's own record says of how the test ended, and whether its run entered the
+region, says whether entering the region was also checking it, which is reach
+tested by a run. It is not a **verdict**: no subject
+is judged, and a survivor is named with what it cannot tell apart. Each answer
+is kept under the record's cache root by what its run's record says the test
+read, and a later ask runs only the breaks whose reads changed.
 
 ## Technology
 
@@ -38,9 +52,14 @@ an execution inside a service process.
 - `packages/core/src/relate/` — the graph, its traversals, and the closure fold
 - `packages/cli/src/commands/` — `run-select.ts`, `affected.ts`, `reach.ts`,
   `journey.ts`, `story.ts`, `since.ts`, `changes.ts`,
-  `installed.ts`, `index-command.ts`, `source-graph.ts`
+  `installed.ts`, `index-command.ts`, `source-graph.ts`, `grow.ts`
 - `packages/sense/src/story/` — the order one case visited, and the route read
   from it
+- `packages/sense/src/janus/` and `packages/cli/src/commands/janus.ts` — a
+  file served at another version, in place, under a command's processes
+- `packages/sense/src/janus/extreme.ts` and `packages/cli/src/commands/proves.ts`
+  — a recorded test's regions, each broken in the extreme and served under the
+  command that runs it
 
 ## Communicates with
 

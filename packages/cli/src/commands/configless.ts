@@ -11,7 +11,7 @@
  * narrative one. `constantAnswer` covers two *arguments* — an `ask` with no
  * question, and an `ask` whose question is about the source — whose commands
  * otherwise go on to load a config like any other.
- * `withoutConfig` covers thirteen whole commands, and narrows them out of the
+ * `withoutConfig` covers sixteen whole commands, and narrows them out of the
  * union so that what is left in `dispatch` is exactly the set that has a
  * `--config` to read. `usage.ts` states the same fact from
  * the other side: `CONFIGLESS` is what keeps the flag off them, so a command
@@ -23,13 +23,13 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { EXIT_CLEAN, EXIT_OPERATOR, EXIT_REVIEW, OperatorError, type ExitCode } from '../exit.js';
 import type { Parsed } from '../parse.js';
-import type { Detach } from './index-follow-ups.js';
+import type { Apart, Detach, HandBack } from './index-follow-ups.js';
 import { writePieces } from '../json-pieces.js';
 
-/** The thirteen commands that read no project configuration at all. */
+/** The sixteen commands that read no project configuration at all. */
 export type Configless = Extract<
   Parsed,
-  { command: 'watch' | 'distill' | 'covering' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'prune' }
+  { command: 'watch' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'prune' }
 >;
 
 export function withoutConfig(parsed: Parsed): parsed is Configless {
@@ -37,6 +37,7 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
     parsed.command === 'watch'
     || parsed.command === 'distill'
     || parsed.command === 'covering'
+    || parsed.command === 'grow'
     || parsed.command === 'coverage'
     || parsed.command === 'layers'
     || parsed.command === 'restrictions'
@@ -46,6 +47,8 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
     || parsed.command === 'select'
     || parsed.command === 'shards'
     || parsed.command === 'reach'
+    || parsed.command === 'trace'
+    || parsed.command === 'view'
     || parsed.command === 'prune'
   );
 }
@@ -71,20 +74,22 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
  */
 export async function constantAnswer(
   parsed: Parsed,
-  streams: { out(text: string): void },
+  streams: Pick<Streams, 'out' | 'err'>,
 ): Promise<ExitCode | undefined> {
   if (parsed.command !== 'ask') return undefined;
-  const [{ askSource }, { questions }, { questionFor }] = await Promise.all([
+  const [{ askSource }, { questions }, { questionFor }, { unasked }] = await Promise.all([
     import('./ask.js'),
     import('./ask-questions.js'),
     import('./asking.js'),
+    import('./ask-flagged.js'),
   ]);
   if (parsed.question === undefined) {
+    unasked(parsed);
     streams.out(questions());
     return EXIT_CLEAN;
   }
   if (questionFor(parsed.question).source !== undefined) {
-    streams.out(await askSource({ ...parsed, question: parsed.question }));
+    streams.out(await askSource({ ...parsed, question: parsed.question, warn: (line) => streams.err(`${line}\n`) }));
     return EXIT_CLEAN;
   }
   // A question only a watcher answers reads no project either: the watcher
@@ -97,7 +102,7 @@ export async function constantAnswer(
     const read = (): never => {
       throw new OperatorError(`\`${parsed.question}\` reads no report`);
     };
-    streams.out(await ask({ ...parsed, ...(at === undefined ? {} : { at }), report: '', read }));
+    streams.out(await ask({ ...parsed, ...(at === undefined ? {} : { at }), report: '', read, warn: (line) => streams.err(`${line}\n`) }));
     return EXIT_CLEAN;
   }
   return undefined;
@@ -112,6 +117,9 @@ export interface Streams {
   err(text: string): void;
   drained?(): Promise<boolean>;
   detach?: Detach;
+  apart?: Apart;
+  /** Set in a process a run waits on: where its follow-ups go back to that run. */
+  handBack?: HandBack;
 }
 
 /** Run one of them, each of which is about a suite rather than a project. */
@@ -161,7 +169,7 @@ export async function answerConfigless(
       ]);
       try {
         const answer = await coveringAnswer(parsed);
-        streams.out(formatCoveringAnswer(answer, parsed.format, Date.now()));
+        streams.out(formatCoveringAnswer(answer, parsed.format, Date.now(), parsed.page, parsed.asked));
         // Under `refs` stdout is a list a runner takes, so whose record it read, and the run that closes a gap, go to the person, on stderr.
         if (parsed.format === 'refs') {
           for (const says of answerSays(answer)) streams.err(`${says}\n`);
@@ -181,6 +189,21 @@ export async function answerConfigless(
         }
         throw error;
       }
+      return EXIT_CLEAN;
+    }
+
+    // `covering`'s reason, asked of an area before a change: the records are
+    // where the runs put them, and nothing runs.
+    // Under `--closes` a rejected test is the agent's to delete or change: `1`.
+    case 'grow': {
+      if (parsed.closes !== undefined) {
+        const [{ growClosed }, { formatGrowClosed }] = await Promise.all([import('./grow-closes.js'), import('./grow-closes-text.js')]);
+        const closed = await growClosed({ ...parsed, closes: parsed.closes });
+        streams.out(formatGrowClosed(closed, parsed.format));
+        return closed.verdict === 'accepted' ? EXIT_CLEAN : EXIT_REVIEW;
+      }
+      const [{ grow }, { formatGrow }] = await Promise.all([import('./grow.js'), import('./grow-text.js')]);
+      streams.out(formatGrow(await grow(parsed), parsed.format));
       return EXIT_CLEAN;
     }
 
@@ -282,8 +305,12 @@ export async function answerConfigless(
       const request = { cwd: process.cwd(), ...(parsed.noGit ? { noGit: true } : {}), progress: ticker.progress, failed: () => { failed = true; } };
       const waiting = (text: string): void => streams.err(text);
       try {
-        if (parsed.followUps) streams.out(await followUpsOutput({ ...request, waiting }));
-        else streams.out(await indexOutput({ ...request, waiting, ...(parsed.wait || streams.detach === undefined ? {} : { detach: streams.detach }) }));
+        if (parsed.followUps) streams.out(await followUpsOutput({ ...request, waiting, ...(streams.handBack === undefined ? {} : { handBack: streams.handBack }) }));
+        else {
+          // Waited on, under `--wait` and in CI, the follow-ups still run apart, so their memory never joins the walk's.
+          const handed = parsed.wait || streams.detach === undefined ? (streams.apart === undefined ? {} : { apart: streams.apart }) : { detach: streams.detach };
+          streams.out(await indexOutput({ ...request, waiting, ...handed }));
+        }
       } finally {
         ticker.done();
       }
@@ -347,6 +374,26 @@ export async function answerConfigless(
         ...(parsed.wholeFiles ? { wholeFiles: true } : {}),
         ...(parsed.noGit ? { noGit: true } : {}),
       });
+      streams.err(said.err);
+      streams.out(said.out);
+      return EXIT_CLEAN;
+    }
+
+    // The record as spans, read and printed; nothing runs. A recording with no
+    // start offset prints an empty trace and says why on stderr.
+    case 'trace': {
+      const { traceOutput } = await import('./trace-command.js');
+      const said = traceOutput({ cwd: process.cwd(), ...(parsed.suite === undefined ? {} : { suite: parsed.suite }) });
+      streams.err(said.err);
+      streams.out(said.out);
+      return EXIT_CLEAN;
+    }
+
+    // The record as one page to open; nothing runs. The command writes the
+    // file and prints where it is.
+    case 'view': {
+      const { viewOutput } = await import('./view-command.js');
+      const said = await viewOutput(parsed, process.cwd(), { progress: (line) => streams.err(`view: ${line}\n`) });
       streams.err(said.err);
       streams.out(said.out);
       return EXIT_CLEAN;

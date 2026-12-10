@@ -18,12 +18,11 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { aliasesOf, declaredOf, type DeclaredName } from '@variance-authority/sense';
+import { aliasesOf, BINDING, declaredOf, type DeclaredName } from '@variance-authority/sense';
 import type { Said } from './held-sentence.js';
-import type { AliasMatch, DeclaredMatch, DeclaredRead, HeldMatch, Matches } from './search-matches.js';
+import type { AliasMatch, DeclaredMatch, DeclaredRead, HeldMatch, Matches, MatchingFiles } from './search-matches.js';
 import { boundOf, SLOT } from './declaration-key.js';
 import { isUnnamedContainer } from './members.js';
-import { sharedSegments } from './shared-segments.js';
 import type { Spelling } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import { askedOnce } from './asked-once.js';
@@ -32,14 +31,8 @@ import { grep } from './grep.js';
 /** How many declarations of one name `symbol` writes out before it counts the rest. */
 export const DECLARED_CAP = 5;
 
-/** The line counting the `count` declarations of `name`, each a `noun`, past the first `DECLARED_CAP`; none when there are no more. */
-export function notShown(count: number, noun: string, name: string): readonly string[] {
-  const more = count - DECLARED_CAP;
-  return more > 0 ? [`${more} more ${noun}${more === 1 ? '' : 's'} of \`${name}\` not shown.`] : [];
-}
-
 /** What the source index says about declarations, or why it says nothing. */
-export type Declarations =
+type Declarations =
   | { readonly names: readonly DeclaredName[]; readonly unread: readonly string[] }
   | { readonly refused: string };
 
@@ -71,29 +64,10 @@ export function declarations(
 }
 
 /** The declarations of exactly `name`, read once for a generation's answer and the look at it. */
-export const declarationsNamed = askedOnce((_help: Help, root: string | undefined, name: string): Declarations => declarations(root, name));
+const declarationsNamed = askedOnce((_help: Help, root: string | undefined, name: string): Declarations => declarations(root, name));
 
-/**
- * One declaration, as `symbol` writes it: the name and its kind, where it is
- * declared, its signature and its documentation as the index recorded them,
- * and who can reach it.
- */
-function declaredBlock(held: DeclaredName, spell: Spelling): string {
-  return [
-    `${held.name} [${held.kind}]`,
-    `declared, not exported, at ${held.at}:${held.line}${held.by === '' ? '' : ` by ${held.by}`}`,
-    ...textRows(held),
-    reachSentences(held, spell).block,
-  ].join('\n');
-}
-
-/**
- * A declaration's signature and documentation, as the index recorded them from
- * the text its read saw; either is left out when the index kept none.
- */
-export function textRows(held: { readonly signature?: string | null; readonly doc?: string | null }): readonly string[] {
-  return [held.signature, held.doc].filter((text): text is string => text !== undefined && text !== null);
-}
+/** Whether a row only binds the name to a value defined elsewhere, which declares nothing. */
+export const isBound = (one: Pick<DeclaredName, 'kind'>): boolean => one.kind === BINDING;
 
 /**
  * Who can reach a name its file declares and does not export, as its reader
@@ -162,7 +136,7 @@ export function aliasLine(alias: AliasMatch): string {
 }
 
 /** One import, saying the export as `named`, with its own spelling when that differs. */
-export function importLine(alias: Pick<AliasMatch, 'at' | 'line' | 'imported' | 'specifier' | 'type'>, named: string, local: string): string {
+function importLine(alias: Pick<AliasMatch, 'at' | 'line' | 'imported' | 'specifier' | 'type'>, named: string, local: string): string {
   return `${alias.at}:${alias.line} imports \`${named}\`${named === alias.imported ? '' : ` (its \`${alias.imported}\`)`} as \`${local}\` from '${alias.specifier}'${alias.type ? ' (type only)' : ''}`;
 }
 
@@ -177,62 +151,22 @@ const firstNamed = (files: readonly string[]): string => {
 
 /**
  * The sentence that says some files' declarations were not read, and which,
- * or nothing when every file's were. Indexing again reads none of them: a file
+ * or nothing when every file's were. Absent means no source index was read.
+ * Indexing again reads none of them: a file
  * is declined by its size or its bytes, or its reader did not harvest it.
  */
-export function unreadLine(unread: readonly string[]): readonly string[] {
+export function unreadLine(unread: readonly string[] | undefined): readonly string[] {
+  if (unread === undefined) return ['no source index was read, so a name no file exports is not known'];
   if (unread.length === 0) return [];
   const files = unread.length === 1 ? '1 file' : `${unread.length} files`;
   return [`The declarations of ${files} were not read into the source index, so a name declared there is not known: ${firstNamed(unread)}.`];
-}
-
-/**
- * The blocks `symbol` answers a name's file-private declarations with — alone
- * when no file exports it, after the exports when another file does: one per
- * declaration, source first and nearest a path in `from` first, the first
- * `DECLARED_CAP` of them, a count of the rest, and the files whose
- * declarations were not read; nothing when the
- * source index is not at hand, since a name nothing exports is then unknown.
- */
-export function declaredBlocks(
-  help: Help,
-  root: string | undefined,
-  name: string,
-  wanted: string | undefined,
-  spell: Spelling,
-  from: readonly string[] = [],
-): { readonly blocks: readonly string[] } {
-  const read = declarationsNamed(help, root, name);
-  if (root === undefined || 'refused' in read) return { blocks: [] };
-  const held = nearestFirst(
-    read.names.filter((one) => wanted === undefined || one.by === wanted),
-    from,
-  );
-  if (held.length === 0) return { blocks: [] };
-  const blocks = [
-    ...held.slice(0, DECLARED_CAP).map((one) => declaredBlock(one, spell)),
-    ...notShown(held.length, 'declaration', name),
-    ...unreadLine(read.unread),
-  ];
-  return { blocks };
 }
 
 /** Whether a function's body declares it, rather than its file's top level. */
 export const isNested = (one: Pick<DeclaredName, 'holderLine'>): boolean => one.holderLine !== undefined && one.holderLine !== null;
 
 /**
- * The declarations, those in a file nearest one of `from` first: the more
- * leading path segments they share, as `uses` orders its sites. Stable, so the
- * source-first order holds among equals; no `from` leaves the order as it is.
- */
-function nearestFirst(held: readonly DeclaredName[], from: readonly string[]): readonly DeclaredName[] {
-  if (from.length === 0) return held;
-  const near = (at: string): number => Math.max(...from.map((one) => sharedSegments(one, at)));
-  return held.map((one) => [one, near(one.at)] as const).sort((left, right) => right[1] - left[1]).map(([one]) => one);
-}
-
-/**
- * The file-private declarations of the name, source first, top-level or
+ * The file-private declarations and bindings of the name, source first, top-level or
  * inside a function as `isNested` tells; none when the index is not at hand.
  */
 export function declaredAt(help: Help, root: string | undefined, name: string, wanted: string | undefined): readonly DeclaredName[] {
@@ -248,7 +182,8 @@ export function declaredAt(help: Help, root: string | undefined, name: string, w
  * that is the query as written comes first, the same name in another case
  * second, every name only holding it after them, and a doc alone saying it last. Members and functions
  * inside a function are `held`, every one, ordered the same way, and `exact`
- * counts the ones at its head that are the question.
+ * counts the ones at its head that are the question. `file` receives each
+ * top-level match's coordinates before the display cap.
  */
 export function declaredMatches(
   root: string | undefined,
@@ -256,6 +191,7 @@ export function declaredMatches(
   files: Iterable<string> | undefined,
   cap: number,
   told: (one: DeclaredRead) => DeclaredMatch,
+  filesOf?: MatchingFiles,
 ): { readonly declared: Matches<DeclaredMatch> & { readonly unread: readonly string[] }; readonly held: readonly HeldMatch[]; readonly exact: number } | undefined {
   const read = declarations(root, query, files === undefined ? { containing: true } : { containing: true, files });
   if ('refused' in read) return undefined;
@@ -266,6 +202,7 @@ export function declaredMatches(
   const names = [...read.names].sort((left, right) => written(left) - written(right));
   const top = names.filter((one) => !isNested(one) && !isMember(one));
   const held = names.filter((one) => isNested(one) || isMember(one));
+  filesOf?.((file) => { for (const one of top) file(one.at, one.line); });
   return {
     declared: { total: top.length, shown: top.slice(0, cap).map(declaredMatch).map(told), unread: read.unread },
     held: held.map(heldMatch),

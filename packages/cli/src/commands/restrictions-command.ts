@@ -20,6 +20,7 @@
 
 import { join } from 'node:path';
 import { isCI } from 'ci-info';
+import { plural } from '@variance-authority/help/tools';
 import {
   cappedLayers,
   cappedTiers,
@@ -42,6 +43,7 @@ import { readTiers } from '../config-declared.js';
 import { EXIT_CLEAN, EXIT_REVIEW, OperatorError, type ExitCode } from '../exit.js';
 import type { ParsedRestrictions } from '../restrictions-args.js';
 import { RULE_FILE, ruleFiles } from './relations-file.js';
+import { fetchFromMainline } from './source-index-share.js';
 
 type PackageLayers = NonNullable<NonNullable<ReturnType<typeof packageLayers>>['packages']>;
 
@@ -88,10 +90,6 @@ function seeds(root: string, files: readonly RuleFile[]): readonly string[] {
     throw new OperatorError('A transitive rule is written, but the code map was folded from an older source index; `variance index` folds it again.');
   }
   return shipped.files;
-}
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 function because(message: string | undefined, directory: string): string {
@@ -154,6 +152,7 @@ export async function restrictionsOutput(request: ParsedRestrictions): Promise<{
     ci: isCI,
     step: 'variance index',
     announce: (line) => process.stderr.write(`variance: ${line}\n`),
+    fetch: fetchFromMainline,
   });
   const found: Found = {
     imports: restrictedImports(published.records, files),

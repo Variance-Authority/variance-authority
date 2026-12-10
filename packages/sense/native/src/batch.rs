@@ -25,7 +25,7 @@ mod walk;
 
 pub(crate) use neighbours::{neighbours, texting, Neighbours};
 use walk::{read_held, read_kept, resolve_all};
-pub(crate) use walk::{walk_beyond, Kept, Reached, Walked};
+pub(crate) use walk::{walk_beyond, walk_settled, Kept, Reached, Slice, Walked, WalkedRows};
 
 /// What a batch of files said, in columns rather than per-file objects.
 #[napi(object)]
@@ -191,13 +191,14 @@ pub(crate) fn scan_batch_with_oids(
         tsconfig,
         condition_names,
     } = options;
-    let root_path = Path::new(&root);
+    let root_path = crate::resolve::checkout_root(Path::new(&root));
+    let root_path = root_path.as_path();
     let resolvers = Resolvers::over(tsconfig, condition_names, Emitted::listed(root_path, listing));
     let (read, answered) = match oids {
         Some(oids) => read_kept(&root, store, &files, oids, largest_file, digests, readers, kept, from_blob),
         None => {
             let identities = records.as_ref().and_then(|asked| asked.identities.as_deref()).unwrap_or_default();
-            read_held(&root, &files, identities, largest_file, digests, readers, kept)
+            read_held(&root, store, &files, identities, largest_file, digests, readers, kept)
         }
     };
     // A language that reads its neighbours takes the batch's own reads for the
@@ -217,7 +218,7 @@ pub(crate) fn scan_batch_with_oids(
     let records = match records {
         Some(asked) => {
             let given = asked.identities.unwrap_or_default();
-            let settled = Settled::of(asked.remembering, asked.aliases.as_deref(), asked.builtins, asked.code_extensions, asked.directories)?;
+            let settled = Settled::of(asked.remembering, asked.builtins, asked.code_extensions, asked.directories);
             let identity = |row: usize| given.get(row).filter(|digest| !digest.is_empty()).unwrap_or(&read[row].1).clone();
             Some(records_json(&files, &identity, &read, &targets, &settled.settling()))
         }
@@ -266,7 +267,7 @@ pub(crate) fn scan_graph_with_tree(
     let parse_segment = crate::index::parse_segment(&files, &identities, &read, &answered);
     let records = match records {
         Some(asked) => {
-            let settled = Settled::of(asked.remembering, asked.aliases.as_deref(), asked.builtins, asked.code_extensions, asked.directories)?;
+            let settled = Settled::of(asked.remembering, asked.builtins, asked.code_extensions, asked.directories);
             Some(records_json(&files, &|row| identities[row].clone(), &read, &targets, &settled.settling()))
         }
         None => None,

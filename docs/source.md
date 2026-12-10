@@ -1,27 +1,14 @@
 # Source scan reference
 
-The **source scan** is what stands behind a report that names a component your
-change did not obviously touch. It reads your checkout without executing any of
-it, and everything that decides what work a change can affect walks what it
-wrote.
+The **source scan** records where a file's imports lead without executing the
+checkout. If a package maps `#dep` to `runtime/impl.js` and TypeScript maps
+it to `types/boundary.d.ts`, `import '#dep'` reaches the implementation and
+`import type { T } from '#dep'` reaches the declaration. When a package lookup misses, a [root path
+mapping](#resolution) can supply the implementation.
 
-The scan turns a checkout into one stable record per file: resolved outgoing
-edges, component declarations, content identity, and any reason the edge list is
-incomplete. A run walks those records to decide which components, tests and
-**subjects** — a subject is one named UI state you asked for and can ask for
-again, such as `cart/empty` — a change can reach, so the run covers the affected
-work rather than the whole suite.
-
-Read this page when you are calling the scan from your own tooling, or when a
-report named a component you expected it to miss, or missed one you expected it
-to name. It defines what the scan reads, how to interpret its records, what
-makes an answer reusable, and where the answer stops.
-
-Selection is a separate decision. The scan can establish that a change reaches
-a component; it does not decide which subjects or tests may be skipped.
-[`selecting.md`](selecting.md) owns that user-facing consequence, while
-[`execution-record.md`](execution-record.md) owns the coverage data showing which
-regions a test actually covered.
+Use the [file records](#file-records) to inspect a missing dependency or
+component. [Test selection](selecting.md) uses these records alongside
+[coverage data](execution-record.md) showing which code each test ran.
 
 ## Install and call
 
@@ -29,15 +16,19 @@ regions a test actually covered.
 npm install --save-dev @variance-authority/sense
 ```
 
-`scanRelations` reads the checkout and returns the records;
-`relationsOfFiles` and `affectedBy` from `@variance-authority/core` turn them into
-an answer about one change.
+`updateSourceIndex` brings the checkout's [source index](source-index.md) up to
+date, `readPublishedSources` returns its records, and `sourcesWithin` keeps what
+your directories hold and reach. `relationsOfFiles` and `affectedBy` from
+`@variance-authority/core` turn them into an answer about one change.
 
 ```ts
 import { affectedBy, relationsOfFiles } from '@variance-authority/core/relate';
-import { scanRelations } from '@variance-authority/sense';
+import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense';
 
-const records = await scanRelations({ root: '.', dirs: ['src'] });
+const root = process.cwd();
+const update = await updateSourceIndex(root);
+if (update.refused !== undefined) throw new Error(update.refused);
+const records = sourcesWithin((await readPublishedSources(update.path)).records, root, ['src']);
 // records[0] ->
 // {
 //   file: 'src/components/Button.tsx',
@@ -53,7 +44,7 @@ affected.components; // component names declared in any of them
 affected.missing;    // changed paths the graph does not hold
 ```
 
-`scanRelations(options)` returns `Promise<readonly FileRecord[]>`.
+`readPublishedSources(path)` returns the published sources; their `records` are `readonly FileRecord[]`.
 `readModule(file, contents)` is exported from `@variance-authority/sense/read`
 when you already have a module's source text: it reads requests and names
 without resolving anything or opening the checkout.
@@ -62,7 +53,7 @@ without resolving anything or opening the checkout.
 
 | Need | Contract |
 |---|---|
-| Read a checkout | [`scanRelations`](#scan-inputs) |
+| Read a checkout | [`updateSourceIndex`](#scan-inputs) |
 | Check whether a file extension is read | [Extensions](#extensions) |
 | Reach a workspace package's source instead of its `dist` | [Workspace packages](#workspace-packages) |
 | Resolve a `@/…` alias | [Resolution](#resolution) |
@@ -76,22 +67,29 @@ without resolving anything or opening the checkout.
 
 ## Scan inputs
 
+`updateSourceIndex(root, options)` reads the checkout into the index; its
+options say what is read and where it is stored:
+
 | Option | Default | Contract |
 |---|---|---|
-| `root` | required | Repository root. Every returned path is relative to its real path. |
-| `dirs` | required | Directories from which traversal starts. They are seeds, not a traversal boundary. |
-| `tsconfig` | `"auto"` | A specific configuration, or nearest-config discovery per importing file. |
-| `conditionNames` | `source, import, require, default` | Export conditions, in resolution order. |
-| `digests` | Git digests when available | Your own digest map; `false` reads and hashes files directly and disables record reuse. |
-| `cache` | in memory | Parse cache, keyed by content and the parse settings the filename selects. |
-| `reuse` | off | Record cache. It is consulted only when content digests are available. |
-| `largestFile` | 1 MiB | Maximum file size the scan opens. Larger files become unknown rather than being parsed. |
-| `parsed` | absent | Receives the repository-relative path and cached parse once per readable file, including reused records when their parse remains available. |
+| `root` | required argument | Repository root. Every path in the index is relative to its real path. |
+| `dirs` | the whole checkout | Directories from which traversal starts. They are seeds, not a traversal boundary. |
+| `index` | `sourceIndexPath(root)` | Where the index is stored. |
+| `packs` | `true` | `false` reads each file's bytes from the working tree; Git still lists the tree. |
+| `progress` | absent | Told each step as it starts and ends. |
 
-The prerequisites are a readable checkout, installed dependencies for bare
-specifier resolution, and any path mappings the source relies on. Persistence
-is optional: without it the returned records are the same and the scan repeats
-more work.
+By default, runtime imports follow files and package manifests first. The
+checkout's root `tsconfig.json` can supply a missing package target through
+an explicit [path mapping](#resolution). A file larger than one mebibyte is not parsed.
+
+`sourcesWithin(records, root, dirs)` narrows a whole-checkout read to what
+`dirs` hold and reach, the same walk an index seeded from `dirs` makes, so one
+index answers every scope.
+
+The scan needs a readable checkout and the native addon. In a Git checkout it
+needs no install: a bare import of a package in the same repository reaches
+that package through the workspace's member list, as
+[Workspace packages](#workspace-packages) says.
 
 ### Extensions
 
@@ -115,38 +113,41 @@ the syntax that imports it, so `import './App.vue'`, `import './icon.svg'` and
 path. Editing that path marks its importers; nothing continues from the far
 side, because there is no record there to continue from.
 
+An Angular component's own template and stylesheets get no edge at all.
+`templateUrl`, `styleUrl` and `styleUrls` are strings in a decorator, not
+requests, so the scan does not link those files to the component, and an edit
+to one does not reach the component or the tests that import it.
+
 `.json` is also tried during extensionless resolution, after every module and
 stylesheet extension: `./config` finds `src/config.json` when nothing else
 answers, and records the same `asset` edge.
 
-A declaration file is tried last, and only when the request finds no other
-file, inside your repository or outside it. `./context` finds
-`src/context.d.ts` when no module, stylesheet or `.json` file of that name sits
-beside it, and so does `./context.js`, the way `nodenext` writes the request,
-when there is no `context.js`. A package of shared types is connected file to
-file this way. Beside a `.js` the `.js` stays the target. TypeScript checks your
-types against the declaration there, but the `.js` is what a runtime import
-loads, and a change to it has to reach the files that import it. A declaration
-under a build's `outDir` never answers this way, so a request into built output
-resolves the same whether you have built or not.
+Declaration files can answer a type-only request. TypeScript recognizes
+`.d.ts`, `.d.mts`, `.d.cts` and declarations for arbitrary extensions such as
+`button.d.css.ts`. If `context.d.ts` is the only target,
+`import type { Context } from './context'` records a `type` edge to it.
+`import './context'` has no runtime
+file edge. Every request written inside a declaration file is itself type-only,
+including a re-export written without the `type` keyword.
 
 ## Requests, bindings and published names
 
-A **request** is one import, re-export, literal `import()`, or literal
-`require()` and keeps its specifier exactly as written. A **binding** is one name
-that request brings into the file, including whether the binding is type-only.
-They are separate because neither statement-level edges nor name-level edges
-can represent both facts without loss.
-
-For example, this syntax produces one request for `./ui` and two bindings:
+A **request** gives the specifier as written and the kind of dependency to
+resolve. A **binding** gives one name the file imports or re-exports, its alias
+and whether it is type-only. One statement can ask for two different files.
 
 ```ts
 import { Card, type Props } from './ui';
 ```
 
-`Card` survives compilation; `Props` does not. Keeping both on one request also
-means a barrel republishing fifty names still contributes one file edge rather
-than fifty copies of the same edge.
+The `imports` request binds `Card` at the runtime target of `./ui`. A `type`
+request for `./ui` binds `Props` at the target the importing file's TypeScript
+project selects. Re-exports group names the same way, so a barrel that
+re-exports fifty values from one module makes one runtime request.
+
+With only inline type names, an import or re-export can still load the module
+under `verbatimModuleSyntax`. Its runtime request binds no names. A statement
+written `import type` or `export type` makes only the `type` request.
 
 Module reading covers static imports, re-exports, literal dynamic imports and
 literal `require()` calls. It also keeps published names. `export * from './ui'`
@@ -179,21 +180,35 @@ Three resolution modes keep unlike requests apart:
 | Style | Stylesheet extensions only, so a stylesheet request cannot resolve to a module. |
 | Exact | No extension rewriting, used when accepting a rewritten target would hide a mismatch. |
 
-Sass partials are tried as a second spelling. `tsconfig: "auto"` resolves each
-request under the project governing its importing file, which matters when two
-files in one directory belong to solution-style projects whose path mappings
-disagree.
+Sass partials are tried as a second spelling. With `typescript.tsconfig` set
+to `"auto"`, the default, a runtime import keeps the file or installed package
+it resolves to. If a package request has no target, the scan retries with the
+`customConditions` from the checkout's root `tsconfig.json`, including those
+inherited through `extends`. If the package still has no target, the scan tries
+a matching `paths` entry from that same root project and records the mapped
+file as its inferred runtime target. A package that explicitly blocks the
+subpath keeps it blocked. Type imports and requests inside declarations use
+the project that owns the importing file.
 
-`paths` from that configuration are honoured. With
+For example, this root `tsconfig.json` maps `@/` to `src/`.
 
 ```json
 { "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["src/*"] } } }
 ```
 
-`import { Button } from '@/components/Button'` records an ordinary `imports`
-edge to `src/components/Button.tsx`. Discovery walks up from the importing file,
-so an alias table declared once at the repository root and inherited through
-`extends` in each package needs nothing configured on the scan.
+When the package lookup misses, `import { Button } from '@/components/Button'`
+reaches `src/components/Button.tsx`. Automatic lookup requires a matching
+`paths` entry. If your harness gives another project's mappings priority, set
+`typescript.tsconfig` to that project, such as `tsconfig.app.json`. The named
+project and its references supply `paths`, `baseUrl` and `customConditions`.
+Setting `typescript.tsconfig` to `false` disables project mappings and custom
+conditions for both kinds of import.
+
+An alias declared only in a bundler's configuration, such as webpack's or
+Vite's `resolve.alias`, is not read. Its specifier — `~/lib/api`,
+`helpers/format` — is spelled like a package name, so it stays under
+`unresolved` as a package request and the importing file is not marked unknown:
+an edit to the aliased file does not reach that importer, and nothing says so.
 
 Every accepted target is canonicalized to the spelling on disk. A case-only
 match is rejected on a case-insensitive filesystem, preventing a graph that
@@ -209,8 +224,7 @@ scan declines are fixed: `node_modules`, `dist`, `tsDist`, `build`, `coverage`,
 `build` and no other: a file Git lists under a `build/` directory is source, so
 the scan reads it and your imports of it become edges. A `build/` your
 `.gitignore` covers stays declined, and the rest stay declined whatever Git
-tracks. A scan with `digests: false` does not run Git, so it declines every
-`build/`.
+tracks.
 
 Traversal stops at the repository edge. Builtins, installed dependencies, and
 paths above `root` cannot be named by a diff in this repository, so they do not
@@ -218,9 +232,13 @@ become file edges.
 
 ### Workspace packages
 
-A bare request for a package in the same repository resolves through the
-`node_modules` symlink onto that package's real directory, and the package's own
-manifest decides which file it lands on. When that file is built output, the
+A bare request for a package in the same repository resolves to the directory
+the workspace's member list names for it — `workspaces` in the root
+`package.json`, or `pnpm-workspace.yaml` — whether or not an install linked it
+into `node_modules`, and the package's own manifest decides which file it lands
+on. A workspace nested in a directory the root does not list as a member
+has its member list read the same way; a root member's own `workspaces` is
+not read, since no package manager nests one workspace in another. Outside a Git checkout, it resolves through the link an install leaves. When that file is built output, the
 package's `tsconfig` decides which source file it is. A target under `outDir` is
 read as the file under `rootDir` that TypeScript emits it from:
 
@@ -236,11 +254,12 @@ read as the file under `rootDir` that TypeScript emits it from:
 and the walk continues through that package's files like any other. The answer
 is the same whether `dist/` exists or not, so you do not build before a scan. A
 file a build left behind after its source was deleted is not a target, and its
-specifier stays under `unresolved`. A declaration file reads the same way:
-`dist/index.d.ts` is `src/index.ts`.
+specifier stays under `unresolved`. For type lookup, an emitted declaration
+such as `dist/index.d.ts` can also point back to `src/index.ts`. A runtime
+import needs an implementation target even when that source file exists.
 
 The scan reads this from every `tsconfig*.json` in a package directory, with the
-values `tsc` would use: `extends` is followed, a relative path is relative to the
+values `tsc` would use: `extends` is followed, in a Git checkout only to a config Git lists or a path outside ASCII, which the disk answers, a relative path is relative to the
 config that writes it, and `${configDir}` is expanded. `tsconfig.json` is read
 first and the rest in name order. When several configs write into one
 `outDir`, each `rootDir` is tried in that order and the first that holds the
@@ -253,9 +272,8 @@ does not choose one. A config that sets `noEmit` writes nothing, so it is
 skipped: a package that type-checks with `tsconfig.json` and builds with
 `tsconfig.build.json` is read through the second. A config that sets
 `emitDeclarationOnly` writes declarations and no code, so its `.d.ts` files map
-and the code beside them, which a bundler wrote, is read as it is. When the scan
-takes the tree's layout from Git, a config Git ignores is not read; a scan that
-reads the checkout directly, such as one with `digests: false`, reads it. A
+for type lookup. The scan reads any code a bundler wrote beside them as it is.
+It takes the tree's layout from Git, so a config Git ignores is not read. A
 package under `node_modules` is never read this way, because its source is not
 in your repository.
 
@@ -278,8 +296,8 @@ Four arrangements give that edge back, and one is enough.
 **A `tsconfig` that names both directories**, as above, in a config that emits
 code. It needs nothing from the package manifest.
 
-**A `source` export condition.** `source` leads the default `conditionNames`,
-ahead of `import`, `require` and `default`:
+**A `source` export condition.** The default conditions include `source`,
+`import`, `require` and `default`. The manifest can put `source` first:
 
 ```json
 {
@@ -294,11 +312,17 @@ continues through that package's files like any other.
 **A top-level `source` field**, for a package with no `exports`. The main fields
 are read as `source`, `module`, `main`.
 
-**A `tsconfig` path mapping**, which needs nothing from the package manifest:
+**A project with a `paths` mapping** can give source priority over a package's
+`dist` target. If your harness uses this mapping, name the project in
+[`typescript.tsconfig`](#resolution), including when it is the root `tsconfig.json`.
+For example, a workspace can map its package names to source directories.
 
 ```json
 { "compilerOptions": { "baseUrl": ".", "paths": { "@scope/*": ["packages/*/src"] } } }
 ```
+
+In automatic mode the same mapping in the checkout's root `tsconfig.json` can
+supply the source file when the package lookup itself misses.
 
 When none of the four is available—a vendored package, or a manifest you do not
 own—the relationship stays outside the scan, and a workspace tool supplies it at
@@ -333,8 +357,8 @@ An unreadable file still receives a record, with the edges that could be read
 and an `unknown` sentence naming what could not. The walk uses the edges; the
 edge behind the sentence is the [execution record](execution-record.md)'s to
 answer, since a module that loads under a test is recorded however it was
-named. A file above `largestFile` behaves the same way and prints
-both its size and the configured cap.
+named. A file above the one-mebibyte cap behaves the same way and prints
+both its size and the cap.
 
 ### Component declarations
 
@@ -420,8 +444,9 @@ Files with `unknown` edges are retained as nodes with the edges that were read,
 and `affectedBy` walks them like any other. It seeds the changed files and
 nothing else. The result distinguishes files and components the change
 affects, changed paths missing from the graph, and the breadth-first trail
-explaining each arrival. Selection decides what to do with
-those facts; the graph does not rule a subject out by itself.
+explaining each arrival. Selection uses these relationships and the execution
+record to decide which tests or subjects to run. A subject is a named UI state
+you can request again, such as `cart/empty`.
 
 ## Content and resolution reuse
 
@@ -431,9 +456,55 @@ answer it.
 ### Content digests
 
 Git can name tracked and unignored untracked contents without the scan opening
-every file. The committed tree supplies blob ids; working-tree status identifies
-paths that must be re-hashed from disk. A file edited back to its committed
-contents returns to the committed digest.
+every file. Git's index supplies tracked paths and blob ids; local changes are
+compared against the same loaded index to identify paths that need hashing from
+disk. Git handles monitors, untracked caches and sparse checkouts, and expands
+sparse indexes with `ls-files`. A file edited back to its indexed contents
+returns to the indexed digest.
+
+A sparse checkout leaves tracked files out of the working tree, and the commit
+still holds them. Such a file is read from the blob Git's index names for it,
+or, under a sparse index, from the tree of the directory a sparse index lists
+as one entry. The source scan reads it the same way, and its record is the
+same whatever number of files a run reads. The package manifests that say which
+package owns a file, the resolver, the use lines of `ask uses --consumer`,
+`ask grep` and `ask orient`, with the case body it packs, and the journeys
+`variance index` walks from a recording read it the same way too. So does the
+workspace's member list: a member the cone leaves out is listed from Git's
+index, its manifest, the `tsconfig.json` that maps a built entry back to
+source, and the source its entrypoints open are read from their blobs, a
+wildcard subpath such as `"./*": "./src/*.ts"` opens the files Git's index
+lists for it, and `ask packages`, `ask symbol`, `ask uses` and `ask search`
+name it as a full checkout of the same commit does.
+
+Checkout writes some blobs other than as committed: through a smudge filter,
+a `working-tree-encoding`, `ident`, or a CRLF line ending that `eol`,
+`core.autocrlf` or `core.eol` asks for (`core.eol` unset or `native` means
+CRLF on Windows), as `git check-attr` reports it from any attributes file Git
+applies, committed or untracked. Such a file the cone leaves out is not read, and its record and `ask grep` and `ask orient` say why, since its blob is
+not the file a full checkout holds. The same answer decides which files `ask grep`
+may read out of Git's objects in place of the disk: a file whose checkout a
+filter, an encoding or `ident` rewrites is read from the disk, and every other
+file still from its blob. Git is asked once for all the files a question
+reads, and not at all in a full checkout where no filter or CRLF line ending
+is configured and no attributes file over those files names
+`working-tree-encoding`, `ident` or `eol=crlf`.
+
+A symbolic link the cone leaves out is not read either: its blob holds the
+path it points to, not a file's text. A git-LFS pointer it leaves out is not
+read, and its record, `ask grep` and `ask orient` say it is a pointer. One whose blob is
+over the size the scan opens is not read out of Git's objects either, by the
+scan, `ask grep` or `ask orient`, and each says so in the scan's words.
+
+A partial clone made with `--filter=blob:none` may hold no blob for a file
+outside its cone, and nothing is fetched. The file's record says it is not
+held, in its `unknown` and as `notHeld`; `ask grep` and `ask orient` say so of it; and when `ask symbol` or
+`ask uses` finds nothing, it names the files that are not held. The journeys
+walk goes on without such a file, as without a file the commit never held, and
+`variance index` counts the files it did not read and says why the first is not.
+A walk that skipped such a file is not kept: the next `variance index` walks
+again, so a blob fetched since, or a checkout that now writes the file, places
+its callers.
 
 Git object ids start with `git:` and scan-computed digests with `v1:`. They are
 different schemes and never compare as though they were interchangeable.
@@ -456,7 +527,7 @@ A resolved record depends on four things:
 |---|---|
 | File bytes | Content digest. |
 | File position | Repository-relative path. |
-| Resolution configuration | Digest of manifests, lockfiles, `tsconfig` and `jsconfig` contents, requested `tsconfig`, and condition names. |
+| Resolution configuration | Digest of the resolver options the caller chose: the requested `tsconfig`, condition names and the size limit. No file's contents. |
 | Paths that could have answered this file's requests | The directories a request looked in, answered or not. |
 
 The fourth input counts directories a request looked in even when nothing
@@ -464,16 +535,18 @@ answered. A request for `./button` counts the importing directory and a possible
 `button` directory while both are empty, because adding a file there turns that
 absence into an edge without changing the importing file's bytes.
 
-So: change a `tsconfig`, a manifest or a lockfile and every resolved record is
-rebuilt, while the content-keyed parses stay reusable. Add or remove a file and
-only the records that looked in that directory are rebuilt. When the
-configuration cannot be read, every record is rebuilt on any path change.
+So: a `tsconfig`, a manifest or a lockfile is a file, and its edit rebuilds its
+own record. The code a configuration edit redirects is edited with it — a new
+`paths` entry arrives with the files refactored to use it — and those files are
+rebuilt as edits. Add or remove a file and only the records that looked in that
+directory are rebuilt. A configuration that cannot be read rebuilds nothing
+beyond its own record either.
 
 The configured seed directories are not part of either reuse key. They decide
 which records a scan requests, not what any one record means, so a narrow scan
 can reuse records from a wider one.
 
-Parse and record layers may persist together through `openSourceIndex`. The
+Parse and record layers persist together in the source index. The
 versioned binary generation, immutable segments and publication rules are
 defined in [`source-index.md`](source-index.md). With warm state, edits rebuild
 their changed records and path additions rebuild records watching the affected
@@ -490,24 +563,34 @@ unresolved package request. Supply the relationship through supported
 configuration, a project-graph seed, or a taint rather than treating a quiet
 record as build equivalence.
 
-**A Git-ignored generated file can shadow resolution.** The scan learns the
-tree's layout from Git, and Git does not report ignored files. A generated file
-your `.gitignore` covers can appear or disappear without the scan
-noticing, even though it changes which path a request resolves to, and a reused
-record then names the wrong target. Track the file, or pass `digests: false`,
-which reads and hashes the checkout directly and turns record reuse off.
+**A file Git does not list is not a target.** In a Git checkout the scan
+resolves against the files Git lists, tracked and untracked, and a path it does
+not list is not there, whatever the disk holds. The disk answers only what Git
+could not: a file it could not hash, a path through a symbolic link it lists,
+and a path outside ASCII. An import of a generated file your `.gitignore`
+covers, of a build Git does not list and no `tsconfig` maps, or of a file inside
+a submodule yields no edge, whether or not the file was generated. Track the
+file outside the directories the scan declines, or map the build to its source.
 
 **Package edges are conditional.** Built output that the package's `tsconfig`
 maps to a source file, a `source` export condition, a `source` main field or a
-path mapping keeps a workspace edge inside the repository. Built output that
-none of them maps does not, and the workspace tool's affected-project answer
-supplies that boundary at project granularity. Under an excluded directory such
-unmapped output produces no edge, and under one that is not, such as `lib/`, the
-edge lands on the build. See [Workspace packages](#workspace-packages).
+matching root path mapping can keep a workspace edge inside the repository.
+Built output that none of them maps does not, and the workspace tool's affected-project answer
+supplies that boundary at project granularity. Unmapped output under an
+excluded directory, or that Git does not list, produces no edge; a build Git
+tracks under a directory the scan does not exclude, such as `lib/`, is where the
+edge lands. See [Workspace packages](#workspace-packages).
 
-**Large files become unknown.** The default one-megabyte cap prevents generated
-barrels and bundles from consuming a scan's memory budget. Raising
-`largestFile` accepts that cost for a file you want read anyway.
+**Large files become unknown.** The one-mebibyte cap prevents generated
+barrels and bundles from consuming a scan's memory budget.
+
+**Framework file formats and bundler-only aliases are not read yet.**
+Single-file `.vue` and `.svelte` components get no record, the files an Angular
+component names in `templateUrl` and `styleUrls` are not linked to it, and an
+alias only a bundler's configuration declares does not resolve. Each leaves an
+edge out of the graph without marking any file unknown, so `variance reach`
+leaves out a test that reaches a changed file only through that edge;
+[Extensions](#extensions) and [Resolution](#resolution) say what each one costs.
 
 **Components are React's, and only where the source names them.** On another
 framework `declares` is empty; on React, a component that never has a

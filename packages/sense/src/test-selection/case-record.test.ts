@@ -1,12 +1,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { encodeRecordedAttempts } from './attempts-record.js';
-import { caseSectionsOf, keepsCases, keepsEyes, recordedAttemptsAt, recordedCases, recordedEyesOf, sharedRecord, withCaseSections } from './case-record.js';
+import { attemptsSection } from './__fixtures__/attempts.js';
+import { caseSectionsOf, keepsCases, keepsEyes, recordOfCases, recordedAttemptsAt, recordedCases, recordedEyesOf, sharedRecord, withCaseSections, withoutCoverage } from './case-record.js';
 import { decodeExecutionIndex, encodeExecutionIndex } from './execution-format.js';
 import { decodeRecordedEyes, encodeRecordedEyes } from './eyes-record.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
+import { sections } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
 import { selectTestFilesFromView } from './select.js';
 import type { ExecutionIndex } from './execution-format.js';
@@ -34,15 +35,17 @@ const INDEX: ExecutionIndex = {
 const LAST = Buffer.from('{"files":["test/total.test.ts"]}\n');
 
 let dir: string | undefined;
+let written = 0;
 
 afterEach(() => {
   if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
   dir = undefined;
 });
 
+/** `bytes` in a file of its own, in the one folder each test removes after it. */
 function at(bytes: Uint8Array): string {
-  dir = mkdtempSync(join(tmpdir(), 'case-record-'));
-  const file = join(dir, 'coverage.bin');
+  dir ??= mkdtempSync(join(tmpdir(), 'case-record-'));
+  const file = join(dir, `coverage-${written++}.bin`);
   writeFileSync(file, bytes);
   return file;
 }
@@ -85,15 +88,21 @@ describe('a record that carries its cases', () => {
       { case: 'test/total.test.ts > discounts', attempt: 1, ended: 'failed', duration: 4, message: 'expected 1 to be 2', frame: 'test/total.test.ts:7' },
       { case: 'test/total.test.ts > discounts', attempt: 2, ended: 'passed', duration: 3 },
     ];
-    const attempts = Buffer.from(encodeRecordedAttempts(rows));
+    const ids = decodeExecutionIndex(caseSectionsOf(record).index!).tests.map((test) => test.id);
+    const attempts = Buffer.from(attemptsSection(rows, ids));
     const retried = withCaseSections(record, { ...caseSectionsOf(record), attempts });
 
     it('reads them back in order', () => {
-      expect(recordedAttemptsAt(at(retried))).toEqual(rows);
+      expect(recordedAttemptsAt(at(retried), ids)).toEqual(rows);
     });
 
     it('reads a record no such run wrote as attempts not kept, never as no case retried', () => {
-      expect(recordedAttemptsAt(at(record))).toBeUndefined();
+      expect(recordedAttemptsAt(at(record), ids)).toBeUndefined();
+    });
+
+    it('reads a section beside no case index as attempts not kept, since nothing names its rows', () => {
+      const { index: _, ...unindexed } = caseSectionsOf(retried);
+      expect(recordedAttemptsAt(at(withCaseSections(record, unindexed)), ids)).toBeUndefined();
     });
 
     it('keeps them when it crosses, with the index they name their cases in', () => {
@@ -132,9 +141,34 @@ describe('a record that kept no cases', () => {
     expect(keepsCases(join(dir ?? tmpdir(), 'absent.bin'))).toBe(false);
   });
 
-  it('says so when it is cut short of the length its header opens with', () => {
-    expect(keepsCases(at(Buffer.from([1, 0])))).toBe(false);
-    expect(keepsEyes(at(Buffer.alloc(0)))).toBe(false);
+  it('is not told from a file whose header does not read, whose cases are unknown, not none', () => {
+    expect(keepsCases(at(Buffer.from([1, 0])))).toBeUndefined();
+    expect(keepsCases(at(Buffer.from('not a record')))).toBeUndefined();
+  });
+
+  it('is not told from a header that parses but lays out sections its reader refuses', () => {
+    const header = Buffer.from(record).readUInt32LE(0);
+    for (const refused of [sections({}), record.subarray(0, 4 + header)]) {
+      expect(() => caseSectionsOf(refused)).toThrow(/not a variance-authority test coverage artifact/u);
+      expect(keepsCases(at(refused))).toBeUndefined();
+    }
+  });
+
+  it('keeps neither Eyes nor cases alone where its header lays out sections its reader refuses', () => {
+    const kept = recordOfCases({ index: encodeExecutionIndex(INDEX), eyes: Buffer.from('{}') });
+    const cut = kept.subarray(0, 4 + kept.readUInt32LE(0));
+    expect(keepsEyes(at(kept))).toBe(true);
+    expect(withoutCoverage(at(kept))).toBe(true);
+    expect(keepsEyes(at(cut))).toBe(false);
+    expect(withoutCoverage(at(cut))).toBe(false);
+    expect(keepsCases(at(cut))).toBeUndefined();
+  });
+
+  it('keeps no Eyes where no record is there, nor where its header does not read', () => {
+    const empty = at(Buffer.alloc(0));
+    expect(keepsEyes(join(dirname(empty), 'absent.bin'))).toBe(false);
+    expect(keepsEyes(empty)).toBe(false);
+    expect(keepsEyes(at(Buffer.from('not a record')))).toBe(false);
   });
 
   it('is handed to the index reader as it is, which refuses it on its own terms', () => {

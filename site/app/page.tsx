@@ -5,6 +5,7 @@ import Hero from "./components/Hero";
 import Integration from "./components/Integration";
 import OperatingBargain from "./components/OperatingBargain";
 import QuestionMap from "./components/QuestionMap";
+import RealTerminals from "./components/RealTerminals";
 import Reveal from "./components/Reveal";
 import SectionHead from "./components/SectionHead";
 import { EXAMPLE_BUILD } from "./links";
@@ -25,6 +26,10 @@ export default function Page() {
 
       <main id="main-content" className="relative mx-auto max-w-6xl px-6">
         <Hero />
+
+        <Reveal>
+          <RealTerminals />
+        </Reveal>
 
         <Reveal>
           <QuestionMap />
@@ -110,11 +115,11 @@ export default function Page() {
               label="selection + reuse"
               title="Your test suite can remember where it’s been."
             >
-              A shared file may be imported by hundreds of tests. Only some
-              enter the function you edited. Set one variable and the Vitest or
-              Jest run you already call runs only those, nearest first, with
-              no wrapper script and nothing on the command line. Every run
-              moves the record forward, so the next edit pays only for itself.
+              Use what previous test runs recorded to focus the next one.
+              Your runner can leave out test files whose last recorded run
+              never ran the source you changed. Test files with no complete
+              recording still run. The same record can help you find a test for
+              a line you are investigating.
             </SectionHead>
             <div className="mt-10 grid gap-px overflow-hidden rounded-sm border border-hairline bg-hairline md:grid-cols-3">
               {[
@@ -140,9 +145,8 @@ export default function Page() {
               ))}
             </div>
             <p className="mt-6 max-w-3xl text-sm leading-6 text-quiet">
-              The graph and execution record remain separate. Missing or
-              unreadable evidence widens the run instead of becoming permission
-              to skip. {" "}
+              Source relations show what an edit could reach. Recorded
+              execution shows which paths were taken.{" "}
               <a
                 href="/docs/test-an-edit"
                 className="text-orange transition-colors hover:text-ivory"
@@ -150,10 +154,10 @@ export default function Page() {
                 Run the tests an edit needs →
               </a>{" "}
               <a
-                href="/docs/selecting"
+                href="/docs/selection-safety"
                 className="text-orange transition-colors hover:text-ivory"
               >
-                Read the selection contract →
+                What a skipped test promises →
               </a>
             </p>
           </section>

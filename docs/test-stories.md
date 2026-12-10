@@ -284,9 +284,15 @@ The comparison can also answer in three other ways:
   one order. The difference is in a value nothing prints, or in code that is not
   recorded, such as a dependency. Print the value you suspect with a
   `console.log` in the code under test, not in the test, and record again.
+  After a `left out of the comparison` line it reads `in the files compared`:
+  a file left out may still hold the difference.
 - **With one reading in a group**, the comparison cannot distinguish what the
   group does from what that one run happened to do, and it prints that under its
   first line. Record the test again. The runs you made earlier still count.
+- **`left out of the comparison`** names each file the runs ran at a text
+  whose regions the record cannot name, beside another text of it, most often
+  one you edited between the runs. Nothing in that file is listed, because no
+  function or branch of that text can be matched to one of the other.
 
 What the browser said of its frames, the [paint, layout and long-frame
 notes](#what-the-browser-painted-held-and-moved), is left out of every
@@ -499,8 +505,9 @@ large.
 - **Not to find which tests run a line.** That question does not need the order.
   `variance covering` answers it from the journeys every run already keeps.
 - **Not a performance test or a benchmark.** A loop that runs many thousands of
-  times runs many times slower while it is recorded, and a story has counts,
-  not times. Use a profiler for time.
+  times runs many times slower while it is recorded, and a test's story has
+  counts, not times. Use a profiler for time. The story of a request to a running
+  application [does have times](vantage.md#what-each-function-was-handed-and-when-it-ran).
 - **Not when a stack trace already names the line.** Open that line.
 
 ## Record one
@@ -544,10 +551,14 @@ Under Playwright, Storybook and the browser modes of Vitest and Rstest, the
 story is of the code the page ran. Under Playwright and the browser modes, each
 statement of the test opens what the page did next with its line. When the test
 ran in more than one page document, such as a page and a popup or a page it
-navigated, the story marks where it moves into each. A ref is its own
-document's, and what two documents did under one statement is in the order it
-reached the test, not the order it ran, so a comparison does not count that
-order as a difference.
+navigated, the story marks where it moves into each. Where the page went to
+another document of the same origin, or reloaded, the step it happened during
+says so before what the new document ran: `page navigated
+http://shop.test/checkout`, or `page reloaded http://shop.test/` where the
+browser reports a reload; a move back or forward is a navigation. The
+address drops its query and fragment. A ref is its own document's, and what two
+documents did under one statement is in the order it reached the test, not the
+order it ran, so a comparison does not count that order as a difference.
 
 - **Where stories are kept.** In [the cache](cache.md), under
   `coverage.stories/`. A story is removed 14 days after it was written, with
@@ -617,12 +628,20 @@ Object`, `ref6 Array(3)`, `ref2 function ThemeProvider`, `ref3 react.memo`.
 A React context, memo or element is named by React's own word, such as
 `react.context`, when the suite's setup files include
 `@variance-authority/react/story` from [React](../packages/react); without it,
-each is an `Object`. A story never shows what an object holds, and it calls none of its getters to
-say what it is, though a `Proxy` still runs its traps. A string, a number or
+each is an `Object`. A story shows what an object holds only where a guard in
+the function tests it one level below a parameter, such as `o.size` or
+`key[1]`: `handed o=ref1 Object, o.size=2`. It reads that value as an own data
+property up the prototype chain, so no getter and no `Proxy` trap runs for it,
+and it leaves the path out where a getter or a proxy holds it, and in a browser
+page, where a proxy cannot be told apart. It runs no getter and no trap to say
+what an object is either: a `Proxy` is a `proxy`. A string, a number or
 any other primitive is written as it is, so a token a function is handed lands
 in the story file beside the rest. The ref is the object's identity for the
 whole run, so the same ref at two steps is the same object: here `Panel` read
-the very theme `ThemeProvider` was given. The examples elsewhere on this page leave these
+the very theme `ThemeProvider` was given. A local that a call's result is
+declared into, `const parts = split(value)`, gets a line of its own on the
+step of the function's last entry when a guard in the function tests it, as it tests a parameter:
+`returned parts=ref3 Array(2)`. The examples elsewhere on this page leave these
 lines out, so their steps read short.
 
 The same setup file says why each React component rendered, at the step the
@@ -665,12 +684,13 @@ its number: `ref Object`, by kind.
 
 The calls that hand the values over are in the instrumented code on every run,
 but they do nothing unless the run records a story: on any other run each is
-one read of a variable and a branch not taken. A generator is not shown, and
-neither is what a function returned.
+one read of a variable and a branch not taken. What a function returned is
+shown only for the locals above, and a generator not at all.
 
 ## What the code prints
 
-For any other value — one inside an object, or one no function was handed —
+For any other value — one inside an object that no guard tests, or one no
+function was handed —
 the lines the code prints are what give it, printed from the code under test,
 never from the test, and three sources write them under
 their step:
@@ -685,6 +705,14 @@ their step:
   commit, in place of Eyes' commit line.
 - **[`vae`](../packages/event/README.md)**, when your product code uses it.
   Each announcement it makes.
+
+A test in Node that opens its page through
+[`createHarness`](../packages/playwright/README.md) also hears the page: each
+`log`, `info`, `warn`, `error` or `debug` line it printed as `page console.<level> <text>`, a page error as `page error
+<first line>`, a crash as `page crashed`, and each document its top frame
+loaded as `page navigated <address>`, or `page reloaded <address>` where the
+browser reports a reload; the address drops its query. Each lands on the step
+that was running when Node heard it.
 
 So when you need a value the story does not hold, add a `console.log` that
 prints it, record the test again, and read the line at its step. A step shows

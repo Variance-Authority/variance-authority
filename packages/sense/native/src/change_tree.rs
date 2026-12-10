@@ -11,21 +11,32 @@ use crate::GitTree;
 /// The tree an update of the index at `index` is made against.
 #[napi(catch_unwind)]
 pub fn change_tree(root: String, index: String, dirs: Vec<String>) -> Option<GitTree> {
-    crate::stages::timed("listing", || listed(root, index, dirs))
+    change_tree_with(root, index, dirs, None)
 }
 
-fn listed(root: String, index: String, dirs: Vec<String>) -> Option<GitTree> {
+/// The tree an update of the index at `index` is made against, with the parse
+/// stores at `stores` opened as git lists, for the update to read.
+pub(crate) fn change_tree_with(root: String, index: String, dirs: Vec<String>, stores: Option<Vec<String>>) -> Option<GitTree> {
+    let stage = crate::stages::start("listing", &crate::stages::LISTING);
+    let tree = listed(root, index, dirs, stores);
+    stage.end();
+    tree
+}
+
+fn listed(root: String, index: String, dirs: Vec<String>, stores: Option<Vec<String>>) -> Option<GitTree> {
     #[cfg(unix)]
     {
-        let (snapshot, change) = crate::held_listing::change_tree(&root, &index, &dirs)?;
-        let seeds = crate::seed::seeds_of(&root, &dirs, &snapshot);
-        let mut tree = crate::git_tree::tree_from_snapshot(snapshot, seeds);
+        let mut opening = None;
+        let (snapshot, change) = crate::held_listing::change_tree(&root, &index, &dirs, || opening = Some(crate::source_update::open::Opening::start(index.clone(), stores)))?;
+        let seeds = crate::stages::summed(crate::stages::Sum::Seeds, || crate::seed::seeds_of(&root, &dirs, &snapshot));
+        let mut tree = crate::stages::summed(crate::stages::Sum::Assemble, || crate::git_tree::tree_from_snapshot(snapshot, seeds));
         tree.change = change;
+        tree.opening = opening.unwrap_or_default();
         Some(tree)
     }
     #[cfg(not(unix))]
     {
-        let _ = index;
+        let _ = (index, stores);
         crate::git_tree_for(root, dirs)
     }
 }
@@ -66,6 +77,15 @@ impl GitTree {
         #[cfg(not(unix))]
         false
     }
+
+    /// Git listed only what Watchman reports moved since the listing the index held.
+    #[napi(getter)]
+    pub fn followed(&self) -> bool {
+        #[cfg(unix)]
+        return matches!(self.change, Some(crate::held_listing::Change::Followed(..)));
+        #[cfg(not(unix))]
+        false
+    }
 }
 
 /// The listing an update under `config` carries forward, or, when the update
@@ -78,9 +98,9 @@ pub(crate) fn carry(change: &Option<crate::held_listing::Change>, config: &str, 
     use crate::held_listing::Change;
     match change {
         Some(Change::Vouched(meta, manifest)) if meta.config.as_deref() == Some(config) && std::fs::read(index).is_ok_and(|now| now == *manifest) => {
-            Err(crate::source_update::Updated { files: meta.files, reread: 0, parsed: 0, published: false, refused: None, rebuilt: None, written: None })
+            Err(crate::source_update::Updated { files: meta.files, reread: 0, parsed: 0, published: false, refused: None, rebuilt: None, written: None, from: None })
         }
-        Some(Change::Vouched(meta, _) | Change::Listed(meta)) => Ok(Some(meta.clone())),
+        Some(Change::Vouched(meta, _) | Change::Listed(meta) | Change::Followed(meta)) => Ok(Some(meta.clone())),
         None => Ok(None),
     }
 }
@@ -88,3 +108,7 @@ pub(crate) fn carry(change: &Option<crate::held_listing::Change>, config: &str, 
 #[cfg(test)]
 #[path = "change_tree_tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "change_tree_open_tests.rs"]
+mod open_tests;

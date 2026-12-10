@@ -5,7 +5,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
-import { scanRelations } from '../scan.js';
+import { scanRelations } from '../test-support/scan.js';
 import { INSTRUMENTATION_ID, instrumentationId } from '../instrument/index.js';
 import { countCrossings } from './cases.js';
 import { decodeTestCoverage } from './format.js';
@@ -88,19 +88,17 @@ describe('the Vitest integration', () => {
   });
 
   it('counts a module every file consumed when the runner shares one module graph across files', async () => {
-    // `--no-isolate` evaluates `src/decide.ts` once, for the first file; the
-    // others consume its exports without its top level running again. Each
-    // file installs its own factory, and a module that meets a new factory
-    // counts its own block once, so an edit to a top-level line reaches every
-    // file that consumed the module and not only the first — and not delta,
-    // which ran in the same worker and never entered it.
+    // `--no-isolate` evaluates `src/decide.ts` once; each file's own factory
+    // still counts the module's block for every file that consumed it, not delta,
+    // which never entered it. `--no-cache` runs the files largest first, so
+    // delta never runs first and loads the module through the setup file.
     const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-vitest-'));
     temporary.push(directory);
     const coverageFile = resolve(directory, 'coverage.bin');
 
     await execute(
       process.execPath,
-      [vitest, 'run', '--no-isolate', '--no-file-parallelism', '--config', resolve(fixture, 'vitest.config.ts')],
+      [vitest, 'run', '--no-isolate', '--no-file-parallelism', '--no-cache', '--config', resolve(fixture, 'vitest.config.ts')],
       { cwd: fixture, env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: coverageFile, VARIANCE_AUTHORITY_CACHE: directory } },
     );
 

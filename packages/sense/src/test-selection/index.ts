@@ -14,15 +14,11 @@ import type { ExecutionNarrowing, ExecutionNarrowingOptions, SelectionCause, Sel
 export { deviationOfTests, distanceByExecution, narrowByExecution, selectTestFiles } from './file-readers.js';
 
 export {
-  coveringChange,
   coveringTests,
   coveringTestsInFile,
   ranWhileLoading,
   stoppedBefore,
-  type CoveringChange,
-  type CoveringChangeOptions,
   type CoveringOptions,
-  type CoveringRegion,
   type CoveringTest,
   type ExecutionBlock,
   type ExecutionCrossing,
@@ -31,19 +27,28 @@ export {
   type ExecutionTest,
   type SourceTestRange,
 } from './reverse.js';
+export { coveringChange, unheldLines, type CoveringChange, type CoveringChangeOptions, type CoveringRegion } from './covering-change.js';
 export { type SourceTestTarget } from './source-target.js';
 export { overwrittenIn, overwrittenOn, type OverwrittenOn } from './overwritten.js';
 export { anyStopped } from './stopped.js';
-export { unenteredSentence, whyUnentered, type Unentered } from './unentered.js';
-export { blocksOfTarget, functionsUnder, innermostAt, lineGrain, marksLoadTime } from './source-target.js';
+export { unenteredSaid, whyUnentered, type Unentered, type UnenteredSaid } from './unentered.js';
+export { blocksOfTarget, functionsUnder, innermostAt, lineGrain, marksLoadTime, regionsUnder } from './source-target.js';
 export { NAME_BOUNDARY, NameGrammarError, nameIndex, parseNameGrammar, structuralParent } from './name-grammar.js';
 export type { AxisStep, GrammarAxis, NameGrammar, NameIndex, NamedAxis, StructuralLink, StructuralName } from './name-grammar.js';
 export { caseHeard, heardSplit, heldText, heldValues, readSplit, readsOf, rowOf, saidAcross, saidRow, valued, type CaseHeard, type CasePrecondition, type Misuse, type Said } from './case-said.js';
 export { changeInRecord, hunksByFile, placeAcross, placeInText, placeInTexts, type ChangeRead, type HeldLines, type Hunk, type Placement } from './placed.js';
-export { reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord } from './range-state.js';
+export { joinedRecord, outermostOf, reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord, type ReachedRegion } from './range-state.js';
+export { areaOf, GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowArea, type GrowAreaOf, type GrowAsk, type GrowCounts, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest, type RegionEffects, type Unobserved } from './grow-area.js';
+export { regionEffects } from './region-effects.js';
+export { valuesRead, type CaseName, type FunctionStates, type FunctionValues, type StoriesHeld } from './grow-values-read.js';
+export { framesOf } from './grow-rows.js';
+export {
+  enteredBy, growCallers, growCloses,
+  type CaseEnds, type CaseOver, type ClaimedCase, type GrowBase, type GrowCallers, type GrowClaim, type GrowRejection, type GrowUnbased, type GrowUnplaced, type GrowVerdict,
+} from './grow-closes.js';
 export { narrowByJourneys, type JourneyRead, type JourneySelectionOptions } from './execution-select.js';
 export { ignoredBy, unmeasuredOf, type Route, type Unmeasured } from './route.js';
-export { changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, type Change } from './change.js';
+export { changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, withWholeFiles, type Change } from './change.js';
 export { narrowByChangeFromView, narrowByExecutionFromView } from './select.js';
 export {
   dependsReachFromView,
@@ -67,7 +72,7 @@ export {
   type NativeDistillScope,
 } from '../native-distill.js';
 export { projectJourneyFile, selectJourneyFile, type JourneyProjection } from './journey-native.js';
-export { absentText, formatCoveringChange, lostText, type CoveringChangeHeading } from './covering-change-text.js';
+export { absentText, commitLines, formatCoveringChange, lostText, noneStood, stoodText, unknownHere, unreachedText, type ChangingCommit, type CoveringChangeHeading, type Unreached } from './covering-change-text.js';
 export { limitAcross } from './execution-set-columns.js';
 export { EXECUTION_FORMAT, decodeExecutionIndex, encodeExecutionIndex, isEncodedExecutionIndex } from './execution-format.js';
 export { combineRecords } from './record-combine.js';
@@ -76,14 +81,14 @@ export {
   type NativeCombinedShard as CombinedShard,
 } from '../native-record.js';
 export { finalizeJestJourneys, pendingJourneyDirectory, stitchJourneyArtifacts, type JourneyArtifactResult } from './jest-journey-artifact.js';
-export { shareOf } from './case-times.js';
+export { aroundText, shareOf } from './case-times.js';
 export { encodeAsSetExecutionIndex, journeyGaps, openSetColumns, type JourneyGaps } from './execution-set-format.js';
 export { type SetColumns, type StringTable, type TestColumns } from './execution-set-columns.js';
 export type { BlockKind, ExecutionNarrowing, ExecutionNarrowingOptions, ImporterReason, SelectionCause, SelectionReason };
 export { readingLines, withEveryReading } from './reading-lines.js';
 export { type FileReading } from './reading.js';
 export { atDistance, distanceRange, groupByDistance, remaining, type DistanceGroup } from './at-distance.js';
-export { distanceFromView, nearestFirst, type Bearing, type DistanceOptions, type TestDistance } from './distance.js';
+export { distanceFromView, nearestFirst, preconditionDistance, type Bearing, type DistanceOptions, type TestDistance } from './distance.js';
 export { testsReaching, testsReachingFromView, distanceToSource } from './at-source.js';
 export type { SourceAudience, SourceAudienceTest, SourcePoint, SourceRegion };
 // The file list a selection will ask about, and its hunks' text, so a caller names
@@ -98,6 +103,7 @@ export { keptDigests, keptTexts, type KeptTexts } from './kept-texts.js';
 // A landing of shards reads the install each shard's own landing kept, and
 // `select --ran-at` splits a side's change by the same files.
 export { readByInstall, shardsInstall, shardsTexts, type KeptInstall, type ShardRuns } from './kept-install.js';
+export { describeMachine, shardsMachines, type Machine } from './machine.js';
 // A text cut as a seam records it, so rows written by hand stand where a
 // landing that cuts the text again puts them.
 export { sourceCut } from './coverage-rows.js';
@@ -124,6 +130,10 @@ export {
 } from './cache-layers.js';
 export {
   FETCHED_MAINLINE,
+  fetchStores,
+  keptBehind,
+  pinnedMainlines,
+  pinnedRecord,
   lastFetchedMainline,
   layFetchedMainline,
   mainlineHanded, mainlineReadRoot,
@@ -132,7 +142,7 @@ export {
   type FetchedMainline, type LastFetched,
 } from './mainline-layer.js';
 export { repinOwnLayer, type Repin, type RepinRefusal } from './milestone-repin.js';
-export { readOwnLayer, type OwnLayer, type OwnState } from './own-layer.js';
+export { readOwnLayer, snapshotTree, type OwnLayer, type OwnState, type Snapshot } from './own-layer.js';
 export { prepareRecord } from './replaced-record.js';
 export {
   cachedRecord, cachedSuite,
@@ -202,11 +212,13 @@ export { landedCoverage, recordedRun, type RecordedRun } from './fold-landing.js
 export { BLOCK_KINDS, NO_BLOB, NO_DURATION, PHASE_NAMES } from './format-layout.js';
 export type { FilePhases } from './reported-time.js';
 export { timeBeforeCases } from './file-cost.js';
+export { pool } from './pool.js';
 export { findModules, sharedPreconditions, testsGovernedBy } from './lookup.js';
 // The runs that wrote the case index and the snapshot, and what they were laid over.
 // The lock every writer of a record takes, for a caller that lands one.
 export { busyIndex, withIndexLock, type IndexLock } from './index-lock.js';
-export { casesRan, landCases, lastCaseRunOf, textsOf, type CaseLanding, type LaidRun, type LandedShard, type LastCaseRun, type ModuleTexts } from './case-landing.js';
+export { landCases, textsOf, type CaseLanding, type LaidRun, type LandedShard, type ModuleTexts } from './case-landing.js';
+export { casesRan, lastCaseRunOf, type LastCaseRun } from './case-last-run.js';
 export { casesCutApart, type IndexedCut } from './case-index-cut.js';
 export { followRows, followRowsIn } from './case-cuts.js';
 export { editsBetween, regionTouched, type Edit, type TextNames } from './region-edit.js';
@@ -214,12 +226,20 @@ export { caseIndexOf, caseSectionsAt, caseSectionsOf, keepsCases, keepsEyes, rec
 export { collectedRecord } from './collected-record.js';
 export { type EyesSection, type ObservedEyes, type RecordedEyes } from './eyes-record.js';
 export { type ObservedAttempt, type RecordedAttempt } from './attempts-record.js';
+export { rawRecord } from './raw-record.js';
 export { RecordWithoutCoverage } from './format-validation.js';
 export { commitRunsAfter, commitRunsFile, heldCommitRuns, landRun, namedCommits, readCommitRuns, writeCommitRuns, type CommitRuns, type RecordedTests, type StandingEntry } from './commit-runs.js';
 export { commitRunsIn } from './commit-runs-text.js';
+export { restateRecord } from './record-restate.js';
 export { readJobWrites, type JobWrites } from './job-record.js';
 export { recordJob, type JobRun } from './job-recording.js';
-export { askPerStand, readingFrom, standDiff, standsAt, wholeEntry, withoutFiles, type Git, type Stand, type StandAnswer, type StandQuestion, type StandReading } from './stands.js';
+export { recordCargo, type CargoRun } from './cargo-recording.js';
+export { recordPython, type PythonRun } from './python-recording.js';
+export { serveBase } from '../janus/serve-base.js';
+export type { ExtremeRefusal, ExtremeRegion } from '../janus/extreme.js';
+export { protectionOf, type Protection, type ProtectionAsk } from '../janus/protection.js';
+export { EXTREME, type ExtremePolicy, type Stop } from '../janus/extreme-policy.js';
+export { askPerStand, readingFrom, standChange, standDiff, standsAt, wholeEntry, withoutFiles, type Git, type Stand, type StandAnswer, type StandQuestion, type StandReading } from './stands.js';
 export { assumedOf, lastRunsOf, testPlaces, type CasesLastRan, type TestPlace } from './test-places.js';
 export { ago, whatLanded, type WhatLanded } from './landings.js';
 export { baseEdgesOf, undone, type BaseEdges, type ChangedText } from './base-edges.js';
@@ -234,6 +254,7 @@ export {
   textAsks,
   type CountedSuite,
   type CoverageCount,
+  type FileChange,
   type KindOverlap,
   type RegionRun,
   type RegionTally,
@@ -337,6 +358,18 @@ export interface CoverageTest {
    * Absent when it reported none of them.
    */
   readonly phases?: FilePhases;
+  /**
+   * When the runner started the file, in milliseconds since the epoch: the
+   * earliest start of its attempts, which is where a timeline places it.
+   * Absent when the runner gave none; a snapshot stores it to the whole
+   * millisecond.
+   */
+  readonly start?: number;
+  /**
+   * The worker lane the runner ran the file on, counted from 0: the lane of
+   * the attempt `start` names. Absent when the runner gave none.
+   */
+  readonly lane?: number;
 }
 
 /**

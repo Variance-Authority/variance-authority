@@ -11,6 +11,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
+use napi_derive::napi;
+
 use crate::journeys_graph::Graph;
 use crate::journeys_parse::{Export, Parsed};
 
@@ -143,6 +145,36 @@ fn test_roots(parsed: &Parsed, name: &str, path: Option<&[&str]>) -> Option<Foun
     Some(Found { body, hooks, scopes })
 }
 
+/// The lines of a case's `it`, as `case_body` reads them from the checkout, or
+/// why the file that declares it is not read.
+#[napi(object)]
+pub struct CaseBody {
+    pub line: Option<u32>,
+    pub end: Option<u32>,
+    pub unread: Option<String>,
+}
+
+/// The lines of the `it` that declares the case `name` in the test file
+/// `file` under `root`, as the checkout has it: off the disk, or, where a
+/// sparse checkout leaves it out of the working tree, from its committed blob.
+/// Why the file is not read where the disk refuses it or holds a git-LFS
+/// pointer, or git's blob is not the
+/// file checkout writes, as a partial clone that holds no blob for it; absent
+/// when neither holds the file, or it declares no body for the case, as a
+/// shared or data-driven suite does not.
+#[napi(catch_unwind)]
+pub fn case_body(root: String, file: String, name: String) -> Option<CaseBody> {
+    let bytes = match crate::git_store::LeftOutLazily::new(std::path::Path::new(&root)).file(&file) {
+        Ok(bytes) => bytes?,
+        Err(unread) => return Some(CaseBody { line: None, end: None, unread: Some(unread.why()) }),
+    };
+    let text = String::from_utf8(bytes).ok()?;
+    let parsed = crate::journeys_parse::parse(&file, &text)?;
+    let found = test_roots(&parsed, &name, None)?;
+    let body = &parsed.fns[found.body as usize];
+    Some(CaseBody { line: Some(body.line), end: Some(body.end_line), unread: None })
+}
+
 /// Files up to three imports or re-exports out of a test file that register
 /// test bodies of their own: shared suites.
 fn helper_files(graph: &Graph, file: u32) -> Vec<u32> {
@@ -252,5 +284,38 @@ mod tests {
         assert_eq!(found.scopes, [1]);
         assert_eq!(found.hooks, [0, 2]);
         assert!(test_roots(&parsed, "suite > missing", None).is_none());
+    }
+
+    #[test]
+    fn a_case_body_is_read_from_the_checkout_by_its_title() {
+        let root = std::env::temp_dir().join(format!("sense-case-body-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("a.test.ts"), "describe('suite', () => {\n  it('works', () => {\n    run();\n  });\n});\n").unwrap();
+        let at = root.to_string_lossy().into_owned();
+        let body = case_body(at.clone(), "a.test.ts".into(), "suite > works".into()).unwrap();
+        assert_eq!((body.line, body.end, body.unread), (Some(2), Some(4), None));
+        assert!(case_body(at.clone(), "a.test.ts".into(), "suite > missing".into()).is_none());
+        assert!(case_body(at.clone(), "absent.test.ts".into(), "works".into()).is_none());
+        // A file the system will not read says why, never that it declares no body.
+        std::fs::create_dir_all(root.join("dir.test.ts")).unwrap();
+        let refused = case_body(at, "dir.test.ts".into(), "works".into()).unwrap();
+        assert_eq!((refused.line, refused.end), (None, None));
+        assert!(refused.unread.as_deref().is_some_and(|why| why.starts_with("dir.test.ts could not be read: ")), "{:?}", refused.unread);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_case_file_checked_out_as_an_lfs_pointer_is_unread_rather_than_declaring_no_body() {
+        let root = std::env::temp_dir().join(format!("sense-case-body-lfs-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // What a checkout made without git-lfs holds on disk: the pointer itself.
+        let pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 22\n";
+        std::fs::write(root.join("a.test.ts"), pointer).unwrap();
+        let body = case_body(root.to_string_lossy().into_owned(), "a.test.ts".into(), "works".into());
+        std::fs::remove_dir_all(&root).unwrap();
+
+        let body = body.expect("a pointer says why the file is not read, never that it declares no body");
+        assert_eq!((body.line, body.end), (None, None));
+        assert_eq!(body.unread, Some(crate::lfs::checked_out("a.test.ts")));
     }
 }

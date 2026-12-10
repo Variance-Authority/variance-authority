@@ -10,15 +10,12 @@
 
 // compass: variance-authority.reach.source-index
 
-import { execFile } from 'node:child_process';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import { native as addon } from './addon.js';
 import type { ParseCache, Parsed } from './cache.js';
-import { READABLE } from './language.js';
 import type { NativeBuilt, NativeGitTree } from './native.js';
-import { decodeSourceIndex } from './source-index-format.js';
-import { cacheRootFor, directoriesIn, primaryCacheRoot, workDirectory } from './test-selection/cache-layers.js';
-import { repositoryRoot } from './test-selection/repository-root.js';
+import { readSourceIndexSegment } from './source-index-reader.js';
+import { directoriesIn, workDirectory } from './test-selection/cache-layers.js';
 
 /** A day: longer than any update takes between adding to the store and publishing the root that names what it added. */
 export const PARSE_STORE_GRACE_MS = 24 * 60 * 60 * 1000;
@@ -30,58 +27,14 @@ export function parseStorePath(cacheRoot: string): string {
 
 /**
  * The stores an update of `root` reads: its own cache's first, which it adds
- * to, then the primary checkout's when that cache is another one. None where
- * git rewrites the bytes of a file the store parses.
+ * to, then the primary checkout's when that cache is another one, then the
+ * other checkouts' its cache's indexes started from, which a seed records, and
+ * the ones any listed store started from in turn. The addon
+ * names them (`native/src/checkout_layers.rs`), as it does for `ask grep`,
+ * which reads the signatures beside them. None without the addon.
  */
 export async function parseStoresFor(root: string): Promise<readonly string[] | undefined> {
-  // The top, not `root`: only it holds the `.git` that names a worktree's primary.
-  const repository = repositoryRoot(root);
-  if (await rewritesParsed(repository)) return undefined;
-  const own = cacheRootFor(repository);
-  const primary = primaryCacheRoot(repository);
-  return primary === own ? [parseStorePath(own)] : [parseStorePath(own), parseStorePath(primary)];
-}
-
-/**
- * Whether git writes a file the store would parse as other bytes than its blob:
- * a filter, `ident` or `working-tree-encoding` on it, `eol=crlf`,
- * `core.autocrlf=true`, or a `text` (or legacy `crlf`) file under `core.eol=crlf` (`native` on
- * Windows). A parse is kept under the blob's name and read off the disk, so
- * there two checkouts holding one blob can hold different modules, and one
- * would answer the other. A git that cannot answer is taken to rewrite. A
- * parse leaves its checkout only when the bytes read are the blob
- * (`native/src/parse_origin.rs`), which covers what such a checkout writes;
- * this gate still guards the reading side, where it would take a parse of the
- * blob for bytes git rewrote. The `FIXME` in `scan.ts` asks the same of one index.
- */
-async function rewritesParsed(repository: string): Promise<boolean> {
-  const git = (...args: string[]) => new Promise<string>((done, fail) => {
-    execFile('git', args, { cwd: repository, encoding: 'utf8' }, (error, stdout) => (error === null ? done(stdout) : fail(error)));
-  });
-  const config = new Map<string, string>();
-  try {
-    // Git spells a boolean `true` however it was set (`yes`, `2`, a bare key) and keeps `input` and `crlf` as they are.
-    for (const line of (await git('config', '--type=bool-or-str', '--get-regexp', '^core\\.(autocrlf|eol)$')).split('\n')) {
-      const [key, value = ''] = line.trim().toLowerCase().split(/\s+/);
-      if (key) config.set(key, value);
-    }
-  } catch {
-    // neither is set
-  }
-  const autocrlf = config.get('core.autocrlf');
-  if (autocrlf === 'true') return true;
-  const eol = config.get('core.eol') ?? 'native';
-  const crlf = autocrlf !== 'input' && (eol === 'crlf' || (eol === 'native' && process.platform === 'win32'));
-  try {
-    // Each asks git for the attributes of every file; neither waits on the other.
-    const rewritten = await Promise.all([
-      git('ls-files', '-z', '--', ':(top,attr:eol=crlf)', ...(crlf ? [':(top,attr:text)', ':(top,attr:text=auto)', ':(top,attr:crlf)'] : [])),
-      git('ls-files', '-z', '--', ':(top)', ':(top,exclude,attr:!filter !ident !working-tree-encoding)'),
-    ]);
-    return rewritten.join('\0').split('\0').some((file) => READABLE.has(extname(file)));
-  } catch {
-    return true;
-  }
+  return addon()?.parseStorePaths(root) ?? undefined;
 }
 
 /**
@@ -132,7 +85,7 @@ export function handOverKept(
 ): void {
   if (rows.length === 0 || stores === undefined) return;
   const digests = rows.map((row) => row.fresh.record.digest!);
-  const parses = decodeSourceIndex(tree.keptParses([...stores], rows.map((row) => row.file), digests)).parses;
+  const parses = readSourceIndexSegment(tree.keptParses([...stores], rows.map((row) => row.file), digests)).parses;
   for (const { file, key, fresh } of rows) {
     const parse = parses.get(key);
     if (parse !== undefined) cache.set(key, parse);

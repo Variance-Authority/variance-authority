@@ -90,6 +90,16 @@ fn code_only_the_transform_wrote_carries_no_probe() {
 }
 
 #[test]
+fn a_local_only_the_transform_wrote_a_function_for_is_handed_nothing() {
+    let authored = "export const a = 1;\n";
+    let transformed = "export const a = 1;\nfunction helper() { const got = load(); return got ? 1 : 2 }\n";
+    let placed = place(authored, transformed, "a.js", "AAAA", 0, "a.js@00", false, false).expect("it parses");
+    // No probe visits the function, so no step stands for what its call returned.
+    assert!(!placed.cut.code.contains("\"=got\""), "{}", placed.cut.code);
+    assert!(!placed.cut.code.contains("\"@"), "{}", placed.cut.code);
+}
+
+#[test]
 fn a_region_with_no_origin_in_front_of_it_in_an_enclosing_region_is_module_code() {
     // With no map at all, nothing vouches for either function: both fire when
     // the module loads, over-charged rather than recorded as never running.
