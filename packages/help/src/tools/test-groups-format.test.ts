@@ -85,4 +85,9 @@ describe('the tests of a file, grouped, as text', () => {
       'Next: variance ask test-composition --file t/b.test.ts',
     ]);
   });
+
+  it('names no file to ask next when no two tests of a file ran the same regions', () => {
+    const files = [{ file: 't/a.test.ts', tests: 2, groups: 2, largest: 1 }];
+    expect(formatTestGroups({ ...answer, path: 't', folder: true, tests: 2, declared: 1, files, groups: [], grouped: 0 })).not.toContain('Next:');
+  });
 });

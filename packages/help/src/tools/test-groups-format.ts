@@ -52,7 +52,7 @@ function folder(answer: TestGroups): string[] {
     `${path}: ${count(tests, 'test')} in ${count(declared, 'test file')}, the file with the largest group first. The tests of a group ran exactly the same regions; inputs and assertions were not compared.`,
     ...cut(files.map((held) => `${held.file}  ${count(held.tests, 'test')}, ${count(held.groups, 'group')}, largest ${held.largest}`), declared),
     ...(idle > 0 ? [`${count(idle, 'test')} ran no recorded region, and ${idle === 1 ? 'is' : 'are'} in no group.`] : []),
-    ...(first === undefined ? [] : ['', `Next: variance ask test-composition --file ${first.file}`]),
+    ...(first === undefined || first.largest < 2 ? [] : ['', `Next: variance ask test-composition --file ${first.file}`]),
   ];
 }
 

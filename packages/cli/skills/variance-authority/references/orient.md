@@ -172,7 +172,8 @@ and what of it the group does not run. A group shares code. Its tests may
 differ in input or in what they assert, and the answer compares neither, so
 read them before you make a group one parameterised test, and never delete a
 test because it is in one. A folder is answered by file, the file with the
-largest group first, with the next question to ask. Long lists are cut and
+largest group first, with the next question to ask when a file has a group of
+several. A title the file repeats is numbered, `adds#1`. Long lists are cut and
 what is left out is counted; `--name` reads one test of the file.
 
 ## `test-claims`

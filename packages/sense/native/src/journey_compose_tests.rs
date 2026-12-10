@@ -62,6 +62,10 @@ pub(crate) fn masks_of(names: &[&str], file: impl Fn(usize) -> String, modules: 
         .enumerate()
         .map(|(case, name)| Test { id: format!("t{case}"), file: file(case), name: (*name).to_owned(), project: None, runner: None, settled: FINISHED, heard: None })
         .collect();
+    masks_of_tests(&tests, modules, entered)
+}
+
+pub(crate) fn masks_of_tests(tests: &[Test], modules: &[Module], entered: &[&[&[u32]]]) -> JourneyMasks {
     let mut sets = SetPool::new(tests.len());
     let called: Vec<Vec<_>> = entered.iter().map(|blocks| blocks.iter().map(|members| sets.intern(members)).collect()).collect();
     let loaded: Vec<Vec<bool>> = modules.iter().map(|module| vec![false; module.blocks.len()]).collect();
@@ -70,7 +74,7 @@ pub(crate) fn masks_of(names: &[&str], file: impl Fn(usize) -> String, modules: 
         .enumerate()
         .map(|(at, module)| EncodedModule { module, called: &called[at], loaded: &loaded[at], overwritten: &[] })
         .collect();
-    let bytes = encode(&tests, &CaseExtras::default(), &encoded, &mut sets, None).unwrap();
+    let bytes = encode(tests, &CaseExtras::default(), &encoded, &mut sets, None).unwrap();
     JourneyMasks::of(Journey::of("recorded", bytes).unwrap()).unwrap()
 }
 

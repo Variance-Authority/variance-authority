@@ -17,7 +17,7 @@ export interface NativeJourneyPart {
 /** Tests of one file that entered exactly the same regions. */
 export interface NativeTestGroup {
   readonly tests: number;
-  /** The first of their names, in code-unit order. */
+  /** The first of their names, in code-unit order; a title the file repeats is numbered, `adds#1`. */
   readonly names: readonly string[];
   /** Regions each of them entered. */
   readonly regions: number;
@@ -43,9 +43,9 @@ export interface NativeTestGroups {
   readonly notRecorded?: string | null;
   /** The file or folder, as the recording spells it. */
   readonly path: string;
-  /** Cases the recording holds for the path: a name two projects ran is two. */
+  /** Cases the recording holds for the path: a test two projects ran is two. */
   readonly cases: number;
-  /** Tests it declares, by name. */
+  /** Tests it declares. */
   readonly tests: number;
   /** Those of them that entered no recorded region, and so are in no group. */
   readonly idle: number;

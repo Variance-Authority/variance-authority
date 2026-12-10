@@ -1,5 +1,7 @@
 use super::*;
-use crate::journey_compose::tests::{block as region, masks_of, module};
+use crate::case_id::CaseIds;
+use crate::journey_journal::{Test, FINISHED};
+use crate::journey_compose::tests::{block as region, masks_of, masks_of_tests, module};
 
 fn places(part: &JourneyPart) -> Vec<(&str, &str, u32)> {
     part.named.iter().map(|held| (held.kind.as_str(), held.function.as_deref().unwrap_or(""), held.line)).collect()
@@ -58,12 +60,43 @@ fn a_branch_of_a_shared_function_is_a_parting_point_of_its_own() {
     assert_eq!(answer.groups.iter().map(|group| places(&group.beyond)).collect::<Vec<_>>(), vec![vec![], vec![("branch", "a", 3)]]);
 }
 
+/// The cases of `a.test.ts` by project and title, each with the id a recording gives it.
+fn titled(cases: &[(Option<&str>, &str)], entered: &[&[u32]]) -> JourneyMasks {
+    let mut ids = CaseIds::default();
+    let tests: Vec<Test> = cases
+        .iter()
+        .map(|&(project, name)| Test {
+            id: ids.next("a.test.ts", name, project).unwrap(),
+            file: "a.test.ts".to_owned(),
+            name: name.to_owned(),
+            project: project.map(str::to_owned),
+            runner: None,
+            settled: FINISHED,
+            heard: None,
+        })
+        .collect();
+    let blocks = (0..entered.len() as u32).map(|at| region("function", &format!("f{at}"), at + 1, at + 1)).collect();
+    masks_of_tests(&tests, &[module("src/f.ts", blocks)], &[entered])
+}
+
 #[test]
-fn a_name_two_projects_ran_is_one_test() {
-    let mut masks = functions(&["pays", "pays", "refunds"], |_| "a.test.ts".to_owned(), &[&[0, 1], &[2]]);
+fn a_test_two_projects_ran_is_one_test() {
+    // `pays` ran f0 in three projects, and `refunds` ran f1 in one: neither is most of the two tests.
+    let mut masks = titled(&[(Some("dom"), "pays"), (Some("edge"), "pays"), (Some("node"), "pays"), (Some("node"), "refunds")], &[&[0, 1, 2], &[3]]);
     let answer = grouped(&mut masks, "a.test.ts").unwrap();
-    assert_eq!((answer.cases, answer.tests), (3, 2));
-    assert_eq!(answer.groups.iter().map(|group| (group.tests, group.names.len())).collect::<Vec<_>>(), vec![(1, 1), (1, 1)]);
+    assert_eq!((answer.cases, answer.tests, answer.shared.as_ref().unwrap().regions), (4, 2, 0));
+    assert_eq!(members(&answer), vec![vec!["pays"], vec!["refunds"]]);
+    assert_eq!(answer.groups.iter().map(|group| group.tests).collect::<Vec<_>>(), vec![1, 1]);
+}
+
+#[test]
+fn tests_that_share_a_title_are_each_a_test() {
+    let mut masks = titled(&[(Some("dom"), "adds"), (Some("dom"), "adds"), (Some("dom"), "adds"), (Some("node"), "adds")], &[&[0, 1, 2, 3]]);
+    let answer = grouped(&mut masks, "a.test.ts").unwrap();
+    assert_eq!((answer.cases, answer.tests, answer.groups[0].tests), (4, 3, 3));
+    assert_eq!(members(&answer), vec![vec!["adds", "adds#1", "adds#2"]]);
+    let folder = grouped(&mut masks, ".").unwrap();
+    assert_eq!((folder.tests, folder.files[0].tests, folder.files[0].largest), (3, 3, 3));
 }
 
 #[test]

@@ -10,8 +10,8 @@
 //! same regions, not the same footprint. Neither order, inputs nor assertions
 //! are read, so a group shares code and may check different things.
 //!
-//! A name two projects ran is one test. It is in two groups when they ran it
-//! differently.
+//! A test two projects ran is one test. It is in two groups when they ran it
+//! differently. Two tests of one file that share a title are two.
 
 // compass: variance-authority.reach.relations
 
@@ -72,9 +72,9 @@ pub struct TestGroups {
     pub not_recorded: Option<String>,
     /// The file or folder, as the recording spells it.
     pub path: String,
-    /// Cases the recording holds for the path: a name two projects ran is two.
+    /// Cases the recording holds for the path: a test two projects ran is two.
     pub cases: u32,
-    /// Tests it declares, by name.
+    /// Tests it declares.
     pub tests: u32,
     /// Those of them that entered no recorded region, and so are in no group.
     pub idle: u32,
@@ -119,12 +119,23 @@ pub(crate) fn grouped(masks: &mut JourneyMasks, path: &str) -> Result<TestGroups
     of_folder(masks, path, inside)
 }
 
-/// The names of `cases`, each once, in code-unit order.
+/// The tests `cases` are of, each once, in code-unit order. A test is named as
+/// its case's id names it after the project and the file: two tests of one file
+/// may share a title, and the id numbers the second, `adds#1`.
 fn names<'a>(masks: &'a JourneyMasks, cases: &[u32]) -> Result<Vec<&'a str>, String> {
-    let mut names: Vec<&str> = cases.iter().map(|&case| masks.journey.test_name(case as usize)).collect::<Result<_, _>>()?;
+    let mut names: Vec<&str> = cases.iter().map(|&case| name(masks, case)).collect::<Result<_, _>>()?;
     names.sort_by(|a, b| order::code_unit(a, b));
     names.dedup();
     Ok(names)
+}
+
+fn name(masks: &JourneyMasks, case: u32) -> Result<&str, String> {
+    let (journey, case) = (&masks.journey, case as usize);
+    let file = format!("{} > ", journey.test_file(case)?);
+    Ok(match journey.test_id(case)?.split_once(file.as_str()) {
+        Some((_, name)) => name,
+        None => journey.test_name(case)?,
+    })
 }
 
 fn of_file(masks: &mut JourneyMasks, path: &str, cases: Vec<u32>) -> Result<TestGroups, String> {
@@ -132,18 +143,29 @@ fn of_file(masks: &mut JourneyMasks, path: &str, cases: Vec<u32>) -> Result<Test
     let (ran, idle): (Vec<u32>, Vec<u32>) = cases.iter().partition(|&&case| sizes[case as usize] > 0);
     let mut answer = TestGroups { cases: cases.len() as u32, tests: names(masks, &cases)?.len() as u32, idle: names(masks, &idle)?.len() as u32, ..empty(path, None) };
 
-    // How many of the file's cases entered each region: what most did is shared, and what fewest did tells a group best.
-    let mut mine = vec![false; masks.journey.tests()];
+    // How many of the file's tests entered each region: what most did is shared, and what fewest did tells a group best.
+    const ELSEWHERE: u32 = u32::MAX;
+    let mut test_of = vec![ELSEWHERE; masks.journey.tests()];
+    let tests = names(masks, &ran)?;
     for &case in &ran {
-        mine[case as usize] = true;
+        let own = name(masks, case)?;
+        test_of[case as usize] = tests.partition_point(|held| order::code_unit(held, own).is_lt()) as u32;
     }
+    let mut last = vec![ELSEWHERE; tests.len()];
     let mut entered = vec![0u32; masks.bits.len()];
     for at in 0..masks.bits.len() {
-        if masks.bits[at].shape != Shape::Module {
-            entered[at] = masks.entered(at as u32)?.iter().filter(|&&case| mine.get(case as usize).copied().unwrap_or(false)).count() as u32;
+        if masks.bits[at].shape == Shape::Module {
+            continue;
+        }
+        for &case in masks.entered(at as u32)?.iter() {
+            let test = test_of.get(case as usize).copied().unwrap_or(ELSEWHERE);
+            if test != ELSEWHERE && last[test as usize] != at as u32 {
+                last[test as usize] = at as u32;
+                entered[at] += 1;
+            }
         }
     }
-    let shared: Vec<u32> = (0..entered.len() as u32).filter(|&bit| is_structural(entered[bit as usize] as usize, ran.len())).collect();
+    let shared: Vec<u32> = (0..entered.len() as u32).filter(|&bit| is_structural(entered[bit as usize] as usize, last.len())).collect();
     answer.shared = Some(part(masks, &shared, &entered)?);
 
     let mut groups: Vec<(u32, Vec<u32>)> = Vec::new();
