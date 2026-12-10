@@ -270,7 +270,7 @@ compare  src/checkout.test.ts > saves the total it charges
 Labels with no `--name` compare every case that has a reading under each.
 `--file` and `--project` narrow it. To see what a change does under tests that
 stay green, record the test files as they are, then with the changed files
-served at their base text by [`janus`](janus.md):
+served at their base text by `variance janus`:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=head yarn vitest run src/pay.test.ts
