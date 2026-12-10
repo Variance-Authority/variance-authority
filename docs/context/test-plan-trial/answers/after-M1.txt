@@ -1,0 +1,95 @@
+# after-M1
+
+| | |
+|---|---|
+| Test file | `packages/query-core/src/__tests__/utils.test.tsx` |
+| Setup commit | `92db814dc824`, Variance Authority `64645301bb03` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-10T16:01:42Z, 2026-12-10T16:08:35Z |
+| Load averages, start and end | 17.88 15.41 11.51; 17.43 15.10 12.56 |
+| Wall time, turns | 412 s, 18 |
+| Tokens: input, cache written, cache read, output | 16, 88901, 507802, 12049 |
+| Cost at list price | $1.05 |
+| Skill files opened | `variance-testing`, `variance-testing/references/plan.md` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+$V covering --file packages/query-core/src/utils.ts 2>&1 | cut -c1-220 | head -120
+$V covering --file packages/query-core/src/utils.ts --function $f 2>&1 | cut -c1-220| head -45
+$V grow --file packages/query-core/src/utils.ts --function $f 2>&1 | grep -A40 -i '^ *values' | cut -c1-260 | head -45
+time npx vitest run src/__tests__/utils.test.tsx --typecheck.enabled=false 2>&1 | tail -15
+const r=spawnSync('npx',['vitest','run',...files,'--typecheck.enabled=false','--reporter=json','--outputFile='+o],{cwd:root,encoding:'utf8',timeout:90000})
+$V grow --file packages/query-core/src/utils.ts --function isPlainObject 2>&1 | cut -c1-250 | tail -40
+$V covering --file packages/query-core/src/utils.ts --line 492-494 2>&1 | cut -c1-250
+const r=spawnSync('npx',['vitest','run','--typecheck.enabled=false','--reporter=json','--outputFile='+o],{cwd:pk+'/'+p,encoding:'utf8',timeout:120000})
+```
+
+## Answer, word for word
+
+````markdown
+`utils.test.tsx` is a set of direct unit tests for 14 independent helpers in `utils.ts`, and all 88 cases pass. **Keep it as one file.** Its most important gap is that nothing tests `exact: true` for mutations.
+
+To find gaps, I broke `utils.ts` one behaviour at a time in a throwaway copy. I ran this file and all 673 query-core runtime tests against each break. Breaks that survived also ran against the `react-query` and `query-persist-client-core` tests, but not the other packages. Your project's files are unchanged.
+
+## What it tests
+
+| Subject | Cases | What they vary |
+|---|---|---|
+| `replaceEqualDeep` | 24 | primitives, arrays, objects, non-plain values, nesting, `undefined`, depth limit |
+| `partialMatchKey` | 11 | subset, length, null, `undefined`, array or object |
+| `addToArray` | 10 | append or prepend, and `max` |
+| `isPlainObject` | 9 | kind of value and prototype |
+| `shallowEqualObjects` | 7 | values, keys, inherited properties |
+| `isValidTimeout` | 6 | valid and invalid values |
+| `hashKey` | 5 | key order, nesting, `undefined` |
+| `addConsumeAwareSignal` | 5 | signal read, aborted before or after, read twice |
+| `ensureQueryFn` | 3 | `initialPromise` resolves or rejects, `skipToken` |
+| `hashQueryKeyByOptions`, `isPlainArray`, `shouldThrowError` | 2 each | the two main outcomes |
+| `matchMutation`, `keepPreviousData` | 1 each | one outcome only |
+
+## What it misses
+
+**No test I ran caught these breaks.** The expected result comes from the doc comments in `utils.ts`, except where noted:
+
+1. **`matchMutation` with `exact: true`:** I made it match by prefix and everything passed. `matchMutation` is public, and `mutationCache.find` uses `exact: true` by default.
+2. **`replaceEqualDeep` depth limit:** lowering it from 500 to 10 passes, and so does raising it to 501. The test only checks the deepest node, so it never shows that sharing still works above the limit.
+3. **`replaceData` in production:** the production path (line 566) never runs. Returning the data unshared there goes unnoticed.
+4. **`sleep`:** it can bypass the configured `timeoutManager`.
+5. **`addConsumeAwareSignal`:**
+   - `getSignal` can be called on every read instead of once.
+   - `onCancelled` can fire on every read of an already aborted signal.
+   - The internal signal can be dropped instead of forwarded.
+6. **`isPlainArray`:** arrays with holes can be accepted.
+7. **`isPlainObject`:** the branch for a prototype whose `constructor` isn't a function (line 493) never runs. This is low value.
+
+**Other tests catch these, but this file doesn't:**
+
+| Behaviour | Caught by |
+|---|---|
+| `addToArray` leaves its input unchanged | `react-query` only (`useInfiniteQuery`) |
+| `queryFn` wins over `initialPromise` | `react-query` only, "should retry failed initialPromise on the client" |
+| `replaceEqualDeep` when an object gains a key | `streamedQuery.test.tsx`, custom reducer cases |
+| `partialMatchKey` with two different primitives, such as `[1]` and `[2]` | `queryCache` and `mutationCache`, `findAll` |
+| `shallowEqualObjects` stays shallow | one `queryObserver` case |
+| `shouldThrowError` passes on every argument | `queriesObserver` |
+| `matchMutation` by prefix, status or predicate | `mutationCache` and `queryClient` |
+
+`matchQuery`, `timeUntilStale`, `resolveQueryValue` and `functionalUpdate` have no cases here, but the query-core tests caught every break I made in them. I wouldn't duplicate those.
+
+**One question for a maintainer:** what should happen with `skipToken` plus an `initialPromise`? The code rejects, the docs suggest that but don't settle it, and no test I ran notices a change.
+
+## How to organise it
+
+The cases share one module and almost no setup, and there is already one `describe` per helper. Splitting would add files without separating anything. I'd make these small changes instead:
+
+- **Group `addToArray`:** put append and prepend under one `describe`, with a shared "does not change its input" case.
+- **Remove two duplicates:** both "max is undefined" cases repeat the basic append and prepend cases with effectively the same call.
+- **Rename one case:** "should copy objects which are not arrays or objects" asserts the opposite, that the `Map` is kept by reference.
+- **Keep cache filtering where it is:** `matchQuery` combinations belong in `queryCache.test.tsx`. Add the `exact: true` case to the `matchMutation` block here.
+
+I'd start with items 1 and 2, plus direct cases here for the two behaviours only `react-query` catches.
+````

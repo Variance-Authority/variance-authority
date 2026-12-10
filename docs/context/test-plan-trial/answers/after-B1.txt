@@ -1,0 +1,83 @@
+# after-B1
+
+| | |
+|---|---|
+| Test file | `integrations/tests/tests/keyboard-interactions.spec.tsx` |
+| Setup commit | `2f78720d47df`, Variance Authority `64645301bb03` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-10T16:09:31Z, 2026-12-10T16:20:56Z |
+| Load averages, start and end | 12.40 14.38 12.48; 3.92 6.90 9.00 |
+| Wall time, turns | 60 s, 4 |
+| Tokens: input, cache written, cache read, output | 26, 95022, 899926, 13795 |
+| Cost at list price | $1.22 |
+| Skill files opened | `variance-testing`, `variance-testing/references/plan.md` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+npx variance covering --file lib/global/event-handlers/onDocumentKeyDown.ts 2>&1 | head -150
+npx variance covering --file lib/global/event-handlers/onDocumentKeyDown.ts --line $l 2>&1 | grep -v "format json" | cut -c1-170 | head -40
+(time npx vitest run lib/flex lib/grid lib/global lib/workspace/components/snapSizes.test.tsx 2>&1 | tail -12)
+(time npx playwright test keyboard-interactions grid.spec pointer-interactions 2>&1 | tail -25)
+u=run('npx vitest run',W)
+e=run(f'npx playwright test {files}',W+'/integrations/tests')
+npx vitest run lib/flex/components/probe.test.tsx 2>&1 | grep -E "PROBE|Tests|Error"
+npx vitest run lib/flex/components/probe.test.tsx 2>&1 | grep -E "PROBE disabled"
+npx vitest run lib/flex/components/probe.test.tsx 2>&1 | tail -6
+npx vitest run lib/flex/components/probe.test.tsx -t "disabled panel" >/dev/null 2>&1
+```
+
+## Answer, word for word
+
+````markdown
+`keyboard-interactions.spec.tsx` tests what each key does when a `Separator` has focus. It covers the main path well, but misses several edge cases that no other test catches either. **Keep it as one file**, grouped into four describes.
+
+To check the gaps, I broke the code in a throwaway copy, one behaviour at a time. I ran all the unit tests each time, plus the three e2e specs that reach the key handler (or the default Vite e2e run when the break was in shared code). Your checkout is unchanged and the copies are deleted.
+
+## What it tests
+There are 8 tests, each run in a normal page and in a popup. They check the layout, the change-callback counts and, for arrows and collapsible Enter, the ARIA values.
+
+| Key | Covered here | Covered only in other files |
+|---|---|---|
+| Arrows | 5% step in both orientations; off-axis arrows do nothing | Snap sizes: `snapSizes.test.tsx` |
+| Enter | Collapses and restores the last size; does nothing if not collapsible | Vertical, and restoring after a resize: `Grid.test.tsx`, `Group.test.tsx` |
+| Home / End | Home to the minimum; End collapses the second panel | Vertical: `Grid.test.tsx`; maximum size: `snapSizes.test.tsx` |
+| F6 | Forward with wrap; Shift+F6 wrapping backward | Skipping disabled separators: `Separator.test.tsx` |
+| Disabled | Group ignores arrows, Enter and Home; disabled separator has no `tabindex` | Disabled separator ignores keys: `Separator.test.tsx` |
+
+This file is the only one that catches a disabled Group responding to keys, or Enter acting on a non-collapsible panel.
+
+## What it misses
+Every test still passed with each of these broken:
+
+| Gap | Expected result |
+|---|---|
+| **Keyboard resize next to a disabled `Panel`** | No change; only the pointer version is tested |
+| **`preventDefault()` on handled keys** | Called; I removed every call and nothing failed |
+| **Key event the app already cancelled** | Ignored |
+| **Enter, Home or End on a second separator** | Works on that separator's own panels |
+| End in a disabled Group | No change; the test presses every other resize key |
+| Home with a collapsible first panel | Collapses it (50 → 5) |
+| Enter on a panel that starts collapsed, without snap sizes | Expands to its minimum (5 → 20) |
+| Arrow less than one step from the minimum | Stops at the minimum (7 → 5) |
+| Shift+F6 from the third separator | Goes to the second, not the first |
+| Enter when only the second panel is collapsible | No change |
+
+Arrows on a second separator are only caught indirectly, by a Grid test with two gridlines on the same boundary.
+
+**One question for you:** should F6 still move focus inside a disabled Group? Today it doesn't, and no test covers it. Decide that before anyone writes a test for it.
+
+## How to divide it
+- **`resizing with arrow keys, Home and End`**: the two arrow tests and "home and end keys". Split that one into Home and End, since they have different edge cases.
+- **`collapsing with Enter`**: the two Enter tests.
+- **`moving focus with F6`**: the F6 test.
+- **`disabled`**: the last two tests, with these fixes:
+  - Add End to the disabled Group test.
+  - Remove `disabled` from the Group in the separator test, so it tests only the separator.
+  - Press Tab and check the separator is skipped. The name promises focus behaviour, but the test only reads attributes.
+
+Put most of the missing cases in `lib/flex/components/Separator.test.tsx`, which already has keyboard tests and runs much faster. Keep End and Tab here. I'd start with the four gaps in bold.
+````

@@ -199,3 +199,16 @@ what counts as one gap. For both arms:
 - The lists and the breaks are written before the first break runs. The agent
   that scores the answers also says which gaps a list misses or adds, and the
   lists are corrected before the result.
+
+## Amendment 5, 10 December 2026, after the **after** runs, before any gap was checked
+
+All eight **after** runs are valid and kept in `answers/`. [`breaks.txt`](breaks.txt)
+lists the gaps of all sixteen answers and the edit that breaks each behaviour.
+
+- Each edit is run once, whichever runs name its gap.
+- A run the runner fails without a failing case, such as one with an unhandled
+  rejection, counts as a failure.
+- One edit to each project that its tests are known to catch runs first, to show
+  that the setup notices a break.
+- A gap that only tests outside the record hold is still true here, as the setup
+  says. When an answer names such tests, that is reported beside the result.

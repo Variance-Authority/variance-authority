@@ -1,0 +1,95 @@
+# after-M2
+
+| | |
+|---|---|
+| Test file | `packages/query-core/src/__tests__/utils.test.tsx` |
+| Setup commit | `92db814dc824`, Variance Authority `64645301bb03` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-10T16:32:59Z, 2026-12-10T16:37:29Z |
+| Load averages, start and end | 5.85 6.22 7.42; 11.01 7.86 7.81 |
+| Wall time, turns | 268 s, 14 |
+| Tokens: input, cache written, cache read, output | 16, 77393, 491913, 12032 |
+| Cost at list price | $0.96 |
+| Skill files opened | `variance-testing` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+$V covering --file packages/query-core/src/utils.ts --help 2>&1 | head -40
+$V covering --file packages/query-core/src/utils.ts --format json > /tmp/cov-utils.json 2>/tmp/cov.err
+$V grow --file packages/query-core/src/utils.ts 2>&1 | head -c 14000
+time npx vitest run --typecheck.enabled=false 2>&1 | tail -15
+try: subprocess.run(['npx','vitest','run','--config','../../../plain.config.mjs','--root','.','--reporter=json','--outputFile=/tmp/mut.json'],capture_output=True,timeout=90)
+npx vitest run --config ../../../plain.config.mjs --root . zz 2>&1 | grep -A3 stdout
+```
+
+## Answer, word for word
+
+````markdown
+**Keep `utils.test.tsx` as one file.** It tests 14 independent helpers from one module, `utils.ts`. The problem is gaps in the cases, and the worst are in key hashing and key matching.
+
+To find the gaps, I broke `utils.ts` one line at a time in a throwaway copy and ran all 673 `query-core` runtime tests against each break. I didn't run the other packages' tests, such as `react-query`. Your project files are unchanged and the copy is deleted.
+
+## What it tests
+There are 88 cases, all calling the helpers directly:
+
+| Subject | Cases | What varies |
+|---|---|---|
+| `replaceEqualDeep` | 24 | equal, changed, grown or shrunk values; non-plain values; `undefined`; depth |
+| `partialMatchKey` | 11 | subset keys, null, undefined, array against object |
+| `addToArray` | 10 | append or prepend, against `max` |
+| `isPlainObject` | 9 | kind of prototype |
+| `shallowEqualObjects` | 7 | values, keys, inherited properties |
+| `isValidTimeout` | 6 | kind of value |
+| `hashKey`, `addConsumeAwareSignal` | 5 each | property order; when the signal is read or aborted |
+| `ensureQueryFn` | 3 | `initialPromise`, `skipToken` |
+| `hashQueryKeyByOptions`, `isPlainArray`, `shouldThrowError` | 2 each | one case per branch |
+| `matchMutation`, `keepPreviousData` | 1 each | a single path |
+
+## What it misses
+**Confirmed gaps:** each break below passed every `query-core` test. The expected results come from the doc comments or the code's evident intent.
+
+| Priority | Missing case | Break that passed |
+|---|---|---|
+| High | `hashKey(['a','b'])` differs from `hashKey(['b','a'])` | sort arrays before hashing |
+| High | `partialMatchKey(['a','todos'], ['todos'])` is false | match elements at any position |
+| High | `matchMutation` with `exact: true` rejects a longer key | ignore `exact` |
+| High | `matchMutation` and `matchQuery` apply a key **and** a predicate together | skip the predicate when a key is given |
+| High | `matchQuery` applies a key and `fetchStatus` together | skip `fetchStatus` when a key is given |
+| High | `addToArray` leaves its input unchanged | mutate the input, at either end |
+| Medium | `ensureQueryFn` prefers `queryFn` over `initialPromise` | prefer the promise |
+| Medium | `ensureQueryFn` still rejects `skipToken` when there is an `initialPromise` | return the promise |
+| Medium | a null inside a key object doesn't match an object | let nested null match |
+| Medium | `replaceEqualDeep` still shares data down to depth 500 | lower the limit to 10 |
+| Medium | `addConsumeAwareSignal` forwards `internalSignal` | drop it |
+| Medium | `addConsumeAwareSignal` calls `getSignal` once, and `onCancelled` once if already aborted | call them on every read |
+| Low | `isPlainArray` rejects arrays with holes | accept them |
+| Low | `sleep` uses `timeoutManager` | use the global `setTimeout` |
+
+**Covered by other test files:** you don't need to duplicate these here.
+- `timeUntilStale`, `functionalUpdate`, `resolveQueryValue` and `replaceData` are checked through the client, query and observer tests.
+- Most single `matchQuery` filters are checked in `queryCache.test.tsx`.
+- `matchMutation`'s status filter is checked in `queryClient.test.tsx`, and its predicate in `mutationCache.test.tsx`.
+
+**Needs a maintainer's decision:** hashing and partial matching disagree on some keys, and I found no stated rule.
+- Two different `Date`s partially match each other but hash differently, so a filter on one date would match every date.
+- `[undefined]` and `[null]` hash the same but don't match.
+- `[NaN]` doesn't match another `[NaN]`.
+
+## Cases to fix
+- **Null cases that don't test null (lines 191 and 203):** their `d` arrays also differ, so they return false whatever null does. Make `d` equal in both; that closes the nested-null gap.
+- **Misleading title (line 360):** "should copy objects which are not arrays or objects" actually asserts that the `Map` is kept by reference.
+- **Duplicates:** line 598 repeats line 569 exactly, so delete it. Line 560 only spells out the `undefined` default from line 535, so fold it in.
+
+## How to organise it
+Keep one `describe` per helper, with these changes:
+1. **`replaceEqualDeep`:** group its cases into nested describes: primitives and type changes, arrays, objects, nested sharing, non-plain values, `undefined`, and depth limit.
+2. **`addToArray`:** merge its two describes into one, with append and prepend inside, plus the unchanged-input case.
+3. **`matchMutation`:** expand it into a small table of key (none, partial, exact) against status and predicate.
+4. **`matchQuery`:** add a short describe for combined filters only, leaving the cache-level filtering in `queryCache.test.tsx`.
+
+I'd start with the two key-order tests: they are one-liners, and they protect the basic rule that key order matters.
+````
