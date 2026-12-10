@@ -8,7 +8,7 @@ export const COLLECTOR_IMPORT = `\n;import ${JSON.stringify(VIRTUAL_COLLECTOR)};
  * The same import by the URL a dev server under `base` answers the collector
  * at: the spelling Vite's own import step gives a resolved id that starts with
  * a NUL. The probes go in after that step, so nothing would rewrite the bare
- * specifier, and a browser cannot load it.
+ * specifier, and neither a browser nor Vite's module runner can load it.
  */
 export function servedCollectorImport(base: string): string {
   return `\n;import ${JSON.stringify(`${base}@id/__x00__${VIRTUAL_COLLECTOR}`)};`;

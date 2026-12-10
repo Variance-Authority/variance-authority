@@ -158,7 +158,7 @@ export interface InstrumentingPlugin {
   /** Watch every other plugin for a rewrite with no map: {@link watchUnmapped}. */
   readonly configResolved: (config: {
     readonly command: string;
-    readonly base?: string;
+    readonly base: string;
     readonly plugins: readonly { readonly name: string; transform?: unknown; load?: unknown }[];
   }) => void;
   /**
@@ -241,8 +241,8 @@ export function testSelectionProbes(
 
   const name = 'variance-authority:test-selection-probes';
   let serving = false;
-  /** The collector import of a module a dev server hands a browser as it is. */
-  let toBrowser = COLLECTOR_IMPORT;
+  /** The path a dev server serves the app under. */
+  let base = '/';
   /** The modules a dev server loaded probed, because their files name their own maps. */
   const first = new Set<string>();
   /**
@@ -267,7 +267,7 @@ export function testSelectionProbes(
     // A build hands each plugin its own context, so a step is noted by module there.
     configResolved: (config) => {
       serving = config.command === 'serve';
-      if (serving) toBrowser = servedCollectorImport(config.base ?? '/');
+      base = config.base;
       // Ahead of every transform, no map is read, so no step is watched for one.
       if (before) return;
       notes = watchUnmapped(config.plugins, name, serving ? 'context' : 'module');
@@ -303,9 +303,9 @@ export function testSelectionProbes(
       held.delete(specifier);
       // Vite hands every transform its context; a caller that calls this by hand has none.
       const context = this as InstrumentingContext | undefined;
-      // A server's module runner and a bundler resolve the specifier themselves.
+      // Only a bundler resolves the bare specifier: a dev server's modules are loaded one by one, by a browser under `base` or by Vite's module runner, whose URLs leave it out.
       const environment = context?.environment?.config;
-      const collector = environment?.consumer === 'client' && environment.isBundled !== true ? toBrowser : COLLECTOR_IMPORT;
+      const collector = !serving || environment === undefined || environment.isBundled === true ? COLLECTOR_IMPORT : servedCollectorImport(environment.consumer === 'client' ? base : '/');
       if (first.delete(specifier)) return { code: `${code}${collector}`, map: null };
       const combined = context?.getCombinedSourcemap;
       const map = typeof combined === 'function' ? () => combined.call(context) : undefined;

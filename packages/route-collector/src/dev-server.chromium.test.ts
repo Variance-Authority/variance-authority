@@ -70,13 +70,18 @@ function diffAt(line: number): string {
 const inChromium = BROWSER_AVAILABLE ? describe : describe.skip;
 
 inChromium('a page of a Vite dev server whose config holds the probes', () => {
-  it.each(['/', '/shop/'])('renders under the base `%s`, and the record holds what it ran', async (base) => {
+  it.each([
+    ['one by one, under the base `/`', '/', false],
+    ['one by one, under the base `/shop/`', '/shop/', false],
+    ['bundled', '/', true],
+  ])('renders from modules served %s, and the record holds what it ran', async (_, base, bundledDev) => {
     const root = await app();
     const server = await createServer({
       root,
       base,
       configFile: false,
       logLevel: 'silent',
+      experimental: { bundledDev },
       plugins: [testSelectionProbes({ root })],
       server: { host: '127.0.0.1', port: 0 },
     });

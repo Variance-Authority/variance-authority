@@ -92,6 +92,24 @@ describe('a module the dev server loads, whose file is there and cannot be read'
   });
 });
 
+describe('one plugin a script gives a dev server and then a build', () => {
+  it('spells the collector for the build by the name a bundler resolves', async () => {
+    await inRoot(async (root) => {
+      const module = resolve(root, 'Since.js');
+      await writeFile(module, CLIENT, 'utf8');
+      const plugin = testSelectionProbes({ root });
+      // Vite 6 and 7 do not say whether an environment is bundled.
+      const collected = (command: string) => {
+        plugin.configResolved({ command, base: '/shop/', plugins: [] });
+        return plugin.transform.handler.call({ environment: { config: { consumer: 'client' } } } as never, CLIENT, module)!.code.split('\n').at(-1);
+      };
+
+      expect(collected('serve')).toBe(';import "/shop/@id/__x00__variance-authority:execution-collector";');
+      expect(collected('build')).toBe(';import "variance-authority:execution-collector";');
+    });
+  });
+});
+
 describe('a plugin that runs its `transform` after the probes', () => {
   const handler = (code: string) => code;
 
