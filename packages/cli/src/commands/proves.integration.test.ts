@@ -1,4 +1,5 @@
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -347,5 +348,35 @@ describe('variance proves', () => {
     expect(answered.out).not.toContain('survived');
     expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 failed; 1 not judged\n');
     expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: its run left no record of how adds ended.\n');
+  });
+
+  it('runs the command one run at a time where the unbroken runs collide on a fixed port and one alone does not, and judges every break', async () => {
+    // A free port, then a check that holds it as a web server does while its test runs, and stops when another run holds it.
+    const port = await new Promise<number>((done) => {
+      const probe = createServer().listen(0, () => {
+        const { port: free } = probe.address() as { port: number };
+        probe.close(() => done(free));
+      });
+    });
+    const server = `import { createServer } from 'node:net';\nconst server = createServer().once('error', () => process.exit(1)).listen(${port}, () => setTimeout(() => server.close(), 500));\nawait new Promise((done) => server.once('close', done));\n`;
+    await recorded({ 'test/server.check.mjs': `${server}await import('./total.check.mjs');\n` });
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/server.check.mjs', { file: 'test/total.check.mjs' })]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toContain('src/log.mjs:1-3  function log  returns nothing  0/1 failed; survived: adds');
+    expect(answered.out).toContain('src/total.mjs:1-3  function total  returns nothing  1/1 failed');
+  });
+
+  it('runs the command one run at a time where the unbroken runs build into one shared folder, and judges every break', async () => {
+    // A check that builds into a folder of the checkout as a web server's build does, and stops when another run's build is there.
+    const build = "import { rmSync, writeFileSync } from 'node:fs';\ntry {\n  writeFileSync('build.out', 'built', { flag: 'wx' });\n} catch {\n  process.exit(1);\n}\nawait new Promise((done) => setTimeout(done, 500));\nrmSync('build.out');\n";
+    await recorded({ 'test/build.check.mjs': `${build}await import('./total.check.mjs');\n` });
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/build.check.mjs', { file: 'test/total.check.mjs' })]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toContain('src/log.mjs:1-3  function log  returns nothing  0/1 failed; survived: adds');
+    expect(answered.out).toContain('src/total.mjs:1-3  function total  returns nothing  1/1 failed');
   });
 });

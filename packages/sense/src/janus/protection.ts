@@ -280,10 +280,24 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
   const ran = runIn(scratch, command, cwd);
   let repeating: Repeating | undefined;
+  // How many runs go at once: one, once runs at once are found to collide.
+  let width = CONCURRENCY;
   try {
-    repeating = repeatedRun(ran, scratch, root, file, toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: row.site ?? block, operator: row.operator!, tests: [...reuse.needed[id]!] })), judging, CONCURRENCY);
+    const repeats = toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: row.site ?? block, operator: row.operator!, tests: [...reuse.needed[id]!] }));
+    repeating = repeatedRun(ran, scratch, root, file, repeats, judging, width);
     // Each test is judged or left out as the unbroken run says: the one an earlier ask kept while it answers, or one run now.
-    const unbroken = reuse.unbroken ?? (await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy, Math.min(CONCURRENCY, toRun.length)));
+    const tests = everyTest.map(([, test]) => test);
+    let unbroken = reuse.unbroken ?? (await baselineOf(ran, root, file, tests, command, policy, Math.min(width, toRun.length)));
+    // Runs at once that collide, on a port or a folder a command takes for itself, leave tests out that one run alone keeps: the ask then runs one at a time.
+    if (reuse.unbroken === undefined && Math.min(width, toRun.length) > 1 && leftOut(unbroken) > 0) {
+      const alone = await baselineOf(ran, root, file, tests, command, policy, 1);
+      if (leftOut(alone) < leftOut(unbroken)) {
+        await repeating.stop();
+        width = 1;
+        repeating = repeatedRun(ran, join(scratch, 'alone'), root, file, repeats, judging, width);
+        unbroken = alone;
+      }
+    }
     if ('refused' in unbroken) return unbroken;
     const { deadline } = unbroken;
     everyTest.forEach(([each], at) => {
@@ -371,7 +385,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     };
     const settling = apart.slice(0, planned.length);
     // A rolling pool: a slot takes the next break as soon as its run ends, so one break that runs to its deadline holds only its own slot.
-    const pool = Math.min(CONCURRENCY, settling.length);
+    const pool = Math.min(width, settling.length);
     let next = 0;
     await Promise.all(Array.from({ length: pool }, async () => {
       while (next < settling.length) await settle(settling[next++]!);
@@ -384,6 +398,11 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     await rm(scratch, { recursive: true, force: true });
   }
   return answer(runs, performance.now() - verifyStart);
+}
+
+/** How many tests an unbroken run leaves out, every one where it was refused. */
+function leftOut(unbroken: Unbroken | ExtremeRefusal): number {
+  return 'refused' in unbroken ? Number.POSITIVE_INFINITY : unbroken.left.filter((why) => why !== undefined).length;
 }
 
 /** Why no run may start: a configured cache root every run would record into, or a platform that cannot stop what a run started. */
