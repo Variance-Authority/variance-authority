@@ -73,7 +73,7 @@ export interface ExtremePolicy {
   readonly leftOut: (stopped: readonly (boolean | undefined)[], exit: number) => string | undefined;
 }
 
-/** What the language throws when a line cannot run on the values it got: a read of `undefined`, a text that does not parse. */
+/** The names taken for a line that could not run on the values it got: a read of `undefined`, a text that does not parse. */
 const ENGINE_ERRORS: ReadonlySet<string> = new Set(['TypeError', 'SyntaxError', 'ReferenceError', 'RangeError']);
 
 /** The policy `variance proves` asks with: the four kinds of region whose break skips code, each broken every way its kind allows, every fine break of a function's own code, five times the unbroken run's time to answer, three times a test's own clean attempt where tests share a run, and the run's own record for a verdict. */

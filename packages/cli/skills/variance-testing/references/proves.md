@@ -96,17 +96,16 @@ its break. The run cannot tell those apart, so read the region before you write
 the assertion. `Proven` is a test whose check rejected what the break changed:
 it failed on its own side, in the asked test file, in a helper the record does
 not probe, or in a library alone, as a property runner that throws a plain
-`Error` when its check fails. `Noticed by code` is a test that code stopped
+`Error` when its check fails. A crash that a library wraps in its own `Error`
+reads so too. `Noticed by code` is a test that code stopped
 before a check did: the break was felt, but no check names it. Either a line
-could not run on what the break gave, in the source or in the test, and the
+could not run on what the break gave, wherever it is, and the
 language threw a `TypeError`, `SyntaxError`, `ReferenceError` or `RangeError`;
 or the test failed in a file the record probes, the asked file or one it hands
-its result to. A matcher that refuses its input with a `TypeError` reads so
+its result to. A matcher or a helper that throws a `TypeError` itself reads so
 too, and so does a helper the record probes, which it cannot tell from source.
 When the row names a line of the test that only uses the value, check the value
-before that line.
-`Failed
-with no error named` is a test that failed under a fine break where its runner
+before that line. `Failed with no error named` is a test that failed under a fine break where its runner
 named no error, as a process exit: nothing says what stopped it. After each
 count the row says how those tests stopped, where its run's record says:
 `at <path:line>` is the nearest line of the checkout the failure stopped at;

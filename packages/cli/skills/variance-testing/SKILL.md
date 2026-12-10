@@ -477,8 +477,9 @@ variance proves --file src/permissions.test.ts -- <command>...
    whose check, in the asked file, a helper the record does not probe, or a
    library such as a property runner, rejected what the break gave. `Noticed by
    code` is a test that code stopped instead, a crash in the source or on a line
-   of the test: neither proof nor a finding. Only Vitest tries fine breaks, so no row reads `proven`
-   under another runner.
+   of the test: not proof. Where no test proves the row and it names a line of
+   the test, check the value before that line. Only Vitest tries fine breaks, so
+   no row reads `proven` under another runner.
 4. Ask again while a line counts a `more break` as `not tried`. One ask gives at most
    20 breaks a run of their own; the next ask reuses the verdicts the earlier
    ones kept and tries the breaks after them.
