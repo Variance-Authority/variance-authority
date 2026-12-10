@@ -33,8 +33,10 @@ variance coverage --suite <name> --packages
 ```
 
 Fill one table, a row for each package and a column for each layer, before you
-look closely at any one place. A project with one package takes its top source
-folders as rows. `one kind alone` counts what a single layer runs, and `recorded
+look closely at any one place. The rows come from the packages the workspace
+declares, not from the record: a package no suite runs, a plugin folder with no
+tests and source in another language are rows too, marked not judged. A project
+with one package takes its top source folders as rows. `one kind alone` counts what a single layer runs, and `recorded
 by no suite` the folders none does.
 
 **Go on when** no package and no layer is missing from the table. A region no
@@ -79,14 +81,18 @@ minutes. Read the canary first, as
 | A whole region's break `failed` | The test needs that code to run. It does not say the test checks the result |
 | A fine break `proven` | A check read what the break changed |
 | `survived` | The test passed with the code broken: a candidate |
-| `noticed by code` | The source crashed and no check names it: neither strong nor weak |
+| `noticed by code` | Code stopped the test, in the source or on a line of the test, and no check rejected the value: neither strong nor weak |
 | `not broken`, `hung`, `not judged`, `not reached` | Not asked. Never count it as strong or as weak |
 
-**A runner without fine breaks** is every one but Vitest. There, make the fine
-break by hand in the throwaway copy: one condition, operator or value, at a
-place question 3 chose, then run the tests `covering` names for the line. Repeat
-a `survived` row the same way before you report it. This is for the chosen
-places only, never for the whole project.
+**A runner without fine breaks** is every one but Vitest. There, and wherever
+`proves` judged nothing, make the fine break by hand in the throwaway copy: one
+condition, operator or value, at a place question 3 chose, then run the tests
+`covering` names for the line. This is for the chosen places only, never for the
+whole project, and a place the hand breaks did not reach stays not judged.
+
+**Repeat a `survived` row by hand** before you report it, in the file the test
+loads: a test can load the package's built output, not the source `proves`
+broke. A row the hand break turns into a failure is no finding.
 
 **A candidate counts when** you have read the region, the break changes
 something a caller can see, and you can name the test file and the case that ran
@@ -136,6 +142,9 @@ wiring, flow and what the user sees.
 - **What is strong**, on the same evidence. A few caught breaks in a file say
   that those were caught, not that the file is sound.
 - **What to do first**: the gaps whose defect would cost a user most.
+
+Measuring ends with the report. Acting on it, writing a test for a gap or
+deleting a duplicate, starts only when the person asks for it.
 
 Whether a test does what its name says is another question, for a test already
 named here: [hold a test against what its name
