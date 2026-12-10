@@ -64,6 +64,7 @@ export interface Asked {
 export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): RunEnd {
   try {
     let stopped: boolean | undefined;
+    let threw = false;
     let entered = false;
     let last: RunEnd['last'];
     // `name` chooses by what a name contains when none is exact, so the test a run recorded is the asked one only when it is called what the asked one is.
@@ -74,7 +75,9 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
       const own = index === undefined ? undefined : decodeExecutionTests(index).find(({ id }) => id === test.id);
       const attempt = keptAttemptsOf(attempts, index, [test.id])?.at(-1);
       // The runner's word decides where the record keeps it: a runner fails a test whose body ran to its end, on a snapshot or in a hook after it, and passes one expected to fail whose body threw. The index says only how the body ended.
+      // The last attempt is how a retried test ended; a Vitest test failed by an earlier repeat alone reads as passed.
       const stops = attempt === undefined ? own?.stopped : failedAttempt(attempt.ended) || (attempt.ended === 'passed' ? false : undefined);
+      threw ||= own?.stopped === true;
       if (stops !== undefined) stopped = (stopped ?? false) || stops;
       // How it stopped is read from a record that says it stopped.
       if (stops === true) last = attempt;
@@ -86,7 +89,7 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
         );
       });
     }
-    return { stopped, entered, asked: file, ...(last === undefined ? {} : { last }) };
+    return { stopped, threw, entered, asked: file, ...(last === undefined ? {} : { last }) };
   } catch {
     // A record that does not read says nothing of how the test ended.
     return { stopped: undefined, entered: false };

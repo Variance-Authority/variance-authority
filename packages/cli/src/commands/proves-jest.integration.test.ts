@@ -15,5 +15,7 @@ describe('variance proves under Jest', () => {
     expect(answer.filter((row) => row.includes('function greet'))).toEqual([
       expect.stringMatching(/^ {2}src\/greet\.ts:1-3 {2}function greet {2}returns nothing {2}4\/5 failed: .*; survived: checks nothing$/u),
     ]);
+    // The expected failure passes on the canary's throw, and the other tests' survivors are vouched for all the same.
+    expect(answer.filter((row) => row.includes('canary'))).toEqual([]);
   }, 120_000);
 });

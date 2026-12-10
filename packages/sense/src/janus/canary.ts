@@ -57,7 +57,11 @@ export async function canaryOf(ran: Ran, root: string, file: string, planned: re
     // A file a throw in another kept every test from reaching is unread, and the tests' ends still say whether the throw stopped them.
     if (served.unread.length === entering.size) return `no process the command started read ${modules(served.unread)}`;
     // The canary is a break every judged test entered: one that stops on it shows a failure reaches its record.
-    const said = [...tests].map(([testName, test]) => [testName, policy.verdict({ stopped: judgedBy(root, file, test, cache).stopped, entered: true })] as const);
+    const said = [...tests].map(([testName, test]) => {
+      const { stopped, threw } = judgedBy(root, file, test, cache);
+      // A test expected to fail passes on the throw, and its body's end in the record shows that the throw reached it.
+      return [testName, policy.verdict({ stopped: threw === true || stopped, entered: true })] as const;
+    });
     const passed = said.filter(([, verdict]) => verdict === 'survived').map(([testName]) => testName);
     if (passed.length === 0) {
       // A test whose run left no record of its end vouches for nothing: only a stop the record holds says a failure reaches it.
