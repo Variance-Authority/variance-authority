@@ -74,15 +74,6 @@ export function plannedRoute(id: string, address?: string): PlannedSubject {
   return rootNamed({ subject: { id, kind: 'route' }, ...(address === undefined ? {} : { address }) });
 }
 
-/**
- * Where a route is served. `servedAt` is the run's own file server, whose port
- * changes every run, so a page it serves is addressed by its path. What a report
- * may say of the address is the report's to decide.
- */
-export function addressOf(url: string, servedAt?: string): string {
-  return servedAt !== undefined && url.startsWith(`${servedAt}/`) ? url.slice(servedAt.length) : url;
-}
-
 /** The same naming over a planned subject the route collector did not plan itself. */
 export function rootNamed<S extends PlannedSubject>(planned: S): S {
   return planned.subject.id === '/' && planned.name === undefined ? { ...planned, name: 'index' } : planned;

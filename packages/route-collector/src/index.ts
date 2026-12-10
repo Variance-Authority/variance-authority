@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCallSiteResolver, overlaySourceIndex } from '@variance-authority/core/attribute';
-import { recipeToDrive, type Recipe } from '@variance-authority/core/format';
+import { recipeToDrive, withoutOrigin, type Recipe } from '@variance-authority/core/format';
 import { createDeclarationReader, fetchModules, widthsOf } from '@variance-authority/playwright';
 import { createRouteRecorder } from './execution.js';
 import { operatorError } from './operator.js';
@@ -21,7 +21,7 @@ import type { Collected, Collector, CollectorContext, Plan, PlannedSubject } fro
 export type { RouteCollectorOptions } from './options.js';
 export type { RouteExecutionOptions } from './execution.js';
 import type { RouteCollectorOptions } from './options.js';
-import { addressOf, declaredOnce, discover, plannedRoute, rootNamed, routesFromFiles } from './sitemap.js';
+import { declaredOnce, discover, plannedRoute, rootNamed, routesFromFiles } from './sitemap.js';
 import { pagesIn, serveStatic, type StaticServer } from './serve.js';
 
 /**
@@ -266,7 +266,7 @@ export function routeCollector(
 
           return widthsOf(
             {
-              subjects: Object.entries(resolved).map(([id, url]) => plannedRoute(id, addressOf(url, served?.baseUrl))),
+              subjects: Object.entries(resolved).map(([id, url]) => plannedRoute(id, withoutOrigin(url, served?.baseUrl))),
               notObserved: [],
               warnings: [
                 `planned ${Object.keys(resolved).length} subject(s) from ${from}. ` +
@@ -289,7 +289,7 @@ export function routeCollector(
         }
         const subjects = plan.subjects.map((planned) => {
           const url = options.routes?.[planned.subject.id];
-          return rootNamed(url === undefined ? planned : { ...planned, address: addressOf(url) });
+          return rootNamed(url === undefined ? planned : { ...planned, address: url });
         });
         return widthsOf({ ...plan, subjects }, options.widths, config.viewport);
       },

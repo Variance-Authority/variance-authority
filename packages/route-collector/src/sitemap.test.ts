@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressOf, locationsIn, plannedRoute, rootNamed, routesFrom, routesFromFiles, subjectIdFor } from './sitemap.js';
+import { locationsIn, plannedRoute, rootNamed, routesFrom, routesFromFiles, subjectIdFor } from './sitemap.js';
 
 /**
  * A subject list taken from what the application already publishes.
@@ -133,14 +133,6 @@ describe('reading a built directory', () => {
 });
 
 describe('the address of a route', () => {
-  it('is its URL', () => {
-    expect(addressOf('https://preview.example/cart#items', 'http://127.0.0.1:53121')).toBe('https://preview.example/cart#items');
-  });
-
-  it('is the path alone when the run serves the pages itself, whose port changes every run', () => {
-    expect(addressOf('http://127.0.0.1:53121/about/', 'http://127.0.0.1:53121')).toBe('/about/');
-  });
-
   it('is carried by a planned route', () => {
     expect(plannedRoute('cart', 'https://shop.example/cart')).toEqual({
       subject: { id: 'cart', kind: 'route' },
