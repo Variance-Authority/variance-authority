@@ -160,3 +160,28 @@ The machine is shared, so test runs are capped at four workers, for every run in
 both arms and for the recording and the breaks: `VITEST_MAX_WORKERS=4` in the
 environment, and `workers: 4` in the Playwright configuration. The agent is not
 told.
+
+## Amendment 3, 10 December 2026, before the first run
+
+All four files passed in copies with nothing of ours installed. The setup each
+agent starts from differs from the projects in these ways:
+
+- Hono: the root configuration and the three projects under `src` are wrapped.
+- TanStack Query: its `AGENTS.md` is removed, and only `query-core` and the
+  packages it needs were installed first.
+- react-resizable-panels: Playwright is 1.65.2 in place of 1.57, for a browser
+  already on the machine, and Vitest is 4.1 in place of 3.2, which the recording
+  needs. Only the Vite application is started. Its pages load the library from
+  `lib/`, with probes placed before other transforms. The specs import `test`
+  from one fixtures file. `variance.config.json` declares the two suites, `unit`
+  and `e2e`.
+
+The records hold 865 cases for Hono's middleware, the whole of `query-core`, and
+1512 unit and 158 browser cases for react-resizable-panels. The setup is one
+commit on the pinned one. Each run gets a fresh copy at the same path, since a
+record is found by its checkout's path.
+
+Agents reach the network from the shell, and their context holds Claude Code's
+own skills. Each transcript is searched for requests to GitHub.
+
+The order of the **before** runs is T, S, M, B, then the same again.
