@@ -14,6 +14,28 @@ const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance:
 const executable = fileURLToPath(new URL(bin.variance, manifest));
 const nodeEntry = fileURLToPath(new URL('../../dist/bin.js', import.meta.url));
 
+it.each([[], ['--format', 'refs'], ['--format', 'json']])('refuses a test file as one through the package bin %s %s', (...flags) => {
+  const previous = process.cwd();
+  const test = 'packages/lib/src/greet.test.ts';
+  const root = checkout({});
+  try {
+    const recording = join(root, 'record.bin');
+    writeFileSync(recording, encodeAsSetExecutionIndex({
+      tests: [{ id: 'greets', file: test, name: 'greets by name', stopped: false }],
+      modules: [{ file: 'packages/lib/src/greet.ts', blocks: [
+        { kind: 'function', name: 'greet', path: 'entry', startLine: 1, endLine: 3, source: true, crossings: [{ test: 0, distance: 0 }] },
+      ] }],
+    }));
+    const said = spawnSync(executable, ['covering', '--file', test, '--execution', recording, ...flags], { cwd: root, encoding: 'utf8' });
+    expect(said.status).toBe(2);
+    expect(`${said.stdout}${said.stderr}`).toContain(`\`${test}\` is a test file: the record holds its 1 case`);
+    expect(`${said.stdout}${said.stderr}`).not.toContain('never loaded');
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it.each([
   { flags: ['--format', 'refs'], contains: 'recorded ranges' },
   { flags: ['--line', '2', '--format', 'refs'], contains: 'line 2' },

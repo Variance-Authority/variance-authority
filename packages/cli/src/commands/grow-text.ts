@@ -12,7 +12,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { plural } from '@variance-authority/help/tools';
 import { GROW_KINDS, growCounts, type GrowArea, type GrowCounts, type GrowReading, type GrowRegion, type Unobserved } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
-import { addedSince, unloadedFile } from './covering-unloaded.js';
+import { addedSince, testFile, unloadedFile } from './covering-unloaded.js';
 import type { Grow } from './grow.js';
 import type { GrowRecord } from './grow-readings.js';
 import { valuesText } from './grow-values-text.js';
@@ -210,14 +210,9 @@ export function growRefusal(
 ): OperatorError | undefined {
   if (said.unrecorded.length === area.length) return unheld(said.unrecorded[0]!, records[0]!);
   if (said.unrecorded.length + said.uninstrumented.length + said.testFiles.length === area.length) {
-    return said.uninstrumented.length > 0 ? uninstrumented(said.uninstrumented[0]!) : testFile(said.testFiles[0]!);
+    return said.uninstrumented.length > 0 ? uninstrumented(said.uninstrumented[0]!) : testFile(said.testFiles[0]!.file, said.testFiles[0]!.cases);
   }
   return said.unnamed.length > 0 ? unnamedScopes(said.unnamed, readings, area) : undefined;
-}
-
-/** Every asked file a record holds is a test file: the record holds its cases, and no line of code a test guards. */
-function testFile({ file, cases }: Grow['testFiles'][number]): OperatorError {
-  return new OperatorError(`\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said.`);
 }
 
 /** Every asked file a record holds was loaded uninstrumented: no region of the area is measured. */
