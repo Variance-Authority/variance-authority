@@ -191,8 +191,9 @@ font identities, which the config section below explains.
 ### The argument
 
 `collect` is handed a **planned subject** — the state to render, plus what the
-plan declares about it. The CLI fills in only `subject` for the ids in a config;
-a plan of your own can [set every field](#where-the-plan-comes-from):
+plan declares about it. The CLI fills in only `subject` for the ids in a config.
+A plan of your own can set every field, and `declaredIn`, `title`, `name` and
+`address` then also decide [where people find the picture](#where-the-plan-comes-from):
 
 | field | type | required | what it is |
 | --- | --- | --- | --- |
