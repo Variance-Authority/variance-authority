@@ -149,6 +149,12 @@ fn a_local_written_again_or_whose_name_the_function_binds_twice_or_read_below_is
 }
 
 #[test]
+fn a_local_shares_its_name_with_one_written_again_and_is_no_guard() {
+    let source = "export function f(a: string) {\n  { let b = g(a); b = h(b); }\n  { const b = g(a); if (b) return 1; }\n  return 0;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
 fn a_local_a_call_returned_whose_length_a_method_changes_keeps_no_length_guard() {
     let source = "export function f(a: string) {\n  const xs = list(a);\n  xs.push(1);\n  if (xs) return xs.length > 1;\n  return false;\n}\n";
     assert_eq!(guards(source), ["f xs = list(a) value truthy 4"]);

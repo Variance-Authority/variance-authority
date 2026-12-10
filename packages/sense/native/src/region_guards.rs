@@ -287,11 +287,10 @@ impl<'a> Tests<'a> for Guards<'_> {
         }
     }
 
+    // A written one is kept so its name counts as bound twice; its guards go with the written check every subject passes.
     fn returns(&mut self, local: &BindingIdentifier<'a>, call: &CallExpression<'a>, _: u32) {
         let Some(symbol) = local.symbol_id.get() else { return };
-        if !self.scoping.get_resolved_references(symbol).any(|reference| reference.is_write()) {
-            self.returned.insert(symbol, (local.name.to_string(), local.span.start, spelled(self.source, call)));
-        }
+        self.returned.insert(symbol, (local.name.to_string(), local.span.start, spelled(self.source, call)));
     }
 
     fn bind(&mut self, params: &FormalParameters<'a>) {

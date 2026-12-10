@@ -179,9 +179,16 @@ async function box(value) { const parts = split(value), kept = split(value); con
     engine.use(engine.open('case'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
     const context = createContext({ __VA__: tap.root });
-    runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+    const instrumented = instrument(source, 'fixture.js')!;
+    runInContext(instrumented.code, context, { filename: 'fixture.js' });
 
     await runInContext("box('a b')", context);
+
+    // A note stands on the stop of the visit taped last before it: execution came back to `box`, not to `split`.
+    const { tape, notes, rows } = tap.read();
+    const [taped] = notes.find(([, , text]) => text.startsWith('returned parts='))!;
+    const last = instrumented.blocks.find((block) => block.ordinal === (tape[taped - 1]! & 0x7fffffff) - rows.bases[0]!);
+    expect(last).toMatchObject({ kind: 'resume', name: 'box', path: 'return#0' });
 
     expect(tap.read().notes.map(([, , text]) => text).filter((text) => !text.startsWith('holds '))).toEqual([
       "handed value='a b'",

@@ -106,8 +106,8 @@ export function valuesRead(
     // kept only part of it.
     const incomplete = stopping.filter(({ route, notes }) => route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true || notes.some((note) => note.endsWith('…'))).length;
     const reaching = stopping.filter((one) => one.notes.length > 0);
-    // A function of no parameter that no story noted a value of has nothing to say.
-    if (reaching.length === 0 && own !== undefined && own.parameters.length === 0) return [];
+    // A function of no parameter and no local a call returned into that no story noted a value of has nothing to say.
+    if (reaching.length === 0 && own !== undefined && own.parameters.length === 0 && !own.guards.some((guard) => guard.returned != null)) return [];
     const reached = new Set(reaching.map((one) => one.case)).size;
     // A path holds what its parameter holds, so only a parameter's own guards are an axis of the states.
     const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => own!.parameters.includes(guard.name)), reaching, limit);

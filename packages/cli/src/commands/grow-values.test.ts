@@ -409,4 +409,12 @@ describe('variance grow --function, on what its cases handed', () => {
     const { out } = await grow(await charged(text), '--file', CHARGE, '--function', 'charge');
     expect(out).toContain('    parts = split(value): no story noted it');
   });
+
+  it('says a function of no parameter is unread, when no story noted the value a call returned into it', async () => {
+    const text = ['export function charge(): boolean {', '  const parts = split();', '  return parts.length > 1;', '}', ''].join('\n');
+    told.stories = new Map([[CHARGES, []]]);
+
+    const { out } = await grow(await charged(text), '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain(`${CHARGE}:1 charge: parts unread: no story says what it was handed;`);
+  });
 });

@@ -199,6 +199,15 @@ impl Walker {
             let decision = self.at(path, current, |w| w.statement(statement));
             self.declared = None;
             if let (Statement::VariableDeclaration(_), Some((region, names))) = (statement, self.returning.remove(&statement.span().end)) {
+                // Execution is back in this function, but a call in the declaration taped its callee's visit last, and
+                // a note stands on the stop of the visit before it: a resume puts what was returned on this one's.
+                let (start, end) = (statement.span().start, statement.span().end);
+                let ordinal = self.at(path, current, |w| {
+                    let label = w.step("return");
+                    w.open(Kind::Resume, &label, start, end, Some(current))
+                });
+                let (open, close) = self.resume(ordinal);
+                self.push(end, format_args!(";{open}0{close}"));
                 for name in names {
                     let call = capture::returned(region, &name);
                     self.push(statement.span().end, format_args!(";{call}"));
