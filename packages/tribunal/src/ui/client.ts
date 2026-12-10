@@ -18,6 +18,7 @@ import type {
   TribunalChangelog,
   TribunalChangelogQuery,
 } from '../review.js';
+import type { CatalogPage } from '../catalog.js';
 import type { Introduced } from '../worker-auth.js';
 import type {
   Concern,
@@ -77,6 +78,14 @@ export interface ReviewClient {
   me(): Promise<Introduced>;
   builds(limit?: number): Promise<readonly BuildSummary[]>;
   build(id: string): Promise<BuildDetail>;
+  /** One page of every subject the project has. `after` is the `next` of the page before. */
+  catalog(query?: {
+    readonly query?: string | undefined;
+    readonly after?: string | undefined;
+    readonly limit?: number | undefined;
+  }): Promise<CatalogPage>;
+  /** The URL of the picture a catalog item names, for an `<img src>`. */
+  pictureUrl(subject: string, picture: string): string;
   /** Why the baselines are what they are, grouped by shape. */
   changelog(query?: TribunalChangelogQuery): Promise<TribunalChangelog>;
   /**
@@ -197,6 +206,10 @@ export function createReviewClient(options: ReviewClientOptions): ReviewClient {
     },
 
     build: (id) => call<BuildDetail>(`/review/builds/${encode(id)}`),
+
+    catalog: ({ query, after, limit } = {}) => call<CatalogPage>(`/review/catalog${search({ query, after, limit })}`),
+
+    pictureUrl: (subject, picture) => `${base}/review/catalog/picture${search({ subject, picture })}`,
 
     changelog: (query = {}) =>
       call<TribunalChangelog>(

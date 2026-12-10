@@ -61,6 +61,8 @@ function clientThat(builds: () => Promise<readonly BuildSummary[]>): ReviewClien
   return {
     builds,
     build: refuse,
+    catalog: refuse,
+    pictureUrl: () => '',
     changelog: refuse,
     churn: refuse,
     reach: refuse,
@@ -85,6 +87,8 @@ function historyClient(flakiness: () => Promise<Flakiness>): ReviewClient {
   return {
     builds: refuse,
     build: refuse,
+    catalog: refuse,
+    pictureUrl: () => '',
     changelog: refuse,
     churn: refuse,
     reach: refuse,
