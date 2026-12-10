@@ -336,17 +336,11 @@ async function linesIn(out: string): Promise<Line[]> {
 }
 
 /**
- * Each break's verdicts, test by test, undefined for a break reached outside
- * any attempt (as its module loads, in a hook, in a process the case starts),
- * and without a test whose attempts do not say: one a clean attempt reached and
- * its break attempt did not, a skipped one, a case that failed clean, a group
- * of break attempts with a clean attempt on either side that took another path
- * or with none after it, or a run stopped at its whole deadline. A break left without a test
- * is judged by another pass when its case stalled, and the caller says
- * whether a run of its own judges it. A test whose break attempt the seam stopped at its case's
- * deadline hung, and the break's other tests keep their verdicts. A break the
- * run went quiet under, with nothing but the clean attempt run before, hangs
- * every test of it, as a run of its own that ran to its deadline says.
+ * Each break's verdicts, test by test: undefined for a break reached outside
+ * any attempt, and without a test whose attempts do not say. A break attempt
+ * says something only between two clean attempts that took the path of the
+ * case's first. The caller says what judges a break left without a test:
+ * another pass when its case stalled, or a run of its own.
  */
 function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, policy: ExtremePolicy): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
   const outside = new Set<number>();
@@ -366,6 +360,7 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
   const key = (name: string, id: number): string => `${name}\0${id}`;
   for (const line of lines) {
     if ('planned' in line || 'waits' in line) continue;
+    // Reached as its module loads, in a hook or in a process the case starts.
     if ('outside' in line) outside.add(line.outside);
     else if ('begun' in line) begun.set(key(line.name, line.break), line.repeat);
     else if ('hit' in line && line.control !== true) {
