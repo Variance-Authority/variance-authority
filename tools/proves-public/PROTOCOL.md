@@ -155,3 +155,23 @@ answered "no" only if neither happens on any of the three.
   the time to each attempt's line. Neither changes the build. `REPRO.md` is the
   smallest project found that shows the same cause, and `switch.mjs` times the
   switch alone. None of these runs is in the speed figures.
+- `retryer` gave fewer verdicts than an older build. It was run on the builds on each
+  side of pull requests 2216 and 2296, then all 16 files on the build of pull request
+  2306, which fixes it. `same.mjs` compares two builds' verdicts. The speed, truth and
+  reach figures stay those of a3ff3a1dd.
+- The build before 2216 broke nothing on db, so db has no comparison with it.
+- Truth: six db rows were settled by repeating the break by hand. Seven rows are tests
+  that check the property harness itself; the rules do not say whether what they run
+  is setup, so the shares are given both ways.
+- social-app: its own generation steps were run before its tests.
+- rspress was built first, and recorded afresh: a first run in which its file did not
+  load had left a record that never gained cases.
+- Playwright used Chromium headless shell 1243; the build react-hook-form pins was not installed.
+- react-hook-form, Playwright: with the project's own port and build folder no ask gave
+  a usable answer. Its config then gave each run its own. Both are reported. Asks that
+  met a server left by an earlier one are void, and were run again.
+- lexical: each run has its own port, the app's build resolves the workspace's packages
+  to their source, and the playground's copy of `playwright-test` is linked to the root's.
+  Without the last, Playwright refuses to load twice.
+- The hand checks of react-hook-form's Jest rows did not match, so two smaller tests were
+  written in the clone to find out why. They are in issues 2310 and 2311.
