@@ -42,13 +42,23 @@ case ran is a finding as it stands; the next questions are about what ran.
 
 ## 3. Which places to look at?
 
-Start from the outside, where a user or a caller comes in:
+Start from the outside, where a user or a caller comes in. For each package,
+take its outermost recorded layer: browser before component, component before
+integration, unit when it has nothing else.
 
-- the cases of the package's outermost recorded layer, or
-- what the package exports, when it has only unit tests.
+```bash
+variance coverage --suite <that layer's suite> --from <the package's folder> --fan-in
+variance covering --file <a file it names>
+```
 
-Among the files those run, `variance coverage --fan-in` names the regions few
-test files ran, and `variance covering --file <path>` the cases that ran them.
+`--from` starts at the entry points the package declares, so a package with only
+unit tests is read from what it exports. Its `source:` line says when it found
+none and took every file: read the package's `exports` yourself then. `most regions only one test file ran`
+lists the files that layer holds by a thread; take the top ones that carry the
+package's own behaviour. `covering` names the cases of every layer that ran
+them. Read the titles of the outermost layer's cases beside the list: a flow a
+user depends on is a place to look at however many tests run it.
+
 Take a few places from each package before a second round in any.
 
 **Go on when** you can write the rule you chose by in one sentence. It goes in
