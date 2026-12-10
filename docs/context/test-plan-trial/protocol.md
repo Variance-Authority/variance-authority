@@ -25,8 +25,8 @@ Nothing was run or broken before choosing.
 | | Project and commit | Test file | Cases | Runner |
 |---|---|---|---|---|
 | T | `honojs/hono` `4768f6665e5f` | `src/middleware/cors/index.test.ts` | 25 | Vitest |
-| S | `TanStack/query` `57aa55454629` | `packages/query-core/src/__tests__/retryer.test.tsx` | 15, two from one table | Vitest |
-| M | `TanStack/query` `57aa55454629` | `packages/query-core/src/__tests__/utils.test.tsx` | 88 | Vitest |
+| S | `TanStack/query` `57aa55454629` | [`retryer.test.tsx`](https://github.com/TanStack/query/blob/57aa55454629/packages/query-core/src/__tests__/retryer.test.tsx) of `query-core` | 15, two from one table | Vitest |
+| M | `TanStack/query` `57aa55454629` | [`utils.test.tsx`](https://github.com/TanStack/query/blob/57aa55454629/packages/query-core/src/__tests__/utils.test.tsx) of `query-core` | 88 | Vitest |
 | B | `bvaughn/react-resizable-panels` `76f6c5ffb731` | `integrations/tests/tests/keyboard-interactions.spec.tsx` | 8 | Playwright, `chromium` project |
 
 M already has one `describe` per function, so it tests whether an agent forces
@@ -245,3 +245,6 @@ gap, so the correction takes two false gaps from that arm.
 
 The scorer also counted A3, from the cases in the test files, not from the
 recorded names as the scoring says.
+
+The two TanStack Query files in the table above became links, because this
+repository's link check reads a bare path as one of its own.
