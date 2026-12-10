@@ -230,20 +230,21 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   // ran, still name what a later case is handed.
   const handed = storyHanded.createHanded();
 
-  // Where the last entry to each function that marks its entry stood on the tape, 0 past its limit.
-  let steps = new Map<number, number>();
+  // Where the last entry to each function that marks its entry stood on the tape, 0 when the tape did not keep it,
+  // by module and the region its text numbers: a transformed text's numbers can pass its row's count.
+  let steps = new Map<string, number>();
 
-  // A note stands on the step of the visit taped before it; one given `region`, on the step that region last marked.
-  const put = (text: string, region?: number): string => {
+  // A note stands on the step of the visit taped before it; one given `step`, on the step marked under that key.
+  const put = (text: string, step?: string): string => {
     const line = text.length > NOTE_LENGTH ? `${text.slice(0, NOTE_LENGTH - 1)}…` : text;
     // Where an async scope decides the bucket, ask it, as a probe would
     // before it writes: a note said in a case's continuation is the case's.
-    if (parts !== undefined) parts.note(line, region);
+    if (parts !== undefined) parts.note(line, step);
     else {
       inner.s?.();
-      if (region === undefined) notes.push([taped, engine.current().key, line]);
+      if (step === undefined) notes.push([taped, engine.current().key, line]);
       else {
-        const at = steps.get(region) ?? 0;
+        const at = steps.get(step) ?? 0;
         // A visit the tape did not keep has no step to stand on.
         if (at === 0) {
           unnoted += 1;
@@ -259,12 +260,13 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
 
   // What a row's regions hand over: the names the walk wrote, and their values.
   const handing =
-    (module: ModuleId, base: number) =>
+    (module: ModuleId) =>
     (region: number, names: string, ...values: unknown[]): void => {
       // A function that hands what a call returned marks its entry's step first, whatever room is left.
       if (names.startsWith('@')) {
-        if (parts !== undefined) parts.mark(base + region);
-        else steps.set(base + region, taped < limit ? taped : 0);
+        // Every visit is kept until the tape fills, so one was dropped exactly when the counts part.
+        if (parts !== undefined) parts.mark(`${module}\0${region}`);
+        else steps.set(`${module}\0${region}`, taped === visits ? taped : 0);
         names = names.slice(1);
         if (names === '') return;
       }
@@ -276,7 +278,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       try {
         // A name marked `=` is a local's a guard tests, handed after its declaration what a
         // call returned into it, `returned parts=ref1 Array(3)`, on the step its function's entry marked.
-        if (names.startsWith('=')) put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, base + region);
+        if (names.startsWith('=')) put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, `${module}\0${region}`);
         else if (region !== 0) put(`handed ${handed.said(names.split(','), values).join(', ')}`);
         else held.set(module, put(`holds ${handed.said(names.split(','), values).join(', ')}`));
       } catch {
@@ -333,7 +335,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       const registered = inner.r(id, count);
       let probes = known.get(registered.b);
       if (probes === undefined) {
-        probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handing(id, registered.b));
+        probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handing(id));
         known.set(registered.b, probes);
         rowIds.push(id);
         rowCounts.push(count);

@@ -79,7 +79,7 @@ interface Part {
   // Whether its last visit was not kept, so a note said now has no step to stand under.
   dropped: boolean;
   // Where the last entry to each function that marks its entry stood on the tape, 0 when the part did not keep it.
-  steps: Map<number, number>;
+  steps: Map<string, number>;
 }
 
 /** One execution's part, as {@link Parts.take} hands it over. */
@@ -103,10 +103,10 @@ interface Parts {
   tape(entry: number): void;
   /** Whether `into` has room for a note of `kind`, and kept the visit it would stand under, counting the note as said or as lost. */
   room(into: Part, kind: 'spoken' | 'handed'): boolean;
-  /** Keep where region `region`'s entry, just taped, stands, for a note placed after it. */
-  mark(region: number): void;
-  /** Put `line` in the part now, while its notes' bytes allow: on the step `region` last marked when given. */
-  note(line: string, region?: number): void;
+  /** Keep where the entry just taped stands, under `step`, for a note placed after it. */
+  mark(step: string): void;
+  /** Put `line` in the part now, while its notes' bytes allow: on the step last marked under `step` when given. */
+  note(line: string, step?: string): void;
   /** The part of bucket `key` since it was last taken, and let go of. */
   take(key: string): Taken | undefined;
   /** How many visits and notes the parts not yet taken hold. */
@@ -200,16 +200,16 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
       into[kind] += 1;
       return true;
     },
-    mark(region: number): void {
+    mark(step: string): void {
       const into = here();
-      if (into !== undefined) into.steps.set(region, into.dropped ? 0 : into.tape.length);
+      if (into !== undefined) into.steps.set(step, into.dropped ? 0 : into.tape.length);
     },
-    note(line: string, region?: number): void {
+    note(line: string, step?: string): void {
       const into = here();
       if (into === undefined) return;
       const bytes = encodedLength(line);
-      const at = region === undefined ? into.tape.length : (into.steps.get(region) ?? 0);
-      if (into.bytes + bytes > PART_TEXT_BYTES || (region !== undefined && at === 0)) {
+      const at = step === undefined ? into.tape.length : (into.steps.get(step) ?? 0);
+      if (into.bytes + bytes > PART_TEXT_BYTES || (step !== undefined && at === 0)) {
         into.unnoted += 1;
         return;
       }

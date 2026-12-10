@@ -278,8 +278,9 @@ describe('what a case says on the way', () => {
 
     expect(told(storyTap.TAPE_LIMIT)).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=1', 'line 9', 'unnoted 0']);
     expect(told(0)).toEqual(['handed v=1, cb=ref3 function', 'handed v=1', 'line 9', 'unnoted 1']);
-    // A second call the tape had no room for keeps its note off the first call's step.
-    expect(told(4, 'f(1, (v) => v); f(2, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=2, cb=ref4 function', 'unnoted 1']);
+    // A second call whose entry was the last the tape kept is placed; one it had no room for stays off the first call's step.
+    expect(told(4, 'f(1, (v) => v); f(2, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=2, cb=ref4 function', 'returned got=2', 'unnoted 0']);
+    expect(told(3, 'f(1, (v) => v); f(2, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=2, cb=ref4 function', 'unnoted 1']);
   });
 
   it('places what is reported late after the last turn that began before it happened', async () => {

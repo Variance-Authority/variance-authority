@@ -310,23 +310,26 @@ impl Walker {
         };
 
         let entry = self.at("", owner, |w| w.open(Kind::Function, "entry", params.span.start, end, Some(owner)));
-        let plan = params::plan(params, &self.probe(entry), arrow);
+        let (block, expression) = match body {
+            Body::Block(body) => (Some(body), None),
+            Body::Expression(expression) => (None, Some(expression)),
+            Body::None => (None, None),
+        };
+        // A function only the project's transform wrote is visited by no probe: it has no step to mark.
+        let visited = self.fires.as_ref().is_none_or(|fires| !fires[entry as usize].is_empty());
+        let returns = if generator || !visited { Vec::new() } else { guarded::returns(params, block) };
+        let marks = !returns.is_empty();
+        for (end, name) in returns {
+            self.returning.entry(end).or_insert_with(|| (entry, Vec::new())).1.push(name);
+        }
+        // A probe moved in front of the parameters marks the step there, before a default's calls are taped.
+        let probe = self.probe(entry);
+        let marked = if marks { format!("{probe},{}", capture::mark(entry)) } else { probe };
+        let plan = params::plan(params, &marked, arrow);
         let handed = if generator {
             None
         } else {
-            let (block, expression) = match body {
-                Body::Block(body) => (Some(body), None),
-                Body::Expression(expression) => (None, Some(expression)),
-                Body::None => (None, None),
-            };
-            // A function only the project's transform wrote is visited by no probe: it has no step to mark.
-            let visited = self.fires.as_ref().is_none_or(|fires| !fires[entry as usize].is_empty());
-            let returns = if visited { guarded::returns(params, block) } else { Vec::new() };
-            let marks = !returns.is_empty();
-            for (end, name) in returns {
-                self.returning.entry(end).or_insert_with(|| (entry, Vec::new())).1.push(name);
-            }
-            capture::call(entry, &capture::parameters(params), &guarded::paths(params, block, expression), marks)
+            capture::call(entry, &capture::parameters(params), &guarded::paths(params, block, expression), marks && plan.is_none())
         };
         self.at("", entry, |w| {
             for (at, text) in plan.iter().flat_map(|plan| &plan.before) {

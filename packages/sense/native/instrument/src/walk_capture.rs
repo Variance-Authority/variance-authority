@@ -97,6 +97,12 @@ pub fn call(region: u32, names: &[String], paths: &[String], marks: bool) -> Opt
     Some(out)
 }
 
+/// The dormant call that marks `region`'s entry where a probe moved in front of its parameters stands:
+/// `__vaL&&__vaL(region,"@")`.
+pub fn mark(region: u32) -> String {
+    format!("__vaL&&__vaL({region},\"@\")")
+}
+
 /// The dormant call that hands what a call returned into `name`, said after the declaration that assigns it:
 /// `__vaL&&__vaL(region,"=parts",parts)`. The `=` tells the tap the name is a local's, not a parameter's.
 pub fn returned(region: u32, name: &str) -> String {
@@ -221,6 +227,14 @@ mod tests {
         assert!(!out.contains("\"=kept\""), "{out}");
         assert!(out.contains("{__va(6);__vaL&&__vaL(6,\"@\");"), "{out}");
         assert!(out.contains("const inner = g();;__vaL&&__vaL(6,\"=inner\",inner);"), "{out}");
+    }
+
+    #[test]
+    fn a_function_whose_probe_moves_in_front_of_its_parameters_marks_its_entry_there() {
+        let out = code("function f(v = def()) {\n  const got = load(v);\n  if (!got) return 0;\n  return 1;\n}\n", "f.js");
+        // Marked before the default calls `def`, so the note does not stand on `def`'s step; the handed call marks nothing.
+        assert!(out.contains("__va(1),__vaL&&__vaL(1,\"@\")"), "{out}");
+        assert!(out.contains("__vaL&&__vaL(1,\"v\",v);"), "{out}");
     }
 
     #[test]

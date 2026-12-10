@@ -61,11 +61,11 @@ it('puts a note given a region on the step its entry marked, and keeps none when
   const parts = storyParts.createParts({ root, current: () => ({ key: 'a' }) }, storyParts.PART_LIMIT, { ids: ['app.js'], bases: [0] });
   // The caller's region 1 marks its entry, then the callee's region 2 says what it was handed.
   parts.tape(1);
-  parts.mark(1);
+  parts.mark('app.js\x001');
   parts.tape(2);
   parts.note("handed s='a b'");
-  parts.note('returned parts=ref1 Array(2)', 1);
-  parts.note('returned got=1', 3);
+  parts.note('returned parts=ref1 Array(2)', 'app.js\x001');
+  parts.note('returned got=1', 'app.js\x003');
 
   expect(parts.take('a')).toMatchObject({
     notes: [
