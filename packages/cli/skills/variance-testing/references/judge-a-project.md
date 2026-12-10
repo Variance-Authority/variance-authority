@@ -56,8 +56,8 @@ variance covering --file packages/cart/src/checkout.ts
 
 Name the package's outermost suite and its folder. `--from` starts at the entry
 points the package declares, so a package with only unit tests is read from what
-it exports. Its `source:` line says when it found none and took every file: read
-the package's `exports` yourself then. `most regions only one test file ran`
+it exports. Its `source:` line says when it found none and took every file; take
+the rows as they stand then. `most regions only one test file ran`
 lists the files that layer holds by a thread; take the top ones that carry the
 package's own behaviour. `covering` names the cases of every layer that ran
 them. Read the titles of the outermost layer's cases beside the list: a flow a
@@ -86,16 +86,17 @@ minutes. Read the canary first, as
 | `noticed by code` | Code stopped the test, in the source or on a line of the test, and no check rejected the value: neither strong nor weak |
 | `not broken`, `hung`, `not judged`, `not reached` | Not asked. Never count it as strong or as weak |
 
-**A runner without fine breaks** is every one but Vitest. There, and wherever
-`proves` judged nothing, make the fine break by hand in the throwaway copy, installed and built on its
-own, so its runs leave this checkout's record alone: one
-condition, operator or value, at a place question 3 chose, then run the tests
+**Where `proves` tries no fine breaks**, on the runners
+[its section](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
+names, and wherever it judged nothing, make the fine break by hand in the
+throwaway copy, installed and built on its own so its runs leave this
+checkout's record alone: one condition, operator or value, at a place question 3 chose, then run the tests
 `covering` names for the line. This is for the chosen places only, never for the
 whole project, and a place the hand breaks did not reach stays not judged.
 
-**Repeat a `survived` row by hand** before you report it, in the file the test
-loads: a test can load the package's built output, not the source `proves`
-broke. A row the hand break turns into a failure is no finding.
+**A `survived` row whose test loads the package's built output**, not the
+source `proves` broke, is not judged: read the test's imports before you report
+the row.
 
 **A candidate counts when** you have read the region, the break changes
 something a caller can see, and you can name the test file and the case that ran

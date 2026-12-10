@@ -447,9 +447,8 @@ runs`.
 ## Judge a project's tests
 
 Asked how good a project's tests are, with no change in hand, follow
-[judge a project](references/judge-a-project.md), in its order: which layers have
-a record, what each package and layer runs, which tests would not notice their
-code broken, which inputs none hands over, and whether another layer holds it.
+[judge a project](references/judge-a-project.md): its questions go wide, every
+package and layer, before deep, and end in a report.
 
 ## See which regions a test would not notice broken
 
