@@ -58,8 +58,9 @@ so under them a module the change deleted fails as unread, and one it added
 stays visible. Rspack, under Rstest, and Rolldown, under `vite build`, read
 source themselves, so the recording hands them the old text: the
 `withTestSelection` loader under Rstest, and the `testSelectionProbes` plugin
-under `vite build`. Without it every such run fails as unread, and a file the
-change added that the build finds stops the run with its name.
+under `vite build`. Without it every such run fails as unread. Under Rstest, a
+file the change added that the build resolves, of any kind, stops the run with
+its name, and no module built from an old text is left in Rstest's build cache.
 An app that Rspack builds through `testSelectionRule`, such as an Rsbuild
 app or a Storybook preview, is not served yet: its run fails as unread.
 

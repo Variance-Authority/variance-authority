@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 interface Handover {
   readonly text: (file: string) => string | undefined;
   readonly peek: (file: string) => string | undefined;
+  readonly found: (file: string) => void;
 }
 
 const handover = (): Handover | undefined => (globalThis as Record<symbol, Handover | undefined>)[Symbol.for('variance-authority.janus.served')];
@@ -27,4 +28,9 @@ export function peekedText(file: string): string | undefined {
 /** The text of `file` for a comparison: the served one where a run serves it, else the disk's. */
 export function comparedText(file: string): string {
   return peekedText(file) ?? readFileSync(file, 'utf8');
+}
+
+/** Tell the run of a module a build that reads below Node resolved, of any kind: it throws, naming the file, for one the checkout added. */
+export function refuseAdded(file: string): void {
+  handover()?.found(file);
 }
