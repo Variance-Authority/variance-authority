@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -242,6 +242,17 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
     expect(readFileSync(out, 'utf8')).toContain('console.log("base")');
     expect(notes.join('')).toBe('');
     expect(exit).toBe(0);
+  });
+
+  it('never builds a file the head added that a `vite build` globbed for, and names the lookup', async () => {
+    const glob = "for (const part of Object.values(import.meta.glob('./part-*.js', { eager: true }))) console.log(part.name);\n";
+    commit({ 'src/label.js': glob, 'src/part-kept.js': "export const name = 'kept';\n", 'build.mjs': viteBuild() }, 'base');
+    commit({ 'src/part-added.js': "export const name = 'added';\n" });
+    const exit = await janusOn(['src/part-added.js'], process.execPath, 'build.mjs', out, 'probes');
+    const built = existsSync(out) ? readFileSync(out, 'utf8') : '';
+    expect(built).not.toContain('"added"');
+    if (exit === 0) expect(built).toContain('"kept"');
+    else expect(notes.join('')).toContain('src/part-added.js');
   });
 
   it('fails a `vite build` without the probes\' plugin, which compiled the file on disk, as unread', async () => {

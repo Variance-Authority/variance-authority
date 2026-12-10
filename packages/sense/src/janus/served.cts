@@ -58,10 +58,15 @@ function copyOf(file: string): string {
  * What a build that reads source below Node, as Rspack and Rolldown do, asks of this run through the recording's own
  * loader or plugin, the one place its text reaches JavaScript: `text` hands over the served text of a file and notes it
  * as read, since the build compiles what it is handed; `peek` gives it to a reader that only compares, unnoted, so a
- * comparison never stands as proof that the run compiled it. Both are undefined for a file this run serves no text for.
+ * comparison never stands as proof that the run compiled it. Both are undefined for a file this run serves no text for,
+ * and `text` throws for a file the checkout added, which the build found where it cannot be hidden.
  */
 const handover = {
-  text: (file: string): string | undefined => (typeof files[file] === 'string' ? (read(file), files[file]) : undefined),
+  text: (file: string): string | undefined => {
+    // The base holds no such file, so only a lookup below Node found it, and the run must not build the head's text.
+    if (files[file] === null) throw new Error(`variance janus: \`${path.relative(process.cwd(), file)}\` is a file the checkout added, which the base does not hold, and the build found it below Node, where it cannot be hidden`);
+    return typeof files[file] === 'string' ? (read(file), files[file]) : undefined;
+  },
   peek: (file: string): string | undefined => (typeof files[file] === 'string' ? files[file] : undefined),
 };
 Object.defineProperty(globalThis, Symbol.for('variance-authority.janus.served'), { value: handover });
