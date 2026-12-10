@@ -11,7 +11,7 @@ import type { FineOperator } from './fine-break.js';
 
 /** What a run's own record says of the asked test after a break. */
 export interface RunEnd {
-  /** Whether the test stopped, undefined when the record does not say. */
+  /** Whether the test failed, as its runner said, or stopped, where the record keeps only how its body ended; undefined when the record does not say. */
   readonly stopped: boolean | undefined;
   /** Whether the test entered the broken region in that run. */
   readonly entered: boolean;

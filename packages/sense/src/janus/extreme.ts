@@ -13,6 +13,7 @@ import type { WalkMode } from '../instrument/spliced.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { eachTestRan, testsRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanModule, NativeRanRegion, NativeTestRan } from '../native-journeys.js';
+import { failedAttempt } from '../recorded-attempts.js';
 import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
 import { caseSectionsAt } from '../test-selection/case-record.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
@@ -55,7 +56,8 @@ export interface Asked {
 /**
  * How one run's own record, kept in `cacheRoot`, has the asked test end, and
  * whether the test entered `region` in that run. `apart` holds the digests of
- * the other regions of the file that carry the region's key, which are not it. `stopped` is undefined when
+ * the other regions of the file that carry the region's key, which are not it. `stopped` is
+ * whether its runner failed the test, or its body stopped where the record keeps no attempt of it, and undefined when
  * the run recorded no such test, its record does not read, or it does not say;
  * `last` is the test's last attempt in a record that says it stopped.
  */
@@ -71,8 +73,8 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
       const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
       const own = index === undefined ? undefined : decodeExecutionTests(index).find(({ id }) => id === test.id);
       const attempt = keptAttemptsOf(attempts, index, [test.id])?.at(-1);
-      // The index says how the test's body ended. A runner also fails a test whose body ran to its end, on a snapshot or in a hook after it, and only its attempt says so.
-      const stops = attempt?.ended === 'failed' || attempt?.ended === 'timedOut' || own?.stopped;
+      // The runner's word decides where the record keeps it: a runner fails a test whose body ran to its end, on a snapshot or in a hook after it, and passes one expected to fail whose body threw. The index says only how the body ended.
+      const stops = attempt === undefined ? own?.stopped : failedAttempt(attempt.ended) || (attempt.ended === 'passed' ? false : undefined);
       if (stops !== undefined) stopped = (stopped ?? false) || stops;
       // How it stopped is read from a record that says it stopped.
       if (stops === true) last = attempt;

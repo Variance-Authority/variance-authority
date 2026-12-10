@@ -25,3 +25,7 @@ it('checks in a hook after it', () => {
 it('checks nothing', () => {
   greet('d');
 });
+
+it.failing('is expected to fail', () => {
+  expect(greet('e')).not.toBe('hello e');
+});
