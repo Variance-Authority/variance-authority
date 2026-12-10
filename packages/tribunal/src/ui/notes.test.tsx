@@ -253,6 +253,15 @@ describe('the notes page', () => {
     expect(sent).toEqual([]);
   });
 
+  it('keeps an open draft when the note above it is moved', async () => {
+    await open({ page: 'notes' });
+    await press('Write another on this picture');
+    await press('Open as a concern');
+
+    expect(sent).toEqual([{ to: '/review/concerns/4', state: 'open', by: 'marina' }]);
+    expect(host.querySelector('.va-concern-form')).not.toBeNull();
+  });
+
   it('keeps what was typed when the service refuses it, and says why', async () => {
     await open({ page: 'notes' }, { refuse: 'It may have been replaced' });
     await press('Write another on this picture');
