@@ -4,6 +4,7 @@ import {
   PACKED_SNAPSHOT_HEADER,
   type RenderIdentity,
 } from '@variance-authority/core/format';
+import { identityFrom } from '@variance-authority/raster';
 import type { CompositionReport } from '@variance-authority/report';
 import type { D1Like, D1PreparedLike, R2Like } from './bindings.js';
 import { ReviewError, instant } from './review-rows.js';
@@ -47,7 +48,8 @@ export async function ingestBuild(
     );
   }
 
-  const identity = report.identity;
+  // In the one field order baselines are stored in, because the catalog compares the two as text.
+  const identity = identityFrom(report.identity) ?? report.identity;
   const at = report.at;
   const images = build.images ?? {};
   // The moment these bytes were stored, for the object ledger — the build's own
@@ -129,7 +131,7 @@ export async function ingestBuild(
     const keys = written.get(observation.subject) ?? {};
     const after = images[observation.subject]?.after;
     const before = images[observation.subject]?.before;
-    const candidateIdentity = after?.identity === undefined ? null : JSON.stringify(after.identity);
+    const candidateIdentity = after?.identity === undefined ? null : JSON.stringify(identityFrom(after.identity) ?? after.identity);
     statements.push(
       db
         .prepare(

@@ -276,7 +276,7 @@ describe('the catalog', () => {
     }
     // Nor is every build that drew a baseline sorted to name one of them.
     const naming = plan.results.filter((step) => step.detail.startsWith('SEARCH e ')).map((step) => step.parent);
-    expect(naming).toHaveLength(2);
+    expect(naming).toHaveLength(3);
     const sorted = plan.results.filter((step) => step.detail === 'USE TEMP B-TREE FOR ORDER BY');
     expect(sorted.filter((step) => naming.includes(step.parent))).toEqual([]);
   });

@@ -170,7 +170,7 @@ function whyMissing(missing: CatalogItem['missing']): string {
     case 'elsewhere':
       return 'No picture here. This project keeps its baselines somewhere else.';
     case 'not-sent':
-      return 'No picture. The run sent none.';
+      return 'No picture. The run sent no new one.';
     case 'unknown':
     case undefined:
       return 'No picture. The reason is unknown.';

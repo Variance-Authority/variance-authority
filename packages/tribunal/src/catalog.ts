@@ -51,7 +51,7 @@ export interface CatalogItem extends CatalogPlace {
 /**
  * - `expired`: the sweep removed `build`, the last removed one that had a picture.
  * - `elsewhere`: the latest run found it unchanged from a baseline, and none is kept here.
- * - `not-sent`: the latest run sent none, and no removed build is known to have had one.
+ * - `not-sent`: the latest run sent no new one, and no removed build is known to have had one.
  * - `unknown`: none of these can be established.
  */
 export type MissingPicture =
@@ -119,7 +119,6 @@ export function createCatalog({
                     CASE WHEN ${SHOWS_BUILD} THEN page.drawn END AS drawn,
                     CASE WHEN NOT ${SHOWS_BUILD} THEN ${DREW_BASELINE} END AS same_as,
                     page.expired_build, b.retention, s.signals ->> 'pixels' AS pixels,
-                    EXISTS (SELECT 1 FROM baselines h WHERE h.project = ?1 AND h.subject = page.subject) AS has_baseline,
                     (SELECT count(*) FROM concerns c WHERE c.project = ?1 AND c.subject = page.subject) AS notes
                FROM page
                LEFT JOIN builds b ON b.project = ?1 AND b.build = page.build
@@ -173,24 +172,31 @@ export const SHOWN = `
 /** SQL over a `page` with {@link SHOWN}: whether the picture is the `drawn` build's, not the baseline's. */
 export const SHOWS_BUILD = '(coalesce(page.drawn = page.build, 0) OR page.baseline IS NULL)';
 
-/** SQL: build `e` drew baseline `k` for its subject `s`. An accept encodes the picture again, so the bytes may differ. */
-const SAME_PICTURE = `s.after_key IS NOT NULL AND coalesce(s.candidate_identity, e.identity) = k.identity
-  AND (s.after_key = k.object_key OR s.candidate_document_digest = k.document_digest)`;
+const SAME_BYTES = 's.after_key = k.object_key';
+/** An accept encodes the picture again, so a run's bytes may differ from its baseline's. */
+const SAME_DOCUMENT = 's.candidate_document_digest = k.document_digest';
+const SAME_RENDERER = 'coalesce(s.candidate_identity, e.identity) = k.identity';
+
+const oldestWith = (same: string): string => `
+  (SELECT s.build FROM build_subjects s CROSS JOIN builds e ON e.project = s.project AND e.build = s.build
+    WHERE s.project = k.project AND s.subject = k.subject AND s.after_key IS NOT NULL AND ${same} AND ${SAME_RENDERER}
+    ORDER BY s.at_ms, s.build LIMIT 1)`;
 
 /**
  * SQL: a kept build that drew the picture of baseline `k`: the last one approved, or
- * else the oldest. Each half stops at its first match, so builds that repeat the
- * picture cost nothing. `CROSS JOIN` holds the order.
+ * else the oldest with its bytes, or else the oldest of its document. Each stops at
+ * its first match, so builds that repeat the picture cost nothing. `CROSS JOIN`
+ * holds the order.
  */
 export const DREW_BASELINE = `coalesce(
   (SELECT s.build FROM changelog c
      CROSS JOIN build_subjects s ON s.project = c.project AND s.build = c.build AND s.subject = c.subject
      CROSS JOIN builds e ON e.project = s.project AND e.build = s.build
-    WHERE c.project = k.project AND c.subject = k.subject AND ${SAME_PICTURE}
+    WHERE c.project = k.project AND c.subject = k.subject AND s.after_key IS NOT NULL
+      AND (${SAME_BYTES} OR ${SAME_DOCUMENT}) AND ${SAME_RENDERER}
     ORDER BY c.at_ms DESC, c.seq DESC LIMIT 1),
-  (SELECT s.build FROM build_subjects s CROSS JOIN builds e ON e.project = s.project AND e.build = s.build
-    WHERE s.project = k.project AND s.subject = k.subject AND ${SAME_PICTURE}
-    ORDER BY s.at_ms, s.build LIMIT 1))`;
+  ${oldestWith(SAME_BYTES)},
+  ${oldestWith(SAME_DOCUMENT)})`;
 
 const WHAT = 'a catalog subject';
 
@@ -232,8 +238,9 @@ function missingFrom(row: Row): MissingPicture {
   const expired = optionalText(row, 'expired_build', WHAT);
   if (expired !== undefined && expired !== '') return { because: 'expired', build: expired };
   if (optionalText(row, 'pixels', WHAT) === 'unobservable') return { because: 'not-sent' };
-  // A durable run leaves out the picture of an unchanged subject, because its store has the baseline.
+  // A durable run leaves out the picture of an unchanged subject, because its store has
+  // the baseline. Had that store been this one, the baseline would be the picture.
   const stored = optionalText(row, 'retention', WHAT) === 'durable' && optionalText(row, 'verdict', WHAT) === 'unchanged';
-  if (stored && number(row, 'has_baseline', WHAT) === 0) return { because: 'elsewhere' };
+  if (stored) return { because: 'elsewhere' };
   return { because: expired === undefined ? 'unknown' : 'not-sent' };
 }

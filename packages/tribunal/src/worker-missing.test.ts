@@ -43,7 +43,7 @@ async function call(path: string, token: string, body?: unknown): Promise<Respon
   return answer;
 }
 
-/** A run of the card on one day of June. It sends the picture only when `drawn`. */
+/** A run of the card on one day of June. It sends the picture only when `drawn`, with what that changes. */
 async function push(
   day: number,
   {
@@ -52,7 +52,7 @@ async function push(
     retention = 'durable',
     signals,
   }: {
-    drawn?: boolean;
+    drawn?: boolean | object;
     verdict?: ObservationRecord['verdict'];
     retention?: CliRunReport['retention'];
     signals?: ObservationRecord['signals'];
@@ -73,7 +73,7 @@ async function push(
     ingest({
       build: `ci-${day}`,
       report: report({ at, retention, observations: [observation], notObserved: [] }),
-      images: (drawn ? { [CARD]: { after: AFTER } } : {}) as never,
+      images: (drawn === false ? {} : { [CARD]: { after: { ...AFTER, ...(drawn === true ? {} : drawn) } } }) as never,
     }),
   );
 }
@@ -85,6 +85,9 @@ async function put(raster: object = {}): Promise<void> {
     raster: { documentDigest: 'cafe', identity: IDENTITY, missingFonts: [], width: 2, height: 2, bytes: PREVIOUS, ...raster },
   });
 }
+
+const approve = (day: number): Promise<Response> =>
+  call(`/review/builds/ci-${day}/subjects/${encodeURIComponent(CARD)}/decision`, REVIEW, { decision: 'approved', by: 'marina' });
 
 const sweep = (days: number): Promise<Response> => call(`/review/sweep?days=${days}`, REVIEW, {});
 
@@ -102,11 +105,12 @@ describe('a catalog picture', () => {
     expect(await card()).not.toHaveProperty('missing');
   });
 
-  it('that is a baseline names the approved run, then another kept one with the same picture, then none', async () => {
+  it('that is a baseline names the last approved run, then another kept one with the same picture, then none', async () => {
     await push(1, { drawn: true });
     await push(2, { drawn: true });
     await push(3, { drawn: true });
-    await call(`/review/builds/ci-2/subjects/${encodeURIComponent(CARD)}/decision`, REVIEW, { decision: 'approved', by: 'marina' });
+    await approve(1);
+    await approve(2);
     await push(5);
     const { picture } = await card();
     expect(picture).toMatchObject({ sameAs: 'ci-2' });
@@ -116,6 +120,22 @@ describe('a catalog picture', () => {
     expect((await card()).picture).toEqual({ id: picture!.id, sameAs: 'ci-3' });
     await sweep(6);
     expect((await card()).picture).toEqual({ id: picture!.id });
+  });
+
+  it('that is a baseline names a run with its exact bytes before an older one of the same document', async () => {
+    await push(1, { drawn: true });
+    await push(2, { drawn: { bytes: PREVIOUS } });
+    await put({ documentDigest: AFTER.documentDigest });
+    await push(3);
+    expect((await card()).picture).toMatchObject({ sameAs: 'ci-2' });
+  });
+
+  it('that is a baseline names its run in whichever order the run wrote its renderer', async () => {
+    const identity = Object.fromEntries(Object.entries(IDENTITY).reverse());
+    await push(1, { drawn: { identity } });
+    await put({ documentDigest: AFTER.documentDigest });
+    await push(2);
+    expect((await card()).picture).toMatchObject({ sameAs: 'ci-1' });
   });
 
   it('that `variance accept` wrote as other bytes names the run that drew the document', async () => {
@@ -147,13 +167,6 @@ describe('a subject with no picture', () => {
 
   it('says the run sent none when the subject changed, because a change is sent wherever baselines are', async () => {
     await push(1, { verdict: 'changed' });
-    expect(await why()).toEqual({ because: 'not-sent' });
-  });
-
-  it('says the run sent none when the baseline kept here has no picture', async () => {
-    await push(1);
-    await put();
-    await db.prepare('UPDATE baselines SET object_key = NULL').run();
     expect(await why()).toEqual({ because: 'not-sent' });
   });
 

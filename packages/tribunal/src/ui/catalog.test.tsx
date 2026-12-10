@@ -127,7 +127,7 @@ describe('the catalog page', () => {
   it.each([
     [{ because: 'elsewhere' }, 'No picture here. This project keeps its baselines somewhere else.'],
     [{ because: 'expired', build: 'ci-3' }, 'Picture expired with build ci-3.'],
-    [{ because: 'not-sent' }, 'No picture. The run sent none.'],
+    [{ because: 'not-sent' }, 'No picture. The run sent no new one.'],
     [{ because: 'unknown' }, 'No picture. The reason is unknown.'],
   ] as const)('prints why there is no picture in its place: %j', async (missing, said) => {
     await open(() => ({ items: [{ ...BARE, missing }] }));

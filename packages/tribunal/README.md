@@ -698,7 +698,7 @@ When no picture is kept, the page says why in its place:
 | --- | --- |
 | Picture expired with a build | [retention](#retention) removed the build; it names the last one removed that had a picture |
 | This project keeps its baselines somewhere else | the latest run found the subject unchanged from a baseline, and this deployment has none for it, as when baselines are files in your repository |
-| The run sent none | the latest run uploaded no picture, and neither reason above applies, as for a subject that has no pixels |
+| The run sent no new one | the latest run uploaded no after, and neither reason above applies, as for a subject that has no pixels |
 | The reason is unknown | the subject was stored before the deployment recorded what it removes, and no other reason applies |
 
 The catalog keeps nothing of its own: [retention](#retention) decides how far back
