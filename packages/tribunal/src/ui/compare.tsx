@@ -6,18 +6,20 @@
  * nothing is written, so the address is the whole of the comparison.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useMemo, useState, type ReactElement } from 'react';
 import type { CatalogVersions, KeptPicture } from '../catalog-versions.js';
+import { fromOf } from '../kept-from.js';
 import type { ReviewClient } from './client.js';
 import type { ReadSide } from './difference.js';
+import { Rest, usePages, type Pages } from './paged.js';
 import { Raster, type Size } from './plate.js';
 import type { Compared, Route } from './route.js';
-import { Failure, Go, Skeleton, Topbar, messageOf } from './shell.js';
+import { Go, Topbar } from './shell.js';
 import { number, when } from './text.js';
 import { PairViewer, type ViewedSide, type ViewerMode } from './viewer.js';
 
-const APART: readonly ViewerMode[] = ['side-by-side', 'difference'];
-const LAID_OVER: readonly ViewerMode[] = ['wipe', 'blend', 'blink', ...APART];
+const UNSIZED: readonly ViewerMode[] = ['side-by-side'];
+const SIZED: readonly ViewerMode[] = ['wipe', 'blend', 'blink', 'side-by-side', 'difference'];
 
 export function ComparePage({
   client,
@@ -66,8 +68,7 @@ export function ComparePage({
               at={a}
               versions={ofA}
               size={left?.size}
-              from={ofA}
-              subject={a.subject}
+              other={ofB}
               go={go}
               onChoose={(to) => go({ page: 'compare', a: to, ...(b === undefined ? {} : { b }) })}
             />
@@ -76,8 +77,7 @@ export function ComparePage({
               at={b}
               versions={ofB}
               size={right?.size}
-              from={b === undefined ? ofA : ofB}
-              subject={b?.subject ?? a.subject}
+              other={ofA}
               go={go}
               onChoose={(to) => go({ page: 'compare', a, b: to })}
             />
@@ -113,19 +113,24 @@ function Pair({
     (side) => (side === 'before' ? client.pictureBlob(subjectA, pictureA) : client.pictureBlob(subjectB, pictureB)),
     [client, subjectA, pictureA, subjectB, pictureB],
   );
-  // One picture over another needs both sizes, or they are drawn at two scales.
-  const available = left.size !== undefined && right.size !== undefined ? LAID_OVER : APART;
+  // Every other mode needs both sizes, or the two are drawn at two scales. Side by side is where a size is learned.
+  const available = left.size !== undefined && right.size !== undefined ? SIZED : UNSIZED;
   return <PairViewer available={available} before={left} after={right} read={read} />;
 }
 
+/** A list, with the side it was read for. */
+interface Listed extends CatalogVersions {
+  readonly of: Compared;
+}
+
 interface Versions {
-  readonly read: CatalogVersions | undefined;
+  readonly pages: Pages<Listed>;
+  /** The list, once it is this subject's. */
+  readonly read: Listed | undefined;
   /** What the address names, once found. */
   readonly picture: KeptPicture | undefined;
-  readonly loading: boolean;
-  readonly failed: string | undefined;
-  readonly retry: () => void;
-  readonly older: () => void;
+  /** Whether a list that could hold the picture is still to come. */
+  readonly needed: boolean;
 }
 
 /**
@@ -134,77 +139,46 @@ interface Versions {
  * picture it does not hold.
  */
 function useVersions(client: ReviewClient, side: Compared | undefined): Versions {
-  const { subject, picture, from } = side ?? {};
-  const key = JSON.stringify([subject, picture, from]);
-  const [held, setHeld] = useState<{ readonly key: string; readonly subject: string; readonly read: CatalogVersions }>();
-  const [failed, setFailed] = useState<{ readonly key: string; readonly why: string }>();
-  const [attempt, setAttempt] = useState(0);
+  const [asked, setAsked] = useState(side);
+  const ask = useMemo(
+    () =>
+      asked === undefined
+        ? undefined
+        : async (after?: Listed): Promise<Listed> => ({
+            ...(await client.versions({ ...asked, after: after?.next })),
+            of: asked,
+          }),
+    [client, asked],
+  );
+  const pages = usePages(ask, joined);
 
-  const read = held !== undefined && held.subject === subject ? held.read : undefined;
+  const held = pages.read;
+  const read = held !== undefined && held.of.subject === side?.subject ? held : undefined;
   const exact = side === undefined ? undefined : read?.pictures.find((each) => isAt(each, side));
-  const needed = subject !== undefined && (read === undefined || (exact === undefined && held?.key !== key));
-
-  useEffect(() => {
-    if (!needed || subject === undefined) return undefined;
-    let dropped = false;
-    setFailed(undefined);
-    client.versions({ subject, picture, from }).then(
-      (page) => dropped || setHeld({ key, subject, read: page }),
-      (error: unknown) => dropped || setFailed({ key, why: messageOf(error) }),
-    );
-    return () => {
-      dropped = true;
-    };
-  }, [client, key, needed, attempt]);
-
-  const older = (): void => {
-    if (subject === undefined || read?.next === undefined) return;
-    setFailed(undefined);
-    client.versions({ subject, picture, from, after: read.next }).then(
-      (page) => setHeld((had) => (had?.read === read ? { ...had, read: joined(read, page) } : had)),
-      (error: unknown) => setFailed({ key, why: messageOf(error) }),
-    );
-  };
+  const needed = side !== undefined && (read === undefined || (exact === undefined && !isSame(read.of, side)));
+  if (needed && (asked === undefined || !isSame(asked, side))) setAsked(side);
 
   // A variant just chosen is drawn from the list it was chosen on, while its own is read.
-  const chosen = held?.read.variants.find((each) => each.subject === subject)?.picture;
-  const why = failed?.key === key ? failed.why : undefined;
-  return {
-    read,
-    picture:
-      exact ??
-      (read === undefined
-        ? side !== undefined && chosen !== undefined && isAt(chosen, side)
-          ? chosen
-          : undefined
-        : needed || picture === undefined
-          ? undefined
-          : read.pictures.find((each) => each.id === picture)),
-    loading: needed && why === undefined,
-    failed: why,
-    retry: needed ? () => setAttempt((was) => was + 1) : older,
-    older,
-  };
+  const chosen = held?.variants?.find((each) => each.subject === side?.subject)?.picture;
+  const elsewhere = !needed
+    ? read?.pictures.find((each) => each.id === side?.picture)
+    : chosen !== undefined && isAt(chosen, side)
+      ? chosen
+      : undefined;
+  return { pages, read, picture: exact ?? elsewhere, needed };
 }
+
+const isSame = (one: Compared, other: Compared): boolean =>
+  one.subject === other.subject && one.picture === other.picture && one.from === other.from;
 
 /** Whether this is the picture an address names, at the place it names. A subject alone names none. */
-function isAt(each: KeptPicture, { picture, from }: Compared): boolean {
-  if (picture === undefined && from === undefined) return false;
-  return (picture === undefined || each.id === picture) && (from === undefined || each.from === from);
-}
+const isAt = (each: KeptPicture, { picture, from }: Compared): boolean =>
+  each.id === picture && (from === undefined || each.from === from);
 
 /** The picture an address names comes with every page, after its builds, so the last page has it in place. */
-function joined(had: CatalogVersions, page: CatalogVersions): CatalogVersions {
+function joined({ pictures, variants = [] }: Listed, page: Listed): Listed {
   const again = new Set(page.pictures.map((each) => each.from));
-  const baselines = had.pictures.filter((each) => each.side === 'baseline');
-  return {
-    ...page,
-    pictures: [
-      ...baselines,
-      ...had.pictures.filter((each) => each.side !== 'baseline' && !again.has(each.from)),
-      ...page.pictures.filter((each) => each.side !== 'baseline'),
-    ],
-  };
+  return { ...page, variants, pictures: [...pictures.filter((each) => !again.has(each.from)), ...page.pictures] };
 }
 
 /** What one side is, and what else it can be. */
@@ -213,8 +187,7 @@ function SideView({
   at,
   versions,
   size,
-  from,
-  subject,
+  other,
   go,
   onChoose,
 }: {
@@ -223,21 +196,22 @@ function SideView({
   readonly versions: Versions;
   /** Recorded with the picture, or learned when it loaded. */
   readonly size: Size | undefined;
-  /** The list to choose from: the other side's, while this one has none. */
-  readonly from: Versions;
-  readonly subject: string;
+  /** The other side, whose list this one is chosen from while it has none. */
+  readonly other: Versions;
   readonly go: (route: Route) => void;
   readonly onChoose: (to: Compared) => void;
 }): ReactElement {
-  const { picture, loading, failed, retry } = versions;
-  const options = useMemo(
-    () => [
-      ...(from.read?.pictures ?? []).map((each) => ({ subject, picture: each, variant: false })),
-      ...(from.read?.variants ?? []).map((each) => ({ ...each, variant: true })),
-    ],
-    [from.read, subject],
-  );
-  const current = at === undefined ? -1 : options.findIndex((each) => !each.variant && each.picture === picture);
+  const { picture, needed, pages } = versions;
+  const own = versions.read !== undefined && versions.read.pictures.length + (versions.read.variants?.length ?? 0) > 0;
+  const list = own ? versions.read : needed ? undefined : other.read;
+  const options =
+    list === undefined
+      ? []
+      : [
+          ...list.pictures.map((each) => ({ subject: list.of.subject, picture: each, variant: false })),
+          ...(list.variants ?? []).map((each) => ({ ...each, variant: true })),
+        ];
+  const current = !own ? -1 : options.findIndex((each) => !each.variant && each.picture === picture);
   const listed = (variant: boolean): (ReactElement | null)[] =>
     options.map((each, index) =>
       each.variant !== variant ? null : (
@@ -256,13 +230,11 @@ function SideView({
           <code>{at.subject}</code>
           {picture !== undefined ? (
             <Said subject={at.subject} picture={picture} size={size} go={go} />
-          ) : loading || failed !== undefined || (at.picture === undefined && at.from === undefined) ? null : (
-            <p className="va-failure">{at.from === undefined ? 'This picture' : `The ${namedBy(at.from)}`} is no longer kept.</p>
+          ) : needed || at.picture === undefined ? null : (
+            <p className="va-failure">{namedBy(at.from)} is no longer kept.</p>
           )}
         </div>
       )}
-      {loading ? <Skeleton bars={2} label={`Loading the pictures of ${subject}`} /> : null}
-      {failed === undefined ? null : <Failure why={failed} retry={retry} />}
       {options.length === 0 ? null : (
         <select
           aria-label={`Picture for side ${name}`}
@@ -276,14 +248,10 @@ function SideView({
             Choose a picture
           </option>
           <optgroup label="Versions">{listed(false)}</optgroup>
-          {from.read?.variants.length ? <optgroup label="Variants">{listed(true)}</optgroup> : null}
+          {list?.variants?.length ? <optgroup label="Variants">{listed(true)}</optgroup> : null}
         </select>
       )}
-      {versions.read?.next === undefined || failed !== undefined ? null : (
-        <button type="button" onClick={versions.older}>
-          Older builds
-        </button>
-      )}
+      {at === undefined ? null : <Rest pages={pages} label={`Loading the pictures of ${at.subject}`} more="Older builds" />}
     </section>
   );
 }
@@ -320,7 +288,9 @@ function Said({
         {branch === undefined ? null : ` on ${branch}`}, {when(at)}
       </p>
       <p className="va-note">
-        {renderer.renderer}, {renderer.engine}, {renderer.platform}, {renderer.deviceScaleFactor}× scale
+        {renderer === undefined
+          ? 'renderer not recorded'
+          : `${renderer.renderer}, ${renderer.engine}, ${renderer.platform}, ${renderer.deviceScaleFactor}× scale`}
         {size === undefined ? null : `, ${number(size.width)}\u00a0×\u00a0${number(size.height)}`}
       </p>
     </>
@@ -330,16 +300,16 @@ function Said({
 /** One line in the list. */
 function placeOf({ side, label, build, branch, at, renderer }: KeptPicture): string {
   return [
-    side === 'baseline' ? `baseline${label === undefined ? '' : ` “${label}”`}, ${renderer.engine}` : `${side} of ${build ?? ''}`,
+    side === 'baseline' ? `baseline${label === undefined ? '' : ` “${label}”`}${renderer === undefined ? '' : `, ${renderer.engine}`}` : `${side} of ${build ?? ''}`,
     ...(branch === undefined ? [] : [branch]),
     when(at),
   ].join(', ');
 }
 
 /** What an address says of a picture that is gone. */
-function namedBy(from: string): string {
-  const [side = '', ...rest] = from.split(':');
-  if (side !== 'baseline') return `${side} of ${rest.join(':')}`;
-  const label = rest.slice(1).join(':');
-  return label === '' ? 'baseline' : `baseline “${label}”`;
+function namedBy(text: string | undefined): string {
+  const from = text === undefined ? undefined : fromOf(text);
+  if (from === undefined) return 'This picture';
+  if (from.side !== 'baseline') return `The ${from.side} of ${from.build}`;
+  return from.label === '' ? 'The baseline' : `The baseline “${from.label}”`;
 }

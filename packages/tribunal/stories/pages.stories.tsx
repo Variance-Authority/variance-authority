@@ -8,8 +8,8 @@
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { ReviewApp } from '../src/ui/review.js';
-import type { Route } from '../src/ui/route.js';
-import { CHANGED, replayClient, replayed } from './replay.js';
+import type { Compared, Route } from '../src/ui/route.js';
+import { BASE, CHANGED, replayClient, replayed, subjectOf } from './replay.js';
 
 const client = replayClient();
 const PRIMARY = 'story:case-surface--button-primary';
@@ -39,10 +39,15 @@ export const Catalog = at({ page: 'catalog' });
 export const CatalogSearch = at({ page: 'catalog', query: 'button' });
 export const Notes = at({ page: 'notes' });
 export const NotesSearch = at({ page: 'notes', query: 'padding', state: 'noted' });
+const afterOf = (build: string, subject: string): Compared => ({
+  subject,
+  picture: subjectOf(build, subject).pictures!.after!,
+  from: `after:${build}`,
+});
 export const CompareVersions = at({
   page: 'compare',
-  a: { subject: PRIMARY, from: 'after:ci-101' },
-  b: { subject: PRIMARY, from: `after:${CHANGED}` },
+  a: afterOf(BASE, PRIMARY),
+  b: afterOf(CHANGED, PRIMARY),
 });
 export const CompareDifference: Story = {
   ...CompareVersions,
@@ -56,12 +61,12 @@ export const CompareDifference: Story = {
 };
 export const CompareVariants = at({
   page: 'compare',
-  a: { subject: PRIMARY, from: `after:${CHANGED}` },
-  b: { subject: 'story:case-surface--button-secondary', from: `after:${CHANGED}` },
+  a: afterOf(CHANGED, PRIMARY),
+  b: afterOf(CHANGED, 'story:case-surface--button-secondary'),
 });
 export const CompareExpired = at({
   page: 'compare',
-  a: { subject: PRIMARY, from: 'before:ci-100' },
-  b: { subject: PRIMARY, from: `after:${CHANGED}` },
+  a: { subject: PRIMARY, picture: 'expired', from: 'before:ci-100' },
+  b: afterOf(CHANGED, PRIMARY),
 });
 export const Changelog = at({ page: 'changelog' });

@@ -3,7 +3,8 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ObservationRecord, VariationRecord } from '@variance-authority/report';
-import type { CatalogVersions } from './catalog-versions.js';
+import { readVersions, type CatalogVersions } from './catalog-versions.js';
+import type { BuildDetail } from './review-types.js';
 import { CANDIDATE, IDENTITY, PREVIOUS, ingest, report } from './__fixtures__/review.js';
 import { bearerPolicy, createMemoryR2, createSqliteD1 } from './testing.js';
 import { createTribunal, type Tribunal } from './worker.js';
@@ -48,10 +49,23 @@ const before = { bytes: PREVIOUS };
 async function push(
   build: string,
   images: Record<string, object>,
-  { hour = 10, variations, ...run }: { hour?: number; variations?: readonly VariationRecord[]; commit?: string; branch?: string } = {},
+  { hour = 10, variations, signals, ...run }: {
+    hour?: number;
+    variations?: readonly VariationRecord[];
+    signals?: ObservationRecord['signals'];
+    commit?: string;
+    branch?: string;
+  } = {},
 ): Promise<void> {
   const observations = Object.keys(images).map(
-    (subject): ObservationRecord => ({ subject, verdict: 'changed', because: 'moved', changedPixels: 1, regions: [] }),
+    (subject): ObservationRecord => ({
+      subject,
+      verdict: 'changed',
+      because: 'moved',
+      changedPixels: 1,
+      regions: [],
+      ...(signals === undefined ? {} : { signals }),
+    }),
   );
   const at = `2026-06-01T${hour}:00:00.000Z`;
   const body = ingest({
@@ -69,7 +83,7 @@ async function put(key: Record<string, string>, identity = IDENTITY, bytes = PRE
 }
 
 const told = ({ pictures }: CatalogVersions): unknown[] =>
-  pictures.map(({ side, build, commit, branch, renderer }) => [side, build, commit, branch, renderer.engine]);
+  pictures.map(({ side, build, commit, branch, renderer }) => [side, build, commit, branch, renderer?.engine]);
 
 describe('the versions of a subject', () => {
   it('are its baselines and both pictures of each kept build, with their commit, branch and renderer', async () => {
@@ -117,9 +131,63 @@ describe('the versions of a subject', () => {
 
     const { id } = second.pictures[0]!;
     expect(builds(await versions(CARD, { limit: '1', picture: id, from: 'after:ci-10' }))).toEqual(['ci-old', 'ci-10']);
-    expect(builds(await versions(CARD, { limit: '1', from: 'after:ci-10' }))).toEqual(['ci-old', 'ci-10']);
     // The build in the address is gone and another keeps the same picture.
     expect(builds(await versions(CARD, { limit: '1', picture: id, from: 'after:ci-gone' }))).toEqual(['ci-old', 'ci-12']);
+  });
+
+  it('come with the baselines and the variants on the first page only', async () => {
+    for (const hour of [10, 11]) await push(`ci-${hour}`, { [CARD]: { after }, 'story:card--dark': { after } }, { hour });
+    await put({ subject: CARD });
+    const first = await versions(CARD, { limit: '1' });
+    expect(first.pictures.map(({ from }) => from)).toEqual([expect.stringMatching(/^baseline:/), 'after:ci-11']);
+    expect(first.variants).toHaveLength(1);
+
+    const second = await versions(CARD, { limit: '1', after: first.next ?? '' });
+    expect(second.pictures.map(({ from }) => from)).toEqual(['after:ci-10']);
+    expect(second).not.toHaveProperty('variants');
+  });
+
+  describe('whose renderer moved under a build', () => {
+    const signals = { document: 'unchanged', identity: 'machine', moved: ['engine chromium@130'] } as const;
+    const OLD = { ...IDENTITY, engine: 'chromium@130' };
+    const ofBefore = async (): Promise<unknown> =>
+      (await versions(CARD)).pictures.find(({ from }) => from === 'before:ci-2')?.renderer?.engine;
+
+    it('give the before the renderer of the baseline that holds it', async () => {
+      await put({ subject: CARD }, OLD);
+      await push('ci-2', { [CARD]: { before, after } }, { hour: 11, signals });
+      expect(await ofBefore()).toBe('chromium@130');
+    });
+
+    it('give it the renderer of the build that drew it, and never the one it moved from', async () => {
+      await push('ci-1', { [CARD]: { after: { ...after, bytes: PREVIOUS, identity: OLD } } });
+      await put({ subject: CARD });
+      await push('ci-2', { [CARD]: { before, after } }, { hour: 11, signals });
+      expect(await ofBefore()).toBe('chromium@130');
+    });
+
+    it('give it none when nothing kept says what drew it', async () => {
+      await push('ci-2', { [CARD]: { before, after } }, { hour: 11, signals });
+      const kept = (await versions(CARD)).pictures.find(({ side }) => side === 'before');
+      expect(kept).toBeDefined();
+      expect(kept).not.toHaveProperty('renderer');
+    });
+  });
+
+  it('have the ids a build gives for its two sides, and a build pushed again gives new ones', async () => {
+    const sides = async (): Promise<unknown> => {
+      const detail = (await (await call('/review/builds/ci-1', REVIEW)).json()) as BuildDetail;
+      return detail.subjects[0]?.pictures;
+    };
+    await push('ci-1', { [CARD]: { before, after } });
+    const was = await sides();
+    const [kept, old] = (await versions(CARD)).pictures;
+    expect(was).toEqual({ before: old?.id, after: kept?.id });
+
+    await push('ci-1', { [CARD]: { after: { ...after, bytes: PREVIOUS } } });
+    expect(await sides()).toEqual({ after: old?.id });
+    const { pictures } = await versions(CARD, { picture: kept?.id ?? '', from: 'after:ci-1' });
+    expect(pictures.map(({ id }) => id)).not.toContain(kept?.id);
   });
 
   it('are none, said as none, for a subject nothing keeps', async () => {
@@ -137,7 +205,7 @@ describe('the variants of a subject', () => {
     await put({ subject: 'story:card--sale' }, FIREFOX);
 
     const read = await versions(CARD);
-    expect(read.variants.map(({ subject, picture }) => [subject, picture?.side, picture?.commit, picture?.branch, picture?.renderer.engine])).toEqual([
+    expect(read.variants.map(({ subject, picture }) => [subject, picture?.side, picture?.commit, picture?.branch, picture?.renderer?.engine])).toEqual([
       ['story:card--dark', 'after', 'aaa', 'main', IDENTITY.engine],
       [`${CARD}@375`, 'after', 'abc123', 'feat/toolbar', IDENTITY.engine],
       ['story:card--sale', 'baseline', undefined, undefined, 'firefox-140'],
@@ -163,6 +231,25 @@ describe('the variants of a subject', () => {
 });
 
 describe('the versions route', () => {
+  it('seeks the variations of one build, however many builds are kept', async () => {
+    const db = await createSqliteD1();
+    let related = '';
+    const prepare = (sql: string): ReturnType<typeof db.prepare> => {
+      if (sql.includes('build_variations')) related = sql;
+      return db.prepare(sql);
+    };
+    await readVersions({ ...db, prepare }, 'shop', { subject: CARD });
+
+    const plan = await db.prepare(`EXPLAIN QUERY PLAN ${related}`).bind('shop', CARD, CARD, 'a', 'b').all<{ detail: string }>();
+    const steps = plan.results.map(({ detail }) => detail);
+    const variations = steps.filter((step) => step.startsWith('SEARCH v '));
+    expect(variations).toHaveLength(2);
+    for (const step of variations) expect(step).toContain('(project=? AND build=?');
+    const subjects = steps.filter((step) => step.startsWith('SEARCH subjects '));
+    expect(subjects.length).toBeGreaterThan(0);
+    for (const step of subjects) expect(step).toContain('(project=? AND subject');
+  });
+
   it('is read by a reviewer, and refuses what it cannot answer', async () => {
     const path = '/review/catalog/versions?subject=a';
     expect((await call(path, INGEST)).status).toBe(403);

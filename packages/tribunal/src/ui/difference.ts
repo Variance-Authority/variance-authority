@@ -63,6 +63,16 @@ export function hasDifference(subject: Comparable): boolean {
 /** Reads one capture's bytes. Its identity is the pair's: a new function is a new pair. */
 export type ReadSide = (side: 'before' | 'after') => Promise<Blob>;
 
+/** A build's own pair, as {@link useMask} takes it. */
+export function useBuildPair(
+  client: ReviewClient,
+  build: string,
+  { subject, has }: Comparable,
+): { readonly read: ReadSide; readonly stored: string | undefined } {
+  const read = useCallback<ReadSide>((side) => client.imageBlob(build, subject, side), [client, build, subject]);
+  return { read, stored: has.diff ? client.imageUrl(build, subject, 'diff') : undefined };
+}
+
 /** {@link useMask} for a build's own pair. */
 export function useDifference(
   client: ReviewClient,
@@ -70,9 +80,7 @@ export function useDifference(
   subject: Comparable,
   wanted = true,
 ): Loaded<string> | undefined {
-  const name = subject.subject;
-  const read = useCallback<ReadSide>((side) => client.imageBlob(build, name, side), [client, build, name]);
-  const stored = subject.has.diff ? client.imageUrl(build, name, 'diff') : undefined;
+  const { read, stored } = useBuildPair(client, build, subject);
   return useMask(read, stored, wanted && hasDifference(subject));
 }
 

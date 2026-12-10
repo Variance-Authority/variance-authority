@@ -13,6 +13,7 @@
 import { useCallback, useState, type ReactElement } from 'react';
 import type { CatalogItem, CatalogPage as Answer } from '../catalog.js';
 import type { CatalogSection } from '../catalog-place.js';
+import { fromText } from '../kept-from.js';
 import type { ReviewClient } from './client.js';
 import { Concerns } from './concerns.js';
 import { Rest, SearchForm, usePages } from './paged.js';
@@ -206,7 +207,7 @@ function ItemView({
         <Go
           to={{
             page: 'compare',
-            a: { subject, picture: picture.id, ...(picture.build === undefined ? {} : { from: `after:${picture.build}` }) },
+            a: { subject, picture: picture.id, ...(picture.build === undefined ? {} : { from: fromText({ side: 'after', build: picture.build }) }) },
           }}
           go={go}
         >

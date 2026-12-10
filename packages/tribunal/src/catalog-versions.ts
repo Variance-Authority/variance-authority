@@ -1,7 +1,8 @@
 import { widenedFrom, type RenderIdentity } from '@variance-authority/core/format';
-import type { D1Like } from './bindings.js';
+import type { D1Like, D1PreparedLike } from './bindings.js';
 import { SHOWN, SHOWS_BUILD } from './catalog.js';
 import { familyOf } from './family.js';
+import { fromOf, fromText } from './kept-from.js';
 import { number, optionalNumber, optionalText, text, type Row } from './review-rows.js';
 import { HELD } from './subjects.js';
 
@@ -20,7 +21,7 @@ const VERSIONS_PAGE = 100;
 export interface KeptPicture {
   /** What to ask the catalog's picture route for. Two places can keep one picture. */
   readonly id: string;
-  /** The place that keeps it: `after:<build>`, `before:<build>` or `baseline:<renderer digest>:<label>`. */
+  /** The place that keeps it, as `fromText` writes it. */
   readonly from: string;
   readonly side: 'baseline' | 'before' | 'after';
   /** A baseline's label. Absent when it has none. */
@@ -30,27 +31,29 @@ export interface KeptPicture {
   readonly commit?: string;
   readonly branch?: string;
   readonly at: string;
-  readonly renderer: RenderIdentity;
+  /** What drew it. Absent for a before drawn by another renderer than its build's, when nothing kept says which. */
+  readonly renderer?: RenderIdentity;
   readonly size?: { readonly width: number; readonly height: number };
 }
 
 export interface CatalogVersions {
-  /** The baselines, one without a label first, then each build's after and before, newest build first. */
+  /** On the first page the baselines, one without a label first. Then each build's after and before, newest build first. */
   readonly pictures: readonly KeptPicture[];
   /**
    * The subject's widths, the other stories of its component, and what the
    * latest build that has it read as its variation or its parent. Each has the
-   * picture the catalog shows for it, or none when none is kept.
+   * picture the catalog shows for it, or none when none is kept. Absent after the first page.
    */
-  readonly variants: readonly { readonly subject: string; readonly picture?: KeptPicture }[];
+  readonly variants?: readonly { readonly subject: string; readonly picture?: KeptPicture }[];
   /** What to pass as `after` for older builds. Absent on the last page. */
   readonly next?: string;
 }
 
 export interface VersionsQuery {
   readonly subject: string;
-  /** A picture to list whichever page its build is on, by its id, its {@link KeptPicture.from}, or the id with the one to prefer. */
+  /** The id of a picture to list whichever page its build is on. */
   readonly picture?: string | undefined;
+  /** The {@link KeptPicture.from} to prefer, when more than one place keeps that picture. */
   readonly from?: string | undefined;
   readonly after?: VersionsCursor | undefined;
   readonly limit?: number | undefined;
@@ -69,7 +72,9 @@ export async function readVersions(
   const { family } = familyOf(base);
   // An id with no `--` has no stories beside it, only widths.
   const [first, past] = family === base ? [`${base}@`, `${base}A`] : [`${family}--`, `${family}-.`];
-  const [baselines, builds, named, related] = await db.batch<Row>([
+  const preferred = fromOf(from);
+  // Neither grows with the builds, so a page of older ones does not repeat them.
+  const firstPage = (): D1PreparedLike[] => [
     db
       .prepare(
         `SELECT ${BASELINE}
@@ -80,34 +85,23 @@ export async function readVersions(
       .bind(project, subject),
     db
       .prepare(
-        `${BUILDS} AND (s.at_ms, s.build) < (?3, ?4)
-          ORDER BY s.at_ms DESC, s.build DESC LIMIT ?5`,
-      )
-      .bind(project, subject, atMs, build, limit + 1),
-    db
-      .prepare(
-        `${BUILDS} AND (s.after_key = ?3 OR s.before_key = ?3 OR (?3 = '' AND ${FROM_IT}))
-          ORDER BY ${FROM_IT} DESC, s.at_ms DESC, s.build DESC LIMIT 1`,
-      )
-      .bind(project, subject, picture, from),
-    db
-      .prepare(
+        // `CROSS JOIN` holds the order. SQLite's own choice reads the variations of every kept build.
         `WITH latest AS (
            SELECT build FROM build_subjects WHERE project = ?1 AND subject = ?2
             ORDER BY at_ms DESC, build DESC LIMIT 1),
          near AS (
            SELECT subject, 0 AS read FROM subjects WHERE project = ?1 AND subject >= ?4 AND subject < ?5
            UNION ALL SELECT ?3, 0
-           UNION ALL SELECT v.parent, 1 FROM build_variations v, latest
+           UNION ALL SELECT v.parent, 1 FROM latest CROSS JOIN build_variations v
                       WHERE v.project = ?1 AND v.build = latest.build AND v.subject = ?2
-           UNION ALL SELECT v.subject, 1 FROM build_variations v, latest
+           UNION ALL SELECT v.subject, 1 FROM latest CROSS JOIN build_variations v
                       WHERE v.project = ?1 AND v.build = latest.build AND v.parent = ?2),
          page AS (
            SELECT subjects.subject, max(near.read) AS read, ${SHOWN}
-             FROM near JOIN subjects ON subjects.project = ?1 AND subjects.subject = near.subject
+             FROM near CROSS JOIN subjects ON subjects.project = ?1 AND subjects.subject = near.subject
             WHERE subjects.subject <> ?2 AND (${HELD})
             GROUP BY subjects.subject)
-         SELECT page.subject, page.read, 'after' AS side, d.after_key AS id, 'after:' || d.build AS "from",
+         SELECT page.subject, page.read, 'after' AS side, d.after_key AS id, NULL AS digest,
                 NULL AS label, b.build, b."commit", b.branch, b.at,
                 coalesce(d.candidate_identity, b.identity) AS renderer,
                 d.candidate_width AS width, d.candidate_height AS height
@@ -122,6 +116,21 @@ export async function readVersions(
           ORDER BY 1`,
       )
       .bind(project, subject, base, first, past),
+  ];
+  const [builds, named, baselines, related] = await db.batch<Row>([
+    db
+      .prepare(
+        `${BUILDS} AND (s.at_ms, s.build) < (?3, ?4)
+          ORDER BY s.at_ms DESC, s.build DESC LIMIT ?5`,
+      )
+      .bind(project, subject, atMs, build, limit + 1),
+    db
+      .prepare(
+        `${BUILDS} AND (s.after_key = ?3 OR s.before_key = ?3)
+          ORDER BY s.build = ?4 DESC, s.at_ms DESC, s.build DESC LIMIT 1`,
+      )
+      .bind(project, subject, picture, preferred === undefined || preferred.side === 'baseline' ? '' : preferred.build),
+    ...(after === undefined ? firstPage() : []),
   ]);
 
   const rows = builds?.results ?? [];
@@ -130,14 +139,18 @@ export async function readVersions(
   const asked = (named?.results ?? []).filter((row) => !page.some((each) => each['build'] === row['build']));
   return {
     pictures: [...(baselines?.results ?? []).map(toPicture), ...[...page, ...asked].flatMap(sidesOf)],
-    variants: (related?.results ?? [])
-      .map((row) => ({ row, subject: text(row, 'subject', WHAT) }))
-      // The range of widths also holds an id that has an `@` and no width.
-      .filter((each) => family !== base || each.row['read'] === 1 || (widenedFrom(each.subject) ?? each.subject) === base)
-      .map(({ row, subject: variant }) => ({
-        subject: variant,
-        ...(optionalText(row, 'id', WHAT) === undefined ? {} : { picture: toPicture(row) }),
-      })),
+    ...(related === undefined
+      ? {}
+      : {
+          variants: related.results
+            .map((row) => ({ row, subject: text(row, 'subject', WHAT) }))
+            // The range of widths also holds an id that has an `@` and no width.
+            .filter((each) => family !== base || each.row['read'] === 1 || (widenedFrom(each.subject) ?? each.subject) === base)
+            .map(({ row, subject: variant }) => ({
+              subject: variant,
+              ...(optionalText(row, 'id', WHAT) === undefined ? {} : { picture: toPicture(row) }),
+            })),
+        }),
     ...(last === undefined ? {} : { next: JSON.stringify([number(last, 'at_ms', WHAT), text(last, 'build', WHAT)]) }),
   };
 }
@@ -151,17 +164,29 @@ const DREW = `
      WHERE s.after_key = k.object_key AND s.project = k.project AND s.subject = k.subject
      ORDER BY s.at_ms, s.build LIMIT 1)`;
 
-const BASELINE = `'baseline' AS side, k.object_key AS id, 'baseline:' || k.identity_digest || ':' || k.label AS "from",
+const BASELINE = `'baseline' AS side, k.object_key AS id, k.identity_digest AS digest,
   nullif(k.label, '') AS label, b.build, b."commit", b.branch, k.at, k.identity AS renderer, k.width, k.height`;
+
+const DREW_AFTER = 'coalesce(s.candidate_identity, b.identity)';
+
+/** A before whose run says another renderer drew it: the oldest place that kept it and names another. */
+const DREW_BEFORE = `(
+    SELECT was.identity FROM (
+      SELECT k.identity, k.at_ms FROM baselines k
+       WHERE k.object_key = s.before_key AND k.project = s.project AND k.subject = s.subject
+      UNION ALL
+      SELECT coalesce(d.candidate_identity, e.identity), d.at_ms
+        FROM build_subjects d JOIN builds e ON e.project = d.project AND e.build = d.build
+       WHERE d.after_key = s.before_key AND d.project = s.project AND d.subject = s.subject) was
+     WHERE was.identity <> ${DREW_AFTER} ORDER BY was.at_ms LIMIT 1)`;
 
 const BUILDS = `
   SELECT s.build, s.at_ms, s.after_key, s.before_key, b."commit", b.branch, b.at,
-         coalesce(s.candidate_identity, b.identity) AS renderer,
+         ${DREW_AFTER} AS after_renderer,
+         CASE WHEN s.signals ->> 'identity' IS NULL THEN ${DREW_AFTER} ELSE ${DREW_BEFORE} END AS before_renderer,
          s.candidate_width, s.candidate_height, s.baseline_width, s.baseline_height
     FROM build_subjects s JOIN builds b ON b.project = s.project AND b.build = s.build
    WHERE s.project = ?1 AND s.subject = ?2 AND (s.after_key IS NOT NULL OR s.before_key IS NOT NULL)`;
-
-const FROM_IT = `?4 IN ('after:' || s.build, 'before:' || s.build)`;
 
 /** The pictures one build keeps of the subject, the after first. */
 function sidesOf(row: Row): readonly KeptPicture[] {
@@ -173,8 +198,8 @@ function sidesOf(row: Row): readonly KeptPicture[] {
       ...row,
       id,
       side,
-      from: `${side}:${text(row, 'build', WHAT)}`,
       label: null,
+      renderer: row[`${side}_renderer`],
       width: row[`${size}_width`],
       height: row[`${size}_height`],
     });
@@ -182,6 +207,8 @@ function sidesOf(row: Row): readonly KeptPicture[] {
 }
 
 function toPicture(row: Row): KeptPicture {
+  const side = text(row, 'side', WHAT) as KeptPicture['side'];
+  const renderer = optionalText(row, 'renderer', WHAT);
   const label = optionalText(row, 'label', WHAT);
   const build = optionalText(row, 'build', WHAT);
   const commit = optionalText(row, 'commit', WHAT);
@@ -190,14 +217,18 @@ function toPicture(row: Row): KeptPicture {
   const height = optionalNumber(row, 'height', WHAT);
   return {
     id: text(row, 'id', WHAT),
-    from: text(row, 'from', WHAT),
-    side: text(row, 'side', WHAT) as KeptPicture['side'],
+    from: fromText(
+      side === 'baseline'
+        ? { side, renderer: text(row, 'digest', WHAT), label: label ?? '' }
+        : { side, build: text(row, 'build', WHAT) },
+    ),
+    side,
     ...(label === undefined ? {} : { label }),
     ...(build === undefined ? {} : { build }),
     ...(commit === undefined ? {} : { commit }),
     ...(branch === undefined ? {} : { branch }),
     at: text(row, 'at', WHAT),
-    renderer: JSON.parse(text(row, 'renderer', WHAT)) as RenderIdentity,
+    ...(renderer === undefined ? {} : { renderer: JSON.parse(renderer) as RenderIdentity }),
     ...(width === undefined || height === undefined ? {} : { size: { width, height } }),
   };
 }

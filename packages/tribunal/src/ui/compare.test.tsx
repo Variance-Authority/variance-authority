@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CatalogVersions, KeptPicture } from '../catalog-versions.js';
 import type { SubjectView } from '../review-types.js';
-import { createReviewClient } from './client.js';
+import { createReviewClient, type ReviewClient } from './client.js';
 import { ReviewApp } from './review.js';
 import { hrefOf, parseRoute, type Compared, type Route } from './route.js';
 import { SubjectPanel } from './subject.js';
@@ -62,12 +62,10 @@ afterEach(() => {
 const answers = (url: URL): CatalogVersions | Promise<CatalogVersions> =>
   url.searchParams.get('subject') === CARD ? CARDS : { pictures: [ALONE], variants: [] };
 
-async function open(
-  a: Compared,
-  b?: Compared,
-  answer: (url: URL) => CatalogVersions | Promise<CatalogVersions> = answers,
-): Promise<void> {
-  const client = createReviewClient({
+type Answer = (url: URL) => CatalogVersions | Promise<CatalogVersions>;
+
+const clientOf = (answer: Answer): ReviewClient =>
+  createReviewClient({
     endpoint: 'https://tribunal.example',
     fetch: async (input) => {
       const url = new URL(String(input));
@@ -76,6 +74,10 @@ async function open(
       return Response.json(await answer(url));
     },
   });
+
+const open = (a: Compared, b?: Compared, answer: Answer = answers): Promise<void> => show(clientOf(answer), a, b);
+
+async function show(client: ReviewClient, a: Compared, b?: Compared): Promise<void> {
   const route: Route = { page: 'compare', a, ...(b === undefined ? {} : { b }) };
   await act(async () => {
     root.render(<ReviewApp client={client} route={parseRoute(hrefOf(route))} onNavigate={(to) => went.push(to)} />);
@@ -137,7 +139,7 @@ describe('two kept pictures', () => {
   it('are laid over each other only once the size of each is known', async () => {
     const { size: _size, ...unsized } = OLD;
     await open(at(CARD, OLD), at(CARD, NEW), () => ({ pictures: [NEW, unsized], variants: [] }));
-    expect(modes()).toEqual(['side by side', 'difference']);
+    expect(modes()).toEqual(['side by side']);
 
     const image = host.querySelector<HTMLImageElement>('img[src*="old"]')!;
     Object.defineProperties(image, { naturalWidth: { value: 300 }, naturalHeight: { value: 300 } });
@@ -172,9 +174,10 @@ describe('the address of a pair', () => {
     expect(said('A')).toContain('ci-1');
   });
 
-  it('can name a side of a build without its picture, as the review page does', async () => {
-    await open({ subject: CARD, from: 'after:ci-1' }, { subject: CARD, from: 'after:ci-2' });
-    expect(drawn()).toEqual(['p/old', 'p/new']);
+  it('never opens what a build holds now in place of the picture it names', async () => {
+    await open({ subject: CARD, picture: 'p/first-push', from: 'after:ci-1' }, at(CARD, NEW));
+    expect(said('A')).toContain('after of ci-1 is no longer kept');
+    expect(modes()).toEqual([]);
   });
 });
 
@@ -204,6 +207,40 @@ describe('choosing a side', () => {
     expect(host.textContent).not.toContain('Older builds');
   });
 
+  it('says that older builds are loading, and offers them once', async () => {
+    await open(at(CARD, NEW), undefined, (url) =>
+      url.searchParams.has('after') ? new Promise(() => undefined) : { ...CARDS, next: '[1,"ci-2"]' },
+    );
+    await press('Older builds');
+    expect(host.querySelector('[data-side="A"] [role="status"]')).not.toBeNull();
+    expect(host.textContent).not.toContain('Older builds');
+  });
+
+  it('keeps the failure of the subject on the page when an older read fails late', async () => {
+    let fail: (why: Error) => void = () => undefined;
+    const answer = (url: URL): CatalogVersions | Promise<CatalogVersions> => {
+      if (url.searchParams.has('after')) return new Promise((_done, no) => (fail = no));
+      if (url.searchParams.get('subject') === CARD) return { ...CARDS, next: '[1,"ci-2"]' };
+      throw new Error('dark is down');
+    };
+    const client = clientOf(answer);
+    await show(client, at(CARD, NEW));
+    await press('Older builds');
+    await show(client, at(DARK, NIGHT));
+    await act(async () => fail(new Error('older is down')));
+    expect(host.textContent).toContain('dark is down');
+    expect(host.textContent).not.toContain('older is down');
+  });
+
+  it('is offered from the other side when nothing of its own subject is kept', async () => {
+    await open(at(CARD, NEW), { subject: 'story:gone', picture: 'p/gone', from: 'after:ci-0' }, (url) =>
+      url.searchParams.get('subject') === CARD ? CARDS : { pictures: [], variants: [] },
+    );
+    expect(said('B')).toContain('no longer kept');
+    await choose('B', 'ci-1');
+    expect(went).toEqual([{ page: 'compare', a: at(CARD, NEW), b: at(CARD, OLD) }]);
+  });
+
   it('never shows a late answer for a subject that was left', async () => {
     let late: (page: CatalogVersions) => void = () => undefined;
     const answer = (url: URL): CatalogVersions | Promise<CatalogVersions> =>
@@ -225,32 +262,33 @@ describe('choosing a side', () => {
 });
 
 describe('a subject page', () => {
-  const view = (has: SubjectView['has']): SubjectView => ({
+  const view = (pictures: SubjectView['pictures']): SubjectView => ({
     subject: 'story:button',
     verdict: 'changed',
     because: 'the rendered image differs from the baseline',
     changedPixels: 1,
     regions: [],
-    has,
+    has: { before: pictures?.before !== undefined, after: pictures?.after !== undefined, diff: false },
+    ...(pictures === undefined ? {} : { pictures }),
     approvable: true,
     decision: null,
   });
 
   it.each([
-    [{ before: true, after: true, diff: true }, ['before:ci-1', 'after:ci-1']],
-    [{ before: false, after: true, diff: false }, ['after:ci-1']],
-    [{ before: false, after: false, diff: false }, []],
-  ])('with %o opens the comparison on the pictures its build has', async (has, sides) => {
+    [{ before: 'p/old', after: 'p/new' }, [['p/old', 'before:ci-1'], ['p/new', 'after:ci-1']]],
+    [{ after: 'p/new' }, [['p/new', 'after:ci-1']]],
+    [undefined, []],
+  ])('with %o opens the comparison on the very pictures it shows', async (pictures, sides) => {
     const client = createReviewClient({ endpoint: 'https://tribunal.example', fetch: () => new Promise(() => undefined) });
     await act(async () => {
       root.render(
-        <SubjectPanel client={client} reviewer="marina" build="ci-1" subject={view(has)} go={() => undefined} onDecided={() => undefined} />,
+        <SubjectPanel client={client} reviewer="marina" build="ci-1" subject={view(pictures)} go={() => undefined} onDecided={() => undefined} />,
       );
     });
 
     const to = host.querySelector('a[href^="/compare"]')?.getAttribute('href');
     const route = to === null || to === undefined ? undefined : parseRoute(to);
     const named = route?.page === 'compare' ? [route.a, route.b].filter((each) => each !== undefined) : [];
-    expect(named).toEqual(sides.map((from) => ({ subject: 'story:button', from })));
+    expect(named).toEqual(sides.map(([picture, from]) => ({ subject: 'story:button', picture, from })));
   });
 });

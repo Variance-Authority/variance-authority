@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import type { SubjectView } from '../review.js';
 import type { ReviewClient } from './client.js';
-import { hasDifference, useMask, type ReadSide } from './difference.js';
+import { hasDifference, useBuildPair, useMask, type ReadSide } from './difference.js';
 import { Raster, share, union, type Size } from './plate.js';
 import { Measured, RegionOverlay } from './regions.js';
 import { number } from './text.js';
@@ -87,8 +87,8 @@ export function Viewer({
 }): ReactElement {
   const available = useMemo(() => modesFor(subject), [subject]);
   const name = subject.subject;
-  const read = useCallback<ReadSide>((side) => client.imageBlob(build, name, side), [client, build, name]);
-  const url = (kind: 'before' | 'after' | 'diff'): string => client.imageUrl(build, name, kind);
+  const { read, stored } = useBuildPair(client, build, subject);
+  const url = (kind: 'before' | 'after'): string => client.imageUrl(build, name, kind);
   return (
     <PairViewer
       available={available}
@@ -99,7 +99,7 @@ export function Viewer({
       }
       after={{ name: 'this build', alt: `${name} candidate`, src: url('after'), size: subject.size }}
       read={read}
-      mask={subject.has.diff ? url('diff') : undefined}
+      mask={stored}
       measured={subject}
       sourced={sourced}
     />

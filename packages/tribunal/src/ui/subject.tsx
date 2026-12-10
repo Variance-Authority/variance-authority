@@ -10,6 +10,7 @@
 
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { ConcernState } from '../concern-types.js';
+import { fromText } from '../kept-from.js';
 import type { Decision, SubjectView } from '../review-types.js';
 import { ActionBar, type Place } from './action-bar.js';
 import { BaselineMovedNotice, movedOf } from './baseline-moved.js';
@@ -140,9 +141,10 @@ export function SubjectPanel({
   };
 
   const gaps = gapsOf(subject);
-  const kept = (['before', 'after'] as const)
-    .filter((side) => subject.has[side])
-    .map((side) => ({ subject: subject.subject, from: `${side}:${build}` }));
+  const kept = (['before', 'after'] as const).flatMap((side) => {
+    const picture = subject.pictures?.[side];
+    return picture === undefined ? [] : { subject: subject.subject, picture, from: fromText({ side, build }) };
+  });
 
   return (
     <section className="va-subject">

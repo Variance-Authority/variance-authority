@@ -1,6 +1,6 @@
-/** What the catalog and the notes share: a search in the address, and a list read a page at a time. */
+/** A list read a page at a time, and the search the catalog and the notes keep in the address. */
 
-import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Failure, Skeleton, messageOf, type Loaded } from './shell.js';
 
 export interface Pages<Page> {
@@ -8,25 +8,38 @@ export interface Pages<Page> {
   readonly read: Page | undefined;
   readonly asking: Loaded<null>;
   readonly load: (after?: Page) => Promise<void>;
+  /** Asks again for the page that failed. */
+  readonly retry: () => Promise<void>;
   readonly change: (to: (had: Page) => Page) => void;
 }
 
-/** `ask` and `join` are stable across renders, or every render reads the first page again. */
+/**
+ * `ask` and `join` are stable across renders, or every render reads the first
+ * page again. A new `ask` keeps the last list until it answers, and drops every
+ * answer to the one before. With no `ask` nothing is read.
+ */
 export function usePages<Page>(
-  ask: (after?: Page) => Promise<Page>,
+  ask: ((after?: Page) => Promise<Page>) | undefined,
   join: (had: Page, page: Page) => Page,
 ): Pages<Page> {
   const [read, setRead] = useState<Page>();
   const [asking, setAsking] = useState<Loaded<null>>({ state: 'loading' });
 
+  const last = useRef<{ readonly after: Page | undefined }>(undefined);
+
   const load = useCallback(
     async (after?: Page): Promise<void> => {
+      const mine = { after };
+      last.current = mine;
+      if (ask === undefined) return setAsking({ state: 'ready', value: null });
       setAsking({ state: 'loading' });
       try {
         const page = await ask(after);
+        if (last.current !== mine) return;
         setRead((had) => (after === undefined || had === undefined ? page : join(had, page)));
         setAsking({ state: 'ready', value: null });
       } catch (error) {
+        if (last.current !== mine) return;
         setAsking({ state: 'failed', why: messageOf(error) });
       }
     },
@@ -41,22 +54,25 @@ export function usePages<Page>(
     (to: (had: Page) => Page): void => setRead((had) => (had === undefined ? had : to(had))),
     [],
   );
-  return { read, asking, load, change };
+  const retry = useCallback(() => load(last.current?.after), [load]);
+  return { read, asking, load, retry, change };
 }
 
 /** Under the list: that it is loading, why it failed, or the next page. */
 export function Rest<Page extends { readonly next?: unknown }>({
-  pages: { read, asking, load },
+  pages: { read, asking, load, retry },
   label,
+  more = 'Show more',
 }: {
   readonly pages: Pages<Page>;
   readonly label: string;
+  readonly more?: string | undefined;
 }): ReactElement | null {
   if (asking.state === 'loading') return <Skeleton bars={3} label={label} />;
-  if (asking.state === 'failed') return <Failure why={asking.why} retry={() => void load(read)} />;
+  if (asking.state === 'failed') return <Failure why={asking.why} retry={() => void retry()} />;
   return read?.next === undefined ? null : (
     <button type="button" onClick={() => void load(read)}>
-      Show more
+      {more}
     </button>
   );
 }
