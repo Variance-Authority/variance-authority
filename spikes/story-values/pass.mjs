@@ -9,7 +9,7 @@
  * route. The shipped command draws every route again for every function.
  * Run `yarn build` first: it reads this repository's `dist/`.
  */
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const dist = new URL('../../packages/sense/dist/', import.meta.url);
@@ -19,7 +19,7 @@ const { default: moduleIds } = await load('test-selection/module-id.cjs');
 const { storyDirectories, recordOfStories } = await load('story/directory.js');
 const { regionsOfStory, placesOf, inCheckout } = await load('story/read.js');
 const { regionGuards } = await load('test-selection/region-effects.js');
-const { valuesOf, handedOf, classOf } = await load('test-selection/grow-values.js');
+const { valuesOf, handedOf } = await load('test-selection/grow-values.js');
 
 const [root, under, out] = process.argv.slice(2);
 const started = performance.now();
