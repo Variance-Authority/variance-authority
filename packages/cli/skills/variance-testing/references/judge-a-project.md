@@ -36,10 +36,10 @@ and nothing checks reads the same as one an assertion pins.
 ## 3. Which tests would not notice their code broken
 
 ```bash
-variance proves --file <test file> -- <the command that runs it>
+variance proves --file src/permissions.test.ts -- vitest run src/permissions.test.ts
 ```
 
-Ask it of the test files that guard what the project's users reach most:
+Pass, after `--`, the command that runs that file and records. Ask it of the test files that guard what the project's users reach most:
 the entries `variance ask packages` names, and the files `variance ask uses`
 finds the most importers of. Each `survived` row is a test that ran a region
 and passed with it broken. This is the measure of a test's strength, and the
@@ -49,7 +49,7 @@ before the first answer: the canary comes first, and only `survived` counts.
 ## 4. Which values no test hands a function
 
 ```bash
-variance grow --file <path> --function <name>
+variance grow --file src/cart.ts --function removeItem
 ```
 
 For the functions the earlier steps point at, read the "Values" section: each
