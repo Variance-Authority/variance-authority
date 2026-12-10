@@ -27,19 +27,9 @@ import { SCHEMA_VERSION } from './schema.js';
  */
 
 /**
- * The wire contract, bumped when a client can tell the difference.
- *
- * Not the package version: this number moves when what a client may send or expect
- * changes, so a client comparing it compares the thing it cares about. A mismatch in
- * either direction works and is worth a line on the way past, never an error.
- *
- * 2 `POST /review/have` and per-document `identity`. 3 the share under `/share/` and
- * its token. 4 concerns. 5 `GET /review/decisions`, and the share token reads what
- * review settled. 6 a baseline keeps its nodes' snapshot. 7 `GET /auth/me`, a run under
- * a GitHub Actions identity, and a decision under the name the credential carries.
- * 8 a concern is raised at `POST /review/concerns/raise`. 9 `GET /review/catalog`, and a
- * subject keeps the origin its run or its baseline's key states. 10 a concern names its
- * picture, may be raised on a baseline or left as `noted`, and is searched and paged.
+ * The wire contract, not the package version: bumped when what a client may send or
+ * expect changes. A mismatch either way works, and is worth a line, never an error.
+ * The package's README says what a client misses on a deployment older than a number.
  */
 export const TRIBUNAL_API = 10;
 
