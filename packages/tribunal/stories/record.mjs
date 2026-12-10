@@ -231,6 +231,8 @@ async function read(client, files) {
   const names = {};
   const builds = (await client.builds()).map((one) => one.build).sort();
   await client.changelog();
+  await client.catalog();
+  await client.catalog({ query: 'button' });
   for (const build of builds) {
     const detail = await client.build(build);
     await client.concerns({ seenIn: build });

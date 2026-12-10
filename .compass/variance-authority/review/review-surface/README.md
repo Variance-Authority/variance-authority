@@ -65,7 +65,7 @@ made, to recover from a network error.
   paths by construction, with identifiers encoded because a subject has slashes
   in it
 - `packages/tribunal/src/ui/docket.tsx`, `change.tsx`, `subject.tsx`, `run.tsx`,
-  `viewer.tsx`, `history.tsx` — the pages
+  `viewer.tsx`, `history.tsx`, `catalog.tsx` — the pages
 - `packages/tribunal/src/ui/decision.tsx` — the verdict at the top right of a
   render, and the one reading of what it lets a reviewer do
 - `packages/tribunal/src/ui/opening.tsx` — the overview's first line, on the count

@@ -16,7 +16,7 @@ const STORY: CatalogItem = {
   path: ['Shop', 'Card'],
   origin: { kind: 'story', title: 'Shop/Card', name: 'On sale', file: 'src/Card.stories.tsx' },
   latest: { build: 'ci-7', branch: 'main', at: '2026-06-01T10:00:00.000Z', verdict: 'unchanged' },
-  picture: 'objects/card',
+  picture: { id: 'objects/card', build: 'ci-7' },
 };
 const ROUTE: CatalogItem = {
   subject: 'cart',
@@ -118,6 +118,16 @@ describe('the catalog page', () => {
       'https://tribunal.example/review/catalog/picture?subject=story%3Ashop-card--sale&picture=objects%2Fcard',
     );
     expect(host.querySelector('[data-subject="bare"]')?.textContent).toContain('No picture kept');
+  });
+
+  it('says where a picture is from when the latest build did not keep it', async () => {
+    const other = (subject: string, picture: CatalogItem['picture']): CatalogItem => ({ ...STORY, subject, picture: picture! });
+    await open(() => ({ items: [STORY, other('older', { id: 'a', build: 'ci-3' }), other('accepted', { id: 'b' })] }));
+
+    const said = (subject: string): string => host.querySelector(`[data-subject="${subject}"]`)?.textContent ?? '';
+    expect(said(STORY.subject)).not.toContain('Picture');
+    expect(said('older')).toContain('Picture from ci-3');
+    expect(said('accepted')).toContain('Picture is the baseline');
   });
 
   it('adds the next page to the tree it has, and stops offering one at the end', async () => {

@@ -228,8 +228,9 @@ export const LATER_MIGRATIONS: readonly (readonly string[])[] = [
        SELECT project, subject, '3', 0, 0 FROM build_subjects
        UNION
        SELECT project, subject, '3', 0, 0 FROM baselines`,
-    // The latest build of one subject. The primary key leads with the build.
-    `CREATE INDEX build_subjects_by_subject ON build_subjects (project, subject, build)`,
+    // The latest build of one subject, and the latest that kept its picture. The
+    // primary key leads with the build.
+    `CREATE INDEX build_subjects_by_subject ON build_subjects (project, subject, build, after_key)`,
     `UPDATE schema_version SET version = 22`,
   ],
 ];

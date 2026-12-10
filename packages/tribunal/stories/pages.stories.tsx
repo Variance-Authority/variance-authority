@@ -34,4 +34,6 @@ export const SubjectPending = at({ page: 'subject', build: CHANGED, subject: 'st
 export const SubjectApproved = at({ page: 'subject', build: CHANGED, subject: 'story:case-surface--button-primary' });
 export const SubjectUnchanged = at({ page: 'subject', build: CHANGED, subject: 'story:case-surface--loading' });
 export const Run = at({ page: 'run', build: CHANGED });
+export const Catalog = at({ page: 'catalog' });
+export const CatalogSearch = at({ page: 'catalog', query: 'button' });
 export const Changelog = at({ page: 'changelog' });

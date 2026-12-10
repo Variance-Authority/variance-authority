@@ -139,9 +139,14 @@ describe('the catalog', () => {
     expect((await catalog({ query: 'story:two' })).items).toMatchObject([{ section: 'story', path: ['Shop', 'Two'] }]);
   });
 
-  it('shows the latest build\'s picture, and the baseline where the build kept none', async () => {
+  it('shows the latest build\'s picture, then the baseline, then the newest one an earlier build kept, and says which', async () => {
     const after = { bytes: CANDIDATE, documentDigest: 'deadbeef', width: 2, height: 2, missingFonts: [] };
-    await push([seen('drawn'), seen('settled'), seen('unseen')], { images: { drawn: { after } } });
+    await push([seen('settled'), seen('earlier')], { images: { settled: { after }, earlier: { after } } });
+    await push([seen('drawn'), seen('settled'), seen('earlier'), seen('unseen')], {
+      build: 'ci-2',
+      at: '2026-06-01T11:00:00.000Z',
+      images: { drawn: { after } },
+    });
     await put({ subject: 'drawn' });
     await put({ subject: 'settled' });
 
@@ -149,16 +154,19 @@ describe('the catalog', () => {
     const bytes = async (subject: string): Promise<string | undefined> => {
       const picture = items.find((item) => item.subject === subject)?.picture;
       if (picture === undefined) return undefined;
-      const answer = await call(`/review/catalog/picture?${new URLSearchParams({ subject, picture })}`, REVIEW);
+      const answer = await call(`/review/catalog/picture?${new URLSearchParams({ subject, picture: picture.id })}`, REVIEW);
       expect(answer.headers.get('content-type')).toBe('image/png');
       return Buffer.from(await answer.arrayBuffer()).toString('base64');
     };
     expect(await bytes('drawn')).toBe(CANDIDATE);
     expect(await bytes('settled')).toBe(PREVIOUS);
+    expect(await bytes('earlier')).toBe(CANDIDATE);
     expect(await bytes('unseen')).toBeUndefined();
+    const from = items.map(({ subject, picture }) => [subject, picture?.build]);
+    expect(Object.fromEntries(from)).toEqual({ drawn: 'ci-2', settled: undefined, earlier: 'ci-1', unseen: undefined });
 
     // A picture is read as one subject's: the bucket is not browsable by key.
-    const picture = items.find((item) => item.subject === 'drawn')?.picture ?? '';
+    const picture = items.find((item) => item.subject === 'drawn')?.picture?.id ?? '';
     const other = await call(`/review/catalog/picture?${new URLSearchParams({ subject: 'unseen', picture })}`, REVIEW);
     expect(other.status).toBe(404);
   });

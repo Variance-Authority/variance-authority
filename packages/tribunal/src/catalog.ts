@@ -28,10 +28,16 @@ export interface CatalogItem extends CatalogPlace {
     readonly verdict: ObservationRecord['verdict'];
   };
   /**
-   * Names the picture to ask {@link Catalog.picture} for: the latest build's, or
-   * the newest baseline's where that build kept none. Absent when neither is here.
+   * The picture to show: the latest build's, then the newest baseline's, then the
+   * newest an earlier build kept, because a run uploads none for a subject that
+   * did not change. Absent when this deployment holds none of them.
    */
-  readonly picture?: string;
+  readonly picture?: {
+    /** What to ask {@link Catalog.picture} for. */
+    readonly id: string;
+    /** The build that kept it. Absent when it is a baseline's. */
+    readonly build?: string;
+  };
 }
 
 export interface CatalogPage {
@@ -77,10 +83,12 @@ export function createCatalog({
           .prepare(
             `WITH page AS (
                SELECT subject, place, origin,
-                      (SELECT s.build FROM build_subjects s
-                         JOIN builds b ON b.project = s.project AND b.build = s.build
-                        WHERE s.project = subjects.project AND s.subject = subjects.subject
-                        ORDER BY b.at_ms DESC, b.build DESC LIMIT 1) AS build
+                      ${newestBuild('')} AS build,
+                      ${newestBuild('AND s.after_key IS NOT NULL')} AS drawn,
+                      (SELECT b.object_key FROM baselines b
+                        WHERE b.project = subjects.project AND b.subject = subjects.subject
+                          AND b.object_key IS NOT NULL
+                        ORDER BY b.label <> '', b.at_ms DESC LIMIT 1) AS baseline
                  FROM subjects
                 WHERE project = ?1 AND (place, subject) > (?2, ?3)
                   AND NOT EXISTS (
@@ -94,14 +102,14 @@ export function createCatalog({
                   AND (${HELD})
                 ORDER BY place, subject LIMIT ?5)
              SELECT page.subject, page.place, page.origin, page.build, b.branch, b.at, s.verdict,
-                    coalesce(s.after_key,
-                      (SELECT object_key FROM baselines
-                        WHERE project = ?1 AND subject = page.subject AND object_key IS NOT NULL
-                        ORDER BY label <> '', at_ms DESC LIMIT 1)) AS picture
+                    CASE WHEN page.drawn = page.build OR baseline IS NULL THEN d.after_key ELSE baseline END AS picture,
+                    CASE WHEN page.drawn = page.build OR baseline IS NULL THEN page.drawn END AS drawn
                FROM page
                LEFT JOIN builds b ON b.project = ?1 AND b.build = page.build
                LEFT JOIN build_subjects s
                  ON s.project = ?1 AND s.build = page.build AND s.subject = page.subject
+               LEFT JOIN build_subjects d
+                 ON d.project = ?1 AND d.build = page.drawn AND d.subject = page.subject
               ORDER BY page.place, page.subject`,
           )
           .bind(project, after[0], after[1], JSON.stringify(words), limit + 1),
@@ -143,6 +151,13 @@ export function createCatalog({
   };
 }
 
+/** The newest kept build that has the subject of a `subjects` row, and meets `also`. */
+const newestBuild = (also: string): string => `(
+  SELECT s.build FROM build_subjects s
+    JOIN builds b ON b.project = s.project AND b.build = s.build
+   WHERE s.project = subjects.project AND s.subject = subjects.subject ${also}
+   ORDER BY b.at_ms DESC, b.build DESC LIMIT 1)`;
+
 const WHAT = 'a catalog subject';
 
 function toItem(row: Row): CatalogItem {
@@ -150,6 +165,7 @@ function toItem(row: Row): CatalogItem {
   const build = optionalText(row, 'build', WHAT);
   const branch = optionalText(row, 'branch', WHAT);
   const picture = optionalText(row, 'picture', WHAT);
+  const drawn = optionalText(row, 'drawn', WHAT);
   return {
     subject: text(row, 'subject', WHAT),
     ...placeFrom(text(row, 'place', WHAT)),
@@ -164,6 +180,6 @@ function toItem(row: Row): CatalogItem {
             verdict: text(row, 'verdict', WHAT) as ObservationRecord['verdict'],
           },
         }),
-    ...(picture === undefined ? {} : { picture }),
+    ...(picture === undefined ? {} : { picture: { id: picture, ...(drawn === undefined ? {} : { build: drawn }) } }),
   };
 }

@@ -203,7 +203,7 @@ function ItemView({
       {picture === undefined ? (
         <span className="va-shelf-picture va-note">No picture kept</span>
       ) : (
-        <img className="va-shelf-picture" src={client.pictureUrl(subject, picture)} alt={name} loading="lazy" />
+        <img className="va-shelf-picture" src={client.pictureUrl(subject, picture.id)} alt={name} loading="lazy" />
       )}
       <strong>{name}</strong>
       {name === subject ? null : <code>{subject}</code>}
@@ -218,6 +218,11 @@ function ItemView({
             {latest.build}
           </Go>
           {latest.branch === undefined ? null : ` on ${latest.branch}`}, {when(latest.at)}
+        </span>
+      )}
+      {latest === undefined || picture === undefined || picture.build === latest.build ? null : (
+        <span className="va-note">
+          {picture.build === undefined ? 'Picture is the baseline' : `Picture from ${picture.build}`}
         </span>
       )}
     </li>
