@@ -689,15 +689,16 @@ each other in unaccented Latin letters only.
 The picture is the one the latest kept build uploaded. A run may upload none for a
 subject that did not change. The page then shows the newest baseline, one without
 a label first, or else the newest picture an earlier build kept, and says which. For a
-baseline it also names the run that drew it, while that run is kept.
+baseline it also names the kept build it was approved in. When there is none, it names
+the oldest kept build that drew the same picture, or no build.
 
 When no picture is kept, the page says why in its place:
 
 | The page says | When |
 | --- | --- |
 | Picture expired with a build | [retention](#retention) removed the build; it names the last one removed that had a picture |
-| This project keeps its baselines somewhere else | the latest run compared the subject with a baseline, and this deployment has none for it, as when baselines are files in your repository |
-| The run sent none | the subject has no pixels, or the run had no stored baseline to compare with |
+| This project keeps its baselines somewhere else | the latest run found the subject unchanged from a baseline, and this deployment has none for it, as when baselines are files in your repository |
+| The run sent none | the latest run uploaded no picture, and neither reason above applies, as for a subject that has no pixels |
 | The reason is unknown | the subject was stored before the deployment recorded what it removes, and no other reason applies |
 
 The catalog keeps nothing of its own: [retention](#retention) decides how far back

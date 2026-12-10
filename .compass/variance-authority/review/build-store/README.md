@@ -23,7 +23,8 @@ Out: a build list, one build's summary and **docket**, one **subject**'s view
 with the current decision against it and the earlier builds that kept the same
 candidate with theirs, the bytes behind an image address, and the **catalog**:
 every subject of the project once, under the origin its run or its baseline stated,
-and for one subject every picture still kept of it, with its variants.
+with a picture or the reason there is none, and for one subject every picture still
+kept of it, with its variants.
 
 ## Depends on
 

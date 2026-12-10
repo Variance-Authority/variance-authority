@@ -147,13 +147,13 @@ describe('the catalog page', () => {
 
   it('says where a picture is from when the latest build did not keep it', async () => {
     const other = (subject: string, picture: CatalogItem['picture']): CatalogItem => ({ ...STORY, subject, picture: picture! });
-    await open(() => ({ items: [STORY, other('older', { id: 'a', build: 'ci-3' }), other('accepted', { id: 'b' }), other('approved', { id: 'c', drewBaseline: 'ci-2' })] }));
+    await open(() => ({ items: [STORY, other('older', { id: 'a', build: 'ci-3' }), other('accepted', { id: 'b' }), other('approved', { id: 'c', sameAs: 'ci-2' })] }));
 
     const said = (subject: string): string => host.querySelector(`[data-subject="${subject}"]`)?.textContent ?? '';
     expect(said(STORY.subject)).not.toContain('Picture');
     expect(said('older')).toContain('Picture from ci-3');
-    expect(said('accepted')).toContain('Picture is the baseline. The run that drew it is not kept');
-    expect(said('approved')).toContain('Picture is the baseline, drawn by ci-2');
+    expect(said('accepted')).toMatch(/Picture is the baseline(?!,)/);
+    expect(said('approved')).toContain('Picture is the baseline, the same as in ci-2');
   });
 
   it('adds the next page to the tree it has, and stops offering one at the end', async () => {

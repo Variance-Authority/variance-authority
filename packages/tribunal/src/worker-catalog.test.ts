@@ -274,6 +274,8 @@ describe('the catalog', () => {
     for (const { parent } of seeks) {
       expect(plan.results.filter((step) => step.parent === parent).map((step) => step.detail)).toHaveLength(1);
     }
+    // Nor is every build that drew a baseline sorted to name one of them.
+    expect(plan.results.map((step) => step.detail).filter((detail) => /TEMP B-TREE FOR ORDER BY/.test(detail))).toEqual([]);
   });
 
   it('forgets a subject once the sweep took its last build and no baseline holds it', async () => {

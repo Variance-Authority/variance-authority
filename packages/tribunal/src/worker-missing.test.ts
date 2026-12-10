@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { CliRunReport, ObservationRecord } from '@variance-authority/report';
 import type { D1Like } from './bindings.js';
 import type { CatalogItem, CatalogPage } from './catalog.js';
-import { CANDIDATE, IDENTITY, ingest, report } from './__fixtures__/review.js';
+import { CANDIDATE, IDENTITY, PREVIOUS, ingest, report } from './__fixtures__/review.js';
 import { bearerPolicy, createMemoryR2, createSqliteD1 } from './testing.js';
 import { createTribunal, type Tribunal } from './worker.js';
 
@@ -17,15 +17,18 @@ const AFTER = { bytes: CANDIDATE, documentDigest: 'deadbeef', width: 2, height: 
 let db: D1Like;
 let worker: Tribunal;
 
-beforeEach(async () => {
-  db = await createSqliteD1();
-  worker = createTribunal({
+const serve = (project: string): Tribunal =>
+  createTribunal({
     db,
     bucket: createMemoryR2(),
-    project: 'shop',
+    project,
     policy: bearerPolicy({ ingest: INGEST, review: REVIEW }),
     now: () => new Date('2026-06-10T00:00:00.000Z'),
   });
+
+beforeEach(async () => {
+  db = await createSqliteD1();
+  worker = serve('shop');
 });
 
 async function call(path: string, token: string, body?: unknown): Promise<Response> {
@@ -75,10 +78,11 @@ async function push(
   );
 }
 
-async function put(): Promise<void> {
+/** A baseline whose bytes are not the run's: an accept encodes the picture again. */
+async function put(raster: object = {}): Promise<void> {
   await call('/baseline/put', INGEST, {
     key: { subject: CARD },
-    raster: { documentDigest: 'cafe', identity: IDENTITY, missingFonts: [], width: 2, height: 2, bytes: CANDIDATE },
+    raster: { documentDigest: 'cafe', identity: IDENTITY, missingFonts: [], width: 2, height: 2, bytes: PREVIOUS, ...raster },
   });
 }
 
@@ -98,16 +102,34 @@ describe('a catalog picture', () => {
     expect(await card()).not.toHaveProperty('missing');
   });
 
-  it('that is a baseline names the kept run that drew it, and none once that run is removed', async () => {
+  it('that is a baseline names the approved run, then another kept one with the same picture, then none', async () => {
     await push(1, { drawn: true });
-    await put();
+    await push(2, { drawn: true });
+    await push(3, { drawn: true });
+    await call(`/review/builds/ci-2/subjects/${encodeURIComponent(CARD)}/decision`, REVIEW, { decision: 'approved', by: 'marina' });
     await push(5);
     const { picture } = await card();
-    expect(picture).toMatchObject({ drewBaseline: 'ci-1' });
+    expect(picture).toMatchObject({ sameAs: 'ci-2' });
     expect(picture).not.toHaveProperty('build');
 
     await sweep(7);
+    expect((await card()).picture).toEqual({ id: picture!.id, sameAs: 'ci-3' });
+    await sweep(6);
     expect((await card()).picture).toEqual({ id: picture!.id });
+  });
+
+  it('that `variance accept` wrote as other bytes names the run that drew the document', async () => {
+    await push(1, { drawn: true });
+    await put({ documentDigest: 'cafe' });
+    await push(2);
+    expect((await card()).picture).not.toHaveProperty('sameAs');
+
+    await put({ documentDigest: AFTER.documentDigest });
+    expect((await card()).picture).toMatchObject({ sameAs: 'ci-1' });
+
+    await put({ documentDigest: AFTER.documentDigest, identity: { ...IDENTITY, engine: 'firefox-140' } });
+    await db.prepare(`DELETE FROM baselines WHERE identity NOT LIKE '%firefox-140%'`).run();
+    expect((await card()).picture).not.toHaveProperty('sameAs');
   });
 });
 
@@ -121,6 +143,28 @@ describe('a subject with no picture', () => {
   it('says its baselines are not kept here when the run compared it with one that is not', async () => {
     await push(1);
     expect(await why()).toEqual({ because: 'elsewhere' });
+  });
+
+  it('says the run sent none when the subject changed, because a change is sent wherever baselines are', async () => {
+    await push(1, { verdict: 'changed' });
+    expect(await why()).toEqual({ because: 'not-sent' });
+  });
+
+  it('says the run sent none when the baseline kept here has no picture', async () => {
+    await push(1);
+    await put();
+    await db.prepare('UPDATE baselines SET object_key = NULL').run();
+    expect(await why()).toEqual({ because: 'not-sent' });
+  });
+
+  it('is not marked by the sweep of another project', async () => {
+    await push(1, { verdict: 'new' });
+    const here = worker;
+    worker = serve('other');
+    await push(1, { drawn: true });
+    await sweep(0);
+    worker = here;
+    expect(await why()).toEqual({ because: 'not-sent' });
   });
 
   it('says the last build that had one expired, also where its baselines are not kept here', async () => {

@@ -39,8 +39,8 @@ export interface CatalogItem extends CatalogPlace {
     readonly id: string;
     /** The build that kept it. Absent when it is a baseline's. */
     readonly build?: string;
-    /** For a baseline's, the kept build that drew it. Absent when none is left. */
-    readonly drewBaseline?: string;
+    /** For a baseline's, a kept build that drew the same picture, the approved one first. Absent when none is known. */
+    readonly sameAs?: string;
   };
   /** Why there is no picture. Present exactly when {@link picture} is absent. */
   readonly missing?: MissingPicture;
@@ -50,8 +50,8 @@ export interface CatalogItem extends CatalogPlace {
 
 /**
  * - `expired`: the sweep removed `build`, the last removed one that had a picture.
- * - `elsewhere`: the latest run compared it with a baseline, and none is kept here.
- * - `not-sent`: the run sent none, and no removed build had one.
+ * - `elsewhere`: the latest run found it unchanged from a baseline, and none is kept here.
+ * - `not-sent`: the latest run sent none, and no removed build is known to have had one.
  * - `unknown`: none of these can be established.
  */
 export type MissingPicture =
@@ -117,7 +117,7 @@ export function createCatalog({
              SELECT page.subject, page.place, page.origin, page.build, b.branch, b.at, s.verdict,
                     CASE WHEN ${SHOWS_BUILD} THEN d.after_key ELSE k.object_key END AS picture,
                     CASE WHEN ${SHOWS_BUILD} THEN page.drawn END AS drawn,
-                    CASE WHEN NOT ${SHOWS_BUILD} THEN ${DREW_BASELINE} END AS drew_baseline,
+                    CASE WHEN NOT ${SHOWS_BUILD} THEN ${DREW_BASELINE} END AS same_as,
                     page.expired_build, b.retention, s.signals ->> 'pixels' AS pixels,
                     EXISTS (SELECT 1 FROM baselines h WHERE h.project = ?1 AND h.subject = page.subject) AS has_baseline,
                     (SELECT count(*) FROM concerns c WHERE c.project = ?1 AND c.subject = page.subject) AS notes
@@ -173,17 +173,24 @@ export const SHOWN = `
 /** SQL over a `page` with {@link SHOWN}: whether the picture is the `drawn` build's, not the baseline's. */
 export const SHOWS_BUILD = '(coalesce(page.drawn = page.build, 0) OR page.baseline IS NULL)';
 
+/** SQL: build `e` drew baseline `k` for its subject `s`. An accept encodes the picture again, so the bytes may differ. */
+const SAME_PICTURE = `s.after_key IS NOT NULL AND coalesce(s.candidate_identity, e.identity) = k.identity
+  AND (s.after_key = k.object_key OR s.candidate_document_digest = k.document_digest)`;
+
 /**
- * SQL: the kept build a baseline `k` is from. Of those that drew its picture: one with its
- * renderer, then the last one approved, then the oldest, for a baseline no approval made.
+ * SQL: a kept build that drew the picture of baseline `k`: the last one approved, or
+ * else the oldest. Each half stops at its first match, so builds that repeat the
+ * picture cost nothing. `CROSS JOIN` holds the order.
  */
-export const DREW_BASELINE = `(
-  SELECT s.build FROM build_subjects s JOIN builds e ON e.project = s.project AND e.build = s.build
-   WHERE s.after_key = k.object_key AND s.project = k.project AND s.subject = k.subject
-   ORDER BY coalesce(s.candidate_identity, e.identity) = k.identity DESC,
-            (SELECT max(c.seq) FROM changelog c
-              WHERE c.project = s.project AND c.subject = s.subject AND c.build = s.build) DESC NULLS LAST,
-            s.at_ms, s.build LIMIT 1)`;
+export const DREW_BASELINE = `coalesce(
+  (SELECT s.build FROM changelog c
+     CROSS JOIN build_subjects s ON s.project = c.project AND s.build = c.build AND s.subject = c.subject
+     CROSS JOIN builds e ON e.project = s.project AND e.build = s.build
+    WHERE c.project = k.project AND c.subject = k.subject AND ${SAME_PICTURE}
+    ORDER BY c.at_ms DESC, c.seq DESC LIMIT 1),
+  (SELECT s.build FROM build_subjects s CROSS JOIN builds e ON e.project = s.project AND e.build = s.build
+    WHERE s.project = k.project AND s.subject = k.subject AND ${SAME_PICTURE}
+    ORDER BY s.at_ms, s.build LIMIT 1))`;
 
 const WHAT = 'a catalog subject';
 
@@ -193,7 +200,7 @@ function toItem(row: Row): CatalogItem {
   const branch = optionalText(row, 'branch', WHAT);
   const picture = optionalText(row, 'picture', WHAT);
   const drawn = optionalText(row, 'drawn', WHAT);
-  const drewBaseline = optionalText(row, 'drew_baseline', WHAT);
+  const sameAs = optionalText(row, 'same_as', WHAT);
   return {
     subject: text(row, 'subject', WHAT),
     ...placeFrom(text(row, 'place', WHAT)),
@@ -214,7 +221,7 @@ function toItem(row: Row): CatalogItem {
           picture: {
             id: picture,
             ...(drawn === undefined ? {} : { build: drawn }),
-            ...(drewBaseline === undefined ? {} : { drewBaseline }),
+            ...(sameAs === undefined ? {} : { sameAs }),
           },
         }),
     notes: number(row, 'notes', WHAT),
@@ -225,8 +232,8 @@ function missingFrom(row: Row): MissingPicture {
   const expired = optionalText(row, 'expired_build', WHAT);
   if (expired !== undefined && expired !== '') return { because: 'expired', build: expired };
   if (optionalText(row, 'pixels', WHAT) === 'unobservable') return { because: 'not-sent' };
-  // A durable run says anything but `new` only of a subject it found a baseline for.
-  const compared = optionalText(row, 'retention', WHAT) === 'durable' && text(row, 'verdict', WHAT) !== 'new';
-  if (compared && number(row, 'has_baseline', WHAT) === 0) return { because: 'elsewhere' };
+  // A durable run leaves out the picture of an unchanged subject, because its store has the baseline.
+  const stored = optionalText(row, 'retention', WHAT) === 'durable' && optionalText(row, 'verdict', WHAT) === 'unchanged';
+  if (stored && number(row, 'has_baseline', WHAT) === 0) return { because: 'elsewhere' };
   return { because: expired === undefined ? 'unknown' : 'not-sent' };
 }

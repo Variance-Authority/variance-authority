@@ -171,7 +171,8 @@ function whyMissing(missing: CatalogItem['missing']): string {
       return 'No picture here. This project keeps its baselines somewhere else.';
     case 'not-sent':
       return 'No picture. The run sent none.';
-    default:
+    case 'unknown':
+    case undefined:
       return 'No picture. The reason is unknown.';
   }
 }
@@ -215,9 +216,9 @@ function ItemView({
         <span className="va-note">
           {picture.build !== undefined
             ? `Picture from ${picture.build}`
-            : picture.drewBaseline === undefined
-              ? 'Picture is the baseline. The run that drew it is not kept'
-              : `Picture is the baseline, drawn by ${picture.drewBaseline}`}
+            : picture.sameAs === undefined
+              ? 'Picture is the baseline'
+              : `Picture is the baseline, the same as in ${picture.sameAs}`}
         </span>
       )}
       {picture === undefined ? null : (
