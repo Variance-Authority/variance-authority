@@ -194,10 +194,13 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
   const starts = armStarts(lines, route.untaken);
   const draw = (drawing: Drawing) => drawingText(drawing, route.before.length > 0, width, route.untaken, starts);
   const whole = answer.zoom !== undefined && 'whole' in answer.zoom;
+  // The header, with the most lines said before the first step first: they give way before the route does.
+  const heads = Array.from({ length: SAID + 1 }, (_, fewer) => `${header(route, steps, answer.reading, SAID - fewer).join('\n')}\n`);
+  const least = heads.reduce((a, b) => (b.length < a.length ? b : a));
   const sizes: number[] = [];
-  // Everything the answer says with the part drawn at one level: its length is what a level is chosen by.
-  const told = (at: number, body: readonly string[], opening?: number): string => {
-    const text = header(route, steps, answer.reading, opening);
+  /** What follows the header when the part is drawn at one level. */
+  const told = (at: number, body: readonly string[]): string => {
+    const text: string[] = [];
     const reading = drawn[at]!;
     if (steps === 0) text.push('', '  the test ran no instrumented code');
     else if (part.lines.length === 0) text.push('', `  the test does not go through ${part.asked ?? 'such a step'}`);
@@ -213,10 +216,13 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
     }
     return `${text.join('\n')}\n`;
   };
-  // Finest first: a level says how long the next one down would be.
-  const texts = drawn.map(draw);
-  for (let at = drawn.length - 1; at >= 0; at -= 1) sizes[at] = told(at, texts[at]!).length;
-  const chosen = pick(sizes, whole);
+  // Finest first: a level says how long the whole answer would be one level down.
+  const texts: string[] = [];
+  for (let at = drawn.length - 1; at >= 0; at -= 1) {
+    texts[at] = told(at, draw(drawn[at]!));
+    sizes[at] = heads[0]!.length + texts[at]!.length;
+  }
+  const chosen = pick(texts.map((text) => least.length + text.length), whole);
   const reading = drawn[chosen]!;
   if (format === 'json') {
     const finer = chosen + 1 < drawn.length ? { level: drawn[chosen + 1]!.level, characters: sizes[chosen + 1] } : undefined;
@@ -227,38 +233,31 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
       ...(finer === undefined ? {} : { finer }),
     }, null, 2)}\n`;
   }
-  if (whole || sizes[chosen]! < BUDGET) return told(chosen, texts[chosen]!);
-  return fitted(reading as Coarsest, (drawing, left, opening) =>
-    told(chosen, left === undefined ? draw(drawing) : [...draw(drawing), `  … and ${left}`], opening));
+  const text = texts[chosen]!;
+  const head = whole ? heads[0] : heads.find((each) => each.length + text.length < BUDGET);
+  if (head !== undefined) return `${head}${text}`;
+  return `${least}${fitted(reading as Coarsest, BUDGET - least.length, (drawing, left) => told(chosen, [...draw(drawing), ...left]))}`;
 }
 
 /** What `drawings` puts first. */
 type Coarsest = Extract<Drawing, { readonly level: 'packages' | 'files' }>;
 
-/**
- * The coarsest drawing, when the answer is too long even with it: fewer of the
- * lines said before the first step, which count the rest, and only then fewer
- * of the packages or files, with how many are left out.
- */
-function fitted(reading: Coarsest, told: (drawing: Drawing, left: string | undefined, opening: number) => string): string {
-  for (let opening = SAID - 1; opening >= 0; opening -= 1) {
-    const text = told(reading, undefined, opening);
-    if (text.length < BUDGET) return text;
-  }
+/** The most packages or files told under `room` characters, at least one, with how many are left out. */
+function fitted(reading: Coarsest, room: number, told: (drawing: Drawing, left: readonly string[]) => string): string {
   const rows = reading.level === 'packages' ? reading.packages.length : reading.files.length;
+  if (rows < 2) return told(reading, []);
   const cut = (shown: number): string => {
     const fewer: Coarsest = reading.level === 'packages'
       ? { ...reading, packages: reading.packages.slice(0, shown) }
       : { ...reading, files: reading.files.slice(0, shown) };
     const left = rows - shown;
-    return told(fewer, `${left} more ${left === 1 ? reading.level.slice(0, -1) : reading.level}`, 0);
+    return told(fewer, [`  … and ${left} more ${left === 1 ? reading.level.slice(0, -1) : reading.level}`]);
   };
-  // The most rows that fit: `fits` do, `over` do not.
-  let fits = 0;
+  let fits = 1;
   let over = rows;
   while (over - fits > 1) {
     const middle = (fits + over) >> 1;
-    if (cut(middle).length < BUDGET) fits = middle;
+    if (cut(middle).length < room) fits = middle;
     else over = middle;
   }
   return cut(fits);

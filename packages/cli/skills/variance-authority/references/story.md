@@ -130,11 +130,12 @@ file the story cannot place has its path alone as `at`.
 The whole answer, its header and key included, is under 5,000 characters. It is
 drawn at the finest level that fits — every step, then steps with other
 workspace packages passed through, then declarations, files, packages — and the
-header names the level and how long the answer would be one level down. When
-even the coarsest does not fit, the answer counts what it leaves out: `» and 12
-more lines`, `… and 40 more files`. `--whole` has no limit. A short test comes
-back step by step, with a key for the marks and each step's branches and loops
-drawn as the code nests them:
+header names the level and how long the answer would be one level down. What
+was said before the first step gives way first, counted as `» and 12 more
+lines`. When even the coarsest level does not fit, it is cut, and ends in `…
+and 40 more files`. `--whole` prints every step, at any length. A short test
+comes back step by step, with a key for the marks and each step's branches and
+loops drawn as the code nests them:
 
 ```text
   1  Cart/removeItem  cart.ts:13-23
