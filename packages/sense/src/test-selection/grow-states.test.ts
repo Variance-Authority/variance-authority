@@ -88,13 +88,24 @@ describe('the states a function\'s calls reached, and those its guards allow tha
   });
 
   it('names a way a handed value took by that value where its class goes both ways, not by a class the case already holds', () => {
-    // A length guard is put no number across its literal, so `Array(n)` goes both ways.
-    const LONG: ParameterGuard = { name: 'xs', subject: 'length', test: 'compare', operator: '>', literal: '2', line: 2 };
-    const states = statesOf([], [LONG, NOT_S], [
-      { case: 'A', notes: ["handed xs=ref1 Array(2), s='a'"] },
-      { case: 'B', notes: ["handed xs=ref1 Array(3), s=''"] },
+    const PAST_B: ParameterGuard = { name: 't', subject: 'value', test: 'compare', operator: '>', literal: '"b"', line: 2 };
+    const states = statesOf([], [PAST_B, NOT_S], [
+      { case: 'A', notes: ["handed t='a', s='a'"] },
+      { case: 'B', notes: ["handed t='c', s=''"] },
     ]);
-    expect(states.missing.find((state) => state.outcomes.join() === 'true,truthy')).toEqual({ outcomes: ['true', 'truthy'], like: 'A', but: [{ name: 'xs', value: 'ref1 Array(3)' }] });
+    expect(states.missing.find((state) => state.outcomes.join() === 'true,truthy')).toEqual({ outcomes: ['true', 'truthy'], like: 'A', but: [{ name: 't', value: "'c'" }] });
+  });
+
+  it('names the state past a length limit no call crossed by a length past it', () => {
+    const LIMIT: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '100', line: 2 };
+    const states = statesOf(['s'], [LIMIT], [{ case: 'a', notes: ["handed s='abc'"] }]);
+    expect(states.missing).toContainEqual({ outcomes: ['true'], like: 'a', but: [{ name: 's', value: 'length 101' }] });
+  });
+
+  it('names no state by a length where a story cut a handed string short', () => {
+    const LIMIT: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '100', line: 2 };
+    const states = statesOf(['s'], [LIMIT], [{ case: 'a', notes: ["handed s='abc'"] }, { case: 'b', notes: [`handed s='${'a'.repeat(39)}…'`] }]);
+    expect(states.missing.flatMap((state) => state.but).filter((one) => one.value.startsWith('length'))).toEqual([]);
   });
 
   it('stops at its limit nearest first, and counts every state none reached without listing them', () => {
