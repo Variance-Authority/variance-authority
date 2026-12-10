@@ -185,3 +185,17 @@ Agents reach the network from the shell, and their context holds Claude Code's
 own skills. Each transcript is searched for requests to GitHub.
 
 The order of the **before** runs is T, S, M, B, then the same again.
+
+## Amendment 4, 10 December 2026, after the **before** runs, before any gap was checked
+
+All eight **before** runs are valid and kept in `answers/`. The scoring left open
+what counts as one gap. For both arms:
+
+- A gap is a behaviour the answer lists as missed, and does not itself say
+  other tests hold. A line that names two behaviours is two gaps.
+- The same behaviour gets the same break in every run that names it.
+- A weak assertion, a misleading name or a change of layout is not a gap,
+  unless the answer names a wrong behaviour that would pass.
+- The lists and the breaks are written before the first break runs. The agent
+  that scores the answers also says which gaps a list misses or adds, and the
+  lists are corrected before the result.
