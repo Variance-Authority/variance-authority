@@ -28,8 +28,8 @@ reads one file closer.
 
 ```bash
 variance ask packages
-variance ask entrypoint --package <specifier>
-variance proves --file <test file> -- <command>...
+variance ask entrypoint --package @acme/cart
+variance proves --file src/cart.test.ts -- vitest run src/cart.test.ts   # or jest, rstest run
 ```
 
 `ask entrypoint` lists a package's most imported files first. Ask `proves` of
@@ -42,7 +42,7 @@ the measure of a test's strength, and the finding to report.
 
 ```bash
 variance covering --file src/cart.ts --function removeItem
-VARIANCE_AUTHORITY_STORY=1 <command for those tests>
+VARIANCE_AUTHORITY_STORY=1 vitest run src/cart.test.ts -t 'removes the item'
 variance grow --file src/cart.ts --function removeItem
 ```
 
