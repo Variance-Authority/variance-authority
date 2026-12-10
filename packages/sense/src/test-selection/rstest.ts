@@ -380,7 +380,7 @@ export function withTestSelection(
       // other pre loader, and the post rule first, after every other post
       // loader.
       rspack: [
-        ...array(config.tools?.rspack), refuseAddedFound,
+        ...array(config.tools?.rspack),
         (rspack: { entry?: unknown; module?: { rules?: unknown[] } }) => {
           // Here and not at the wrap: `--project` leaves out a project after it
           // is wrapped, and it builds nothing. Rstest still builds a project
@@ -408,7 +408,7 @@ export function withTestSelection(
               },
             ],
           };
-        },
+        }, refuseAddedFound,
       ],
     },
   };
