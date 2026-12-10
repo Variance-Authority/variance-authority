@@ -105,8 +105,10 @@ describe('variance proves under Vitest', () => {
   it('does not answer for two tests of one name by the first, when the run stalls before the second starts', async () => {
     const answer = rowsOf(await proves('test/same.case.ts', 'src/same.ts'));
 
-    // The first test alone survives each of these; the second fails.
-    for (const at of [0, 1, 2, 3, 4]) expect(answer.find((row) => row.includes(`function f${at}  returns nothing`))).toContain('1/1 failed');
+    // The first test alone survives each of these, and the second, which catches them, never started in the run that stalled.
+    const bumped = answer.filter((row) => /function f\d  `\d` → /.test(row));
+    expect(bumped).toHaveLength(5);
+    for (const row of bumped) expect(row).toContain('0/1 proven; 1 not judged');
   }, 300_000);
 
   it('names a break whose wait never settles hung in the shared run, at the deadline its case\'s own attempt gives, and judges the case\'s other breaks there too, without waiting out the runner\'s own limit on the stopped attempt', async () => {
