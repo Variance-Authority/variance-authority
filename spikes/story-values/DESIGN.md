@@ -55,3 +55,16 @@ print. The stories, the tables and the candidate list never cross as objects.
 A further step, only if the pass itself is too slow: the worker that records a
 test file folds its own table and writes that beside the stories, so a read
 merges one small table per test file.
+
+## Against the code
+
+Read after the above, at `8460f3d1c`.
+
+| The design | The code | Judgement |
+|---|---|---|
+| Each story is read once, and its notes go to the functions they name | `valuesRead` asks, for each function, for that function's notes on every route (`handedAt` walks `numbered(route)` again) | Defect at this scale. It costs `O(functions × stories)`. `pass.mjs` changes only this, and gives the same classes and tiers wherever the two were compared |
+| Distinct calls are kept as tuples | `valuesOf` folds each subject on its own; `statesOf` keeps a tuple of guard outcomes, from the parameters' own guards only | Gap. A relation between two arguments is lost at the fold, though both values are on the tape |
+| A class is computed at the end, from the value | The same: the note holds the value, and the class is computed on reading | Agrees |
+| What the call did next is kept beside what it was handed | Not kept. The branches are on the tape, and the fold drops them | Gap, and the one that hides I2: see `RESULTS.md` |
+| Moves between states, per case | None | Gap. No fix of the ten needed it from the arguments |
+| The fold runs in Rust | The fold runs in JavaScript, over every route | Gap. The throwaway pass is JavaScript too |
