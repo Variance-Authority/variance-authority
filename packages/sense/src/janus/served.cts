@@ -54,4 +54,16 @@ function copyOf(file: string): string {
   return copy;
 }
 
+/**
+ * What a build that reads source below Node, as Rspack and Rolldown do, asks of this run through the recording's own
+ * loader or plugin, the one place its text reaches JavaScript: `text` hands over the served text of a file and notes it
+ * as read, since the build compiles what it is handed; `peek` gives it to a reader that only compares, unnoted, so a
+ * comparison never stands as proof that the run compiled it. Both are undefined for a file this run serves no text for.
+ */
+const handover = {
+  text: (file: string): string | undefined => (typeof files[file] === 'string' ? (read(file), files[file]) : undefined),
+  peek: (file: string): string | undefined => (typeof files[file] === 'string' ? files[file] : undefined),
+};
+Object.defineProperty(globalThis, Symbol.for('variance-authority.janus.served'), { value: handover });
+
 export = { files, deleted, read, copyOf };

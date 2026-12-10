@@ -12,7 +12,6 @@
  * module is recorded as unread rather than read against the wrong text.
  */
 
-import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { digestString } from '../digest.js';
@@ -22,6 +21,7 @@ import { carriesTheFile } from './carried-text.js';
 import { recordedBlocks } from './coverage-rows.js';
 import moduleIds from './module-id.cjs';
 import { fileOrNone, insideRoot, isMissing, mayTake, projectPath, type CapturedModule } from './instrumented-modules.js';
+import { comparedText, peekedText } from './served-text.js';
 import { handedTexts, rawFrame, type RawFrame } from './source-lines.js';
 import type { UnmappedStep } from './unmapped-transforms.js';
 
@@ -345,7 +345,7 @@ export function mapsBack(path: string, code: string, map: ComposedMap | undefine
 }
 
 function readOriginal(path: string): string {
-  return readFileSync(path, 'utf8');
+  return comparedText(path);
 }
 
 /**
@@ -473,7 +473,7 @@ async function deriveModule(
   const path = resolve(root, file);
   let disk: string;
   try {
-    disk = await readFile(path, 'utf8');
+    disk = peekedText(path) ?? await readFile(path, 'utf8');
   } catch (error) {
     if (isMissing(error)) return undefined;
     throw error;

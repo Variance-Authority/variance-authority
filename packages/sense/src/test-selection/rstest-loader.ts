@@ -30,6 +30,7 @@ import { cleanId } from './instrumented-modules.js';
 import { AFTER_LOADER, unprobedFiles } from './rstest-loaders.js';
 import { namesItsMap } from './source-lines.js';
 import { runOf, type SelectionRun } from './selection-run.js';
+import { servedText } from './served-text.js';
 
 /** What the loader asks of the options its rule carries. */
 export interface SelectionLoaderOptions {
@@ -54,8 +55,10 @@ export interface SelectionLoaderContext {
  * Any other module — one the run does not cut, the seam's own setup shim, a
  * build whose snapshot names no run — is handed back exactly as it arrived.
  */
-function instrumentModule(this: SelectionLoaderContext, code: string): void {
+function instrumentModule(this: SelectionLoaderContext, disk: string): void {
   const file = cleanId(this.resourcePath);
+  // Rspack read the file below Node, so a text `variance janus` serves reaches the build only here.
+  const code = servedText(file) ?? disk;
   const run = runOf(this.getOptions().coverageFile);
   // This seam's own setup module is a file under the project root like any
   // other, so it is excluded by path rather than by the shape of its name.
