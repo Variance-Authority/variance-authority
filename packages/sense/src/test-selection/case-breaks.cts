@@ -27,6 +27,22 @@ function deadlineAfter({ factor, floor }: Deadline, unbroken: number): number {
   return Math.max(floor, Math.ceil(unbroken * factor));
 }
 
+/**
+ * How many break attempts one closing clean attempt vouches for, in a case
+ * planned `breaks` of them. A run that stalls loses the attempts since the last
+ * clean one, so a larger group loses more to each stall, and a smaller one runs
+ * more clean attempts: a stall loses at most eight or a sixteenth of the case's
+ * breaks, and a case of many breaks closes sixteen times at most.
+ */
+function groupOf(breaks: number): number {
+  return Math.max(8, Math.ceil(breaks / 16));
+}
+
+/** How many closing clean attempts a case planned `breaks` of them runs at most. */
+function closingsOf(breaks: number): number {
+  return Math.ceil(breaks / groupOf(breaks));
+}
+
 /** What `proves` hands the runner: the test file by its real path, where the lines go, each case's breaks by its recorded name, and the deadline a break attempt has. */
 interface BreakPlan {
   readonly file: string;
@@ -126,4 +142,4 @@ function linesOf(text: string): AttemptLine[] {
 // `proves` requires this first in every Node process a shared run starts, so a process that opens no attempt, such as one a case starts, still has the switch. Without the plan it installs nothing, so served code runs as written.
 switchboard();
 
-export = { PLAN_VARIABLE, SWITCH, deadlineAfter, switchboard, linesOf };
+export = { PLAN_VARIABLE, SWITCH, deadlineAfter, groupOf, closingsOf, switchboard, linesOf };

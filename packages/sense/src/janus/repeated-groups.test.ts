@@ -25,18 +25,34 @@ const tried = (id: number, at: number) => [
   { name: 'one', repeat: at, break: id, reached: true, failed: true, message: 'broke' },
 ];
 
+/** The switches that `functions` pass in the served `text`, every one of them off. */
+function hitsIn(text: string, functions: readonly number[]): number[] {
+  const hit = new Set<number>();
+  const global = globalThis as Record<symbol, unknown>;
+  const key = Symbol.for(caseBreaks.SWITCH);
+  const held = global[key];
+  global[key] = (id: number) => void hit.add(id);
+  try {
+    new Function(`${text.replaceAll('export ', '')};${functions.map((at) => `f${at}();`).join('')}`)();
+  } finally {
+    global[key] = held;
+  }
+  return [...hit];
+}
+
 /**
  * Ask five breaks of the case `one`, whose run in each pass writes what `says`
  * gives for the breaks it was planned, and goes quiet after it when `stalls`.
- * Gives each break's verdict, the breaks each pass planned, and the breaks left
- * to a run of their own.
+ * `hits` runs the named functions of the source as the pass serves it, and gives
+ * the switches they passed. Gives each break's verdict, the breaks each pass
+ * planned, and the breaks left to a run of their own.
  */
-async function asked(says: (ids: readonly number[], pass: number) => { lines: readonly object[]; stalls?: boolean }) {
+async function asked(says: (ids: readonly number[], pass: number, hits: (functions: readonly number[]) => number[]) => { lines: readonly object[]; stalls?: boolean }) {
   const planned: number[][] = [];
-  const run: RepeatRun = async (_files, _deadline, { env, signal }) => {
+  const run: RepeatRun = async (files, _deadline, { env, signal }) => {
     const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
     planned.push(cases.one!);
-    const { lines, stalls } = says(cases.one!, planned.length);
+    const { lines, stalls } = says(cases.one!, planned.length, (functions) => hitsIn(Object.values(files)[0]!, functions));
     appendFileSync(join(out, '1.jsonl'), [{ planned: 1 }, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''));
     if (stalls === true) await new Promise((stopped) => signal.addEventListener('abort', stopped, { once: true }));
     return { served: { late: false, unread: [] } };
@@ -64,6 +80,17 @@ describe('a case closed by a clean attempt after each group of its breaks', () =
     expect(verdicts).toEqual(['failed', 'failed', 'failed', undefined, 'failed']);
   });
 
+  it('still sees, in a later pass, a clean attempt that no longer enters a region judged in an earlier one', async () => {
+    const { verdicts, planned } = await asked((ids, pass, hits) =>
+      pass === 1
+        ? { lines: [clean(hits(ALL)), ...tried(0, 1), clean(hits(ALL), true), { name: 'one', repeat: 3, break: 1, begun: true }], stalls: true }
+        : { lines: [clean(hits(ALL)), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(hits([1, 2, 3, 4]), true)] },
+    );
+
+    expect(planned).toEqual([5, 3]);
+    expect(verdicts).toEqual(['failed', undefined, undefined, undefined, undefined]);
+  });
+
   it('judges no break tried after the last clean attempt of a run that ended there', async () => {
     const { verdicts } = await asked(() => ({ lines: [clean(ALL), ...tried(0, 1), ...tried(1, 2), clean(ALL, true), ...tried(2, 4), ...tried(3, 5)] }));
 
@@ -73,9 +100,10 @@ describe('a case closed by a clean attempt after each group of its breaks', () =
   it('judges a group only when the clean attempts on both sides of it took the path the first one took', async () => {
     const between = (middle: object[]) => asked(() => ({ lines: [clean(ALL), ...tried(0, 1), clean(ALL, true), ...tried(1, 3), ...middle, ...tried(2, 5), clean(ALL, true), ...tried(3, 7), clean(ALL, true)] }));
 
-    const judged = ['failed', undefined, undefined, 'failed', undefined];
-    expect((await between([clean([0, 1], true)])).verdicts).toEqual(judged);
-    expect((await between([clean(ALL, true), { name: 'one', late: true }])).verdicts).toEqual(judged);
+    expect((await between([clean([0, 1], true)])).verdicts).toEqual(['failed', undefined, undefined, 'failed', undefined]);
+    // The seam tries no break once a case failed late.
+    const late = await asked(() => ({ lines: [clean(ALL), ...tried(0, 1), clean(ALL, true), ...tried(1, 3), clean(ALL, true), { name: 'one', late: true }] }));
+    expect(late.verdicts).toEqual(['failed', undefined, undefined, undefined, undefined]);
   });
 
   it('judges nothing of a case that ran twice', async () => {

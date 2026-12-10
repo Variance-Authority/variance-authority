@@ -19,15 +19,6 @@ import seam = require('./case-breaks.cjs');
 const now = perf.performance.now.bind(perf.performance);
 const clock = { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout };
 
-/**
- * How many break attempts one closing clean attempt vouches for, in a case
- * planned `breaks` of them. A run that stalls loses the attempts since the last
- * clean one, so a larger group loses more to each stall, and a smaller one runs
- * more clean attempts: a stall loses at most eight or a sixteenth of the case's
- * breaks, and a case of many breaks closes sixteen times at most.
- */
-const groupOf = (breaks: number): number => Math.max(8, Math.ceil(breaks / 16));
-
 type Board = NonNullable<ReturnType<typeof seam.switchboard>>;
 
 /** The timers Vitest keeps from before a test can fake the clock, and sets its limit on each test function with. */
@@ -178,7 +169,7 @@ function hooksOf(board: Board) {
      * Give each planned case a repeat per break and one to close each group on, and say
      * how many there are. A concurrent case is declined, and so is one in a
      * concurrent suite, which runs beside its siblings, since one switch
-     * cannot tell two cases apart; so are a case expected to fail and one the
+     * cannot tell two cases apart; so are cases that share a name, a case expected to fail and one the
      * project repeats or retries itself, whose retry would run the attempt again
      * under the next break. Gives, per file of the plan, the names of the
      * tests it plans nothing for or declines, for the runner to skip: a run of
@@ -190,16 +181,22 @@ function hooksOf(board: Board) {
         if (real(file.filepath) !== plan.file) continue;
         const unplanned = new Set<string>();
         let count = 0;
+        const named = new Map<string, number>();
+        const tally = (task: Task): void => {
+          task.tasks?.forEach(tally);
+          if (task.type === 'test') named.set(testName(task), (named.get(testName(task)) ?? 0) + 1);
+        };
+        tally(file);
         const visit = (task: Task, beside: boolean): void => {
           task.tasks?.forEach((each) => visit(each, beside || task.concurrent === true));
           if (task.type !== 'test') return;
           const name = testName(task);
           const breaks = plan.cases[name];
-          if (breaks === undefined || breaks.length === 0 || beside || task.concurrent === true || task.fails === true || (task.repeats ?? 0) > 0 || retries(task) > 0) {
+          if (breaks === undefined || breaks.length === 0 || named.get(name) !== 1 || beside || task.concurrent === true || task.fails === true || (task.repeats ?? 0) > 0 || retries(task) > 0) {
             unplanned.add(name);
             return;
           }
-          task.repeats = breaks.length + Math.ceil(breaks.length / groupOf(breaks.length));
+          task.repeats = breaks.length + seam.closingsOf(breaks.length);
           planned.set(task, { name, breaks, tried: 0, open: 0 });
           count += 1;
         };
@@ -221,7 +218,7 @@ function hooksOf(board: Board) {
         return;
       }
       closed(test, own);
-      while (own.cleanFailed !== true && own.open < groupOf(own.breaks.length) && own.tried < own.breaks.length) {
+      while (own.cleanFailed !== true && own.open < seam.groupOf(own.breaks.length) && own.tried < own.breaks.length) {
         const id = own.breaks[own.tried++]!;
         if (own.hit?.has(id) !== true) continue;
         const begun = { name: own.name, repeat: repeats, break: id, begun: true } as const;

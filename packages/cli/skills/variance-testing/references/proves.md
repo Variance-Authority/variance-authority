@@ -19,15 +19,15 @@ runs: the file is served with each break behind a switch of its own, its tests
 are split across as many runs as go at once, and each test that entered a
 break is repeated in its run once per break its attempt with nothing broken
 reached, with that switch on alone, and once more with nothing broken after
-every eight of those, or every sixteenth of them in a test with more than 128,
-and after the last. A break
+each group of those and after the last. A break
 those runs cannot judge gets a run of its own, fewest other tests first, up to
 20 breaks: one reached as its module loads, in a hook outside any test or in a
 process the test starts, one
 whose test failed or was skipped with nothing broken, one whose group
 has an attempt with nothing broken on either side that ended otherwise than
 the first, one its test did not reach with the switch on, every
-break entered by a test running `concurrent`, expected to fail, or repeated or
+break entered by a test running `concurrent`, sharing its full name with
+another, expected to fail, or repeated or
 retried by the project, and every break under a runner without that seam. A
 shared run that goes quiet under a break, or exits under it on its own as a worker
 out of memory does, leaves that break to a run of its own, and the breaks it

@@ -3,8 +3,8 @@
  * Every break of a test file judged in a few shared runs: the file is served
  * once with each break behind a switch (`switchedText`), its cases are split
  * across as many runs as breaks go at once, and the runner's seam repeats each
- * case once per break its clean attempt reached, that switch on alone, then
- * clean again. Each break answers with the tests its attempts judged, as
+ * case once per break its clean attempt reached, that switch on alone, and
+ * clean again after each group of them. Each break answers with the tests its attempts judged, as
  * `judge` says, and the caller says which break a run of its own judges. The first run goes alone until its seam says what it
  * planned, so a runner without one (Jest and Rstest have none yet) costs a run.
  */
@@ -118,10 +118,13 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
       seamed = await current.seamed();
       for (let stalled = await current.stalled(), pass = 1; stalled.breaks.size > 0 && !stopped; pass += 1) {
         for (const own of stalled.breaks) if (unsaid(passed[own]!).length > 0) alone.add(passed[own]!);
-        const again = passed.filter((id) => !alone.has(id) && unsaid(id).some((name) => stalled.cases.has(name)));
-        if (again.length === 0) break;
+        const left = breaks.map((_, id) => (alone.has(id) ? [] : unsaid(id).filter((name) => stalled.cases.has(name))));
+        const planned = new Set(left.flat());
+        if (planned.size === 0) break;
+        // Every region a planned case entered keeps its switch, judged or not: a clean attempt that no longer enters one took another path.
+        const again = breaks.flatMap(({ tests: entered }, id) => (entered.some((name) => planned.has(name)) ? [id] : []));
         await current.stop();
-        current = onePass(run, join(scratch, `pass-${pass}`), root, file, again.map((id) => ({ ...breaks[id]!, tests: unsaid(id).filter((name) => stalled.cases.has(name)) })), policy, width);
+        current = onePass(run, join(scratch, `pass-${pass}`), root, file, again.map((id) => ({ ...breaks[id]!, tests: left[id]! })), policy, width);
         if (idleFor !== undefined) current.idle(idleFor);
         keep(await current.judged(tests), again);
         passed = again;
@@ -208,7 +211,7 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
 /** The cases split into at most `width` parts with as near as may be as many attempts each, the cases with the most breaks placed first. */
 function shardsOf(cases: ReadonlyMap<string, readonly number[]>, width: number): Map<string, readonly number[]>[] {
   const held = [...cases];
-  const { owner } = place(held.map(([key, ids]) => ({ key, costs: [ids.length + 2] })), Math.min(width, cases.size));
+  const { owner } = place(held.map(([key, ids]) => ({ key, costs: [1 + ids.length + caseBreaks.closingsOf(ids.length)] })), Math.min(width, cases.size));
   const shards = Array.from({ length: Math.min(width, cases.size) }, () => new Map<string, readonly number[]>());
   held.forEach(([name, ids], at) => shards[owner[at]! - 1]!.set(name, ids));
   return shards;
@@ -363,10 +366,8 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
     // Reached as its module loads, in a hook or in a process the case starts.
     if ('outside' in line) outside.add(line.outside);
     else if ('begun' in line) begun.set(key(line.name, line.break), line.repeat);
-    else if ('hit' in line && line.control !== true) {
-      for (const id of cases.get(line.name)?.hit ?? []) ended.delete(key(line.name, id));
-      cases.set(line.name, { hit: cases.has(line.name) || line.failed || line.skipped === true ? undefined : new Set(line.hit), open: [], closed: [], sound: true });
-    } else {
+    else if ('hit' in line && line.control !== true) cases.set(line.name, { hit: cases.has(line.name) || line.failed || line.skipped === true ? undefined : new Set(line.hit), open: [], closed: [], sound: true });
+    else {
       const own = cases.get(line.name);
       if (own === undefined) continue;
       if ('hit' in line) {
