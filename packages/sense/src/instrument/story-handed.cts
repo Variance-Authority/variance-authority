@@ -91,12 +91,9 @@ function createHanded(): Handed {
     return `${sighting.ref} ${sighting.kind}`;
   };
 
-  // What a path a guard tests one level below a binding holds — `o.constructor`, `key[1]` — named after the bindings
-  // and handed no value, so the instrumented code never reads it. It is read the way `kindOf` reads: own data
-  // properties up the prototype chain, never a getter and never through a proxy. A property no link holds is
-  // `undefined`, as the code reads it; one behind a getter or a proxy, or below `null` or `undefined`, is left out,
-  // and so is every one where no proxy can be told apart. Below a string or a number it is read from the wrapper the
-  // code's own read makes.
+  // What a path a guard tests one level below a binding holds (`o.constructor`, `key[1]`), named after the bindings
+  // with no value handed, read as `kindOf` reads: own data properties up the prototype chain, never a getter or a proxy;
+  // one no link holds is `undefined`, and one a getter or a proxy holds, or where no proxy can be told, is left out.
   const absent = Symbol('absent');
   const object = (value: unknown): value is object => value !== null && (typeof value === 'object' || typeof value === 'function');
   const below = (names: readonly string[], values: readonly unknown[], path: string): { value: unknown } | typeof absent => {
