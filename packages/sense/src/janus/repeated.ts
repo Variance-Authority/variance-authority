@@ -86,10 +86,12 @@ interface Shard {
  * of. A case its run went quiet or exited under ran no later break and no
  * clean attempt to close the ones since the last, so none of those is judged:
  * another pass tries them without the break it stalled on, until no pass
- * stalls.
+ * stalls. A run that stalled or was stopped keeps no group of a name in
+ * `shared`, the names the record holds more than once: the other case of it
+ * may not have started.
  */
-export function repeatedRun(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Repeating {
-  let current = onePass(run, scratch, root, file, breaks, policy, width);
+export function repeatedRun(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number, shared: ReadonlySet<string> = new Set()): Repeating {
+  let current = onePass(run, scratch, root, file, breaks, policy, width, shared);
   let idleFor: number | undefined;
   let stopped = false;
   const alone = new Set<number>();
@@ -124,7 +126,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
         // Every region a planned case entered keeps its switch, judged or not: a clean attempt that no longer enters one took another path.
         const again = breaks.flatMap(({ tests: entered }, id) => (entered.some((name) => planned.has(name)) ? [id] : []));
         await current.stop();
-        current = onePass(run, join(scratch, `pass-${pass}`), root, file, again.map((id) => ({ ...breaks[id]!, tests: left[id]! })), policy, width);
+        current = onePass(run, join(scratch, `pass-${pass}`), root, file, again.map((id) => ({ ...breaks[id]!, tests: left[id]! })), policy, width, shared);
         if (idleFor !== undefined) current.idle(idleFor);
         keep(await current.judged(tests), again);
         passed = again;
@@ -137,7 +139,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
 }
 
 /** One pass of the runs over `breaks`, and which breaks and cases each run that went quiet or exited under a break was repeating. */
-function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Omit<Repeating, 'alone' | 'seamed' | 'unsaid'> & { seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
+function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number, shared: ReadonlySet<string>): Omit<Repeating, 'alone' | 'seamed' | 'unsaid'> & { seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
   const files = new Map<string, { source: string; ids: number[] }>();
   breaks.forEach(({ path, source }, id) => {
     const held = files.get(path) ?? { source, ids: [] };
@@ -171,6 +173,18 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
   const rest = (shards[0]?.seamed ?? Promise.resolve(false)).then((seamed) => {
     if (seamed && !stopped) for (let at = 1; at < split.length; at++) shards.push(start(at));
   });
+  // Each run's lines, and the breaks it stalled under, undefined when it did not stall: it went quiet, or exited on its own under a break it began, as a worker out of memory does. One stopped at its whole deadline did not. `whole` when it ended on its own under no break.
+  const ended = async () => {
+    await rest;
+    return Promise.all(split.map(async (shard, at) => {
+      const said = await shards[at]?.said;
+      if (said === undefined) return undefined;
+      const { lines, idled, exited } = said;
+      const over = new Set(lines.flatMap((line) => ('reached' in line ? [`${line.name}\0${line.break}`] : [])));
+      const under = lines.flatMap((line) => ('begun' in line && shard.has(line.name) && !over.has(`${line.name}\0${line.break}`) ? [line.break] : []));
+      return { lines, idled, whole: exited && under.length === 0, under: idled || (exited && under.length > 0) ? under : undefined };
+    }));
+  };
   return {
     seamed: () => rest.then(() => shards[0]?.seamed),
     idle: (milliseconds) => {
@@ -184,24 +198,18 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
       await Promise.allSettled(shards.map((shard) => shard.said));
     },
     judged: async (tests) => {
-      await rest;
-      const said = await Promise.all(split.map((_, at) => shards[at]?.said));
+      const said = await ended();
       const idled = new Set(split.flatMap((shard, at) => (said[at]?.idled === true ? [...shard.keys()] : [])));
-      return judge(said.flatMap((each) => each?.lines ?? []), breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, idled, root, file, fine, policy);
+      const lines = said.flatMap((each) => each?.lines.filter((line) => each.whole || !('control' in line && shared.has(line.name))) ?? []);
+      return judge(lines, breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, idled, root, file, fine, policy);
     },
     stalled: async () => {
-      await rest;
-      const said = await Promise.all(split.map((_, at) => shards[at]?.said));
       const stalled = { breaks: new Set<number>(), cases: new Set<string>() };
-      split.forEach((shard, at) => {
-        if (said[at] === undefined) return;
-        const { lines, idled, exited } = said[at];
-        const ended = new Set(lines.flatMap((line) => ('reached' in line ? [`${line.name}\0${line.break}`] : [])));
-        const under = lines.flatMap((line) => ('begun' in line && shard.has(line.name) && !ended.has(`${line.name}\0${line.break}`) ? [line.break] : []));
-        // A run that went quiet, or exited on its own under a break it began, as a worker out of memory does, stalled there; one stopped at its whole deadline did not. A case it never began is left as unjudged as the one it stalled on.
-        if (!idled && !(exited && under.length > 0)) return;
-        for (const name of shard.keys()) stalled.cases.add(name);
-        for (const id of under) stalled.breaks.add(id);
+      (await ended()).forEach((each, at) => {
+        if (each?.under === undefined) return;
+        // A case the run never began is left as unjudged as the one it stalled on.
+        for (const name of split[at]!.keys()) stalled.cases.add(name);
+        for (const id of each.under) stalled.breaks.add(id);
       });
       return stalled;
     },

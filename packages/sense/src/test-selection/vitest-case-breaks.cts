@@ -169,7 +169,7 @@ function hooksOf(board: Board) {
      * Give each planned case a repeat per break and one to close each group on, and say
      * how many there are. A concurrent case is declined, and so is one in a
      * concurrent suite, which runs beside its siblings, since one switch
-     * cannot tell two cases apart; so are cases that share a name, a case expected to fail and one the
+     * cannot tell two cases apart; so are a case expected to fail and one the
      * project repeats or retries itself, whose retry would run the attempt again
      * under the next break. Gives, per file of the plan, the names of the
      * tests it plans nothing for or declines, for the runner to skip: a run of
@@ -181,18 +181,12 @@ function hooksOf(board: Board) {
         if (real(file.filepath) !== plan.file) continue;
         const unplanned = new Set<string>();
         let count = 0;
-        const named = new Map<string, number>();
-        const tally = (task: Task): void => {
-          task.tasks?.forEach(tally);
-          if (task.type === 'test') named.set(testName(task), (named.get(testName(task)) ?? 0) + 1);
-        };
-        tally(file);
         const visit = (task: Task, beside: boolean): void => {
           task.tasks?.forEach((each) => visit(each, beside || task.concurrent === true));
           if (task.type !== 'test') return;
           const name = testName(task);
           const breaks = plan.cases[name];
-          if (breaks === undefined || breaks.length === 0 || named.get(name) !== 1 || beside || task.concurrent === true || task.fails === true || (task.repeats ?? 0) > 0 || retries(task) > 0) {
+          if (breaks === undefined || breaks.length === 0 || beside || task.concurrent === true || task.fails === true || (task.repeats ?? 0) > 0 || retries(task) > 0) {
             unplanned.add(name);
             return;
           }

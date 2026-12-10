@@ -424,14 +424,6 @@ describe('caseBreaks', () => {
     expect(await kinds('late')).toEqual([...first, 'late']);
   });
 
-  it('plans neither of two cases of one name, whose attempts one name cannot tell apart', async () => {
-    const twins: Task[] = [{ type: 'test', name: 'one' }, { type: 'test', name: 'one' }, { type: 'test', name: 'two' }];
-    await planned({ one: [0], two: [1] }, twins);
-
-    expect(twins.map(({ repeats }) => repeats)).toEqual([undefined, undefined, 2]);
-    expect(await lines()).toEqual([{ planned: 1 }]);
-  });
-
   it('closes a case of many breaks sixteen times, however many it has', async () => {
     const ids = Array.from({ length: 320 }, (_, id) => id);
     const test: Task = { type: 'test', name: 'one' };

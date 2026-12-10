@@ -42,24 +42,26 @@ function hitsIn(text: string, functions: readonly number[]): number[] {
 
 /**
  * Ask five breaks of the case `one`, whose run in each pass writes what `says`
- * gives for the breaks it was planned, and goes quiet after it when `stalls`.
+ * gives for the breaks it was planned, and goes quiet after it when `stalls`, or
+ * is stopped at its whole deadline when `late`.
  * `hits` runs the named functions of the source as the pass serves it, and gives
  * the switches they passed. Gives each break's verdict, the breaks each pass
- * planned, and the breaks left to a run of their own.
+ * planned, and the breaks left to a run of their own. `shared` is the names the
+ * record holds more than once.
  */
-async function asked(says: (ids: readonly number[], pass: number, hits: (functions: readonly number[]) => number[]) => { lines: readonly object[]; stalls?: boolean }) {
+async function asked(says: (ids: readonly number[], pass: number, hits: (functions: readonly number[]) => number[]) => { lines: readonly object[]; stalls?: boolean; late?: boolean }, shared: ReadonlySet<string> = new Set()) {
   const planned: number[][] = [];
   const run: RepeatRun = async (files, _deadline, { env, signal }) => {
     const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
     planned.push(cases.one!);
-    const { lines, stalls } = says(cases.one!, planned.length, (functions) => hitsIn(Object.values(files)[0]!, functions));
+    const { lines, stalls, late = false } = says(cases.one!, planned.length, (functions) => hitsIn(Object.values(files)[0]!, functions));
     appendFileSync(join(out, '1.jsonl'), [{ planned: 1 }, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''));
     if (stalls === true) await new Promise((stopped) => signal.addEventListener('abort', stopped, { once: true }));
-    return { served: { late: false, unread: [] } };
+    return { served: { late, unread: [] } };
   };
   const functions = (sourceCut(SOURCE, 'src.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
   const breaks = functions.map((span) => ({ path: join(root, 'src.js'), source: SOURCE, span, operator: 'returnsNothing' as const, tests: ['one'] }));
-  const repeating = repeatedRun(run, await mkdtemp(join(root, 'scratch-')), root, 'a.test.ts', breaks, EXTREME, 1);
+  const repeating = repeatedRun(run, await mkdtemp(join(root, 'scratch-')), root, 'a.test.ts', breaks, EXTREME, 1, shared);
   repeating.idle(50);
   const ends = await repeating.judged(new Set(['one']));
   return { verdicts: ends.map((each) => each?.get('one')?.verdict), planned: planned.map((ids) => ids.length), alone: [...repeating.alone()] };
@@ -104,6 +106,26 @@ describe('a case closed by a clean attempt after each group of its breaks', () =
     // The seam tries no break once a case failed late.
     const late = await asked(() => ({ lines: [clean(ALL), ...tried(0, 1), clean(ALL, true), ...tried(1, 3), clean(ALL, true), { name: 'one', late: true }] }));
     expect(late.verdicts).toEqual(['failed', undefined, undefined, undefined, undefined]);
+  });
+
+  it('keeps no group from a run that went quiet or was stopped when the record holds the name twice, since the other case of it may not have started', async () => {
+    const whole = (ids: readonly number[]) => [clean(ids), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(ids, true)];
+    const copies = (second: number) =>
+      asked((_, pass, hits) => {
+        const hit = hits(ALL);
+        return pass === 1
+          ? { lines: [clean(hit), ...tried(0, 1), clean(hit, true), { name: 'one', repeat: 3, break: 1, begun: true }], stalls: true }
+          : { lines: Array.from({ length: second }, () => whole(hit)).flat() };
+      }, new Set(['one']));
+
+    // The command ran both: neither is judged, as when no run goes quiet.
+    expect(await copies(2)).toMatchObject({ planned: [5, 4], verdicts: ALL.map(() => undefined) });
+    // It ran one, as with one project of two named: the next pass judges it.
+    expect((await copies(1)).verdicts.filter((each) => each === 'failed')).toHaveLength(4);
+    // Stopped at its whole deadline, it may not have started the other either.
+    const cut = { lines: [clean(ALL), ...tried(0, 1), clean(ALL, true)], late: true };
+    expect((await asked(() => cut, new Set(['one']))).verdicts[0]).toBeUndefined();
+    expect((await asked(() => cut)).verdicts[0]).toBe('failed');
   });
 
   it('judges nothing of a case that ran twice', async () => {

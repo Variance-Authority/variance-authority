@@ -26,8 +26,8 @@ process the test starts, one
 whose test failed or was skipped with nothing broken, one whose group
 has an attempt with nothing broken on either side that ended otherwise than
 the first, one its test did not reach with the switch on, every
-break entered by a test running `concurrent`, sharing its full name with
-another, expected to fail, or repeated or
+break entered by a test running `concurrent`, running twice under one full
+name, expected to fail, or repeated or
 retried by the project, and every break under a runner without that seam. A
 shared run that goes quiet under a break, or exits under it on its own as a worker
 out of memory does, leaves that break to a run of its own, and the breaks it
