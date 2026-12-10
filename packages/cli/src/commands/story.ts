@@ -4,7 +4,8 @@
  * story a run writes under `VARIANCE_AUTHORITY_STORY=1` and prints a route
  * through declarations, drawn at the finest level that fits and narrowed a part at a time,
  * by the reading `@variance-authority/sense/story` holds. `--compare` sets readings
- * against each other (`story-compare.ts`), or, with no story taped, the
+ * against each other (`story-compare.ts`), two labels for every case when none is
+ * named (`story-compare-run.ts`), or, with no story taped, the
  * record's (`story-outcomes.ts`); a case with no story taped is explained from
  * the record (`story-explain.ts`). Which runner writes the story is not its
  * business: any runner with the seam installed does.
@@ -39,6 +40,7 @@ import { OperatorError } from '../exit.js';
 import { packageName, packageOf } from '../package-home.js';
 import type { ParsedStory, StoryZoom } from '../story-args.js';
 import { compareCases, compareStory, formatComparison, labelled, listed, type ComparedCase } from './story-compare.js';
+import { compareRun, formatRun, type ComparedRun } from './story-compare-run.js';
 import { pageJson, pageText } from './story-page.js';
 import { explainedCase, formatExplained, type Explained } from './story-explain.js';
 import { formatOutcomes, recordedOutcomes, type RecordedOutcomes } from './story-outcomes.js';
@@ -61,6 +63,7 @@ export type StoryAnswer =
     };
   }
   | { readonly comparison: Comparison; readonly cases?: readonly ComparedCase[] }
+  | { readonly run: ComparedRun }
   | RecordedOutcomes
   | { readonly explained: Explained }
   | { readonly stories: readonly StoryEntry[] };
@@ -99,6 +102,8 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
     ].filter(Boolean);
     throw new OperatorError(`no story is written for ${asked.join(' and ')}; ${all.length} ${all.length === 1 ? 'is' : 'are'} written here, and \`variance story\` alone lists them`);
   }
+  // Labels are what a run is recorded under, so with no case named they compare every case, however many there are.
+  if (parsed.name === undefined && typeof compare === 'object') return { run: compareRun(parsed.root, matching, compare.labels) };
   // Readings are listed newest first within a case, so a case's first is its newest.
   const cases = new Set(matching.map(caseOf));
   if (cases.size > 1) return { stories: matching };
@@ -157,6 +162,7 @@ const AROUND = 3;
 
 export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): string {
   if ('comparison' in answer) return formatComparison(answer.comparison, format, answer.cases);
+  if ('run' in answer) return formatRun(answer.run, format);
   if ('outcomes' in answer) return formatOutcomes(answer.outcomes, format);
   if ('explained' in answer) return formatExplained(answer.explained, format);
   if ('stories' in answer) return storiesText(answer.stories, format);
