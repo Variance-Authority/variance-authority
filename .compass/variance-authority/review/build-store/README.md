@@ -83,6 +83,8 @@ damage rather than as a run that kept nothing.
   for a subject, and which statement of its origin stands
 - `packages/tribunal/src/catalog-place.ts` — an origin's place in the tree
 - `packages/tribunal/src/catalog-versions.ts` — one subject's kept pictures and variants
+- `packages/tribunal/src/kept-from.ts` — the place that keeps a picture, as a shared
+  address writes it
 - `packages/tribunal/src/catalog.ts`, `worker-catalog.ts` — one page of that tree,
   searched, and the picture of one subject
 - `packages/tribunal/src/review-types.ts` — the shapes, kept free of a database

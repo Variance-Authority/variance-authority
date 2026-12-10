@@ -1,4 +1,6 @@
 import { widenedFrom, type RenderIdentity } from '@variance-authority/core/format';
+import { identityFrom } from '@variance-authority/raster';
+import type { ObservationRecord } from '@variance-authority/report';
 import type { D1Like, D1PreparedLike } from './bindings.js';
 import { SHOWN, SHOWS_BUILD } from './catalog.js';
 import { familyOf } from './family.js';
@@ -26,13 +28,15 @@ export interface KeptPicture {
   readonly side: 'baseline' | 'before' | 'after';
   /** A baseline's label. Absent when it has none. */
   readonly label?: string;
-  /** The build that keeps it. For a baseline, the oldest kept build that drew the same picture. */
+  /** The build that keeps it. For a baseline, the kept build it was approved in, else the oldest that drew the same picture. */
   readonly build?: string;
   readonly commit?: string;
   readonly branch?: string;
   readonly at: string;
-  /** What drew it. Absent for a before drawn by another renderer than its build's, when nothing kept says which. */
+  /** What drew it. Absent for a before its run says another machine drew. */
   readonly renderer?: RenderIdentity;
+  /** How the renderer of such a before differs from its build's, as the run wrote it: `field before → after`. */
+  readonly moved?: readonly string[];
   readonly size?: { readonly width: number; readonly height: number };
 }
 
@@ -157,58 +161,53 @@ export async function readVersions(
 
 const WHAT = 'a kept picture';
 
-/** A baseline records no build. The oldest kept one that drew its picture is the nearest to where it is from. */
+/**
+ * The kept build a baseline is from. Of those that drew its picture: one with its
+ * renderer, then the last one approved, then the oldest, for a baseline no approval made.
+ */
 const DREW = `
   LEFT JOIN builds b ON b.project = k.project AND b.build = (
-    SELECT s.build FROM build_subjects s
+    SELECT s.build FROM build_subjects s JOIN builds e ON e.project = s.project AND e.build = s.build
      WHERE s.after_key = k.object_key AND s.project = k.project AND s.subject = k.subject
-     ORDER BY s.at_ms, s.build LIMIT 1)`;
+     ORDER BY coalesce(s.candidate_identity, e.identity) = k.identity DESC,
+              (SELECT max(c.seq) FROM changelog c
+                WHERE c.project = s.project AND c.subject = s.subject AND c.build = s.build) DESC NULLS LAST,
+              s.at_ms, s.build LIMIT 1)`;
 
 const BASELINE = `'baseline' AS side, k.object_key AS id, k.identity_digest AS digest,
   nullif(k.label, '') AS label, b.build, b."commit", b.branch, k.at, k.identity AS renderer, k.width, k.height`;
 
-const DREW_AFTER = 'coalesce(s.candidate_identity, b.identity)';
-
-/** A before whose run says another renderer drew it: the oldest place that kept it and names another. */
-const DREW_BEFORE = `(
-    SELECT was.identity FROM (
-      SELECT k.identity, k.at_ms FROM baselines k
-       WHERE k.object_key = s.before_key AND k.project = s.project AND k.subject = s.subject
-      UNION ALL
-      SELECT coalesce(d.candidate_identity, e.identity), d.at_ms
-        FROM build_subjects d JOIN builds e ON e.project = d.project AND e.build = d.build
-       WHERE d.after_key = s.before_key AND d.project = s.project AND d.subject = s.subject) was
-     WHERE was.identity <> ${DREW_AFTER} ORDER BY was.at_ms LIMIT 1)`;
-
 const BUILDS = `
   SELECT s.build, s.at_ms, s.after_key, s.before_key, b."commit", b.branch, b.at,
-         ${DREW_AFTER} AS after_renderer,
-         CASE WHEN s.signals ->> 'identity' IS NULL THEN ${DREW_AFTER} ELSE ${DREW_BEFORE} END AS before_renderer,
+         coalesce(s.candidate_identity, b.identity) AS renderer, s.signals,
          s.candidate_width, s.candidate_height, s.baseline_width, s.baseline_height
     FROM build_subjects s JOIN builds b ON b.project = s.project AND b.build = s.build
    WHERE s.project = ?1 AND s.subject = ?2 AND (s.after_key IS NOT NULL OR s.before_key IS NOT NULL)`;
 
 /** The pictures one build keeps of the subject, the after first. */
 function sidesOf(row: Row): readonly KeptPicture[] {
+  const signals = JSON.parse(optionalText(row, 'signals', WHAT) ?? '{}') as NonNullable<ObservationRecord['signals']>;
   return (['after', 'before'] as const).flatMap((side) => {
     const id = row[`${side}_key`];
     if (id === null) return [];
     const size = side === 'after' ? 'candidate' : 'baseline';
-    return toPicture({
+    const another = side === 'before' && signals.identity === 'machine';
+    const picture = toPicture({
       ...row,
       id,
       side,
       label: null,
-      renderer: row[`${side}_renderer`],
+      renderer: another ? null : row['renderer'],
       width: row[`${size}_width`],
       height: row[`${size}_height`],
     });
+    return another && signals.moved !== undefined ? { ...picture, moved: signals.moved } : picture;
   });
 }
 
 function toPicture(row: Row): KeptPicture {
   const side = text(row, 'side', WHAT) as KeptPicture['side'];
-  const renderer = optionalText(row, 'renderer', WHAT);
+  const renderer = identityFrom(JSON.parse(optionalText(row, 'renderer', WHAT) ?? 'null'));
   const label = optionalText(row, 'label', WHAT);
   const build = optionalText(row, 'build', WHAT);
   const commit = optionalText(row, 'commit', WHAT);
@@ -228,7 +227,7 @@ function toPicture(row: Row): KeptPicture {
     ...(commit === undefined ? {} : { commit }),
     ...(branch === undefined ? {} : { branch }),
     at: text(row, 'at', WHAT),
-    ...(renderer === undefined ? {} : { renderer: JSON.parse(renderer) as RenderIdentity }),
+    ...(renderer === null ? {} : { renderer }),
     ...(width === undefined || height === undefined ? {} : { size: { width, height } }),
   };
 }

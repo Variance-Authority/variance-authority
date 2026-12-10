@@ -148,30 +148,50 @@ describe('the versions of a subject', () => {
   });
 
   describe('whose renderer moved under a build', () => {
-    const signals = { document: 'unchanged', identity: 'machine', moved: ['engine chromium@130'] } as const;
-    const OLD = { ...IDENTITY, engine: 'chromium@130' };
-    const ofBefore = async (): Promise<unknown> =>
-      (await versions(CARD)).pictures.find(({ from }) => from === 'before:ci-2')?.renderer?.engine;
-
-    it('give the before the renderer of the baseline that holds it', async () => {
-      await put({ subject: CARD }, OLD);
+    const moved = ['engine chromium@130 → chromium@131'];
+    const ofBefore = async (signals: ObservationRecord['signals']): Promise<unknown> => {
+      // Both drew the same bytes, and neither is what the run compared with.
+      await push('ci-1', { [CARD]: { after: { ...after, bytes: PREVIOUS, identity: { ...IDENTITY, engine: 'chromium@129' } } } });
       await push('ci-2', { [CARD]: { before, after } }, { hour: 11, signals });
-      expect(await ofBefore()).toBe('chromium@130');
+      const { renderer, moved } = (await versions(CARD)).pictures.find(({ from }) => from === 'before:ci-2')!;
+      return [renderer?.engine, moved];
+    };
+
+    it('give the before what the run says moved, and no renderer found elsewhere', async () => {
+      expect(await ofBefore({ identity: 'machine', moved })).toEqual([undefined, moved]);
     });
 
-    it('give it the renderer of the build that drew it, and never the one it moved from', async () => {
-      await push('ci-1', { [CARD]: { after: { ...after, bytes: PREVIOUS, identity: OLD } } });
-      await put({ subject: CARD });
-      await push('ci-2', { [CARD]: { before, after } }, { hour: 11, signals });
-      expect(await ofBefore()).toBe('chromium@130');
+    it('give it neither when the run did not say what moved', async () => {
+      expect(await ofBefore({ identity: 'machine' })).toEqual([undefined, undefined]);
     });
 
-    it('give it none when nothing kept says what drew it', async () => {
-      await push('ci-2', { [CARD]: { before, after } }, { hour: 11, signals });
-      const kept = (await versions(CARD)).pictures.find(({ side }) => side === 'before');
-      expect(kept).toBeDefined();
-      expect(kept).not.toHaveProperty('renderer');
+    it('give it the renderer of its build when only the recipe moved', async () => {
+      expect(await ofBefore({ identity: 'recipe', moved: ['recipe a → b'] })).toEqual([IDENTITY.engine, undefined]);
     });
+  });
+
+  it('name the build whose approval made the baseline, before an older one that drew the same picture', async () => {
+    const approve = async (build: string): Promise<void> => {
+      const path = `/review/builds/${build}/subjects/${encodeURIComponent(CARD)}/decision`;
+      const answer = await call(path, REVIEW, { decision: 'approved', by: 'marina' });
+      expect(answer.status).toBe(200);
+    };
+    const baselines = async (): Promise<unknown> =>
+      told(await versions(CARD)).filter(([side]) => side === 'baseline').map(([, ...rest]) => rest);
+
+    await push('ci-1', { [CARD]: { after } }, { commit: 'aaa', branch: 'feat/abandoned' });
+    await push('ci-2', { [CARD]: { after } }, { hour: 11, commit: 'bbb', branch: 'feat/approved' });
+    await approve('ci-2');
+    expect(await baselines()).toEqual([['ci-2', 'bbb', 'feat/approved', IDENTITY.engine]]);
+
+    await push('ci-3', { [CARD]: { after: { ...after, identity: FIREFOX } } }, { hour: 12, commit: 'ccc', branch: 'feat/firefox' });
+    await approve('ci-3');
+    expect(await baselines()).toEqual(
+      expect.arrayContaining([
+        ['ci-2', 'bbb', 'feat/approved', IDENTITY.engine],
+        ['ci-3', 'ccc', 'feat/firefox', 'firefox-140'],
+      ]),
+    );
   });
 
   it('have the ids a build gives for its two sides, and a build pushed again gives new ones', async () => {

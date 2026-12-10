@@ -156,7 +156,9 @@ function useVersions(client: ReviewClient, side: Compared | undefined): Versions
   const read = held !== undefined && held.of.subject === side?.subject ? held : undefined;
   const exact = side === undefined ? undefined : read?.pictures.find((each) => isAt(each, side));
   const needed = side !== undefined && (read === undefined || (exact === undefined && !isSame(read.of, side)));
-  if (needed && (asked === undefined || !isSame(asked, side))) setAsked(side);
+  // Back on a list still held, it is the one asked for again, and a failure of the other is dropped.
+  const wanted = needed ? side : read?.of;
+  if (wanted !== undefined && (asked === undefined || !isSame(asked, wanted))) setAsked(wanted);
 
   // A variant just chosen is drawn from the list it was chosen on, while its own is read.
   const chosen = held?.variants?.find((each) => each.subject === side?.subject)?.picture;
@@ -258,7 +260,7 @@ function SideView({
 
 function Said({
   subject,
-  picture: { side, label, build, commit, branch, at, renderer },
+  picture: { side, label, build, commit, branch, at, renderer, moved },
   size,
   go,
 }: {
@@ -289,7 +291,9 @@ function Said({
       </p>
       <p className="va-note">
         {renderer === undefined
-          ? 'renderer not recorded'
+          ? moved === undefined
+            ? 'renderer not recorded'
+            : `renderer differs from the after: ${moved.join(', ')}`
           : `${renderer.renderer}, ${renderer.engine}, ${renderer.platform}, ${renderer.deviceScaleFactor}× scale`}
         {size === undefined ? null : `, ${number(size.width)}\u00a0×\u00a0${number(size.height)}`}
       </p>

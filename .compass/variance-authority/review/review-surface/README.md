@@ -68,8 +68,8 @@ made, to recover from a network error.
 - `packages/tribunal/src/ui/docket.tsx`, `change.tsx`, `subject.tsx`, `run.tsx`,
   `viewer.tsx`, `history.tsx`, `catalog.tsx`, `notes.tsx`,
   `compare.tsx` — the pages
-- `packages/tribunal/src/ui/paged.tsx` — the search and the paging the catalog and
-  the notes share
+- `packages/tribunal/src/ui/paged.tsx` — the paging the catalog, the notes and the
+  comparison share, and the search of the first two
 - `packages/tribunal/src/ui/decision.tsx` — the verdict at the top right of a
   render, and the one reading of what it lets a reviewer do
 - `packages/tribunal/src/ui/opening.tsx` — the overview's first line, on the count

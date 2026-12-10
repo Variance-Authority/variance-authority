@@ -25,7 +25,7 @@ const joinPages = ({ concerns }: ConcernPage, page: ConcernPage): ConcernPage =>
   concerns: [...page.concerns, ...concerns],
 });
 
-/** Mounted anew for each search, so an answer to the last one has nowhere to land. */
+/** Mounted anew for each search, so it opens on its own loading and not on the last one's list. */
 export function NotesPage({
   client,
   reviewer,

@@ -708,29 +708,28 @@ build. Each side can be:
 - a **variant**: the same subject at another width, another story of its component,
   or a subject the latest run read as its variation.
 
-Each side says its subject, build, commit, branch and renderer. A baseline does not
-record the build it came from, so the page names the oldest kept build that drew the
-same picture, or none. When a run says its two pictures were drawn by different
-renderers, the renderer of the before is read from the baseline or the build that
-kept it, and the page says *renderer not recorded* when neither is left.
+Each side says its subject, build, commit, branch and renderer. The commit and branch
+of a before are those of the build that compared it, not of the one that drew it. For
+a baseline, the page names the kept build it was approved in. When there is none, it
+names the oldest kept build that drew the same picture, or no build. When a run says
+its two pictures were drawn on different machines, the before says what differs, such
+as `engine chromium@130 → chromium@131`, in place of its renderer.
 
-Pictures of different sizes are drawn at one scale. The
-difference is computed in the browser. No policy is run on the pair, so it has no
-verdict and nothing to approve.
+Pictures of different sizes are drawn at one scale. The difference is computed in the
+browser. No policy is run on the pair, so it has no verdict and nothing to approve.
 
 The address names both pictures, so a link opens the same pair, also after a build is
-pushed again with other pictures. The comparison keeps
-nothing: when [retention](#retention) has removed one side, the page says which, and
-still shows the other.
+pushed again with other pictures. The comparison keeps nothing: when
+[retention](#retention) has removed one side, the page says which, and still shows
+the other.
 
 `GET /review/catalog/versions` answers
-`{"pictures":[{"id","from","side","label","build","commit","branch","at","renderer","size"}],"variants":[{"subject","picture"}],"next"}`.
+`{"pictures":[{"id","from","side","label","build","commit","branch","at","renderer","moved","size"}],"variants":[{"subject","picture"}],"next"}`.
 `from` is the place that keeps the picture, such as `after:ci-102`. Ask for a
 `picture` by its id, and it is listed whichever page its build is on. Add a `from` to
 prefer one place when several keep it. Only the first page has the baselines and
-`variants`. `limit`
-counts builds. It defaults to 100, and above 500 it answers 400. Pass `next` back as
-`after` for older builds; the last page has none.
+`variants`. `limit` counts builds. It defaults to 100, and above 500 it answers 400.
+Pass `next` back as `after` for older builds; the last page has none.
 
 ## Notes
 

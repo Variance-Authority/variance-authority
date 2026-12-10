@@ -31,7 +31,7 @@ const SAID: Readonly<Record<CatalogSection, string>> = {
 
 const joinPages = (had: Answer, page: Answer): Answer => ({ ...page, items: [...had.items, ...page.items] });
 
-/** Mounted anew for each search, so an answer to the last one has nowhere to land. */
+/** Mounted anew for each search, so it opens on its own loading and not on the last one's list. */
 export function CatalogPage({
   client,
   reviewer,

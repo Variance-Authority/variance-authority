@@ -241,6 +241,62 @@ describe('choosing a side', () => {
     expect(went).toEqual([{ page: 'compare', a: at(CARD, NEW), b: at(CARD, OLD) }]);
   });
 
+  it('never shows older builds that arrive after another subject was chosen', async () => {
+    let late: (page: CatalogVersions) => void = () => undefined;
+    const client = clientOf((url) =>
+      url.searchParams.has('after')
+        ? new Promise((done) => (late = done))
+        : url.searchParams.get('subject') === CARD
+          ? { ...CARDS, next: '[1,"ci-2"]' }
+          : answers(url),
+    );
+    await show(client, at(CARD, NEW));
+    await press('Older builds');
+    await show(client, at(DARK, NIGHT));
+    await act(async () => late({ pictures: [OLD] }));
+    expect(said('A')).toContain(DARK);
+    expect(said('A')).toContain('firefox-140');
+  });
+
+  it('asks again for the list that failed, and drops its failure when the reader goes back', async () => {
+    let down = true;
+    const client = clientOf((url) => {
+      if (url.searchParams.get('subject') === CARD) return { ...CARDS, next: '[1,"ci-2"]' };
+      if (down) throw new Error('dark is down');
+      return answers(url);
+    });
+    await show(client, at(CARD, NEW));
+    await show(client, at(DARK, NIGHT));
+    expect(host.textContent).toContain('dark is down');
+
+    await show(client, at(CARD, NEW));
+    expect(host.textContent).not.toContain('dark is down');
+    expect(host.textContent).toContain('Older builds');
+
+    await show(client, at(DARK, NIGHT));
+    down = false;
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-side="A"] .va-failure button')!.click());
+    expect(asked.at(-1)).toContain('card--dark');
+    expect(asked.at(-1)).not.toContain('after=%5B');
+    expect(host.textContent).not.toContain('dark is down');
+  });
+
+  it('draws a variant from the list it was chosen on while its own is read', async () => {
+    const client = clientOf((url) => (url.searchParams.get('subject') === CARD ? CARDS : new Promise(() => undefined)));
+    await show(client, at(CARD, NEW));
+    await show(client, at(DARK, NIGHT));
+    expect(said('A')).toContain('firefox-140');
+  });
+
+  it('says what moved in the renderer of a before, or that nothing recorded it', async () => {
+    const { renderer: _renderer, ...was } = kept({ id: 'p/was', from: 'before:ci-2', side: 'before' });
+    const moved = { ...was, moved: ['engine chromium@130 → chromium@131'] };
+    await open(at(CARD, moved), undefined, () => ({ pictures: [moved], variants: [] }));
+    expect(said('A')).toContain('renderer differs from the after: engine chromium@130 → chromium@131');
+    await open(at(CARD, was), undefined, () => ({ pictures: [was], variants: [] }));
+    expect(said('A')).toContain('renderer not recorded');
+  });
+
   it('never shows a late answer for a subject that was left', async () => {
     let late: (page: CatalogVersions) => void = () => undefined;
     const answer = (url: URL): CatalogVersions | Promise<CatalogVersions> =>
