@@ -14,6 +14,8 @@
 
 /** What a tap asks of the spelling. */
 interface Handed {
+  /** One value as {@link Handed.said} spells it, without a name: a primitive as itself, an object as its ref and kind. */
+  shown(value: unknown): string;
   /** Each name with its value: the bindings `values` holds, then each path below one that can be read. */
   said(names: readonly string[], values: readonly unknown[]): string[];
   /** Ask the namers in `scope`'s kind array, as it holds them then, what each object is. */
@@ -116,6 +118,7 @@ function createHanded(): Handed {
   };
 
   return {
+    shown,
     said(names, values) {
       const said = names.slice(0, values.length).map((name, index) => `${name}=${shown(values[index])}`);
       for (const path of names.slice(values.length)) {
