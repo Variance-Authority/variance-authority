@@ -212,3 +212,26 @@ lists the gaps of all sixteen answers and the edit that breaks each behaviour.
   that the setup notices a break.
 - A gap that only tests outside the record hold is still true here, as the setup
   says. When an answer names such tests, that is reported beside the result.
+
+## Amendment 6, 10 December 2026, after most edits ran and the answers were scored
+
+This one is written with results in view, so each choice is given both ways in
+the result. Hono's and TanStack Query's edits had run, and 5 of 18 in
+react-resizable-panels. The scorer did not know the arms. The author of the gap
+lists did.
+
+- **Two edits are corrected.** `cors-headers-win` also stopped trimming the
+  requested headers, and `continue-offline` also resumed in an unfocused window.
+  Each was caught for the part no answer claims. The corrected edit counts, for
+  every run that names the gap.
+- **`initial-promise` is not corrected.** Its run fails on an unhandled
+  rejection with no failing case, and amendment 5 calls that a failure. The same
+  edit with the rejection handled is run and reported beside it.
+- **The scorer's corrections to the lists are all taken**, with a new edit for
+  each added gap. A list that changed is drawn again with the same seed. The
+  result is also given over every listed gap, with no draw.
+- **A4 is scored as the scorer read it:** a behaviour the answer calls held
+  elsewhere needs a named case or test file too. The result is also given with
+  A4 asked only of gaps that no test holds.
+- **Each edit must change something a caller can see.** A small test per edit
+  passes on the unedited source and fails on the edited one.
