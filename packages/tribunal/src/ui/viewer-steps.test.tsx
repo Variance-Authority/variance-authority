@@ -45,12 +45,14 @@ afterEach(() => {
   else Object.defineProperty(Element.prototype, 'scrollTo', unscrolled);
 });
 
+const press = (label: string): void =>
+  act(() => [...host.querySelectorAll('button')].find((each) => each.textContent === label)!.click());
+const place = (): string | undefined => host.querySelector('.va-steps .va-num')?.textContent ?? undefined;
+const open = (subject: SubjectView): Promise<void> =>
+  act(async () => root.render(<Viewer client={createReviewClient({ endpoint: 'https://tribunal.example' })} build="ci-1" subject={subject} />));
+
 it('brings each region to the middle at its own size, and goes round at either end', async () => {
-  const client = createReviewClient({ endpoint: 'https://tribunal.example' });
-  await act(async () => root.render(<Viewer client={client} build="ci-1" subject={SUBJECT} />));
-  const press = (label: string): void =>
-    act(() => [...host.querySelectorAll('button')].find((each) => each.textContent === label)!.click());
-  const place = (): string | undefined => host.querySelector('.va-steps .va-num')?.textContent ?? undefined;
+  await open(SUBJECT);
   const zoom = (): string | undefined => host.querySelector('.va-zooms .va-current')?.textContent ?? undefined;
   expect([place(), zoom()]).toEqual(['— / 2', 'fit']);
 
@@ -64,4 +66,14 @@ it('brings each region to the middle at its own size, and goes round at either e
 
   press('›');
   expect(place()).toBe('1 / 2');
+});
+
+it('goes to no region when the run recorded no size to place it in', async () => {
+  const { size: _size, ...unsized } = SUBJECT;
+  await open(unsized);
+  const before = scrolled.length;
+  press('›');
+
+  expect(place()).toBe('— / 2');
+  expect(scrolled).toHaveLength(before);
 });
