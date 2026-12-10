@@ -154,3 +154,32 @@ A run passes when all of these hold:
 A subject passes when both its runs do. The whole passes when all four
 subjects do. Anything less is reported as what it is, with the runs that
 failed.
+
+## Amendment 1, 10 December 2026, before the first run
+
+The epic asks for the blind run on one outside repository per supported runner,
+and the subjects above had none for Rstest. It applies to every run.
+
+**Subject E is `xiangechen/chili3d`**, at `a7a176bab5706cb2376635ba7c070e37efbbd69e`: a
+CAD application in a workspace of packages, one `rstest.config.ts` at the root,
+583 test files by name, and `@rstest/core` `^0.12.6`, the version Sense is built
+against. It was chosen from that metadata, with no source or test read. `rslib`
+and `rspress` were passed over because `variance proves` was already measured
+on them.
+
+| Runner | Subject that stands for it | Also seen in |
+| --- | --- | --- |
+| Jest | B, `react-hook-form` | D, `swr` |
+| Playwright | C, `actual`, a web application | B, D |
+| Vitest | C, `actual`, its unit suites | A, this repository |
+| Rstest | E, `chili3d` | |
+
+No outside subject has Vitest as its only runner.
+
+E gets two runs before the skill change and two after, like A, B and C, and its
+runs come last in each round. The rule on replacing a subject covers its own
+tests failing before anything is installed. It does not cover a `variance`
+command that fails there: issue 2307 reports that `proves` judges no break under
+Rstest, and if a run meets that, the run is kept and scored as it is.
+
+The whole passes when all five subjects do.
