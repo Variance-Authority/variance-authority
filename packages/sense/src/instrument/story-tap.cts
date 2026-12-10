@@ -64,9 +64,7 @@
  * module when it registers, and only the tap hands one over, so the values
  * reach a story and nothing else. Each call is a note — `handed c=ref1 Object,
  * tax=2` for a function, `holds cart=ref1 Object, Till=ref2 class Till` for a
- * module — said where the region was entered. A local a guard tests what a
- * call returned into is handed after its declaration, its name marked `=`:
- * `returned parts=ref1 Array(3)`.
+ * module — said where the region was entered.
  *
  * How each value is spelled, and each path a guard tests below a parameter,
  * is [`story-handed.cts`](story-handed.cts)'s. A function a framework puts in
@@ -254,7 +252,8 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
         if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;
       } else if (!room('handed')) return;
       try {
-        // A name marked `=` is a local's, handed what a call returned into it.
+        // A name marked `=` is a local's a guard tests, handed after its declaration what a
+        // call returned into it: `returned parts=ref1 Array(3)`.
         if (names.startsWith('=')) put(`returned ${handed.said([names.slice(1)], values).join(', ')}`);
         else if (region !== 0) put(`handed ${handed.said(names.split(','), values).join(', ')}`);
         else held.set(module, put(`holds ${handed.said(names.split(','), values).join(', ')}`));
