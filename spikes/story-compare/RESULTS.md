@@ -85,3 +85,33 @@ same can be told apart by the order objects were met. Not fixed here.
 On Hono's 660 planted cases, B and C each part 618 with no repeat and the same
 618 after one. The first call named moved in 2. Noise was found in only 8 of the
 660, so this says little about a project with more of it.
+
+## What today's comparison finds, so far
+
+Arm A's score is still missing. Two checks that start no test stand in for it.
+
+**The two texts of a change, through today's recorder** (`texts.mjs`).
+`408dd6b24`, whose 11 cases part in the call tree, has the same regions and the
+same noted values at both texts, so today's record cannot hold the difference.
+`dac5d5794`, whose 58 cases part, notes `addRoute`'s `method` at both texts, so
+the record should hold `'get'` against `'GET'`. No story of either was taken.
+
+**The stories kept from arm A's second, discarded run** (`kept.mjs`). They cover
+one planted file, `reg-exp-router/node.ts`, 3 plants, 990 cases, two readings of
+the checkout against one. The setup file's own places, orders and noted value
+are filtered out afterwards, so this is provisional. Cases green on both sides:
+
+| | As it is | Every ref's number taken off | Call tree (B) |
+|---|---|---|---|
+| planted, parted | 499 of 515 | 481 of 515 | 515 of 515 |
+| no plant hit, parted | 225 of 2,378 | 11 of 2,378 | 9 of 2,370 |
+| same side, parted | 2 of 990 | 2 of 990 | not scored here |
+
+- The ref defect above causes most of the false partings: 214 of 225.
+- The planted file was left out of all 515 planted cases, so today's comparison
+  finds them only by what the difference did to other files.
+- The 34 planted cases it misses all had that file left out.
+- 474 planted cases part by a place or a line: 26 entries when grouped by the
+  first difference listed, 202 when grouped by all of them.
+- 3 names are shared by two cases of one run, which the store keeps as two
+  readings of one case.
