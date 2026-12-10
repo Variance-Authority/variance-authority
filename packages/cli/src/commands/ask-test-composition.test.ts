@@ -93,6 +93,15 @@ describe('variance ask test-composition', () => {
     expect(one.out).toMatch(/^test\/price\.test\.ts {2}prices: a footprint of 1 region\./u);
   });
 
+  it('says when the recording holds no test in the file', async () => {
+    await recorded();
+
+    const answered = await run(['ask', 'test-composition', '--file', 'test/gone.test.ts']);
+
+    expect(answered.code).toBe(EXIT_OPERATOR);
+    expect(answered.err).toContain('The recording holds no test declared in test/gone.test.ts.');
+  });
+
   it('names the tests of the file when the name chooses none', async () => {
     await recorded();
 
