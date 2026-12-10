@@ -72,4 +72,17 @@ describe('`variance janus` under Rstest, whose Rspack resolves and reads source 
     // The head's own test, against the head's file: a cached build of the base's text fails it.
     expect(() => execFileSync(process.execPath, command, { cwd: root, stdio: 'pipe' })).not.toThrow();
   });
+
+  it('builds the served text under janus where a plain run before it cached the head\'s modules, an added one among them', async () => {
+    const command = rstestRun(true, true);
+    const spec = "import { expect, test } from '@rstest/core';\nimport { value } from './value';\ntest('value', () => expect(value).toBeGreaterThan(0));\n";
+    commit({ 'src/value.js': 'export const value = 1;\n', 'src/value.test.js': spec, 'rstest.config.mjs': readFileSync(join(root, 'rstest.config.mjs'), 'utf8'), 'package.json': '{}\n' }, 'base');
+    commit({ 'src/value.js': "export { value } from './more.js';\n", 'src/more.js': 'export const value = 2;\n' });
+    // The head's run fills the cache with the head's modules, the added one among them.
+    execFileSync(process.execPath, command, { cwd: root, stdio: 'pipe' });
+    const exit = await janusOn(['src/value.js', 'src/more.js'], process.execPath, ...command);
+    // The base's `value.js` imports nothing, so the added file is rightly never looked up; a cached build kept it and left `value.js` unread.
+    expect(notes.join('')).not.toContain('src/value.js');
+    expect(exit).toBe(0);
+  });
 });

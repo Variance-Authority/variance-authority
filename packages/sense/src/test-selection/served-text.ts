@@ -48,7 +48,11 @@ const FOUND = 'variance-authority:janus-found';
  * Node, so a file the checkout added is refused by name whatever loads it: a JSON file, an asset or a context's member
  * never reaches the selection loader.
  */
-export function refuseAddedFound(config: { plugins?: unknown[] }): void {
+export function refuseAddedFound(config: { plugins?: unknown[]; cache?: unknown; experiments?: { cache?: unknown } }): void {
+  if (handover() === undefined) return;
+  // A persistent cache keys a module on the file on disk, and would restore it, unread and unchecked, in place of the served text.
+  config.cache = false;
+  if (config.experiments !== undefined) config.experiments.cache = false;
   const plugin = { apply: (compiler: ResolvingCompiler) => compiler.hooks.normalModuleFactory.tap(FOUND, (factory) => factory.hooks.afterResolve.tap(FOUND, ({ createData }) => {
     if (createData?.resource !== undefined) refuseAdded(cleanId(createData.resource));
   })) };
