@@ -2,7 +2,8 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { keyFor, planList, planStorybook } from './collector.js';
+import { parseConfig } from '../config.js';
+import { keyFor, planFor, planList, planStorybook } from './plan.js';
 
 /**
  * The route from a story to the name and place of its baseline.
@@ -59,6 +60,42 @@ describe('planning a storybook run', () => {
     const plan = await planStorybook(path, { width: 100, height: 100 });
 
     expect(keyFor(plan.subjects[0]!).file).toBe('../shared/A.stories.tsx');
+  });
+
+  it('plans what the config names, with each excluded story not observed and why', async () => {
+    const story = (id: string, tags: readonly string[]) => ({
+      type: 'story',
+      id,
+      name: id,
+      title: 'A',
+      importPath: './A.stories.tsx',
+      tags,
+    });
+    const index = await indexOf({ 'a--kept': story('a--kept', []), 'a--left': story('a--left', ['wip']) });
+    const planned = (subjects: Record<string, unknown>) =>
+      planFor(
+        parseConfig(
+          {
+            project: 'p',
+            profile: 'chromium',
+            viewport: { width: 100, height: 100 },
+            retention: 'durable',
+            subjects: { ...subjects, collector: './collector.mjs' },
+            baselines: { kind: 'directory', root: 'baselines' },
+            report: 'report.json',
+          },
+          { source: 'variance.config.json', baseDir: '/repo' },
+        ),
+      );
+
+    const stories = await planned({ kind: 'storybook', index, excludeTags: ['wip'] });
+    const listed = await planned({ kind: 'list', ids: ['cart/empty'] });
+
+    expect(stories?.subjects.map((one) => one.subject.id)).toEqual(['story:a--kept']);
+    expect(stories?.notObserved).toEqual([
+      { subject: 'story:a--left', kind: 'excluded', because: expect.stringContaining('wip') },
+    ]);
+    expect(listed?.subjects.map((one) => one.subject.id)).toEqual(['cart/empty']);
   });
 
   it('keys a listed subject by its id alone', () => {

@@ -13,7 +13,7 @@ import type { NotObserved } from '@variance-authority/report';
  * - **The unit is the declaring file, never the subject.** Every story of one
  *   CSF file and every width of one route load the same module graph; split
  *   across machines, each machine pays for it. `declaredIn` is the key, and a
- *   subject with none is its own group.
+ *   subject with none is grouped with its own widths.
  * - **Where each group goes is `place` in `@variance-authority/core/shard`**,
  *   the rule a test runner's seam places test files by: the recorded time
  *   when a previous report carries `costMs`, longest first on the
@@ -27,7 +27,7 @@ import type { NotObserved } from '@variance-authority/report';
 export type Costs = ReadonlyMap<string, number>;
 
 export function groupOf(planned: PlannedSubject): string {
-  return planned.declaredIn ?? planned.subject.id;
+  return planned.declaredIn ?? widenedFrom(planned.subject.id) ?? planned.subject.id;
 }
 
 /** Plan indices grouped by declaring file, groups in order of first appearance. */

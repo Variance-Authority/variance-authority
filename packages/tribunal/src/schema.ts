@@ -13,7 +13,7 @@ import { MIGRATIONS } from './migration-steps.js';
 import { INITIAL } from './migrations.js';
 
 /** Bumped when the stored shape changes in a way an older build would misread. */
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 /**
  * Every statement, in order — the initial set followed by each step.

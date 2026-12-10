@@ -34,7 +34,7 @@ import type {
   ReviewOptions,
   ReviewStore,
 } from './review-types.js';
-import { have as heldObjects } from './objects.js';
+import { have as heldObjects, recordedImage } from './objects.js';
 import { promote } from './review-write.js';
 import { refuseMoved, standingStatement, standingVersions } from './review-baseline.js';
 import type { TribunalChangelog } from './changelog.js';
@@ -321,19 +321,7 @@ export function createReviewStore(options: ReviewOptions): ReviewStore {
       const key = optionalText(row, `${kind}_key`, 'a build subject');
       if (key === undefined) return null;
 
-      const object = await bucket.get(key);
-      // An object a row points at and that is not there is damage, not absence —
-      // the same rule the baseline store applies. Here it costs a broken image in
-      // a page rather than a destroyed baseline, so it is reported rather than
-      // fatal, but it is still not answered as "the run kept none".
-      if (object === null) {
-        throw new ReviewError(
-          `build "${build}" says it kept the ${kind} image for ${subject} at \`${key}\`, and the ` +
-            'bucket has no such object. The row and the object are one artifact; one without the ' +
-            'other is damage rather than a run that saved nothing',
-        );
-      }
-      return object.arrayBuffer();
+      return recordedImage(bucket, key, `build "${build}" says it kept the ${kind} image for ${subject}`);
     },
 
     async decide(input): Promise<Decided> {

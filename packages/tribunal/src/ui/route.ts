@@ -24,7 +24,7 @@
  *
  * The service answers `/review/…`, `/baseline/…`, `/cache/…`, `/history/…` and
  * `/share/…`.
- * Pages live at `/builds/…` and `/changelog…`, which share no first segment with
+ * Pages live at `/builds/…`, `/catalog` and `/changelog`, which share no first segment with
  * any of them. `serve.test.ts` holds that apart rather than trusting the reading:
  * a page pattern that swallowed an API route would take the surface down and the
  * ingest with it.
@@ -56,6 +56,7 @@ export type Route =
   | { readonly page: 'change'; readonly build: string; readonly change: string }
   | { readonly page: 'subject'; readonly build: string; readonly subject: string; readonly task?: Task }
   | { readonly page: 'run'; readonly build: string }
+  | { readonly page: 'catalog'; readonly query?: string }
   | { readonly page: 'changelog' };
 
 /** One row of the route table: a page, the paths it answers, and what they carry. */
@@ -75,6 +76,7 @@ export interface PagePattern {
  */
 export const PAGE_PATTERNS: readonly PagePattern[] = [
   { page: 'builds', at: /^\/(?:index\.html)?$/, parts: [] },
+  { page: 'catalog', at: /^\/catalog$/, parts: [] },
   { page: 'changelog', at: /^\/changelog$/, parts: [] },
   { page: 'run', at: /^\/builds\/([^/]+)\/run$/, parts: ['build'] },
   { page: 'change', at: /^\/builds\/([^/]+)\/changes\/([^/]+)$/, parts: ['build', 'change'] },
@@ -113,6 +115,10 @@ export function parseRoute(href: string): Route | undefined {
         ...(task === undefined ? {} : { task }),
       };
     }
+    if (pattern.page === 'catalog') {
+      const query = url.searchParams.get('query') ?? '';
+      return { page: 'catalog', ...(query === '' ? {} : { query }) };
+    }
     if (pattern.page !== 'build') return { page: pattern.page, ...carried } as Route;
 
     const asked = url.searchParams.get('order');
@@ -144,6 +150,8 @@ export function hrefOf(route: Route): string {
       return `/builds/${at(route.build)}/subjects/${at(route.subject)}${route.task === undefined ? '' : `?task=${route.task}`}`;
     case 'run':
       return `/builds/${at(route.build)}/run`;
+    case 'catalog':
+      return route.query === undefined ? '/catalog' : `/catalog?query=${at(route.query)}`;
     case 'changelog':
       return '/changelog';
   }

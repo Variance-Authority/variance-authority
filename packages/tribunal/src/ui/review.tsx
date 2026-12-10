@@ -33,7 +33,7 @@
  * own URL: [`builds.tsx`](./builds.tsx), [`docket.tsx`](./docket.tsx) for a build
  * and the three stages inside it, [`change.tsx`](./change.tsx),
  * [`subject.tsx`](./subject.tsx), [`run.tsx`](./run.tsx),
- * [`history.tsx`](./history.tsx).
+ * [`history.tsx`](./history.tsx), [`catalog.tsx`](./catalog.tsx).
  *
  * The version this replaced held all of that in one component and three pieces of
  * `useState`, which made every reading of a build the same address. A reviewer
@@ -59,6 +59,7 @@ import type { ReactElement } from 'react';
 import type { ReviewClient } from './client.js';
 import { BuildsPage } from './builds.js';
 import { BuildPage } from './docket.js';
+import { CatalogPage } from './catalog.js';
 import { ChangelogPage } from './history.js';
 import { useRoute } from './navigation.js';
 import { Reading, SignIn } from './reading.js';
@@ -117,6 +118,14 @@ export function ReviewApp({
     return (
       <SignIn.Provider value={entry}>
         <BuildsPage client={client} limit={limit} go={go} />
+      </SignIn.Provider>
+    );
+  }
+
+  if (here.page === 'catalog') {
+    return (
+      <SignIn.Provider value={entry}>
+        <CatalogPage key={here.query ?? ''} client={client} query={here.query} go={go} />
       </SignIn.Provider>
     );
   }

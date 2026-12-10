@@ -1,3 +1,4 @@
+import { forgetSubjects } from './subjects.js';
 import { discard, unreferenced } from './objects.js';
 import { ReviewError, number, text, type Row } from './review-rows.js';
 import type { D1Like, R2Like } from './bindings.js';
@@ -151,6 +152,9 @@ export async function sweepProject(
     );
     builds += 1;
   }
+
+  // After the builds, because a subject outlives every build but its last.
+  await forgetSubjects(db, project).run();
 
   // The render cache, on the same window.
   //

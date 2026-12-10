@@ -18,6 +18,7 @@
  * story of an approve button that lies.
  */
 import { createReviewClient, type ReviewClient } from '../src/ui/client.js';
+import type { CatalogPage } from '../src/catalog.js';
 import type { BuildDetail, BuildSummary, SubjectView } from '../src/review-types.js';
 import recording from './recorded/answers.json' with { type: 'json' };
 
@@ -128,7 +129,13 @@ export function replayClient(): ReviewClient {
     missed.push(`the ${kind} image of ${subject} in ${build}`);
     return `${ENDPOINT}/missing.png`;
   };
-  return { ...client, imageUrl };
+  // The recorded catalog's pictures are its builds' own: its baselines are in a directory.
+  const pictureUrl: ReviewClient['pictureUrl'] = (subject, picture) => {
+    const { items } = recorded<CatalogPage>('/review/catalog');
+    const build = items.find((item) => item.subject === subject && item.picture?.id === picture)?.picture?.build;
+    return imageUrl(build ?? 'no build', subject, 'after');
+  };
+  return { ...client, imageUrl, pictureUrl };
 }
 
 /** One recorded answer, as the service sent it. */

@@ -34,7 +34,7 @@ variance-authority-tribunal
 ```
 variance-authority tribunal listening on http://127.0.0.1:7789
   project:  todomvc
-  database: /home/you/variance-tribunal.db (schema version 21)
+  database: /home/you/variance-tribunal.db (schema version 22)
   objects:  /home/you/variance-tribunal-objects
   review:   served at http://127.0.0.1:7789 to loopback
   ingest:   token
@@ -396,7 +396,7 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 |---|---|---|
 | `GET /auth/me` | none needed | `{"capability":"review","name":"…","signIn":"…"}`: who this request is, and where a person signs in. Each key is absent when it has no value |
 | `GET /auth/github/login[?return]`, `GET /auth/github/callback` | none needed | the sign-in, with `github` declared. `return` is a path on this deployment to come back to |
-| `GET /version` | any | `{"service":"variance-authority-tribunal","api":8,"schema":21}` |
+| `GET /version` | any | `{"service":"variance-authority-tribunal","api":9,"schema":22}` |
 | `POST /baseline/find` | ingest | the approved image for a key, bytes and all |
 | `POST /baseline/describe` | ingest | the same lookup without moving the image |
 | `POST /baseline/put` | ingest, from `GITHUB_ACTIONS_BASELINE_REF` under `github-actions` | store an approved image |
@@ -415,6 +415,8 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 | `GET /review/builds/{id}` | review or view | one build: its subjects, their verdicts, their regions, the docket |
 | `POST /review/builds/{id}/subjects/{subject}/decision` | review | `{"decision":"approved"\|"rejected","by":"…","note":"…","baselineVersion":"…"}`. 409 when an approval's baseline moved since `baselineVersion` where this build changed it too, below |
 | `GET /review/builds/{id}/subjects/{subject}/{before\|after\|diff}.png` | review or view | one image, immutable and cacheable |
+| `GET /review/catalog[?query&after]` | review or view | every subject the project has, in the order of [the catalog](#the-catalog) |
+| `GET /review/catalog/picture?subject&picture` | review or view | the picture a catalog item names, immutable and cacheable |
 | `GET /review/changelog[?component&subject&since&limit]` | review, share or view | every approval, grouped by shape |
 | `GET /review/decisions[?build&subject&limit]` | review, share or view | every decision, newest first, reversals included: `{"decisions":[{"build","subject","decision","by","at","note"}]}`. Names `build`, `subject` or both; `limit` defaults to 200 and goes no higher |
 | `POST /review/sweep[?days=N]` | review | retention, below |
@@ -497,7 +499,8 @@ else — before API 2 as upload it could have skipped and as an approved subject
 that stays `new`, before API 3 as a share that is always empty, and before API 4
 as a review page that answers 404 when you flag a concern, before API 5 as a
 share token refused at `/review/changelog` with no `/review/decisions` to read,
-and before API 6 as every baseline description refused as malformed.
+before API 6 as every baseline description refused as malformed, and before API 9
+as subjects whose origin is dropped when they are pushed.
 Until something prints both numbers, neither looks like a version mismatch.
 
 ## What a reviewer sees
@@ -647,6 +650,41 @@ page lays its component's stories side by side and marks the ones that are one
 picture.
 
 The `Changelog` tab is the same evidence at project scale.
+
+## The catalog
+
+`/catalog` lists every subject the project has, whether or not a build changed it.
+A subject is filed where it comes from:
+
+| what the run stated | where it is listed |
+|---|---|
+| a Storybook title | **Stories**, under the title: `Shop/Card` is `Card` inside `Shop` |
+| an address | **Routes**, under the address's path |
+| a file, or a title that is not a story's | **Files**, under the file's directories, then the title |
+| none of them | **No known origin** |
+
+`variance run` puts the origin in its report, and `variance push` and `variance
+accept` send it. A test that writes a baseline here sends its file with the
+baseline, and its title and name unless the test named the subject itself. A
+capture that a unit test wrote for a later `variance run` does not record its test
+file, so it has no known origin. Neither has a subject stored before API 9, which
+is also not found by its components, until it is pushed again.
+
+The search takes words, and a subject is found when each of them is in its id,
+title, name, address, file or one of its components. The search is part of the
+page's address, so a link to it opens the same list. Upper and lower case match
+each other in unaccented Latin letters only.
+
+The picture is the one the latest kept build uploaded. A run may upload none for a
+subject that did not change. The page then shows the newest baseline, one without
+a label first, or else the newest picture an earlier build kept, and says which.
+The catalog keeps nothing of its own: [retention](#retention) decides how far back
+it goes, and the page gives the date of the oldest kept build.
+
+`GET /review/catalog` answers the same list as
+`{"items":[{"subject","section","path","origin","latest","picture"}],"next","buildsSince"}`.
+Pass `next` back as `after` for the page that follows; the last page has none.
+A page holds 200 subjects.
 
 ## The changelog
 
@@ -962,7 +1000,8 @@ token values, decisions and concerns all have `UPDATE` and `DELETE` triggers, so
 ## Retention
 
 `POST /review/sweep?days=N` removes builds older than `N` days: their subject
-rows, their coverage rows, and every image they kept. It **reports counts** for
+rows, their coverage rows, and every image they kept. A subject no kept build and
+no baseline has leaves the catalog. The call **reports counts** for
 everything it removed — `builds`, `subjects`, `objects`.
 
 What it does not remove: **promoted baselines** (what the next run compares

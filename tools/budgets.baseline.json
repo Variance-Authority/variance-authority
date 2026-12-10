@@ -382,9 +382,6 @@
   "packages/cli/src/commands/accept-message.ts overview": [
     19
   ],
-  "packages/cli/src/commands/accept.test.ts block": [
-    6
-  ],
   "packages/cli/src/commands/accept.ts overview": [
     36
   ],
