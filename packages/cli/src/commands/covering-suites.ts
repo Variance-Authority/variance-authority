@@ -19,6 +19,7 @@
 import type { SuiteKind } from '@variance-authority/sense/test-selection';
 import type { Page } from '@variance-authority/mcp/tools';
 import { FIRST_PAGE, type CoveringQuestion, type ParsedCovering } from '../covering-args.js';
+import type { RefusalKind } from '../exit.js';
 import { heldText } from './covering-frame.js';
 import { listedChange } from './covering-since.js';
 import { covering, type Covering, type CoveringFormat } from './covering.js';
@@ -57,7 +58,10 @@ export async function coveringAnswer(question: ParsedCovering): Promise<Covering
   const asked: CoveringQuestion = request.since === undefined && request.text !== undefined
     ? { ...request, held: (await heldText(request)) ?? '' }
     : request;
-  const suites = await askEach(request.root, read, (one, graph) => covering({ ...asked, suite: one.name }, graph));
+  const every = await askEach(request.root, read, (one, graph) => covering({ ...asked, suite: one.name }, graph));
+  // A test file belongs to the suites that hold its cases: that another suite never loaded it says nothing of it.
+  const refusedAs = (one: SuiteAnswer, kind: RefusalKind): boolean => 'reason' in one && one.refused === kind;
+  const suites = every.some((one) => refusedAs(one, 'test')) ? every.filter((one) => !refusedAs(one, 'unloaded')) : every;
 
   const marks = marksOf(suites);
   return {

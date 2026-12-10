@@ -176,7 +176,8 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     }
     let journey = Journey::of(from, cases.whole().ok()?).ok()?;
     let Some(module) = journey.module_of(&request.file).ok()? else {
-        if nested {
+        // A test file is recorded by its cases: that refusal, like a nested record's, is the caller's to say.
+        if nested || (0..journey.tests()).any(|row| journey.test_file(row).is_ok_and(|file| file == request.file)) {
             return None;
         }
         let count = journey.modules();

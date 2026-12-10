@@ -22,7 +22,7 @@ import { OperatorError } from '../exit.js';
 import type { CoveringAt, CoveringQuestion } from '../covering-args.js';
 import { readExecutionFor } from './execution-input.js';
 import { identities, nearbyWitnesses } from './covering-reach.js';
-import { addedSince, unloadedFile, unreadCommit, unreadPreconditions } from './covering-unloaded.js';
+import { addedSince, testFile, unloadedFile, unreadCommit, unreadPreconditions } from './covering-unloaded.js';
 import { heldAsPrecondition } from './held-as-precondition.js';
 import { listedIn } from './covering-where.js';
 import { staleAnswer } from './covering-stale.js';
@@ -71,7 +71,7 @@ export async function ask(
   }
 
   const file = request.file;
-  const { index, files, before } = await readIndex(from, new Map([[file, []]]));
+  const { index, files, before, recorded } = await readIndex(from, new Map([[file, []]]));
   const module = index.modules.find((candidate) => candidate.file === file);
   if (module === undefined) {
     const { text } = held;
@@ -88,6 +88,9 @@ export async function ask(
       const unheld = text === undefined ? { unheld: true as const } : {};
       return { file, preconditionOf, held: holding?.loaded.has(file) === true ? 'loaded' : 'declared', among: asked?.size ?? holding?.tests ?? 0, ...unheld, from };
     }
+    // A test file is recorded by its cases, read before `--cases`, `--where` and `--read` narrowed them.
+    const declared = recorded.filter((test) => test.file === file).length;
+    if (declared > 0) throw testFile(file, declared);
     // An index with no coverage beside it, as a foreign tool writes, holds no preconditions to read.
     if (holding === undefined && keepsCases(from)) throw unreadPreconditions(file, from);
     // Git says whether the commit the record was made at held the file: a
@@ -179,11 +182,11 @@ export interface AskedText {
   readonly entered: (tests: readonly ExecutionTest[]) => void;
 }
 
-/** {@link readIndex}, and under `--where` the index before it narrowed the cases. */
+/** {@link readIndex}, every case the record holds, and under `--where` the index before it narrowed the cases. */
 export type IndexReader = (
   from: string,
   changed: ReadonlyMap<string, readonly LineRange[]>,
-) => Promise<{ readonly index: ExecutionIndex; readonly files: readonly string[]; readonly before?: ExecutionIndex }>;
+) => Promise<{ readonly index: ExecutionIndex; readonly files: readonly string[]; readonly recorded: readonly ExecutionTest[]; readonly before?: ExecutionIndex }>;
 
 /**
  * The index, read for the files a question is about.

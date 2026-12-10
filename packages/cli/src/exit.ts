@@ -111,8 +111,10 @@ export class OperatorError extends Error {
  * carries the same sentence as `motion.undiffed`, comparing nothing.
  * `older`: the record holds no row for the file because the commit it was made
  * at did not hold the file: a record older than the file.
+ * `test`: the file is a test file, recorded by its cases, so it has no line to
+ * ask about.
  */
-export type RefusalKind = 'unrecorded' | 'unloaded' | 'undiffed' | 'older';
+export type RefusalKind = 'unrecorded' | 'unloaded' | 'undiffed' | 'older' | 'test';
 
 /**
  * Whether an error is a statement about the operator's configuration.
