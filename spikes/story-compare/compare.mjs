@@ -115,7 +115,7 @@ function part(a, b, noise, skipAbsent) {
     const quiet = (field) => noise?.has(`${caller}>${x.f}|${field}`) === true;
     if (x.args.join('\u0001') !== y.args.join('\u0001') && !quiet('args')) own.push('args');
     if (x.o !== y.o || x.v !== y.v) { if (!quiet('outcome')) own.push('outcome'); }
-    if (own.length === 0 && x.exits.join('\u0001') !== y.exits.join('\u0001') && !quiet('exits')) own.push('exits');
+    if ((noise === undefined || own.length === 0) && x.exits.join('\u0001') !== y.exits.join('\u0001') && !quiet('exits')) own.push('exits');
     const out = reached && (x.f === '(case)' || own.length > 0);
     let below = false;
     for (const f of new Set([...x.kids.keys(), ...y.kids.keys()])) {

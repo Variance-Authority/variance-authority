@@ -11,7 +11,8 @@ const out = {};
 for (const [name, { pin, source }] of Object.entries(PROJECTS)) {
   const git = (...args) => execFileSync('git', ['-C', join(process.argv[2], name), ...args], { encoding: 'utf8', maxBuffer: 1 << 28 });
   const picked = { real: [], refactor: [] };
-  const commits = git('log', '--first-parent', '-400', '--format=%H%x09%s', pin).trim().split('\n').map((line) => line.split('\t'));
+  // PROTOCOL.md says 400; the refactors needed more, and the real changes are the same either way (RESULTS.md, Deviations).
+  const commits = git('log', '--first-parent', '-1500', '--format=%H%x09%s', pin).trim().split('\n').map((line) => line.split('\t'));
   for (const [sha, title] of commits) {
     const kind = /^(fix|feat|perf)\b/.test(title) ? 'real' : /^refactor\b/.test(title) ? 'refactor' : undefined;
     if (kind === undefined || picked[kind].length === 8) continue;

@@ -132,7 +132,109 @@
     ]
    }
   ],
-  "refactor": []
+  "refactor": [
+   {
+    "sha": "51dbd4831b5ae5bdd0efa30e51e345a7d2ee66df",
+    "title": "refactor: make element type conversion more generic (#9504)",
+    "source": [
+     "packages/common/src/utils.ts",
+     "packages/element/src/selection.ts",
+     "packages/element/src/typeChecks.ts",
+     "packages/element/src/types.ts",
+     "packages/excalidraw/actions/actionProperties.tsx",
+     "packages/excalidraw/components/ConvertElementTypePopup.tsx",
+     "packages/excalidraw/components/Range.tsx",
+     "packages/excalidraw/scene/index.ts"
+    ],
+    "tests": [
+     {
+      "status": "A",
+      "file": "packages/common/src/utils.test.ts"
+     },
+     {
+      "status": "D",
+      "file": "packages/excalidraw/tests/utils.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "ff2ed5d26a9d0e4af6899d28833542e45dd7f829",
+    "title": "refactor: change movePoints pointUpdates type (#9499)",
+    "source": [
+     "packages/common/src/utility-types.ts",
+     "packages/element/src/binding.ts",
+     "packages/element/src/flowchart.ts",
+     "packages/element/src/linearElementEditor.ts",
+     "packages/element/src/types.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/linearElementEditor.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "fa05ae1230079eeb1b87d900236ceb3260103e90",
+    "title": "refactor: remove `defaultProps` (#9035)",
+    "source": [
+     "packages/excalidraw/components/ToolButton.tsx"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "107eae3916d293e9431d3fda61fe3a7c1398a90d",
+    "title": "refactor: separate resizing logic from pointer (#8155)",
+    "source": [
+     "packages/excalidraw/actions/actionFlip.ts",
+     "packages/excalidraw/components/App.tsx",
+     "packages/excalidraw/components/Stats/Dimension.tsx",
+     "packages/excalidraw/components/Stats/MultiDimension.tsx",
+     "packages/excalidraw/components/Stats/utils.ts",
+     "packages/excalidraw/element/resizeElements.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/resize.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "d426cc968d49071749c0d831490501cf572eb571",
+    "title": "refactor: remove portal as it is no longer needed (#7623)",
+    "source": [
+     "excalidraw-app/collab/Collab.tsx",
+     "excalidraw-app/data/index.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "excalidraw-app/tests/collab.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "c72e853c852a1dc3169e16567ba4fa51bd4c2291",
+    "title": "refactor: editor events sub/unsub refactor (#7483)",
+    "source": [
+     "packages/excalidraw/components/App.tsx",
+     "packages/excalidraw/emitter.ts",
+     "packages/excalidraw/types.ts",
+     "packages/excalidraw/utils.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "7bd6496854d95ea3b25576308a4b47cdac20b3fa",
+    "title": "refactor: Fix Typo (#7445)",
+    "source": [
+     "packages/excalidraw/components/App.tsx",
+     "packages/excalidraw/types.ts"
+    ],
+    "tests": []
+   }
+  ]
  },
  "hono": {
   "pin": "4768f6665e5f5d3ed9c6dfe6ed80760669305fcc",
@@ -298,6 +400,39 @@
       "file": "src/middleware/language/index.test.ts"
      }
     ]
+   },
+   {
+    "sha": "a5be555b3163236909f5699f783bbd03e28ea226",
+    "title": "refactor: use `unique symbol` for more accurate typing. (#4651)",
+    "source": [
+     "src/request/constants.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "d130f76cb105bb57c48ac487943116ae7a32c74e",
+    "title": "refactor(jwks): mark allowedAlgorithms, so the user can pass a `const` array (#4641)",
+    "source": [
+     "src/utils/jwt/jwt.ts",
+     "src/utils/jwt/types.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "41ee1bba727fff0d8e096e8c5f602b13e64af1c0",
+    "title": "refactor(client): refactor `HonoURL` types (#4592)",
+    "source": [
+     "src/client/types.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "d8ea652ab9fbe42e482bbcfb3764b378116b74b2",
+    "title": "refactor(hono-base): add type annotations (#4591)",
+    "source": [
+     "src/hono-base.ts"
+    ],
+    "tests": []
    }
   ]
  }
