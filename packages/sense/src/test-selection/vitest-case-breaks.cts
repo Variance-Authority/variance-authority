@@ -198,8 +198,6 @@ function hooksOf(board: Board) {
         board.attempt = { kind: 'other' };
         return;
       }
-      // An assertion an earlier attempt left unsettled, as one it was stopped in, may never settle, and the runner would wait for it at the end of this one.
-      test.promises = undefined;
       if (repeats === 0) {
         board.attempt = { kind: 'clean', hit: new Set(), errors: errorsOf(test) };
         return;
@@ -344,6 +342,8 @@ function hooksOf(board: Board) {
       result.state = 'pass';
       delete result.pending;
       delete result.note;
+      // An assertion the attempt was stopped in may never settle, and the runner would wait for it at the end of every later attempt. Dropped here, not as the next attempt begins: an `aroundEach` hook has started that attempt's own by then.
+      test.promises = undefined;
     },
     /**
      * Once every attempt of the case has run with the hooks around each: say
