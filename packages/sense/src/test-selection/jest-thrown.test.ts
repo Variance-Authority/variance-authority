@@ -43,3 +43,14 @@ it('leaves a thrown value that is no object as it is, and a case that passed wit
   expect(ended(['plain text'])).toEqual({ errors: ['plain text'], first: 'plain text' });
   expect(ended([])).toEqual({ errors: [], first: undefined });
 });
+
+it('passes over an event that comes with no case, such as the run starting, and reads nothing of it', () => {
+  let handle: Handler | undefined;
+  const thrownBy = keepThrown((handler) => (handle = handler));
+  const test = { errors: [new TypeError('before any case')] as unknown[] };
+  handle!({ name: 'run_start' }, {});
+  handle!({ name: 'test_done', test }, {});
+
+  expect(test.errors[0]).toBeInstanceOf(TypeError);
+  expect(thrownBy(test)).toEqual(expect.objectContaining({ message: 'before any case' }));
+});
