@@ -4,10 +4,10 @@ import {
   PACKED_SNAPSHOT_HEADER,
   type RenderIdentity,
 } from '@variance-authority/core/format';
-import type { ComponentRecord } from '@variance-authority/report';
+import type { CompositionReport } from '@variance-authority/report';
 import type { D1Like, D1PreparedLike, R2Like } from './bindings.js';
-import { knowSubject } from './catalog-place.js';
 import { ReviewError, instant } from './review-rows.js';
+import { knowSubject } from './subjects.js';
 import type { BuildIngest, SubjectImages } from './review-ingest-types.js';
 import { promotedIdentity, store } from './review-write.js';
 
@@ -124,7 +124,7 @@ export async function ingestBuild(
       ),
   ];
 
-  const drawn = componentsBySubject(report.composition?.components);
+  const drawn = componentsBySubject(report.composition);
   for (const observation of report.observations) {
     const keys = written.get(observation.subject) ?? {};
     const after = images[observation.subject]?.after;
@@ -134,18 +134,19 @@ export async function ingestBuild(
       db
         .prepare(
           `INSERT OR REPLACE INTO build_subjects
-             (project, build, subject, verdict, because, changed_pixels, regions, truncated,
+             (project, build, subject, at_ms, verdict, because, changed_pixels, regions, truncated,
               missing_fonts, findings, signals, ignored, relaxed, moved, before_key, after_key,
               diff_key, candidate_document_digest, candidate_width, candidate_height,
               candidate_missing_fonts, candidate_accessibility,
               candidate_identity, candidate_components, candidate_finding_marks,
               candidate_snapshot, baseline_width, baseline_height)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           project,
           build.build,
           observation.subject,
+          atMs,
           observation.verdict,
           observation.because,
           observation.changedPixels,
@@ -198,8 +199,8 @@ export async function ingestBuild(
     statements.push(
       knowSubject(db, project, {
         subject: observation.subject,
-        origin: observation.origin ?? {},
-        components: drawn?.get(observation.subject) ?? (drawn === undefined ? undefined : []),
+        origin: observation.origin,
+        components: drawn.get(observation.subject),
         atMs,
       }),
     );
@@ -387,16 +388,11 @@ export async function ingestBuild(
 
 /** The census turned round, or `undefined` when the run took none. */
 function componentsBySubject(
-  census: readonly ComponentRecord[] | undefined,
-): ReadonlyMap<string, readonly string[]> | undefined {
-  if (census === undefined) return undefined;
-  const drawn = new Map<string, string[]>();
-  for (const { component, subjects } of census) {
-    for (const subject of subjects) {
-      const held = drawn.get(subject);
-      if (held === undefined) drawn.set(subject, [component]);
-      else held.push(component);
-    }
+  census: CompositionReport | undefined,
+): ReadonlyMap<string, readonly string[]> {
+  const drawn = new Map<string, string[]>((census?.subjects ?? []).map((subject) => [subject, []]));
+  for (const { component, subjects } of census?.components ?? []) {
+    for (const subject of subjects) drawn.get(subject)?.push(component);
   }
   return drawn;
 }

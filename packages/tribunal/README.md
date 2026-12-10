@@ -396,7 +396,7 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 |---|---|---|
 | `GET /auth/me` | none needed | `{"capability":"review","name":"…","signIn":"…"}`: who this request is, and where a person signs in. Each key is absent when it has no value |
 | `GET /auth/github/login[?return]`, `GET /auth/github/callback` | none needed | the sign-in, with `github` declared. `return` is a path on this deployment to come back to |
-| `GET /version` | any | `{"service":"variance-authority-tribunal","api":8,"schema":21}` |
+| `GET /version` | any | `{"service":"variance-authority-tribunal","api":9,"schema":22}` |
 | `POST /baseline/find` | ingest | the approved image for a key, bytes and all |
 | `POST /baseline/describe` | ingest | the same lookup without moving the image |
 | `POST /baseline/put` | ingest, from `GITHUB_ACTIONS_BASELINE_REF` under `github-actions` | store an approved image |
@@ -660,16 +660,18 @@ A subject is filed where it comes from:
 |---|---|
 | a Storybook title | **Stories**, under the title: `Shop/Card` is `Card` inside `Shop` |
 | an address | **Routes**, under the address's path |
-| a file | **Files**, under its directories, then its title |
+| a file, or a title that is not a story's | **Files**, under the file's directories, then the title |
 | none of them | **No known origin** |
 
-`variance run` puts the origin in its report and `variance push` sends it. A test
-that writes a baseline here sends its file, title and name with the baseline. A
-subject pushed before API 9 has no known origin until it is pushed again.
+`variance run` puts the origin in its report, and `variance push` and `variance
+accept` send it. A test that writes a baseline here sends its file, title and name
+with the baseline. A subject stored before API 9 has no known origin, and is not
+found by its components, until it is pushed again.
 
 The search takes words, and a subject is found when each of them is in its id,
 title, name, address, file or one of its components. The search is part of the
-page's address, so a link to it opens the same list.
+page's address, so a link to it opens the same list. Upper and lower case match
+each other in unaccented Latin letters only.
 
 The picture is the one the latest kept build uploaded. A run uploads none for a
 subject that did not change, so the page then shows the newest baseline, or else

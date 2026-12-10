@@ -29,7 +29,7 @@ import type { BaselinesConfig } from './config-baselines.js';
  * number is the contract, and the contract is the thing a deployment can be
  * older than.
  */
-export const NEEDS_API = 8;
+export const NEEDS_API = 9;
 
 /** This package's own version, from the manifest rather than from a copy of it. */
 export const CLI_VERSION: string = manifest.version;
@@ -135,6 +135,10 @@ const ADDED: readonly {
     symptom:
       'Every baseline the deployment describes is refused as malformed, because it does not say whether the ' +
       'baseline kept a snapshot of its nodes',
+  },
+  {
+    api: 9,
+    symptom: 'The deployment has no catalog and drops where a subject comes from: its story title, address or file',
   },
 ];
 

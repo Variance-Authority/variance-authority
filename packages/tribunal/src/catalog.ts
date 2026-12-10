@@ -1,7 +1,9 @@
 import type { ObservationRecord, SubjectOrigin } from '@variance-authority/report';
 import type { D1Like, R2Like } from './bindings.js';
-import { HELD, placeFrom, type CatalogPlace } from './catalog-place.js';
-import { ReviewError, optionalText, text, type Row } from './review-rows.js';
+import { placeFrom, type CatalogPlace } from './catalog-place.js';
+import { optionalText, text, type Row } from './review-rows.js';
+import { recordedImage } from './objects.js';
+import { HELD } from './subjects.js';
 
 /**
  * Everything this deployment knows a project has, read a page at a time.
@@ -137,16 +139,7 @@ export function createCatalog({
         )
         .bind(project, subject, picture)
         .first<Row>();
-      if (held === null) return null;
-
-      const object = await bucket.get(picture);
-      if (object === null) {
-        throw new ReviewError(
-          `the picture of ${subject} is recorded at \`${picture}\` and the bucket has no such ` +
-            'object. That is damage to this deployment, not a subject without a picture',
-        );
-      }
-      return object.arrayBuffer();
+      return held === null ? null : recordedImage(bucket, picture, `the catalog has a picture of ${subject}`);
     },
   };
 }
@@ -154,9 +147,8 @@ export function createCatalog({
 /** The newest kept build that has the subject of a `subjects` row, and meets `also`. */
 const newestBuild = (also: string): string => `(
   SELECT s.build FROM build_subjects s
-    JOIN builds b ON b.project = s.project AND b.build = s.build
    WHERE s.project = subjects.project AND s.subject = subjects.subject ${also}
-   ORDER BY b.at_ms DESC, b.build DESC LIMIT 1)`;
+   ORDER BY s.at_ms DESC, s.build DESC LIMIT 1)`;
 
 const WHAT = 'a catalog subject';
 

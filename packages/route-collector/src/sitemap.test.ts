@@ -132,19 +132,13 @@ describe('reading a built directory', () => {
   });
 });
 
-describe('the address a report may carry', () => {
-  it('keeps the page and drops what could be a credential', () => {
-    expect(addressOf('https://ci:secret@preview.example/cart?bypass=token#items')).toBe('https://preview.example/cart#items');
+describe('the address of a route', () => {
+  it('is its URL', () => {
+    expect(addressOf('https://preview.example/cart#items', 'http://127.0.0.1:53121')).toBe('https://preview.example/cart#items');
   });
 
   it('is the path alone when the run serves the pages itself, whose port changes every run', () => {
     expect(addressOf('http://127.0.0.1:53121/about/', 'http://127.0.0.1:53121')).toBe('/about/');
-  });
-
-  it('is absent for a page no server answers', () => {
-    expect(addressOf('file:///home/ci/site/index.html')).toBeUndefined();
-    expect(addressOf('about:blank')).toBeUndefined();
-    expect(addressOf('not a url')).toBeUndefined();
   });
 
   it('is carried by a planned route', () => {

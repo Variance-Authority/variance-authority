@@ -202,6 +202,10 @@ plan declares about it:
 | `tags` | `readonly string[]` | no | What the subject declares itself to be, when the artifact that planned it declared tags. Absent for a `list` plan. |
 | `declaredIn` | `string` | no | The file that declares this subject, relative to the repository root, when a plan can supply one. A `baselines.path` with `{dir}` or `{file}` files the image beside it. |
 | `title`, `name` | `string` | no | Where the subject sits in its file's own hierarchy and its name there — a story's title and name. `baselines.path` writes them as `{title}` and `{name}`; absent, both are read from the id. |
+| `address` | `string` | no | Where a route is served: a URL, or a path when the run serves the page itself. The report carries it without its credentials and query. |
+
+`declaredIn`, `title`, `name` and `address` are also the subject's `origin` in the
+report, which files it in [Tribunal's catalog](../packages/tribunal/README.md#the-catalog).
 
 One subject id is one image. To observe the same state at two viewports or in
 dark mode, give it two ids.

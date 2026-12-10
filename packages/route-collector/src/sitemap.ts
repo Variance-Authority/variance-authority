@@ -75,17 +75,12 @@ export function plannedRoute(id: string, address?: string): PlannedSubject {
 }
 
 /**
- * The part of a route's URL a report may carry: no credentials, and no query,
- * which is where a protected preview takes its token.
- *
- * `servedAt` is the run's own file server. Its port changes every run, so a page
- * it serves is addressed by its path. Absent for a URL no server answers.
+ * Where a route is served. `servedAt` is the run's own file server, whose port
+ * changes every run, so a page it serves is addressed by its path. What a report
+ * may say of the address is the report's to decide.
  */
-export function addressOf(url: string, servedAt?: string): string | undefined {
-  if (!URL.canParse(url)) return undefined;
-  const { protocol, origin, pathname, hash } = new URL(url);
-  if (protocol !== 'http:' && protocol !== 'https:') return undefined;
-  return `${origin === servedAt ? '' : origin}${pathname}${hash}`;
+export function addressOf(url: string, servedAt?: string): string {
+  return servedAt !== undefined && url.startsWith(`${servedAt}/`) ? url.slice(servedAt.length) : url;
 }
 
 /** The same naming over a planned subject the route collector did not plan itself. */

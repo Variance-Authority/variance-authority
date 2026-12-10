@@ -1,4 +1,4 @@
-import { forgetSubjects } from './catalog-place.js';
+import { forgetSubjects } from './subjects.js';
 import { discard, unreferenced } from './objects.js';
 import { ReviewError, number, text, type Row } from './review-rows.js';
 import type { D1Like, R2Like } from './bindings.js';

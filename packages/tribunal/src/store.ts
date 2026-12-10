@@ -1,3 +1,4 @@
+import { originOf } from '@variance-authority/report';
 import { identityDigest, keepsSnapshot, type Raster, type RenderIdentity } from '@variance-authority/core/format';
 import {
   REFUSAL,
@@ -17,10 +18,10 @@ import {
   type R2Like,
   type TribunalBindings,
 } from './bindings.js';
-import { knowSubject } from './catalog-place.js';
 import { guardStore } from './guard.js';
 import { keep } from './objects.js';
 import { parseRow, type SidecarRow } from './sidecar-row.js';
+import { knowSubject } from './subjects.js';
 
 /**
  * Baselines in R2, attributed in D1.
@@ -239,7 +240,7 @@ export function createBucketStore(options: BucketStoreOptions): RasterStore {
               ),
             knowSubject(db, project, {
               subject: key.subject,
-              origin: key,
+              origin: originOf(key.subject, key),
               components: raster.components?.map((hash) => hash.component),
               atMs: Date.parse(at),
             }),

@@ -12,7 +12,7 @@ import { realizes, type SubjectRef } from '@variance-authority/core/format';
 export interface SubjectOrigin {
   /** Absent on a baseline a test wrote: its key carries names and no kind. */
   readonly kind?: SubjectRef['kind'];
-  /** A route's URL, or its path when the run served the page itself. */
+  /** A route's URL without credentials and query, or its path when the run served the page itself. */
   readonly address?: string;
   /** A story's title, or a test's `describe` chain, `/`-separated. */
   readonly title?: string;
@@ -27,10 +27,12 @@ export interface SubjectOrigin {
  *
  * A name alone is not an origin, because a route's root is named `index` only
  * to have a file name. Neither is a `file` that is the subject's own id, which
- * is how a plan groups the widths of a subject no file declares.
+ * is how a plan groups the widths of a subject no file declares. An address no
+ * server answers is not one either.
  */
 export function originOf(subject: string, stated: SubjectOrigin): SubjectOrigin | undefined {
-  const { kind, address, title, name } = stated;
+  const { kind, title, name } = stated;
+  const address = stated.address === undefined ? undefined : shareable(stated.address);
   if (address !== undefined) return { kind: 'route', address };
 
   const file = stated.file === undefined || realizes(stated.file, subject) ? undefined : stated.file;
@@ -41,4 +43,14 @@ export function originOf(subject: string, stated: SubjectOrigin): SubjectOrigin 
     ...(name === undefined ? {} : { name }),
     ...(file === undefined ? {} : { file }),
   };
+}
+
+const SERVED = 'http://served.invalid';
+
+/** The part a report may carry: a protected preview takes its token in the credentials or the query. */
+function shareable(address: string): string | undefined {
+  if (!URL.canParse(address, SERVED)) return undefined;
+  const { protocol, origin, pathname, hash } = new URL(address, SERVED);
+  if (protocol !== 'http:' && protocol !== 'https:') return undefined;
+  return `${origin === SERVED ? '' : origin}${pathname}${hash}`;
 }

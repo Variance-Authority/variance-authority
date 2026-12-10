@@ -82,7 +82,6 @@ export interface ReviewClient {
   catalog(query?: {
     readonly query?: string | undefined;
     readonly after?: string | undefined;
-    readonly limit?: number | undefined;
   }): Promise<CatalogPage>;
   /** The URL of the picture a catalog item names, for an `<img src>`. */
   pictureUrl(subject: string, picture: string): string;
@@ -207,7 +206,7 @@ export function createReviewClient(options: ReviewClientOptions): ReviewClient {
 
     build: (id) => call<BuildDetail>(`/review/builds/${encode(id)}`),
 
-    catalog: ({ query, after, limit } = {}) => call<CatalogPage>(`/review/catalog${search({ query, after, limit })}`),
+    catalog: ({ query, after } = {}) => call<CatalogPage>(`/review/catalog${search({ query, after })}`),
 
     pictureUrl: (subject, picture) => `${base}/review/catalog/picture${search({ subject, picture })}`,
 

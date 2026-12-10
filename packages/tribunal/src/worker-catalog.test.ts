@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ObservationRecord, SubjectOrigin } from '@variance-authority/report';
 import type { D1Like } from './bindings.js';
-import type { CatalogPage } from './catalog.js';
+import { createCatalog, type CatalogPage } from './catalog.js';
 import { CANDIDATE, IDENTITY, PREVIOUS, ingest, report } from './__fixtures__/review.js';
 import { bearerPolicy, createMemoryR2, createSqliteD1 } from './testing.js';
 import { createTribunal, type Tribunal } from './worker.js';
@@ -107,6 +107,7 @@ describe('the catalog', () => {
   it('finds a subject by its id, title, name, address, file and component', async () => {
     await push([seen('story:one', CARD), seen('route-two', CART), seen('three')], {
       composition: {
+        subjects: ['story:one', 'route-two', 'three'],
         components: [
           { component: 'PriceTag', subjects: ['story:one'], instances: 1, examples: [], within: [], createdBy: [], renders: [] },
         ],
@@ -126,17 +127,57 @@ describe('the catalog', () => {
     expect(await found('%')).toEqual([]);
   });
 
-  it('keeps what a run stated when an acceptance or an older build says less', async () => {
+  it('keeps the components it knows when a later build did not read that subject', async () => {
+    const drawn = (component: string, subject: string) => ({
+      composition: {
+        subjects: [subject],
+        components: [{ component, subjects: [subject], instances: 1, examples: [], within: [], createdBy: [], renders: [] }],
+      },
+    });
+    await push([seen('one')], drawn('PriceTag', 'one'));
+    await push([seen('one'), seen('two')], { build: 'ci-2', at: '2026-06-01T11:00:00.000Z', ...drawn('Badge', 'two') });
+    expect(await found('PriceTag')).toEqual(['one']);
+
+    // Read, and drawing none of them, is a different answer.
+    await push([seen('one')], { build: 'ci-3', at: '2026-06-01T12:00:00.000Z', composition: { subjects: ['one'], components: [] } });
+    expect(await found('PriceTag')).toEqual([]);
+  });
+
+  it('keeps every field of the origin a report states', async () => {
+    const origin: SubjectOrigin = { kind: 'route', address: 'https://shop.example/x', title: 'Checkout', file: 'app/x.tsx' };
+    await push([seen('x', origin)]);
+    expect((await catalog()).items).toMatchObject([{ origin, section: 'route', path: ['x'] }]);
+  });
+
+  it('nests a title as Storybook does, whatever the spaces around its slashes', async () => {
+    await push([seen('a', { kind: 'story', title: ' Shop / Card ' }), seen('b', { kind: 'story', title: 'Shop/Card' })]);
+    expect((await catalog()).items.map((item) => item.path)).toEqual([['Shop', 'Card'], ['Shop', 'Card']]);
+  });
+
+  it('refuses a build whose origin it cannot place, and names the subject', async () => {
+    for (const origin of [{ address: 'http://[bad' }, { title: null }, { kind: 'page' }, 'Shop/Card']) {
+      const answer = await call('/review/builds', INGEST, ingest({ report: report({ observations: [seen('one', origin as never)] }) }));
+      expect(answer.status).toBe(400);
+      expect(await answer.text()).toContain('one');
+    }
+    expect((await catalog()).items).toEqual([]);
+  });
+
+  it('files a baseline accepted before any push where its run said it comes from', async () => {
+    await put({ subject: 'story:one', ...CARD });
+    await put({ subject: '/', name: 'index', kind: 'route', address: 'https://shop.example/' });
+    expect((await catalog()).items).toMatchObject([
+      { subject: 'story:one', section: 'story', path: ['Shop', 'Card'] },
+      { subject: '/', section: 'route', path: [] },
+    ]);
+  });
+
+  it('keeps what was last stated when an approval or an older build says less', async () => {
     await push([seen('story:one', CARD)]);
-    await put({ subject: 'story:one', title: 'Shop/Card', name: 'On sale', file: 'src/Card.stories.tsx' });
+    await put({ subject: 'story:one' });
     await push([seen('story:one')], { build: 'ci-2', at: '2026-06-01T11:00:00.000Z' });
     await push([seen('story:one', { ...CARD, title: 'Old/Card' })], { build: 'ci-0', at: '2026-05-01T10:00:00.000Z' });
     expect((await catalog()).items).toMatchObject([{ origin: CARD, path: ['Shop', 'Card'] }]);
-
-    // And a run pushed after its own acceptance still says what kind it is.
-    await put({ subject: 'story:two', title: 'Shop/Two', name: 'Plain', file: 'src/Two.stories.tsx' });
-    await push([seen('story:two', { kind: 'story', title: 'Shop/Two', name: 'Plain' })], { build: 'ci-3' });
-    expect((await catalog({ query: 'story:two' })).items).toMatchObject([{ section: 'story', path: ['Shop', 'Two'] }]);
   });
 
   it('shows the latest build\'s picture, then the baseline, then the newest one an earlier build kept, and says which', async () => {
@@ -192,6 +233,25 @@ describe('the catalog', () => {
       after = page.next;
     } while (after !== undefined);
     expect(walked).toEqual([...Array<string>(30).fill('A/B'), ...Array<string>(30).fill('A b')]);
+  });
+
+  it('finds the latest build and the latest picture by one seek, however many builds are kept', async () => {
+    await push([seen('one')]);
+    let page = '';
+    const db = await createSqliteD1();
+    const reading = createCatalog({
+      db: { ...db, prepare: (sql) => ((page = sql.includes('WITH page') ? sql : page), db.prepare(sql)) },
+      bucket: createMemoryR2(),
+      project: 'shop',
+    });
+    await reading.page({});
+
+    const plan = await db.prepare(`EXPLAIN QUERY PLAN ${page}`).bind('shop', '', '', '[]', 1).all<{ id: number; parent: number; detail: string }>();
+    const seeks = plan.results.filter((step) => /^SEARCH s USING .*at_ms|^SEARCH s USING COVERING INDEX build_subjects_(by_subject|drawn)/.test(step.detail));
+    expect(seeks.length).toBeGreaterThanOrEqual(2);
+    for (const { parent } of seeks) {
+      expect(plan.results.filter((step) => step.parent === parent).map((step) => step.detail)).toHaveLength(1);
+    }
   });
 
   it('forgets a subject once the sweep took its last build and no baseline holds it', async () => {

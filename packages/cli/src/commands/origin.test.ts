@@ -62,6 +62,30 @@ describe('the origin a run puts on each record', () => {
     expect(report.observations.find((each) => each.subject === 'checkout/empty')).not.toHaveProperty('origin');
   });
 
+  it('leaves the credentials and the query out of any collector\'s address, and an unreadable one out whole', async () => {
+    const at = (id: string, address: string): Plan['subjects'][number] => ({ subject: { id, kind: 'route' }, address });
+    const plan: Plan = {
+      subjects: [
+        at('cart', 'https://ci:secret@shop.example/cart?token=1#items'),
+        at('local', '/about/?token=1'),
+        at('bad', 'http://[bad'),
+        at('blank', 'about:blank'),
+        at('local file', 'file:///home/ci/site/index.html'),
+      ],
+      notObserved: [],
+      warnings: [],
+    };
+    const { report } = await runWith(configOf(), collectorOf(plan, (subject) => read(subject.subject.id)), storeAnswering(null));
+
+    expect(originsIn(report.observations)).toEqual({
+      cart: { kind: 'route', address: 'https://shop.example/cart#items' },
+      local: { kind: 'route', address: '/about/' },
+      bad: undefined,
+      blank: undefined,
+      'local file': undefined,
+    });
+  });
+
   it('says it on a subject that moved', async () => {
     const { report } = await runWith(
       configOf(),

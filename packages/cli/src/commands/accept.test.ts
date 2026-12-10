@@ -474,6 +474,22 @@ describe('the placement an acceptance carries', () => {
     expect(puts[0]?.[0]).toEqual({ subject: 'fixture:a', ...baselineKey });
   });
 
+  it('hands the store the kind and the address the run stated, which a catalog files it by', async () => {
+    const { store, puts } = recordingStore();
+    const origin = { kind: 'route', address: 'https://shop.example/' } as const;
+
+    await accept({
+      report: reportOf([observation({ baselineKey: { name: 'index' }, origin })]),
+      reportDir: '/reports',
+      store,
+      subjects: ['fixture:a'],
+      all: false,
+      read: async () => CANDIDATE,
+    });
+
+    expect(puts[0]?.[0]).toEqual({ subject: 'fixture:a', name: 'index', ...origin });
+  });
+
   it('keys by the subject alone when the run recorded nothing more, rather than inventing a file', async () => {
     const { store, puts } = recordingStore();
 

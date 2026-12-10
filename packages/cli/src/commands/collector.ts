@@ -93,8 +93,8 @@ export interface PlannedSubject {
 
   /**
    * Where a route is served: a URL, or a path when the run serves the pages
-   * itself. No credentials and no query, because it is put on the report. Never
-   * part of a baseline's key: the same page at another host is the same subject.
+   * itself. The report carries it without its credentials and query. It never
+   * decides which baseline this is: the same page at another host is the same subject.
    */
   readonly address?: string;
 }

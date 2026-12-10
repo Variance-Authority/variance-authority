@@ -289,8 +289,7 @@ export function routeCollector(
         }
         const subjects = plan.subjects.map((planned) => {
           const url = options.routes?.[planned.subject.id];
-          const address = url === undefined ? undefined : addressOf(url);
-          return rootNamed(address === undefined ? planned : { ...planned, address });
+          return rootNamed(url === undefined ? planned : { ...planned, address: addressOf(url) });
         });
         return widthsOf({ ...plan, subjects }, options.widths, config.viewport);
       },
