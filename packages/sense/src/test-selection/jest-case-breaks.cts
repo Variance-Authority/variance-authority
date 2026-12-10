@@ -30,11 +30,10 @@ interface Block {
   readonly unhandledRejectionErrorByPromise?: { clear(): void };
 }
 
-/** An event jest-circus hands a handler; `error` is what a body, a hook or the process threw. */
+/** An event jest-circus hands a handler. */
 interface CircusEvent {
   readonly name: string;
   readonly test?: unknown;
-  readonly error?: unknown;
 }
 
 interface CircusState {
@@ -51,16 +50,19 @@ interface Planned extends PlannedCase {
   repeat: number;
   next: Attempt;
   body?: unknown;
-  /** What the open attempt threw first, before jest-circus writes an `assert` failure again without its name. */
-  thrown?: { readonly value: unknown };
+  /** Calls off the deadline of the open attempt. */
+  callOff?: () => void;
+  /** Whether the open attempt had failed before its deadline stopped it, so that it waited for nothing but a callback its failure took away. */
+  failedFirst?: boolean;
 }
 
 /**
  * Repeat the planned cases of the asked file. `register` adds a jest-circus
  * handler, after the runner's own, so a failure Jest adds as a case ends, such
- * as a snapshot's, is read; `nameOf` names a case as the record does.
+ * as a snapshot's, is read; `nameOf` names a case as the record does, and
+ * `thrownBy` gives what one that ended threw first.
  */
-function repeatCases(register: (handler: (event: CircusEvent, state: CircusState) => void) => void, nameOf: (test: Block) => string, testFile: () => string | undefined): void {
+function repeatCases(register: (handler: (event: CircusEvent, state: CircusState) => void) => void, nameOf: (test: Block) => string, testFile: () => string | undefined, thrownBy: (test: Block) => unknown): void {
   const board = seam.switchboard();
   if (board === undefined) return;
   const { plan, write } = board;
@@ -106,7 +108,7 @@ function repeatCases(register: (handler: (event: CircusEvent, state: CircusState
     board.attempt = own?.next ?? { kind: 'other' };
     if (own === undefined) return;
     caseOf.set(own.next, own.name);
-    delete own.thrown;
+    delete own.failedFirst;
     if (own.next.kind === 'break') write({ name: own.name, repeat: own.repeat, break: own.next.id, begun: true });
   };
 
@@ -117,9 +119,10 @@ function repeatCases(register: (handler: (event: CircusEvent, state: CircusState
     if (own === undefined || ended === undefined) return;
     if (own.body !== undefined) test.fn = own.body;
     delete own.body;
-    const held = test.errors[0];
-    const thrown = own.thrown === undefined ? (Array.isArray(held) ? held[0] : held) : own.thrown.value;
-    const line = seam.lineOfEnd(own, ended, own.repeat, { failed: test.errors.length > 0, skipped: false, thrown });
+    // Jest's own limit may have ended the attempt first, and a deadline left running would fail the attempt after it.
+    own.callOff?.();
+    const how = ended.kind === 'break' && own.failedFirst === true ? { kind: ended.kind, id: ended.id, reached: ended.reached, errors: ended.errors } : ended;
+    const line = seam.lineOfEnd(own, how, own.repeat, { failed: test.errors.length > 0, skipped: false, thrown: thrownBy(test) });
     if (line !== undefined) write(line);
     hasClean.add(own.name);
     own.repeat += 1;
@@ -150,13 +153,7 @@ function repeatCases(register: (handler: (event: CircusEvent, state: CircusState
         const own = planned.get(test);
         if (own === undefined || board.attempt === undefined || typeof test.fn !== 'function') return;
         own.body = test.fn;
-        test.fn = within(board.attempt, own, test.fn as Body);
-        return;
-      }
-      case 'test_fn_failure':
-      case 'hook_failure': {
-        const own = event.test === undefined ? undefined : planned.get(event.test as Block);
-        if (own !== undefined) own.thrown ??= { value: event.error };
+        test.fn = within(board.attempt, own, test, test.fn as Body);
         return;
       }
       case 'error':
@@ -176,16 +173,20 @@ function repeatCases(register: (handler: (event: CircusEvent, state: CircusState
    * jest-circus's own limit ends with the attempt, so nothing waits it out.
    * Code that never yields is left to the run's deadline.
    */
-  const within = (attempt: Attempt, own: Planned, body: Body): Body => {
+  const within = (attempt: Attempt, own: Planned, test: Block, body: Body): Body => {
     const run = function (this: unknown, ...args: unknown[]): unknown {
       const started = seam.now();
-      let callOff: (() => void) | undefined;
       const settled = (): void => {
         if (attempt.kind === 'clean') own.took ??= seam.now() - started;
-        callOff?.();
+        // Not a later attempt's: a body may settle once Jest's limit has ended its own.
+        if (board.attempt === attempt) own.callOff?.();
       };
       const stopAfter = (fail: (error: Error) => void): void => {
-        if (attempt.kind === 'break' && own.took !== undefined) callOff = seam.stopHung(plan.deadline, own.took, attempt, fail);
+        if (attempt.kind !== 'break' || own.took === undefined) return;
+        own.callOff = seam.stopHung(plan.deadline, own.took, attempt, (error) => {
+          own.failedFirst = test.errors.length > 0;
+          fail(error);
+        });
       };
       const [done] = args;
       if (body.length > 0 && typeof done === 'function') {

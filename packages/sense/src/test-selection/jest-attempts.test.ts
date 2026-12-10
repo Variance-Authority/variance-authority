@@ -6,8 +6,9 @@ const failed = [{ attempt: 1, ended: 'failed' }, { attempt: 2, ended: 'passed' }
 describe('the attempts Jest reports', () => {
   it('name the error the last one failed with, and none where Jest kept only its message', () => {
     const named = (detail: unknown) => jestAttempts({ status: 'failed', invocations: 1, failureMessages: ['TypeError: boom'], failureDetails: [detail] }, false)![0]!.error;
-    expect(named(new TypeError('boom'))).toBe('TypeError');
-    expect(named({ message: 'assert.strictEqual(received, expected)' })).toBeUndefined();
+    // Plain objects, as jest-circus copies an error for the reporter: the prototype that names a `TypeError` is gone.
+    expect(named({ message: 'boom', name: 'TypeError' })).toBe('TypeError');
+    expect(named({ message: 'boom' })).toBeUndefined();
   });
 
   it('are its invocations: the earlier ones failed and untimed, the last one as the case ended', () => {

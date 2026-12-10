@@ -20,37 +20,73 @@ afterEach(() => {
   if (root !== undefined) rmSync(root, { recursive: true, force: true });
 });
 
-// jest-circus before 30.5 keeps a case's unhandled rejections through its retries; the Jest installed here empties them itself, so its events are played.
-it('charges a rejection nothing handled to the attempt it came in, and to none after it', () => {
+/** The seam over one file whose only case is `test`, tried under breaks 1 and 2: how to play it an event, and the lines it wrote. */
+function seamOver(test: { readonly name: string; errors: unknown[] }) {
   root = realpathSync.native(mkdtempSync(join(tmpdir(), 'jest-case-breaks-')));
   const [file, out, plan] = [join(root, 'a.test.ts'), join(root, 'lines'), join(root, 'plan.json')];
   mkdirSync(out);
   writeFileSync(file, '');
-  writeFileSync(plan, JSON.stringify({ file, out, cases: { drifts: [1, 2] }, deadline: { factor: 3, floor: 250 } }));
+  writeFileSync(plan, JSON.stringify({ file, out, cases: { [test.name]: [1, 2] }, deadline: { factor: 1, floor: 40 } }));
   vi.stubEnv(seam.PLAN_VARIABLE, plan);
 
   let handle: Handler | undefined;
-  jest.repeatCases((handler) => (handle = handler), (test) => test.name, () => file);
+  jest.repeatCases((handler) => (handle = handler), (each) => each.name, () => file, (each) => each.errors[0]);
+  const state = { rootDescribeBlock: { type: 'describeBlock', name: 'ROOT', children: [test], errors: [] } };
+  const play = (name: string): void => handle!({ name, test }, state);
+  play('run_start');
+  return {
+    play,
+    isOn: (id: number): boolean => (realm[Symbol.for(seam.SWITCH)] as (id: number) => boolean)(id),
+    lines: () => readdirSync(out).flatMap((name) => seam.linesOf(readFileSync(join(out, name), 'utf8'))),
+  };
+}
+
+// jest-circus before 30.5 keeps a case's unhandled rejections through its retries; the Jest installed here empties them itself, so its events are played.
+it('charges a rejection nothing handled to the attempt it came in, and to none after it', () => {
   const rejections = new Map<object, Error>();
   const test = { type: 'test', name: 'drifts', errors: [] as unknown[], unhandledRejectionErrorByPromise: rejections };
-  const state = { rootDescribeBlock: { type: 'describeBlock', name: 'ROOT', children: [test], errors: [] } };
-  const isOn = (id: number): boolean => (realm[Symbol.for(seam.SWITCH)] as (id: number) => boolean)(id);
+  const { play, isOn, lines } = seamOver(test);
 
-  handle!({ name: 'run_start' }, state);
   do {
     test.errors = [];
-    handle!({ name: 'test_start', test }, state);
+    play('test_start');
     if (isOn(1)) rejections.set({}, new Error('drifted'));
     isOn(2);
     test.errors.push(...rejections.values());
-    handle!({ name: 'test_done', test }, state);
+    play('test_done');
   } while (test.errors.length > 0);
 
-  const lines = readdirSync(out).flatMap((name) => seam.linesOf(readFileSync(join(out, name), 'utf8')));
-  expect(lines.filter((line) => 'failed' in line)).toEqual([
+  expect(lines().filter((line) => 'failed' in line)).toEqual([
     { name: 'drifts', repeat: 0, hit: [1, 2], failed: false },
     expect.objectContaining({ repeat: 1, break: 1, reached: true, failed: true, message: 'drifted' }),
     { name: 'drifts', repeat: 2, break: 2, reached: true, failed: false },
     { name: 'drifts', repeat: 3, control: true, hit: [1, 2], failed: false },
   ]);
+});
+
+it('calls off its deadline for an attempt that Jest\'s own limit ended first', async () => {
+  type Callback = (error?: unknown) => void;
+  const body = (done: Callback): void => {
+    const dropped = isOn(1);
+    isOn(2);
+    if (!dropped) done();
+  };
+  const test = { type: 'test', name: 'waits', errors: [] as unknown[], fn: body };
+  const { play, isOn } = seamOver(test);
+  const attempt = (done: Callback): void => {
+    test.errors = [];
+    play('test_start');
+    play('test_fn_start');
+    test.fn(done);
+  };
+
+  attempt(() => {});
+  play('test_done');
+  const late = vi.fn<Callback>();
+  attempt(late);
+  test.errors.push(new Error('Exceeded timeout of 10 ms for a test.'));
+  play('test_done');
+  await new Promise((wake) => setTimeout(wake, 100));
+
+  expect(late).not.toHaveBeenCalled();
 });

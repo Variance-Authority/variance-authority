@@ -1,4 +1,4 @@
-import { drift, price, stray, tell, total, unread } from '../src/repeated';
+import { drift, price, stray, tell, told, total, unread } from '../src/repeated';
 
 let read: number | undefined;
 
@@ -48,4 +48,12 @@ it('checks a module loaded again, on a faked clock', async () => {
   } finally {
     jest.useRealTimers();
   }
+});
+
+it('checks before it calls back', (done) => {
+  const got = told(1);
+  setTimeout(() => {
+    expect(got).toBe(8);
+    done();
+  }, 1);
 });

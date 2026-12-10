@@ -12,7 +12,7 @@ export interface JestAttempts {
   readonly status: string;
   readonly invocations?: number;
   readonly failureMessages?: readonly string[] | null;
-  /** The errors `failureMessages` was written from, in its order. One from `node:assert` is a message alone, with no name. */
+  /** The errors `failureMessages` was written from, in its order, the first under the name the setup put on it: see `jest-thrown.cts`. */
   readonly failureDetails?: readonly unknown[] | null;
   /** Filled only under `logErrorsBeforeRetry`, one entry per error. */
   readonly retryReasons?: readonly string[];

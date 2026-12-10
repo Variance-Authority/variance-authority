@@ -66,8 +66,8 @@ interface BreakPlan {
 /**
  * One line a seam writes: a break reached outside any attempt, how many
  * cases the file's collection planned, a break attempt begun, a clean attempt, the first or a closing `control` one, with
- * the breaks it hit, a break attempt ended, and a case that failed after a
- * closing attempt ended, and the milliseconds a case's next attempt waits for
+ * the breaks it hit, a break attempt ended, a case failed `late`, and the
+ * milliseconds a case's next attempt waits for
  * the runner's own limit on one the seam stopped, in which the run writes
  * nothing, then `0` once that wait is over. Only Vitest still holds an
  * attempt its seam stopped, so only that seam writes `waits`. `skipped` is an attempt the test skipped itself, and `hung` a break
@@ -79,6 +79,7 @@ type AttemptLine =
   | { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true }
   | { readonly name: string; readonly repeat: number; readonly control?: true; readonly hit: readonly number[]; readonly failed: boolean; readonly skipped?: true }
   | { readonly name: string; readonly repeat: number; readonly break: number; readonly reached: boolean; readonly failed: boolean; readonly skipped?: true; readonly hung?: true; readonly error?: string; readonly message?: string; readonly stack?: string }
+  /** The case failed where no attempt's line says so: after a closing one ended, or at any point by code an attempt that had ended left behind. Neither the group closed last nor the one open now is judged. */
   | { readonly name: string; readonly late: true }
   | { readonly name: string; readonly waits: number };
 
@@ -259,4 +260,4 @@ function linesOf(text: string): AttemptLine[] {
 // `proves` requires this first in every Node process a shared run starts, so a process that opens no attempt, such as one a case starts, still has the switch. Without the plan it installs nothing, so served code runs as written.
 switchboard();
 
-export = { PLAN_VARIABLE, SWITCH, deadlineAfter, groupOf, closingsOf, repeatsOf, attemptAfter, lineOfEnd, asks, now, stopHung, thenable, ownersOf, switchboard, linesOf };
+export = { PLAN_VARIABLE, SWITCH, deadlineAfter, groupOf, repeatsOf, attemptAfter, lineOfEnd, asks, now, stopHung, thenable, ownersOf, switchboard, linesOf };

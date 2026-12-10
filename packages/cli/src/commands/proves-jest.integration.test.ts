@@ -27,7 +27,7 @@ describe('variance proves under Jest', () => {
 
     // The case that waits for its callback has a limit of 60 s, which no stopped attempt waits out.
     expect(performance.now() - started).toBeLessThan(40_000);
-    expect(answer[0]).toBe('test/repeated.case.ts  in src/repeated.ts  6 tests, 8 regions, 18 breaks in shared runs');
+    expect(answer[0]).toBe('test/repeated.case.ts  in src/repeated.ts  7 tests, 9 regions, 20 breaks in shared runs');
     const fine = answer.filter((row) => /→|call removed/u.test(row));
     expect(fine).toEqual([
       expect.stringMatching(/function price {2}`1` → `2` at column \d+ {2}1\/1 proven: 1 at test\/repeated\.case\.ts:12$/u),
@@ -42,6 +42,19 @@ describe('variance proves under Jest', () => {
       expect.stringMatching(/function later\/Promise\.arg0 {2}call removed at column \d+ {2}0\/1 proven; 1 hung$/u),
       expect.stringMatching(/function later\/Promise\.arg0 {2}`1` → `2` at column \d+ {2}0\/1 proven; survived: checks a module loaded again, on a faked clock$/u),
       expect.stringMatching(/function later\/Promise\.arg0 {2}`6` → `7` at column \d+ {2}1\/1 proven: 1 at test\/repeated\.case\.ts:47$/u),
+      // Its failure is what keeps the callback from coming, so it is not hung.
+      expect.stringMatching(/function told {2}`7` → `8` at column \d+ {2}1\/1 proven: 1 at test\/repeated\.case\.ts:56$/u),
+    ]);
+  }, 120_000);
+
+  it('tells a failed check from a crash in a run of its own, by the name of the error Jest reports without one', async () => {
+    const answer = rowsOf(await proves('test/own.case.ts', 'src/own.ts'));
+
+    expect(answer.filter((row) => /→/u.test(row))).toEqual([
+      expect.stringMatching(/function add {2}`1` → `2` .*1\/1 proven: 1 at test\/own\.case\.ts:8$/u),
+      expect.stringMatching(/function pick {2}`7` → `8` .*1\/1 proven: 1 at test\/own\.case\.ts:12$/u),
+      expect.stringMatching(/function pick {2}`1` → `2` .*0\/1 proven; 1 noticed by code: 1 at test\/own\.case\.ts:12$/u),
+      expect.stringMatching(/function take {2}`3` → `4` .*1\/1 proven: 1 at test\/own\.case\.ts:16$/u),
     ]);
   }, 120_000);
 

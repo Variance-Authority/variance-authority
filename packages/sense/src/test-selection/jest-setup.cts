@@ -39,6 +39,7 @@ import crypto = require('node:crypto');
 import install = require('./jest-globals.cjs');
 import journalNames = require('./jest-journal-name.cjs');
 import concurrentCases = require('./jest-concurrent.cjs');
+import thrown = require('./jest-thrown.cjs');
 import caseOwner = require('./case-owner.cjs');
 import journals = require('./journal-format.cjs');
 import registry = require('./jest-registry.cjs');
@@ -217,13 +218,14 @@ function skipTheCut(): void {
   );
 }
 
-/** Repeat each case under its breaks, where `proves` named a plan of them: see `jest-case-breaks.cts`. Added after the handlers above, whose enclosure of a body stays inside the seam's. */
+/** Keep the name of the error a case fails with, and repeat each case under its breaks, where `proves` named a plan of them: see `jest-case-breaks.cts`. Added after the handlers above, whose enclosure of a body stays inside the seam's. */
 function repeatUnderBreaks(): void {
-  if (!process.env['VARIANCE_AUTHORITY_BREAKS']) return;
   const register = circusHandlers<object>();
   if (register === undefined) return;
+  const thrownBy = thrown.keepThrown(register);
+  if (!process.env['VARIANCE_AUTHORITY_BREAKS']) return;
   const { repeatCases } = require('./jest-case-breaks.cjs') as typeof import('./jest-case-breaks.cjs');
-  repeatCases(register, fullName, () => expect.getState().testPath);
+  repeatCases(register, fullName, () => expect.getState().testPath, thrownBy);
 }
 
 /**

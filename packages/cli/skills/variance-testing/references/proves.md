@@ -106,7 +106,7 @@ its result to. A matcher or a helper that throws a `TypeError` itself reads so
 too, and so does a helper the record probes, which it cannot tell from source.
 When the row names a line of the test that only uses the value, check the value
 before that line. `Failed with no error named` is a test that failed under a fine break where its runner
-named no error, as a process exit, or a `node:assert` failure under Jest in a run of its own: nothing says what stopped it. After each
+named no error, as a process exit: nothing says what stopped it. After each
 count the row says how those tests stopped, where its run's record says:
 `at <path:line>` is the nearest line of the checkout the failure stopped at;
 `timed out` is the runner's own limit, from a runner that records a limit
