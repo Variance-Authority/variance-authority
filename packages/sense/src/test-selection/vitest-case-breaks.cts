@@ -343,6 +343,8 @@ function hooksOf(board: Board) {
       delete result.pending;
       delete result.note;
       // An assertion the attempt was stopped in may never settle, and the runner would wait for it at the end of every later attempt. Dropped here, not as the next attempt begins: an `aroundEach` hook has started that attempt's own by then.
+      // One that rejects later is nobody's to handle by then, so its rejection is taken here.
+      void Promise.allSettled(test.promises ?? []);
       test.promises = undefined;
     },
     /**

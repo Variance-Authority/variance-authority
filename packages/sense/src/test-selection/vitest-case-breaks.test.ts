@@ -180,6 +180,27 @@ describe('caseBreaks', () => {
     expect(test.promises).toBe(own);
   });
 
+  it("leaves no rejection unhandled when an assertion a break's attempt left rejects after it ended", async () => {
+    const test: Task = { type: 'test', name: 'one' };
+    const hooks = await planned({ one: [0] }, [test]);
+    hooks.begin(test, { retry: 0, repeats: 0 });
+    on(0);
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 0 });
+    hooks.begin(test, { retry: 0, repeats: 1 });
+    const { promise, reject } = Promise.withResolvers<void>();
+    test.promises = [promise];
+    hooks.end(test, { repeats: 1 });
+    const unhandled: unknown[] = [];
+    const heard = (reason: unknown): void => void unhandled.push(reason);
+    process.on('unhandledRejection', heard);
+    reject(new Error('late'));
+    await new Promise((resolve) => setImmediate(resolve));
+    process.off('unhandledRejection', heard);
+
+    expect(unhandled).toEqual([]);
+  });
+
   it("starts no later attempt of a test until the attempt it stopped has settled, so the runner's own limit on that attempt cannot fail the next one", async () => {
     const test: Task = { type: 'test', name: 'one', timeout: 60 };
     const hooks = await planned({ one: [0, 1] }, [test], { factor: 1, floor: 20 });
