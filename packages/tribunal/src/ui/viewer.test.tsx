@@ -73,15 +73,18 @@ describe('the viewer offers only comparisons this build can make', () => {
     expect(markup).not.toContain('pixels differ');
   });
 
-  it('says so plainly when the run kept nothing to look at', () => {
+  it('says so plainly when the run kept nothing to look at, and asks for no image', () => {
+    const asked: string[] = [];
+    const imageUrl = (...of: readonly string[]): string => String(asked.push(of.join(' ')));
     const markup = renderToStaticMarkup(
       <Viewer
-        client={CLIENT}
+        client={{ ...CLIENT, imageUrl }}
         build="ci-1"
         subject={subject({ has: { before: false, after: false, diff: false } })}
       />,
     );
 
+    expect(asked).toEqual([]);
     expect(markup).toContain('kept no images');
   });
 
