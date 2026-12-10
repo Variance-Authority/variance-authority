@@ -415,7 +415,7 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 | `GET /review/builds/{id}` | review or view | one build: its subjects, their verdicts, their regions, the docket |
 | `POST /review/builds/{id}/subjects/{subject}/decision` | review | `{"decision":"approved"\|"rejected","by":"…","note":"…","baselineVersion":"…"}`. 409 when an approval's baseline moved since `baselineVersion` where this build changed it too, below |
 | `GET /review/builds/{id}/subjects/{subject}/{before\|after\|diff}.png` | review or view | one image, immutable and cacheable |
-| `GET /review/catalog[?query&after&limit]` | review or view | every subject the project has, in the order of [the catalog](#the-catalog) |
+| `GET /review/catalog[?query&after]` | review or view | every subject the project has, in the order of [the catalog](#the-catalog) |
 | `GET /review/catalog/picture?subject&picture` | review or view | the picture a catalog item or a note names, immutable and cacheable |
 | `GET /review/changelog[?component&subject&since&limit]` | review, share or view | every approval, grouped by shape |
 | `GET /review/decisions[?build&subject&limit]` | review, share or view | every decision, newest first, reversals included: `{"decisions":[{"build","subject","decision","by","at","note"}]}`. Names `build`, `subject` or both; `limit` defaults to 200 and goes no higher |
@@ -693,7 +693,7 @@ it goes, and the page gives the date of the oldest kept build.
 `GET /review/catalog` answers the same list as
 `{"items":[{"subject","section","path","origin","latest","picture","notes"}],"next","buildsSince"}`.
 Pass `next` back as `after` for the page that follows; the last page has none.
-`limit` defaults to 200, and above 500 it answers 400.
+A page holds 200 subjects.
 
 ## Notes
 
