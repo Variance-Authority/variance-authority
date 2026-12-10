@@ -463,10 +463,11 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     ['a module imports', { total: `import './notes.md';\n${TOTAL}`, files: { 'src/notes.md': '# Notes\n' } }],
     ['a test declares as a precondition', { files: { 'src/notes.md': '# Notes\n' }, preconditions: ['src/notes.md'] }],
     ['the suite declares in `before`', { files: { 'src/notes.md': '# Notes\n' }, before: ['src/notes.md'] }],
-  ])('runs what the mainline\'s commits reach when it is Markdown %s', async (_why, recorded) => {
+    ['a module imports, and the mainline moved a lockfile nobody can compare', { total: `import './notes.md';\n${PADDED}`, files: { 'src/notes.md': '# Notes\n', 'package-lock.json': npmLock('1.3.0') } }, { 'package-lock.json': '{' }],
+  ])('runs what the mainline\'s commits reach when it is Markdown %s', async (_why, recorded, moved = {}) => {
     const ci = await mainline(recorded);
     // The mainline reaches `other`, which the Markdown does not: only the mainline's commits charge it.
-    await landed(ci.dir, { 'src/other.ts': OTHER.replace('+ 1', '+ 2') });
+    await landed(ci.dir, { 'src/other.ts': OTHER.replace('+ 1', '+ 2'), ...moved });
     const clone = await branched(ci.origin, 'src/notes.md', '# Notes, longer\n');
 
     const here = await selectedIn(clone);

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { snapshotTree } from '@variance-authority/sense/test-selection';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { markdownOnly } from './select-markdown.js';
+import { leftToMainline, markdownOnly } from './select-markdown.js';
 
 let dir: string;
 const git = (...args: string[]) =>
@@ -39,5 +39,13 @@ describe('a checkout that changed only Markdown', () => {
     } finally {
       snapshot.close();
     }
+  });
+
+  it('leaves nothing to the mainline when its commits reach no test, or when no test is recorded whole and the suite runs', () => {
+    const markdown = { recorded: 'c'.repeat(40), base: 'd'.repeat(40), own: ['README.md'], added: [] };
+    const narrowing = { whole: ['test/total.test.ts'], entered: [], unread: [], stale: [] };
+
+    expect(leftToMainline(narrowing, markdown)).toBeUndefined();
+    expect(leftToMainline({ ...narrowing, whole: [] }, { ...markdown, added: ['test/added.test.ts'] })).toBeUndefined();
   });
 });
