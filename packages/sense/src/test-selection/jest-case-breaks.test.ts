@@ -67,9 +67,8 @@ it('charges a rejection nothing handled to the attempt it came in, and to none a
 it('calls off its deadline for an attempt that Jest\'s own limit ended first', async () => {
   type Callback = (error?: unknown) => void;
   const body = (done: Callback): void => {
-    const dropped = isOn(1);
-    isOn(2);
-    if (!dropped) done();
+    const dropped = [isOn(1), isOn(2)];
+    if (!dropped.includes(true)) done();
   };
   const test = { type: 'test', name: 'waits', errors: [] as unknown[], fn: body };
   const { play, isOn } = seamOver(test);
@@ -86,7 +85,8 @@ it('calls off its deadline for an attempt that Jest\'s own limit ended first', a
   attempt(late);
   test.errors.push(new Error('Exceeded timeout of 10 ms for a test.'));
   play('test_done');
-  await new Promise((wake) => setTimeout(wake, 100));
+  // The next attempt waits too: its deadline comes after the one the limit ended would have.
+  await new Promise<unknown>((stopped) => attempt(stopped));
 
   expect(late).not.toHaveBeenCalled();
 });
