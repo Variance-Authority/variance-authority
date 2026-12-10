@@ -52,6 +52,52 @@ function readTrail(
   };
 }
 
+/** The list with a written concern where it was, or at the end when it is new. */
+export const withConcern = (concerns: readonly Concern[], concern: Concern): readonly Concern[] =>
+  concerns.some((each) => each.id === concern.id)
+    ? concerns.map((each) => (each.id === concern.id ? concern : each))
+    : [...concerns, concern];
+
+/**
+ * Writes to one subject's trail. `write` answers whether the concern landed on
+ * the subject still shown: a page can keep its panel from subject to subject,
+ * and an answer that comes after the reviewer moved on is not the next one's.
+ */
+export function useConcernWrite(subject: string): {
+  readonly busy: boolean;
+  readonly failed: string | null;
+  readonly write: (action: () => Promise<Concern>, keep: (concern: Concern) => void) => Promise<boolean>;
+} {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const shown = useRef(subject);
+
+  useEffect(() => {
+    shown.current = subject;
+    setBusy(false);
+    setFailed(null);
+  }, [subject]);
+
+  const write = async (action: () => Promise<Concern>, keep: (concern: Concern) => void): Promise<boolean> => {
+    setBusy(true);
+    setFailed(null);
+    try {
+      const concern = await action();
+      if (shown.current !== subject) return false;
+      keep(concern);
+      return true;
+    } catch (error) {
+      // Kept on the page, as a failed decision is: a concern that silently did not
+      // land is a reviewer who believes the next one will see it.
+      if (shown.current === subject) setFailed(messageOf(error));
+      return false;
+    } finally {
+      if (shown.current === subject) setBusy(false);
+    }
+  };
+  return { busy, failed, write };
+}
+
 /** One subject's concerns, on its page in a build or under it in the catalog, drawn once there is a trail or a form. */
 export function Concerns({
   client,
@@ -84,19 +130,11 @@ export function Concerns({
   const [writing, setWriting] = useState(false);
   const [startAs, setStartAs] = useState<ConcernState>('open');
   const card = useRef<HTMLDivElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  // The subject on screen. The page keeps this panel from subject to subject, so
-  // a write that answers after the reviewer moved on belongs to a trail that is
-  // no longer drawn, and is dropped rather than added to the next one's.
-  const shown = useRef(subject.subject);
+  const { busy, failed, write } = useConcernWrite(subject.subject);
   const reads = useRef(0);
 
   useEffect(() => {
-    shown.current = subject.subject;
     setLoaded({ kind: 'loading' });
-    setBusy(false);
-    setFailed(null);
     return readTrail(client, subject.subject, setLoaded, reads);
   }, [client, subject.subject]);
 
@@ -127,49 +165,24 @@ export function Concerns({
     card.current?.scrollIntoView?.({ block: 'nearest' });
   }, [asked]);
 
-  /**
-   * Put a written concern where the list had it, or at the end when it is new.
-   * A list that never loaded stays unloaded: one concern drawn alone would read
-   * as the whole trail.
-   */
+  /** A list that never loaded stays unloaded: one concern drawn alone would read as the whole trail. */
   const keep = (concern: Concern): void =>
-    setLoaded((was) => {
-      if (was.kind !== 'ready') return was;
-      const known = was.concerns.some((each) => each.id === concern.id);
-      return {
-        kind: 'ready',
-        concerns: known
-          ? was.concerns.map((each) => (each.id === concern.id ? concern : each))
-          : [...was.concerns, concern],
-      };
-    });
+    setLoaded((was) => (was.kind === 'ready' ? { ...was, concerns: withConcern(was.concerns, concern) } : was));
 
-  const write = async (action: () => Promise<Concern>): Promise<boolean> => {
-    const wrote = subject.subject;
-    setBusy(true);
-    setFailed(null);
-    try {
+  /** The count elsewhere follows every concern that landed, on the subject still shown or not. */
+  const send = (action: () => Promise<Concern>): Promise<boolean> =>
+    write(async () => {
       const concern = await action();
       onChanged?.(concern);
-      if (shown.current !== wrote) return false;
-      keep(concern);
-      return true;
-    } catch (error) {
-      // Kept on the page, as a failed decision is: a concern that silently did not
-      // land is a reviewer who believes the next one will see it.
-      if (shown.current === wrote) setFailed(messageOf(error));
-      return false;
-    } finally {
-      if (shown.current === wrote) setBusy(false);
-    }
-  };
+      return concern;
+    }, keep);
 
   const save = async (input: RaiseConcern): Promise<void> => {
-    if (await write(() => client.raise(input))) setWriting(false);
+    if (await send(() => client.raise(input))) setWriting(false);
   };
 
   const move = (concern: Concern, state: ConcernState): void =>
-    void write(() => client.moveConcern(concern.id, { state, by: reviewer }));
+    void send(() => client.moveConcern(concern.id, { state, by: reviewer }));
 
   const viewing = useReading() || on === undefined;
   // Nobody flagging a render is the ordinary case, not a thing to read a card about.

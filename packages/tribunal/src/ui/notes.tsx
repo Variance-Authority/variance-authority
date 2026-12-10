@@ -8,14 +8,14 @@
  */
 
 import { useCallback, useState, type ReactElement } from 'react';
-import { CONCERN_STATES, type Concern, type ConcernPage, type ConcernState } from '../concern-types.js';
+import { CONCERN_STATES, type Concern, type ConcernPage, type ConcernState, type RaiseConcern } from '../concern-types.js';
 import type { ReviewClient } from './client.js';
 import { ConcernForm } from './concern-form.js';
-import { ConcernTrail } from './concerns.js';
+import { ConcernTrail, useConcernWrite, withConcern } from './concerns.js';
 import { Rest, SearchForm, usePages } from './paged.js';
 import { useReading } from './reading.js';
 import type { Route } from './route.js';
-import { Go, Topbar, messageOf } from './shell.js';
+import { Go, Topbar } from './shell.js';
 
 const PAGE = 50;
 
@@ -49,12 +49,7 @@ export function NotesPage({
 
   /** A moved note stays where it was, though it may no longer be in the state searched for. */
   const keep = (concern: Concern): void =>
-    change((had) => ({
-      ...had,
-      concerns: had.concerns.some((each) => each.id === concern.id)
-        ? had.concerns.map((each) => (each.id === concern.id ? concern : each))
-        : [...had.concerns, concern],
-    }));
+    change((had) => ({ ...had, concerns: withConcern(had.concerns, concern) }));
 
   return (
     <div className="va-app">
@@ -110,21 +105,11 @@ function NoteView({
 }): ReactElement {
   const viewing = useReading();
   const [writing, setWriting] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string>();
   const { subject, build, picture } = concern;
+  const { busy, failed, write } = useConcernWrite(subject);
 
-  const write = async (action: () => Promise<Concern>): Promise<void> => {
-    setBusy(true);
-    setFailed(undefined);
-    try {
-      onWritten(await action());
-      setWriting(false);
-    } catch (error) {
-      setFailed(messageOf(error));
-    } finally {
-      setBusy(false);
-    }
+  const save = async (input: RaiseConcern): Promise<void> => {
+    if (await write(() => client.raise(input), onWritten)) setWriting(false);
   };
 
   return (
@@ -146,9 +131,9 @@ function NoteView({
           concern={concern}
           pictureUrl={client.pictureUrl}
           busy={busy}
-          onMove={(state) => void write(() => client.moveConcern(concern.id, { state, by: reviewer }))}
+          onMove={(state) => void write(() => client.moveConcern(concern.id, { state, by: reviewer }), onWritten)}
         />
-        {failed === undefined ? null : <p className="va-failure">{failed}</p>}
+        {failed === null ? null : <p className="va-failure">{failed}</p>}
         {viewing || picture?.held !== true ? null : writing ? (
           <ConcernForm
             subject={{ subject, regions: [] }}
@@ -156,7 +141,7 @@ function NoteView({
             reviewer={reviewer}
             busy={busy}
             initial="noted"
-            onSave={(input) => void write(() => client.raise(input))}
+            onSave={(input) => void save(input)}
             onCancel={() => setWriting(false)}
           />
         ) : (
