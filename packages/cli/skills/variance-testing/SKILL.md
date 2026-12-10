@@ -279,10 +279,10 @@ commit that added or deleted a module rolls back whole; the run names each, and
 whether a hidden one was looked up. Read each failure: the change broke
 the behaviour it pinned, or the rewrite was the change's point and belongs in the
 pull request's body. A run that names files it was served and never read did not
-run the base; run those tests by name. Under Rstest every run is one: it reads
-test files through Rspack, which janus does not serve yet. Jest 30 and Vite 8
-resolve imports in Rust, so under them a deleted module is named unread and an
-added one is not hidden.
+run the base; run those tests by name. Rstest reads files through Rspack, which
+gets the base text only from the recording's loader, so a run without
+`withTestSelection` is one. Jest 30 and Vite 8 resolve imports in Rust, so under
+them a deleted module is named unread and an added one is not hidden.
 
 ## The pull request's review: act on every mark
 

@@ -55,8 +55,11 @@ is not a test's: it starts `Not the base's run` and names each unread file.
 Jest, Vitest, Playwright Test and `node:test` read test files through Node,
 and run the old text. Jest 30 and Vitest on Vite 8 resolve imports below Node,
 so under them a module the change deleted fails as unread, and one it added
-stays visible. Rstest is the runner it waits for: it compiles test files through
-Rspack, which reads them itself, so every Rstest run fails as unread.
+stays visible. Rspack, under Rstest, and Rolldown, under `vite build`, read
+source themselves, so the recording hands them the old text: the
+`withTestSelection` loader under Rstest, and the `testSelectionProbes` plugin
+under `vite build`. Without it every such run fails as unread, and a file the
+change added that the build finds stops the run with its name.
 
 ## Next to mutation testing
 
