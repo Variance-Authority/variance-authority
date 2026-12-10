@@ -43,10 +43,14 @@ entered it reads `not reached`, and only a stop gives a verdict. A fine break a
 shared run went quiet or exited under was reached there, so a pass in its run
 of its own reads as a region's does. Under a runner without the seam a line under the rows counts the
 fine breaks not tried. A run of its own serves every
-test that entered the region, and four such runs go at once, so the asked
-tests must be safe to run in parallel from one directory: the run with nothing
-broken goes as wide, and a test that stops in only some of its copies is left
-out, since its stop on a break could be the copies colliding. The break is served
+test that entered the region, and four such runs go at once, and the run with
+nothing broken goes as wide. Runs at once that collide, as a Playwright
+`webServer` on a fixed port or one build folder does, leave a test stopped in
+some of its copies. The run with nothing broken then goes once alone, and when
+that run keeps more tests, every run of the ask goes one at a time, which costs
+time and asks nothing of the configuration. A test that stops in only some of
+its copies even then is left out, since its stop on a break could be the copies
+colliding. The break is served
 to the processes the command starts, so `variance` writes no file of the
 checkout, and the command records to a scratch directory, so the record stays
 as it was; what the command itself writes in the checkout stays there. Each run
