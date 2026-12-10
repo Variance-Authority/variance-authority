@@ -104,7 +104,7 @@ are filtered out afterwards, so this is provisional. Cases green on both sides:
 | | As it is | Every ref's number taken off | Call tree (B) |
 |---|---|---|---|
 | planted, parted | 499 of 515 | 481 of 515 | 515 of 515 |
-| no plant hit, parted | 225 of 2,378 | 11 of 2,378 | 9 of 2,370 |
+| no plant hit, parted | 225 of 2,378 | 11 of 2,378 | 9 of 2,369 |
 | same side, parted | 2 of 990 | 2 of 990 | not scored here |
 
 - The ref defect above causes most of the false partings: 214 of 225.
