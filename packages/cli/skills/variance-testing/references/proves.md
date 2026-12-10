@@ -93,14 +93,18 @@ passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
 the break changes nothing the test can see, as when the code is equivalent to
 its break. The run cannot tell those apart, so read the region before you write
-the assertion. `Proven` is a test that failed on its own side, whatever its
-error is called: in the asked test file, in a helper the record does not
-probe, or in a library alone, as a property runner that throws a plain `Error`
-when its check fails. A check read what the break changed. `Noticed by code` is
-a test that failed in a file the record probes, as the source crashing on what
-the break gave, the asked file or one it hands its result to: the break was
-felt, but no check names it. A helper the record probes reads so too, since
-the record cannot tell it from source. `Failed
+the assertion. `Proven` is a test whose check rejected what the break changed:
+it failed on its own side, in the asked test file, in a helper the record does
+not probe, or in a library alone, as a property runner that throws a plain
+`Error` when its check fails. `Noticed by code` is a test that code stopped
+before a check did: the break was felt, but no check names it. Either a line
+could not run on what the break gave, in the source or in the test, and the
+language threw a `TypeError`, `SyntaxError`, `ReferenceError` or `RangeError`;
+or the test failed in a file the record probes, the asked file or one it hands
+its result to. When the row names a line of the test, check the value before
+that line uses it. A matcher that refuses its input with a `TypeError` reads so
+too, and so does a helper the record probes, which it cannot tell from source.
+`Failed
 with no error named` is a test that failed under a fine break where its runner
 named no error, as a process exit: nothing says what stopped it. After each
 count the row says how those tests stopped, where its run's record says:
