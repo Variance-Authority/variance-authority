@@ -1,6 +1,6 @@
 ---
 name: variance-testing
-description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge whether a test does what its name says. Not for visual review.
+description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge whether a test does what its name says, or how good a project's or a package's tests are. Not for visual review.
 ---
 
 # Testing with Variance Authority
@@ -442,6 +442,14 @@ reads what the region produces or it does not. Break the region only when the
 reading leaves that open, and a `keep` that does not fail is `assert what it
 runs`.
 [orient](../variance-authority/references/orient.md#test-claims)
+
+## Judge a project's tests
+
+Asked how good a project's tests are, with no change in hand, record the
+checkout first, then read where no test ran, which tests `proves` finds would
+not notice their code broken, and which classes of value `grow --function` says
+no case handed. Coverage is the first of these, never the judgement.
+[Judge a project](references/judge-a-project.md) is the order.
 
 ## See which regions a test would not notice broken
 
