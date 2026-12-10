@@ -53,6 +53,7 @@ import { withCases } from './select-cases.js';
 import { handedChange, isHanded, journeyReading } from './select-journey.js';
 import type { Leg } from './select-leg.js';
 import { localAnswer, type Held } from './select-local.js';
+import { leftToMainline, markdownOnly, readByNoTest, type MarkdownOnly } from './select-markdown.js';
 import { suiteOf, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import { testedSuite } from './select-tested.js';
 import { probesGap, probesNote } from './probes-gap.js';
@@ -241,7 +242,7 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   // Its store lives until every diff is read, and no longer: nothing after them reads the tree.
   const snapshot = handed || commit === undefined ? undefined : selection.snapshotTree(here);
   if (snapshot !== undefined && 'unwritten' in snapshot) return said({ ...recorded, ground: { kind: 'no-diff', from: commit!.slice(0, 12), unwritten: snapshot.unwritten } });
-  const changes = await (async (): Promise<{ readonly diff: string; readonly groups: readonly Group[] } | undefined> => {
+  const changes = await (async (): Promise<{ readonly diff: string; readonly groups: readonly Group[]; readonly markdown?: MarkdownOnly | undefined } | undefined> => {
     try {
       const diff = handed
         ? await handedChange(request)
@@ -249,7 +250,8 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
           ? await diffSince(request.since ?? base, [], undefined, { cwd: here, unified: 0 })
           : await diffToTree(commit!, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env });
       if (diff === undefined) return undefined;
-      return { diff, groups: handed ? [{ diff, changed: [...selection.changedLines(diff).keys()] }] : await groupsOf(stands, diff, snapshot, here) };
+      const groups = handed ? [{ diff, changed: [...selection.changedLines(diff).keys()] }] : await groupsOf(stands, diff, snapshot, here);
+      return { diff, groups, ...(snapshot === undefined ? {} : { markdown: await markdownOnly(here, commit!, snapshot, groups[0]!.changed) }) };
     } finally {
       snapshot?.close();
     }
@@ -290,12 +292,14 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   const hits = unreadHits(groups, installs);
   // Only every group running whole runs the suite, before the graph is scanned for an answer nobody will read.
   const unread = suiteHit(groups, hits);
-  if (unread?.kind === 'install') {
-    return said({ ...recorded, ground: { kind: 'no-install', whole: unread.whole } }, { changed: [...new Set(groups.flatMap((group) => group.changed))] });
-  }
+  const uncompared = async (whole: string) => said({ ...recorded, ground: { kind: 'no-install', whole } }, { changed: [...new Set(groups.flatMap((group) => group.changed))] });
+  if (unread?.kind === 'install' && changes.markdown === undefined) return uncompared(unread.whole);
 
   const stale = request.relations === undefined ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
   const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit);
+  // An index short of the checkout may lack the edge that reaches the Markdown.
+  const markdown = changes.markdown !== undefined && stale === undefined && await readByNoTest(here, request.root, at, relations, changes.markdown.own) ? changes.markdown : undefined;
+  if (unread?.kind === 'install' && markdown === undefined) return uncompared(unread.whole);
   // A bump or a moved manifest is the files it changed, changed whole.
   const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(relations, installed)] as const));
   const beyondFiles = (group: Group) => beyond.get(group.stand?.commit)?.files ?? [];
@@ -318,13 +322,13 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
     handed ? 'before the patch' : `${ranOver.has(stand) ? 'the install recorded ' : ''}at ${(stand ?? commit)?.slice(0, 12) ?? base}`,
   );
   const whole = suiteHit(groups, hits);
-  const hitNotes = whole !== undefined ? [] : groups.flatMap((group) => {
+  const hitNotes = whole !== undefined || markdown !== undefined ? [] : groups.flatMap((group) => {
     const hit = hits.get(group);
     return hit === undefined ? [] : [hitNote(group, hit, commit)];
   });
   const notes = [...(recorded.standing ?? []), ...unkept, ...hitNotes];
   const rested = { ...recorded, ...(notes.length === 0 ? {} : { standing: notes }), ...(resting.length === 0 ? {} : { resting }), ...(install === undefined ? {} : { install }) };
-  if (whole?.kind === 'before') {
+  if (whole?.kind === 'before' && markdown === undefined) {
     return said({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, { changed: moved, relations });
   }
   // Each group is charged the install that moved since it ran. A placed test is
@@ -350,7 +354,8 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
     return hit === undefined || answer === undefined ? answer : everyTest([], hit, answer);
   };
   const charged = stands.length === 0 ? await ask({ read: 'tree', at: undefined, whole: [] }) : await recordPerStand(stands, ask);
-  const narrowing: ExecutionNarrowing | undefined = charged?.narrowing;
+  const mainline = markdown === undefined || charged === undefined ? undefined : leftToMainline(charged.narrowing, relations, markdown);
+  const narrowing: ExecutionNarrowing | undefined = mainline === undefined ? charged?.narrowing : { ...charged!.narrowing, entered: [], because: [] };
   // The lockfile and the manifests beside it are unread by the journal and
   // answered by the comparisons above, which have already said what moved.
   const manifests = [...installs.values()].flatMap((installed) => compared(installed)?.manifests ?? []);
@@ -360,14 +365,15 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   // FIXME: a run landed at HEAD stands in for the earlier leg's, so a commit
   // made between the legs leaves the far leg cut by hops alone, and the near
   // tests its wider reading finds run in neither leg.
-  const later = request.atDistance !== undefined && stands.length > 0 && commit === (await headOf(here));
+  const later = mainline === undefined && request.atDistance !== undefined && stands.length > 0 && commit === (await headOf(here));
   const unrunAtHead = later ? stands.flatMap((stand) => stand.tests).sort() : [];
   const ground: SelectGround =
     narrowing === undefined
       ? { kind: 'no-journal' }
       : {
           kind: 'read',
-          ...(request.atDistance === undefined || charged?.distances === undefined ? {} : { distances: charged.distances }),
+          ...(request.atDistance === undefined || charged?.distances === undefined ? {} : { distances: mainline === undefined ? charged.distances : [] }),
+          ...(mainline === undefined ? {} : { mainline }),
           ...(unrunAtHead.length === 0 ? {} : { unrunAtHead }),
           ...(request.atDistance === undefined || stale === undefined ? {} : { stale }),
           narrowing: selection.withEveryReading({
