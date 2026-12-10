@@ -22,22 +22,23 @@ project declares.
 | An answer is `stale`, or recorded some commits before `HEAD` | Run the suite again |
 | A suite is not wrapped, or cannot run here | List it as not judged, with the reason |
 
-**Go on when** every suite has a record of this checkout or is listed as not
-judged. [Fill a gap](../../variance-authority/references/recording-gaps.md)
+**Go on when** every suite has a record or is listed as not judged. A shared
+mainline record is enough to measure; only a suite a change has touched since
+needs running again. [Fill a gap](../../variance-authority/references/recording-gaps.md)
 
 ## 2. What does each package and each layer run?
 
 ```bash
 variance coverage --packages
-variance coverage --suite <name> --packages
+variance coverage --suite unit --packages
 ```
 
 Fill one table, a row for each package and a column for each layer, before you
 look closely at any one place. The rows come from the packages the workspace
 declares, not from the record: a package no suite runs, a plugin folder with no
 tests and source in another language are rows too, marked not judged. A project
-with one package takes its top source folders as rows. `one kind alone` counts what a single layer runs, and `recorded
-by no suite` the folders none does.
+with one package takes its top source folders as rows. `one kind alone` counts
+what a single layer runs, and `recorded by no suite` the folders none does.
 
 **Go on when** no package and no layer is missing from the table. A region no
 case ran is a finding as it stands; the next questions are about what ran.
@@ -49,13 +50,14 @@ take its outermost recorded layer: browser before component, component before
 integration, unit when it has nothing else.
 
 ```bash
-variance coverage --suite <that layer's suite> --from <the package's folder> --fan-in
-variance covering --file <a file it names>
+variance coverage --suite e2e --from packages/cart --fan-in
+variance covering --file packages/cart/src/checkout.ts
 ```
 
-`--from` starts at the entry points the package declares, so a package with only
-unit tests is read from what it exports. Its `source:` line says when it found
-none and took every file: read the package's `exports` yourself then. `most regions only one test file ran`
+Name the package's outermost suite and its folder. `--from` starts at the entry
+points the package declares, so a package with only unit tests is read from what
+it exports. Its `source:` line says when it found none and took every file: read
+the package's `exports` yourself then. `most regions only one test file ran`
 lists the files that layer holds by a thread; take the top ones that carry the
 package's own behaviour. `covering` names the cases of every layer that ran
 them. Read the titles of the outermost layer's cases beside the list: a flow a
@@ -85,7 +87,8 @@ minutes. Read the canary first, as
 | `not broken`, `hung`, `not judged`, `not reached` | Not asked. Never count it as strong or as weak |
 
 **A runner without fine breaks** is every one but Vitest. There, and wherever
-`proves` judged nothing, make the fine break by hand in the throwaway copy: one
+`proves` judged nothing, make the fine break by hand in the throwaway copy, installed and built on its
+own, so its runs leave this checkout's record alone: one
 condition, operator or value, at a place question 3 chose, then run the tests
 `covering` names for the line. This is for the chosen places only, never for the
 whole project, and a place the hand breaks did not reach stays not judged.
@@ -117,8 +120,9 @@ treats it differently, and the cases that ran that line without it.
 ## 6. Does another layer hold it?
 
 Ask `variance covering --file <path> --line <n>` for the cases of every suite.
-Then put the same break, or look for the same input, under the nearest case of
-each other layer that ran the line.
+Then put the same break under the nearest case of each other layer that ran the
+line, with `variance proves --file <that layer's test file> --source <path> -- <its runner>`, or
+look for the same input there.
 
 | Answer | Write |
 |---|---|
