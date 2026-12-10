@@ -228,26 +228,30 @@ export function formatStory(answer: StoryAnswer, format: 'text' | 'json'): strin
     }, null, 2)}\n`;
   }
   if (whole || sizes[chosen]! < BUDGET) return told(chosen, texts[chosen]!);
-  return fitted(reading, (drawing, left, opening) =>
+  return fitted(reading as Coarsest, (drawing, left, opening) =>
     told(chosen, left === undefined ? draw(drawing) : [...draw(drawing), `  … and ${left}`], opening));
 }
+
+/** What `drawings` puts first. */
+type Coarsest = Extract<Drawing, { readonly level: 'packages' | 'files' }>;
 
 /**
  * The coarsest drawing, when the answer is too long even with it: fewer of the
  * lines said before the first step, which count the rest, and only then fewer
  * of the packages or files, with how many are left out.
  */
-function fitted(reading: Drawing, told: (drawing: Drawing, left: string | undefined, opening: number) => string): string {
+function fitted(reading: Coarsest, told: (drawing: Drawing, left: string | undefined, opening: number) => string): string {
   for (let opening = SAID - 1; opening >= 0; opening -= 1) {
     const text = told(reading, undefined, opening);
     if (text.length < BUDGET) return text;
   }
-  const rows = 'packages' in reading ? reading.packages.length : 'files' in reading ? reading.files.length : 0;
+  const rows = reading.level === 'packages' ? reading.packages.length : reading.files.length;
   const cut = (shown: number): string => {
+    const fewer: Coarsest = reading.level === 'packages'
+      ? { ...reading, packages: reading.packages.slice(0, shown) }
+      : { ...reading, files: reading.files.slice(0, shown) };
     const left = rows - shown;
-    if ('packages' in reading) return told({ ...reading, packages: reading.packages.slice(0, shown) }, `${left} more ${left === 1 ? 'package' : 'packages'}`, 0);
-    if ('files' in reading) return told({ ...reading, files: reading.files.slice(0, shown) }, `${left} more ${left === 1 ? 'file' : 'files'}`, 0);
-    return told(reading, undefined, 0);
+    return told(fewer, `${left} more ${left === 1 ? reading.level.slice(0, -1) : reading.level}`, 0);
   };
   // The most rows that fit: `fits` do, `over` do not.
   let fits = 0;
