@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useState, type ReactElement } from 'react';
-import { CONCERN_STATES, type Concern, type ConcernPage, type ConcernState, type RaisedOn } from '../concern-types.js';
+import { CONCERN_STATES, type Concern, type ConcernPage, type ConcernState } from '../concern-types.js';
 import type { ReviewClient } from './client.js';
 import { ConcernForm } from './concern-form.js';
 import { ConcernTrail } from './concerns.js';
@@ -95,13 +95,6 @@ export function NotesPage({
   );
 }
 
-/** The picture a note is on, for another one on it. Absent when it is gone. */
-function pictureOf({ build, expired, picture }: Concern): RaisedOn | undefined {
-  if (picture === undefined || !picture.held) return undefined;
-  if (build === undefined || expired === true || picture.side === 'baseline') return { picture: picture.id };
-  return { build, side: picture.side, picture: picture.id };
-}
-
 function NoteView({
   concern,
   client,
@@ -120,7 +113,6 @@ function NoteView({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const { subject, build, picture } = concern;
-  const on = pictureOf(concern);
 
   const write = async (action: () => Promise<Concern>): Promise<void> => {
     setBusy(true);
@@ -157,10 +149,10 @@ function NoteView({
           onMove={(state) => void write(() => client.moveConcern(concern.id, { state, by: reviewer }))}
         />
         {failed === undefined ? null : <p className="va-failure">{failed}</p>}
-        {viewing || on === undefined ? null : writing ? (
+        {viewing || picture?.held !== true ? null : writing ? (
           <ConcernForm
             subject={{ subject, regions: [] }}
-            on={on}
+            on={{ picture: picture.id }}
             reviewer={reviewer}
             busy={busy}
             initial="noted"
