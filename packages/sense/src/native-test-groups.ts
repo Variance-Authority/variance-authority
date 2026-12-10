@@ -51,7 +51,7 @@ export interface NativeTestGroups {
   readonly idle: number;
   /** Whether the path is a folder: `files` answers it, and `groups` is empty. */
   readonly folder: boolean;
-  /** What more than half of the file's tests entered. */
+  /** What more than half of the file's tests entered, the idle ones aside. */
   readonly shared?: NativeJourneyPart | null;
   /** Groups in all. */
   readonly grouped: number;

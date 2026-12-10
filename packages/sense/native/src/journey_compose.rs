@@ -337,8 +337,8 @@ fn chosen(masks: &JourneyMasks, file: &str, name: Option<&str>) -> Result<Result
     }
     let matched: Vec<(u32, &str)> = match name {
         None => declared.clone(),
-        Some(name) => match declared.iter().find(|(_, held)| *held == name) {
-            Some(&exact) => vec![exact],
+        Some(name) => match exact(masks, &declared, name)? {
+            Some(exact) => vec![exact],
             None => {
                 let lower = name.to_lowercase();
                 declared.iter().copied().filter(|(_, held)| held.to_lowercase().contains(&lower)).collect()
@@ -360,6 +360,16 @@ fn chosen(masks: &JourneyMasks, file: &str, name: Option<&str>) -> Result<Result
         )),
         (several, None) => Err(format!("{file} declares {} recorded tests; name one of them:{}", several.len(), listed(several))),
     })
+}
+
+/// The first of `declared` called `name`: numbered, as `adds#1` is the second test titled `adds`, or bare.
+fn exact<'a>(masks: &JourneyMasks, declared: &[(u32, &'a str)], name: &str) -> Result<Option<(u32, &'a str)>, String> {
+    for &held in declared {
+        if masks.journey.test_numbered_name(held.0 as usize)? == name {
+            return Ok(Some(held));
+        }
+    }
+    Ok(declared.iter().copied().find(|(_, held)| *held == name))
 }
 
 /// Test names, one to a line, in code-unit order, the rest counted.

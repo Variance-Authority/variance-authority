@@ -151,7 +151,7 @@ src/cart: 31 tests in 3 test files, the file with the largest group first. The t
   src/cart/Cart.test.tsx  14 tests, 11 groups, largest 3
   src/cart/flow.test.tsx  8 tests, 8 groups, largest 1
 
-Next: variance ask test-composition --file src/cart/total.test.ts
+Next: `variance ask test-composition --file src/cart/total.test.ts`
 ```
 
 Asked about one file, it names the tests of each group. The code more than half
@@ -183,7 +183,7 @@ To settle a group, read its tests, then break a line they all ran and run the
 group:
 
 - **Every break fails all of them.** You found nothing that tells them apart.
-  Keep one, or make them rows of one parameterised test.
+  Make them rows of one parameterised test.
 - **A break fails only some of them.** Their inputs or assertions catch
   something the others miss. Keep those, as tests or as rows.
 - **A break fails none of them.** They run that line and do not check it. An

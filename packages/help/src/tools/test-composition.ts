@@ -11,7 +11,7 @@
 // compass: variance-authority.report.agent-surface
 
 import { testCompositions, testGroups, type TestGroups } from '@variance-authority/sense';
-import type { Tool } from '@variance-authority/mcp/tools';
+import { spellingOf, type Tool } from '@variance-authority/mcp/tools';
 import { ASKED_TEST_INPUT, askedTest, suitesAnswer, type SuiteAnswer } from './asked-test.js';
 import { RECORDING } from './format.js';
 import { formatTestComposition } from './test-composition-format.js';
@@ -50,7 +50,7 @@ export const testCompositionTool: Tool<unknown> = {
       const named = suite === undefined ? {} : { suite };
       if (groups.notRecorded !== undefined && groups.notRecorded !== null) return { ...named, refused: groups.notRecorded };
       const one = isOneTest(groups) ? alone.find((answer) => answer.suite === suite) : undefined;
-      return one ?? { ...named, answer: formatTestGroups(groups) };
+      return one ?? { ...named, answer: formatTestGroups(groups, (next) => spellingOf(invocation).question(testCompositionTool, { file: next })) };
     }));
   },
 };

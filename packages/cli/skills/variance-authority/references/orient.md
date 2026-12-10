@@ -167,7 +167,7 @@ nobody, so a test that mocks its pieces lists none.
 
 With no `--name`, a file of several tests is answered as groups: the tests of
 one group ran exactly the same regions. What more than half of the file's tests
-ran is told once, as the shared part, and each group by what it runs beyond it
+ran, those that ran no recorded code aside, is told once, as the shared part, and each group by what it runs beyond it
 and what of it the group does not run. A group shares code. Its tests may
 differ in input or in what they assert, and the answer compares neither, so
 read them before you make a group one parameterised test, and never delete a

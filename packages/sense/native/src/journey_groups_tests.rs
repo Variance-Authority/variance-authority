@@ -1,6 +1,7 @@
 use super::*;
 use crate::case_id::CaseIds;
 use crate::journey_journal::{Test, FINISHED};
+use crate::journey_compose::compose;
 use crate::journey_compose::tests::{block as region, masks_of, masks_of_tests, module};
 
 fn places(part: &JourneyPart) -> Vec<(&str, &str, u32)> {
@@ -90,11 +91,23 @@ fn a_test_two_projects_ran_is_one_test() {
 }
 
 #[test]
+fn a_test_one_project_ran_code_for_is_not_idle() {
+    let mut masks = titled(&[(Some("dom"), "pays"), (Some("node"), "pays"), (Some("node"), "waits")], &[&[0]]);
+    for path in ["a.test.ts", "."] {
+        let answer = grouped(&mut masks, path).unwrap();
+        assert_eq!((answer.tests, answer.idle), (2, 1));
+    }
+}
+
+#[test]
 fn tests_that_share_a_title_are_each_a_test() {
     let mut masks = titled(&[(Some("dom"), "adds"), (Some("dom"), "adds"), (Some("dom"), "adds"), (Some("node"), "adds")], &[&[0, 1, 2, 3]]);
     let answer = grouped(&mut masks, "a.test.ts").unwrap();
     assert_eq!((answer.cases, answer.tests, answer.groups[0].tests), (4, 3, 3));
     assert_eq!(members(&answer), vec![vec!["adds", "adds#1", "adds#2"]]);
+    // A name the groups print chooses that test.
+    let asked = |masks: &mut JourneyMasks, name| compose(masks, "a.test.ts", Some(name)).unwrap().test.unwrap().case;
+    assert_eq!((asked(&mut masks, "adds"), asked(&mut masks, "adds#1"), asked(&mut masks, "adds#2")), (0, 1, 2));
     let folder = grouped(&mut masks, ".").unwrap();
     assert_eq!((folder.tests, folder.files[0].tests, folder.files[0].largest), (3, 3, 3));
 }

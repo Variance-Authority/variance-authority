@@ -1,8 +1,8 @@
 //! The tests of one file, or of a folder, grouped by the code they ran: the
 //! cases that entered exactly the same regions are one group.
 //!
-//! In a file, the regions more than half of its tests entered are the shared
-//! part, told once. A group is told by where it parts from that: the regions
+//! In a file, the regions entered by more than half of its tests that entered
+//! any are the shared part, told once. A group is told by where it parts from that: the regions
 //! it entered beyond the shared part, and those of the shared part it did not
 //! enter. In a folder, each file is its tests, its groups and the largest one.
 //!
@@ -80,7 +80,7 @@ pub struct TestGroups {
     pub idle: u32,
     /// Whether the path is a folder: `files` answers it, and `groups` is empty.
     pub folder: bool,
-    /// What more than half of the file's tests entered.
+    /// What more than half of the file's tests entered, the idle ones aside.
     pub shared: Option<JourneyPart>,
     /// Groups in all, and the first of them, most tests first.
     pub grouped: u32,
@@ -119,36 +119,28 @@ pub(crate) fn grouped(masks: &mut JourneyMasks, path: &str) -> Result<TestGroups
     of_folder(masks, path, inside)
 }
 
-/// The tests `cases` are of, each once, in code-unit order. A test is named as
-/// its case's id names it after the project and the file: two tests of one file
-/// may share a title, and the id numbers the second, `adds#1`.
+/// The tests `cases` are of, each once, in code-unit order: two that share a
+/// title are `adds` and `adds#1`, and the copies two projects ran are one.
 fn names<'a>(masks: &'a JourneyMasks, cases: &[u32]) -> Result<Vec<&'a str>, String> {
-    let mut names: Vec<&str> = cases.iter().map(|&case| name(masks, case)).collect::<Result<_, _>>()?;
+    let mut names: Vec<&str> = cases.iter().map(|&case| masks.journey.test_numbered_name(case as usize)).collect::<Result<_, _>>()?;
     names.sort_by(|a, b| order::code_unit(a, b));
     names.dedup();
     Ok(names)
 }
 
-fn name(masks: &JourneyMasks, case: u32) -> Result<&str, String> {
-    let (journey, case) = (&masks.journey, case as usize);
-    let file = format!("{} > ", journey.test_file(case)?);
-    Ok(match journey.test_id(case)?.split_once(file.as_str()) {
-        Some((_, name)) => name,
-        None => journey.test_name(case)?,
-    })
-}
-
 fn of_file(masks: &mut JourneyMasks, path: &str, cases: Vec<u32>) -> Result<TestGroups, String> {
     let sizes = masks.sizes()?;
-    let (ran, idle): (Vec<u32>, Vec<u32>) = cases.iter().partition(|&&case| sizes[case as usize] > 0);
-    let mut answer = TestGroups { cases: cases.len() as u32, tests: names(masks, &cases)?.len() as u32, idle: names(masks, &idle)?.len() as u32, ..empty(path, None) };
+    let ran: Vec<u32> = cases.iter().copied().filter(|&case| sizes[case as usize] > 0).collect();
+    let declared = names(masks, &cases)?.len() as u32;
+    let idle = declared - names(masks, &ran)?.len() as u32;
+    let mut answer = TestGroups { cases: cases.len() as u32, tests: declared, idle, ..empty(path, None) };
 
     // How many of the file's tests entered each region: what most did is shared, and what fewest did tells a group best.
     const ELSEWHERE: u32 = u32::MAX;
     let mut test_of = vec![ELSEWHERE; masks.journey.tests()];
     let tests = names(masks, &ran)?;
     for &case in &ran {
-        let own = name(masks, case)?;
+        let own = masks.journey.test_numbered_name(case as usize)?;
         test_of[case as usize] = tests.partition_point(|held| order::code_unit(held, own).is_lt()) as u32;
     }
     let mut last = vec![ELSEWHERE; tests.len()];
@@ -235,12 +227,16 @@ fn of_folder(masks: &mut JourneyMasks, path: &str, cases: Vec<u32>) -> Result<Te
         file_of[case as usize] = at;
     }
     let sizes = masks.sizes()?;
-    let (ran, idle): (Vec<u32>, Vec<u32>) = cases.iter().partition(|&&case| sizes[case as usize] > 0);
+    let ran: Vec<u32> = cases.iter().copied().filter(|&case| sizes[case as usize] > 0).collect();
+    let mut idle = 0;
     let mut files = Vec::with_capacity(by_file.len());
     for own in &by_file {
+        let tests = names(masks, own)?.len() as u32;
+        let active: Vec<u32> = own.iter().copied().filter(|&case| sizes[case as usize] > 0).collect();
+        idle += tests - names(masks, &active)?.len() as u32;
         files.push(TestFileGroups {
             file: masks.journey.test_file(own[0] as usize)?.to_owned(),
-            tests: names(masks, own)?.len() as u32,
+            tests,
             groups: 0,
             largest: 0,
         });
@@ -251,20 +247,14 @@ fn of_folder(masks: &mut JourneyMasks, path: &str, cases: Vec<u32>) -> Result<Te
         file.groups += 1;
         file.largest = file.largest.max(tests);
     }
-    let mut unran = vec![Vec::new(); files.len()];
-    for case in idle {
-        unran[file_of[case as usize] as usize].push(case);
-    }
     let mut answer = TestGroups {
         cases: cases.len() as u32,
         tests: files.iter().map(|file| file.tests).sum(),
+        idle,
         folder: true,
         declared: files.len() as u32,
         ..empty(path, None)
     };
-    for own in &unran {
-        answer.idle += names(masks, own)?.len() as u32;
-    }
     files.sort_by(|a, b| b.largest.cmp(&a.largest).then(b.tests.cmp(&a.tests)).then(order::code_unit(&a.file, &b.file)));
     files.truncate(LISTED);
     answer.files = files;

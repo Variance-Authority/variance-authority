@@ -89,7 +89,7 @@ describe('variance ask test-composition', () => {
 
     expect([folder.code, folder.err, one.code, one.err]).toEqual([EXIT_CLEAN, '', EXIT_CLEAN, '']);
     expect(folder.out).toContain('\n  test/cart.test.ts  3 tests, 2 groups, largest 2\n');
-    expect(folder.out).toContain('Next: variance ask test-composition --file test/cart.test.ts');
+    expect(folder.out).toContain('Next: `variance ask test-composition --file test/cart.test.ts`');
     expect(one.out).toMatch(/^test\/price\.test\.ts {2}prices: a footprint of 1 region\./u);
   });
 

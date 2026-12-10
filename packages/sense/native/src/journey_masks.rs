@@ -169,7 +169,7 @@ impl JourneyMasks {
     /// different classes are never together.
     ///
     /// The classes are refined by one set of cases at a time, so no case's regions
-    /// are ever listed: a folder is answered in the memory of its cases.
+    /// are ever listed.
     pub fn alike(&mut self, cases: &[u32], class: impl Fn(u32) -> u32) -> Result<Vec<Vec<u32>>, String> {
         const ABSENT: u32 = u32::MAX;
         let mut held = vec![ABSENT; self.journey.tests()];
