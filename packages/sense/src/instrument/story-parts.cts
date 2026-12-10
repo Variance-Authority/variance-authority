@@ -49,6 +49,20 @@ const utf8Length = (text: string): number => {
   return bytes;
 };
 const encodedLength = (text: string): number => 12 + utf8Length(JSON.stringify(text));
+// The tape position on the step of the last of its first `length` visits to
+// `region`: what a call returned is said once its callee's visits are taped,
+// and is the caller's. 0 when the tape kept none.
+const stepAfter = (tape: ArrayLike<number>, length: number, region: number): number => {
+  let at = length;
+  while (at > 0 && (tape[at - 1]! & 0x7fffffff) !== region) at -= 1;
+  return at;
+};
+// Where a note at tape position `at` goes among notes kept in order of position: after those already there.
+const placeOf = (notes: readonly (readonly [number, ...unknown[]])[], at: number): number => {
+  let index = notes.length;
+  while (index > 0 && notes[index - 1]![0] > at) index -= 1;
+  return index;
+};
 
 interface Part {
   tape: number[];
@@ -194,16 +208,13 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
       const into = here();
       if (into === undefined) return;
       const bytes = encodedLength(line);
-      let at = into.tape.length;
-      if (after !== undefined) while (at > 0 && (into.tape[at - 1]! & 0x7fffffff) !== after) at -= 1;
+      const at = after === undefined ? into.tape.length : stepAfter(into.tape, into.tape.length, after);
       if (into.bytes + bytes > PART_TEXT_BYTES || (after !== undefined && at === 0)) {
         into.unnoted += 1;
         return;
       }
       into.bytes += bytes;
-      let index = into.notes.length;
-      while (index > 0 && into.notes[index - 1]![0] > at) index -= 1;
-      into.notes.splice(index, 0, [at, engine.current().key, line]);
+      into.notes.splice(placeOf(into.notes, at), 0, [at, engine.current().key, line]);
     },
     take(key: string): Taken | undefined {
       const taken = parts.get(key);
@@ -229,4 +240,4 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
 }
 
 // The constants and helpers `createParts` closes over, for a page that is sent its source: see `story/page.ts`.
-export = { createParts, PART_LIMIT, PART_NOTES, PART_TEXT_BYTES, utf8Length, encodedLength };
+export = { createParts, PART_LIMIT, PART_NOTES, PART_TEXT_BYTES, utf8Length, encodedLength, stepAfter, placeOf };

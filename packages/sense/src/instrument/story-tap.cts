@@ -66,12 +66,6 @@
  * tax=2` for a function, `holds cart=ref1 Object, Till=ref2 class Till` for a
  * module — said where the region was entered.
  *
- * A local a guard tests, declared from a call, is handed after its
- * declaration with its name marked `=`: `returned parts=ref1 Array(2)`. The
- * callee's visits were taped last by then, so the note stands on the step of
- * the function's last entry instead, and is counted, not kept, when the tape
- * did not keep that entry.
- *
  * How each value is spelled, and each path a guard tests below a parameter,
  * is [`story-handed.cts`](story-handed.cts)'s. A function a framework puts in
  * the realm's `Symbol.for('variance-authority.story.kind')` array is asked
@@ -236,9 +230,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   // ran, still name what a later case is handed.
   const handed = storyHanded.createHanded();
 
-  // A note stands on the step of the visit taped before it. One given `after`
-  // stands on the step of the last visit to that region instead: what a call
-  // returned is said once the callee's visits are taped, and is the caller's.
+  // A note stands on the step of the visit taped before it; one given `after`, on the step of the last visit to that region.
   const put = (text: string, after?: number): string => {
     const line = text.length > NOTE_LENGTH ? `${text.slice(0, NOTE_LENGTH - 1)}…` : text;
     // Where an async scope decides the bucket, ask it, as a probe would
@@ -248,12 +240,13 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       inner.s?.();
       if (after === undefined) notes.push([taped, engine.current().key, line]);
       else {
-        let at = taped;
-        while (at > 0 && (tape[at - 1]! & 0x7fffffff) !== after) at -= 1;
+        const at = storyParts.stepAfter(tape, taped, after);
         // A visit the tape did not keep has no step to stand on.
-        if (at === 0) return ((unnoted += 1), line);
-        let index = notes.length;
-        while (index > 0 && notes[index - 1]![0] > at) index -= 1;
+        if (at === 0) {
+          unnoted += 1;
+          return line;
+        }
+        const index = storyParts.placeOf(notes, at);
         notes.splice(index, 0, [at, engine.current().key, line]);
         for (const cut of lines) if (cut[3] > index || (cut[3] === index && cut[0] > at)) cut[3] += 1;
       }
@@ -402,8 +395,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       while (turn < turns.length && turns[turn + 1]! <= time) turn += 2;
       const note = notes.pop()!;
       note[0] = turn < turns.length ? turns[turn]! : taped;
-      let index = notes.length;
-      while (index > 0 && notes[index - 1]![0] > note[0]) index -= 1;
+      let index = storyParts.placeOf(notes, note[0]);
       // Nor after what a line cut after `time` said, at its position when no visit came between.
       for (const [line, cut] of lines.entries()) if (cutAt[line]! > time && cut[3] < index) index = cut[3];
       if (index < notes.length && notes[index]![0] < note[0]) note[0] = notes[index]![0];

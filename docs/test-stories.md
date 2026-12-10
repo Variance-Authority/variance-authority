@@ -651,8 +651,8 @@ its number: `ref Object`, by kind.
 
 The calls that hand the values over are in the instrumented code on every run,
 but they do nothing unless the run records a story: on any other run each is
-one read of a variable and a branch not taken. A generator is not shown, and
-neither is what a function returned, but for the locals above.
+one read of a variable and a branch not taken. What a function returned is
+shown only for the locals above, and a generator not at all.
 
 ## What the code prints
 
