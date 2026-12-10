@@ -125,6 +125,12 @@ export function compareCases(
   return { comparison: compareReadings(root, sides), cases: cases.map(({ file, name }) => ({ file, name })) };
 }
 
+/** What a comparison settles: sides are the same only when nothing separates them and all of every story was compared. */
+export function verdict({ only, orders, leftOut, incomplete }: Comparison): 'parted' | 'same' | 'cannot tell' {
+  if (only.length + orders.length > 0) return 'parted';
+  return leftOut.length + incomplete > 0 ? 'cannot tell' : 'same';
+}
+
 /** Pairs in a differing order listed before the rest are counted. */
 const PAIRS = 5;
 
@@ -153,6 +159,11 @@ export function formatComparison(comparison: Comparison, format: 'text' | 'json'
   if (comparison.leftOut.length > 0) {
     text.push(`  left out of the comparison: ${listed(comparison.leftOut)}, each run at a text whose regions the record cannot name`);
   }
+  if (comparison.incomplete > 0) {
+    text.push(comparison.incomplete === 1
+      ? '  1 reading is incomplete: what its story does not hold was not compared'
+      : `  ${comparison.incomplete} readings are incomplete: what their stories do not hold was not compared`);
+  }
   for (const only of comparison.only) {
     text.push('', `  only ${phrase(only.sides)}, on every reading:`);
     for (const item of only.places.slice(0, LISTED)) text.push(`    went into  ${placeText(item)}`);
@@ -171,11 +182,9 @@ export function formatComparison(comparison: Comparison, format: 'text' | 'json'
     const rest = comparison.orders.length - PAIRS;
     if (rest > 0) text.push(`    and ${rest} more ${rest === 1 ? 'pair' : 'pairs'}; the first is where the orders part`);
   }
-  if (comparison.only.length + comparison.orders.length === 0) {
-    text.push('', comparison.leftOut.length === 0
-      ? '  nothing separates the sides: whatever differs between them differs between readings of one side too'
-      : '  nothing separates the sides in the files compared: whatever differs between them there differs between readings of one side too');
-  }
+  const settled = verdict(comparison);
+  if (settled === 'same') text.push('', '  nothing separates the sides: whatever differs between them differs between readings of one side too');
+  if (settled === 'cannot tell') text.push('', '  cannot tell: nothing separates the sides in what was compared');
   return `${[...text, ...unsteadyText(comparison.unsteady)].join('\n')}\n`;
 }
 

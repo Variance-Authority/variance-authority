@@ -262,8 +262,9 @@ compare  src/checkout.test.ts > saves the total it charges
 - *nothing separates the sides* means the difference is in a value no line
   prints, or in code that is not instrumented. Add a `console.log` of the value
   you suspect in the code under test, not in the test, record both sides again,
-  and compare again. *in the files compared* after it means a file was left
-  out, and that file may still hold the difference.
+  and compare again.
+- *cannot tell* means nothing separates the sides in what was compared, and a
+  file was left out or a story is incomplete. The difference may be there.
 
 ### Every case of a run
 
@@ -295,7 +296,8 @@ compare  4 cases with a reading under head and base
 - An entry is the cases whose first listed difference is the same. Its last
   line opens one of them, with everything that separates its sides.
 - *none threw* means no assertion reacted to the difference in those cases.
-  Whether one should have is yours to judge.
+  Whether one should have is yours to judge. *the end of 1 not seen* means the
+  recorder did not see how that case ended, so it may have thrown.
 - *cannot tell* is not *nothing separates*: a file was left out, or the story is
   incomplete, and the difference may be there.
 - *no reading under* counts cases one label ran and the other did not. They are

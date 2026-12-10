@@ -12,7 +12,7 @@
 import { compareReadings, type Comparison, type Order, type PlaceDifference, type StoryEntry } from '@variance-authority/sense/story';
 import { quoted } from '../direct-call.js';
 import { OperatorError } from '../exit.js';
-import { labelled, LISTED, listed, momentText, placeText, unsteadyText } from './story-compare.js';
+import { labelled, LISTED, listed, momentText, placeText, unsteadyText, verdict } from './story-compare.js';
 import { caseOf } from './story-list.js';
 
 /** One thing that separates the sides of a case: what `sides` did on every reading and the rest on none, or an order. */
@@ -29,6 +29,8 @@ export interface RunEntry {
   readonly against?: readonly Difference[];
   /** How many of the cases threw in a reading, by label. */
   readonly threw: Readonly<Record<string, number>>;
+  /** Cases with a reading whose end the collector did not see, so whether it threw is not known. */
+  readonly endNotSeen: number;
   /** The first of the cases, to compare on its own. */
   readonly open: { readonly file: string; readonly name: string; readonly project?: string };
 }
@@ -55,7 +57,7 @@ export interface ComparedRun {
 
 /** Compare `labels` for every case of `stories` that has a reading under each. */
 export function compareRun(root: string, stories: readonly StoryEntry[], labels: readonly string[]): ComparedRun {
-  const entries = new Map<string, { cases: number; first: Difference; against: string; threw: number[]; open: RunEntry['open'] }>();
+  const entries = new Map<string, { cases: number; first: Difference; against: string; threw: number[]; endNotSeen: number; open: RunEntry['open'] }>();
   const leftOut = new Map<string, number>();
   const missing = labels.map(() => 0);
   const unsteady = { places: 0, said: 0, order: 0 };
@@ -73,7 +75,7 @@ export function compareRun(root: string, stories: readonly StoryEntry[], labels:
     for (const kind of ['places', 'said', 'order'] as const) unsteady[kind] += comparison.unsteady[kind];
     const [first, ...rest] = firsts(comparison);
     if (first === undefined) {
-      if (comparison.leftOut.length > 0 || comparison.incomplete > 0) unknown += 1;
+      if (verdict(comparison) === 'cannot tell') unknown += 1;
       if (comparison.incomplete > 0) incomplete += 1;
       for (const file of comparison.leftOut) leftOut.set(file, (leftOut.get(file) ?? 0) + 1);
       continue;
@@ -82,11 +84,12 @@ export function compareRun(root: string, stories: readonly StoryEntry[], labels:
     const key = JSON.stringify(first);
     const against = JSON.stringify(rest);
     const { file, name, project } = readings[0]!;
-    const entry = entries.get(key) ?? { cases: 0, first, against, threw: labels.map(() => 0), open: { file, name, ...(project === undefined ? {} : { project }) } };
+    const entry = entries.get(key) ?? { cases: 0, first, against, threw: labels.map(() => 0), endNotSeen: 0, open: { file, name, ...(project === undefined ? {} : { project }) } };
     entries.set(key, entry);
     entry.cases += 1;
     if (entry.against !== against) entry.against = '[]';
     for (const [at, side] of comparison.sides.entries()) if (side.stopped > 0) entry.threw[at]! += 1;
+    if (sides.some((side) => side.readings.some((reading) => reading.stopped === undefined))) entry.endNotSeen += 1;
   }
   if (cases === 0) {
     const kept = [...new Set(stories.map(labelled))].sort();
@@ -144,13 +147,13 @@ export function formatRun(run: ComparedRun, format: 'text' | 'json'): string {
     if (files.length > LISTED) text.push(`    and ${files.length - LISTED} more files left out; --format json lists them`);
     if (cannotTell.incomplete > 0) text.push(`    ${counted(cannotTell.incomplete)} ${cannotTell.incomplete === 1 ? 'has' : 'have'} an incomplete story`);
   }
-  for (const { cases, first, against = [], threw, open } of entries.slice(0, LISTED)) {
+  for (const { cases, first, against = [], threw, endNotSeen, open } of entries.slice(0, LISTED)) {
     const ended = labels.every((label) => threw[label] === 0)
-      ? 'none threw'
+      ? endNotSeen === 0 ? 'none threw' : 'none seen to throw'
       : listed(labels.map((label, at) => `${threw[label]} ${at === 0 ? 'threw ' : ''}under ${label}`));
     const project = open.project === undefined ? '' : ` --project ${quoted(open.project)}`;
     text.push(
-      '', `  ${counted(cases)}, ${ended}`,
+      '', `  ${counted(cases)}, ${ended}${endNotSeen === 0 ? '' : `, the end of ${endNotSeen} not seen`}`,
       ...[first, ...against].flatMap(differenceText),
       `    variance story --file ${quoted(open.file)} --name ${quoted(open.name)}${project} --compare ${quoted(labels.join(','))}`,
     );

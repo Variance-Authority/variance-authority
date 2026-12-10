@@ -81,6 +81,15 @@ describe('two labels compared with no case named', () => {
     expect((await json()).entries[0].threw).toEqual({ head: 1, base: 0 });
   });
 
+  it('does not say none threw of a case whose end was not seen', async () => {
+    const { stopped: _, ...unseen } = entry('refunds', 'head');
+    written = [...both('charges'), unseen, entry('refunds', 'base')];
+    answers = { charges: { only: [rate('head', 2)] }, refunds: { only: [rate('head', 2)] } };
+
+    expect(await text()).toContain('  2 cases, none seen to throw, the end of 1 not seen\n');
+    expect((await json()).entries[0]).toMatchObject({ threw: { head: 0, base: 0 }, endNotSeen: 1 });
+  });
+
   it('lists the entry with the most cases first', async () => {
     written = [...written, ...both('voids')];
     answers = { charges: { only: [rate('head', 9)] }, refunds: { only: [rate('head', 2)] }, voids: { only: [rate('head', 2)] } };
@@ -120,6 +129,14 @@ describe('two labels compared with no case named', () => {
     written = [entry('charges', 'head'), entry('refunds', 'other')];
 
     await expect(ask()).rejects.toThrow('no case has a reading under head and base; the labels kept are head, other');
+  });
+
+  it('answers for the run when one case is recorded, and refuses it without both labels', async () => {
+    written = both('charges');
+    expect(await ask()).toHaveProperty('run.cases', 1);
+
+    written = [entry('charges', 'head')];
+    await expect(ask()).rejects.toThrow('no case has a reading under head and base; the labels kept are head');
   });
 
   it('still opens the one case --name names', async () => {

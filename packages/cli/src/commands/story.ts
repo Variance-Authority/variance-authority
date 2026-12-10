@@ -102,13 +102,11 @@ export async function story(parsed: ParsedStory): Promise<StoryAnswer> {
     ].filter(Boolean);
     throw new OperatorError(`no story is written for ${asked.join(' and ')}; ${all.length} ${all.length === 1 ? 'is' : 'are'} written here, and \`variance story\` alone lists them`);
   }
+  // Labels are what a run is recorded under, so with no case named they compare every case, however many there are.
+  if (parsed.name === undefined && typeof compare === 'object') return { run: compareRun(parsed.root, matching, compare.labels) };
   // Readings are listed newest first within a case, so a case's first is its newest.
   const cases = new Set(matching.map(caseOf));
-  if (cases.size > 1) {
-    // Labels are what a run is recorded under, so with no case named they compare every case.
-    const whole = parsed.name === undefined && typeof compare === 'object';
-    return whole ? { run: compareRun(parsed.root, matching, compare.labels) } : { stories: matching };
-  }
+  if (cases.size > 1) return { stories: matching };
   const compared = compare === undefined ? undefined : compareStory(parsed.root, matching, compare);
   if (compared !== undefined && !('alone' in compared)) return { comparison: compared };
   const newest = compared?.alone ?? matching[0]!;

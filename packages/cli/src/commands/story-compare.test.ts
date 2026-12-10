@@ -93,16 +93,25 @@ describe('readings of one case compared', () => {
     ]);
   });
 
-  it('says nothing separates the sides only in the files compared when a file was left out', () => {
+  it('cannot tell whether the sides are the same when a file was left out', () => {
     const none: Comparison = { ...COMPARISON, only: [], orders: [], unsteady: { places: 0, said: 0, order: 0 }, leftOut: ['src/cart.ts'] };
     expect(formatComparison(none, 'text').split('\n')).toEqual([
       'compare  src/cart.test.ts > cart > removes the last item',
       '  passed (3 readings) against threw (2 readings, every one threw)',
       '  left out of the comparison: src/cart.ts, each run at a text whose regions the record cannot name',
       '',
-      '  nothing separates the sides in the files compared: whatever differs between them there differs between readings of one side too',
+      '  cannot tell: nothing separates the sides in what was compared',
       '',
     ]);
+  });
+
+  it('cannot tell whether the sides are the same when a story is incomplete, and still says what separates them', () => {
+    const none: Comparison = { ...COMPARISON, only: [], orders: [], incomplete: 1 };
+    const text = formatComparison(none, 'text');
+    expect(text).toContain('  1 reading is incomplete: what its story does not hold was not compared\n');
+    expect(text).toContain('  cannot tell: nothing separates the sides in what was compared\n');
+    expect(text).not.toContain('nothing separates the sides:');
+    expect(formatComparison({ ...COMPARISON, incomplete: 2 }, 'text')).toContain('  2 readings are incomplete: what their stories do not hold was not compared\n');
   });
 
   it('draws the side there is when the other holds no reading, and says which is missing', () => {
