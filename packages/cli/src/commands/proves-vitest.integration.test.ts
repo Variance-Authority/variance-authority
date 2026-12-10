@@ -63,7 +63,7 @@ describe('variance proves under Vitest', () => {
     const first = Array.from({ length: 20 }, (_, at) => {
       const head = `  src/many.ts:${at + 2}  function f${String(at).padStart(2, '0')}`;
       return [
-        `${head}  returns nothing  1/2 proven: 1 at test/many.case.ts:7; survived: calls every function and reads nothing`,
+        `${head}  returns nothing  1/2 failed: 1 at test/many.case.ts:7; survived: calls every function and reads nothing`,
         `${head}  \`${at}\` → \`${at + 1}\` at column 53  1/2 proven: 1 at test/many.case.ts:7; survived: calls every function and reads nothing`,
       ];
     }).flat();
@@ -74,11 +74,11 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 4)).toEqual([
       'test/many.case.ts  in src/many.ts  3 tests, 22 regions, 42 breaks in shared runs and 2 in runs of their own',
       '',
-      '  src/many.ts:22  function f20  returns nothing  0/1 proven; survived: calls every function and reads nothing',
+      '  src/many.ts:22  function f20  returns nothing  0/1 failed; survived: calls every function and reads nothing',
       '  src/many.ts:22  function f20  `20` → `21` at column 53  0/1 proven; survived: calls every function and reads nothing',
     ]);
     expect(answer).toEqual(expect.arrayContaining([
-      '  src/many.ts:23  function boot  returns nothing  1/1 proven: 1 at test/many.case.ts:15',
+      '  src/many.ts:23  function boot  returns nothing  1/1 failed: 1 at test/many.case.ts:15',
       '  src/many.ts:23  function boot  `7` → `8` at column 41  1/1 proven: 1 at test/many.case.ts:15',
     ]));
     expect(answer.filter((row) => /^  src\/many\.ts:([2-9]|1\d|2[01])  /u.test(row))).toEqual(first);
@@ -91,14 +91,14 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 10)).toEqual([
       'test/loop.case.ts  in src/loop.ts  2 tests, 3 regions, 6 breaks in shared runs and 2 in runs of their own',
       '',
-      '  src/loop.ts:2-5  function step  returns nothing  1/1 proven: 1 at test/loop.case.ts:7',
+      '  src/loop.ts:2-5  function step  returns nothing  1/1 failed: 1 at test/loop.case.ts:7',
       '  src/loop.ts:3  function step  condition negated at column 7  0/1 proven; 1 hung',
       '  src/loop.ts:3  function step  `<` → `<=` at column 9  0/1 proven; survived: counts to three by steps',
       '  src/loop.ts:3  function step  `3` → `4` at column 11  0/1 proven; survived: counts to three by steps',
       '  src/loop.ts:3  function step  `1` → `2` at column 25  1/1 proven: 1 at test/loop.case.ts:7',
-      '  src/loop.ts:3  branch in step  skipped  0/1 proven; 1 hung',
-      '  src/loop.ts:3  branch in step  always taken  0/1 proven; survived: counts to three by steps',
-      '  src/loop.ts:6  function label  returns nothing  1/1 proven: 1 at test/loop.case.ts:11',
+      '  src/loop.ts:3  branch in step  skipped  0/1 failed; 1 hung',
+      '  src/loop.ts:3  branch in step  always taken  0/1 failed; survived: counts to three by steps',
+      '  src/loop.ts:6  function label  returns nothing  1/1 failed: 1 at test/loop.case.ts:11',
     ]);
   }, 300_000);
 
@@ -113,10 +113,10 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 7)).toEqual([
       'test/wait.case.ts  in src/wait.ts  2 tests, 2 regions, 5 breaks in shared runs',
       '',
-      '  src/wait.ts:2-4  function settle  returns nothing  0/1 proven; 1 hung',
+      '  src/wait.ts:2-4  function settle  returns nothing  0/1 failed; 1 hung',
       '  src/wait.ts:3  function settle  call removed at column 3  0/1 proven; 1 hung',
       '  src/wait.ts:3  function settle  `1` → `2` at column 20  0/1 proven; survived: waits for its timer',
-      '  src/wait.ts:5  function twice  returns nothing  1/1 proven: 1 at test/wait.case.ts:10',
+      '  src/wait.ts:5  function twice  returns nothing  1/1 failed: 1 at test/wait.case.ts:10',
       '  src/wait.ts:5  function twice  `2` → `3` at column 55  1/1 proven: 1 at test/wait.case.ts:10',
     ]);
   }, 300_000);
@@ -128,21 +128,21 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 10)).toEqual([
       'test/pace.case.ts  in src/pace.ts  1 test, 2 regions, 8 breaks in shared runs',
       '',
-      '  src/pace.ts:2-5  function pace  returns nothing  0/1 proven; 1 hung',
+      '  src/pace.ts:2-5  function pace  returns nothing  0/1 failed; 1 hung',
       '  src/pace.ts:3  function pace  condition negated at column 7  0/1 proven; 1 hung',
       '  src/pace.ts:3  function pace  call removed at column 14  0/1 proven; 1 hung',
       '  src/pace.ts:3  function pace  `1` → `2` at column 31  0/1 proven; survived: waits a moment',
       '  src/pace.ts:4  function pace  call removed at column 8  0/1 proven; 1 not reached',
       '  src/pace.ts:4  function pace  `600` → `601` at column 25  0/1 proven; 1 not reached',
-      '  src/pace.ts:3  branch in pace  skipped  0/1 proven; 1 hung',
-      '  src/pace.ts:3  branch in pace  always taken  0/1 proven; survived: waits a moment',
+      '  src/pace.ts:3  branch in pace  skipped  0/1 failed; 1 hung',
+      '  src/pace.ts:3  branch in pace  always taken  0/1 failed; survived: waits a moment',
     ]);
   }, 300_000);
 
   it('gives each break of a case that ends its closing clean attempt otherwise than its first a run of its own, so what one attempt left in the module does not read as noticing a later break', async () => {
     const answer = rowsOf(await proves('test/leak.case.ts', 'src/leak.ts'));
 
-    expect(answer.join('\n')).toContain('  src/leak.ts:4  function twice  returns nothing  0/1 proven; survived: remembers its first call and doubles without reading it');
+    expect(answer.join('\n')).toContain('  src/leak.ts:4  function twice  returns nothing  0/1 failed; survived: remembers its first call and doubles without reading it');
     expect(answer[0]).toBe('test/leak.case.ts  in src/leak.ts  1 test, 2 regions, 4 runs');
     expect(answer.join('\n')).not.toContain('not broken');
     expect(answer).toContain('  src/leak.ts:4  function twice  `2` → `3` at column 55  0/1 proven; 1 not judged');
@@ -169,7 +169,7 @@ describe('variance proves under Vitest', () => {
 
     expect(answer).toContain('The canary said nothing, so no survivor is vouched for: with src/caught.ts made to throw where they entered it, caught > reads a number, falling back when the read throws still ended without stopping.');
     // It says nothing, and the break is judged all the same.
-    expect(answer.join('\n')).toContain('  src/caught.ts:1-3  function parsed  returns nothing  1/1 proven');
+    expect(answer.join('\n')).toContain('  src/caught.ts:1-3  function parsed  returns nothing  1/1 failed');
   }, 300_000);
 
   it('vouches for no survivor when a case catches what a file it entered throws, though the file the most cases entered is another', async () => {
@@ -181,7 +181,7 @@ describe('variance proves under Vitest', () => {
   it('judges the breaks of a case that asserts the code it calls throws, rather than refusing them', async () => {
     const answer = rowsOf(await proves('test/checked.case.ts', 'src/checked.ts'));
 
-    expect(answer.join('\n')).toContain('  src/checked.ts:1-4  function checked  returns nothing  1/1 proven');
+    expect(answer.join('\n')).toContain('  src/checked.ts:1-4  function checked  returns nothing  1/1 failed');
   }, 300_000);
 
   it('gives each break a process the case starts reaches a run of its own, since its switch is off in every process but the runner\'s', async () => {
@@ -190,7 +190,7 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 3)).toEqual([
       'test/child.case.ts  in src/child.mjs  1 test, 1 region, 1 run',
       '',
-      '  src/child.mjs:1-3  function greet  returns nothing  1/1 proven: 1 at test/child.case.ts:9',
+      '  src/child.mjs:1-3  function greet  returns nothing  1/1 failed: 1 at test/child.case.ts:9',
     ]);
   }, 300_000);
 
@@ -200,29 +200,29 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 6)).toEqual([
       'test/pair.case.ts  in src/pair.ts  2 tests, 2 regions, 4 breaks in shared runs',
       '',
-      '  src/pair.ts:1  function left  returns nothing  1/1 proven: 1 at test/pair.case.ts:6',
+      '  src/pair.ts:1  function left  returns nothing  1/1 failed: 1 at test/pair.case.ts:6',
       '  src/pair.ts:1  function left  `1` → `2` at column 54  1/1 proven: 1 at test/pair.case.ts:6',
-      '  src/pair.ts:2  function right  returns nothing  1/1 proven: 1 at test/pair.case.ts:10',
+      '  src/pair.ts:2  function right  returns nothing  1/1 failed: 1 at test/pair.case.ts:10',
       '  src/pair.ts:2  function right  `1` → `2` at column 55  1/1 proven: 1 at test/pair.case.ts:10',
     ]);
   }, 300_000);
 
-  it('reads a fine break noticed by code when the source crashes on it before the case\'s assertion, and survived when the case passes under it, and not broken where its switch cannot go in', async () => {
+  it('reads a fine break proven at the case\'s assertion, noticed by code when the source crashes on it first, survived when the case passes under it, and not broken where its switch cannot go in, while a whole function that returns nothing only reads failed', async () => {
     const answer = rowsOf(await proves('test/fine.case.ts', 'src/fine.ts'));
 
     expect(answer.slice(0, 13)).toEqual([
       'test/fine.case.ts  in src/fine.ts  3 tests, 4 regions, 10 breaks in shared runs',
       '',
-      '  src/fine.ts:1  function settings  returns nothing  0/1 proven; 1 noticed by code: 1 at src/fine.ts:2',
+      '  src/fine.ts:1  function settings  returns nothing  1/1 failed: 1 at src/fine.ts:2',
       '  src/fine.ts:1  function settings  property `limits` removed at column 39  0/1 proven; 1 noticed by code: 1 at src/fine.ts:2',
       '  src/fine.ts:1  function settings  property `max` removed at column 49  1/1 proven: 1 at test/fine.case.ts:6',
       '  src/fine.ts:1  function settings  `2` → `3` at column 54  1/1 proven: 1 at test/fine.case.ts:6',
-      '  src/fine.ts:2  function cap  returns nothing  1/1 proven: 1 at test/fine.case.ts:6',
-      '  src/fine.ts:3  function admit  returns nothing  1/1 proven: 1 at test/fine.case.ts:11',
+      '  src/fine.ts:2  function cap  returns nothing  1/1 failed: 1 at test/fine.case.ts:6',
+      '  src/fine.ts:3  function admit  returns nothing  1/1 failed: 1 at test/fine.case.ts:11',
       '  src/fine.ts:3  function admit  `===` → `!==` at column 74  1/1 proven: 1 at test/fine.case.ts:11',
       '  src/fine.ts:3  function admit  `0` → `1` at column 78  1/1 proven: 1 at test/fine.case.ts:11',
       '  src/fine.ts:3  function admit  `&&` → `||` at column 80  0/1 proven; survived: admits a cheap call',
-      '  src/fine.ts:4  function later  returns nothing  1/1 proven: 1 at test/fine.case.ts:16',
+      '  src/fine.ts:4  function later  returns nothing  1/1 failed: 1 at test/fine.case.ts:16',
       '  src/fine.ts:4  function later  `&&` → `||` at column 101  not broken: its right side awaits or yields, which a switch cannot hold back',
     ]);
   }, 300_000);
@@ -231,7 +231,7 @@ describe('variance proves under Vitest', () => {
     const answer = rowsOf(await proves('test/flag.case.ts', 'src/flag.ts'));
 
     expect(answer.filter((line) => line.startsWith('  src/flag.ts:'))).toEqual([
-      '  src/flag.ts:5  function doubled  returns nothing  1/1 proven: 1 at test/flag.case.ts:7',
+      '  src/flag.ts:5  function doubled  returns nothing  1/1 failed: 1 at test/flag.case.ts:7',
       '  src/flag.ts:5  function doubled  `2` → `3` at column 49  1/1 proven: 1 at test/flag.case.ts:7',
     ]);
   }, 300_000);
@@ -240,17 +240,24 @@ describe('variance proves under Vitest', () => {
     const answer = rowsOf(await proves('test/judged.case.ts', 'src/judged.ts'));
 
     expect(answer.slice(2, 4)).toEqual([
-      '  src/judged.ts:1  function judged  returns nothing  1/1 proven: 1 at test/judged.case.ts:8',
+      '  src/judged.ts:1  function judged  returns nothing  1/1 failed: 1 at test/judged.case.ts:8',
       '  src/judged.ts:1  function judged  `1` → `2` at column 56  1/1 proven: 1 at test/judged.case.ts:8',
     ]);
+  }, 300_000);
+
+  it('reads a fine break proven when a helper the record does not probe judges it', async () => {
+    const answer = rowsOf(await proves('test/helped.case.ts', 'src/judged.ts'));
+
+    expect(answer).toContain('  src/judged.ts:1  function judged  `1` → `2` at column 56  1/1 proven: 1 at test/is-two.ts:1');
   }, 300_000);
 
   it('reads a break noticed by code when a source file the asked one hands its result to crashes on it', async () => {
     const answer = rowsOf(await proves('test/handed.case.ts', 'src/made.ts'));
 
-    expect(answer.slice(2, 4)).toEqual([
-      '  src/made.ts:1  function made  returns nothing  0/1 proven; 1 noticed by code: 1 at src/read.ts:1',
-      '  src/made.ts:1  function made  property `n` removed at column 50  1/1 proven: 1 at test/handed.case.ts:7',
+    expect(answer.slice(2, 5)).toEqual([
+      '  src/made.ts:1  function made  returns nothing  1/1 failed: 1 at src/read.ts:1',
+      '  src/made.ts:1  function made  property `at` removed at column 58  0/1 proven; 1 noticed by code: 1 at src/read.ts:1',
+      '  src/made.ts:1  function made  property `n` removed at column 64  1/1 proven: 1 at test/handed.case.ts:7',
     ]);
   }, 300_000);
 
@@ -263,7 +270,7 @@ describe('variance proves under Vitest', () => {
   it('reads a break proven at an assertion in the asked file however the file is spelt', async () => {
     const answer = rowsOf(await proves('test/fine.case.ts', 'src/fine.ts', `./${fixture}/test/fine.case.ts`));
 
-    expect(answer).toContain('  src/fine.ts:2  function cap  returns nothing  1/1 proven: 1 at test/fine.case.ts:6');
+    expect(answer).toContain('  src/fine.ts:1  function settings  `2` → `3` at column 54  1/1 proven: 1 at test/fine.case.ts:6');
   }, 300_000);
 
   it('breaks a region only a case that ran no expect entered, and answers it from the run: survived where nothing checks it', async () => {
@@ -271,8 +278,8 @@ describe('variance proves under Vitest', () => {
 
     expect(answer[0]).toBe('test/quiet.case.ts  in src/quiet.ts  2 tests, 2 regions, 4 breaks in shared runs');
     expect(answer).toEqual(expect.arrayContaining([
-      '  src/quiet.ts:1  function checked  returns nothing  1/1 proven: 1 at test/quiet.case.ts:6',
-      '  src/quiet.ts:2  function unchecked  returns nothing  0/1 proven; survived: only calls',
+      '  src/quiet.ts:1  function checked  returns nothing  1/1 failed: 1 at test/quiet.case.ts:6',
+      '  src/quiet.ts:2  function unchecked  returns nothing  0/1 failed; survived: only calls',
       '  src/quiet.ts:2  function unchecked  `1` → `2` at column 59  0/1 proven; survived: only calls',
     ]));
     expect(answer.join('\n')).not.toContain('predicted');
@@ -281,7 +288,7 @@ describe('variance proves under Vitest', () => {
   it('reads a break proven when a case judges by throwing an assertion of node:assert, with no expect called', async () => {
     const answer = rowsOf(await proves('test/thrown.case.ts', 'src/thrown.ts'));
 
-    expect(answer).toContain('  src/thrown.ts:1  function doubled  returns nothing  1/1 proven: 1 at test/thrown.case.ts:6');
+    expect(answer).toContain('  src/thrown.ts:1  function doubled  `2` → `3` at column 57  1/1 proven: 1 at test/thrown.case.ts:6');
     expect(answer.join('\n')).not.toContain('predicted');
   }, 300_000);
 
@@ -299,7 +306,7 @@ describe('variance proves under Vitest', () => {
     expect(answer.slice(0, 4)).toEqual([
       'test/around.case.ts  in src/around.ts  2 tests, 1 region, 1 break in shared runs and 1 in a run of its own',
       '',
-      '  src/around.ts:1  function less  returns nothing  2/2 proven: 1 at test/around.case.ts:14, 1 at test/around.case.ts:19',
+      '  src/around.ts:1  function less  returns nothing  2/2 failed: 1 at test/around.case.ts:14, 1 at test/around.case.ts:19',
       '  src/around.ts:1  function less  `1` → `2` at column 54  1/2 proven: 1 at test/around.case.ts:19; 1 not judged',
     ]);
   }, 300_000);

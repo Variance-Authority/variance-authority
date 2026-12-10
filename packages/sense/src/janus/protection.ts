@@ -1,9 +1,7 @@
 // compass: variance-authority.reach
 /**
- * What the recorded tests of one test file would not notice broken. A region
- * every asked test that entered it passed without an assertion is answered
- * from the record, and none of its breaks is run. Each other region an asked
- * test entered is broken in the extreme every way the policy names for its
+ * What the recorded tests of one test file would not notice broken. Each
+ * region an asked test entered is broken in the extreme every way the policy names for its
  * kind, served under a command that runs the tests, and every
  * asked test that entered it is judged by its own record of that run: the
  * extreme mutation of pseudo-tested code (Niedermayr, Juergens & Wagner, CSED
@@ -46,7 +44,7 @@ export interface ProtectedRegion {
   readonly change?: { readonly text: string; readonly column: number };
   /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`. */
   readonly verdicts: ReadonlyMap<string, RepeatedVerdict>;
-  /** Test name to how it stopped, for each test that noticed the break whose run's record says. */
+  /** Test name to how it stopped, for each test that failed under the break whose run's record says. */
   readonly stops: ReadonlyMap<string, Stop>;
   readonly unbroken?: string;
 }
@@ -362,7 +360,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
           if (served.late) return [testName, { verdict: 'hung' }];
           const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, so only a fine break the shared runs left unjudged is unseen.
-          const verdict = judging.verdict({ ...end, unseen: !own(item) });
+          const verdict = judging.verdict({ ...end, unseen: !own(item), fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
