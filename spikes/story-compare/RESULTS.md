@@ -79,3 +79,9 @@ percentile, 240,925 at most; 19, 183 and 44,068 calls.
 `acrossRuns` in `packages/sense/src/story/compare.ts` takes the number off
 `app=ref12` and leaves it on `app.routes=ref1700`, so two runs that did the
 same can be told apart by the order objects were met. Not fixed here.
+
+## Does removing noise remove real differences?
+
+On Hono's 660 planted cases, B and C each part 618 with no repeat and the same
+618 after one. The first call named moved in 2. Noise was found in only 8 of the
+660, so this says little about a project with more of it.
