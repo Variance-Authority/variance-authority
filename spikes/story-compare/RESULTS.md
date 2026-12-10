@@ -100,9 +100,49 @@ On Hono's 660 planted cases, B and C each part 618 with no repeat and the same
 618 after one. The first call named moved in 2. Noise was found in only 8 of the
 660, so this says little about a project with more of it.
 
-## What today's comparison finds, so far
+## What today's comparison finds
 
-Arm A's score is still missing. Two checks that start no test stand in for it.
+Arm A, scored on all 660 planted cases from stories whose harness was not
+recorded as source (`today.mjs` refuses one that was). Two readings of the
+checkout against one of the other side. `overlap.mjs` prints it by plant.
+
+| | A as it is | A, refs corrected | Call tree (B) |
+|---|---|---|---|
+| planted, parted | 585 of 660 | 580 of 660 | 618 of 660 |
+| no plant hit, parted | 231 of 8,170 | 17 of 8,170 | 9 of 8,170 |
+| same side, parted | 4 of 3,637 | 4 of 3,637 | 2 of 9,448, after one repeat |
+
+- B parts every planted case the corrected A parts, and 38 more.
+- **The 38** all first part at a returned number or string in the planted file:
+  `compareKey` 34, `replaceUrlParam` 3, `signalToText` 1. Today's record notes
+  neither.
+- **The 42 nobody finds** are the one callback named above.
+- The correction costs 5 partings, which were by an object's number, and removes
+  214 of 231 false ones.
+- A leaves a file out of all 80 planted cases it does not part.
+
+**A smaller record, modelled** (`lines.mjs`). One line for each primitive a
+named function returns and for each throw, with no nesting, compared as a story's
+lines already are. It was thought of after the score, so it is not in the
+protocol, and it is read off B's kept trees, not recorded.
+
+| | These lines alone | With A, refs corrected |
+|---|---|---|
+| planted, parted | 618 of 660 | 618 of 660 |
+| no plant hit, parted | 39 of 8,170 | 55 of 8,170 |
+| the 11 cases of `408dd6b24` | 11 | 11 |
+
+- 38 of the 39 are a random form boundary, with one reading on the planted side.
+  With two readings of each side, no real change but `408dd6b24` parts a case.
+- With anonymous functions noted as well, it parts all 660.
+- **It is many lines:** 3.2 million of the 5.7 million calls read return a
+  primitive or throw. What that costs a story is not measured.
+- **The plants favour it.** A plant changes what a function returns, which is
+  what these lines hold. `408dd6b24` is the only real change that shows it.
+
+### Earlier checks, kept for what they show
+
+Two checks that start no test came before the score.
 
 **The two texts of a change, through today's recorder** (`texts.mjs`).
 `408dd6b24`, whose 11 cases part in the call tree, has the same regions and the
