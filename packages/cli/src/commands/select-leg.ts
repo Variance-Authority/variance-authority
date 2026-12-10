@@ -155,6 +155,8 @@ export function inLeg(selection: TestSelection, input: SelectInput, leg: Leg | u
   const further = cut.length - nearer.length;
   const whole = selection.recorded?.whole ?? 0;
   const left = input.ground.mainline?.tests.length ?? 0;
+  // They may be another suite's, so no count holds them.
+  const added = input.ground.mainline?.added.length ?? 0;
 
   return {
     ...selection,
@@ -167,7 +169,7 @@ export function inLeg(selection: TestSelection, input: SelectInput, leg: Leg | u
     // `left` can hold an entered test the record never saw whole, so the two
     // counts are named apart rather than as a share of the whole.
     because:
-      `skipping ${many(skip.length, 'test file')}: ${selection.skip.length - left - (input.ground.mainline?.added.length ?? 0)} of ${whole} recorded whole ` +
+      `skipping ${many(skip.length - added, 'test file')}: ${selection.skip.length - left - added} of ${whole} recorded whole ` +
       `covered no changed line, ${left === 0 ? '' : `${left} left to the mainline, `}and ${outside.length} ${outside.length === 1 ? 'is' : 'are'} outside ${asking(leg, range)}; ` +
       'every other test file runs',
     notes: [

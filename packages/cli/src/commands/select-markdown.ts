@@ -10,8 +10,8 @@
  * break none, so the tree runs as M does and those tests are the mainline's.
  *
  * A file any of those answers names leaves the selection as it was, and so does
- * one the checkout deleted or renamed. So does a checkout that changed nothing: that is the mainline's own job at M, and
- * nobody else runs what it would leave.
+ * one the checkout deleted or renamed. So does a checkout that changed nothing:
+ * that is the mainline's own job at M, and nobody else runs what it would leave.
  *
  * Not guarded: the mainline's commits past the record make a test read, through
  * `fs` or a computed load, the Markdown this checkout changes. The test meets
