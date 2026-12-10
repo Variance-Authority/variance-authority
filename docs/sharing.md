@@ -981,7 +981,7 @@ curl -s -H "Authorization: Bearer $VARIANCE_SHARE_TOKEN" https://variance.exampl
 ```
 
 ```text
-{"service":"variance-authority-tribunal","api":10,"schema":23}
+{"service":"variance-authority-tribunal","api":11,"schema":23}
 ```
 
 `/version` answers any of the deployment's tokens and refuses any other with

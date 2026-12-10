@@ -109,7 +109,8 @@ export function Viewer({
 /**
  * Any two pictures, in the modes the caller says they allow. `available` and
  * `read` are stable for as long as the pair is the same. Without `measured`,
- * no run compared the two: there are no regions and no magnitude.
+ * no run compared the two: there are no regions and no magnitude, and the
+ * caller gives each picture's size.
  */
 export function PairViewer({
   available,
@@ -297,16 +298,15 @@ export function PairViewer({
         </div>
         <div className="va-viewer-readout">
           <p className="va-showing">{showing(mode, { seam, blend, flip }, before?.name ?? '', after.name)}</p>
-          {size === undefined ? null : (
+          {size === undefined || measured === undefined ? null : (
             <p className="va-measure" title="the picture’s own pixels, which 1× draws one for one">
-              {measured === undefined ? `${after.name} ` : ''}
               {number(size.width)} × {number(size.height)}
               {was === undefined || (was.width === size.width && was.height === size.height) ? (
                 ''
               ) : (
                 <span className="va-resized">
                   {' '}
-                  · {measured === undefined ? before?.name : 'was'} {number(was.width)} × {number(was.height)}
+                  · was {number(was.width)} × {number(was.height)}
                 </span>
               )}
             </p>

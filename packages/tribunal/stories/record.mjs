@@ -243,6 +243,11 @@ async function read(client, files) {
   await client.catalog({ query: 'button' });
   await client.concerns({ limit: 50 });
   await client.concerns({ query: 'padding', state: 'noted', limit: 50 });
+  // The sides of the comparison stories. No build ci-100 was filed: it is the side that has expired.
+  for (const from of ['after:ci-101', 'after:ci-102', 'before:ci-100']) {
+    await client.versions({ subject: 'story:case-surface--button-primary', from });
+  }
+  await client.versions({ subject: 'story:case-surface--button-secondary', from: 'after:ci-102' });
   for (const build of builds) {
     const detail = await client.build(build);
     await client.concerns({ seenIn: build });

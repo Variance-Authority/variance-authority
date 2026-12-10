@@ -396,7 +396,7 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 |---|---|---|
 | `GET /auth/me` | none needed | `{"capability":"review","name":"…","signIn":"…"}`: who this request is, and where a person signs in. Each key is absent when it has no value |
 | `GET /auth/github/login[?return]`, `GET /auth/github/callback` | none needed | the sign-in, with `github` declared. `return` is a path on this deployment to come back to |
-| `GET /version` | any | `{"service":"variance-authority-tribunal","api":10,"schema":23}` |
+| `GET /version` | any | `{"service":"variance-authority-tribunal","api":11,"schema":23}` |
 | `POST /baseline/find` | ingest | the approved image for a key, bytes and all |
 | `POST /baseline/describe` | ingest | the same lookup without moving the image |
 | `POST /baseline/put` | ingest, from `GITHUB_ACTIONS_BASELINE_REF` under `github-actions` | store an approved image |
@@ -417,6 +417,7 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 | `GET /review/builds/{id}/subjects/{subject}/{before\|after\|diff}.png` | review or view | one image, immutable and cacheable |
 | `GET /review/catalog[?query&after&limit]` | review or view | every subject the project has, in the order of [the catalog](#the-catalog) |
 | `GET /review/catalog/picture?subject&picture` | review or view | the picture a catalog item or a note names, immutable and cacheable |
+| `GET /review/catalog/versions?subject[&picture&from&after&limit]` | review or view | the pictures kept of a subject, and its variants, for [comparing](#comparing-two-pictures) |
 | `GET /review/changelog[?component&subject&since&limit]` | review, share or view | every approval, grouped by shape |
 | `GET /review/decisions[?build&subject&limit]` | review, share or view | every decision, newest first, reversals included: `{"decisions":[{"build","subject","decision","by","at","note"}]}`. Names `build`, `subject` or both; `limit` defaults to 200 and goes no higher |
 | `POST /review/sweep[?days=N]` | review | retention, below |
@@ -508,6 +509,7 @@ else, where it does not look like a version mismatch:
 | API 8 | `/review/concerns/raise` answers 404 |
 | API 9 | a pushed subject's origin is dropped, and there is no catalog |
 | API 10 | a note cannot be written on a baseline |
+| API 11 | `/compare` can list no pictures |
 
 ## What a reviewer sees
 
@@ -694,6 +696,34 @@ it goes, and the page gives the date of the oldest kept build.
 `{"items":[{"subject","section","path","origin","latest","picture","notes"}],"next","buildsSince"}`.
 Pass `next` back as `after` for the page that follows; the last page has none.
 `limit` defaults to 200, and above 500 it answers 400.
+
+## Comparing two pictures
+
+`/compare` puts any two kept pictures beside each other, in the viewer a change is
+reviewed with. Open it with *Compare* in the catalog, or from a subject's page in a
+build. Each side can be:
+
+- a **version** of the subject: a baseline, or the before or after of any kept
+  build, merged or not;
+- a **variant**: the same subject at another width, another story of its component,
+  or a subject the latest run read as its variation.
+
+Each side says its subject, build, commit, branch and renderer. A baseline does not
+record the build it came from, so the page names the oldest kept build that drew the
+same picture, or none. Pictures of different sizes are drawn at one scale. The
+difference is computed in the browser. No policy is run on the pair, so it has no
+verdict and nothing to approve.
+
+The address names both sides, so a link opens the same pair. The comparison keeps
+nothing: when [retention](#retention) has removed one side, the page says which, and
+still shows the other.
+
+`GET /review/catalog/versions` answers
+`{"pictures":[{"id","from","side","label","build","commit","branch","at","renderer","size"}],"variants":[{"subject","picture"}],"next"}`.
+`from` is the place that keeps the picture, such as `after:ci-102`. Ask for a
+`picture`, a `from` or both, and it is listed whichever page its build is on. `limit`
+counts builds. It defaults to 100, and above 500 it answers 400. Pass `next` back as
+`after` for older builds; the last page has none.
 
 ## Notes
 

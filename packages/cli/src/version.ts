@@ -29,7 +29,7 @@ import type { BaselinesConfig } from './config-baselines.js';
  * number is the contract, and the contract is the thing a deployment can be
  * older than.
  */
-export const NEEDS_API = 10;
+export const NEEDS_API = 11;
 
 /** This package's own version, from the manifest rather than from a copy of it. */
 export const CLI_VERSION: string = manifest.version;

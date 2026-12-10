@@ -19,6 +19,7 @@
  */
 import { createReviewClient, type ReviewClient } from '../src/ui/client.js';
 import type { CatalogPage } from '../src/catalog.js';
+import type { CatalogVersions } from '../src/catalog-versions.js';
 import type { ConcernPage } from '../src/concern-types.js';
 import type { BuildDetail, BuildSummary, SubjectView } from '../src/review-types.js';
 import recording from './recorded/answers.json' with { type: 'json' };
@@ -114,6 +115,10 @@ export function replayClient(): ReviewClient {
       return answer(404, { error: `no ${kind} image was recorded for ${key}` });
     }
 
+    if (url.pathname === '/review/catalog/picture') {
+      return fetch(pictureUrl(url.searchParams.get('subject') ?? '', url.searchParams.get('picture') ?? ''));
+    }
+
     const recorded = RECORDED.answers[key];
     if (recorded === undefined) {
       missed.push(`GET ${key}`);
@@ -136,6 +141,12 @@ export function replayClient(): ReviewClient {
       (concern) => concern.subject === subject && concern.picture?.id === picture,
     );
     if (note?.build !== undefined && note.picture?.side === 'before') return imageUrl(note.build, subject, 'before');
+    for (const [path, { body }] of Object.entries(RECORDED.answers)) {
+      const asked = new URL(path, ENDPOINT);
+      if (asked.pathname !== '/review/catalog/versions' || asked.searchParams.get('subject') !== subject) continue;
+      const kept = (body as CatalogVersions).pictures.find((each) => each.id === picture);
+      if (kept?.build !== undefined) return imageUrl(kept.build, subject, kept.side === 'before' ? 'before' : 'after');
+    }
     const { items } = recorded<CatalogPage>('/review/catalog');
     const build = items.find((item) => item.subject === subject && item.picture?.id === picture)?.picture?.build;
     return imageUrl(build ?? 'no build', subject, 'after');

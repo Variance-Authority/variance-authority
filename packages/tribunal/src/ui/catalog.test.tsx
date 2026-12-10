@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CatalogItem, CatalogPage } from '../catalog.js';
 import { createReviewClient } from './client.js';
 import { ReviewApp } from './review.js';
-import type { Route } from './route.js';
+import { parseRoute, type Route } from './route.js';
 
 const STORY: CatalogItem = {
   subject: 'story:shop-card--sale',
@@ -122,6 +122,17 @@ describe('the catalog page', () => {
       'https://tribunal.example/review/catalog/picture?subject=story%3Ashop-card--sale&picture=objects%2Fcard',
     );
     expect(host.querySelector('[data-subject="bare"]')?.textContent).toContain('No picture kept');
+  });
+
+  it('starts a comparison from the picture it shows, and offers none without one', async () => {
+    const accepted: CatalogItem = { ...STORY, subject: 'accepted', picture: { id: 'b' } };
+    await open(() => ({ items: [STORY, accepted, BARE] }));
+
+    const links = [...host.querySelectorAll('a')].filter((each) => each.textContent === 'Compare');
+    expect(links.map((each) => parseRoute(each.getAttribute('href')!))).toEqual([
+      { page: 'compare', a: { subject: STORY.subject, picture: 'objects/card', from: 'after:ci-7' } },
+      { page: 'compare', a: { subject: 'accepted', picture: 'b' } },
+    ]);
   });
 
   it('says where a picture is from when the latest build did not keep it', async () => {

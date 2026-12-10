@@ -31,7 +31,7 @@ import { SCHEMA_VERSION } from './schema.js';
  * expect changes. A mismatch either way works, and is worth a line, never an error.
  * The package's README says what a client misses on a deployment older than a number.
  */
-export const TRIBUNAL_API = 10;
+export const TRIBUNAL_API = 11;
 
 export const VERSION_PATH = '/version';
 

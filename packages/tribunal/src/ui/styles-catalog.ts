@@ -18,6 +18,7 @@ export const CATALOG_STYLES = `
 .va-pair > section { align-content: start; display: grid; font-size: 0.82rem; gap: 0.35rem; overflow-wrap: anywhere; }
 .va-pair h3, .va-pair p { margin: 0; }
 .va-pair select { background: var(--va-sunken); border: 1px solid var(--va-line-firm); border-radius: 7px; color: var(--va-ink); font: inherit; max-width: 100%; min-width: 0; padding: 0.35rem; }
+.va-pair .va-note { font-size: inherit; }
 .va-pair button { justify-self: start; }
 .va-pair-alone { max-width: 100%; }
 @media (max-width: 40rem) { .va-notes > li { grid-template-columns: minmax(0, 1fr); } }

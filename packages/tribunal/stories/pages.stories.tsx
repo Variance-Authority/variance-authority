@@ -12,6 +12,7 @@ import type { Route } from '../src/ui/route.js';
 import { CHANGED, replayClient, replayed } from './replay.js';
 
 const client = replayClient();
+const PRIMARY = 'story:case-surface--button-primary';
 
 const meta = {
   title: 'Tribunal/Pages',
@@ -38,4 +39,29 @@ export const Catalog = at({ page: 'catalog' });
 export const CatalogSearch = at({ page: 'catalog', query: 'button' });
 export const Notes = at({ page: 'notes' });
 export const NotesSearch = at({ page: 'notes', query: 'padding', state: 'noted' });
+export const CompareVersions = at({
+  page: 'compare',
+  a: { subject: PRIMARY, from: 'after:ci-101' },
+  b: { subject: PRIMARY, from: `after:${CHANGED}` },
+});
+export const CompareDifference: Story = {
+  ...CompareVersions,
+  play: async (context) => {
+    await replayed();
+    [...context.canvasElement.querySelectorAll<HTMLButtonElement>('.va-modes button')]
+      .find((each) => each.textContent === 'difference')
+      ?.click();
+    await replayed();
+  },
+};
+export const CompareVariants = at({
+  page: 'compare',
+  a: { subject: PRIMARY, from: `after:${CHANGED}` },
+  b: { subject: 'story:case-surface--button-secondary', from: `after:${CHANGED}` },
+});
+export const CompareExpired = at({
+  page: 'compare',
+  a: { subject: PRIMARY, from: 'before:ci-100' },
+  b: { subject: PRIMARY, from: `after:${CHANGED}` },
+});
 export const Changelog = at({ page: 'changelog' });

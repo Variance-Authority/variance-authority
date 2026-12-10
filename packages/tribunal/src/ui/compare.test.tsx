@@ -6,9 +6,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CatalogVersions, KeptPicture } from '../catalog-versions.js';
+import type { SubjectView } from '../review-types.js';
 import { createReviewClient } from './client.js';
 import { ReviewApp } from './review.js';
 import { hrefOf, parseRoute, type Compared, type Route } from './route.js';
+import { SubjectPanel } from './subject.js';
 
 const CARD = 'story:card--plain';
 const DARK = 'story:card--dark';
@@ -219,5 +221,36 @@ describe('choosing a side', () => {
     });
     expect(host.textContent).toContain('upstream is down');
     expect(host.textContent).not.toContain('no longer kept');
+  });
+});
+
+describe('a subject page', () => {
+  const view = (has: SubjectView['has']): SubjectView => ({
+    subject: 'story:button',
+    verdict: 'changed',
+    because: 'the rendered image differs from the baseline',
+    changedPixels: 1,
+    regions: [],
+    has,
+    approvable: true,
+    decision: null,
+  });
+
+  it.each([
+    [{ before: true, after: true, diff: true }, ['before:ci-1', 'after:ci-1']],
+    [{ before: false, after: true, diff: false }, ['after:ci-1']],
+    [{ before: false, after: false, diff: false }, []],
+  ])('with %o opens the comparison on the pictures its build has', async (has, sides) => {
+    const client = createReviewClient({ endpoint: 'https://tribunal.example', fetch: () => new Promise(() => undefined) });
+    await act(async () => {
+      root.render(
+        <SubjectPanel client={client} reviewer="marina" build="ci-1" subject={view(has)} go={() => undefined} onDecided={() => undefined} />,
+      );
+    });
+
+    const to = host.querySelector('a[href^="/compare"]')?.getAttribute('href');
+    const route = to === null || to === undefined ? undefined : parseRoute(to);
+    const named = route?.page === 'compare' ? [route.a, route.b].filter((each) => each !== undefined) : [];
+    expect(named).toEqual(sides.map((from) => ({ subject: 'story:button', from })));
   });
 });

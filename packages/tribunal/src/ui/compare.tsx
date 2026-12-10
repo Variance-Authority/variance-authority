@@ -65,6 +65,7 @@ export function ComparePage({
               name="A"
               at={a}
               versions={ofA}
+              size={left?.size}
               from={ofA}
               subject={a.subject}
               go={go}
@@ -74,6 +75,7 @@ export function ComparePage({
               name="B"
               at={b}
               versions={ofB}
+              size={right?.size}
               from={b === undefined ? ofA : ofB}
               subject={b?.subject ?? a.subject}
               go={go}
@@ -210,6 +212,7 @@ function SideView({
   name,
   at,
   versions,
+  size,
   from,
   subject,
   go,
@@ -218,6 +221,8 @@ function SideView({
   readonly name: 'A' | 'B';
   readonly at: Compared | undefined;
   readonly versions: Versions;
+  /** Recorded with the picture, or learned when it loaded. */
+  readonly size: Size | undefined;
   /** The list to choose from: the other side's, while this one has none. */
   readonly from: Versions;
   readonly subject: string;
@@ -250,7 +255,7 @@ function SideView({
         <div className="va-compared">
           <code>{at.subject}</code>
           {picture !== undefined ? (
-            <Said subject={at.subject} picture={picture} go={go} />
+            <Said subject={at.subject} picture={picture} size={size} go={go} />
           ) : loading || failed !== undefined || (at.picture === undefined && at.from === undefined) ? null : (
             <p className="va-failure">{at.from === undefined ? 'This picture' : `The ${namedBy(at.from)}`} is no longer kept.</p>
           )}
@@ -285,11 +290,13 @@ function SideView({
 
 function Said({
   subject,
-  picture: { side, label, build, commit, branch, at, renderer, size },
+  picture: { side, label, build, commit, branch, at, renderer },
+  size,
   go,
 }: {
   readonly subject: string;
   readonly picture: KeptPicture;
+  readonly size: Size | undefined;
   readonly go: (route: Route) => void;
 }): ReactElement {
   return (
@@ -314,7 +321,7 @@ function Said({
       </p>
       <p className="va-note">
         {renderer.renderer}, {renderer.engine}, {renderer.platform}, {renderer.deviceScaleFactor}× scale
-        {size === undefined ? null : `, ${number(size.width)} × ${number(size.height)}`}
+        {size === undefined ? null : `, ${number(size.width)}\u00a0×\u00a0${number(size.height)}`}
       </p>
     </>
   );
