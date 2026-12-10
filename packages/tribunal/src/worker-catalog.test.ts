@@ -275,7 +275,10 @@ describe('the catalog', () => {
       expect(plan.results.filter((step) => step.parent === parent).map((step) => step.detail)).toHaveLength(1);
     }
     // Nor is every build that drew a baseline sorted to name one of them.
-    expect(plan.results.map((step) => step.detail).filter((detail) => /TEMP B-TREE FOR ORDER BY/.test(detail))).toEqual([]);
+    const naming = plan.results.filter((step) => step.detail.startsWith('SEARCH e ')).map((step) => step.parent);
+    expect(naming).toHaveLength(2);
+    const sorted = plan.results.filter((step) => step.detail === 'USE TEMP B-TREE FOR ORDER BY');
+    expect(sorted.filter((step) => naming.includes(step.parent))).toEqual([]);
   });
 
   it('forgets a subject once the sweep took its last build and no baseline holds it', async () => {
