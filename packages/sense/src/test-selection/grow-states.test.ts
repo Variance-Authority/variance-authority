@@ -198,6 +198,8 @@ describe('the moves one component instance made between states', () => {
     const fails = { case: 'fails', notes: [at('#9.1 ', false, 'ref1 Error')] };
     expect(movesOf({ case: 'full', notes: [at('#1.1 ', true)], partial: true }, fails)).toMatchObject({ made: [], missing: [], unmade: 0, undecided: 2 });
     expect(movesOf({ case: 'loads', notes: [at('#1.1 ', true)] }, fails, { case: 'told nothing', notes: [], partial: true })).toMatchObject({ missing: [], undecided: 2 });
+    // The last render's note was cut inside its first value, so it shows none.
+    expect(movesOf({ case: 'cut', notes: [at('#1.1 ', true), 'handed #1.2 loading=ref1 Lo…'] }, fails)).toMatchObject({ missing: [{ from: FAILS, to: LOADS }], undecided: 1 });
     // Mounted loading in one case and updated in the next.
     expect(movesOf({ case: 'mounts', notes: [at('#1.1 ', true)] }, { case: 'updates', notes: [at('#1.2 ', false)] })).toMatchObject({ made: [], missing: [{ from: SHOWS, to: LOADS }], undecided: 1 });
   });

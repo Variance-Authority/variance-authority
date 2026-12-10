@@ -93,13 +93,18 @@ export function statesOf(
     stories.push({ case: one, calls, ...(partial === true ? { partial } : {}) });
     for (const note of notes) {
       const call = handedOf(note, parameters);
-      if (call.size === 0) continue;
+      const rendered = renderedOf(note);
+      if (call.size === 0) {
+        // A render whose note was cut before it shows a value still happened, in any state.
+        if (rendered !== undefined) calls.push({ rendered, outcomes: ordered.map(() => null) });
+        continue;
+      }
       for (const [name, value] of call) (shown.get(name) ?? shown.set(name, new Set()).get(name)!).add(value);
       const outcomes = ordered.map((guard) => {
         const value = call.get(guard.name);
         return value === undefined ? null : read(guard, { class: classOf(value), ...valueOf(value) });
       });
-      calls.push({ rendered: renderedOf(note), outcomes });
+      calls.push({ rendered, outcomes });
       const key = JSON.stringify(outcomes);
       const state = reached.get(key) ?? reached.set(key, { outcomes, cases: [] }).get(key)!;
       if (!state.cases.includes(one)) state.cases.push(one);
