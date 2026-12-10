@@ -145,6 +145,13 @@ describe('a case closed by a clean attempt after each group of its breaks', () =
     expect((await asked(() => cut)).verdicts[0]).toBe('failed');
   });
 
+  it('judges no break whose attempt skipped or never came to it, and keeps the rest of its group', async () => {
+    const off = (id: number, at: number, how: object) => [{ name: 'one', repeat: at, break: id, begun: true }, { name: 'one', repeat: at, break: id, reached: true, failed: false, ...how }];
+    const { verdicts } = await asked(() => ({ lines: [clean(ALL), ...tried(0, 1), ...off(1, 2, { reached: false }), ...off(2, 3, { skipped: true }), ...tried(3, 4), ...off(4, 5, {}), clean(ALL, true)] }));
+
+    expect(verdicts).toEqual(['failed', undefined, undefined, 'failed', 'survived']);
+  });
+
   it('judges nothing of a case that ran twice', async () => {
     const once = [clean(ALL), ...tried(0, 1), clean(ALL, true)];
 

@@ -372,8 +372,8 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
     else if ('begun' in line) begun.set(key(line.name, line.break), line.repeat);
     else if ('hit' in line && line.control !== true) cases.set(line.name, { hit: cases.has(line.name) || line.failed || line.skipped === true ? undefined : new Set(line.hit), open: [], closed: [], sound: true });
     else {
-      const own = cases.get(line.name);
-      if (own === undefined) continue;
+      // The seam writes a case's first clean attempt before any other line of it that reaches here.
+      const own = cases.get(line.name)!;
       if ('hit' in line) {
         const sound = !line.failed && line.skipped !== true && own.hit?.size === line.hit.length && line.hit.every((id) => own.hit!.has(id));
         own.closed = sound && own.sound ? own.open : [];
