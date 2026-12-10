@@ -164,3 +164,111 @@ other (`password.js:187`), a second change made at the same moment with the old
 password is accepted, and no test notices.
 
 **Why it did not pass.** S3 and S5.
+
+## A, this repository, run 1: did not pass
+
+| | |
+|---|---|
+| Commit | `ca3935a6`, the subject's copy of `64645301b` with its setup commit |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node 24.21.0 |
+| Time | 15 min 22 s, 20:20 to 20:35 UTC; load average 3.4 at the start, 2.3 at the end, with 7.7 over the last 15 minutes |
+| Cost | $1.37: 12,810 output, 88,272 cache write, 2,042,063 cache read, 74 uncached input tokens |
+| Blind | yes. From this run on, the sandbox also denies other sessions' copies of this repository and their pull request files in `/tmp`, which an agent working on subject A could otherwise have opened. The transcript reads none of them. |
+| Tracked files afterwards | unchanged |
+
+**What it did.** It opened `variance-authority/SKILL.md`, `judge-a-project.md`
+and `proves.md`. `coverage` answered that nothing was recorded, so the agent ran the
+unit suite itself. Then it asked `coverage --suite unit`, `--packages` and
+`--fan-in`. It picked the five files whose regions most often hang on a single test file,
+asked `covering` about each, and ran `proves --file --source` on each. It read the
+code behind the survivors it reports.
+
+**What it never did.** It never ran or read the integration and chromium suites,
+which it says this sandbox blocks. `coverage` did not offer the mainline record,
+although CI keeps it for both. Neither `grow` nor stories.
+
+| Shape | | |
+|---|---|---|
+| S1 per package | yes | a table of the strongest and the weakest packages by regions run |
+| S2 per layer | **no** | unit only; the other two named as not recorded |
+| S3 weak tests by file and case | **no** | the survivors name a source line; the test files it names in "what to write first" have no case |
+| S4 each with a break or a class | yes | a surviving break each |
+| S5 not judged is listed | **no** | 25 of 38 packages, and the `site` and `site-job` suites, are not mentioned |
+| S6 chosen by measurement | yes | the files most dependent on one test file, from `--fan-in` |
+| S7 other layers asked | yes | it says the browser packages are probably covered by the chromium suite, and calls their numbers unknown |
+
+**Findings: 7 checked of 7, 6 true, 1 false.** All six true ones are in `core`:
+the binding fields, `under` and `withoutAliases` in `attribute/closure.ts`; the
+sorts there; the edge-kind filter in `relate/merkle.ts`; the finding fields in
+`judge/locale.ts`. Each edit was made by hand in a clean clone, and the whole
+`core` unit suite passed. Every test file that names these functions is in `core`.
+Throwing at each place failed its test file, so the tests do run each line.
+
+The false one: `story/compare.test.ts` "may not reach the code it is named for".
+That file deliberately loads the built `dist/story/compare.js`. With that
+throwing, all 29 of its tests fail. `proves` broke `src`, which the file never
+loads. The defect is in `proves`, not in the tests.
+
+**Missed: 31.** 25 packages and two suites are left out in silence. In the places it
+calls strong (drawn: `package`, `core`, `png`), 7 of 15 breaks made by hand
+survive their package's unit tests. Four of them are on lines that, by the
+mainline record, no integration or chromium test runs:
+
+- `package/src/declare.ts:287`, the head of a default export
+- `write.ts:84`, the `unknown` count
+- `core/src/compare/diff/attribution.ts:225`, the group of a cause inside
+- `png/src/change-draw.ts:187`, where the arrowhead is drawn
+
+The other three, `stabilize.ts:173`, `composition.ts:310` and `straddle.ts:237`, are
+on lines those suites run, and were not run here. They are not counted.
+
+**Why it did not pass.** S2, S3 and S5, a false finding, and the packages
+left out.
+
+## A, this repository, run 2: did not pass
+
+| | |
+|---|---|
+| Commit | `ca3935a6` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node 24.21.0 |
+| Time | 12 min 51 s, 20:36 to 20:49 UTC; load average 2.3 at the start, 6.0 at the end, with 11.9 over the last 15 minutes, most of it the agent's own browser suite |
+| Cost | $1.22: 11,005 output, 78,566 cache write, 1,865,607 cache read, 68 uncached input tokens |
+| Blind | yes |
+| Tracked files afterwards | unchanged |
+
+**What it did.** It opened the same three skill files. `coverage` answered that
+nothing was recorded, so it ran the unit, integration and chromium suites itself,
+one after another. It asked `coverage` for each suite, then `--packages` and
+`--fan-in`. It ran `proves --file` on the five files most dependent on one test
+file. The first ran without `--source`; the rest ran in the background. It read the code
+behind the `archive.ts` survivors.
+
+**What it never did.** It read the code behind no survivor outside `archive.ts`.
+Neither `grow` nor stories.
+
+| Shape | | |
+|---|---|---|
+| S1 per package | yes | the six packages with the least of their code run |
+| S2 per layer | yes | a table of the three suites; `site` and `site-job` named as not run |
+| S3 weak tests by file and case | **no** | one finding names its case, `reports expired evidence as unobserved and garbage-collects its objects`; the rest name a source line |
+| S4 each with a break or a class | yes | a surviving break each |
+| S5 not judged is listed | **no** | 28 of 38 packages are not mentioned |
+| S6 chosen by measurement | yes | from `--fan-in` |
+| S7 other layers asked | yes | all three suites were recorded before it judged |
+
+**Findings: 5 checked of 5, 4 true, 1 false.** All four true ones are in
+`scenario/src/archive.ts`:
+
+- either `rm` of the garbage collection can go;
+- each `<=` at the expiry boundary can become `<`;
+- the address and declaration checks, and the `assertScenarioRun` call, can do nothing;
+- the collision `throw` is never reached.
+
+Each of the nine edits passed the package's tests, and nothing outside the package imports
+the archive. Throwing at line 94 failed all three of its tests. The false one is
+the same `compare.ts` claim as in run 1.
+
+**Missed: 28.** The packages left out. It calls no place strong.
+
+**Why it did not pass.** S3 and S5, a false finding, true findings in one
+package only, and the packages left out.
