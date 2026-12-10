@@ -93,14 +93,16 @@ describe('the Vitest integration', () => {
     // file installs its own factory, and a module that meets a new factory
     // counts its own block once, so an edit to a top-level line reaches every
     // file that consumed the module and not only the first — and not delta,
-    // which ran in the same worker and never entered it.
+    // which ran in the same worker and never entered it. Without the results
+    // cache the files run largest first, so delta never runs first and loads the
+    // module through the setup file; a cached duration could put it first.
     const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-vitest-'));
     temporary.push(directory);
     const coverageFile = resolve(directory, 'coverage.bin');
 
     await execute(
       process.execPath,
-      [vitest, 'run', '--no-isolate', '--no-file-parallelism', '--config', resolve(fixture, 'vitest.config.ts')],
+      [vitest, 'run', '--no-isolate', '--no-file-parallelism', '--no-cache', '--config', resolve(fixture, 'vitest.config.ts')],
       { cwd: fixture, env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: coverageFile, VARIANCE_AUTHORITY_CACHE: directory } },
     );
 
