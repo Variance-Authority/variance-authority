@@ -117,8 +117,8 @@ checkout against one of the other side. `overlap.mjs` prints it by plant.
   `compareKey` 34, `replaceUrlParam` 3, `signalToText` 1. Today's record notes
   neither.
 - **The 42 nobody finds** are the one callback named above.
-- The correction costs 5 partings, which were by an object's number, and removes
-  214 of 231 false ones.
+- The correction costs 5 partings and removes 214 of 231 false ones. All five
+  were read: each parted only by an object's number, such as `app.routes=ref1580`.
 - A leaves a file out of all 80 planted cases it does not part.
 
 **A smaller record, modelled** (`lines.mjs`). One line for each primitive a
@@ -142,7 +142,9 @@ protocol, and it is read off B's kept trees, not recorded.
 
 ### Earlier checks, kept for what they show
 
-Two checks that start no test came before the score.
+Two checks that start no test came before the score. The table below is
+replaced by the one above: on the same file the valid score is 482 as it is and
+481 corrected, so the correction costs 1 parting there, not 18.
 
 **The two texts of a change, through today's recorder** (`texts.mjs`).
 `408dd6b24`, whose 11 cases part in the call tree, has the same regions and the
