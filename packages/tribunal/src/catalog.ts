@@ -39,10 +39,24 @@ export interface CatalogItem extends CatalogPlace {
     readonly id: string;
     /** The build that kept it. Absent when it is a baseline's. */
     readonly build?: string;
+    /** For a baseline's, the kept build that drew it. Absent when none is left. */
+    readonly drewBaseline?: string;
   };
+  /** Why there is no picture. Present exactly when {@link picture} is absent. */
+  readonly missing?: MissingPicture;
   /** How many concerns were ever raised on it, in any state. */
   readonly notes: number;
 }
+
+/**
+ * - `expired`: the sweep removed `build`, the last removed one that had a picture.
+ * - `elsewhere`: the latest run compared it with a baseline, and none is kept here.
+ * - `not-sent`: the run sent none, and no removed build had one.
+ * - `unknown`: none of these can be established.
+ */
+export type MissingPicture =
+  | { readonly because: 'expired'; readonly build: string }
+  | { readonly because: 'elsewhere' | 'not-sent' | 'unknown' };
 
 export interface CatalogPage {
   readonly items: readonly CatalogItem[];
@@ -86,7 +100,7 @@ export function createCatalog({
         db
           .prepare(
             `WITH page AS (
-               SELECT subject, place, origin,
+               SELECT subject, place, origin, expired_build,
                       ${SHOWN}
                  FROM subjects
                 WHERE project = ?1 AND (place, subject) > (?2, ?3)
@@ -103,6 +117,9 @@ export function createCatalog({
              SELECT page.subject, page.place, page.origin, page.build, b.branch, b.at, s.verdict,
                     CASE WHEN ${SHOWS_BUILD} THEN d.after_key ELSE k.object_key END AS picture,
                     CASE WHEN ${SHOWS_BUILD} THEN page.drawn END AS drawn,
+                    CASE WHEN NOT ${SHOWS_BUILD} THEN ${DREW_BASELINE} END AS drew_baseline,
+                    page.expired_build, b.retention, s.signals ->> 'pixels' AS pixels,
+                    EXISTS (SELECT 1 FROM baselines h WHERE h.project = ?1 AND h.subject = page.subject) AS has_baseline,
                     (SELECT count(*) FROM concerns c WHERE c.project = ?1 AND c.subject = page.subject) AS notes
                FROM page
                LEFT JOIN builds b ON b.project = ?1 AND b.build = page.build
@@ -156,6 +173,18 @@ export const SHOWN = `
 /** SQL over a `page` with {@link SHOWN}: whether the picture is the `drawn` build's, not the baseline's. */
 export const SHOWS_BUILD = '(coalesce(page.drawn = page.build, 0) OR page.baseline IS NULL)';
 
+/**
+ * SQL: the kept build a baseline `k` is from. Of those that drew its picture: one with its
+ * renderer, then the last one approved, then the oldest, for a baseline no approval made.
+ */
+export const DREW_BASELINE = `(
+  SELECT s.build FROM build_subjects s JOIN builds e ON e.project = s.project AND e.build = s.build
+   WHERE s.after_key = k.object_key AND s.project = k.project AND s.subject = k.subject
+   ORDER BY coalesce(s.candidate_identity, e.identity) = k.identity DESC,
+            (SELECT max(c.seq) FROM changelog c
+              WHERE c.project = s.project AND c.subject = s.subject AND c.build = s.build) DESC NULLS LAST,
+            s.at_ms, s.build LIMIT 1)`;
+
 const WHAT = 'a catalog subject';
 
 function toItem(row: Row): CatalogItem {
@@ -164,6 +193,7 @@ function toItem(row: Row): CatalogItem {
   const branch = optionalText(row, 'branch', WHAT);
   const picture = optionalText(row, 'picture', WHAT);
   const drawn = optionalText(row, 'drawn', WHAT);
+  const drewBaseline = optionalText(row, 'drew_baseline', WHAT);
   return {
     subject: text(row, 'subject', WHAT),
     ...placeFrom(text(row, 'place', WHAT)),
@@ -178,7 +208,25 @@ function toItem(row: Row): CatalogItem {
             verdict: text(row, 'verdict', WHAT) as ObservationRecord['verdict'],
           },
         }),
-    ...(picture === undefined ? {} : { picture: { id: picture, ...(drawn === undefined ? {} : { build: drawn }) } }),
+    ...(picture === undefined
+      ? { missing: missingFrom(row) }
+      : {
+          picture: {
+            id: picture,
+            ...(drawn === undefined ? {} : { build: drawn }),
+            ...(drewBaseline === undefined ? {} : { drewBaseline }),
+          },
+        }),
     notes: number(row, 'notes', WHAT),
   };
+}
+
+function missingFrom(row: Row): MissingPicture {
+  const expired = optionalText(row, 'expired_build', WHAT);
+  if (expired !== undefined && expired !== '') return { because: 'expired', build: expired };
+  if (optionalText(row, 'pixels', WHAT) === 'unobservable') return { because: 'not-sent' };
+  // A durable run says anything but `new` only of a subject it found a baseline for.
+  const compared = optionalText(row, 'retention', WHAT) === 'durable' && text(row, 'verdict', WHAT) !== 'new';
+  if (compared && number(row, 'has_baseline', WHAT) === 0) return { because: 'elsewhere' };
+  return { because: expired === undefined ? 'unknown' : 'not-sent' };
 }

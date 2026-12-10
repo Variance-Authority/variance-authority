@@ -163,6 +163,19 @@ function FolderView({
   );
 }
 
+function whyMissing(missing: CatalogItem['missing']): string {
+  switch (missing?.because) {
+    case 'expired':
+      return `Picture expired with build ${missing.build}.`;
+    case 'elsewhere':
+      return 'No picture here. This project keeps its baselines somewhere else.';
+    case 'not-sent':
+      return 'No picture. The run sent none.';
+    default:
+      return 'No picture. The reason is unknown.';
+  }
+}
+
 function ItemView({
   item,
   client,
@@ -179,7 +192,7 @@ function ItemView({
   return (
     <li className="va-shelved" data-subject={subject}>
       {picture === undefined ? (
-        <span className="va-shelf-picture va-note">No picture kept</span>
+        <span className="va-shelf-picture va-note">{whyMissing(item.missing)}</span>
       ) : (
         <img className="va-shelf-picture" src={client.pictureUrl(subject, picture.id)} alt={name} loading="lazy" />
       )}
@@ -200,7 +213,11 @@ function ItemView({
       )}
       {latest === undefined || picture === undefined || picture.build === latest.build ? null : (
         <span className="va-note">
-          {picture.build === undefined ? 'Picture is the baseline' : `Picture from ${picture.build}`}
+          {picture.build !== undefined
+            ? `Picture from ${picture.build}`
+            : picture.drewBaseline === undefined
+              ? 'Picture is the baseline. The run that drew it is not kept'
+              : `Picture is the baseline, drawn by ${picture.drewBaseline}`}
         </span>
       )}
       {picture === undefined ? null : (

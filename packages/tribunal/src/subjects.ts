@@ -27,8 +27,8 @@ export function knowSubject(db: D1Like, project: string, stated: StatedSubject):
   return db
     .prepare(
       `INSERT INTO subjects
-         (project, subject, place, origin, origin_at_ms, components, components_at_ms)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+         (project, subject, place, origin, origin_at_ms, components, components_at_ms, expired_build)
+       VALUES (?, ?, ?, ?, ?, ?, ?, '')
        ON CONFLICT (project, subject) DO UPDATE SET
          ${later('place', 'origin')},
          ${later('origin', 'origin')},
@@ -45,6 +45,17 @@ export function knowSubject(db: D1Like, project: string, stated: StatedSubject):
       components === undefined ? null : JSON.stringify(components),
       stated.atMs,
     );
+}
+
+/** Records, before a build is removed, that its pictures go with it. */
+export function expirePictures(db: D1Like, project: string, build: string): D1PreparedLike {
+  return db
+    .prepare(
+      `UPDATE subjects SET expired_build = ?2
+        WHERE project = ?1 AND subject IN (
+          SELECT subject FROM build_subjects WHERE project = ?1 AND build = ?2 AND after_key IS NOT NULL)`,
+    )
+    .bind(project, build);
 }
 
 /** Drops the subjects whose last build expired and which no baseline holds. */

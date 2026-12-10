@@ -688,13 +688,26 @@ each other in unaccented Latin letters only.
 
 The picture is the one the latest kept build uploaded. A run may upload none for a
 subject that did not change. The page then shows the newest baseline, one without
-a label first, or else the newest picture an earlier build kept, and says which.
+a label first, or else the newest picture an earlier build kept, and says which. For a
+baseline it also names the run that drew it, while that run is kept.
+
+When no picture is kept, the page says why in its place:
+
+| The page says | When |
+| --- | --- |
+| Picture expired with a build | [retention](#retention) removed the build; it names the last one removed that had a picture |
+| This project keeps its baselines somewhere else | the latest run compared the subject with a baseline, and this deployment has none for it, as when baselines are files in your repository |
+| The run sent none | the subject has no pixels, or the run had no stored baseline to compare with |
+| The reason is unknown | the subject was stored before the deployment recorded what it removes, and no other reason applies |
+
 The catalog keeps nothing of its own: [retention](#retention) decides how far back
 it goes, and the page gives the date of the oldest kept build.
 
 `GET /review/catalog` answers the same list as
-`{"items":[{"subject","section","path","origin","latest","picture","notes"}],"next","buildsSince"}`.
-Pass `next` back as `after` for the page that follows; the last page has none.
+`{"items":[{"subject","section","path","origin","latest","picture","missing","notes"}],"next","buildsSince"}`.
+A subject with no `picture` has `missing`, whose `because` is `expired`, `elsewhere`,
+`not-sent` or `unknown`. Pass `next` back as `after` for the page that follows; the
+last page has none.
 `limit` defaults to 200, and above 500 it answers 400.
 
 ## Comparing two pictures

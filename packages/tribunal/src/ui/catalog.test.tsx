@@ -121,7 +121,17 @@ describe('the catalog page', () => {
     expect(host.querySelector('img')?.getAttribute('src')).toBe(
       'https://tribunal.example/review/catalog/picture?subject=story%3Ashop-card--sale&picture=objects%2Fcard',
     );
-    expect(host.querySelector('[data-subject="bare"]')?.textContent).toContain('No picture kept');
+    expect(host.querySelector('[data-subject="bare"] .va-shelf-picture')?.textContent).toBe('No picture. The reason is unknown.');
+  });
+
+  it.each([
+    [{ because: 'elsewhere' }, 'No picture here. This project keeps its baselines somewhere else.'],
+    [{ because: 'expired', build: 'ci-3' }, 'Picture expired with build ci-3.'],
+    [{ because: 'not-sent' }, 'No picture. The run sent none.'],
+    [{ because: 'unknown' }, 'No picture. The reason is unknown.'],
+  ] as const)('prints why there is no picture in its place: %j', async (missing, said) => {
+    await open(() => ({ items: [{ ...BARE, missing }] }));
+    expect(host.querySelector('.va-shelf-picture')?.textContent).toBe(said);
   });
 
   it('starts a comparison from the picture it shows, and offers none without one', async () => {
@@ -137,12 +147,13 @@ describe('the catalog page', () => {
 
   it('says where a picture is from when the latest build did not keep it', async () => {
     const other = (subject: string, picture: CatalogItem['picture']): CatalogItem => ({ ...STORY, subject, picture: picture! });
-    await open(() => ({ items: [STORY, other('older', { id: 'a', build: 'ci-3' }), other('accepted', { id: 'b' })] }));
+    await open(() => ({ items: [STORY, other('older', { id: 'a', build: 'ci-3' }), other('accepted', { id: 'b' }), other('approved', { id: 'c', drewBaseline: 'ci-2' })] }));
 
     const said = (subject: string): string => host.querySelector(`[data-subject="${subject}"]`)?.textContent ?? '';
     expect(said(STORY.subject)).not.toContain('Picture');
     expect(said('older')).toContain('Picture from ci-3');
-    expect(said('accepted')).toContain('Picture is the baseline');
+    expect(said('accepted')).toContain('Picture is the baseline. The run that drew it is not kept');
+    expect(said('approved')).toContain('Picture is the baseline, drawn by ci-2');
   });
 
   it('adds the next page to the tree it has, and stops offering one at the end', async () => {

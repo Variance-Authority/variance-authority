@@ -294,4 +294,11 @@ export const LATER_MIGRATIONS: readonly (readonly string[])[] = [
      END`,
     `UPDATE schema_version SET version = 23`,
   ],
+  // 23 → 24: which removed build last had a picture of a subject.
+  [
+    // The sweep writes it, because nothing else is left to say so. NULL is *not
+    // recorded*, for a subject stored before this step. Empty is *none removed*.
+    `ALTER TABLE subjects ADD COLUMN expired_build TEXT`,
+    `UPDATE schema_version SET version = 24`,
+  ],
 ];

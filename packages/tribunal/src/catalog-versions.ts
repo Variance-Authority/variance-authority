@@ -2,7 +2,7 @@ import { widenedFrom, type RenderIdentity } from '@variance-authority/core/forma
 import { identityFrom } from '@variance-authority/raster';
 import type { ObservationRecord } from '@variance-authority/report';
 import type { D1Like, D1PreparedLike } from './bindings.js';
-import { SHOWN, SHOWS_BUILD } from './catalog.js';
+import { DREW_BASELINE, SHOWN, SHOWS_BUILD } from './catalog.js';
 import { familyOf } from './family.js';
 import { fromOf, fromText } from './kept-from.js';
 import { number, optionalNumber, optionalText, text, type Row } from './review-rows.js';
@@ -161,18 +161,7 @@ export async function readVersions(
 
 const WHAT = 'a kept picture';
 
-/**
- * The kept build a baseline is from. Of those that drew its picture: one with its
- * renderer, then the last one approved, then the oldest, for a baseline no approval made.
- */
-const DREW = `
-  LEFT JOIN builds b ON b.project = k.project AND b.build = (
-    SELECT s.build FROM build_subjects s JOIN builds e ON e.project = s.project AND e.build = s.build
-     WHERE s.after_key = k.object_key AND s.project = k.project AND s.subject = k.subject
-     ORDER BY coalesce(s.candidate_identity, e.identity) = k.identity DESC,
-              (SELECT max(c.seq) FROM changelog c
-                WHERE c.project = s.project AND c.subject = s.subject AND c.build = s.build) DESC NULLS LAST,
-              s.at_ms, s.build LIMIT 1)`;
+const DREW = `LEFT JOIN builds b ON b.project = k.project AND b.build = ${DREW_BASELINE}`;
 
 const BASELINE = `'baseline' AS side, k.object_key AS id, k.identity_digest AS digest,
   nullif(k.label, '') AS label, b.build, b."commit", b.branch, k.at, k.identity AS renderer, k.width, k.height`;
