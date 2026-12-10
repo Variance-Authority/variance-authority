@@ -114,13 +114,13 @@ const bare = (render: Render): Story => ({ render, parameters: STAGE });
 
 /* --- concerns ------------------------------------------------------------ */
 
-export const ConcernsRaised = beside(() => <Concerns client={client} reviewer="marina" on={{ build: CHANGED }} subject={rebranded} />);
+export const ConcernsRaised = beside(() => <Concerns client={client} reviewer="marina" on={{ build: CHANGED }} build={CHANGED} subject={rebranded} />);
 
 // The bar asked for the form after the card mounted, as Investigate does.
 function AskedLater(): ReactElement {
   const [asked, setAsked] = useState<Asked | undefined>(undefined);
   useEffect(() => setAsked({ state: 'investigating', seq: 1 }), []);
-  return <Concerns client={client} reviewer="marina" on={{ build: CHANGED }} subject={rebranded} asked={asked} />;
+  return <Concerns client={client} reviewer="marina" on={{ build: CHANGED }} build={CHANGED} subject={rebranded} asked={asked} />;
 }
 
 export const ConcernsWritingBesideTrail = beside(() => <AskedLater />);

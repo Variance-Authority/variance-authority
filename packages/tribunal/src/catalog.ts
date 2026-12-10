@@ -3,7 +3,7 @@ import type { D1Like, R2Like } from './bindings.js';
 import { placeFrom, type CatalogPlace } from './catalog-place.js';
 import { number, optionalText, text, type Row } from './review-rows.js';
 import { recordedImage } from './objects.js';
-import { HELD } from './subjects.js';
+import { HELD, pictureHeld } from './subjects.js';
 
 /**
  * Everything this deployment knows a project has, read a page at a time.
@@ -142,12 +142,6 @@ export function createCatalog({
     },
   };
 }
-
-/** SQL: whether a kept build or a baseline of this subject holds this picture. Each argument is SQL too. */
-export const pictureHeld = (project: string, subject: string, picture: string): string => `(
-     EXISTS (SELECT 1 FROM build_subjects h WHERE h.after_key = ${picture} AND h.project = ${project} AND h.subject = ${subject})
-  OR EXISTS (SELECT 1 FROM build_subjects h WHERE h.before_key = ${picture} AND h.project = ${project} AND h.subject = ${subject})
-  OR EXISTS (SELECT 1 FROM baselines h WHERE h.object_key = ${picture} AND h.project = ${project} AND h.subject = ${subject}))`;
 
 /** The newest kept build that has the subject of a `subjects` row, and meets `also`. */
 const newestBuild = (also: string): string => `(

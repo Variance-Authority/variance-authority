@@ -1,5 +1,4 @@
 import type { D1Like, D1PreparedLike } from './bindings.js';
-import { pictureHeld } from './catalog.js';
 import {
   CONCERN_STATES,
   type Concern,
@@ -14,6 +13,7 @@ import {
   type RaiseConcern,
 } from './concern-types.js';
 import { ReviewError, instant, number, optionalText, text, type Row } from './review-rows.js';
+import { pictureHeld } from './subjects.js';
 
 /**
  * "Looks suspicious", kept.
@@ -107,43 +107,48 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
   /** What a concern copies from the picture it is raised on, so it still says it once that is swept. */
   async function raisedOn({ build, side, picture, subject }: RaiseConcern): Promise<RaisedOn> {
     if ((build === undefined) === (picture === undefined)) {
-      throw new ReviewError('a concern is raised on a build or a baseline: name one `build` or one `picture`');
+      throw new ReviewError('a concern is raised on a picture: name one `build` or one `picture`');
     }
     if (picture !== undefined) {
-      if (side !== undefined) throw new ReviewError('a baseline has no side: `side` names a picture of a `build`');
-      const held = await db
+      if (side !== undefined) throw new ReviewError('`side` names a picture of a `build`, and `picture` already names one');
+      const baseline = await db
         .prepare('SELECT 1 FROM baselines WHERE project = ? AND subject = ? AND object_key = ?')
         .bind(project, subject, picture)
         .first<Row>();
-      if (held === null) {
-        throw new ReviewError(`"${subject}" has no baseline with the picture "${picture}" here. It may have been replaced`);
-      }
-      return { build: null, commit: null, branch: null, side: 'baseline', picture };
+      if (baseline !== null) return { build: null, commit: null, branch: null, side: 'baseline', picture };
     }
 
     const row = await db
       .prepare(
-        `SELECT b."commit", b.branch, s.before_key, s.after_key
+        `SELECT b.build, b."commit", b.branch, s.before_key, s.after_key
            FROM build_subjects s JOIN builds b ON b.project = s.project AND b.build = s.build
-          WHERE s.project = ? AND s.build = ? AND s.subject = ?`,
+          WHERE s.project = ?1 AND s.subject = ?2
+            AND ${picture === undefined ? 's.build = ?3' : '(s.after_key = ?3 OR s.before_key = ?3)'}
+          ORDER BY s.at_ms DESC, s.build DESC LIMIT 1`,
       )
-      .bind(project, build!, subject)
+      .bind(project, subject, (picture ?? build)!)
       .first<Row>();
     if (row === null) {
       throw new ReviewError(
-        `build "${build}" has no subject "${subject}". A concern names a render ` +
-          'somebody looked at, and this build never showed that one',
+        picture === undefined
+          ? `build "${build}" has no subject "${subject}". A concern names a render ` +
+              'somebody looked at, and this build never showed that one'
+          : `"${subject}" has no picture "${picture}" kept here. It may have been replaced, or its build removed`,
       );
     }
-    const key = optionalText(row, side === 'before' ? 'before_key' : 'after_key', 'a build subject');
+    const after = optionalText(row, 'after_key', 'a build subject');
+    const before = optionalText(row, 'before_key', 'a build subject');
+    const shown = picture === undefined ? after !== undefined : after === picture;
+    const on = side ?? (shown ? 'after' : 'before');
+    const key = on === 'after' ? after : before;
     if (key === undefined && side !== undefined) {
       throw new ReviewError(`build "${build}" kept no ${side} picture of "${subject}"`);
     }
     return {
-      build: build!,
+      build: text(row, 'build', 'a build'),
       commit: text(row, 'commit', 'a build'),
       branch: optionalText(row, 'branch', 'a build') ?? null,
-      side: key === undefined ? null : (side ?? 'after'),
+      side: key === undefined ? null : on,
       picture: key ?? null,
     };
   }

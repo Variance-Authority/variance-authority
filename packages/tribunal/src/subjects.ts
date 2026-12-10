@@ -56,3 +56,9 @@ export function forgetSubjects(db: D1Like, project: string): D1PreparedLike {
 export const HELD = `
   EXISTS (SELECT 1 FROM build_subjects s WHERE s.project = subjects.project AND s.subject = subjects.subject)
   OR EXISTS (SELECT 1 FROM baselines b WHERE b.project = subjects.project AND b.subject = subjects.subject)`;
+
+/** SQL: whether a kept build or a baseline of this subject holds this picture. Each argument is SQL too. */
+export const pictureHeld = (project: string, subject: string, picture: string): string => `(
+     EXISTS (SELECT 1 FROM build_subjects h WHERE h.after_key = ${picture} AND h.project = ${project} AND h.subject = ${subject})
+  OR EXISTS (SELECT 1 FROM build_subjects h WHERE h.before_key = ${picture} AND h.project = ${project} AND h.subject = ${subject})
+  OR EXISTS (SELECT 1 FROM baselines h WHERE h.object_key = ${picture} AND h.project = ${project} AND h.subject = ${subject}))`;

@@ -57,6 +57,7 @@ export function Concerns({
   client,
   reviewer,
   on,
+  build,
   subject,
   asked,
   onWriting,
@@ -67,6 +68,8 @@ export function Concerns({
   readonly reviewer: string;
   /** The picture a new one is raised on. Absent when none is kept, and then no form is offered. */
   readonly on?: RaisedOn | undefined;
+  /** The build this page is of, so a concern raised in it does not repeat it. */
+  readonly build?: string | undefined;
   readonly subject: Noted;
   /** The bar under the page asking for the form, and the state to start it in. */
   readonly asked?: Asked | undefined;
@@ -187,7 +190,7 @@ export function Concerns({
                 <ConcernTrail
                   key={concern.id}
                   concern={concern}
-                  build={on?.build}
+                  build={build}
                   pictureUrl={client.pictureUrl}
                   busy={busy}
                   onMove={(state) => move(concern, state)}

@@ -178,6 +178,7 @@ export function SubjectPanel({
           client={client}
           reviewer={reviewer}
           on={{ build }}
+          build={build}
           subject={subject}
           asked={asked}
           onWriting={setWriting}

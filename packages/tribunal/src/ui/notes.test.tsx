@@ -110,6 +110,16 @@ async function write(title: string): Promise<void> {
 }
 
 describe('notes in the catalog', () => {
+  it('says the commit of a note written on the build the item shows', async () => {
+    const note = { ...NOTE, build: 'ci-7', commit: 'abc123', picture: { id: 'objects/cart', side: 'after', held: true } };
+    await open(
+      { page: 'catalog' },
+      { items: [{ ...ITEM, picture: { id: 'objects/cart', build: 'ci-7' } }], notes: () => ({ concerns: [note] }) },
+    );
+    await press('Notes (1)');
+    expect(host.querySelector('.va-concern')?.textContent).toContain('raised in ci-7 at abc123');
+  });
+
   it('reads an item\'s notes when they are opened, and takes one on the baseline it shows', async () => {
     await open({ page: 'catalog' });
     expect(asked).toEqual(['/review/catalog']);

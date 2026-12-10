@@ -16,7 +16,7 @@ subject.
 
 ## Inputs and outputs
 
-In: the picture it is about, as a side of a kept build or as a held baseline, the subject, a title and the name of
+In: the picture it is about, as a side of a kept build or as the id of any picture still held, the subject, a title and the name of
 the person raising it; optionally a region, evidence, a note, a hypothesis and
 the state it starts in. A step takes the state it moves to and a name.
 

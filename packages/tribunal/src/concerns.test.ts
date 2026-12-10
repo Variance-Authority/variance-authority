@@ -254,13 +254,34 @@ describe('a note on any picture still kept', () => {
     expect((await concerns.list({ subject: SUBJECT })).map((c) => c.title)).toEqual(['Good empty state']);
   });
 
-  it('is refused on a picture that is not a baseline of that subject', async () => {
+  it('is raised by its picture on the newest kept build that has it, when no baseline does', async () => {
+    const first = await concerns.raise({ build: 'ci-1001', subject: SUBJECT, title: 'One', by: 'marina' });
+    await decideEverything(review);
+    clock = new Date('2027-06-01T12:00:00.000Z');
+    await review.ingest(ingest({ build: 'ci-1002', commit: 'def456', branch: 'feat/again' }));
+    expect((await review.sweep(30)).builds).toBe(1);
+    const [swept] = await concerns.list({ subject: SUBJECT });
+    expect(swept).toMatchObject({ expired: true, picture: { held: true } });
+
+    const another = await concerns.raise({ picture: first.picture!.id, subject: SUBJECT, title: 'Two', by: 'marina' });
+    expect(another).toMatchObject({ build: 'ci-1002', commit: 'def456', branch: 'feat/again', picture: first.picture });
+  });
+
+  it('is on the before picture when its build kept no other and no side is named', async () => {
+    const { before } = ingest().images![SUBJECT]!;
+    await review.ingest(ingest({ build: 'ci-1002', images: { [SUBJECT]: { before: before! } } }));
+
+    const raised = await concerns.raise({ build: 'ci-1002', subject: SUBJECT, title: 'Was better', by: 'marina' });
+    expect(raised.picture).toMatchObject({ side: 'before', held: true });
+  });
+
+  it('is refused on a picture not kept for that subject', async () => {
     const picture = await onlyTheBaseline();
     const raise = (subject: string, id: string): Promise<unknown> =>
       concerns.raise({ picture: id, subject, title: 'x', by: 'marina' });
 
-    await expect(raise(SUBJECT, 'todomvc/objects/none.png')).rejects.toThrow(/no baseline/);
-    await expect(raise('story:toolbar', picture)).rejects.toThrow(/no baseline/);
+    await expect(raise(SUBJECT, 'todomvc/objects/none.png')).rejects.toThrow(/no picture .* kept/);
+    await expect(raise('story:toolbar', picture)).rejects.toThrow(/no picture .* kept/);
   });
 
   it('is refused on a side its build kept no picture of', async () => {
@@ -269,10 +290,10 @@ describe('a note on any picture still kept', () => {
     ).rejects.toThrow(/no before picture/);
   });
 
-  it('names one picture: a build or a baseline, not both and not neither', async () => {
+  it('names one build or one picture, not both and not neither', async () => {
     const about = { subject: SUBJECT, title: 'x', by: 'marina' };
-    await expect(concerns.raise(about as never)).rejects.toThrow(/a build or a baseline/);
-    await expect(concerns.raise({ ...about, build: 'ci-1001', picture: 'p' } as never)).rejects.toThrow(/a build or a baseline/);
+    await expect(concerns.raise(about as never)).rejects.toThrow(/one `build` or one `picture`/);
+    await expect(concerns.raise({ ...about, build: 'ci-1001', picture: 'p' } as never)).rejects.toThrow(/one `build` or one `picture`/);
   });
 
   it('reads back its commit, branch and picture once its build is swept, and says the picture is gone', async () => {

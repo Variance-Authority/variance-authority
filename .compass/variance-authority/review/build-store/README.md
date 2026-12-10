@@ -26,7 +26,8 @@ every subject of the project once, under the origin its run or its baseline stat
 
 ## Depends on
 
-Nothing in this block.
+- [`concern`](../concern/README.md) — how many were raised on each subject of a
+  catalog page, counted in the page's own read
 
 ## Used by
 

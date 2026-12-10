@@ -86,12 +86,12 @@ export interface Concern {
 /** How many concerns stand in each state, over the subjects one build showed. */
 export type ConcernTally = Readonly<Record<ConcernState, number>>;
 
-/** Raised on a build's picture or on a baseline: exactly one of `build` and `picture`. */
+/** Raised on a build's picture or on one named by its id: exactly one of `build` and `picture`. */
 export interface RaiseConcern {
   readonly build?: string;
-  /** Which of the build's pictures: `after` when unset. A stated side must have one. */
+  /** Which of the build's pictures. Unset is `after`, or `before` when that is all it kept. A stated side must have one. */
   readonly side?: 'before' | 'after';
-  /** A baseline of the subject, by the id the catalog gives its picture. */
+  /** Any picture still kept for the subject: its baseline, or else the newest build that has it. */
   readonly picture?: string;
   readonly subject: string;
   readonly title: string;

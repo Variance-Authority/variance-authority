@@ -421,7 +421,7 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 | `GET /review/decisions[?build&subject&limit]` | review, share or view | every decision, newest first, reversals included: `{"decisions":[{"build","subject","decision","by","at","note"}]}`. Names `build`, `subject` or both; `limit` defaults to 200 and goes no higher |
 | `POST /review/sweep[?days=N]` | review | retention, below |
 | `GET /review/concerns[?build&subject&state&query&limit&before]` | review, share or view | the project's concerns, or those on a subject or on every subject a build showed, with the build's `tally` per state. [Notes](#notes) says how it is searched and paged |
-| `POST /review/concerns/raise` | review | `{"build","side","picture","subject","title","by","note","hypothesis","region":{x,y,width,height,component},"evidence":["…"],"state"}`. 201. Names a `build`, with `side` as `before` or `after`, or the `picture` of a baseline |
+| `POST /review/concerns/raise` | review | `{"build","side","picture","subject","title","by","note","hypothesis","region":{x,y,width,height,component},"evidence":["…"],"state"}`. 201. Names a `build`, with `side` as `before` or `after`, or the id of any `picture` kept for the subject |
 | `POST /review/concerns/{id}` | review | `{"state":"open"\|"investigating"\|"resolved"\|"noted","by","note","hypothesis"}`: the next step of its trail |
 | `GET /share/<mainline\|branch>/<line>/manifest.json` | ingest or share | the line's manifest, with its version as the `ETag`. 404 when nothing was published |
 | `PUT /share/<mainline\|branch>/<line>/manifest.json` | ingest | replace the manifest. With `If-Match: <ETag>` it replaces only that version, and with `If-None-Match: *` only when there is none. A stale version answers 412, and a write with neither header answers 428 |
@@ -495,14 +495,19 @@ Share objects sit under `<project>/share/` in the bucket and have no rows, so
 client may send or expect changes. `variance push` queries the API version
 before it uploads and prints both numbers. A CLI newer than its deployment is
 not an error: it works, and what the older deployment lacks shows up somewhere
-else — before API 2 as upload it could have skipped and as an approved subject
-that stays `new`, before API 3 as a share that is always empty, and before API 4
-as a review page that answers 404 when you flag a concern, before API 5 as a
-share token refused at `/review/changelog` with no `/review/decisions` to read,
-before API 6 as every baseline description refused as malformed, before API 9 as
-subjects whose origin is dropped when they are pushed, and before API 10 as a note
-that cannot be written on a baseline.
-Until something prints both numbers, neither looks like a version mismatch.
+else, where it does not look like a version mismatch:
+
+| Deployment before | What you see |
+| --- | --- |
+| API 2 | every image is uploaded again, and an approved subject can stay `new` |
+| API 3 | the share is always empty |
+| API 4 | flagging a concern answers 404 |
+| API 5 | a share token is refused at `/review/changelog`, and there is no `/review/decisions` |
+| API 6 | every baseline description is refused as malformed |
+| API 7 | a run's GitHub Actions identity is refused, and `/auth/me` answers 404 |
+| API 8 | `/review/concerns/raise` answers 404 |
+| API 9 | a pushed subject's origin is dropped, and there is no catalog |
+| API 10 | a note cannot be written on a baseline |
 
 ## What a reviewer sees
 
@@ -699,12 +704,14 @@ record with one trail, so a note can be opened as a concern.
 
 `/notes` lists all of them, newest first. The search takes words, and finds a note
 when each of them is in its title, its subject, or the note or hypothesis of one of
-its steps. It can be narrowed to one state, and the address carries both. The catalog
+its steps. Upper and lower case match each other in unaccented Latin letters only. It
+can be narrowed to one state, and the address carries both. The catalog
 shows how many a subject has, and opens them under its picture.
 
-Each one says which picture it was written on, with the build, its branch and its
-commit. These are copied when it is written, so they stay after
-[retention](#retention) removes the build. A note does not keep its picture: when the
+Each one says which picture it was written on and, for a build's picture, the build,
+its branch and its commit. These are copied when it is written, so they stay after
+[retention](#retention) removes the build. One written on a baseline has none of the
+three, because a baseline does not record them. A note does not keep its picture: when the
 picture is gone, the page says so and offers no new note on it. A concern raised
 before API 10 has its build and no picture, commit or branch.
 

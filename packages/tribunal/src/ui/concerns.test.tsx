@@ -208,7 +208,7 @@ function type(input: HTMLInputElement | HTMLTextAreaElement, value: string): voi
 
 async function mount(client: ReviewClient): Promise<void> {
   await act(async () => {
-    root.render(<Concerns client={client} reviewer="marina" on={{ build: 'ci-1001' }} subject={SUBJECT} />);
+    root.render(<Concerns client={client} reviewer="marina" on={{ build: 'ci-1001' }} build="ci-1001" subject={SUBJECT} />);
   });
 }
 
@@ -355,7 +355,7 @@ describe('Concerns, across subjects', () => {
     const other: SubjectView = { ...SUBJECT, subject: 'story:cart--empty' };
     const show = (subject: SubjectView): Promise<void> =>
       act(async () =>
-        root.render(<Concerns client={client} reviewer="marina" on={{ build: 'ci-1001' }} subject={subject} asked={asked} />),
+        root.render(<Concerns client={client} reviewer="marina" on={{ build: 'ci-1001' }} build="ci-1001" subject={subject} asked={asked} />),
       );
 
     await show(SUBJECT);
@@ -375,7 +375,7 @@ describe('Concerns, across subjects', () => {
     };
     const other: SubjectView = { ...SUBJECT, subject: 'story:cart--empty' };
     const show = (subject: SubjectView): Promise<void> =>
-      act(async () => root.render(<Concerns client={client} reviewer="marina" on={{ build: 'ci-1001' }} subject={subject} />));
+      act(async () => root.render(<Concerns client={client} reviewer="marina" on={{ build: 'ci-1001' }} build="ci-1001" subject={subject} />));
 
     await show(SUBJECT);
     await suspect(client);

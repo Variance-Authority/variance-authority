@@ -121,14 +121,14 @@ function words(body: Readonly<Record<string, unknown>>): { note?: string; hypoth
   return out;
 }
 
-/** The picture the concern is about: a build's, by its side, or a baseline's, by its id. */
+/** The picture the concern is about: a build's, by its side, or any kept one, by its id. */
 function raisedOn(body: Readonly<Record<string, unknown>>): Pick<RaiseConcern, 'build' | 'side' | 'picture'> {
   const { side } = body;
   if ((body['build'] === undefined) === (body['picture'] === undefined)) {
-    throw new BadRequest('the concern names either the `build` it is about or the `picture` of a baseline');
+    throw new BadRequest('the concern names either the `build` it is about or the id of a kept `picture`');
   }
   if (body['picture'] !== undefined) {
-    if (side !== undefined) throw new BadRequest('`side` names a picture of a `build`, and a baseline has no side');
+    if (side !== undefined) throw new BadRequest('`side` names a picture of a `build`, and `picture` already names one');
     return { picture: string(body, 'picture', 'the concern') };
   }
   if (side !== undefined && side !== 'before' && side !== 'after') {

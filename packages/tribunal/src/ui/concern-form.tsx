@@ -14,7 +14,7 @@ import { number } from './text.js';
 /** The render a concern is written about. A picture read apart from a build has no regions and no sides. */
 export type Noted = Pick<SubjectView, 'subject' | 'regions'> & Partial<Pick<SubjectView, 'has'>>;
 
-/** The picture it is raised on: a build's, or a baseline's. */
+/** The picture it is raised on: a build's, or one named by its id. */
 export type RaisedOn = Pick<RaiseConcern, 'build' | 'side' | 'picture'>;
 
 /**

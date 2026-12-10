@@ -98,8 +98,6 @@ export function NotesPage({
 /** The picture a note is on, for another one on it. Absent when it is gone. */
 function pictureOf({ build, expired, picture }: Concern): RaisedOn | undefined {
   if (picture === undefined || !picture.held) return undefined;
-  // A picture outlasts its build only as another build's or as a baseline, and
-  // the service says so when it is not the second.
   if (build === undefined || expired === true || picture.side === 'baseline') return { picture: picture.id };
   return { build, side: picture.side };
 }
