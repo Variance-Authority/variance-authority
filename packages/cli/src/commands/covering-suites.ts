@@ -87,7 +87,8 @@ export function answerSays(answer: Covering | CoveringSuites): readonly string[]
 /**
  * Say either answer in the shape the caller asked for, each record dated
  * against `now`, in ms. Answers come before refusals, and the text ends with
- * each suite's next page, spelled from `asked`. JSON carries every refusal whole.
+ * each suite's next page, spelled from `asked`. JSON carries every refusal of the
+ * answer whole.
  */
 export function formatCoveringAnswer(
   answer: Covering | CoveringSuites,

@@ -74,6 +74,9 @@ export async function ask(
   const { index, files, before, recorded } = await readIndex(from, new Map([[file, []]]));
   const module = index.modules.find((candidate) => candidate.file === file);
   if (module === undefined) {
+    // A test file is recorded by its cases, read before `--cases`, `--where` and `--read` narrowed them.
+    const declared = new Set(recorded.filter((test) => test.file === file).map((test) => test.name)).size;
+    if (declared > 0) throw testFile(file, declared);
     const { text } = held;
     const holding = heldAsPrecondition(from, [file], text === undefined ? undefined : new Map([[file, text]]));
     const loaded = holding?.of.get(file);
@@ -88,9 +91,6 @@ export async function ask(
       const unheld = text === undefined ? { unheld: true as const } : {};
       return { file, preconditionOf, held: holding?.loaded.has(file) === true ? 'loaded' : 'declared', among: asked?.size ?? holding?.tests ?? 0, ...unheld, from };
     }
-    // A test file is recorded by its cases, read before `--cases`, `--where` and `--read` narrowed them.
-    const declared = recorded.filter((test) => test.file === file).length;
-    if (declared > 0) throw testFile(file, declared);
     // An index with no coverage beside it, as a foreign tool writes, holds no preconditions to read.
     if (holding === undefined && keepsCases(from)) throw unreadPreconditions(file, from);
     // Git says whether the commit the record was made at held the file: a
