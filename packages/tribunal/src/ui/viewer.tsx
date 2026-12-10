@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import type { SubjectView } from '../review.js';
 import type { ReviewClient } from './client.js';
-import { hasDifference, useDifference } from './difference.js';
-import { Raster, share, union } from './plate.js';
-import { RegionOverlay, RegionTable } from './regions.js';
-import { count, magnitude, number } from './text.js';
+import { hasDifference, useMask, type ReadSide } from './difference.js';
+import { Raster, share, union, type Size } from './plate.js';
+import { Measured, RegionOverlay } from './regions.js';
+import { number } from './text.js';
 
 /**
  * Looking at the change: the stage, the modes, and the zoom that makes any of it
@@ -62,6 +62,17 @@ const LABELS: Readonly<Record<ViewerMode, string>> = {
 /** Long enough to read either state, short enough that the eye holds both. */
 const BLINK_MS = 700;
 
+/** One picture of a pair, and what the page calls it. */
+export interface ViewedSide {
+  readonly name: string;
+  readonly alt: string;
+  readonly src: string;
+  readonly size?: Size | undefined;
+  /** Told the size once the picture has loaded, for one whose size is not recorded. */
+  readonly onSize?: ((size: Size) => void) | undefined;
+}
+
+/** A build's own pair, with what its run measured. */
 export function Viewer({
   client,
   build,
@@ -75,6 +86,50 @@ export function Viewer({
   readonly sourced?: boolean | undefined;
 }): ReactElement {
   const available = useMemo(() => modesFor(subject), [subject]);
+  const name = subject.subject;
+  const read = useCallback<ReadSide>((side) => client.imageBlob(build, name, side), [client, build, name]);
+  const url = (kind: 'before' | 'after' | 'diff'): string => client.imageUrl(build, name, kind);
+  return (
+    <PairViewer
+      available={available}
+      before={
+        subject.has.before
+          ? { name: 'baseline', alt: `${name} baseline`, src: url('before'), size: subject.baseline }
+          : undefined
+      }
+      after={{ name: 'this build', alt: `${name} candidate`, src: url('after'), size: subject.size }}
+      read={read}
+      mask={subject.has.diff ? url('diff') : undefined}
+      measured={subject}
+      sourced={sourced}
+    />
+  );
+}
+
+/**
+ * Any two pictures, in the modes the caller says they allow. `available` and
+ * `read` are stable for as long as the pair is the same. Without `measured`,
+ * no run compared the two: there are no regions and no magnitude.
+ */
+export function PairViewer({
+  available,
+  before,
+  after,
+  read,
+  mask,
+  measured,
+  sourced,
+}: {
+  readonly available: readonly ViewerMode[];
+  readonly before: ViewedSide | undefined;
+  readonly after: ViewedSide;
+  readonly read: ReadSide;
+  /** A mask that is already stored. Computed from `read` without one. */
+  readonly mask?: string | undefined;
+  readonly measured?: SubjectView | undefined;
+  readonly sourced?: boolean | undefined;
+}): ReactElement {
+  const regions = measured?.regions ?? [];
   const [mode, setMode] = useState<ViewerMode>(available[0] ?? 'regions');
   const [seam, setSeam] = useState(50);
   const [blend, setBlend] = useState(50);
@@ -87,7 +142,7 @@ export function Viewer({
   // Computed rather than fetched, unless this build kept one: see
   // [`difference.ts`](./difference.js) for why a mask is the one image worth
   // making twice. In its place the page says it is being made, or why it failed.
-  const difference = useDifference(client, build, subject, mode === 'difference');
+  const difference = useMask(read, mask, mode === 'difference' && available.includes('difference'));
 
   /**
    * The frame both readings are drawn in.
@@ -99,7 +154,9 @@ export function Viewer({
    * resampled into a hairline, and a width change is one of the largest things
    * that can happen to a page.
    */
-  const box = union(subject.size, subject.baseline);
+  const size = after.size;
+  const was = measured === undefined ? before?.size : measured.baseline;
+  const box = union(size, was);
 
   // The alternation, driven here rather than by a keyframe: the stylesheet is
   // pasted into somebody else's page and is held to hiding nothing, and a reader
@@ -123,7 +180,7 @@ export function Viewer({
 
   useEffect(() => {
     if (pull === 0 || focus === null) return;
-    const region = subject.regions[focus];
+    const region = regions[focus];
     const pane = stage.current;
     if (region === undefined || pane === null) return;
     const at = zoom === 'fit' ? 1 : zoom;
@@ -144,10 +201,6 @@ export function Viewer({
     return <p className="va-note">This run kept no images for this subject.</p>;
   }
 
-  const size = subject.size;
-  const url = (kind: 'before' | 'after'): string =>
-    client.imageUrl(build, subject.subject, kind);
-
   /**
    * Centre a region in the pane.
    *
@@ -161,7 +214,7 @@ export function Viewer({
    * pane was scaling it, and the pane lands short of the region by that factor.
    */
   const jump = (index: number): void => {
-    if (subject.regions[index] === undefined || box === undefined) return;
+    if (regions[index] === undefined || box === undefined) return;
     setFocus(index);
     if (zoom === 'fit') setZoom(1);
     setPull((count) => count + 1);
@@ -202,8 +255,8 @@ export function Viewer({
         ? `This page could not compute the difference mask: ${difference.why}`
         : 'Working out the difference…';
   const boxes =
-    mode === 'side-by-side' ? null : (
-      <RegionOverlay subject={subject} box={box} focus={focus} onFocus={setFocus} />
+    mode === 'side-by-side' || measured === undefined ? null : (
+      <RegionOverlay subject={measured} box={box} focus={focus} onFocus={setFocus} />
     );
 
   return (
@@ -243,31 +296,30 @@ export function Viewer({
           ) : null}
         </div>
         <div className="va-viewer-readout">
-          <p className="va-showing">{showing(mode, { seam, blend, flip })}</p>
+          <p className="va-showing">{showing(mode, { seam, blend, flip }, before?.name ?? '', after.name)}</p>
           {size === undefined ? null : (
-            <p className="va-measure" title="the candidate’s own pixels, which 1× draws one for one">
+            <p className="va-measure" title="the picture’s own pixels, which 1× draws one for one">
+              {measured === undefined ? `${after.name} ` : ''}
               {number(size.width)} × {number(size.height)}
-              {subject.baseline === undefined ||
-              (subject.baseline.width === size.width &&
-                subject.baseline.height === size.height) ? (
+              {was === undefined || (was.width === size.width && was.height === size.height) ? (
                 ''
               ) : (
                 <span className="va-resized">
                   {' '}
-                  · was {number(subject.baseline.width)} × {number(subject.baseline.height)}
+                  · {measured === undefined ? before?.name : 'was'} {number(was.width)} × {number(was.height)}
                 </span>
               )}
             </p>
           )}
-          {subject.regions.length > 0 ? (
+          {regions.length > 0 ? (
             <p className="va-steps">
-              <button type="button" onClick={() => jump(step(focus, subject.regions.length, -1))}>
+              <button type="button" onClick={() => jump(step(focus, regions.length, -1))}>
                 ‹
               </button>
               <span className="va-num">
-                {focus === null ? '—' : String(focus + 1)} / {String(subject.regions.length)}
+                {focus === null ? '—' : String(focus + 1)} / {String(regions.length)}
               </span>
-              <button type="button" onClick={() => jump(step(focus, subject.regions.length, 1))}>
+              <button type="button" onClick={() => jump(step(focus, regions.length, 1))}>
                 ›
               </button>
             </p>
@@ -278,13 +330,15 @@ export function Viewer({
       {waiting === undefined ? null : <p className="va-note">{waiting}</p>}
       {mode === 'side-by-side' ? (
         <div className="va-side-by-side">
+          {before === undefined ? null : (
+            <figure>
+              <figcaption>{before.name}</figcaption>
+              <Raster src={before.src} alt={before.alt} onSize={before.onSize} />
+            </figure>
+          )}
           <figure>
-            <figcaption>baseline</figcaption>
-            <Raster src={url('before')} alt={`${subject.subject} baseline`} />
-          </figure>
-          <figure>
-            <figcaption>this build</figcaption>
-            <Raster src={url('after')} alt={`${subject.subject} candidate`} size={size} />
+            <figcaption>{after.name}</figcaption>
+            <Raster src={after.src} alt={after.alt} size={size} onSize={after.onSize} />
           </figure>
         </div>
       ) : (
@@ -297,7 +351,7 @@ export function Viewer({
                 min={0}
                 max={100}
                 value={seam}
-                aria-label="wipe between baseline and candidate"
+                aria-label={`wipe between ${before?.name ?? ''} and ${after.name}`}
                 onChange={(event) => setSeam(Number(event.target.value))}
               />
             ) : null}
@@ -305,21 +359,16 @@ export function Viewer({
               // Already in the union's coordinates: the mask is what the
               // comparison drew, on the box it padded both captures to.
               difference?.state === 'ready' ? (
-                <Raster src={difference.value} alt={`${subject.subject} difference mask`} />
+                <Raster src={difference.value} alt={`${measured?.subject ?? `${before?.name ?? ''} and ${after.name}`} difference mask`} />
               ) : null
             ) : (
               <>
-                {subject.has.before ? (
-                  <Raster
-                    className="va-under"
-                    src={url('before')}
-                    alt={`${subject.subject} baseline`}
-                    style={share(subject.baseline, box)}
-                  />
-                ) : null}
+                {before === undefined ? null : (
+                  <Raster className="va-under" src={before.src} alt={before.alt} style={share(was, box)} />
+                )}
                 <Raster
-                  src={url('after')}
-                  alt={`${subject.subject} candidate`}
+                  src={after.src}
+                  alt={after.alt}
                   size={size}
                   style={{ ...share(size, box), ...over(mode, { seam, blend, flip }) }}
                 />
@@ -338,7 +387,7 @@ export function Viewer({
           This display asked for reduced motion, so the two readings do not alternate on their
           own.{' '}
           <button type="button" className="va-mode" onClick={() => setFlip((was) => !was)}>
-            show {flip ? 'the baseline' : 'this build'}
+            show {flip ? before?.name : after.name}
           </button>
         </p>
       ) : null}
@@ -350,33 +399,14 @@ export function Viewer({
           min={0}
           max={100}
           value={blend}
-          aria-label="fade between baseline and candidate"
+          aria-label={`fade between ${before?.name ?? ''} and ${after.name}`}
           onChange={(event) => setBlend(Number(event.target.value))}
         />
       ) : null}
 
-      <p className="va-pixels">
-        {magnitude(subject)}
-        {subject.truncated === undefined ? null : (
-          <>
-            {' '}
-            · {count(subject.truncated.regions, 'further region')} ({number(
-              subject.truncated.pixels,
-            )}px) were not recorded
-          </>
-        )}
-        {subject.missingFonts === undefined || subject.missingFonts.length === 0 ? null : (
-          <> · fonts missing at render: {subject.missingFonts.join(', ')}</>
-        )}
-      </p>
-
-      <RegionTable
-        subject={subject}
-        sourced={sourced}
-        focus={focus}
-        onFocus={setFocus}
-        onJump={jump}
-      />
+      {measured === undefined ? null : (
+        <Measured subject={measured} sourced={sourced} focus={focus} onFocus={setFocus} onJump={jump} />
+      )}
     </div>
   );
 }
@@ -415,12 +445,14 @@ function calm(): boolean {
 function showing(
   mode: ViewerMode,
   at: { readonly seam: number; readonly blend: number; readonly flip: boolean },
+  before: string,
+  after: string,
 ): string {
-  if (mode === 'wipe') return `baseline ◀ ${String(Math.round(at.seam))}% ▶ this build`;
-  if (mode === 'blend') return `${String(Math.round(at.blend))}% this build`;
-  if (mode === 'blink') return at.flip ? 'this build' : 'baseline';
+  if (mode === 'wipe') return `${before} ◀ ${String(Math.round(at.seam))}% ▶ ${after}`;
+  if (mode === 'blend') return `${String(Math.round(at.blend))}% ${after}`;
+  if (mode === 'blink') return at.flip ? after : before;
   if (mode === 'difference') return 'difference mask';
-  return 'this build';
+  return mode === 'side-by-side' ? `${before} and ${after}` : after;
 }
 
 /** The next region to visit, wrapping, from nothing at either end. */

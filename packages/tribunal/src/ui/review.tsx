@@ -27,13 +27,14 @@
  * ordering below comes from the tier that has provenance, which is why `cause`
  * is a field on a region rather than a guess made here.
  *
- * ## Eight addresses, because this is a service and not a report
+ * ## Nine addresses, because this is a service and not a report
  *
  * This file is the router and nothing else. Every page is its own module and its
  * own URL: [`builds.tsx`](./builds.tsx), [`docket.tsx`](./docket.tsx) for a build
  * and the three stages inside it, [`change.tsx`](./change.tsx),
  * [`subject.tsx`](./subject.tsx), [`run.tsx`](./run.tsx),
- * [`history.tsx`](./history.tsx), [`catalog.tsx`](./catalog.tsx), [`notes.tsx`](./notes.tsx).
+ * [`history.tsx`](./history.tsx), [`catalog.tsx`](./catalog.tsx), [`notes.tsx`](./notes.tsx),
+ * [`compare.tsx`](./compare.tsx).
  *
  * The version this replaced held all of that in one component and three pieces of
  * `useState`, which made every reading of a build the same address. A reviewer
@@ -60,6 +61,7 @@ import type { ReviewClient } from './client.js';
 import { BuildsPage } from './builds.js';
 import { BuildPage } from './docket.js';
 import { CatalogPage } from './catalog.js';
+import { ComparePage } from './compare.js';
 import { ChangelogPage } from './history.js';
 import { NotesPage } from './notes.js';
 import { useRoute } from './navigation.js';
@@ -146,6 +148,14 @@ export function ReviewApp({
             go={go}
           />
         </Reading.Provider>
+      </SignIn.Provider>
+    );
+  }
+
+  if (here.page === 'compare') {
+    return (
+      <SignIn.Provider value={entry}>
+        <ComparePage client={client} a={here.a} b={here.b} go={go} />
       </SignIn.Provider>
     );
   }

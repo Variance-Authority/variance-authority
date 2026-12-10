@@ -34,7 +34,7 @@
  * none, on both the bitmap and the context.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { differencePixels, type DecodedImage, type PixelDifference } from '@variance-authority/png/mask';
 import type { ReviewClient } from './client.js';
 import { messageOf, type Loaded } from './shell.js';
@@ -60,6 +60,22 @@ export function hasDifference(subject: Comparable): boolean {
   return subject.has.diff || (subject.has.before && subject.has.after);
 }
 
+/** Reads one capture's bytes. Its identity is the pair's: a new function is a new pair. */
+export type ReadSide = (side: 'before' | 'after') => Promise<Blob>;
+
+/** {@link useMask} for a build's own pair. */
+export function useDifference(
+  client: ReviewClient,
+  build: string,
+  subject: Comparable,
+  wanted = true,
+): Loaded<string> | undefined {
+  const name = subject.subject;
+  const read = useCallback<ReadSide>((side) => client.imageBlob(build, name, side), [client, build, name]);
+  const stored = subject.has.diff ? client.imageUrl(build, name, 'diff') : undefined;
+  return useMask(read, stored, wanted && hasDifference(subject));
+}
+
 /**
  * The difference mask's URL, computed if the build did not keep one.
  *
@@ -70,25 +86,17 @@ export function hasDifference(subject: Comparable): boolean {
  *
  * A mask the build kept is ready from the start, wanted or not: it is a URL, and
  * nothing is fetched until an image asks for it. Otherwise `undefined` while
- * `wanted` is false, and for a subject with nothing to compare: nothing is
- * decoded for a mode nobody opened. The object URL is revoked when the
- * subject changes or the component unmounts; two full-page captures is real
+ * `wanted` is false: nothing is decoded for a mode nobody opened. The object URL is revoked when the
+ * pair changes or the component unmounts; two full-page captures is real
  * memory and leaving it to the collector means holding every subject a reviewer
  * walked past.
  */
-export function useDifference(
-  client: ReviewClient,
-  build: string,
-  subject: Comparable,
-  wanted = true,
-): Loaded<string> | undefined {
-  const stored = subject.has.diff ? client.imageUrl(build, subject.subject, 'diff') : undefined;
-  // Held with the subject it is for: the effect that clears it runs after the
-  // frame that switched subject, and that frame would show the last one's state.
-  const key = `${build}\u0000${subject.subject}`;
-  const [made, setMade] = useState<{ readonly key: string; readonly difference: Loaded<string> }>();
+export function useMask(read: ReadSide, stored: string | undefined, wanted: boolean): Loaded<string> | undefined {
+  // Held with the pair it is for: the effect that clears it runs after the
+  // frame that switched pair, and that frame would show the last one's state.
+  const [made, setMade] = useState<{ readonly read: ReadSide; readonly difference: Loaded<string> }>();
 
-  const computable = stored === undefined && wanted && hasDifference(subject);
+  const computable = stored === undefined && wanted;
 
   useEffect(() => {
     if (!computable) return undefined;
@@ -96,15 +104,15 @@ export function useDifference(
     let url: string | undefined;
     let dropped = false;
 
-    void differenceOf(client, build, subject.subject).then(
+    void differenceOf(read).then(
       (blob) => {
         if (dropped) return;
         url = URL.createObjectURL(blob);
-        setMade({ key, difference: { state: 'ready', value: url } });
+        setMade({ read, difference: { state: 'ready', value: url } });
       },
       (error: unknown) => {
         if (dropped) return;
-        setMade({ key, difference: { state: 'failed', why: messageOf(error) } });
+        setMade({ read, difference: { state: 'failed', why: messageOf(error) } });
       },
     );
 
@@ -113,23 +121,16 @@ export function useDifference(
       setMade(undefined);
       if (url !== undefined) URL.revokeObjectURL(url);
     };
-  }, [client, build, subject.subject, computable]);
+  }, [read, computable]);
 
   if (stored !== undefined) return { state: 'ready', value: stored };
   if (!computable) return undefined;
-  return made?.key === key ? made.difference : { state: 'loading' };
+  return made?.read === read ? made.difference : { state: 'loading' };
 }
 
 /** Both captures, decoded, differenced and encoded — the whole of the work. */
-export async function differenceOf(
-  client: ReviewClient,
-  build: string,
-  subject: string,
-): Promise<Blob> {
-  const [before, after] = await Promise.all([
-    client.imageBlob(build, subject, 'before').then(decodeBlob),
-    client.imageBlob(build, subject, 'after').then(decodeBlob),
-  ]);
+export async function differenceOf(read: ReadSide): Promise<Blob> {
+  const [before, after] = await Promise.all([read('before').then(decodeBlob), read('after').then(decodeBlob)]);
   return await encodePixels(differencePixels(before, after));
 }
 

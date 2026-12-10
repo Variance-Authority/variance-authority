@@ -18,6 +18,8 @@ const AWKWARD: readonly Route[] = [
   { page: 'catalog', query: 'a/b & c?d' },
   { page: 'notes' },
   { page: 'notes', query: 'a/b & c?d', state: 'noted' },
+  { page: 'compare', a: { subject: 'route/cart@1280', picture: 'shop/a&b', from: 'before:main/17' } },
+  { page: 'compare', a: { subject: 'a' }, b: { subject: 'a=b&c', from: 'baseline:d:dark' } },
   { page: 'build', build: '7' },
   { page: 'build', build: '7', order: 'name' },
   { page: 'build', build: '7', order: 'size' },
@@ -69,6 +71,8 @@ describe('a route and its address say the same thing', () => {
     expect(parseRoute('/builds')).toBeUndefined();
     expect(parseRoute('/builds/7/changes')).toBeUndefined();
     expect(parseRoute('/nothing/here')).toBeUndefined();
+    // A comparison of nothing has no subject to list pictures of.
+    expect(parseRoute('/compare')).toBeUndefined();
   });
 });
 
@@ -80,6 +84,7 @@ describe('the pages and the API never contend for a path', () => {
     '/review/builds/7/subjects/story%3Acard/after.png',
     '/review/changelog',
     '/review/catalog',
+    '/review/catalog/versions',
     '/review/sweep',
     '/baseline/find',
     '/baseline/describe',

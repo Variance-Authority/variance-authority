@@ -19,6 +19,7 @@ import type {
   TribunalChangelogQuery,
 } from '../review.js';
 import type { CatalogPage } from '../catalog.js';
+import type { CatalogVersions, VersionsQuery } from '../catalog-versions.js';
 import type { Introduced } from '../worker-auth.js';
 import type {
   Concern,
@@ -86,6 +87,10 @@ export interface ReviewClient {
   }): Promise<CatalogPage>;
   /** The URL of the picture a catalog item names, for an `<img src>`. */
   pictureUrl(subject: string, picture: string): string;
+  /** The bytes of that picture, to compute a difference from. */
+  pictureBlob(subject: string, picture: string): Promise<Blob>;
+  /** The pictures kept of a subject, a page of builds at a time, and its variants. `after` is the `next` of the page before. */
+  versions(query: Omit<VersionsQuery, 'after' | 'limit'> & { readonly after?: string | undefined }): Promise<CatalogVersions>;
   /** Why the baselines are what they are, grouped by shape. */
   changelog(query?: TribunalChangelogQuery): Promise<TribunalChangelog>;
   /**
@@ -192,6 +197,23 @@ export function createReviewClient(options: ReviewClientOptions): ReviewClient {
     return (await response.json()) as T;
   }
 
+  async function blob(path: string): Promise<Blob> {
+    const response = await send(
+      `${base}${path}`,
+      options.token === undefined ? {} : { headers: { authorization: `Bearer ${options.token}` } },
+    );
+    if (!response.ok) {
+      throw new ReviewRequestError(
+        `GET ${path} answered ${response.status}: ${quote(await read(response))}`,
+        response.status,
+      );
+    }
+    return await response.blob();
+  }
+
+  const picturePath = (subject: string, picture: string): string =>
+    `/review/catalog/picture${search({ subject, picture })}`;
+
   const encode = (value: string): string => encodeURIComponent(value);
 
   return {
@@ -209,7 +231,10 @@ export function createReviewClient(options: ReviewClientOptions): ReviewClient {
 
     catalog: ({ query, after } = {}) => call<CatalogPage>(`/review/catalog${search({ query, after })}`),
 
-    pictureUrl: (subject, picture) => `${base}/review/catalog/picture${search({ subject, picture })}`,
+    pictureUrl: (subject, picture) => `${base}${picturePath(subject, picture)}`,
+    pictureBlob: (subject, picture) => blob(picturePath(subject, picture)),
+    versions: ({ subject, picture, from, after }) =>
+      call<CatalogVersions>(`/review/catalog/versions${search({ subject, picture, from, after })}`),
 
     changelog: (query = {}) =>
       call<TribunalChangelog>(
@@ -284,22 +309,8 @@ export function createReviewClient(options: ReviewClientOptions): ReviewClient {
     imageUrl: (build, subject, kind) =>
       `${base}/review/builds/${encode(build)}/subjects/${encode(subject)}/${kind}.png`,
 
-    async imageBlob(build, subject, kind): Promise<Blob> {
-      const path = `/review/builds/${encode(build)}/subjects/${encode(subject)}/${kind}.png`;
-      const response = await send(
-        `${base}${path}`,
-        options.token === undefined
-          ? {}
-          : { headers: { authorization: `Bearer ${options.token}` } },
-      );
-      if (!response.ok) {
-        throw new ReviewRequestError(
-          `GET ${path} answered ${response.status}: ${quote(await read(response))}`,
-          response.status,
-        );
-      }
-      return await response.blob();
-    },
+    imageBlob: (build, subject, kind) =>
+      blob(`/review/builds/${encode(build)}/subjects/${encode(subject)}/${kind}.png`),
   };
 }
 

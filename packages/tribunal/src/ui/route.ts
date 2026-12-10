@@ -24,7 +24,7 @@
  *
  * The service answers `/review/…`, `/baseline/…`, `/cache/…`, `/history/…` and
  * `/share/…`.
- * Pages live at `/builds/…`, `/catalog`, `/notes` and `/changelog`, which share no first segment with
+ * Pages live at `/builds/…`, `/catalog`, `/compare`, `/notes` and `/changelog`, which share no first segment with
  * any of them. `serve.test.ts` holds that apart rather than trusting the reading:
  * a page pattern that swallowed an API route would take the surface down and the
  * ingest with it.
@@ -51,6 +51,17 @@ export type Task = 'unreviewed' | 'open' | 'investigating' | 'resolved';
 
 export const TASKS: readonly Task[] = ['unreviewed', 'open', 'investigating', 'resolved'];
 
+/**
+ * One side of a comparison: a subject, and which of its kept pictures. `picture`
+ * is its id and `from` the place that kept it. With both, the place says what
+ * the picture was after it has expired.
+ */
+export interface Compared {
+  readonly subject: string;
+  readonly picture?: string;
+  readonly from?: string;
+}
+
 /** Which page, and what it is about. The client's entire navigation state. */
 export type Route =
   | { readonly page: 'builds' }
@@ -59,6 +70,7 @@ export type Route =
   | { readonly page: 'subject'; readonly build: string; readonly subject: string; readonly task?: Task }
   | { readonly page: 'run'; readonly build: string }
   | { readonly page: 'catalog'; readonly query?: string }
+  | { readonly page: 'compare'; readonly a: Compared; readonly b?: Compared }
   | { readonly page: 'notes'; readonly query?: string; readonly state?: ConcernState }
   | { readonly page: 'changelog' };
 
@@ -80,6 +92,7 @@ export interface PagePattern {
 export const PAGE_PATTERNS: readonly PagePattern[] = [
   { page: 'builds', at: /^\/(?:index\.html)?$/, parts: [] },
   { page: 'catalog', at: /^\/catalog$/, parts: [] },
+  { page: 'compare', at: /^\/compare$/, parts: [] },
   { page: 'notes', at: /^\/notes$/, parts: [] },
   { page: 'changelog', at: /^\/changelog$/, parts: [] },
   { page: 'run', at: /^\/builds\/([^/]+)\/run$/, parts: ['build'] },
@@ -123,6 +136,11 @@ export function parseRoute(href: string): Route | undefined {
       const query = url.searchParams.get('query') ?? '';
       return { page: 'catalog', ...(query === '' ? {} : { query }) };
     }
+    if (pattern.page === 'compare') {
+      const a = comparedIn(url, 'a');
+      const b = comparedIn(url, 'b');
+      return a === undefined ? undefined : { page: 'compare', a, ...(b === undefined ? {} : { b }) };
+    }
     if (pattern.page === 'notes') {
       const query = url.searchParams.get('query') ?? '';
       const asked = url.searchParams.get('state');
@@ -141,6 +159,15 @@ export function parseRoute(href: string): Route | undefined {
   }
 
   return undefined;
+}
+
+function comparedIn(url: URL, side: 'a' | 'b'): Compared | undefined {
+  const asked = (name: string): string | undefined => url.searchParams.get(name) || undefined;
+  const subject = asked(side);
+  const picture = asked(`${side}-picture`);
+  const from = asked(`${side}-from`);
+  if (subject === undefined) return undefined;
+  return { subject, ...(picture === undefined ? {} : { picture }), ...(from === undefined ? {} : { from }) };
 }
 
 /** The address of a route, ready for an `href` or a `pushState`. */
@@ -162,6 +189,16 @@ export function hrefOf(route: Route): string {
       return `/builds/${at(route.build)}/run`;
     case 'catalog':
       return route.query === undefined ? '/catalog' : `/catalog?query=${at(route.query)}`;
+    case 'compare': {
+      const asked = new URLSearchParams();
+      for (const side of ['a', 'b'] as const) {
+        const { subject, picture, from } = route[side] ?? {};
+        if (subject !== undefined) asked.set(side, subject);
+        if (picture !== undefined) asked.set(`${side}-picture`, picture);
+        if (from !== undefined) asked.set(`${side}-from`, from);
+      }
+      return `/compare?${asked}`;
+    }
     case 'notes': {
       const asked = [
         ...(route.query === undefined ? [] : [`query=${at(route.query)}`]),

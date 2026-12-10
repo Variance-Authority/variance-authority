@@ -202,6 +202,17 @@ function ItemView({
           {picture.build === undefined ? 'Picture is the baseline' : `Picture from ${picture.build}`}
         </span>
       )}
+      {picture === undefined ? null : (
+        <Go
+          to={{
+            page: 'compare',
+            a: { subject, picture: picture.id, ...(picture.build === undefined ? {} : { from: `after:${picture.build}` }) },
+          }}
+          go={go}
+        >
+          Compare
+        </Go>
+      )}
       <Notes item={item} client={client} reviewer={reviewer} />
     </li>
   );
