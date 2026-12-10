@@ -375,4 +375,4 @@ fn listed(cases: &[(u32, &str)]) -> String {
 
 #[cfg(test)]
 #[path = "journey_compose_tests.rs"]
-mod tests;
+pub(crate) mod tests;

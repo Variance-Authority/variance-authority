@@ -180,6 +180,20 @@ What no piece ran splits in two:
   only this test takes. A narrower test could run them more cheaply, and that is
   usually where a unit test is missing.
 
+### Ask which tests of a file run the same code
+
+Leave `--name` out, and a file of several tests is answered as groups. The tests
+of one group ran exactly the same regions, and each group is told by where it
+parts from what most of the file's tests ran:
+
+```bash
+variance ask test-composition --file src/cart/total.test.ts
+```
+
+The answer compares neither inputs nor assertions, so a group is a candidate for
+one parameterised test and not a set of duplicates. Give `--file` a folder to
+see which of its test files has the largest group.
+
 ### Connect the regions to test statements
 
 [Cadence](test-level-coverage.md#which-test-statement-first-ran-a-region)
