@@ -42,7 +42,9 @@ files, and ask `proves` of each, as
 say. Once the canary has fired, each `survived` row is a test that ran a region
 and passed with it broken: the measure of a test's strength. Read the region
 before reporting it: a break that changes nothing the test should notice is not
-a finding.
+a finding. `proves` breaks the code under any runner whose files Node reads, and
+under Rstest and a `vite build`, whose bundlers read source themselves, through
+the recording that hands them the broken text.
 
 ## 4. Which values no test hands a function
 

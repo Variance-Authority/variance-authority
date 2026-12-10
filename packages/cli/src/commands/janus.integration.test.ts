@@ -244,6 +244,14 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
     expect(exit).toBe(0);
   });
 
+  it('fails a `vite build` without the probes\' plugin as unread where the texts differ only on a comment, which no region sits on', async () => {
+    commit({ 'src/label.js': "// base\nconsole.log('same');\n", 'build.mjs': viteBuild() }, 'base');
+    commit({ 'src/label.js': "// head\nconsole.log('same');\n" });
+    const exit = await janusOn(['src/label.js'], process.execPath, 'build.mjs', out);
+    expect(notes.join('')).toContain('src/label.js');
+    expect(exit).toBe(1);
+  });
+
   it('never builds a file the head added that a `vite build` globbed for, and names the lookup', async () => {
     const glob = "for (const part of Object.values(import.meta.glob('./part-*.js', { eager: true }))) console.log(part.name);\n";
     commit({ 'src/label.js': glob, 'src/part-kept.js': "export const name = 'kept';\n", 'build.mjs': viteBuild() }, 'base');
