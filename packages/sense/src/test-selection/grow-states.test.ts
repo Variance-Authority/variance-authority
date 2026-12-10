@@ -25,7 +25,7 @@ describe('the states a function\'s calls reached, and those its guards allow tha
       missing: [{ outcomes: ['truthy', 'held'], like: 'shows the spinner', but: [{ name: 'error', value: 'Error' }] }],
       unreached: 1,
       // No call says which component instance it is of.
-      moves: { made: [], missing: [], unmade: 0, unread: 3 },
+      moves: { unread: 3 },
     });
   });
 
@@ -168,28 +168,43 @@ describe('the moves one component instance made between states', () => {
       made: [{ from: LOADS, to: SHOWS, cases: ['loads', 'loads again'] }, { from: SHOWS, to: LOADS, cases: ['loads again'] }],
       missing: [{ from: LOADS, to: FAILS }, { from: SHOWS, to: FAILS }, { from: FAILS, to: LOADS }, { from: FAILS, to: SHOWS }],
       unmade: 4,
+      undecided: 0,
       unread: 0,
     });
   });
 
   it('follow the renders\' numbers, for a story folded by a loop gathers its passes out of order', () => {
-    expect(movesOf({ case: 'a', notes: [at('#1.1 ', true), at('#1.3 ', false, 'ref1 Error'), at('#1.2 ', false), at('#1.4 ', true)] })!.made.map(({ from, to }) => [from, to]))
-      .toEqual([[LOADS, SHOWS], [SHOWS, FAILS], [FAILS, LOADS]]);
+    expect(movesOf({ case: 'a', notes: [at('#1.1 ', true), at('#1.3 ', false, 'ref1 Error'), at('#1.2 ', false), at('#1.4 ', true)] })).toMatchObject({ made: [[LOADS, SHOWS], [SHOWS, FAILS], [FAILS, LOADS]].map(([from, to]) => ({ from, to })) });
   });
 
-  it('are none between two instances, nor across a render the story did not keep or show whole', () => {
-    expect(movesOf({ case: 'two', notes: [at('#1.1 ', true), at('#2.1 ', false)] })).toMatchObject({ made: [], unmade: 2 });
-    expect(movesOf({ case: 'lost', notes: [at('#1.1 ', true), at('#1.3 ', false)] })).toMatchObject({ made: [], unmade: 2 });
-    expect(movesOf({ case: 'cut', notes: [at('#1.1 ', true), 'handed #1.2 loading=false, error=ref1…', at('#1.3 ', false)] })).toMatchObject({ made: [], unmade: 2 });
+  it('are none between two instances', () => {
+    expect(movesOf({ case: 'two', notes: [at('#1.1 ', true), at('#2.1 ', false)] })).toMatchObject({ made: [], unmade: 2, undecided: 0 });
   });
 
-  it('are not read where two pages of one case each number an instance the same', () => {
-    expect(movesOf({ case: 'a', notes: [at('#1.1 ', true), at('#1.2 ', false), at('#1.1 ', false)] })).toEqual({ made: [], missing: [], unmade: 0, unread: 3 });
+  it('are not called unmade where a render the story dropped or cut short may have made them', () => {
+    const fails = { case: 'fails', notes: [at('#9.1 ', false, 'ref1 Error')] };
+    // The dropped render stood in any state, so it may have left loading for any, and come to the list from any.
+    expect(movesOf({ case: 'lost', notes: [at('#1.1 ', true), at('#1.3 ', false)] }, fails)).toEqual({
+      made: [], missing: [{ from: SHOWS, to: LOADS }, { from: SHOWS, to: FAILS }, { from: FAILS, to: LOADS }], unmade: 3, undecided: 3, unread: 0,
+    });
+    // Two dropped in a row may have moved between any two.
+    expect(movesOf({ case: 'lost', notes: [at('#1.1 ', true), at('#1.4 ', false)] }, fails)).toMatchObject({ made: [], missing: [], unmade: 0, undecided: 6 });
+    // The cut one had stopped loading, so it went to the list or to the failure.
+    expect(movesOf({ case: 'cut', notes: [at('#1.1 ', true), 'handed #1.2 loading=false, error=ref1…'] }, { case: 'shows', notes: [at('#2.1 ', false)] }, fails))
+      .toMatchObject({ made: [], missing: [{ from: SHOWS, to: LOADS }, { from: SHOWS, to: FAILS }, { from: FAILS, to: LOADS }, { from: FAILS, to: SHOWS }], undecided: 2 });
   });
 
-  it('are unread for calls of no known instance, and counted beside those that are read', () => {
-    expect(movesOf({ case: 'a', notes: [at('', true), at('', false)] })).toEqual({ made: [], missing: [], unmade: 0, unread: 2 });
-    expect(movesOf({ case: 'a', notes: [at('', true), at('#1.1 ', false)] })).toMatchObject({ unmade: 2, unread: 1 });
+  it('are none inside one render, however often its component is called with the same props or calls itself', () => {
+    expect(movesOf({ case: 'twice', notes: [at('#1.1 ', true), at('#1.1 ', true), at('#1.2 ', false), at('#1.2 ', false)] })).toMatchObject({ made: [{ from: LOADS, to: SHOWS }], undecided: 0 });
+    expect(movesOf({ case: 'itself', notes: [at('#1.1 ', false), at('#1.1 ', true), at('#1.1 ', false)] })).toEqual({ unread: 3 });
+  });
+
+  it('are unread for calls of no known instance, counted beside those that are read, and where no two states are shown whole', () => {
+    expect(movesOf({ case: 'a', notes: [at('', true), at('', false)] })).toEqual({ unread: 2 });
+    expect(movesOf({ case: 'a', notes: [at('', true), at('#1.1 ', true), at('#1.2 ', false)] })).toMatchObject({ unmade: 1, unread: 1 });
+    // A state only such a call reached is none a component was in.
+    expect(movesOf({ case: 'a', notes: [at('', false, 'ref1 Error'), at('#1.1 ', true), at('#1.2 ', false)] })).toMatchObject({ missing: [{ from: SHOWS, to: LOADS }], unmade: 1 });
+    expect(movesOf({ case: 'a', notes: ['handed #1.1 loading=true, error=ref1…', 'handed #1.2 loading=false, error=ref1…'] })).toEqual({ unread: 2 });
   });
 
   it('are not asked of a function that reached one state', () => {

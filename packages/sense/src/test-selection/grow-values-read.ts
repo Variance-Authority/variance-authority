@@ -11,8 +11,9 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { Route, StoryEntry } from '../story/read.js';
+import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
-import type { StateMove, StateMoves } from './grow-moves.js';
+import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
 import { valuesOf, type ParameterValues } from './grow-values.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
@@ -32,7 +33,7 @@ export interface FunctionValues {
   readonly guardsUnread?: string;
   /** A generator: the story tap hands nothing of its calls. */
   readonly generator?: true;
-  /** How many of the stories that reached it kept only part of what was recorded: a class handed or a state reached in what they dropped is not listed. */
+  /** How many of the stories that reached it kept only part of what was recorded: a class handed, a state reached or a move made in what they dropped is not listed. */
   readonly incomplete?: number;
   /** Its calls as states of its guards, when a story reached it and a guard reads a parameter: `statesOf`'s, with each case named. */
   readonly states?: FunctionStates;
@@ -53,7 +54,7 @@ export interface FunctionStates {
   /** How many states none reached, those `missing` leaves out counted. */
   readonly unreached: number;
   /** Where two or more were reached: the moves one component instance made between them, with each case named, and those none made. */
-  readonly moves?: Omit<StateMoves, 'made'> & { readonly made: readonly (StateMove & { readonly cases: readonly CaseName[] })[] };
+  readonly moves?: StateMoves<CaseName>;
 }
 
 /** The checkout's stories, as `listStories` lists them, and how to read one's route, as `readRoute` does. */
@@ -125,7 +126,7 @@ export function valuesRead(
           reached: states.reached.map((state) => ({ outcomes: state.outcomes, cases: state.cases.map(caseName) })),
           missing: states.missing.map((state) => ({ ...state, like: caseName(state.like) })),
           unreached: states.unreached,
-          ...(states.moves === undefined ? {} : { moves: { ...states.moves, made: states.moves.made.map((move) => ({ ...move, cases: move.cases.map(caseName) })) } }),
+          ...(states.moves === undefined ? {} : { moves: 'made' in states.moves ? { ...states.moves, made: states.moves.made.map((move) => ({ ...move, cases: move.cases.map(caseName) })) } : states.moves }),
         },
       }),
     }];
@@ -141,13 +142,15 @@ interface Told {
 }
 
 function toldOf(route: Route): Told {
+  // Each page document numbers its instances from one, so where a case ran in two, a number says no one instance.
+  const told = (said: string): string => (route.documents === undefined ? said : unrendered(said));
   const handed = new Map<string, string[]>();
   for (const { stop } of numbered(route)) {
     if (stop === undefined || !('place' in stop)) continue;
     const key = placeKey(stop.place);
     let notes = handed.get(key);
     if (notes === undefined) handed.set(key, notes = []);
-    for (const said of stop.said ?? []) if (said.startsWith('handed ') || said.startsWith('returned ')) notes.push(said);
+    for (const said of stop.said ?? []) if (said.startsWith('handed ') || said.startsWith('returned ')) notes.push(told(said));
   }
   return { partial: route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true, handed };
 }

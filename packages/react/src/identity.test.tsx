@@ -14,7 +14,7 @@ import { markRender, remountedSince, renderingInstance } from './identity.js';
 // A renderer gives itself to the hook as react-dom loads, so the hook is there first, as a setup file has it.
 installHook(globalThis as unknown as Record<string, unknown>);
 
-const { createElement: h, act, forwardRef, memo, StrictMode, useEffect, useState } = await import('react');
+const { createElement: h, act, forwardRef, memo, StrictMode, useState } = await import('react');
 const { createRoot } = await import('react-dom/client');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -252,12 +252,11 @@ describe('what is not a remount', () => {
 });
 
 describe('the instance React is rendering', () => {
-  const instances = new WeakMap<Fiber, Fiber>();
-  const rendering = () => renderingInstance((globalThis as { [HOOK_KEY]?: DevToolsHook })[HOOK_KEY], instances);
-  let seen: { name: string; instance: object | undefined; component: object | undefined }[];
+  const rendering = () => renderingInstance((globalThis as { [HOOK_KEY]?: DevToolsHook })[HOOK_KEY]);
+  let seen: { name: string; instance: number | undefined; render: number | undefined; component: object | undefined }[];
   const see = (name: string): void => {
     const now = rendering();
-    seen.push({ name, instance: now?.instance, component: now?.component });
+    seen.push({ name, instance: now?.instance, render: now?.render, component: now?.component });
   };
   const Row = ({ name }: { name: string; n?: number }): null => (see(name), null);
   const distinct = (name: string): number => new Set(seen.filter((one) => one.name === name).map((one) => one.instance)).size;
@@ -265,13 +264,21 @@ describe('the instance React is rendering', () => {
     seen = [];
   });
 
-  it('is one object across its updates and StrictMode\'s second call, and another for a sibling or a changed key', async () => {
+  it('is one number across its updates and StrictMode\'s second call, and another for a sibling or a changed key', async () => {
     for (const n of [1, 2, 3]) await render(h(StrictMode, null, h(Row, { name: 'a', n }), h(Row, { name: 'b', n }), h(Row, { name: 'keyed', key: n })));
 
     expect(seen.filter((one) => one.name === 'a').length).toBeGreaterThanOrEqual(6);
     expect(seen.every((one) => one.instance !== undefined && one.component === Row)).toBe(true);
     expect([distinct('a'), distinct('b'), distinct('keyed')]).toEqual([1, 1, 3]);
     expect(new Set(seen.map((one) => one.instance)).size).toBe(5);
+  });
+
+  it('counts a render by its props, so StrictMode\'s second call and a plain call of itself are the same one', async () => {
+    const Tree = ({ kids = 0 }: { kids?: number }): null => (see('tree'), kids > 0 ? Tree({ kids: kids - 1 }) : null);
+    for (const kids of [1, 2]) await render(h(StrictMode, null, h(Tree, { kids })));
+
+    // Two calls a pass in StrictMode, each calling itself once, then twice.
+    expect(seen.map((one) => one.render)).toEqual([...Array<number>(4).fill(1), ...Array<number>(6).fill(2)]);
   });
 
   it('names the function inside memo and forwardRef, the one whose text a call is matched to', async () => {
@@ -284,16 +291,22 @@ describe('the instance React is rendering', () => {
     expect([distinct('memo'), distinct('ref')]).toEqual([1, 1]);
   });
 
-  it('is nobody outside a render, nor where the renderer gives no current fiber, as in production', async () => {
-    const Late = (): null => {
-      useEffect(() => void setTimeout(() => see('later')));
-      return null;
-    };
-    await render(h(Late));
-    await new Promise((resolve) => setTimeout(resolve, 5));
+  it('is nobody while React runs a component only to find its stack frame, as 18 does to word a warning', async () => {
+    let fiber: Fiber | null | undefined;
+    const Seen = (): null => ((fiber = [...(globalThis as { [HOOK_KEY]?: DevToolsHook })[HOOK_KEY]!.renderers!.values()][0]!.getCurrentFiber!()), null);
+    await render(h(Seen));
+    const during = (currentDispatcherRef: object) => renderingInstance({ renderers: new Map([[1, { getCurrentFiber: () => fiber!, currentDispatcherRef }]]) });
 
-    expect(seen).toEqual([{ name: 'later', instance: undefined, component: undefined }]);
-    expect(renderingInstance({ renderers: new Map([[1, { version: '19.0.0' }]]) }, instances)).toBeUndefined();
-    expect(renderingInstance(undefined, instances)).toBeUndefined();
+    expect([during({ current: {} })?.component, during({ H: {} })?.component]).toEqual([Seen, Seen]);
+    expect([during({ current: null }), during({ H: null })]).toEqual([undefined, undefined]);
+  });
+
+  it('is nobody outside a render, nor where the renderer gives no current fiber, as in production', async () => {
+    await render(h(Row, { name: 'a' }));
+
+    expect(distinct('a')).toBe(1);
+    expect(rendering()).toBeUndefined();
+    expect(renderingInstance({ renderers: new Map([[1, { version: '19.0.0' }]]) })).toBeUndefined();
+    expect(renderingInstance(undefined)).toBeUndefined();
   });
 });

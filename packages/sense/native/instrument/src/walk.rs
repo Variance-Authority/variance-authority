@@ -315,22 +315,25 @@ impl Walker {
             Body::Expression(expression) => (None, Some(expression)),
             Body::None => (None, None),
         };
-        // A function only the project's transform wrote is visited by no probe: it has no step to mark.
-        let visited = self.fires.as_ref().is_none_or(|fires| !fires[entry as usize].is_empty());
-        let returns = if generator || !visited { Vec::new() } else { guarded::returns(params, block) };
+        // What it hands over names the first region its probe fires, so one number says both calls are one function's.
+        // A function only the project's transform wrote is visited by no probe: it has no step to stand on.
+        let fired = self.fires.as_ref().map_or(Some(entry), |fires| fires[entry as usize].first().copied());
+        let hands = fired.filter(|_| !generator);
+        let returns = hands.map_or_else(Vec::new, |_| guarded::returns(params, block));
         let marks = !returns.is_empty();
         for (end, name) in returns {
-            self.returning.entry(end).or_insert_with(|| (entry, Vec::new())).1.push(name);
+            self.returning.entry(end).or_insert_with(|| (hands.unwrap_or(entry), Vec::new())).1.push(name);
         }
         // A probe moved in front of the parameters marks the step there, before a default's calls are taped.
         let probe = self.probe(entry);
-        let marked = if marks { format!("{probe},{}", capture::mark(entry)) } else { probe };
-        let plan = params::plan(params, &marked, arrow);
-        let handed = if generator {
-            None
-        } else {
-            capture::call(entry, &capture::parameters(params), &guarded::paths(params, block, expression), marks && plan.is_none())
+        let marked = match hands {
+            Some(region) if marks => format!("{probe},{}", capture::mark(region)),
+            _ => probe,
         };
+        let plan = params::plan(params, &marked, arrow);
+        let handed = hands.and_then(|region| {
+            capture::call(region, &capture::parameters(params), &guarded::paths(params, block, expression), marks && plan.is_none())
+        });
         self.at("", entry, |w| {
             for (at, text) in plan.iter().flat_map(|plan| &plan.before) {
                 w.push(*at, format_args!("{text}"));

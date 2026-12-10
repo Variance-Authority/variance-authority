@@ -60,6 +60,6 @@ describe('the moves between a component\'s states', () => {
   });
 
   it('reads no move of a function no instance calls, and says so', () => {
-    expect(states.get('label')?.moves).toEqual({ made: [], missing: [], unmade: 0, unread: 2 });
+    expect(states.get('label')?.moves).toEqual({ unread: 2 });
   });
 });

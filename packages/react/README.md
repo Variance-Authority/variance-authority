@@ -259,8 +259,7 @@ component that wrote it. A test that timed out waiting on data shows the
 boundary that fell back and never unlocked.
 
 It also says which instance of a function component each render belongs to.
-`handed #3.2 loading=false` is the third instance the run met, at its second
-render, so you can follow one mounted component through a test, and
+`handed #3.2 loading=false` is instance 3, at the second props it was given, so you can follow one mounted component through a test, and
 `variance grow --function` lists the moves between its states that no test
 made. This needs a `document` and React's development build.
 

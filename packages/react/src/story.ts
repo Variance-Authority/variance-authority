@@ -15,7 +15,6 @@
  */
 
 import { tapCommits } from './commits.js';
-import type { Fiber } from './fiber.js';
 import { HOOK_KEY, type DevToolsHook } from './hook.js';
 import { renderingInstance } from './identity.js';
 import { pageOwner } from './story-page.js';
@@ -54,9 +53,8 @@ if (!namers.includes(reactKind)) namers.push(reactKind);
 // TODO: (#1448) a Playwright spec's page and a Storybook story's page import no setup file, so no watch is put there.
 if (realm[SUSPENSE] === undefined && realm.document !== undefined) {
   realm[OWNER] = pageOwner;
-  const instances = new WeakMap<Fiber, Fiber>();
   // The hook is looked up at each call, for a renderer gives itself to it when it loads, after this.
-  realm[INSTANCE] = () => renderingInstance(realm[HOOK_KEY], instances);
+  realm[INSTANCE] = () => renderingInstance(realm[HOOK_KEY]);
   // The story's channels are looked up at each commit, for a realm's collector replaces them.
   const suspense = readSuspense((text) => {
     const channel = realm[NOTE];

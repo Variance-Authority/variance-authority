@@ -307,11 +307,22 @@ describe('variance grow --function, on what its cases handed', () => {
     }]);
   });
 
+  it('says a move is unread, not that no case made it, where a render the story dropped may have made it', async () => {
+    const root = await charged();
+    told.stories = new Map([[CHARGES, ["handed #1.1 n=5, s='a', note='x'", "handed #1.3 n=0, s='a', note='x'"]]]);
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain([
+      '      no case moved from false, truthy to true, truthy',
+      '      1 more move unread: a render that may have made it was dropped, cut short or told two ways',
+    ].join('\n'));
+    expect(out).not.toContain('no case moved from true, truthy to false, truthy');
+  });
+
   it('says the moves are unread where no call says which component instance it rendered', async () => {
     const root = await charged();
     told.stories = new Map([[CHARGES, ["handed n=5, s='a', note='x'", "handed n=0, s='a', note='x'"]]]);
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
-    expect(out).toContain('\n      moves between them unread: no call says which component instance it rendered\n');
+    expect(out).toContain('\n      moves between them unread: no two of them are shown for a known component instance\n');
     expect(out).not.toContain('no case moved');
   });
 
@@ -340,13 +351,13 @@ describe('variance grow --function, on what its cases handed', () => {
     expect(out).toContain('\n\npackages/a/src/charge.ts:1 charge: a generator, whose calls the story tap hands nothing of\n');
   });
 
-  it('says how many stories kept only part of what was recorded, since a class handed or a state reached in what they dropped is not listed', async () => {
+  it('says how many stories kept only part of what was recorded, since a class handed, a state reached or a move made in what they dropped is not listed', async () => {
     const root = await charged();
     told.stories = new Map([[CHARGES, ['handed n=5']]]);
     told.untaped = 3;
     try {
       const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
-      expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    1 story kept only part of what was recorded: a class handed or a state reached in what it dropped is not listed\n');
+      expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    1 story kept only part of what was recorded: a class handed, a state reached or a move made in what it dropped is not listed\n');
     } finally {
       told.untaped = 0;
     }

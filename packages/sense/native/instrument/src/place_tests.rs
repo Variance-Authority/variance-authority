@@ -100,6 +100,18 @@ fn a_local_only_the_transform_wrote_a_function_for_is_handed_nothing() {
 }
 
 #[test]
+fn a_function_hands_over_under_the_authored_region_its_probe_fires_and_one_only_the_transform_wrote_hands_nothing() {
+    let authored = "function f(x) { const got = load(x); return got ? x : 0 }\n";
+    let helper = "function helper(y) { return y }\n";
+    let points: Vec<_> = (0..authored.len() as u32 - 1).map(|column| (1, column, 0, column)).collect();
+    let placed = place(authored, &format!("{helper}{authored}"), "f.js", &map(&points), 0, "f.js@00", false, false).expect("it parses");
+    let code = &placed.cut.code;
+    assert!(code.contains("__va(1);__vaL&&__vaL(1,\"@x\",x);"), "{code}");
+    assert!(code.contains("__vaL&&__vaL(1,\"=got\",got)"), "{code}");
+    assert!(code.contains("function helper(y) {void 0; return y }"), "{code}");
+}
+
+#[test]
 fn a_region_with_no_origin_in_front_of_it_in_an_enclosing_region_is_module_code() {
     // With no map at all, nothing vouches for either function: both fire when
     // the module loads, over-charged rather than recorded as never running.

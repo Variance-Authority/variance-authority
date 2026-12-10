@@ -69,8 +69,7 @@
  * How each value is spelled, and each path a guard tests below a parameter,
  * is [`story-handed.cts`](story-handed.cts)'s. A function a framework puts in
  * the realm's `Symbol.for('variance-authority.story.kind')` array is asked
- * first what an object is, and a component's own call says its instance and
- * render, `handed #3.2 loading=true`.
+ * first what an object is.
  *
  * ## Written to be sent as text
  *
@@ -232,7 +231,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   const handed = storyHanded.createHanded();
 
   // Where the last entry to each function that marks its entry stood on the tape, 0 when the tape did not keep it,
-  // by module and the region its text numbers: a transformed text's numbers can pass its row's count.
+  // by module and the first region its probe fires.
   let steps = new Map<string, number>();
 
   // A note stands on the step of the visit taped before it; one given `step`, on the step marked under that key.
@@ -273,7 +272,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
         names = names.slice(1);
         if (names === '') return;
       }
-      // Past the limit nothing is read: a hot function pays for a count.
+      // Past the limit no value is read: a hot function pays for the count and the question above.
       if (parts !== undefined) {
         const into = parts.here();
         if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;

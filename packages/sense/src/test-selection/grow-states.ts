@@ -11,6 +11,7 @@
  * one component instance moved between is `movesOf`'s. Nothing here reads a file.
  */
 
+import { renderedOf } from '../story/rendered.js';
 import { movesOf, type StateCall, type StateMoves } from './grow-moves.js';
 import { classOf, guardText, handedOf, offered, outcome, valueOf, type HandedCandidate, type HandedNotes, type ParameterGuard } from './grow-values.js';
 
@@ -55,7 +56,7 @@ export interface ArgumentStates {
   readonly missing: readonly MissingState[];
   /** How many states the guards allow that no call reached, those `missing` leaves out counted. */
   readonly unreached: number;
-  /** The moves between the reached states, where there are two or more that every guard's way is read of. */
+  /** The moves between the reached states, where there are two or more. */
   readonly moves?: StateMoves;
 }
 
@@ -98,7 +99,7 @@ export function statesOf(
         const value = call.get(guard.name);
         return value === undefined ? null : read(guard, { class: classOf(value), ...valueOf(value) });
       });
-      calls.push({ note, outcomes });
+      calls.push({ rendered: renderedOf(note), outcomes });
       const key = JSON.stringify(outcomes);
       const state = reached.get(key) ?? reached.set(key, { outcomes, cases: [] }).get(key)!;
       if (!state.cases.includes(one)) state.cases.push(one);

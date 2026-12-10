@@ -7,8 +7,10 @@
  * stand in different states. Two components mounted apart are two starts and no
  * move, and a call that says no instance is no part of one. A render React
  * began and dropped is a render here: its note says nothing of the commit.
+ * A move a render the story does not show may have made is not called unmade.
  */
 
+import type { Rendered } from '../story/rendered.js';
 import type { StateOutcomes } from './grow-states.js';
 
 /** A change of state, from one render of an instance to its next. */
@@ -17,87 +19,97 @@ export interface StateMove {
   readonly to: StateOutcomes;
 }
 
-export interface StateMoves {
+/** The moves, where calls that say their instance show two states whole. */
+export interface ReadMoves<Case = string> {
   /** Each move an instance made, with the cases it did in, in the order they were read. */
-  readonly made: readonly (StateMove & { readonly cases: readonly string[] })[];
-  /** The moves between two reached states that no instance made, no more than the limit, in the order the states were reached. */
+  readonly made: readonly (StateMove & { readonly cases: readonly Case[] })[];
+  /** The moves between two states instances were in that none made, no more than the limit, in the order the states were reached. */
   readonly missing: readonly StateMove[];
   /** How many moves no instance made, those `missing` leaves out counted. */
   readonly unmade: number;
-  /** How many calls say no instance, so no move is read of them; where none says one, every move is unread and none is listed as unmade. */
+  /** How many moves no render shows, and one the story dropped, cut short or told two ways may have made. */
+  readonly undecided: number;
+  /** How many calls say no instance, so no move is read of them. */
   readonly unread: number;
 }
 
-/** One call: the state it reached, and the note that says so. */
+/** The moves, or only how many calls were left unread, where none could be read. */
+export type StateMoves<Case = string> = ReadMoves<Case> | { readonly unread: number };
+
+/** One call: the state it reached, and the instance and render it says it is of. */
 export interface StateCall {
-  readonly note: string;
+  readonly rendered: Rendered | undefined;
   readonly outcomes: StateOutcomes;
 }
 
-const RENDERED = /^handed #(\d+)\.(\d+) /;
-
-/**
- * The moves in `stories`, each one case's calls, between the states in `reached`. Nothing where fewer than two of those
- * are read whole: there is nothing to move between.
- */
+/** The moves in `stories`, each one case's calls, between the states in `reached`. Nothing where that holds fewer than two. */
 export function movesOf(reached: readonly StateOutcomes[], stories: readonly { readonly case: string; readonly calls: readonly StateCall[] }[], limit: number): StateMoves | undefined {
-  const whole = reached.filter((outcomes) => !outcomes.includes(null));
-  if (whole.length < 2) return undefined;
+  if (reached.length < 2) return undefined;
+  const unread = stories.reduce((count, { calls }) => count + calls.filter((call) => call.rendered === undefined).length, 0);
+  const calls = stories.reduce((count, story) => count + story.calls.length, 0);
+  const read = stories.map((story) => ({ case: story.case, instances: instancesOf(story.calls) }));
+  // A state only a call of no known instance reached is none a component was in: React itself calls one to word a warning.
+  const stood = new Set(read.flatMap(({ instances }) => instances.flat().map(([, outcomes]) => JSON.stringify(outcomes))));
+  const whole = reached.filter((outcomes) => !outcomes.includes(null) && stood.has(JSON.stringify(outcomes)));
+  if (whole.length < 2) return { unread: calls };
+
   const made = new Map<string, StateMove & { readonly cases: string[] }>();
-  let read = 0;
-  let unread = 0;
-  for (const story of stories) {
-    const { instances, unknown } = instancesOf(story.calls);
-    unread += unknown;
-    for (const renders of instances) {
-      read += renders.size;
-      for (const [render, to] of renders) {
-        // A render the story dropped, or shows only part of, may have stood in any state, so nothing is read across it.
-        const from = renders.get(render - 1);
-        if (from === undefined || from.includes(null) || to.includes(null)) continue;
-        const key = pair(from, to);
-        if (key === pair(to, from)) continue;
+  const unclear = new Map<string, StateMove>();
+  for (const story of read) {
+    for (const { from, to } of story.instances.flatMap(stepsOf)) {
+      const key = pair(from, to);
+      if (from.includes(null) || to.includes(null)) unclear.set(key, { from, to });
+      else if (key !== pair(to, from)) {
         const move = made.get(key) ?? made.set(key, { from, to, cases: [] }).get(key)!;
         if (!move.cases.includes(story.case)) move.cases.push(story.case);
       }
     }
   }
-  if (read === 0) return { made: [], missing: [], unmade: 0, unread };
-  const unmade = whole.length * (whole.length - 1) - made.size;
-  return { made: [...made.values()], missing: missingOf(whole, made, Math.min(limit, unmade)), unmade, unread };
+
+  const missing: StateMove[] = [];
+  const steps = [...unclear.values()];
+  let undecided = 0;
+  for (const from of whole) {
+    // With every step clear the rest are counted, not looked at, so the limit bounds the work.
+    if (steps.length === 0 && missing.length >= limit) break;
+    for (const to of whole) {
+      if (from === to || made.has(pair(from, to))) continue;
+      if (steps.some((step) => fits(step.from, from) && fits(step.to, to))) undecided += 1;
+      else if (missing.length < limit) missing.push({ from, to });
+    }
+  }
+  return { made: [...made.values()], missing, unmade: whole.length * (whole.length - 1) - made.size - undecided, undecided, unread };
 }
 
 /**
- * A story's calls by instance, each instance's by render in order: a folded route gathers a loop's passes, so the notes
- * do not stand in the order they were said. Two pages of one case number their instances alike, and a render told twice
- * is how that shows, so such an instance is not known.
+ * A story's renders by instance, each instance's by number: a folded route gathers a loop's passes, so the notes do not
+ * stand in the order they were said. A component called again with the same props, or that calls itself, tells one
+ * render more than once, and what the tellings do not agree on is not known.
  */
-function instancesOf(calls: readonly StateCall[]): { readonly instances: readonly ReadonlyMap<number, StateOutcomes>[]; readonly unknown: number } {
-  const told = new Map<string, [number, StateOutcomes][]>();
-  let unknown = 0;
-  for (const { note, outcomes } of calls) {
-    const [, instance, render] = RENDERED.exec(note) ?? [];
-    if (instance === undefined) unknown += 1;
-    else (told.get(instance) ?? told.set(instance, []).get(instance)!).push([Number(render), outcomes]);
+function instancesOf(calls: readonly StateCall[]): readonly (readonly [number, StateOutcomes])[][] {
+  const instances = new Map<string, Map<number, StateOutcomes>>();
+  for (const { rendered, outcomes } of calls) {
+    if (rendered === undefined) continue;
+    const renders = instances.get(rendered.instance) ?? instances.set(rendered.instance, new Map()).get(rendered.instance)!;
+    const told = renders.get(rendered.render);
+    renders.set(rendered.render, told === undefined ? outcomes : told.map((went, axis) => (went === outcomes[axis] ? went : null)));
   }
-  const instances: ReadonlyMap<number, StateOutcomes>[] = [];
-  for (const renders of told.values()) {
-    const ordered = new Map(renders.sort(([a], [b]) => a - b));
-    if (ordered.size === renders.length) instances.push(ordered);
-    else unknown += renders.length;
-  }
-  return { instances, unknown };
+  return [...instances.values()].map((renders) => [...renders].sort(([a], [b]) => a - b));
 }
 
-function missingOf(states: readonly StateOutcomes[], made: ReadonlyMap<string, unknown>, wanted: number): readonly StateMove[] {
-  const missing: StateMove[] = [];
-  for (const from of states) {
-    for (const to of states) {
-      if (missing.length >= wanted) return missing;
-      if (from !== to && !made.has(pair(from, to))) missing.push({ from, to });
-    }
-  }
-  return missing;
+/** Each step from a render to the next. One the story does not hold may have stood in any state; two of them in a row say no more than three. */
+function stepsOf(renders: readonly (readonly [number, StateOutcomes])[]): readonly StateMove[] {
+  return renders.slice(1).flatMap(([render, to], index) => {
+    const [before, from] = renders[index]!;
+    const lost = Array.from({ length: Math.min(render - before - 1, 2) }, () => to.map(() => null));
+    const stood = [from, ...lost, to];
+    return stood.slice(1).map((next, at) => ({ from: stood[at]!, to: next }));
+  });
+}
+
+/** Whether a render shown in part may have stood in `state`. */
+function fits(shown: StateOutcomes, state: StateOutcomes): boolean {
+  return shown.every((went, axis) => went === null || went === state[axis]);
 }
 
 function pair(from: StateOutcomes, to: StateOutcomes): string {

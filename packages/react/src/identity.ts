@@ -199,33 +199,44 @@ function depthOf(fiber: Fiber): number {
   return depth;
 }
 
+interface Mounted {
+  readonly id: number;
+  /** How many props it was seen rendering, and the last of them. */
+  renders: number;
+  props?: unknown;
+}
+
+const mounted = new WeakMap<Fiber, Mounted>();
+let lastId = 0;
+
+/** A mounted fiber's number, the same while it stays mounted: React swaps it with its alternate on every commit, so both carry one. */
+export function mountedOf(fiber: Fiber): Mounted {
+  const alternate = fiber.alternate ?? null;
+  const known = mounted.get(fiber) ?? (alternate === null ? undefined : mounted.get(alternate)) ?? { id: (lastId += 1), renders: 0 };
+  mounted.set(fiber, known);
+  if (alternate !== null) mounted.set(alternate, known);
+  return known;
+}
+
 /**
- * The component React is running now, and which instance of it, as one object
- * for as long as the instance lives; `undefined` outside a render, for a class,
- * and in a production build, whose renderer gives the hook no current fiber.
- *
- * An instance is a fiber and its `alternate`, as above: an update renders on
- * the one the last commit did not use. `instances` holds the first of the two
- * met, under both.
- *
- * Measured on 18.3.1 and 19.3.1: one instance across updates, `StrictMode`'s
- * second call, `memo`, `forwardRef` and an update that suspended, and another
- * for a second root, a sibling and a changed key. An effect or an event handler
- * also finds a fiber, so an answer says whose turn it is, not that the calling
- * function is the component: compare `component` to tell.
+ * The component React is rendering now, its instance's number, and which of its props these are: a call with the same
+ * props is the same render. `undefined` outside a render, for a class, and in production, whose renderer gives the hook
+ * no current fiber. What the component calls finds it too, so compare `component` before you take the caller for it.
  */
 export function renderingInstance(
   hook: Pick<DevToolsHook, 'renderers'> | undefined,
-  instances: WeakMap<Fiber, Fiber>,
-): { readonly instance: object; readonly component: object } | undefined {
-  for (const renderer of hook?.renderers?.values() ?? []) {
-    const fiber = renderer.getCurrentFiber?.();
-    if (fiber === null || fiber === undefined) continue;
+): { readonly instance: number; readonly render: number; readonly component: object } | undefined {
+  for (const { getCurrentFiber, currentDispatcherRef: hooks } of hook?.renderers?.values() ?? []) {
+    const fiber = getCurrentFiber?.() ?? null;
+    if (fiber === null || (hooks?.current ?? hooks?.H ?? null) === null) continue;
     const component = functionOf(fiber);
     if (component === undefined) continue;
-    const instance = instances.get(fiber) ?? (fiber.alternate === null ? undefined : instances.get(fiber.alternate)) ?? fiber;
-    instances.set(fiber, instance);
-    return { instance, component };
+    const instance = mountedOf(fiber);
+    if (instance.renders === 0 || instance.props !== fiber.pendingProps) {
+      instance.renders += 1;
+      instance.props = fiber.pendingProps;
+    }
+    return { instance: instance.id, render: instance.renders, component };
   }
   return undefined;
 }

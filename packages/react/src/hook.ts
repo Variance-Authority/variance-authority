@@ -13,6 +13,8 @@ interface Renderer {
   version?: string;
   /** The fiber React is working on now; only a development build gives it. */
   getCurrentFiber?: () => Fiber | null;
+  /** Where React keeps the hooks a component may call now: `current` in 18, `H` in 19. `null` while it runs one only to find its stack frame. */
+  currentDispatcherRef?: { readonly current?: unknown; readonly H?: unknown };
 }
 
 export interface DevToolsHook {

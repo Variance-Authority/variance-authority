@@ -5,6 +5,7 @@ import { instrument } from './index.js';
 import probeLists from './probe-lists.cjs';
 import probeLog from './probe-log.cjs';
 import probeSet from './probe-set.cjs';
+import { instrumentTransformed } from './transformed.js';
 
 /**
  * The tap as a seam loads it: built, because it `require`s the engine and the
@@ -101,7 +102,7 @@ describe('what a function was handed, and what a module holds', () => {
     const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
-    let rendering: { instance: object; component: unknown } | undefined;
+    let rendering: { instance: number; render: number; component: unknown } | undefined;
     const scope = { __VA__: tap.root, [Symbol.for('variance-authority.story.instance')]: () => rendering };
     listen(tap, scope);
     const context = createContext(scope);
@@ -111,15 +112,13 @@ describe('what a function was handed, and what a module holds', () => {
     // A helper of the same parameters, in this module and at the same place in another, is called while the component renders.
     load('function other(a) { return a }', 'other.js', 'other');
     load('function List({ a }) { if (a) return help(a) + other(a); return [a].map((a) => a) }\nfunction help(a) { return a }', 'list.js', 'List');
-    const run = (code: string, instance?: object): void => {
-      rendering = instance && { instance, component: runInContext('List', context) };
+    const run = (code: string, instance = 0, render = 0): void => {
+      rendering = instance === 0 ? undefined : { instance, render, component: runInContext('List', context) };
       runInContext(code, context);
     };
-    const [first, second] = [{}, {}];
-
-    run('List({ a: 1 })', first);
-    run('List({ a: 0 })', second);
-    run('List({ a: 0 })', first);
+    run('List({ a: 1 })', 1, 1);
+    run('List({ a: 0 })', 2, 1);
+    run('List({ a: 0 })', 1, 2);
     run('List({ a: 2 })');
 
     expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('handed '))).toEqual([
@@ -130,19 +129,43 @@ describe('what a function was handed, and what a module holds', () => {
     ]);
   });
 
-  it('counts a render its tape had no room for, so the next one kept shows the gap', () => {
+  it.each([
+    // A probe moved in front of the parameters marks the step there, in a call of its own.
+    ['whose default calls a function', 'function List(a = [1].map((a) => a)) { const got = Object(a); return got ? [a].map((a) => a) : 0 }', 0],
+    ['in a text a transform put functions in front of', 'function List(a) { return [a].map((a) => a) }', 2],
+  ])('opens the note of a component %s, and no callback\'s', (_, source, helpers) => {
     const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
-    const instance = {};
+    const scope: Record<string | symbol, unknown> = { __VA__: tap.root };
+    listen(tap, scope);
+    const context = createContext(scope);
+    const written = Array.from({ length: helpers }, (_unused, at) => `function helper${at}(a) { return a }\n`).join('');
+    const mappings = `${';'.repeat(helpers)}AAAA${',CAAC'.repeat(source.length - 1)}`;
+    runInContext(instrumentTransformed(source, written + source, { file: 'list.js', mappings, source: 0 })!.code, context, { filename: 'list.js' });
+    const component = runInContext('List', context) as object;
+    let render = 0;
+    scope[Symbol.for('variance-authority.story.instance')] = () => ({ instance: 1, render, component });
+
+    for (render = 1; render <= 2; render += 1) runInContext(`List(${render})`, context);
+
+    const marked = tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('handed #'));
+    expect(marked.map((text) => /^handed #\S+ a=\d/.exec(text)?.[0])).toEqual(['handed #1.1 a=1', 'handed #1.2 a=2']);
+  });
+
+  it('asks for the instance of a render its tape has no room for, so the framework counts it and the next one kept shows the gap', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
     const scope: Record<string | symbol, unknown> = { __VA__: tap.root };
     listen(tap, scope);
     const context = createContext(scope);
     runInContext(instrument('function List(a) { return a }', 'list.js')!.code, context, { filename: 'list.js' });
     const component = runInContext('List', context) as object;
-    scope[Symbol.for('variance-authority.story.instance')] = () => ({ instance, component });
+    let renders = 0;
+    scope[Symbol.for('variance-authority.story.instance')] = () => ({ instance: 1, render: (renders += 1), component });
 
-    for (let render = 0; render < storyTap.NOTE_LIMIT + 5; render += 1) runInContext('List(1)', context);
+    for (let call = 0; call < storyTap.NOTE_LIMIT + 5; call += 1) runInContext('List(1)', context);
     tap.read();
     tap.reset();
     runInContext('List(1)', context);

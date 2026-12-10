@@ -641,8 +641,8 @@ the very theme `ThemeProvider` was given.
 
 With the same setup file, in a suite that has a `document` and runs React's
 development build, a function component's line also says which mounted instance
-it is and which of its renders: `handed #3.2 loading=false` is the third instance
-the run met, at its second render. Follow one instance by its number to see what
+it is and which of its renders: `handed #3.2 loading=false` is instance 3, at the
+second props it was given. A call with the same props is the same render. Follow one instance by its number to see what
 it was handed from render to render.
 
 A local that a call's result is
