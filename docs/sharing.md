@@ -690,6 +690,17 @@ change changed, so its files come from your merge base. A file no record holds a
 reaches selects nothing, here as for a file your branch adds: a directory scan
 onto a file added after the record is seen once the merge base's record is read.
 
+A branch that changes only Markdown no test reads is the exception: it selects no
+test because of those commits, and `select` says how many test files it left to
+the mainline and between which commits. Every `.md` file you changed, untracked
+ones included, must be one that the record holds nothing about, no import
+reaches, no recorded test declares as a precondition and no suite names in
+`before`. One file that is not, or that you deleted or renamed, and the branch
+selects as above. `select` cannot see one case: the mainline's commits since the
+record make a test read, through `fs` or a path built at run time, the same
+Markdown you change. That test runs against your change after the merge, not on
+your branch.
+
 `review` diffs from the merge base of that
 commit and `HEAD`. It compares the cases, the tests each test file declares,
 with the ones the mainline published only when that merge base is the published
