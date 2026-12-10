@@ -113,23 +113,19 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
       // What each test said under each break, kept across passes: a pass runs again only the tests of a break that said nothing.
       const ends: Map<string, RepeatedEnd>[] = breaks.map(() => new Map());
       const unsaid = (id: number): string[] => breaks[id]!.tests.filter((name) => tests.has(name) && !ends[id]!.has(name));
-      const keep = (said: readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[], ids: readonly number[]): void =>
-        said.forEach((each, own) => each?.forEach((end, name) => ends[ids[own]!]!.set(name, end)));
-      let passed = breaks.map((_, id) => id);
-      keep(await current.judged(tests), passed);
+      const keep = (said: readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[]): void =>
+        said.forEach((each, id) => each?.forEach((end, name) => ends[id]!.set(name, end)));
+      keep(await current.judged(tests));
       seamed = await current.seamed();
       for (let stalled = await current.stalled(), pass = 1; stalled.breaks.size > 0 && !stopped; pass += 1) {
-        for (const own of stalled.breaks) if (unsaid(passed[own]!).length > 0) alone.add(passed[own]!);
+        for (const id of stalled.breaks) if (unsaid(id).length > 0) alone.add(id);
         const left = breaks.map((_, id) => (alone.has(id) ? [] : unsaid(id).filter((name) => stalled.cases.has(name))));
-        const planned = new Set(left.flat());
-        if (planned.size === 0) break;
-        // Every region a planned case entered keeps its switch, judged or not: a clean attempt that no longer enters one took another path.
-        const again = breaks.flatMap(({ tests: entered }, id) => (entered.some((name) => planned.has(name)) ? [id] : []));
+        if (left.every((names) => names.length === 0)) break;
         await current.stop();
-        current = onePass(run, join(scratch, `pass-${pass}`), root, file, again.map((id) => ({ ...breaks[id]!, tests: left[id]! })), policy, width, shared);
+        // Every break keeps its switch, judged or not: a clean attempt that leaves a region, or enters one only another case had, took another path.
+        current = onePass(run, join(scratch, `pass-${pass}`), root, file, breaks.map((each, id) => ({ ...each, tests: left[id]! })), policy, width, shared);
         if (idleFor !== undefined) current.idle(idleFor);
-        keep(await current.judged(tests), again);
-        passed = again;
+        keep(await current.judged(tests));
         stalled = await current.stalled();
       }
       unsaidIn = breaks.map((_, id) => unsaid(id));
