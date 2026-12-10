@@ -90,6 +90,9 @@ export interface PlannedSubject {
 
   /** What declares the subject; every width of one route shares its route. */
   readonly declaredIn?: string;
+
+  /** Where the route is served, as a report may say it; see `addressOf`. */
+  readonly address?: string;
 }
 
 export interface Plan {

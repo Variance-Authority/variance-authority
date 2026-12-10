@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { locationsIn, plannedRoute, rootNamed, routesFrom, routesFromFiles, subjectIdFor } from './sitemap.js';
+import { addressOf, locationsIn, plannedRoute, rootNamed, routesFrom, routesFromFiles, subjectIdFor } from './sitemap.js';
 
 /**
  * A subject list taken from what the application already publishes.
@@ -129,5 +129,28 @@ describe('reading a built directory', () => {
     // Whichever sorted last would silently own the baseline.
     expect(() => routesFromFiles(['cart/empty.html', 'cart/empty/index.html'], 'http://l:1/')) //
       .toThrow(/two pages that are both the subject `cart\/empty`/);
+  });
+});
+
+describe('the address a report may carry', () => {
+  it('keeps the page and drops what could be a credential', () => {
+    expect(addressOf('https://ci:secret@preview.example/cart?bypass=token#items')).toBe('https://preview.example/cart#items');
+  });
+
+  it('is the path alone when the run serves the pages itself, whose port changes every run', () => {
+    expect(addressOf('http://127.0.0.1:53121/about/', 'http://127.0.0.1:53121')).toBe('/about/');
+  });
+
+  it('is absent for a page no server answers', () => {
+    expect(addressOf('file:///home/ci/site/index.html')).toBeUndefined();
+    expect(addressOf('about:blank')).toBeUndefined();
+    expect(addressOf('not a url')).toBeUndefined();
+  });
+
+  it('is carried by a planned route', () => {
+    expect(plannedRoute('cart', 'https://shop.example/cart')).toEqual({
+      subject: { id: 'cart', kind: 'route' },
+      address: 'https://shop.example/cart',
+    });
   });
 });

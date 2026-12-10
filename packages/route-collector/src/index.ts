@@ -21,7 +21,7 @@ import type { Collected, Collector, CollectorContext, Plan, PlannedSubject } fro
 export type { RouteCollectorOptions } from './options.js';
 export type { RouteExecutionOptions } from './execution.js';
 import type { RouteCollectorOptions } from './options.js';
-import { declaredOnce, discover, plannedRoute, rootNamed, routesFromFiles } from './sitemap.js';
+import { addressOf, declaredOnce, discover, plannedRoute, rootNamed, routesFromFiles } from './sitemap.js';
 import { pagesIn, serveStatic, type StaticServer } from './serve.js';
 
 /**
@@ -266,7 +266,7 @@ export function routeCollector(
 
           return widthsOf(
             {
-              subjects: Object.keys(resolved).map((id) => plannedRoute(id)),
+              subjects: Object.entries(resolved).map(([id, url]) => plannedRoute(id, addressOf(url, served?.baseUrl))),
               notObserved: [],
               warnings: [
                 `planned ${Object.keys(resolved).length} subject(s) from ${from}. ` +
@@ -287,7 +287,12 @@ export function routeCollector(
               'or `sitemap`, with `subjects.kind: "collector"`, to discover one',
           );
         }
-        return widthsOf({ ...plan, subjects: plan.subjects.map(rootNamed) }, options.widths, config.viewport);
+        const subjects = plan.subjects.map((planned) => {
+          const url = options.routes?.[planned.subject.id];
+          const address = url === undefined ? undefined : addressOf(url);
+          return rootNamed(address === undefined ? planned : { ...planned, address });
+        });
+        return widthsOf({ ...plan, subjects }, options.widths, config.viewport);
       },
 
       async collect(planned: PlannedSubject): Promise<Collected> {

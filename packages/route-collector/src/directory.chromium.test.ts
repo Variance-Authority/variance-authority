@@ -74,6 +74,8 @@ chromium_('a built directory as a suite', () => {
     // The root has no segment a baseline file can be named after, so the plan
     // names it, and the default `{title}/{name}-{engine}` can place it.
     expect(plan.subjects.find((planned) => planned.subject.id === '/')?.name).toBe('index');
+    // By path: the run's own server has another port next time.
+    expect(plan.subjects.map((planned) => planned.address).sort()).toEqual(['/', '/about']);
     // The trade is stated in the plan itself, because a discovered suite can
     // quietly stop watching a page that the build stopped producing.
     expect(plan.warnings.join(' ')).toContain('stops being watched');

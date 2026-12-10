@@ -29,6 +29,8 @@
 // compass: variance-authority.report
 
 export type { RunReport, ObservationRecord } from './format.js';
+export { originOf } from './origin.js';
+export type { SubjectOrigin } from './origin.js';
 export type { RegionRecord } from './region-record.js';
 export type { FindingRecord } from './finding-record.js';
 export type {

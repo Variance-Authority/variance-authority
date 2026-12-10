@@ -2,7 +2,8 @@ import { profileById, totalsOf, type SemanticSnapshot } from '@variance-authorit
 import { RasterStoreError } from '@variance-authority/raster';
 import { DEFAULT_ALONE_LIMIT } from '../config-sections.js';
 import { OperatorError } from '../exit.js';
-import { keyFor, type Plan, type PlannedSubject } from './collector.js';
+import type { Plan, PlannedSubject } from './collector.js';
+import { keyFor } from './plan.js';
 import { observeOne } from './observe-one.js';
 import type { SubjectHistory } from './history.js';
 import { customProperties } from './history-rows.js';
@@ -14,7 +15,7 @@ import { sensitivityLedgerOf } from './sensitivities.js';
 import { decoderFor } from './resources.js';
 import { assign, placedElsewhere } from './shard.js';
 import { costsOf } from './costs-entry.js';
-import { contextFor, timed } from './lanes.js';
+import { contextFor, placed, timed } from './lanes.js';
 import { acquire } from './acquire.js';
 import { budgetOf } from './budget.js';
 import type { ObserveContext, Outcome, RunOptions } from './run-context.js';
@@ -263,7 +264,7 @@ async function observeAll(
       try {
         const laned = contextFor({ ...context, budget: budget.of(index), said: (warning) => resaid.add(warning) }, lane);
         const outcome = await observeOne(planned, collected, steps === undefined ? laned : { ...laned, steps }, lane.collecting);
-        slots[index]!.push(timed(outcome, started, deps.elapsed, planned.declaredIn, steps?.taken));
+        slots[index]!.push(timed(placed(outcome, planned), started, deps.elapsed, planned.declaredIn, steps?.taken));
       } catch (error) {
         if (error instanceof RasterStoreError) {
           // Spec 0004: a store failure is not a verdict. Reporting an unreachable

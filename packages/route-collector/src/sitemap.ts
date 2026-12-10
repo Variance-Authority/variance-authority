@@ -70,8 +70,22 @@ export function subjectIdFor(url: string): string {
  * because the id is what an operator types back at `--subjects`. At a declared
  * width the root is `index @1280`, filed as `index-1280`, beside `about-1280`.
  */
-export function plannedRoute(id: string): PlannedSubject {
-  return rootNamed({ subject: { id, kind: 'route' } });
+export function plannedRoute(id: string, address?: string): PlannedSubject {
+  return rootNamed({ subject: { id, kind: 'route' }, ...(address === undefined ? {} : { address }) });
+}
+
+/**
+ * The part of a route's URL a report may carry: no credentials, and no query,
+ * which is where a protected preview takes its token.
+ *
+ * `servedAt` is the run's own file server. Its port changes every run, so a page
+ * it serves is addressed by its path. Absent for a URL no server answers.
+ */
+export function addressOf(url: string, servedAt?: string): string | undefined {
+  if (!URL.canParse(url)) return undefined;
+  const { protocol, origin, pathname, hash } = new URL(url);
+  if (protocol !== 'http:' && protocol !== 'https:') return undefined;
+  return `${origin === servedAt ? '' : origin}${pathname}${hash}`;
 }
 
 /** The same naming over a planned subject the route collector did not plan itself. */
