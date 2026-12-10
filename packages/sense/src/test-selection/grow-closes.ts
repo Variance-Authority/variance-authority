@@ -261,11 +261,11 @@ export function growCallers(now: Pick<GrowAreaOf, 'rows'>, id: string): GrowCall
   const row = now.rows.get(id);
   if (row === undefined) return undefined;
   const entered = new Map<string, number[]>();
-  for (const test of row.callers!) {
+  for (const test of row.callers) {
     const key = declaredCaseKey(test);
     entered.set(key, [...new Set(row.readings.filter((_, at) => row.records[at]!.tests.some((one) => one.loaded !== true && declaredCaseKey(one) === key)))]);
   }
-  return { file: row.file, region: row.region, callers: row.callers!, entered };
+  return { file: row.file, region: row.region, callers: row.callers, entered };
 }
 
 /** The readings whose own run shows `test` entering the region `joined` names, in reading order; none when it is not among its callers. */

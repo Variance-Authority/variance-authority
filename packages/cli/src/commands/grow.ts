@@ -38,7 +38,7 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
 export interface AreaRead extends GrowReadings {
   readonly ask: GrowAsk;
   readonly said: GrowArea;
-  /** Every region `said` holds, by id, folded parts apart: what `--closes` reads the change's standing from. */
+  /** Every region `said` holds, by id, folded parts apart, and the rows they were joined from: what `--closes` reads the change's standing from, and `valuesRead` each function's cases. */
   readonly now: GrowAreaOf;
   /** The record each asked file's rows are said in: the text its functions are read in. */
   readonly cuts: ReadonlyMap<string, RecordOfRows | undefined>;
