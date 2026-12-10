@@ -415,9 +415,9 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 | `GET /review/builds/{id}` | review or view | one build: its subjects, their verdicts, their regions, the docket |
 | `POST /review/builds/{id}/subjects/{subject}/decision` | review | `{"decision":"approved"\|"rejected","by":"…","note":"…","baselineVersion":"…"}`. 409 when an approval's baseline moved since `baselineVersion` where this build changed it too, below |
 | `GET /review/builds/{id}/subjects/{subject}/{before\|after\|diff}.png` | review or view | one image, immutable and cacheable |
-| `GET /review/catalog[?query&after&limit]` | review or view | every subject the project has, in the order of [the catalog](#the-catalog) |
+| `GET /review/catalog[?query&after]` | review or view | every subject the project has, in the order of [the catalog](#the-catalog) |
 | `GET /review/catalog/picture?subject&picture` | review or view | the picture a catalog item or a note names, immutable and cacheable |
-| `GET /review/catalog/versions?subject[&picture&from&after&limit]` | review or view | the pictures kept of a subject, and its variants, for [comparing](#comparing-two-pictures) |
+| `GET /review/catalog/versions?subject[&picture&from&after]` | review or view | the pictures kept of a subject, and its variants, for [comparing](#comparing-two-pictures) |
 | `GET /review/changelog[?component&subject&since&limit]` | review, share or view | every approval, grouped by shape |
 | `GET /review/decisions[?build&subject&limit]` | review, share or view | every decision, newest first, reversals included: `{"decisions":[{"build","subject","decision","by","at","note"}]}`. Names `build`, `subject` or both; `limit` defaults to 200 and goes no higher |
 | `POST /review/sweep[?days=N]` | review | retention, below |
@@ -708,8 +708,7 @@ it goes, and the page gives the date of the oldest kept build.
 `{"items":[{"subject","section","path","origin","latest","picture","missing","notes"}],"next","buildsSince"}`.
 A subject with no `picture` has `missing`, whose `because` is `expired`, `elsewhere`,
 `not-sent` or `unknown`. Pass `next` back as `after` for the page that follows; the
-last page has none.
-`limit` defaults to 200, and above 500 it answers 400.
+last page has none. A page holds 200 subjects.
 
 ## Comparing two pictures
 
@@ -742,7 +741,7 @@ the other.
 `from` is the place that keeps the picture, such as `after:ci-102`. Ask for a
 `picture` by its id, and it is listed whichever page its build is on. Add a `from` to
 prefer one place when several keep it. Only the first page has the baselines and
-`variants`. `limit` counts builds. It defaults to 100, and above 500 it answers 400.
+`variants`. A page holds 100 builds.
 Pass `next` back as `after` for older builds; the last page has none.
 
 ## Notes

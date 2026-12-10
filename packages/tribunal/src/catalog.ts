@@ -13,9 +13,7 @@ import { HELD, pictureHeld } from './subjects.js';
  * retains nothing of its own, so it lists what the sweep left.
  */
 
-/** The most subjects one page holds. */
-export const CATALOG_LIMIT = 500;
-
+/** How many subjects one page holds. */
 const CATALOG_PAGE = 200;
 
 export interface CatalogItem extends CatalogPlace {
@@ -70,7 +68,6 @@ export interface CatalogQuery {
   /** Words that must each be in the id, title, name, address, file or a component. */
   readonly query?: string | undefined;
   readonly after?: CatalogCursor | undefined;
-  readonly limit?: number | undefined;
 }
 
 /** The place and the id of the last subject read. */
@@ -92,7 +89,7 @@ export function createCatalog({
   readonly project: string;
 }): Catalog {
   return {
-    async page({ query = '', after = ['', ''], limit = CATALOG_PAGE }) {
+    async page({ query = '', after = ['', ''] }) {
       const words = query.split(/\s+/).filter((word) => word !== '');
       // `instr`, because D1 refuses a `LIKE` pattern over 50 bytes and a file
       // path is longer. One more row than the page says whether there is a next.
@@ -129,15 +126,15 @@ export function createCatalog({
                LEFT JOIN baselines k ON k.rowid = page.baseline
               ORDER BY page.place, page.subject`,
           )
-          .bind(project, after[0], after[1], JSON.stringify(words), limit + 1),
+          .bind(project, after[0], after[1], JSON.stringify(words), CATALOG_PAGE + 1),
         db.prepare('SELECT at FROM builds WHERE project = ? ORDER BY at_ms LIMIT 1').bind(project),
       ]);
 
       const rows = listed?.results ?? [];
-      const last = rows.length > limit ? rows[limit - 1] : undefined;
+      const last = rows.length > CATALOG_PAGE ? rows[CATALOG_PAGE - 1] : undefined;
       const since = oldest?.results[0];
       return {
-        items: rows.slice(0, limit).map(toItem),
+        items: rows.slice(0, CATALOG_PAGE).map(toItem),
         ...(last === undefined
           ? {}
           : { next: JSON.stringify([text(last, 'place', WHAT), text(last, 'subject', WHAT)]) }),
