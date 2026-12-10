@@ -370,7 +370,7 @@ export function withTestSelection(
     // First, so a setup file of the project's that loads an instrumented
     // module finds the probe log its header resolves.
     setupFiles: [seam, ...setupFiles],
-    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries), ...selectionPlugins(options, coverageFile, root, configRoot), refuseAddedFound],
+    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries), ...selectionPlugins(options, coverageFile, root, configRoot)],
     reporters: [...reporters, reporter],
     tools: {
       ...config.tools,
@@ -380,7 +380,7 @@ export function withTestSelection(
       // other pre loader, and the post rule first, after every other post
       // loader.
       rspack: [
-        ...array(config.tools?.rspack),
+        ...array(config.tools?.rspack), refuseAddedFound,
         (rspack: { entry?: unknown; module?: { rules?: unknown[] } }) => {
           // Here and not at the wrap: `--project` leaves out a project after it
           // is wrapped, and it builds nothing. Rstest still builds a project

@@ -36,12 +36,7 @@ function refuseAdded(file: string): void {
   handover()?.found(file);
 }
 
-/** The part of Rsbuild's plugin API the plugin below reads: the Rspack configuration, with its plugins. */
-interface RspackConfiguring {
-  readonly modifyRspackConfig: (modify: (config: { plugins?: unknown[] }) => void) => void;
-}
-
-/** The part of Rspack's compiler it taps: what each module resolved to, of any kind. */
+/** The part of Rspack's compiler the plugin below taps: what each module resolved to, of any kind. */
 interface ResolvingCompiler {
   readonly hooks: { readonly normalModuleFactory: { readonly tap: (name: string, handler: (factory: { readonly hooks: { readonly afterResolve: { readonly tap: (name: string, handler: (data: { readonly createData?: { readonly resource?: string } }) => void) => void } } }) => void) => void } };
 }
@@ -49,14 +44,13 @@ interface ResolvingCompiler {
 const FOUND = 'variance-authority:janus-found';
 
 /**
- * Tells a `variance janus` run of every module Rspack resolved below Node, so a file the checkout added is refused by
- * name whatever loads it: a JSON file, an asset or a context's member never reaches the selection loader.
+ * Adds to an Rspack configuration a plugin that tells a `variance janus` run of every module Rspack resolved below
+ * Node, so a file the checkout added is refused by name whatever loads it: a JSON file, an asset or a context's member
+ * never reaches the selection loader.
  */
-export const refuseAddedFound = {
-  name: FOUND,
-  setup: (api: RspackConfiguring) => api.modifyRspackConfig((config) => {
-    config.plugins = [...(config.plugins ?? []), { apply: (compiler: ResolvingCompiler) => compiler.hooks.normalModuleFactory.tap(FOUND, (factory) => factory.hooks.afterResolve.tap(FOUND, ({ createData }) => {
-      if (createData?.resource !== undefined) refuseAdded(cleanId(createData.resource));
-    })) }];
-  }),
-};
+export function refuseAddedFound(config: { plugins?: unknown[] }): void {
+  const plugin = { apply: (compiler: ResolvingCompiler) => compiler.hooks.normalModuleFactory.tap(FOUND, (factory) => factory.hooks.afterResolve.tap(FOUND, ({ createData }) => {
+    if (createData?.resource !== undefined) refuseAdded(cleanId(createData.resource));
+  })) };
+  config.plugins = [...(config.plugins ?? []), plugin];
+}
