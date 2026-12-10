@@ -230,14 +230,27 @@ describe('the notes page', () => {
     expect(older.querySelector('.va-concern-state')?.textContent).toBe('open');
   });
 
-  it('writes on the side of a kept build, and links that build', async () => {
+  it('links the build a note was written on, and writes another wherever the picture is kept now', async () => {
     const built: Concern = { ...NOTE, build: 'ci-3', picture: { id: 'a', side: 'before', held: true } };
     await open({ page: 'notes' }, { notes: () => ({ concerns: [built] }) });
     expect(host.querySelector('a[href="/builds/ci-3/subjects/story%3Acart"]')).not.toBeNull();
     await press('Write another on this picture');
     await write('Better before');
 
-    expect(sent).toEqual([expect.objectContaining({ build: 'ci-3', side: 'before', picture: 'a' })]);
+    // `ci-3` may have been pushed again without the picture, so the note does not name it.
+    expect(sent).toEqual([
+      { to: '/review/concerns/raise', picture: 'a', subject: 'story:cart', title: 'Better before', by: 'marina', state: 'noted' },
+    ]);
+  });
+
+  it('puts the form away when it is cancelled', async () => {
+    await open({ page: 'notes' });
+    await press('Write another on this picture');
+    await press('Cancel');
+
+    expect(host.querySelector('.va-concern-form')).toBeNull();
+    expect(buttons()).toContain('Write another on this picture');
+    expect(sent).toEqual([]);
   });
 
   it('keeps what was typed when the service refuses it, and says why', async () => {
