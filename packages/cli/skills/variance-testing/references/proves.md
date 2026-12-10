@@ -71,8 +71,8 @@ entered its region failed under it or proved it, and the names of those that
 survived it. Which of the two it counts depends on how much the break took.
 
 The break of a whole region, `returns nothing`, `skipped` or `always taken`,
-counts the tests that `failed`, wherever they stopped, as `1/1 failed: 1 at
-test/admit.test.ts:11`. Such a test needs the region to run. Almost any use of
+counts the tests that `failed`, wherever they stopped, as
+`1/1 failed: 1 at <path:line>`. Such a test needs the region to run. Almost any use of
 a function fails once it returns `undefined`, so the failure does not say that
 a check reads what the region works out: the same test can pass with the
 function's `&&` made `||`. Look for that in the fine breaks of the same lines.
