@@ -126,3 +126,11 @@ and leaves none untried.
 - Verdicts on db against the build before 2216, which broke nothing there.
 - An idle machine. Another session was building; each timed raw row carries its load average, and
   `fixed.jsonl` does not.
+
+## Breaks of whole regions
+
+Of the 2443 rows of the 16 files in section 1, asked with the build of pull request 2306,
+534 are breaks of a whole region that some test failed under, and 181 that only survived.
+At least 55 of the 181 are contradicted by another row of the same answer. From this folder,
+`node whole.mjs raw/whole.jsonl --list` counts them and names the 55; `whole-rows.mjs` made the rows.
+The asks ran beside other work, so a row may read hung that would not on a quiet machine.
