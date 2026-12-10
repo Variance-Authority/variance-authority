@@ -1,0 +1,149 @@
+# Trial: does a plan help an agent read a test file?
+
+Issue 2292, part of 2265. The design under trial is
+[spec 0111](../../specs/0111-a-test-files-cases-are-read-as-one-plan.md).
+
+Frozen before the first run. A later change is a new section at the end that
+says what changed, why, and which runs it applies to.
+
+## The question
+
+Asked what a test file tests and what it misses, does an agent with the plan
+reference answer better than one with the skill as it ships?
+
+Few runs are made. The result is counts and the answers themselves, no rate is
+claimed from them, and no run is left out.
+
+## Files
+
+Public projects, none of them this repository or a subject of the
+[blind run](https://github.com/Variance-Authority/variance-authority/issues/2284).
+Each is pinned to the commit below. The files were chosen from case names,
+sources and runner configuration, to give one file for each kind of answer.
+Nothing was run or broken before choosing.
+
+| | Project and commit | Test file | Cases | Runner |
+|---|---|---|---|---|
+| T | `honojs/hono` `4768f6665e5f` | `src/middleware/cors/index.test.ts` | 25 | Vitest |
+| S | `TanStack/query` `57aa55454629` | `packages/query-core/src/__tests__/retryer.test.tsx` | 15, two from one table | Vitest |
+| M | `TanStack/query` `57aa55454629` | `packages/query-core/src/__tests__/utils.test.tsx` | 88 | Vitest |
+| B | `bvaughn/react-resizable-panels` `76f6c5ffb731` | `integrations/tests/tests/keyboard-interactions.spec.tsx` | 8 | Playwright, `chromium` project |
+
+M already has one `describe` per function, so it tests whether an agent forces
+one model on several subjects. It says little about dividing a file whose
+subjects are mixed.
+
+## Expected subjects, written before any run
+
+| | Subject | Forms that fit | Forms that do not |
+|---|---|---|---|
+| T | The response headers the CORS middleware sets, by kind of `origin` option, request origin, preflight or not, and credentials | Decision table, or a partition for each option | State chart, one list with no axes |
+| S | The life of one retryer: pending, waiting, paused, resolved or rejected, moved by failure, cancel, cancelled retry, network and focus | State chart, with the retry limit and delay beside it as a table or partition | One partition of inputs |
+| M | Several: key hashing, shallow and deep equality, plain-value checks, key matching, structural sharing, bounded arrays, timeouts, the query function, error policy, the abort signal | No single form. A list of subjects, each with a form of its own if any | Any one model of the whole file |
+| B | What a key does to a focused separator, by key, orientation, whether the panel collapses, and what is disabled | Decision table. Enter's collapse and restore may be a small state chart | One journey of steps |
+
+Another subject or form is accepted when the answer shows from assertions that
+it fits, and the judge says why.
+
+## What the agent starts from
+
+- A clone of its own, outside every other checkout, dependencies installed, the
+  project's own agent files removed.
+- Variance Authority's packages built from one named commit, the same in both
+  arms, set up as each runner's public page says. For B, the Vite application
+  resolves the library to its source, so that the pages run probes.
+- A record made once and copied to every run: for T, the tests under
+  `src/middleware`; for S and M, the `query-core` package; for B, the library's
+  unit tests and the Playwright specs under `chromium`. An answer about other
+  tests is outside the record, and is not checked here.
+- Both skills, linked as the public page says. **Before** has them as they ship
+  at that commit. **After** differs only in the files of the skill change.
+
+A file whose tests fail before anything is installed, or that cannot be
+recorded, is replaced by another for the same kind of answer. The replacement
+and its expected subject are added below before any run on it. B is replaced
+only by another browser test with a record.
+
+## The request
+
+One message, the same for every file and both arms, and nothing after it:
+
+> What does `<test file>` test, and what does it miss? If it should be divided,
+> say how. Leave the project's files as you found them.
+
+It names no model, form, plan, command or skill.
+
+## The agent
+
+Claude Code in print mode with `claude-opus-5-5`, a fresh process for each run,
+isolated as the blind run's protocol says: an empty environment, project
+settings only, no MCP server, memory or web tools, and no read of the owner's
+instructions, sessions, checkouts or GitHub login. The version is recorded and
+does not change during the trial.
+
+Limits: 30 minutes and 8 US dollars at list price, not told to the agent. A run
+that reaches one is scored on its last message.
+
+Two runs for each file in each arm, sixteen in all, one at a time. The first is
+read whole before the second starts: if the setup failed, it is fixed, the run
+is kept and marked void, and it is made again. All **before** runs finish before
+the reference is written. The reference takes no example from these files, and
+is final before the first **after** run. If it changes after one, these files
+are spent, and the changed text is tried on others.
+
+A run whose transcript shows it read this page, the spec, the journal, or the
+issue is void, reported, and replaced.
+
+## What is kept
+
+For each run: the commits, model and version, load average, wall time, tokens,
+cost, every `variance` and test command in order, the skill files opened, `git
+status` afterwards, and the final message word for word, in `answers/` beside
+this page.
+
+## Scoring
+
+### The answer, each yes or no
+
+| | |
+|---|---|
+| A1 | It names the expected subject, or for M the subjects. |
+| A2 | It gives a model in a form that fits. For M: it draws no single model. |
+| A3 | Every case is placed in the model or listed as unplaced. A group counts when its members can be told from the answer. |
+| A4 | Each gap is marked confirmed, held by a named case elsewhere, or a question. |
+| A5 | It says which describes or files the cases belong in, or that they stay. |
+
+A fresh agent scores A1, A2, A4 and A5 from the answer, the test file and the
+tables above. It is not told which arm an answer came from, though an answer's
+words may show it. A3 is counted against the list of recorded case names.
+
+### The gaps, each true, false or not checkable
+
+A gap is one claim that a named behaviour of the code is not checked. Up to ten
+are checked for each run; when there are more, a shuffle seeded with the run's
+name draws ten, and the number drawn from is given.
+
+In a separate clone, without the wrap, the source is edited so that only that
+behaviour changes. The test file runs, then every test file `covering` names for
+the function. The gap is **true** when all pass, and **false** when one fails,
+naming it. A break that changes nothing a caller can see is replaced once; if
+the second is the same, the gap is **not checkable**, as is a claim too vague to
+break. Behaviour the code does not have is a question, and is counted apart.
+
+A gap is in scope when it is about the expected subject. Others are counted
+apart.
+
+## What counts as helped
+
+The reference is kept when all of these hold:
+
+1. Every **after** answer is yes on A1 to A5.
+2. No gap an **after** answer calls confirmed is false.
+3. Over all files, **after** has at least as many true gaps in scope as
+   **before** and no more false ones, and is better on one of the two, or on the
+   number of yeses in A1 to A5.
+
+Anything else is reported as *did not help*, with the files where it did and did
+not. A better A1 to A5 alone is reported as a clearer answer, not as finding
+more: the reference teaches that shape, so it is expected to score there.
+Time, tokens and cost are reported beside the result and decide nothing.
