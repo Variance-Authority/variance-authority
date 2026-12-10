@@ -445,11 +445,9 @@ runs`.
 
 ## Judge a project's tests
 
-Asked how good a project's tests are, with no change in hand, record the
-checkout first, then read where no test ran, which tests `proves` finds would
-not notice their code broken, and which classes of value `grow --function` says
-no case handed. Coverage is the first of these, never the judgement.
-[Judge a project](references/judge-a-project.md) is the order.
+Asked how good a project's tests are, with no change in hand, follow
+[judge a project](references/judge-a-project.md): coverage says where to look,
+`proves` and `grow`'s Values say how good a test is.
 
 ## See which regions a test would not notice broken
 
