@@ -60,6 +60,8 @@ source themselves, so the recording hands them the old text: the
 `withTestSelection` loader under Rstest, and the `testSelectionProbes` plugin
 under `vite build`. Without it every such run fails as unread, and a file the
 change added that the build finds stops the run with its name.
+An app that Rspack builds through `testSelectionRule`, such as an Rsbuild
+app or a Storybook preview, is not served yet: its run fails as unread.
 
 ## Next to mutation testing
 
