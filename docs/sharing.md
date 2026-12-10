@@ -981,7 +981,7 @@ curl -s -H "Authorization: Bearer $VARIANCE_SHARE_TOKEN" https://variance.exampl
 ```
 
 ```text
-{"service":"variance-authority-tribunal","api":9,"schema":22}
+{"service":"variance-authority-tribunal","api":11,"schema":23}
 ```
 
 `/version` answers any of the deployment's tokens and refuses any other with
@@ -1021,7 +1021,7 @@ variance ask concerns --build ci-42
 
 ```text
 https://variance.example.com: 1 concern seen in build ci-42, in the order they were raised.
-build ci-42, over every subject it showed: 1 open, 0 investigating, 0 resolved.
+build ci-42, over every subject it showed: 1 open, 0 investigating, 0 resolved, 0 noted.
 
   #7  open  cart/empty  ci-42  "The border is clipped"
       region 154,85 24x18 on Button

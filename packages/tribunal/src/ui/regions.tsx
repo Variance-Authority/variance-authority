@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import type { RegionRecord } from '@variance-authority/report';
 import type { SubjectView } from '../review.js';
-import { number } from './text.js';
+import { count, magnitude, number } from './text.js';
 
 /**
  * The boxes, and the table that names them.
@@ -191,6 +191,33 @@ export function RegionTable({
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** What the run measured of its own pair. */
+export function Measured({
+  subject,
+  ...table
+}: { readonly subject: SubjectView; readonly sourced: boolean | undefined } & RegionFocus): ReactElement {
+  return (
+    <>
+      <p className="va-pixels">
+        {magnitude(subject)}
+        {subject.truncated === undefined ? null : (
+          <>
+            {' '}
+            · {count(subject.truncated.regions, 'further region')} ({number(
+              subject.truncated.pixels,
+            )}px) were not recorded
+          </>
+        )}
+        {subject.missingFonts === undefined || subject.missingFonts.length === 0 ? null : (
+          <> · fonts missing at render: {subject.missingFonts.join(', ')}</>
+        )}
+      </p>
+
+      <RegionTable subject={subject} {...table} />
+    </>
   );
 }
 

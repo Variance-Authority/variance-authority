@@ -10,12 +10,16 @@
  * order, so *Show more* continues the last folder and never reopens an earlier one.
  */
 
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useCallback, useState, type ReactElement } from 'react';
 import type { CatalogItem, CatalogPage as Answer } from '../catalog.js';
 import type { CatalogSection } from '../catalog-place.js';
+import { fromText } from '../kept-from.js';
 import type { ReviewClient } from './client.js';
+import { Concerns } from './concerns.js';
+import { Rest, SearchForm, usePages } from './paged.js';
+import { useReading } from './reading.js';
 import type { Route } from './route.js';
-import { Failure, Go, Skeleton, Topbar, messageOf, type Loaded } from './shell.js';
+import { Go, Topbar } from './shell.js';
 import { when } from './text.js';
 
 const SAID: Readonly<Record<CatalogSection, string>> = {
@@ -25,70 +29,38 @@ const SAID: Readonly<Record<CatalogSection, string>> = {
   none: 'No known origin',
 };
 
-/** Mounted anew for each search, so an answer to the last one has nowhere to land. */
+const joinPages = (had: Answer, page: Answer): Answer => ({ ...page, items: [...had.items, ...page.items] });
+
+/** Mounted anew for each search, so it opens on its own loading and not on the last one's list. */
 export function CatalogPage({
   client,
+  reviewer,
   query,
   go,
 }: {
   readonly client: ReviewClient;
+  readonly reviewer: string;
   readonly query?: string | undefined;
   readonly go: (route: Route) => void;
 }): ReactElement {
-  const [read, setRead] = useState<Answer>();
-  const [asking, setAsking] = useState<Loaded<null>>({ state: 'loading' });
-
-  const load = useCallback(
-    async (after?: string): Promise<void> => {
-      setAsking({ state: 'loading' });
-      try {
-        const page = await client.catalog({ query, after });
-        setRead((had) =>
-          after === undefined || had === undefined ? page : { ...page, items: [...had.items, ...page.items] },
-        );
-        setAsking({ state: 'ready', value: null });
-      } catch (error) {
-        setAsking({ state: 'failed', why: messageOf(error) });
-      }
-    },
-    [client, query],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const ask = useCallback((after?: Answer) => client.catalog({ query, after: after?.next }), [client, query]);
+  const pages = usePages(ask, joinPages);
+  const { read } = pages;
 
   return (
     <div className="va-app">
       <Topbar crumbs={[{ at: { page: 'builds' }, say: 'Builds' }]} go={go} title="Catalog" />
       <div className="va-body va-scroll">
         <div className="va-page va-catalog">
-          <form
-            role="search"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const words = String(new FormData(event.currentTarget).get('query') ?? '').trim();
-              go({ page: 'catalog', ...(words === '' ? {} : { query: words }) });
-            }}
-          >
-            <input
-              type="search"
-              name="query"
-              defaultValue={query}
-              aria-label="Search the catalog"
-              placeholder="Name, title, address, file or component"
-            />
-            <button type="submit">Search</button>
-          </form>
+          <SearchForm
+            query={query}
+            label="Search the catalog"
+            placeholder="Name, title, address, file or component"
+            onSearch={(words) => go({ page: 'catalog', ...words })}
+          />
 
-          {read === undefined ? null : <Shown page={read} query={query} client={client} go={go} />}
-          {asking.state === 'loading' ? <Skeleton bars={3} label="Loading the catalog" /> : null}
-          {asking.state === 'failed' ? <Failure why={asking.why} retry={() => void load(read?.next)} /> : null}
-          {asking.state === 'ready' && read?.next !== undefined ? (
-            <button type="button" onClick={() => void load(read.next)}>
-              Show more
-            </button>
-          ) : null}
+          {read === undefined ? null : <Shown page={read} query={query} client={client} reviewer={reviewer} go={go} />}
+          <Rest pages={pages} label="Loading the catalog" />
         </div>
       </div>
     </div>
@@ -99,11 +71,13 @@ function Shown({
   page,
   query,
   client,
+  reviewer,
   go,
 }: {
   readonly page: Answer;
   readonly query: string | undefined;
   readonly client: ReviewClient;
+  readonly reviewer: string;
   readonly go: (route: Route) => void;
 }): ReactElement {
   return (
@@ -122,7 +96,7 @@ function Shown({
         <p>{query === undefined ? 'Nothing is in the catalog yet.' : `Nothing matches “${query}”.`}</p>
       )}
       {treeOf(page.items).map((folder) => (
-        <FolderView key={folder.name} folder={folder} client={client} go={go} />
+        <FolderView key={folder.name} folder={folder} client={client} reviewer={reviewer} go={go} />
       ))}
     </>
   );
@@ -164,10 +138,12 @@ function joined(folder: Folder): Folder {
 function FolderView({
   folder,
   client,
+  reviewer,
   go,
 }: {
   readonly folder: Folder;
   readonly client: ReviewClient;
+  readonly reviewer: string;
   readonly go: (route: Route) => void;
 }): ReactElement {
   return (
@@ -176,24 +152,40 @@ function FolderView({
       {folder.items.length === 0 ? null : (
         <ul className="va-shelf">
           {folder.items.map((item) => (
-            <ItemView key={item.subject} item={item} client={client} go={go} />
+            <ItemView key={item.subject} item={item} client={client} reviewer={reviewer} go={go} />
           ))}
         </ul>
       )}
       {folder.folders.map((each) => (
-        <FolderView key={each.name} folder={each} client={client} go={go} />
+        <FolderView key={each.name} folder={each} client={client} reviewer={reviewer} go={go} />
       ))}
     </details>
   );
 }
 
+function whyMissing(missing: CatalogItem['missing']): string {
+  switch (missing?.because) {
+    case 'expired':
+      return `Picture expired with build ${missing.build}.`;
+    case 'elsewhere':
+      return 'No picture here. This project keeps its baselines somewhere else.';
+    case 'not-sent':
+      return 'No picture. The run sent no new one.';
+    case 'unknown':
+    case undefined:
+      return 'No picture. The reason is unknown.';
+  }
+}
+
 function ItemView({
   item,
   client,
+  reviewer,
   go,
 }: {
   readonly item: CatalogItem;
   readonly client: ReviewClient;
+  readonly reviewer: string;
   readonly go: (route: Route) => void;
 }): ReactElement {
   const { subject, origin, latest, picture } = item;
@@ -201,7 +193,7 @@ function ItemView({
   return (
     <li className="va-shelved" data-subject={subject}>
       {picture === undefined ? (
-        <span className="va-shelf-picture va-note">No picture kept</span>
+        <span className="va-shelf-picture va-note">{whyMissing(item.missing)}</span>
       ) : (
         <img className="va-shelf-picture" src={client.pictureUrl(subject, picture.id)} alt={name} loading="lazy" />
       )}
@@ -222,10 +214,75 @@ function ItemView({
       )}
       {latest === undefined || picture === undefined || picture.build === latest.build ? null : (
         <span className="va-note">
-          {picture.build === undefined ? 'Picture is the baseline' : `Picture from ${picture.build}`}
+          {picture.build !== undefined
+            ? `Picture from ${picture.build}`
+            : picture.sameAs === undefined
+              ? 'Picture is the baseline'
+              : `Picture is the baseline, the same as in ${picture.sameAs}`}
         </span>
       )}
+      {picture === undefined ? null : (
+        <Go
+          to={{
+            page: 'compare',
+            a: { subject, picture: picture.id, ...(picture.build === undefined ? {} : { from: fromText({ side: 'after', build: picture.build }) }) },
+          }}
+          go={go}
+        >
+          Compare
+        </Go>
+      )}
+      <Notes item={item} client={client} reviewer={reviewer} />
     </li>
+  );
+}
+
+/** What people wrote about the subject, read when it is opened, and the form for the picture shown. */
+function Notes({
+  item: { subject, picture, notes },
+  client,
+  reviewer,
+}: {
+  readonly item: CatalogItem;
+  readonly client: ReviewClient;
+  readonly reviewer: string;
+}): ReactElement | null {
+  const viewing = useReading();
+  const [opened, setOpened] = useState<{ readonly state: 'noted'; readonly seq: number }>();
+  const [writing, setWriting] = useState(false);
+  const [written, setWritten] = useState(0);
+  const count = notes + written;
+  // With no note to list, a closed form leaves nothing open.
+  const expanded = opened !== undefined && (count > 0 || writing);
+  const ask = (): void => setOpened({ state: 'noted', seq: 1 });
+  if (count === 0 && (viewing || picture === undefined)) return null;
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => (expanded ? setOpened(undefined) : ask())}
+      >
+        {count === 0 ? 'Write a note' : `Notes (${count})`}
+      </button>
+      {opened === undefined ? null : (
+        <Concerns
+          client={client}
+          reviewer={reviewer}
+          on={picture && { picture: picture.id, ...(picture.build === undefined ? {} : { build: picture.build }) }}
+          subject={{ subject, regions: [] }}
+          asked={opened}
+          onWriting={setWriting}
+          // A concern with one step was raised just now; more steps is one that moved.
+          onChanged={(concern) => concern.events.length === 1 && setWritten((had) => had + 1)}
+        />
+      )}
+      {!expanded || writing || viewing || picture === undefined ? null : (
+        <button type="button" onClick={ask}>
+          Write a note
+        </button>
+      )}
+    </>
   );
 }
 

@@ -104,6 +104,17 @@ describe('the catalog', () => {
     expect(buildsSince).toBe('2026-06-01T10:00:00.000Z');
   });
 
+  it('counts what was written about each subject, in whatever state', async () => {
+    await push([seen('one'), seen('two')]);
+    await put({ subject: 'one' });
+    const [{ picture }] = (await catalog({ query: 'one' })).items as [CatalogPage['items'][number]];
+    for (const state of ['noted', 'open']) {
+      const raised = await call('/review/concerns/raise', REVIEW, { picture: picture!.id, subject: 'one', title: 'A', by: 'marina', state });
+      expect(raised.status).toBe(201);
+    }
+    expect((await catalog()).items.map(({ subject, notes }) => [subject, notes])).toEqual([['one', 2], ['two', 0]]);
+  });
+
   it('finds a subject by its id, title, name, address, file and component', async () => {
     await push([seen('story:one', CARD), seen('route-two', CART), seen('three')], {
       composition: {
@@ -266,6 +277,11 @@ describe('the catalog', () => {
     for (const { parent } of seeks) {
       expect(plan.results.filter((step) => step.parent === parent).map((step) => step.detail)).toHaveLength(1);
     }
+    // Nor is every build that drew a baseline sorted to name one of them.
+    const naming = plan.results.filter((step) => step.detail.startsWith('SEARCH e ')).map((step) => step.parent);
+    expect(naming).toHaveLength(3);
+    const sorted = plan.results.filter((step) => step.detail === 'USE TEMP B-TREE FOR ORDER BY');
+    expect(sorted.filter((step) => naming.includes(step.parent))).toEqual([]);
   });
 
   it('forgets a subject once the sweep took its last build and no baseline holds it', async () => {

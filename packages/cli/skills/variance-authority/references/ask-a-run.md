@@ -120,7 +120,7 @@ Button
 - **`concerns --build <id>` or `--subject <id>` — before changing a render a
   reviewer flagged, or proposing its baseline.** What reviewers suspect without
   having decided: each concern's title, its state (`open`, `investigating`,
-  `resolved`), the region and component it is about, what the reviewer pointed
+  `resolved`, or `noted` for a remark that asks for nothing), the region and component it is about, what the reviewer pointed
   at, and every step since with its note and hypothesis. `--build` reads the
   concerns on every subject that build showed, whichever build raised them, and
   counts them by state; `--state open` keeps the ones nobody has picked up. It

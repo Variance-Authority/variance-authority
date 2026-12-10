@@ -201,7 +201,7 @@ describe('ReviewApp', () => {
       window.history.replaceState(null, '', '/');
     }
 
-    expect(host.textContent).toContain('the catalog and the changelog');
+    expect(host.textContent).toContain('the catalog, the notes and the changelog');
   });
 
   it('says the list is empty only when the service said so', async () => {

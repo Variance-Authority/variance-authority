@@ -10,6 +10,7 @@
 
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { ConcernState } from '../concern-types.js';
+import { fromText } from '../kept-from.js';
 import type { Decision, SubjectView } from '../review-types.js';
 import { ActionBar, type Place } from './action-bar.js';
 import { BaselineMovedNotice, movedOf } from './baseline-moved.js';
@@ -25,7 +26,7 @@ import { MovedHere } from './moved.js';
 import { Repeated } from './repeated.js';
 import type { Route } from './route.js';
 import { senseOfSubject } from './sense.js';
-import { messageOf } from './shell.js';
+import { Go, messageOf } from './shell.js';
 import { count, number } from './text.js';
 import { Viewer } from './viewer.js';
 
@@ -140,6 +141,10 @@ export function SubjectPanel({
   };
 
   const gaps = gapsOf(subject);
+  const kept = (['before', 'after'] as const).flatMap((side) => {
+    const picture = subject.pictures?.[side];
+    return picture === undefined ? [] : { subject: subject.subject, picture, from: fromText({ side, build }) };
+  });
 
   return (
     <section className="va-subject">
@@ -170,6 +175,13 @@ export function SubjectPanel({
           {siblings}
 
           <Viewer client={client} build={build} subject={subject} sourced={sourced} />
+          {go === undefined || kept.length === 0 ? null : (
+            <p>
+              <Go to={{ page: 'compare', a: kept[0]!, ...(kept[1] === undefined ? {} : { b: kept[1] }) }} go={go}>
+                Compare with another version or variant
+              </Go>
+            </p>
+          )}
         </div>
       </div>
 
@@ -177,6 +189,7 @@ export function SubjectPanel({
         <Concerns
           client={client}
           reviewer={reviewer}
+          on={{ build }}
           build={build}
           subject={subject}
           asked={asked}

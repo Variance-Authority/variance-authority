@@ -1,9 +1,10 @@
 import type { ObservationRecord, SubjectOrigin } from '@variance-authority/report';
 import type { D1Like, R2Like } from './bindings.js';
 import { placeFrom, type CatalogPlace } from './catalog-place.js';
-import { optionalText, text, type Row } from './review-rows.js';
+import { number, optionalText, text, type Row } from './review-rows.js';
 import { recordedImage } from './objects.js';
-import { HELD } from './subjects.js';
+import { HELD, newestBuild, pictureHeld } from './subjects.js';
+import { everyWord, holdsWord, wordsOf } from './word-search.js';
 
 /**
  * Everything this deployment knows a project has, read a page at a time.
@@ -37,8 +38,24 @@ export interface CatalogItem extends CatalogPlace {
     readonly id: string;
     /** The build that kept it. Absent when it is a baseline's. */
     readonly build?: string;
+    /** For a baseline's, a kept build that drew the same picture, the approved one first. Absent when none is known. */
+    readonly sameAs?: string;
   };
+  /** Why there is no picture. Present exactly when {@link picture} is absent. */
+  readonly missing?: MissingPicture;
+  /** How many concerns were ever raised on it, in any state. */
+  readonly notes: number;
 }
+
+/**
+ * - `expired`: the sweep removed `build`, the last removed one that had a picture.
+ * - `elsewhere`: the latest run found it unchanged from a baseline, and none is kept here.
+ * - `not-sent`: the latest run sent no new one, and no removed build is known to have had one.
+ * - `unknown`: none of these can be established.
+ */
+export type MissingPicture =
+  | { readonly because: 'expired'; readonly build: string }
+  | { readonly because: 'elsewhere' | 'not-sent' | 'unknown' };
 
 export interface CatalogPage {
   readonly items: readonly CatalogItem[];
@@ -74,44 +91,34 @@ export function createCatalog({
 }): Catalog {
   return {
     async page({ query = '', after = ['', ''] }) {
-      const words = query.split(/\s+/).filter((word) => word !== '');
-      // `instr`, because D1 refuses a `LIKE` pattern over 50 bytes and a file
-      // path is longer. One more row than the page says whether there is a next.
+      // One more row than the page says whether there is a next.
       const [listed, oldest] = await db.batch<Row>([
         db
           .prepare(
             `WITH page AS (
-               SELECT subject, place, origin,
-                      ${newestBuild('')} AS build,
-                      ${newestBuild('AND s.after_key IS NOT NULL')} AS drawn,
-                      (SELECT b.object_key FROM baselines b
-                        WHERE b.project = subjects.project AND b.subject = subjects.subject
-                          AND b.object_key IS NOT NULL
-                        ORDER BY b.label <> '', b.at_ms DESC LIMIT 1) AS baseline
+               SELECT subject, place, origin, expired_build,
+                      ${SHOWN}
                  FROM subjects
                 WHERE project = ?1 AND (place, subject) > (?2, ?3)
-                  AND NOT EXISTS (
-                        SELECT 1 FROM json_each(?4) word
-                         WHERE instr(lower(subject || char(10)
-                                 || coalesce(origin ->> 'title', '') || char(10)
-                                 || coalesce(origin ->> 'name', '') || char(10)
-                                 || coalesce(origin ->> 'address', '') || char(10)
-                                 || coalesce(origin ->> 'file', '') || char(10)
-                                 || coalesce(components, '')), lower(word.value)) = 0)
+                  AND ${everyWord('?4', SEARCHED)}
                   AND (${HELD})
                 ORDER BY place, subject LIMIT ?5)
              SELECT page.subject, page.place, page.origin, page.build, b.branch, b.at, s.verdict,
-                    CASE WHEN page.drawn = page.build OR baseline IS NULL THEN d.after_key ELSE baseline END AS picture,
-                    CASE WHEN page.drawn = page.build OR baseline IS NULL THEN page.drawn END AS drawn
+                    CASE WHEN ${SHOWS_BUILD} THEN d.after_key ELSE k.object_key END AS picture,
+                    CASE WHEN ${SHOWS_BUILD} THEN page.drawn END AS drawn,
+                    CASE WHEN NOT ${SHOWS_BUILD} THEN ${DREW_BASELINE} END AS same_as,
+                    page.expired_build, b.retention, s.signals ->> 'pixels' AS pixels,
+                    (SELECT count(*) FROM concerns c WHERE c.project = ?1 AND c.subject = page.subject) AS notes
                FROM page
                LEFT JOIN builds b ON b.project = ?1 AND b.build = page.build
                LEFT JOIN build_subjects s
                  ON s.project = ?1 AND s.build = page.build AND s.subject = page.subject
                LEFT JOIN build_subjects d
                  ON d.project = ?1 AND d.build = page.drawn AND d.subject = page.subject
+               LEFT JOIN baselines k ON k.rowid = page.baseline
               ORDER BY page.place, page.subject`,
           )
-          .bind(project, after[0], after[1], JSON.stringify(words), CATALOG_PAGE + 1),
+          .bind(project, after[0], after[1], wordsOf(query), CATALOG_PAGE + 1),
         db.prepare('SELECT at FROM builds WHERE project = ? ORDER BY at_ms LIMIT 1').bind(project),
       ]);
 
@@ -129,11 +136,7 @@ export function createCatalog({
 
     async picture(subject, picture) {
       const held = await db
-        .prepare(
-          `SELECT 1 AS held
-            WHERE EXISTS (SELECT 1 FROM build_subjects WHERE after_key = ?3 AND project = ?1 AND subject = ?2)
-               OR EXISTS (SELECT 1 FROM baselines WHERE object_key = ?3 AND project = ?1 AND subject = ?2)`,
-        )
+        .prepare(`SELECT 1 AS held WHERE ${pictureHeld('?1', '?2', '?3')}`)
         .bind(project, subject, picture)
         .first<Row>();
       return held === null ? null : recordedImage(bucket, picture, `the catalog has a picture of ${subject}`);
@@ -141,11 +144,52 @@ export function createCatalog({
   };
 }
 
-/** The newest kept build that has the subject of a `subjects` row, and meets `also`. */
-const newestBuild = (also: string): string => `(
-  SELECT s.build FROM build_subjects s
-   WHERE s.project = subjects.project AND s.subject = subjects.subject ${also}
-   ORDER BY s.at_ms DESC, s.build DESC LIMIT 1)`;
+/** What a search looks for a word in. */
+const SEARCHED = holdsWord(
+  'subject',
+  "origin ->> 'title'",
+  "origin ->> 'name'",
+  "origin ->> 'address'",
+  "origin ->> 'file'",
+  'components',
+);
+
+/** SQL columns of a `subjects` row that decide which picture stands for it: see {@link CatalogItem.picture}. */
+export const SHOWN = `
+  ${newestBuild('subjects.project', 'subjects.subject')} AS build,
+  ${newestBuild('subjects.project', 'subjects.subject', 'AND s.after_key IS NOT NULL')} AS drawn,
+  (SELECT b.rowid FROM baselines b
+    WHERE b.project = subjects.project AND b.subject = subjects.subject AND b.object_key IS NOT NULL
+    ORDER BY b.label <> '', b.at_ms DESC LIMIT 1) AS baseline`;
+
+/** SQL over a `page` with {@link SHOWN}: whether the picture is the `drawn` build's, not the baseline's. */
+export const SHOWS_BUILD = '(coalesce(page.drawn = page.build, 0) OR page.baseline IS NULL)';
+
+const SAME_BYTES = 's.after_key = k.object_key';
+/** An accept encodes the picture again, so a run's bytes may differ from its baseline's. */
+const SAME_DOCUMENT = 's.candidate_document_digest = k.document_digest';
+const SAME_RENDERER = 'coalesce(s.candidate_identity, e.identity) = k.identity';
+
+const oldestWith = (same: string): string => `
+  (SELECT s.build FROM build_subjects s CROSS JOIN builds e ON e.project = s.project AND e.build = s.build
+    WHERE s.project = k.project AND s.subject = k.subject AND s.after_key IS NOT NULL AND ${same} AND ${SAME_RENDERER}
+    ORDER BY s.at_ms, s.build LIMIT 1)`;
+
+/**
+ * SQL: a kept build that drew the picture of baseline `k`: the last one approved, or
+ * else the oldest with its bytes, or else the oldest of its document. Each stops at
+ * its first match, so builds that repeat the picture cost nothing. `CROSS JOIN`
+ * holds the order.
+ */
+export const DREW_BASELINE = `coalesce(
+  (SELECT s.build FROM changelog c
+     CROSS JOIN build_subjects s ON s.project = c.project AND s.build = c.build AND s.subject = c.subject
+     CROSS JOIN builds e ON e.project = s.project AND e.build = s.build
+    WHERE c.project = k.project AND c.subject = k.subject AND s.after_key IS NOT NULL
+      AND (${SAME_BYTES} OR ${SAME_DOCUMENT}) AND ${SAME_RENDERER}
+    ORDER BY c.at_ms DESC, c.seq DESC LIMIT 1),
+  ${oldestWith(SAME_BYTES)},
+  ${oldestWith(SAME_DOCUMENT)})`;
 
 const WHAT = 'a catalog subject';
 
@@ -155,6 +199,7 @@ function toItem(row: Row): CatalogItem {
   const branch = optionalText(row, 'branch', WHAT);
   const picture = optionalText(row, 'picture', WHAT);
   const drawn = optionalText(row, 'drawn', WHAT);
+  const sameAs = optionalText(row, 'same_as', WHAT);
   return {
     subject: text(row, 'subject', WHAT),
     ...placeFrom(text(row, 'place', WHAT)),
@@ -169,6 +214,26 @@ function toItem(row: Row): CatalogItem {
             verdict: text(row, 'verdict', WHAT) as ObservationRecord['verdict'],
           },
         }),
-    ...(picture === undefined ? {} : { picture: { id: picture, ...(drawn === undefined ? {} : { build: drawn }) } }),
+    ...(picture === undefined
+      ? { missing: missingFrom(row) }
+      : {
+          picture: {
+            id: picture,
+            ...(drawn === undefined ? {} : { build: drawn }),
+            ...(sameAs === undefined ? {} : { sameAs }),
+          },
+        }),
+    notes: number(row, 'notes', WHAT),
   };
+}
+
+function missingFrom(row: Row): MissingPicture {
+  const expired = optionalText(row, 'expired_build', WHAT);
+  if (expired !== undefined && expired !== '') return { because: 'expired', build: expired };
+  if (optionalText(row, 'pixels', WHAT) === 'unobservable') return { because: 'not-sent' };
+  // A durable run leaves out the picture of an unchanged subject, because its store has
+  // the baseline. Had that store been this one, the baseline would be the picture.
+  const stored = optionalText(row, 'retention', WHAT) === 'durable' && optionalText(row, 'verdict', WHAT) === 'unchanged';
+  if (stored) return { because: 'elsewhere' };
+  return { because: expired === undefined ? 'unknown' : 'not-sent' };
 }

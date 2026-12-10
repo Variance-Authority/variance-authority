@@ -27,8 +27,8 @@ export function knowSubject(db: D1Like, project: string, stated: StatedSubject):
   return db
     .prepare(
       `INSERT INTO subjects
-         (project, subject, place, origin, origin_at_ms, components, components_at_ms)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+         (project, subject, place, origin, origin_at_ms, components, components_at_ms, expired_build)
+       VALUES (?, ?, ?, ?, ?, ?, ?, '')
        ON CONFLICT (project, subject) DO UPDATE SET
          ${later('place', 'origin')},
          ${later('origin', 'origin')},
@@ -47,6 +47,17 @@ export function knowSubject(db: D1Like, project: string, stated: StatedSubject):
     );
 }
 
+/** Records, before a build is removed, that its pictures go with it. */
+export function expirePictures(db: D1Like, project: string, build: string): D1PreparedLike {
+  return db
+    .prepare(
+      `UPDATE subjects SET expired_build = ?2
+        WHERE project = ?1 AND subject IN (
+          SELECT subject FROM build_subjects WHERE project = ?1 AND build = ?2 AND after_key IS NOT NULL)`,
+    )
+    .bind(project, build);
+}
+
 /** Drops the subjects whose last build expired and which no baseline holds. */
 export function forgetSubjects(db: D1Like, project: string): D1PreparedLike {
   return db.prepare(`DELETE FROM subjects WHERE project = ? AND NOT (${HELD})`).bind(project);
@@ -56,3 +67,19 @@ export function forgetSubjects(db: D1Like, project: string): D1PreparedLike {
 export const HELD = `
   EXISTS (SELECT 1 FROM build_subjects s WHERE s.project = subjects.project AND s.subject = subjects.subject)
   OR EXISTS (SELECT 1 FROM baselines b WHERE b.project = subjects.project AND b.subject = subjects.subject)`;
+
+/** SQL: whether a kept build or a baseline of this subject holds this picture. Each argument is SQL too. */
+export const pictureHeld = (project: string, subject: string, picture: string): string => `(
+     EXISTS (SELECT 1 FROM build_subjects h WHERE h.after_key = ${picture} AND h.project = ${project} AND h.subject = ${subject})
+  OR EXISTS (SELECT 1 FROM build_subjects h WHERE h.before_key = ${picture} AND h.project = ${project} AND h.subject = ${subject})
+  OR EXISTS (SELECT 1 FROM baselines h WHERE h.object_key = ${picture} AND h.project = ${project} AND h.subject = ${subject}))`;
+
+/** SQL: the newest kept build that has this subject and meets `also`, the `preferred` one first. Each argument is SQL too. */
+export const newestBuild = (project: string, subject: string, also = '', preferred?: string): string => `(
+  SELECT s.build FROM build_subjects s
+   WHERE s.project = ${project} AND s.subject = ${subject} ${also}
+   ORDER BY ${preferred === undefined ? '' : `s.build = ${preferred} DESC, `}s.at_ms DESC, s.build DESC LIMIT 1)`;
+
+/** {@link newestBuild}, of those that keep this picture on either side. */
+export const newestBuildWith = (project: string, subject: string, picture: string, preferred?: string): string =>
+  newestBuild(project, subject, `AND (s.after_key = ${picture} OR s.before_key = ${picture})`, preferred);

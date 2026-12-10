@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CatalogItem, CatalogPage } from '../catalog.js';
 import { createReviewClient } from './client.js';
 import { ReviewApp } from './review.js';
-import type { Route } from './route.js';
+import { parseRoute, type Route } from './route.js';
 
 const STORY: CatalogItem = {
   subject: 'story:shop-card--sale',
@@ -17,26 +17,30 @@ const STORY: CatalogItem = {
   origin: { kind: 'story', title: 'Shop/Card', name: 'On sale', file: 'src/Card.stories.tsx' },
   latest: { build: 'ci-7', branch: 'main', at: '2026-06-01T10:00:00.000Z', verdict: 'unchanged' },
   picture: { id: 'objects/card', build: 'ci-7' },
+  notes: 0,
 };
 const ROUTE: CatalogItem = {
   subject: 'cart',
   section: 'route',
   path: ['checkout', 'cart'],
   origin: { kind: 'route', address: 'https://shop.example/checkout/cart' },
+  notes: 0,
 };
 const SCRIPT: CatalogItem = {
   subject: 'odd',
   section: 'route',
   path: ['odd'],
   origin: { kind: 'route', address: 'javascript:alert(1)' },
+  notes: 0,
 };
 const TEST: CatalogItem = {
   subject: 'test:total',
   section: 'file',
   path: ['test', 'cart', 'total.test.ts'],
   origin: { file: 'test/cart/total.test.ts', name: 'adds tax' },
+  notes: 0,
 };
-const BARE: CatalogItem = { subject: 'bare', section: 'none', path: [] };
+const BARE: CatalogItem = { subject: 'bare', section: 'none', path: [], notes: 0 };
 
 let host: HTMLDivElement;
 let root: Root;
@@ -117,17 +121,39 @@ describe('the catalog page', () => {
     expect(host.querySelector('img')?.getAttribute('src')).toBe(
       'https://tribunal.example/review/catalog/picture?subject=story%3Ashop-card--sale&picture=objects%2Fcard',
     );
-    expect(host.querySelector('[data-subject="bare"]')?.textContent).toContain('No picture kept');
+    expect(host.querySelector('[data-subject="bare"] .va-shelf-picture')?.textContent).toBe('No picture. The reason is unknown.');
+  });
+
+  it.each([
+    [{ because: 'elsewhere' }, 'No picture here. This project keeps its baselines somewhere else.'],
+    [{ because: 'expired', build: 'ci-3' }, 'Picture expired with build ci-3.'],
+    [{ because: 'not-sent' }, 'No picture. The run sent no new one.'],
+    [{ because: 'unknown' }, 'No picture. The reason is unknown.'],
+  ] as const)('prints why there is no picture in its place: %j', async (missing, said) => {
+    await open(() => ({ items: [{ ...BARE, missing }] }));
+    expect(host.querySelector('.va-shelf-picture')?.textContent).toBe(said);
+  });
+
+  it('starts a comparison from the picture it shows, and offers none without one', async () => {
+    const accepted: CatalogItem = { ...STORY, subject: 'accepted', picture: { id: 'b' } };
+    await open(() => ({ items: [STORY, accepted, BARE] }));
+
+    const links = [...host.querySelectorAll('a')].filter((each) => each.textContent === 'Compare');
+    expect(links.map((each) => parseRoute(each.getAttribute('href')!))).toEqual([
+      { page: 'compare', a: { subject: STORY.subject, picture: 'objects/card', from: 'after:ci-7' } },
+      { page: 'compare', a: { subject: 'accepted', picture: 'b' } },
+    ]);
   });
 
   it('says where a picture is from when the latest build did not keep it', async () => {
     const other = (subject: string, picture: CatalogItem['picture']): CatalogItem => ({ ...STORY, subject, picture: picture! });
-    await open(() => ({ items: [STORY, other('older', { id: 'a', build: 'ci-3' }), other('accepted', { id: 'b' })] }));
+    await open(() => ({ items: [STORY, other('older', { id: 'a', build: 'ci-3' }), other('accepted', { id: 'b' }), other('approved', { id: 'c', sameAs: 'ci-2' })] }));
 
     const said = (subject: string): string => host.querySelector(`[data-subject="${subject}"]`)?.textContent ?? '';
     expect(said(STORY.subject)).not.toContain('Picture');
     expect(said('older')).toContain('Picture from ci-3');
-    expect(said('accepted')).toContain('Picture is the baseline');
+    expect(said('accepted')).toMatch(/Picture is the baseline(?!,)/);
+    expect(said('approved')).toContain('Picture is the baseline, the same as in ci-2');
   });
 
   it('adds the next page to the tree it has, and stops offering one at the end', async () => {
