@@ -1,8 +1,8 @@
 import { availableParallelism } from 'node:os';
 import type { Step } from '@variance-authority/core/format';
-import { originOf } from '@variance-authority/report';
 import type { Config } from '../config.js';
 import type { Collector, PlannedSubject } from './collector.js';
+import { originFor } from './plan.js';
 import type { ObserveContext, Outcome } from './run-context.js';
 import { concurrencyOf, serial } from './schedule.js';
 
@@ -148,8 +148,7 @@ export async function steal(
 /** The outcome with the origin its plan stated, whichever way it was decided. */
 export function placed(outcome: Outcome, planned: PlannedSubject): Outcome {
   if (outcome.kind !== 'observed') return outcome;
-  const { subject, declaredIn, ...stated } = planned;
-  const origin = originOf(subject.id, { ...stated, kind: subject.kind, ...(declaredIn === undefined ? {} : { file: declaredIn }) });
+  const origin = originFor(planned);
   return origin === undefined ? outcome : { ...outcome, record: { ...outcome.record, origin } };
 }
 

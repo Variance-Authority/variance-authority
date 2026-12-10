@@ -1,11 +1,11 @@
-import type { SubjectOrigin } from '@variance-authority/report';
+import { originOf, type SubjectOrigin } from '@variance-authority/report';
 import type { D1Like, D1PreparedLike } from './bindings.js';
 import { placeOf, placeText } from './catalog-place.js';
 
 /** What one write says of one subject. A build and a baseline both write its one row. */
 export interface StatedSubject {
   readonly subject: string;
-  /** Absent when the write stated none, which leaves the last one stated. */
+  /** As it was sent: {@link originOf} reads it here. None leaves the last one stated. */
   readonly origin?: SubjectOrigin | undefined;
   /** Absent when the write did not read the components, which is not *none*. */
   readonly components?: readonly string[] | undefined;
@@ -17,7 +17,8 @@ export interface StatedSubject {
  * statement stands, so an old build pushed again moves nothing.
  */
 export function knowSubject(db: D1Like, project: string, stated: StatedSubject): D1PreparedLike {
-  const { origin, components } = stated;
+  const { components } = stated;
+  const origin = stated.origin === undefined ? undefined : originOf(stated.origin);
   const newer = (field: 'origin' | 'components'): string =>
     `excluded.${field} IS NOT NULL AND (
        subjects.${field} IS NULL OR excluded.${field}_at_ms >= subjects.${field}_at_ms)`;

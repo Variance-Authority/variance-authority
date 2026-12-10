@@ -1,4 +1,3 @@
-import { originOf } from '@variance-authority/report';
 import { identityDigest, keepsSnapshot, type Raster, type RenderIdentity } from '@variance-authority/core/format';
 import {
   REFUSAL,
@@ -240,7 +239,7 @@ export function createBucketStore(options: BucketStoreOptions): RasterStore {
               ),
             knowSubject(db, project, {
               subject: key.subject,
-              origin: originOf(key.subject, key),
+              origin: key,
               components: raster.components?.map((hash) => hash.component),
               atMs: Date.parse(at),
             }),

@@ -30,9 +30,9 @@ export interface CatalogItem extends CatalogPlace {
     readonly verdict: ObservationRecord['verdict'];
   };
   /**
-   * The picture to show: the latest build's, then the newest baseline's, then the
-   * newest an earlier build kept, because a run uploads none for a subject that
-   * did not change. Absent when this deployment holds none of them.
+   * The picture to show: the latest build's, then the newest baseline's, one
+   * without a label first, then the newest an earlier build kept, because a run
+   * may upload none for a subject that did not change. Absent when this deployment holds none of them.
    */
   readonly picture?: {
     /** What to ask {@link Catalog.picture} for. */

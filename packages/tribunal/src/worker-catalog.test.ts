@@ -149,6 +149,17 @@ describe('the catalog', () => {
     expect((await catalog()).items).toMatchObject([{ origin, section: 'route', path: ['x'] }]);
   });
 
+  it('keeps no credentials or query of an address, whoever sent the build', async () => {
+    await push([seen('x', { kind: 'route', address: 'https://u:p@shop.example/x?token=1' })]);
+    expect((await catalog()).items).toMatchObject([{ origin: { address: 'https://shop.example/x' } }]);
+  });
+
+  it('lists an origin that names no title, address or file under none', async () => {
+    const blank: SubjectOrigin[] = [{}, { name: 'n' }, { kind: 'story' }, { kind: 'story', title: '', file: '' }, { address: 'about:blank' }];
+    await push(blank.map((origin, index) => seen(`s${index}`, origin)));
+    expect((await catalog()).items.map((item) => item.section)).toEqual(blank.map(() => 'none'));
+  });
+
   it('nests a title as Storybook does, whatever the spaces around its slashes', async () => {
     await push([seen('a', { kind: 'story', title: ' Shop / Card ' }), seen('b', { kind: 'story', title: 'Shop/Card' })]);
     expect((await catalog()).items.map((item) => item.path)).toEqual([['Shop', 'Card'], ['Shop', 'Card']]);

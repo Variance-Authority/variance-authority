@@ -2,6 +2,7 @@
 
 import type { Viewport } from '@variance-authority/core/format';
 import type { BaselineKey } from '@variance-authority/raster';
+import { originOf, type SubjectOrigin } from '@variance-authority/report';
 import { storySubjectId, toSubjects } from '@variance-authority/storybook';
 import { readStoryIndex } from '@variance-authority/storybook/read';
 import type { Config } from '../config.js';
@@ -60,6 +61,12 @@ export function keyFor(planned: PlannedSubject): BaselineKey {
     ...(planned.title !== undefined ? { title: planned.title } : {}),
     ...(planned.name !== undefined ? { name: planned.name } : {}),
   };
+}
+
+/** Where the subject comes from, read off the same fields as its key. */
+export function originFor(planned: PlannedSubject): SubjectOrigin | undefined {
+  const { subject, address } = planned;
+  return originOf({ ...keyFor(planned), kind: subject.kind, ...(address === undefined ? {} : { address }) });
 }
 
 /** Plan a run from an explicit list. Nothing is excluded; the operator wrote it. */

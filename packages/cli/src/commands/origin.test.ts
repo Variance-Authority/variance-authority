@@ -113,7 +113,7 @@ describe('the origin a run puts on each record', () => {
     expect(originsIn(report.observations)).toEqual(EXPECTED);
   });
 
-  it('does not take the id that groups the widths of one subject for a file', async () => {
+  it('says the same of a subject at a width, and invents no file for one that has none', async () => {
     const { report } = await runWith(
       configOf(),
       collectorOf(widthsOf(await planned(), [375], VIEWPORT), (subject) => read(subject.subject.id)),
@@ -122,5 +122,15 @@ describe('the origin a run puts on each record', () => {
 
     expect(originsIn(report.observations)['checkout/empty@375']).toBeUndefined();
     expect(originsIn(report.observations)['/@375']).toEqual({ kind: 'route', address: 'https://shop.example/' });
+  });
+
+  it('keeps the file of a subject named after it, at a width too', async () => {
+    const file = 'templates/receipt.html';
+    const plan: Plan = { subjects: [{ subject: { id: file, kind: 'fixture' }, declaredIn: file }], notObserved: [], warnings: [] };
+
+    for (const [id, each] of [[file, plan], [`${file}@375`, widthsOf(plan, [375], VIEWPORT)]] as const) {
+      const { report } = await runWith(configOf(), collectorOf(each, (subject) => read(subject.subject.id)), storeAnswering(null));
+      expect(originsIn(report.observations)).toEqual({ [id]: { kind: 'fixture', file } });
+    }
   });
 });

@@ -86,8 +86,8 @@ export interface PlannedSubject {
    *
    * What `--shard` keeps together: every story of one CSF file, every width of
    * one route, lands on the same shard and the same worker, because they share
-   * a module graph that the first of them pays to load. Absent means the
-   * subject is its own group — no file is invented for it.
+   * a module graph that the first of them pays to load. Absent means
+   * its widths are the group — no file is invented for it.
    */
   readonly declaredIn?: string;
 

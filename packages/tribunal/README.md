@@ -34,7 +34,7 @@ variance-authority-tribunal
 ```
 variance-authority tribunal listening on http://127.0.0.1:7789
   project:  todomvc
-  database: /home/you/variance-tribunal.db (schema version 21)
+  database: /home/you/variance-tribunal.db (schema version 22)
   objects:  /home/you/variance-tribunal-objects
   review:   served at http://127.0.0.1:7789 to loopback
   ingest:   token
@@ -664,20 +664,22 @@ A subject is filed where it comes from:
 | none of them | **No known origin** |
 
 `variance run` puts the origin in its report, and `variance push` and `variance
-accept` send it. A test that writes a baseline here sends its file, title and name
-with the baseline. A subject stored before API 9 has no known origin, and is not
-found by its components, until it is pushed again.
+accept` send it. A test that writes a baseline here sends its file with the
+baseline, and its title and name unless the test named the subject itself. A
+capture that a unit test wrote for a later `variance run` does not record its test
+file, so it has no known origin. Neither has a subject stored before API 9, which
+is also not found by its components, until it is pushed again.
 
 The search takes words, and a subject is found when each of them is in its id,
 title, name, address, file or one of its components. The search is part of the
 page's address, so a link to it opens the same list. Upper and lower case match
 each other in unaccented Latin letters only.
 
-The picture is the one the latest kept build uploaded. A run uploads none for a
-subject that did not change, so the page then shows the newest baseline, or else
-the newest picture an earlier build kept, and says which. The catalog keeps
-nothing of its own: [retention](#retention) decides how far back it goes, and the
-page gives the date of the oldest kept build.
+The picture is the one the latest kept build uploaded. A run may upload none for a
+subject that did not change. The page then shows the newest baseline, one without
+a label first, or else the newest picture an earlier build kept, and says which.
+The catalog keeps nothing of its own: [retention](#retention) decides how far back
+it goes, and the page gives the date of the oldest kept build.
 
 `GET /review/catalog` answers the same list as
 `{"items":[{"subject","section","path","origin","latest","picture"}],"next","buildsSince"}`.

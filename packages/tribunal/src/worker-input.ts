@@ -1,5 +1,5 @@
 import { BANDS as FREQUENCY_BANDS } from '@variance-authority/core/compare';
-import { profileById, type Digest, type ProfileId } from '@variance-authority/core/format';
+import { isSubjectRef, profileById, type Digest, type ProfileId } from '@variance-authority/core/format';
 import {
   BANDS,
   MAX_CURRENT_SUBJECTS,
@@ -59,8 +59,6 @@ export function asKey(value: unknown): Omit<BaselineKey, 'project'> {
   };
 }
 
-const KINDS: readonly unknown[] = ['story', 'route', 'fixture', 'value'] satisfies SubjectOrigin['kind'][];
-
 /** The origin fields of `source`, each one the catalog can place by. */
 function asOrigin(source: Readonly<Record<string, unknown>>, what: string): SubjectOrigin {
   const stated: Record<string, unknown> = {};
@@ -70,8 +68,8 @@ function asOrigin(source: Readonly<Record<string, unknown>>, what: string): Subj
     if (typeof given !== 'string') throw new BadRequest(`\`${field}\` of ${what} must be a string when present`);
     stated[field] = given;
   }
-  if (stated['kind'] !== undefined && !KINDS.includes(stated['kind'])) {
-    throw new BadRequest(`\`kind\` of ${what} must be one of ${KINDS.join(', ')}; received ${describe(stated['kind'])}`);
+  if (stated['kind'] !== undefined && !isSubjectRef({ id: what, kind: stated['kind'] })) {
+    throw new BadRequest(`\`kind\` of ${what} is not a kind of subject; received ${describe(stated['kind'])}`);
   }
   if (typeof stated['address'] === 'string' && !URL.canParse(stated['address'], 'http://catalog.invalid')) {
     throw new BadRequest(`\`address\` of ${what} must be a URL or a path; received ${describe(stated['address'])}`);

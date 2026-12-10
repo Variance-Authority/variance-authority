@@ -1,6 +1,6 @@
 // compass: variance-authority.report
 
-import { realizes, type SubjectRef } from '@variance-authority/core/format';
+import type { SubjectRef } from '@variance-authority/core/format';
 
 /**
  * Where a subject comes from, as whoever planned it stated it.
@@ -23,22 +23,23 @@ export interface SubjectOrigin {
 }
 
 /**
- * The origin in what a plan or a baseline key says of `subject`, or nothing.
+ * The origin in what a plan, a baseline key or a report says, or nothing.
  *
  * A name alone is not an origin, because a route's root is named `index` only
- * to have a file name. Neither is a `file` that is the subject's own id, which
- * is how a plan groups the widths of a subject no file declares. An address no
- * server answers is not one either.
+ * to have a file name. Neither is an empty title or file, or an address no
+ * server answers.
  */
-export function originOf(subject: string, stated: SubjectOrigin): SubjectOrigin | undefined {
-  const { kind, title, name } = stated;
+export function originOf(stated: SubjectOrigin): SubjectOrigin | undefined {
   const address = stated.address === undefined ? undefined : shareable(stated.address);
-  if (address !== undefined) return { kind: 'route', address };
+  const title = stated.title === '' ? undefined : stated.title;
+  const file = stated.file === '' ? undefined : stated.file;
+  if (address === undefined && title === undefined && file === undefined) return undefined;
 
-  const file = stated.file === undefined || realizes(stated.file, subject) ? undefined : stated.file;
-  if (title === undefined && file === undefined) return undefined;
+  const kind = address === undefined ? stated.kind : 'route';
+  const name = address === undefined || title !== undefined ? stated.name : undefined;
   return {
     ...(kind === undefined ? {} : { kind }),
+    ...(address === undefined ? {} : { address }),
     ...(title === undefined ? {} : { title }),
     ...(name === undefined ? {} : { name }),
     ...(file === undefined ? {} : { file }),
