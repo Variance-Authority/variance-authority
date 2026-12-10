@@ -2,7 +2,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { FileSet, Tool, ToolInvocation } from '@variance-authority/mcp/tools';
 import { type Holds, readsNames } from './discover-operands.js';
 import { FoundNothing } from './find.js';
-import { nextPage, pageAt, pageOf, paged, spellingOf, verbOf } from '@variance-authority/mcp/tools';
+import { nextPage, OFFSET_SCHEMA, pageAt, pageOf, paged, spellingOf, verbOf } from '@variance-authority/mcp/tools';
 
 /**
  * `docs_intersection` — the files every one of several whole questions answers.
@@ -168,7 +168,7 @@ export function intersectionOf<Subject>(operands: readonly Tool<Subject>[]): Too
           description: 'Two or more questions.',
         },
         limit: { type: 'integer', description: `Files to show, the rest counted; ${SHOWN} when not said.` },
-        offset: { type: 'integer', minimum: 0, description: 'Rows to skip, 0 when not said; an answer with more names the next.' },
+        offset: OFFSET_SCHEMA,
       },
       required: ['questions'],
       additionalProperties: false,

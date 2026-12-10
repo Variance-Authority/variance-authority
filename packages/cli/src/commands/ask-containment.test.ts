@@ -298,10 +298,10 @@ describe('variance ask containment', () => {
     expect(out).toContain('edited a test in another package: 1 of 1 (100.0%)');
   });
 
-  it('refuses a window that is not a date, which git would read as now', async () => {
+  it('refuses a window that is neither a date nor a span, which git would read as now', async () => {
     process.chdir(history());
     const answered = await run(['ask', 'containment', '--after', 'lately']);
     expect(answered.code).toBe(EXIT_OPERATOR);
-    expect(answered.err).toContain('`--after` takes a date as YYYY-MM-DD, not `lately`');
+    expect(answered.err).toContain('`--after` takes a date as YYYY-MM-DD, or a span back from today such as `1d`, `1w` or `1m`, not `lately`');
   });
 });

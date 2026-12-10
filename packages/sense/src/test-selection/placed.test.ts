@@ -8,7 +8,7 @@ import { digestString } from '../digest.js';
 import { changedLines } from './diff-lines.js';
 import { encodeTestCoverage } from './format.js';
 import type { TestCoverage } from './index.js';
-import { backThrough, changeInRecord, hunksByFile, hunksOf, placeAcross, placeInText, placeInTexts, placeThrough } from './placed.js';
+import { backThrough, changeInRecord, changeReadOf, hunksByFile, hunksOf, placeAcross, placeInText, placeInTexts, placeThrough, writtenOf } from './placed.js';
 import { stateOf } from './range-state.js';
 import type { CoveringTest, ExecutionTest } from './reverse.js';
 
@@ -257,5 +257,27 @@ describe('the text a snapshot recorded each held file from', () => {
       expect([stale.place({ startLine: 1, endLine: 2 }), stale.recordedLine(1)]).toEqual([undefined, undefined]);
       expect(placeInText(snapshot, root, 'src/pay.ts', HELD)?.recorded).toBe(RAN);
     });
+  });
+});
+
+describe('writtenOf', () => {
+  const diff = (file: string, body: string): string => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n${body}`;
+
+  it('keeps a hunk that wrote lines and drops one that only removed them, its lines with it, in one file', () => {
+    const mixed = diff('src/a.ts', '@@ -3,2 +2,0 @@\n-line 3\n-line 4\n@@ -12 +10 @@\n-line 12\n+wrote\n');
+
+    const written = writtenOf(changeReadOf(mixed));
+
+    expect(written.hunks.get('src/a.ts')).toEqual([{ oldStart: 12, oldCount: 1, newStart: 10, newCount: 1 }]);
+    expect(written.lines.get('src/a.ts')).toEqual([{ start: 12, end: 12 }]);
+  });
+
+  it('drops a file whose every hunk only removed lines', () => {
+    const cut = diff('src/a.ts', '@@ -3,2 +2,0 @@\n-line 3\n-line 4\n') + diff('src/b.ts', '@@ -5 +5 @@\n-line 5\n+wrote\n');
+
+    const written = writtenOf(changeReadOf(cut));
+
+    expect([...written.lines.keys()]).toEqual(['src/b.ts']);
+    expect([...written.hunks.keys()]).toEqual(['src/b.ts']);
   });
 });

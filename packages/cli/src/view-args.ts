@@ -1,4 +1,5 @@
 // compass: variance-authority.reach.crossings
+import { spanOf } from '@variance-authority/core/span';
 import { OperatorError } from './exit.js';
 import { noPositionals, type Flags } from './args.js';
 
@@ -22,9 +23,9 @@ export function parseViewArgs(flags: Flags): ParsedView {
   return { command: 'view', ...(suite === undefined ? {} : { suite }), ...(since === undefined ? {} : { since: windowOf(since) }) };
 }
 
-/** `14d` or `2w`: a window in days or weeks, as ms. */
+/** `14d` or `2w`: a window in days or weeks, as ms. A month has no fixed length, so `m` is refused. */
 function windowOf(value: string): number {
-  const match = /^([1-9][0-9]*)([dw])$/u.exec(value);
-  if (match === null) throw new OperatorError(`view: --since takes days or weeks, such as 14d or 2w, not ${value}`);
-  return Number(match[1]) * (match[2] === 'w' ? 7 : 1) * DAY;
+  const span = spanOf(value);
+  if (span === undefined || span.unit === 'm') throw new OperatorError(`view: --since takes days or weeks, such as 14d or 2w, not ${value}`);
+  return span.count * (span.unit === 'w' ? 7 : 1) * DAY;
 }

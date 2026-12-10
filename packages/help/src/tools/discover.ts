@@ -1,6 +1,6 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { FileSet, Link, Tool, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
-import { entryPoints, nextPage, pageAt, pageOf, paged, refusalFor, spellingOf } from '@variance-authority/mcp/tools';
+import { entryPoints, nextPage, OFFSET_SCHEMA, pageAt, pageOf, paged, refusalFor, spellingOf } from '@variance-authority/mcp/tools';
 import type { NameHit } from '@variance-authority/sense';
 import { startPointNeeded } from './area.js';
 import { atLine, chainsEnd, ownSteps } from './format.js';
@@ -368,7 +368,7 @@ export const discover: Tool<unknown> = {
       exceptDeclares: { type: 'string', description: 'As `declares`, taken out.' },
       exceptPath: { type: 'string', description: 'As `path`, taken out.' },
       limit: { type: 'integer', description: `Files to show, the rest counted; ${SHOWN} when not said.` },
-      offset: { type: 'integer', minimum: 0, description: 'Rows to skip, 0 when not said; an answer with more names the next.' },
+      offset: OFFSET_SCHEMA,
     },
     additionalProperties: false,
   },

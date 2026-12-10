@@ -21,6 +21,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import {
   declaredSuites,
+  outermostOf,
   placeInText,
   reachOf,
   readableTestCoverage,
@@ -171,4 +172,9 @@ export function regionState(region: CoveringRegion): RangeState | undefined {
 export function unrunOf(region: CoveringRegion): Exclude<Reach, 'entered'> | undefined {
   const reach = reachOf(regionRecord(region));
   return reach === 'entered' ? undefined : reach;
+}
+
+/** The regions a reader counts among `regions` (`outermostOf`), each with its reach: `unrunOf`'s, or `entered` where a case called it. */
+export function outermostReachOf<Region extends CoveringRegion>(regions: readonly Region[]): readonly { readonly region: Region; readonly reach: Reach }[] {
+  return outermostOf(regions.map((region) => ({ region, kind: region.kind, startLine: region.startLine, endLine: region.endLine, reach: unrunOf(region) ?? ('entered' as const) })));
 }

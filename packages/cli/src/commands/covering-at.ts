@@ -24,7 +24,6 @@ import {
   functionsUnder,
   lineGrain,
   marksLoadTime,
-  outermostOf,
   overwrittenOn,
   ranWhileLoading,
   regionsUnder,
@@ -43,7 +42,7 @@ import type { Relations } from '@variance-authority/core/relate';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt } from '../covering-args.js';
 import type { Narrowing } from './covering-reach.js';
-import { unrunOf } from './covering-frame.js';
+import { outermostReachOf } from './covering-frame.js';
 import { relationsFor } from './source-graph.js';
 import type { Covering, CoveringTarget } from './covering.js';
 import type { AskedLines } from './covering-lines.js';
@@ -181,7 +180,7 @@ export interface UnrunPart {
 
 /**
  * The outermost recorded regions under the scope that no case called, read
- * with the review's `unrunOf` and `outermostOf`. A part inside one no case
+ * with the review's `outermostReachOf`. A part inside one no case
  * called is not a second finding.
  */
 function unrunParts(
@@ -192,10 +191,9 @@ function unrunParts(
   placement: Placement | undefined,
 ): readonly UnrunPart[] {
   const spans = functionsUnder(module.blocks, scope).map((block) => ({ start: block.startLine, end: block.endLine }));
-  const regions = regionsUnder(coveringChange(index, new Map([[module.file, spans]]), graph)[0]?.regions ?? [], scope)
-    .map((region) => ({ region, kind: region.kind, startLine: region.startLine, endLine: region.endLine, reach: unrunOf(region) ?? ('entered' as const) }));
+  const regions = regionsUnder(coveringChange(index, new Map([[module.file, spans]]), graph)[0]?.regions ?? [], scope);
   const parts: UnrunPart[] = [];
-  for (const { region, reach } of outermostOf(regions)) {
+  for (const { region, reach } of outermostReachOf(regions)) {
     // A part a case ran in another text is not one no case ran: its lines are said as `overwritten`.
     if (reach === 'entered' || reach === 'loaded' || reach === 'overwritten') continue;
     const where = placement === undefined ? { lines: region, moved: false } : placement.place(region);

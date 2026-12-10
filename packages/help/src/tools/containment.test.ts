@@ -49,6 +49,11 @@ describe('docs_containment', () => {
     expect(figures.read).toBe(1);
   });
 
+  it('reads `--after` as `landed` does: a span back from today counts the commits inside it', () => {
+    const figures = containmentOf(dated([daysAgo(20), daysAgo(3)]), { after: '1w' });
+    expect(figures.read).toBe(1);
+  });
+
   it('answers over MCP in the words the verb prints', () => {
     const root = dated([daysAgo(3)]);
     const input = { after: daysAgo(10) };
