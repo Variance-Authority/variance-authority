@@ -230,17 +230,20 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   // ran, still name what a later case is handed.
   const handed = storyHanded.createHanded();
 
-  // A note stands on the step of the visit taped before it; one given `after`, on the step of the last visit to that region.
-  const put = (text: string, after?: number): string => {
+  // Where the last entry to each function that marks its entry stood on the tape, 0 past its limit.
+  let steps = new Map<number, number>();
+
+  // A note stands on the step of the visit taped before it; one given `region`, on the step that region last marked.
+  const put = (text: string, region?: number): string => {
     const line = text.length > NOTE_LENGTH ? `${text.slice(0, NOTE_LENGTH - 1)}…` : text;
     // Where an async scope decides the bucket, ask it, as a probe would
     // before it writes: a note said in a case's continuation is the case's.
-    if (parts !== undefined) parts.note(line, after);
+    if (parts !== undefined) parts.note(line, region);
     else {
       inner.s?.();
-      if (after === undefined) notes.push([taped, engine.current().key, line]);
+      if (region === undefined) notes.push([taped, engine.current().key, line]);
       else {
-        const at = storyParts.stepAfter(tape, taped, after);
+        const at = steps.get(region) ?? 0;
         // A visit the tape did not keep has no step to stand on.
         if (at === 0) {
           unnoted += 1;
@@ -258,6 +261,13 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   const handing =
     (module: ModuleId, base: number) =>
     (region: number, names: string, ...values: unknown[]): void => {
+      // A function that hands what a call returned marks its entry's step first, whatever room is left.
+      if (names.startsWith('@')) {
+        if (parts !== undefined) parts.mark(base + region);
+        else steps.set(base + region, taped < limit ? taped : 0);
+        names = names.slice(1);
+        if (names === '') return;
+      }
       // Past the limit nothing is read: a hot function pays for a count.
       if (parts !== undefined) {
         const into = parts.here();
@@ -265,7 +275,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       } else if (!room('handed')) return;
       try {
         // A name marked `=` is a local's a guard tests, handed after its declaration what a
-        // call returned into it, `returned parts=ref1 Array(3)`, on the step of `region`'s function.
+        // call returned into it, `returned parts=ref1 Array(3)`, on the step its function's entry marked.
         if (names.startsWith('=')) put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, base + region);
         else if (region !== 0) put(`handed ${handed.said(names.split(','), values).join(', ')}`);
         else held.set(module, put(`holds ${handed.said(names.split(','), values).join(', ')}`));
@@ -413,6 +423,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     },
     reset(): void {
       notes = [];
+      steps = new Map();
       lines = [];
       unnoted = 0;
       kept = { spoken: 0, handed: 0, framed: 0, paged: 0 };

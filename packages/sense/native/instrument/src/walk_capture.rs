@@ -22,7 +22,9 @@
 //! guard tests it, is handed the same way after that statement, its name
 //! marked with `=`: what the call returned is a value the function decides
 //! on that no parameter holds. The guards that ask for it are
-//! `walk_guarded.rs`'.
+//! `walk_guarded.rs`'. Such a function's call at entry is made even with no
+//! parameter, its names led by `@`, so the tap knows the step the note
+//! belongs on.
 //!
 //! At the end of a module the names are the bindings its own statements
 //! declare: variables, functions and classes, exported or not. An import is
@@ -72,13 +74,16 @@ pub fn module(program: &Program) -> Vec<String> {
 ///
 /// `paths` are named after the bindings and handed no value: the tap reads
 /// each from the binding it starts with, inside its own guard, so the call
-/// runs no getter the function would not.
-pub fn call(region: u32, names: &[String], paths: &[String]) -> Option<String> {
-    if names.is_empty() {
+/// runs no getter the function would not. `marks` leads the names with `@`,
+/// for a function that hands what a call returned later: the tap keeps the
+/// step its entry stands on, which that note is placed on.
+pub fn call(region: u32, names: &[String], paths: &[String], marks: bool) -> Option<String> {
+    if names.is_empty() && !marks {
         return None;
     }
     let mut out = format!("__vaL&&__vaL({region},");
-    let mut said = names.join(",");
+    let mut said = if marks { String::from("@") } else { String::new() };
+    said.push_str(&names.join(","));
     for path in paths {
         said.push(',');
         said.push_str(path);
@@ -207,11 +212,14 @@ mod tests {
     #[test]
     fn a_local_a_guard_tests_what_a_call_returned_into_is_handed_after_its_declaration() {
         let out = code("async function f(v) {\n  const parts = split(v), n = 1;\n  const got = await load(v)\n  if (parts.length === 0 || !got) return null;\n  const kept = keep(v);\n  return () => { const inner = g(); return inner ? kept : n };\n}\n", "f.js");
-        // The call names the function's region: the tap puts the note on its step, not on the callee's it taped last.
+        // The function marks its entry's step, and the call names its region: the tap puts the note on that step,
+        // not on the callee's it taped last, whatever region numbers a transformed text gives.
+        assert!(out.contains("__vaL&&__vaL(1,\"@v\",v);"), "{out}");
         assert!(out.contains("const parts = split(v), n = 1;;__vaL&&__vaL(1,\"=parts\",parts);\n"), "{out}");
         assert!(out.contains("const got = __vaR(await load(v),2);__vaL&&__vaL(1,\"=got\",got);\n"), "{out}");
         // A local no guard tests is not handed, and one of a nested function is that function's.
         assert!(!out.contains("\"=kept\""), "{out}");
+        assert!(out.contains("{__va(6);__vaL&&__vaL(6,\"@\");"), "{out}");
         assert!(out.contains("const inner = g();;__vaL&&__vaL(6,\"=inner\",inner);"), "{out}");
     }
 

@@ -120,13 +120,12 @@ const PART_TEXT_BYTES = ${storyParts.PART_TEXT_BYTES};
 const utf8Length = (${storyParts.utf8Length.toString()});
 const encodedLength = (${storyParts.encodedLength.toString()});
 const storyBytes = { rowAt: (${storyBytes.rowAt.toString()}) };
-const stepAfter = (${storyParts.stepAfter.toString()});
 const placeOf = (${storyParts.placeOf.toString()});
-const storyParts = { createParts: (${storyParts.createParts.toString()}), stepAfter, placeOf };
+const storyParts = { createParts: (${storyParts.createParts.toString()}), placeOf };
 `;
 
 // What a tap reads of \`story-parts.cts\` when it makes no parts: where a late note stands.
-const PLACING = `const storyParts = { stepAfter: (${storyParts.stepAfter.toString()}), placeOf: (${storyParts.placeOf.toString()}) };
+const PLACING = `const storyParts = { placeOf: (${storyParts.placeOf.toString()}) };
 `;
 
 // What a case prints is a note, as \`listen\` makes it in Node, and still

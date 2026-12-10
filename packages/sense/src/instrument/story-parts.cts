@@ -49,14 +49,6 @@ const utf8Length = (text: string): number => {
   return bytes;
 };
 const encodedLength = (text: string): number => 12 + utf8Length(JSON.stringify(text));
-// The tape position on the step of the last of its first `length` visits to
-// `region`: what a call returned is said once its callee's visits are taped,
-// and is the caller's. 0 when the tape kept none.
-const stepAfter = (tape: ArrayLike<number>, length: number, region: number): number => {
-  let at = length;
-  while (at > 0 && (tape[at - 1]! & 0x7fffffff) !== region) at -= 1;
-  return at;
-};
 // Where a note at tape position `at` goes among notes kept in order of position: after those already there.
 const placeOf = (notes: readonly (readonly [number, ...unknown[]])[], at: number): number => {
   let index = notes.length;
@@ -86,6 +78,8 @@ interface Part {
   opening: string | undefined;
   // Whether its last visit was not kept, so a note said now has no step to stand under.
   dropped: boolean;
+  // Where the last entry to each function that marks its entry stood on the tape, 0 when the part did not keep it.
+  steps: Map<number, number>;
 }
 
 /** One execution's part, as {@link Parts.take} hands it over. */
@@ -109,8 +103,10 @@ interface Parts {
   tape(entry: number): void;
   /** Whether `into` has room for a note of `kind`, and kept the visit it would stand under, counting the note as said or as lost. */
   room(into: Part, kind: 'spoken' | 'handed'): boolean;
-  /** Put `line` in the part now, while its notes' bytes allow: on the step of the last visit to region `after` when given. */
-  note(line: string, after?: number): void;
+  /** Keep where region `region`'s entry, just taped, stands, for a note placed after it. */
+  mark(region: number): void;
+  /** Put `line` in the part now, while its notes' bytes allow: on the step `region` last marked when given. */
+  note(line: string, region?: number): void;
   /** The part of bucket `key` since it was last taken, and let go of. */
   take(key: string): Taken | undefined;
   /** How many visits and notes the parts not yet taken hold. */
@@ -146,7 +142,7 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
     if (key === '') return undefined;
     let found = parts.get(key);
     if (found === undefined) {
-      found = { tape: [], stamps: [], opened: wall() - clock(), at: [], keys: [], visits: 0, notes: [], unnoted: 0, spoken: 0, handed: 0, bytes: 0, modules: new Set(), left: false, opening: undefined, dropped: false };
+      found = { tape: [], stamps: [], opened: wall() - clock(), at: [], keys: [], visits: 0, notes: [], unnoted: 0, spoken: 0, handed: 0, bytes: 0, modules: new Set(), left: false, opening: undefined, dropped: false, steps: new Map() };
       parts.set(key, found);
     }
     return found;
@@ -204,12 +200,16 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
       into[kind] += 1;
       return true;
     },
-    note(line: string, after?: number): void {
+    mark(region: number): void {
+      const into = here();
+      if (into !== undefined) into.steps.set(region, into.dropped ? 0 : into.tape.length);
+    },
+    note(line: string, region?: number): void {
       const into = here();
       if (into === undefined) return;
       const bytes = encodedLength(line);
-      const at = after === undefined ? into.tape.length : stepAfter(into.tape, into.tape.length, after);
-      if (into.bytes + bytes > PART_TEXT_BYTES || (after !== undefined && at === 0)) {
+      const at = region === undefined ? into.tape.length : (into.steps.get(region) ?? 0);
+      if (into.bytes + bytes > PART_TEXT_BYTES || (region !== undefined && at === 0)) {
         into.unnoted += 1;
         return;
       }
@@ -240,4 +240,4 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
 }
 
 // The constants and helpers `createParts` closes over, for a page that is sent its source: see `story/page.ts`.
-export = { createParts, PART_LIMIT, PART_NOTES, PART_TEXT_BYTES, utf8Length, encodedLength, stepAfter, placeOf };
+export = { createParts, PART_LIMIT, PART_NOTES, PART_TEXT_BYTES, utf8Length, encodedLength, placeOf };
