@@ -85,15 +85,6 @@ inChromium('a page of a Vite dev server whose config holds the probes', () => {
       await server.listen();
       const url = server.resolvedUrls!.local[0]!;
 
-      const browser = await chromium.launch();
-      try {
-        const page = await browser.newPage();
-        await page.goto(url, { waitUntil: 'networkidle' });
-        expect(await page.locator('#app').textContent()).toBe('hello Ada');
-      } finally {
-        await browser.close();
-      }
-
       const collector = await routeCollector({
         routes: { 'page/home': url },
         roots: ['#app'],
@@ -103,7 +94,10 @@ inChromium('a page of a Vite dev server whose config holds the probes', () => {
         plan: PLAN,
       });
       try {
-        expect(await collector.collect(PLAN.subjects[0]!)).toMatchObject({ ok: true });
+        expect(await collector.collect(PLAN.subjects[0]!)).toMatchObject({
+          ok: true,
+          document: { html: expect.stringContaining('>hello Ada</p>') },
+        });
       } finally {
         await collector.close();
       }
