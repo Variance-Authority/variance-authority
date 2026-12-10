@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -378,5 +378,19 @@ describe('variance proves', () => {
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toContain('src/log.mjs:1-3  function log  returns nothing  0/1 failed; survived: adds');
     expect(answered.out).toContain('src/total.mjs:1-3  function total  returns nothing  1/1 failed');
+  });
+
+  it('keeps running the command several runs at once where they do not collide', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'va-proves-width-'));
+    // Each run marks itself, waits, notes how many marks stand, and takes its own away: runs at once see each other. The run that repeats cases, which its plan names, starts beside the others whatever the width, and makes no mark.
+    const width = `import { appendFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';\nimport { join } from 'node:path';\nconst marks = ${JSON.stringify(join(runs, 'marks'))};\nif (process.env.VARIANCE_AUTHORITY_BREAKS === undefined) {\n  writeFileSync(join(marks, String(process.pid)), '');\n  await new Promise((done) => setTimeout(done, 500));\n  appendFileSync(${JSON.stringify(join(runs, 'seen.log'))}, readdirSync(marks).length + '\\n');\n  rmSync(join(marks, String(process.pid)));\n}\n`;
+    mkdirSync(join(runs, 'marks'));
+    await recorded({ 'test/width.check.mjs': `${width}await import('./total.check.mjs');\n` });
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/width.check.mjs', { file: 'test/total.check.mjs' })]);
+
+    expect(answered.code).toBe(EXIT_CLEAN);
+    // The unbroken runs, and the breaks' runs, started together.
+    expect(Math.max(...readFileSync(join(runs, 'seen.log'), 'utf8').trim().split('\n').map(Number))).toBeGreaterThan(1);
   });
 });
