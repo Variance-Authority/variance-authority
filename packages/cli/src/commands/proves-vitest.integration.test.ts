@@ -5,11 +5,26 @@ import { provesRecorded, repository } from './proves-recorded.fixture.js';
 // `variance proves` over a suite recorded through the real Vitest seam, into a
 // cache of its own, and asked with the command that runs it.
 const fixture = 'packages/sense/test/fixtures/proves-vitest';
-const { proves, rowsOf } = provesRecorded(fixture, [
-  process.execPath, resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', resolve(repository, fixture, 'vitest.config.ts'),
+const recorded = (config: string) => provesRecorded(fixture, [
+  process.execPath, resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', resolve(repository, fixture, config),
 ]);
 
+describe('variance proves under two Vitest projects', () => {
+  const { proves, rowsOf } = recorded('vitest.projects.config.ts');
+
+  it('counts a test as failed when either project\'s copy fails, and as survived when both pass', async () => {
+    const answer = rowsOf(await proves('test/projects.case.ts', 'src/projects.ts'));
+
+    expect(answer.filter((row) => row.includes('returns nothing'))).toEqual([
+      expect.stringMatching(/function unread {2}returns nothing {2}0\/1 failed; survived: reads the rate$/u),
+      expect.stringMatching(/function rate {2}returns nothing {2}1\/1 failed: 1 at test\/projects\.case\.ts:7$/u),
+    ]);
+  }, 300_000);
+});
+
 describe('variance proves under Vitest', () => {
+  const { proves, rowsOf } = recorded('vitest.config.ts');
+
   it('judges every break a case reached in shared runs, and each its module reaches as it loads in a run of its own', async () => {
     const answer = rowsOf(await proves('test/many.case.ts', 'src/many.ts'));
     const first = Array.from({ length: 20 }, (_, at) => {
@@ -61,6 +76,10 @@ describe('variance proves under Vitest', () => {
     const bumped = answer.filter((row) => /function f\d  `\d` → /.test(row));
     expect(bumped).toHaveLength(5);
     for (const row of bumped) expect(row).toContain('0/1 proven; 1 not judged');
+    // A run of its own runs both, and is read from both.
+    const emptied = answer.filter((row) => /function (f\d|unread)  returns nothing/.test(row));
+    expect(emptied.filter((row) => row.includes('1/1 failed: 1 at test/same.case.ts:17'))).toHaveLength(5);
+    expect(emptied.filter((row) => row.includes('0/1 failed; survived: calls every function'))).toEqual([expect.stringContaining('function unread')]);
   }, 300_000);
 
   it('names a break whose wait never settles hung in the shared run, at the deadline its case\'s own attempt gives, and judges the case\'s other breaks there too, without waiting out the runner\'s own limit on the stopped attempt', async () => {

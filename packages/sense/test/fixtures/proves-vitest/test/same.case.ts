@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
-import { f0, f1, f2, f3, f4, step } from '../src/same.js';
+import { f0, f1, f2, f3, f4, step, unread } from '../src/same.js';
 
 const all = (): number[] => {
   const read = [f0(), f1(), f2(), f3(), f4()];
+  unread();
   for (let at = 0; at < 3; ) at = step(at);
   return read;
 };
