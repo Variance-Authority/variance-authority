@@ -21,7 +21,7 @@ import preconditions from './case-preconditions.cjs';
 import { storiesAsked } from '../story/asked.js';
 import { PAGE_STORY, type PageStory } from '../story/page-story.js';
 import { CARRIED_SOURCE } from './carried.js';
-import { COLLECTOR_IMPORT, VIRTUAL_COLLECTOR } from './collector-import.js';
+import { COLLECTOR_IMPORT, servedCollectorImport, VIRTUAL_COLLECTOR } from './collector-import.js';
 import { EXECUTION_GLOBAL } from './execution-global.js';
 
 /** What one module reported: the ordinals it entered, deduplicated. */
@@ -137,6 +137,8 @@ export interface TestSelectionProbeOptions {
 /** The part of a Vite transform's context this reads. */
 export interface InstrumentingContext {
   readonly getCombinedSourcemap?: () => ComposedMap;
+  /** Whose modules these are: a browser's or a server's, and whether they are bundled before it loads them. */
+  readonly environment?: { readonly config?: { readonly consumer?: string; readonly isBundled?: boolean } };
 }
 
 /** The map a transform returns: Vite's `SourceMapInput`, one source. */
@@ -156,6 +158,7 @@ export interface InstrumentingPlugin {
   /** Watch every other plugin for a rewrite with no map: {@link watchUnmapped}. */
   readonly configResolved: (config: {
     readonly command: string;
+    readonly base?: string;
     readonly plugins: readonly { readonly name: string; transform?: unknown; load?: unknown }[];
   }) => void;
   /**
@@ -238,6 +241,8 @@ export function testSelectionProbes(
 
   const name = 'variance-authority:test-selection-probes';
   let serving = false;
+  /** The collector import of a module a dev server hands a browser as it is. */
+  let toBrowser = COLLECTOR_IMPORT;
   /** The modules a dev server loaded probed, because their files name their own maps. */
   const first = new Set<string>();
   /**
@@ -262,6 +267,7 @@ export function testSelectionProbes(
     // A build hands each plugin its own context, so a step is noted by module there.
     configResolved: (config) => {
       serving = config.command === 'serve';
+      if (serving) toBrowser = servedCollectorImport(config.base ?? '/');
       // Ahead of every transform, no map is read, so no step is watched for one.
       if (before) return;
       notes = watchUnmapped(config.plugins, name, serving ? 'context' : 'module');
@@ -295,9 +301,12 @@ export function testSelectionProbes(
       }
       const text = held.get(specifier);
       held.delete(specifier);
-      if (first.delete(specifier)) return { code: `${code}${COLLECTOR_IMPORT}`, map: null };
       // Vite hands every transform its context; a caller that calls this by hand has none.
       const context = this as InstrumentingContext | undefined;
+      // A server's module runner and a bundler resolve the specifier themselves.
+      const environment = context?.environment?.config;
+      const collector = environment?.consumer === 'client' && environment.isBundled !== true ? toBrowser : COLLECTOR_IMPORT;
+      if (first.delete(specifier)) return { code: `${code}${collector}`, map: null };
       const combined = context?.getCombinedSourcemap;
       const map = typeof combined === 'function' ? () => combined.call(context) : undefined;
       const captured = captureAfter(root, source, code, include, options.mode, map, {
@@ -314,7 +323,7 @@ export function testSelectionProbes(
       // first probe is. The module's other imports evaluate first, and every
       // one of them that carries a probe imports the collector itself.
       return {
-        code: `${captured.code}${COLLECTOR_IMPORT}`,
+        code: `${captured.code}${collector}`,
         map: captured.mappings === undefined ? null : { version: 3, sources: [source], names: [], mappings: captured.mappings },
       };
     } },
