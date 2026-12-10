@@ -21,11 +21,15 @@ whose fields it would then misread.
 
 Out: a build list, one build's summary and **docket**, one **subject**'s view
 with the current decision against it and the earlier builds that kept the same
-candidate with theirs, and the bytes behind an image address.
+candidate with theirs, the bytes behind an image address, and the **catalog**:
+every subject of the project once, under the origin its run or its baseline stated,
+with a picture or the reason there is none, and for one subject every picture still
+kept of it, with its variants.
 
 ## Depends on
 
-Nothing in this block.
+- [`concern`](../concern/README.md) — how many were raised on each subject of a
+  catalog page, counted in the page's own read
 
 ## Used by
 
@@ -76,6 +80,14 @@ damage rather than as a run that kept nothing.
 - `packages/tribunal/src/same-image.ts` — the stories of one component whose
   candidates are stored under one key, so one image under several names, read
   from the keys already held and never from a new upload
+- `packages/tribunal/src/subjects.ts` — the row a build and a baseline both write
+  for a subject, and which statement of its origin stands
+- `packages/tribunal/src/catalog-place.ts` — an origin's place in the tree
+- `packages/tribunal/src/catalog-versions.ts` — one subject's kept pictures and variants
+- `packages/tribunal/src/kept-from.ts` — the place that keeps a picture, as a shared
+  address writes it
+- `packages/tribunal/src/catalog.ts`, `worker-catalog.ts` — one page of that tree,
+  searched, and the picture of one subject
 - `packages/tribunal/src/review-types.ts` — the shapes, kept free of a database
   binding so the router and the surface can both name them
 - `packages/tribunal/src/schema.ts`, `migrations.ts`, `migration-steps.ts`,

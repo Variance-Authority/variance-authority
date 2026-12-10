@@ -49,6 +49,12 @@ export function BuildsPage({
         subtitle={builds.state === 'ready' ? (builds.value[0]?.project ?? 'review') : 'review'}
       >
         <nav className="va-nav va-topbar-meta">
+          <Go to={{ page: 'catalog' }} go={go} className="va-mode">
+            Catalog
+          </Go>
+          <Go to={{ page: 'notes' }} go={go} className="va-mode">
+            Notes
+          </Go>
           <Go to={{ page: 'changelog' }} go={go} className="va-mode">
             Changelog
           </Go>

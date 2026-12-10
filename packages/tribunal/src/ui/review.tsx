@@ -27,13 +27,11 @@
  * ordering below comes from the tier that has provenance, which is why `cause`
  * is a field on a region rather than a guess made here.
  *
- * ## Seven addresses, because this is a service and not a report
+ * ## Nine addresses, because this is a service and not a report
  *
  * This file is the router and nothing else. Every page is its own module and its
- * own URL: [`builds.tsx`](./builds.tsx), [`docket.tsx`](./docket.tsx) for a build
- * and the three stages inside it, [`change.tsx`](./change.tsx),
- * [`subject.tsx`](./subject.tsx), [`run.tsx`](./run.tsx),
- * [`history.tsx`](./history.tsx).
+ * own URL, and [`docket.tsx`](./docket.tsx) holds a build and the three stages
+ * inside it. `route.ts` lists the addresses.
  *
  * The version this replaced held all of that in one component and three pieces of
  * `useState`, which made every reading of a build the same address. A reviewer
@@ -59,7 +57,10 @@ import type { ReactElement } from 'react';
 import type { ReviewClient } from './client.js';
 import { BuildsPage } from './builds.js';
 import { BuildPage } from './docket.js';
+import { CatalogPage } from './catalog.js';
+import { ComparePage } from './compare.js';
 import { ChangelogPage } from './history.js';
+import { NotesPage } from './notes.js';
 import { useRoute } from './navigation.js';
 import { Reading, SignIn } from './reading.js';
 import { hrefOf, type Route } from './route.js';
@@ -117,6 +118,41 @@ export function ReviewApp({
     return (
       <SignIn.Provider value={entry}>
         <BuildsPage client={client} limit={limit} go={go} />
+      </SignIn.Provider>
+    );
+  }
+
+  if (here.page === 'catalog') {
+    return (
+      <SignIn.Provider value={entry}>
+        <Reading.Provider value={reviewer === undefined}>
+          <CatalogPage key={here.query ?? ''} client={client} reviewer={reviewer ?? ''} query={here.query} go={go} />
+        </Reading.Provider>
+      </SignIn.Provider>
+    );
+  }
+
+  if (here.page === 'notes') {
+    return (
+      <SignIn.Provider value={entry}>
+        <Reading.Provider value={reviewer === undefined}>
+          <NotesPage
+            key={hrefOf(here)}
+            client={client}
+            reviewer={reviewer ?? ''}
+            query={here.query}
+            state={here.state}
+            go={go}
+          />
+        </Reading.Provider>
+      </SignIn.Provider>
+    );
+  }
+
+  if (here.page === 'compare') {
+    return (
+      <SignIn.Provider value={entry}>
+        <ComparePage client={client} a={here.a} b={here.b} go={go} />
       </SignIn.Provider>
     );
   }

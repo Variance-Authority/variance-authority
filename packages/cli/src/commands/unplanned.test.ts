@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDurableStore } from '@variance-authority/store/durable';
 import { describe, expect, it } from 'vitest';
-import { type Collected, type Plan, type PlannedSubject, type Visit, keyFor } from './collector.js';
+import type { Collected, Plan, PlannedSubject, Visit } from './collector.js';
+import { keyFor } from './plan.js';
 import {
   collectorOf,
   configOf,

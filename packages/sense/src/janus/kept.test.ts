@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
+import { cacheRootFor } from '../test-selection/cache-layers.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { EXTREME } from './extreme-policy.js';
 import { keepVerdicts, keptVerdicts, type KeptAsk } from './kept.js';
@@ -90,6 +91,17 @@ describe('kept verdicts', () => {
   it('answer nothing once a later ask learnt no reads for the test', async () => {
     expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
     await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads: undefined }]]), verdicts: [] });
+    expect((await keptVerdicts(ask, ['t'])).verdict('k', 't')).toBeUndefined();
+  });
+
+  it.each([
+    [2, 'a failure under a whole region\'s break could read proven'],
+    [3, 'an attempt after one stopped in an awaited assertion could read not judged'],
+  ])('answer nothing from a file kept at version %i, while %s', async (version) => {
+    expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
+    const held = join(cacheRootFor(ask.root), 'proves');
+    const [name] = readdirSync(held);
+    writeFileSync(join(held, name!), JSON.stringify({ ...JSON.parse(readFileSync(join(held, name!), 'utf8')), version }));
     expect((await keptVerdicts(ask, ['t'])).verdict('k', 't')).toBeUndefined();
   });
 

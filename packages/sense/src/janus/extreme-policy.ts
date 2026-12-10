@@ -21,6 +21,8 @@ export interface RunEnd {
   readonly asked?: string;
   /** Whether the run saw the function entered but not the broken site reached, as a fine break's run of its own does: a pass there says nothing of the break. */
   readonly unseen?: boolean;
+  /** Whether the break was a fine one, inside a region, rather than of the whole region, where a test that stops may have checked nothing but that the code ran. Only a fine break can be proven. */
+  readonly fine?: boolean;
   /** The files the asked tests' recording probes, entered or not, from the checkout's root: the code under test, never the test's side. */
   readonly sources?: ReadonlySet<string>;
 }
@@ -34,13 +36,14 @@ export interface RunEnd {
 export type Stop = 'timedOut' | { readonly at: string };
 
 /**
- * What the test did under a break that ran and was judged, read from where the
- * error its runner names was thrown, never from the error's name: `proven` when
- * on the test's side — the asked test file, a helper the record does not probe,
- * or a library alone, with no frame in the checkout — `noticed` when in a file
- * the record probes, which is the code crashing on what the break gave, and
- * `failed` when its runner names no error, so the failure is neither a check
- * nor shown to be none.
+ * What the test did under a break that ran and was judged. A stop under a fine
+ * break is read from where the error its runner names was thrown, never from
+ * the error's name: `proven` when on the test's side — the asked test file, a
+ * helper the record does not probe, or a library alone, with no frame in the
+ * checkout — `noticed` when in a file the record probes, the code crashing on
+ * what the break gave, and `failed` when its runner names no error. Every stop
+ * under the break of a whole region is `failed`: the test needs the region to
+ * run, and nothing says it checks what the region works out.
  */
 export type Verdict = 'proven' | 'noticed' | 'failed' | 'survived' | 'notReached' | 'unjudged';
 
@@ -84,10 +87,10 @@ export const EXTREME: ExtremePolicy = {
   // Three times the test's own clean attempt: a 1 s test may take 2 s, not 5 s. The floor absorbs a pause of the machine, such as a collection or a loaded scheduler, on an attempt of a few milliseconds, which a multiple of it would not: such a test that hangs costs a quarter of a second, not two.
   attempt: { factor: 3, floor: 250 },
   // The verdict is the run's own record, never the command's exit code: a runner can exit 0 on a failed test and non-zero on a passed one.
-  verdict: ({ stopped, entered, last, asked, sources, unseen }) => {
+  verdict: ({ stopped, entered, last, asked, sources, unseen, fine }) => {
     if (stopped === undefined) return 'unjudged';
     if (!stopped) return !entered ? 'notReached' : unseen === true ? 'unjudged' : 'survived';
-    if (last?.error === undefined) return 'failed';
+    if (fine !== true || last?.error === undefined) return 'failed';
     // A suite that judges by a plain throw, as a property runner does, gives no assertion's name: where the throw stands tells a check from a crash.
     const at = last.frame?.slice(0, last.frame.lastIndexOf(':'));
     if (at === undefined || at === asked) return 'proven';

@@ -38,7 +38,7 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
 export interface AreaRead extends GrowReadings {
   readonly ask: GrowAsk;
   readonly said: GrowArea;
-  /** Every region `said` holds, by id, folded parts apart: what `--closes` reads the change's standing from. */
+  /** Every region `said` holds, by id, folded parts apart, and the rows they were joined from: what `--closes` reads the change's standing from, and `valuesRead` each function's cases. */
   readonly now: GrowAreaOf;
   /** The record each asked file's rows are said in: the text its functions are read in. */
   readonly cuts: ReadonlyMap<string, RecordOfRows | undefined>;
@@ -69,9 +69,9 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
 
 /** Read the area from every record the question names, and say what each region licenses. */
 export async function grow(request: ParsedGrow): Promise<Grow> {
-  const { read, refused, said, now, readings, cuts } = await readArea(request);
+  const { read, refused, said, now, cuts } = await readArea(request);
   const { unnamed: _, tests, ...rest } = said;
-  const values = request.functions.length === 0 ? undefined : valuesRead(request.root, now.regions, readings, cuts, request.limit, {
+  const values = request.functions.length === 0 ? undefined : valuesRead(request.root, now, cuts, request.limit, {
     entries: listStories(request.root),
     route: (path) => readRoute(request.root, path),
   });

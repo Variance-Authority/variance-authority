@@ -7,8 +7,7 @@ what each label of a row means.
 ## How the breaks run
 
 With `<command>` the command that runs the tests of that file, it breaks each
-region the record says a test of the file entered, and does not already answer,
-every way its kind allows:
+region the record says a test of the file entered, every way its kind allows:
 a function returns nothing; a branch is skipped, and taken always, its
 condition made `true` or `false`; a continuation or handler is skipped. Each
 condition, operator and value of a function's own code is broken on its own
@@ -66,11 +65,25 @@ ran to its deadline, and the answer says so under its rows.
 
 ## What each row says
 
-Each row is one break of a region, named by the break: how many of the tests that entered it proved the break, and the names of those
-that survived it. Every region is broken, however its tests check: a test that
-judges by throwing, with no `expect` called, is judged by what each break
-makes it do, like any other, and proves it where it throws on its own side,
-as `node:assert` does in the asked test file.
+Each row is one break, named by what it changed: how many of the tests that
+entered its region failed under it or proved it, and the names of those that
+survived it. Which of the two it counts depends on how much the break took.
+
+The break of a whole region, `returns nothing`, `skipped` or `always taken`,
+counts the tests that `failed`, wherever they stopped, as
+`1/1 failed: 1 at <path:line>`. Such a test needs the region to run. Almost any use of
+a function fails once it returns `undefined`, so the failure does not say that
+a check reads what the region works out: the same test can pass with the
+function's `&&` made `||`. Look for that in the fine breaks of the same lines.
+A function with no fine break has no row that can read proven.
+
+A fine break changes one condition, operator, value, call or property and
+leaves the rest of the region working, so only its row counts the tests that
+proved it. Only Vitest tries fine breaks:
+under Jest, Rstest and Playwright no row reads proven. Every region is broken,
+however its tests check: a test that judges by throwing, with no `expect`
+called, is judged by what each break makes it do, like any other.
+
 `Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
@@ -84,9 +97,8 @@ a test that failed in a file the record probes, as the source crashing on what
 the break gave, the asked file or one it hands its result to: the break was
 felt, but no check names it. A helper the record probes reads so too, since
 the record cannot tell it from source. `Failed
-with no error named` is a test that failed where its runner named no error,
-as a process exit or any failure under Jest and Playwright, which hand over
-none: nothing says what stopped it, so no row reads proven there. After each
+with no error named` is a test that failed under a fine break where its runner
+named no error, as a process exit: nothing says what stopped it. After each
 count the row says how those tests stopped, where its run's record says:
 `at <path:line>` is the nearest line of the checkout the failure stopped at;
 `timed out` is the runner's own limit, from a runner that records a limit
@@ -107,5 +119,6 @@ run and at least two seconds. `not broken` names why a region was left alone: it
 changed since the recording, the record holds no one region at its lines, or no
 process the command started read the file, which happens when a bundler or the
 browser reads it rather than Node. The breaks past the cap are counted on a
-line of their own. A break no test of the file proved is one the file does
-not protect; it is the file's answer, so a test of another file may.
+line of their own. A fine break no test of the file proved, or a whole region's
+break none failed under, is one the file does not protect; it is the file's
+answer, so a test of another file may.

@@ -34,7 +34,7 @@ variance-authority-tribunal
 ```
 variance-authority tribunal listening on http://127.0.0.1:7789
   project:  todomvc
-  database: /home/you/variance-tribunal.db (schema version 21)
+  database: /home/you/variance-tribunal.db (schema version 22)
   objects:  /home/you/variance-tribunal-objects
   review:   served at http://127.0.0.1:7789 to loopback
   ingest:   token
@@ -396,7 +396,7 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 |---|---|---|
 | `GET /auth/me` | none needed | `{"capability":"review","name":"…","signIn":"…"}`: who this request is, and where a person signs in. Each key is absent when it has no value |
 | `GET /auth/github/login[?return]`, `GET /auth/github/callback` | none needed | the sign-in, with `github` declared. `return` is a path on this deployment to come back to |
-| `GET /version` | any | `{"service":"variance-authority-tribunal","api":8,"schema":21}` |
+| `GET /version` | any | `{"service":"variance-authority-tribunal","api":11,"schema":23}` |
 | `POST /baseline/find` | ingest | the approved image for a key, bytes and all |
 | `POST /baseline/describe` | ingest | the same lookup without moving the image |
 | `POST /baseline/put` | ingest, from `GITHUB_ACTIONS_BASELINE_REF` under `github-actions` | store an approved image |
@@ -415,12 +415,15 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 | `GET /review/builds/{id}` | review or view | one build: its subjects, their verdicts, their regions, the docket |
 | `POST /review/builds/{id}/subjects/{subject}/decision` | review | `{"decision":"approved"\|"rejected","by":"…","note":"…","baselineVersion":"…"}`. 409 when an approval's baseline moved since `baselineVersion` where this build changed it too, below |
 | `GET /review/builds/{id}/subjects/{subject}/{before\|after\|diff}.png` | review or view | one image, immutable and cacheable |
+| `GET /review/catalog[?query&after]` | review or view | every subject the project has, in the order of [the catalog](#the-catalog) |
+| `GET /review/catalog/picture?subject&picture` | review or view | the picture a catalog item or a note names, immutable and cacheable |
+| `GET /review/catalog/versions?subject[&picture&from&after]` | review or view | the pictures kept of a subject, and its variants, for [comparing](#comparing-two-pictures) |
 | `GET /review/changelog[?component&subject&since&limit]` | review, share or view | every approval, grouped by shape |
 | `GET /review/decisions[?build&subject&limit]` | review, share or view | every decision, newest first, reversals included: `{"decisions":[{"build","subject","decision","by","at","note"}]}`. Names `build`, `subject` or both; `limit` defaults to 200 and goes no higher |
 | `POST /review/sweep[?days=N]` | review | retention, below |
-| `GET /review/concerns[?build&subject&state]` | review, share or view | the concerns on a subject, or on every subject a build showed, with the build's `tally` per state |
-| `POST /review/concerns/raise` | review | `{"build","subject","title","by","note","hypothesis","region":{x,y,width,height,component},"evidence":["…"],"state"}`. 201 |
-| `POST /review/concerns/{id}` | review | `{"state":"open"\|"investigating"\|"resolved","by","note","hypothesis"}`: the next step of its trail |
+| `GET /review/concerns[?build&subject&state&query&limit&before]` | review, share or view | the project's concerns, or those on a subject or on every subject a build showed, with the build's `tally` per state. [Notes](#notes) says how it is searched and paged |
+| `POST /review/concerns/raise` | review | `{"build","side","picture","subject","title","by","note","hypothesis","region":{x,y,width,height,component},"evidence":["…"],"state"}`. 201. Names a `build`, with `side` as `before` or `after`, or the id of any `picture` kept for the subject. With both, it is refused when that build no longer has the picture |
+| `POST /review/concerns/{id}` | review | `{"state":"open"\|"investigating"\|"resolved"\|"noted","by","note","hypothesis"}`: the next step of its trail |
 | `GET /share/<mainline\|branch>/<line>/manifest.json` | ingest or share | the line's manifest, with its version as the `ETag`. 404 when nothing was published |
 | `PUT /share/<mainline\|branch>/<line>/manifest.json` | ingest | replace the manifest. With `If-Match: <ETag>` it replaces only that version, and with `If-None-Match: *` only when there is none. A stale version answers 412, and a write with neither header answers 428 |
 | `GET /share/<mainline\|branch>/<line>/entries/<sha256>` | ingest or share | one entry's bytes, immutable and cacheable |
@@ -493,12 +496,20 @@ Share objects sit under `<project>/share/` in the bucket and have no rows, so
 client may send or expect changes. `variance push` queries the API version
 before it uploads and prints both numbers. A CLI newer than its deployment is
 not an error: it works, and what the older deployment lacks shows up somewhere
-else — before API 2 as upload it could have skipped and as an approved subject
-that stays `new`, before API 3 as a share that is always empty, and before API 4
-as a review page that answers 404 when you flag a concern, before API 5 as a
-share token refused at `/review/changelog` with no `/review/decisions` to read,
-and before API 6 as every baseline description refused as malformed.
-Until something prints both numbers, neither looks like a version mismatch.
+else, where it does not look like a version mismatch:
+
+| Deployment before | What you see |
+| --- | --- |
+| API 2 | every image is uploaded again, and an approved subject can stay `new` |
+| API 3 | the share is always empty |
+| API 4 | flagging a concern answers 404 |
+| API 5 | a share token is refused at `/review/changelog`, and there is no `/review/decisions` |
+| API 6 | every baseline description is refused as malformed |
+| API 7 | a run's GitHub Actions identity is refused, and there is no `/auth/me` |
+| API 8 | `/review/concerns/raise` answers 404 |
+| API 9 | a pushed subject's origin is dropped, and there is no catalog |
+| API 10 | a note cannot be written on a baseline |
+| API 11 | `/compare` can list no pictures |
 
 ## What a reviewer sees
 
@@ -575,10 +586,12 @@ title, the region you mean or the whole render, the components, files or the
 baseline you are pointing at, a note and your hypothesis. It moves between
 open, investigating and resolved, each step with a name on it. It stays on the
 subject, shown with its trail on every later build that reports it; resolving it
-closes it without removing it. Its region is a place on the image of the build
-it was raised in, so it names a place nobody can see once that build is swept;
-the component it carries still says what was there, as `Button · 24×18 at
-154,85`. A concern and a decision never settle each other: approving does not resolve
+closes it without removing it. A remark that asks for nothing is
+written with *Write a note*, saved as *noted*, and can be opened as a concern later. Its region is a place on
+the picture it was raised on, the after picture unless you choose the before one,
+so it names a place nobody can see once that picture is swept; the component it
+carries still says what was there, as `Button · 24×18 at 154,85`. [Notes](#notes)
+has the rest. A concern and a decision never settle each other: approving does not resolve
 a concern, and resolving one approves nothing. One approval does open a concern:
 approving an image an earlier build rejected, which accepts a known defect and
 keeps it on record. The build's header counts the
@@ -594,7 +607,8 @@ its renders, and J, K and the bar walk that list. The render on screen keeps its
 place in that list until you move on, even once approving it or resolving its
 concern takes it out of the task, so J still goes to the row below. The header's
 own line counts concerns, not renders, as
-`concerns: 2 open · 1 investigating · 0 resolved`. The address carries the
+`concerns: 2 open · 1 investigating · 0 resolved`, and adds the noted ones when there
+are any. They are no task in the rail. The address carries the
 task, as `?task=open`, so a link opens the same list. A concern task includes renders the build left unchanged: a concern
 raised two builds ago still stands on a render that has not moved since, and
 nothing else on the page would lead you to it. A task with nothing in it cannot
@@ -647,6 +661,114 @@ page lays its component's stories side by side and marks the ones that are one
 picture.
 
 The `Changelog` tab is the same evidence at project scale.
+
+## The catalog
+
+`/catalog` lists every subject the project has, whether or not a build changed it.
+A subject is filed where it comes from:
+
+| what the run stated | where it is listed |
+|---|---|
+| a Storybook title | **Stories**, under the title: `Shop/Card` is `Card` inside `Shop` |
+| an address | **Routes**, under the address's path |
+| a file, or a title that is not a story's | **Files**, under the file's directories, then the title |
+| none of them | **No known origin** |
+
+`variance run` puts the origin in its report, and `variance push` and `variance
+accept` send it. A test that writes a baseline here sends its file with the
+baseline, and its title and name unless the test named the subject itself. A
+capture that a unit test wrote for a later `variance run` does not record its test
+file, so it has no known origin. Neither has a subject stored before API 9, which
+is also not found by its components, until it is pushed again.
+
+The search takes words, and a subject is found when each of them is in its id,
+title, name, address, file or one of its components. The search is part of the
+page's address, so a link to it opens the same list. Upper and lower case match
+each other in unaccented Latin letters only.
+
+The picture is the one the latest kept build uploaded. A run may upload none for a
+subject that did not change. The page then shows the newest baseline, one without
+a label first, or else the newest picture an earlier build kept, and says which. For a
+baseline it also names the kept build it was approved in. When there is none, it names
+the oldest kept build that drew the same picture, or no build.
+
+When no picture is kept, the page says why in its place:
+
+| The page says | When |
+| --- | --- |
+| Picture expired with a build | [retention](#retention) removed the build; it names the last one removed that had a picture |
+| This project keeps its baselines somewhere else | the latest run found the subject unchanged from a baseline, and this deployment has none for it, as when baselines are files in your repository |
+| The run sent no new one | the latest run uploaded no after, and neither reason above applies, as for a subject that has no pixels |
+| The reason is unknown | the subject was stored before the deployment recorded what it removes, and no other reason applies |
+
+The catalog keeps nothing of its own: [retention](#retention) decides how far back
+it goes, and the page gives the date of the oldest kept build.
+
+`GET /review/catalog` answers the same list as
+`{"items":[{"subject","section","path","origin","latest","picture","missing","notes"}],"next","buildsSince"}`.
+A subject with no `picture` has `missing`, whose `because` is `expired`, `elsewhere`,
+`not-sent` or `unknown`. Pass `next` back as `after` for the page that follows; the
+last page has none. A page holds 200 subjects.
+
+## Comparing two pictures
+
+`/compare` puts any two kept pictures beside each other, in the viewer a change is
+reviewed with. Open it with *Compare* in the catalog, or from a subject's page in a
+build. Each side can be:
+
+- a **version** of the subject: a baseline, or the before or after of any kept
+  build, merged or not;
+- a **variant**: the same subject at another width, another story of its component,
+  or a subject the latest run read as its variation.
+
+Each side says its subject, build, commit, branch and renderer. The commit and branch
+of a before are those of the build that compared it, not of the one that drew it. For
+a baseline, the page names the kept build it was approved in. When there is none, it
+names the oldest kept build that drew the same picture, or no build. When a run says
+its two pictures were drawn on different machines, the before says what differs, such
+as `engine chromium@130 → chromium@131`, in place of its renderer.
+
+Pictures of different sizes are drawn at one scale. The difference is computed in the
+browser. No policy is run on the pair, so it has no verdict and nothing to approve.
+
+The address names both pictures, so a link opens the same pair, also after a build is
+pushed again with other pictures. The comparison keeps nothing: when
+[retention](#retention) has removed one side, the page says which, and still shows
+the other.
+
+`GET /review/catalog/versions` answers
+`{"pictures":[{"id","from","side","label","build","commit","branch","at","renderer","moved","size"}],"variants":[{"subject","picture"}],"next"}`.
+`from` is the place that keeps the picture, such as `after:ci-102`. Ask for a
+`picture` by its id, and it is listed whichever page its build is on. Add a `from` to
+prefer one place when several keep it. Only the first page has the baselines and
+`variants`. A page holds 100 builds.
+Pass `next` back as `after` for older builds; the last page has none.
+
+## Notes
+
+A person can write on any picture this deployment keeps: the before or the after of
+a build, merged or not, from the subject's page, and the picture the catalog shows.
+What they write is a concern, or a note when its state is *noted*. Both are one
+record with one trail, so a note can be opened as a concern.
+
+`/notes` lists all of them, newest first. The search takes words, and finds a note
+when each of them is in its title, its subject, or the note or hypothesis of one of
+its steps. Upper and lower case match each other in unaccented Latin letters only. It
+can be narrowed to one state, and the address carries both. The catalog
+shows how many a subject has, and opens them under its picture.
+
+Each one says which picture it was written on and, for a build's picture, the build,
+its branch and its commit. These are copied when it is written, so they stay after
+[retention](#retention) removes the build. One written on a baseline has none of the
+three, because a baseline does not record them. A note does not keep its picture: when the
+picture is gone, the page says so and offers no new note on it. A concern raised
+before API 10 has its build and no picture, commit or branch.
+
+`GET /review/concerns` answers `{"concerns":[…]}` in the order they were raised.
+With `limit` it answers the newest that many. Pass `next` back as `before` for older
+ones; the last page has none. Each concern has `build`, `commit`, `branch` and
+`picture` as `{"id","side","held"}` where they were recorded, and `"expired":true`
+when its build is no longer kept.
 
 ## The changelog
 
@@ -962,7 +1084,8 @@ token values, decisions and concerns all have `UPDATE` and `DELETE` triggers, so
 ## Retention
 
 `POST /review/sweep?days=N` removes builds older than `N` days: their subject
-rows, their coverage rows, and every image they kept. It **reports counts** for
+rows, their coverage rows, and every image they kept. A subject no kept build and
+no baseline has leaves the catalog. The call **reports counts** for
 everything it removed — `builds`, `subjects`, `objects`.
 
 What it does not remove: **promoted baselines** (what the next run compares

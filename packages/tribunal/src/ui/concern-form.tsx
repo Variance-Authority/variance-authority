@@ -7,9 +7,12 @@
  */
 
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
-import { CONCERN_STATES, type ConcernRegion, type ConcernState, type RaiseConcern } from '../concern-types.js';
+import { CONCERN_STATES, type ConcernRegion, type ConcernState, type RaiseConcern, type RaisedOn } from '../concern-types.js';
 import type { SubjectView } from '../review-types.js';
 import { number } from './text.js';
+
+/** The render a concern is written about. A picture read apart from a build has no regions and no sides. */
+export type Noted = Pick<SubjectView, 'subject' | 'regions'> & Partial<Pick<SubjectView, 'has'>>;
 
 /**
  * What a reviewer can point at on this render, in the order they would.
@@ -20,7 +23,7 @@ import { number } from './text.js';
  * picture — which the region list cannot name, because it is a list of what
  * differs from it.
  */
-export function evidenceFor(subject: SubjectView): readonly string[] {
+export function evidenceFor(subject: Noted): readonly string[] {
   const ordered = [...subject.regions.filter((r) => r.cause), ...subject.regions.filter((r) => !r.cause)];
   const names = ordered.flatMap((region) => [region.component, region.file]).filter((name) => name !== undefined);
   return [...new Set([...names, 'baseline'])];
@@ -43,7 +46,7 @@ export function named(region: ConcernRegion, unnamed?: string): string {
 
 export function ConcernForm({
   subject,
-  build,
+  on,
   reviewer,
   busy,
   initial = 'open',
@@ -51,8 +54,8 @@ export function ConcernForm({
   onSave,
   onCancel,
 }: {
-  readonly subject: SubjectView;
-  readonly build: string;
+  readonly subject: Noted;
+  readonly on: RaisedOn;
   readonly reviewer: string;
   readonly busy: boolean;
   /** The state the form starts in; *Investigate* opens it already taken. */
@@ -65,6 +68,7 @@ export function ConcernForm({
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [hypothesis, setHypothesis] = useState('');
+  const [before, setBefore] = useState(false);
   const [scope, setScope] = useState('');
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [state, setState] = useState<ConcernState>(initial);
@@ -80,7 +84,7 @@ export function ConcernForm({
     if (!ready) return;
     const region = scope === '' ? undefined : subject.regions[Number(scope)];
     onSave({
-      build,
+      ...(before && on.build !== undefined ? { ...on, side: 'before' } : on),
       subject: subject.subject,
       title: title.trim(),
       by: reviewer,
@@ -108,15 +112,25 @@ export function ConcernForm({
   return (
     <form className="va-concern-form" onSubmit={submit}>
       <label>
-        <span>What looks wrong</span>
+        <span>{state === 'noted' ? 'What to remember' : 'What looks wrong'}</span>
         <input
           name="title"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          placeholder="Total moved below the fold"
+          placeholder={state === 'noted' ? 'The empty state we agreed on' : 'Total moved below the fold'}
           autoFocus
         />
       </label>
+
+      {subject.has?.before === true && subject.has.after ? (
+        <label>
+          <span>Picture</span>
+          <select name="side" value={before ? 'before' : 'after'} onChange={(event) => setBefore(event.target.value === 'before')}>
+            <option value="after">After</option>
+            <option value="before">Before</option>
+          </select>
+        </label>
+      ) : null}
 
       {subject.regions.length === 0 ? null : (
         <label>
@@ -180,7 +194,7 @@ export function ConcernForm({
 
       <p className="va-actions">
         <button type="submit" className="va-approve" disabled={!ready}>
-          Save concern
+          {state === 'noted' ? 'Save note' : 'Save concern'}
         </button>
         <button type="button" onClick={onCancel}>
           Cancel

@@ -70,7 +70,7 @@ describe('widthsOf', () => {
     expect(widened.warnings).toEqual(['kept']);
   });
 
-  it('keeps every width of one subject under one declaration, so a shard holds them together', () => {
+  it('keeps the file that declares a subject at every width, and invents none', () => {
     const widened = widthsOf(
       { subjects: [{ subject: { id: 'route/home' } }, { subject: { id: 'story:card' }, declaredIn: 'src/card.stories.jsx' }] },
       [375, 800],
@@ -78,8 +78,8 @@ describe('widthsOf', () => {
     );
 
     expect(widened.subjects.map((planned) => planned.declaredIn)).toEqual([
-      'route/home',
-      'route/home',
+      undefined,
+      undefined,
       'src/card.stories.jsx',
       'src/card.stories.jsx',
     ]);

@@ -61,7 +61,7 @@ describe('variance proves, asked again', () => {
 
     expect([second.code, second.err, count.runs()]).toEqual([EXIT_CLEAN, '', ran]);
     expect(lines(second.out)).toEqual(['test/total.check.mjs  adds  in src/log.mjs  1 test, 1 region, 1 break reused from earlier asks, N s', ...lines(first.out).slice(1)]);
-    expect(first.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 proven; 1 not judged\n');
+    expect(first.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 failed; 1 not judged\n');
   });
 
   it('over a test its unbroken run left out, leaves it out again for the same reason, and runs the command not once when asked again', async () => {

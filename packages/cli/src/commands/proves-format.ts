@@ -39,11 +39,11 @@ function stopsText(stops: ReadonlyMap<string, Stop>, of: ReadonlySet<string>): s
 }
 
 /**
- * The answer, one row per break of a region, labelled how many of
- * the asked tests that entered it proved the break by failing at an assertion
- * of the test file, how many noticed it by failing at any other error, how
- * many failed at an error their runner names nothing of, and the names of
- * those that did not; one row for a region that could not be broken any way.
+ * The answer, one row per break of a region. A fine break's row counts the
+ * asked tests that proved it, noticed it by code, and failed with no error
+ * named; the row of a whole region's break counts those that failed, which
+ * prove nothing. Each names the tests that survived; one row for a region that
+ * could not be broken any way.
  * `cap` is how many breaks one ask gives a run of their own, named where
  * breaks were left untried.
  */
@@ -71,7 +71,9 @@ export function protectionText({ file, test, source, tests, left, regions, regio
     };
     const unsaid = [...count('hung', 'hung'), ...count('notReached', 'not reached'), ...count('unjudged', 'not judged')];
     const byCode = `${noticed.size === 0 ? '' : `; ${noticed.size} noticed by code${stopsText(stops, noticed)}`}${failed.size === 0 ? '' : `; ${failed.size} failed with no error named${stopsText(stops, failed)}`}`;
-    return `${head}  ${proven.size}/${all.length} proven${stopsText(stops, proven)}${byCode}${unsaid.length === 0 ? '' : `; ${unsaid.join(', ')}`}${survivors.length === 0 ? '' : `; survived: ${survivors.slice(0, SHOWN).join('; ')}${survivors.length > SHOWN ? `; and ${survivors.length - SHOWN} more` : ''}`}`;
+    // The break of a whole region proves nothing, so its row counts failures where a fine break's counts proofs.
+    const stopped = change === undefined ? `${failed.size}/${all.length} failed${stopsText(stops, failed)}` : `${proven.size}/${all.length} proven${stopsText(stops, proven)}${byCode}`;
+    return `${head}  ${stopped}${unsaid.length === 0 ? '' : `; ${unsaid.join(', ')}`}${survivors.length === 0 ? '' : `; survived: ${survivors.slice(0, SHOWN).join('; ')}${survivors.length > SHOWN ? `; and ${survivors.length - SHOWN} more` : ''}`}`;
   });
   return [
     `${[file, ...(test === undefined ? [] : [test]), ...(source === undefined ? [] : [`in ${source}`])].join('  ')}  ${plural(tests, 'test')}, ${plural(regionCount, 'region')}, ${ran}`,
