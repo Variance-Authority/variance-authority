@@ -1,4 +1,4 @@
-# 0080. Two runs of one test, compared call by call
+# Two runs of one test, compared call by call
 
 2026-12-10, for #2304. The design below was written before any of our source was
 opened, and is committed before the gap, the protocol and the figures that
@@ -103,3 +103,26 @@ one inserted call shifts the rest. It reports the frontier and folds callers. On
 confidence rule, 18 of them carrying noise: false differences are the risk
 here, not missed ones. Diffy (2015) cancels noise the same way for services. BERT
 (Jin, Orso and Xie, ICST 2010) compares versions over generated inputs.
+
+## The gap
+
+Read after the design was committed (82cb728bc).
+
+| The design needs | Today | Reading |
+|---|---|---|
+| A run with named files at another text, in place | `servedRun` in `sense/janus/serve-base.ts`, and it proves the files were read | Reuse. Source files are served like test files. |
+| Two readings of a case, told apart | A label on `VARIANCE_AUTHORITY_STORY`, up to 16 readings kept | Reuse. |
+| Noise dropped by repeating a side | `compareReadings` keeps what holds on every reading of one side and none of the other, and counts the rest | Reuse the rule. It works on sets, not on calls. |
+| A call, its caller, and its end | None. The tape is region entries in order. ADR 0076 refused a parent because nothing marks a return | The brief of #2304 is wrong here: the tap does not record calls and returns. |
+| Arguments | `handed`, at entry, for functions with parameters and not generators: primitives, and an object as a ref and a kind | Partial. Two objects of one kind with different contents read the same. |
+| Outcomes | `returned`, only for a local that a call fills and a guard tests | Mostly absent. `return a + b` against `return a - b` leaves the same story. |
+| Arguments at exit | None | Absent. |
+| A callee carried across two texts | Regions keyed by coordinate; a file whose second text the record cannot name is left out whole | Partial, and the file left out is the one that changed. |
+| First parting, callers folded | None. Every difference is listed by side | Absent. |
+| Every call kept | 4,096 handed notes to a tape, the rest counted | Absent for a busy case. |
+| How a case ended | `stopped`, true or false | Partial: it does not say who threw. |
+
+So two answers are possible, and the prototype measures both. One composes what
+exists: janus, two labels and `compareReadings`. The other records calls with
+their outcomes, which changes the source transform and narrows ADR 0076. The
+second is justified only by differences the first misses.
