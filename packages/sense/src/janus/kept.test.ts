@@ -94,11 +94,14 @@ describe('kept verdicts', () => {
     expect((await keptVerdicts(ask, ['t'])).verdict('k', 't')).toBeUndefined();
   });
 
-  it('answer nothing from a file kept while a failure under a whole region\'s break could read proven', async () => {
+  it.each([
+    [2, 'a failure under a whole region\'s break could read proven'],
+    [3, 'an attempt after one stopped in an awaited assertion could read not judged'],
+  ])('answer nothing from a file kept at version %i, while %s', async (version) => {
     expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
     const held = join(cacheRootFor(ask.root), 'proves');
     const [name] = readdirSync(held);
-    writeFileSync(join(held, name!), JSON.stringify({ ...JSON.parse(readFileSync(join(held, name!), 'utf8')), version: 2 }));
+    writeFileSync(join(held, name!), JSON.stringify({ ...JSON.parse(readFileSync(join(held, name!), 'utf8')), version }));
     expect((await keptVerdicts(ask, ['t'])).verdict('k', 't')).toBeUndefined();
   });
 

@@ -53,6 +53,8 @@ interface Task {
   readonly context?: { readonly signal?: { readonly aborted?: boolean } };
   /** As the project sets it: a count, or an object whose `count` is one. */
   readonly retry?: number | { readonly count?: number };
+  /** The async assertions of the test not yet settled, one list for every attempt: the runner waits for each of them once a test function ends. */
+  promises?: unknown[] | undefined;
   /** A file task's own path. */
   readonly filepath?: string;
   readonly result?: { state?: string; pending?: boolean; note?: string; errors?: { name?: unknown; message?: unknown; stack?: unknown }[] | undefined };
@@ -340,6 +342,10 @@ function hooksOf(board: Board) {
       result.state = 'pass';
       delete result.pending;
       delete result.note;
+      // An assertion the attempt was stopped in may never settle, and the runner would wait for it at the end of every later attempt. Dropped here, not as the next attempt begins: an `aroundEach` hook has started that attempt's own by then.
+      // One that rejects later is nobody's to handle by then, so its rejection is taken here.
+      void Promise.allSettled(test.promises ?? []);
+      test.promises = undefined;
     },
     /**
      * Once every attempt of the case has run with the hooks around each: say
