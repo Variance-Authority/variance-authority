@@ -358,7 +358,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       else {
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
           if (served.late) return [testName, { verdict: 'hung' }];
-          const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
+          const end = judgedBy(root, file, test, cache, unbroken.cases.get(testName), { module: each.region.file, key: identity.key, apart: at.apart });
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, so only a fine break the shared runs left unjudged is unseen.
           const verdict = judging.verdict({ ...end, unseen: !own(item), fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
@@ -425,7 +425,10 @@ async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: str
     if (runs.some(({ served }) => served === undefined)) return { refused: `\`${command[0]}\` could not be started: no such command` };
     if (runs.some(({ served }) => served!.late)) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
     const exit = runs.find(({ served }) => served!.exit !== 0)?.served!.exit ?? runs[0]!.served!.exit;
-    const left = tests.map((test) => policy.leftOut(runs.map(({ cache }) => judgedBy(root, file, test, cache).stopped), exit));
+    const ends = tests.map((test) => runs.map(({ served, cache }) => ({ ...judgedBy(root, file, test, cache), exit: served!.exit })));
+    // A body that ended in a run where nothing failed is a pass, also where the record cannot say which case of a name it was.
+    const left = ends.map((each) => policy.leftOut(each.map(({ stopped, threw, exit: code }) => stopped ?? (threw === false && code === 0 ? false : undefined)), exit));
+    const cases = new Map(tests.map((test, at) => [test.name, Math.max(1, ...ends[at]!.map((end) => end.cases ?? 0))]));
     if (left.every((why) => why !== undefined)) {
       const why = tests.map((test, at) => `${test.name}: ${left[at]}`).join('; ');
       return { refused: `no test of ${file} ends with nothing broken in a record the command leaves (exit ${exit}), so no break can be judged: ${why}. Run the tests with a command that records them, such as the runner under \`variance\`, and alone to see why one stops` };
@@ -433,9 +436,9 @@ async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: str
     // What each test read, from the first run whose record says.
     const learnt = new Map(tests.map((test, at) => {
       const reads = runs.reduce<TestRead | undefined>((found, { cache }) => found ?? readBy(root, file, test, cache), undefined);
-      return [test.name, { reads, ...(left[at] === undefined ? {} : { left: left[at] }) }] as const;
+      return [test.name, { reads, cases: cases.get(test.name)!, ...(left[at] === undefined ? {} : { left: left[at] }) }] as const;
     }));
-    return { deadline: caseBreaks.deadlineAfter(policy.deadline, elapsed), left, learnt };
+    return { deadline: caseBreaks.deadlineAfter(policy.deadline, elapsed), left, cases, learnt };
   } finally {
     await Promise.all(runs.map(({ cache }) => rm(cache, { recursive: true, force: true })));
   }

@@ -41,7 +41,7 @@ async function keptAfter(edit: (root: string) => void, { walked = true, digests 
     preconditions: [{ name: 'test/m.check.mjs', digest: digestString(CHECK) }],
     modules: [{ module: 'src/m.mjs', digests: digests ?? [cut.sourceDigest], ...(walked ? { mode: 'presence' as const, regions } : {}) }],
   };
-  await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads }]]), verdicts: [{ key: 'k', test: 't', verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }] });
+  await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads, cases: 1 }]]), verdicts: [{ key: 'k', test: 't', verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }] });
   edit(ask.root);
   return (await keptVerdicts(ask, ['t'])).verdict('k', 't');
 }
@@ -90,7 +90,7 @@ describe('kept verdicts', () => {
 
   it('answer nothing once a later ask learnt no reads for the test', async () => {
     expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
-    await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads: undefined }]]), verdicts: [] });
+    await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads: undefined, cases: 1 }]]), verdicts: [] });
     expect((await keptVerdicts(ask, ['t'])).verdict('k', 't')).toBeUndefined();
   });
 
@@ -99,6 +99,7 @@ describe('kept verdicts', () => {
     [3, 'an attempt after one stopped in an awaited assertion could read not judged'],
     [4, 'a test its runner failed after its body ended could read survived'],
     [5, 'a test that crashed before any check could read proven'],
+    [6, 'a test could read survived where another of its name failed'],
   ])('answer nothing from a file kept at version %i, while %s', async (version) => {
     expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
     const held = join(cacheRootFor(ask.root), 'proves');
@@ -119,12 +120,12 @@ describe('what kept verdicts leave an ask to run', () => {
   /** Tests `a`, judged with a verdict on break `x` alone, and `b`, left out of every verdict, both still reading what they read. */
   const kept = (deadline: number | undefined, holding: Kept['holding']): Kept =>
     ({ ...(deadline === undefined ? {} : { deadline }), holding, verdict: (key, test) => (key === 'x' && test === 'a' ? { verdict: 'noticed' } : undefined) });
-  const both = new Map([['a', {}], ['b', { left: 'it stops' }]]);
+  const both = new Map([['a', { cases: 2 }], ['b', { left: 'it stops', cases: 1 }]]);
   const breaks = [{ key: 'x', tests: ['a', 'b'] }, { key: 'y', tests: ['a'] }];
 
   it('is the break no verdict answers, with the unbroken run kept, while every test still reads what it read', () => {
     expect(reuseOf(kept(40, both), ['a', 'b'], breaks)).toEqual({
-      unbroken: { deadline: 40, left: [undefined, 'it stops'], learnt: new Map() },
+      unbroken: { deadline: 40, left: [undefined, 'it stops'], cases: new Map([['a', 2], ['b', 1]]), learnt: new Map() },
       needed: [new Set(), new Set(['a'])],
       run: [1],
       fromKept: [0],
@@ -133,8 +134,8 @@ describe('what kept verdicts leave an ask to run', () => {
 
   it('is the unbroken runs again and the tests left out before, once a test reads otherwise, or every test was left out, or nothing was kept', () => {
     const fresh = { needed: [new Set(['b']), new Set(['a'])], run: [0, 1], fromKept: [] };
-    expect(reuseOf(kept(40, new Map([['a', {}]])), ['a', 'b'], breaks)).toEqual(fresh);
-    expect(reuseOf(kept(40, new Map([['a', { left: 'it stops' }], ['b', { left: 'it stops' }]])), ['a', 'b'], breaks).unbroken).toBeUndefined();
+    expect(reuseOf(kept(40, new Map([['a', { cases: 1 }]])), ['a', 'b'], breaks)).toEqual(fresh);
+    expect(reuseOf(kept(40, new Map([['a', { left: 'it stops', cases: 1 }], ['b', { left: 'it stops', cases: 1 }]])), ['a', 'b'], breaks).unbroken).toBeUndefined();
     expect(reuseOf(kept(undefined, both), ['a', 'b'], breaks)).toEqual(fresh);
   });
 

@@ -13,8 +13,10 @@ import type { FineOperator } from './fine-break.js';
 export interface RunEnd {
   /** Whether the test failed, as its runner said, or stopped, where the record keeps only how its body ended; undefined when the record does not say. */
   readonly stopped: boolean | undefined;
-  /** Whether the test's body was cut short, whatever its runner made of that: a test expected to fail passes with it. */
-  readonly threw?: boolean;
+  /** Whether the test's body was cut short, whatever its runner made of that: a test expected to fail passes with it. Undefined when the record does not say. */
+  readonly threw?: boolean | undefined;
+  /** How many cases of that run are called what the test is. */
+  readonly cases?: number;
   /** Whether the test entered the broken region in that run. */
   readonly entered: boolean;
   /** The test's last attempt in that run, as the runner reported it; absent when the record kept none. */

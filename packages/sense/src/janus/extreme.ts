@@ -22,6 +22,7 @@ import { decodeExecutionTests } from '../test-selection/execution-format.js';
 import { BLOCK_KINDS } from '../test-selection/format-layout.js';
 import type { TestCoverageView } from '../test-selection/format-view.js';
 import type { CoverageBlock } from '../test-selection/index.js';
+import type { ExecutionTest } from '../test-selection/reverse.js';
 import { findModules, findString } from '../test-selection/lookup.js';
 import { breakText, type RegionOperator } from './break-text.js';
 import type { RunEnd } from './extreme-policy.js';
@@ -57,14 +58,16 @@ export interface Asked {
  * How one run's own record, kept in `cacheRoot`, has the asked test end, and
  * whether the test entered `region` in that run. `apart` holds the digests of
  * the other regions of the file that carry the region's key, which are not it. `stopped` is
- * whether its runner failed the test, or its body stopped where the record keeps no attempt of it, and undefined when
- * the run recorded no such test, its record does not read, or it does not say;
- * `last` is the test's last attempt in a record that says it stopped.
+ * whether its runner failed the test, or its body stopped where the run kept no
+ * attempts: of every case of that name, two in the file or one in two projects,
+ * failed when one is known to have. It is undefined when the run recorded no
+ * such test or fewer than `cases` of it, its record does not read, or it does
+ * not say of one of them; `last` is the last attempt of one that failed.
  */
-export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, region?: { module: string; key: string; apart: ReadonlySet<string> }): RunEnd {
+export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, cases = 1, region?: { module: string; key: string; apart: ReadonlySet<string> }): RunEnd {
   try {
-    let stopped: boolean | undefined;
-    let threw = false;
+    const ends: (boolean | undefined)[] = [];
+    const bodies: (boolean | undefined)[] = [];
     let entered = false;
     let last: RunEnd['last'];
     // `name` chooses by what a name contains when none is exact, so the test a run recorded is the asked one only when it is called what the asked one is.
@@ -72,15 +75,19 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
       const { test } = ran;
       if (test == null || test.name !== asked.name || test.file !== asked.file) continue;
       const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
-      const own = index === undefined ? undefined : decodeExecutionTests(index).find(({ id }) => id === test.id);
-      const attempt = keptAttemptsOf(attempts, index, [test.id])?.at(-1);
-      // The runner's word decides where the record keeps it: a runner fails a test whose body ran to its end, on a snapshot or in a hook after it, and passes one expected to fail whose body threw. The index says only how the body ended.
-      // The last attempt is how a retried test ended; a Vitest test failed by an earlier repeat alone reads as passed.
-      const stops = attempt === undefined ? own?.stopped : failedAttempt(attempt.ended) || (attempt.ended === 'passed' ? false : undefined);
-      threw ||= own?.stopped === true;
-      if (stops !== undefined) stopped = (stopped ?? false) || stops;
-      // How it stopped is read from a record that says it stopped.
-      if (stops === true) last = attempt;
+      const named = casesNamed(index, asked);
+      const tried = keptAttemptsOf(attempts, index, named.map(({ id }) => id));
+      for (const own of named) {
+        const attempt = tried?.filter((each) => each.case === own.id).at(-1);
+        // The runner's word decides where the record keeps it: a runner fails a test whose body ran to its end, on a snapshot or in a hook after it, and passes one expected to fail whose body threw. The index says only how the body ended.
+        // The last attempt is how a retried test ended; a Vitest test failed by an earlier repeat alone reads as passed.
+        // A case without an attempt in a run that kept them is one its runner's report cannot tell from another of its name, so a body that ended says nothing of how it was judged.
+        const fails = attempt === undefined ? own.stopped === true || (tried === undefined ? own.stopped : undefined) : failedAttempt(attempt.ended) || (attempt.ended === 'passed' ? false : undefined);
+        ends.push(fails);
+        bodies.push(own.stopped);
+        // How it stopped is read from a case that says it stopped.
+        if (fails === true) last = attempt ?? last;
+      }
       if (region === undefined || entered) continue;
       askCoverageFile(recording, (coverage) => {
         // Emptying a region keeps its row and key and changes its digest, so the key and a digest no other region of that key holds say it is the one.
@@ -89,11 +96,18 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
         );
       });
     }
-    return { stopped, threw, entered, asked: file, ...(last === undefined ? {} : { last }) };
+    // What every case says: yes when one is known to, and no only when each is known not to.
+    const any = (said: readonly (boolean | undefined)[]): boolean | undefined => said.includes(true) || (said.length < cases || said.includes(undefined) ? undefined : false);
+    return { stopped: any(ends), threw: any(bodies), cases: ends.length, entered, asked: file, ...(last === undefined ? {} : { last }) };
   } catch {
     // A record that does not read says nothing of how the test ended.
     return { stopped: undefined, entered: false };
   }
+}
+
+/** Every case of a record's index that is called what the asked test is, in its file. */
+function casesNamed(index: Uint8Array | undefined, asked: NativeJourneyCase): readonly ExecutionTest[] {
+  return index === undefined ? [] : decodeExecutionTests(index).filter(({ file, name }) => file === asked.file && name === asked.name);
 }
 
 /** One module a test's run loaded, as the run's record holds it: the digest of the text its probes cut, absent when its rows name more than one, the probes, and the identity of each source region the test may have read there — every one but those only other tests entered — absent when the probes cut none. */
@@ -120,7 +134,9 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
   for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
     if (ran.test?.name !== asked.name || ran.test.file !== asked.file) continue;
     read = true;
-    const one = askCoverageFile(recording, (coverage) => readIn(coverage, ran, asked.file));
+    // `ran` is one case's: of a name more than one case holds, every region of what the file loaded is read, so none another of them entered is missed.
+    const several = casesNamed(caseSectionsAt(recording, ['index']).index, asked).length > 1;
+    const one = askCoverageFile(recording, (coverage) => readIn(coverage, several ? { ...ran, modules: [] } : ran, asked.file));
     if (one === undefined) whole = false;
     else {
       preconditions.push(...one.preconditions);

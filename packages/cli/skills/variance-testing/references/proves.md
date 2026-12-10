@@ -51,7 +51,7 @@ to the processes the command starts, so `variance` writes no file of the
 checkout, and the command records to a scratch directory, so the record stays
 as it was; what the command itself writes in the checkout stays there. Each run
 is judged by the record it leaves of how each test ended, in a scratch record
-directory of its own, never by the command's exit code, so the command is one
+directory of its own, never by the command's exit code alone, so the command is one
 that records, such as the runner under `variance`. A test that stops with
 nothing broken, or leaves no record of how it ended, is left out with why; when
 a region is to be broken, the ask is refused when none is left to judge, in a
@@ -113,7 +113,12 @@ count the row says how those tests stopped, where its run's record says:
 apart from a failure, Playwright among them; under the others a limit reads as
 the line its error names. `Not reached` is a
 test that passed the break without its run entering the region: that run did
-not exercise it, so the pass says nothing about the test's assertions. `Not
+not exercise it, so the pass says nothing about the test's assertions. Tests of
+one full name in a file, and one test that two projects run, answer as one test:
+it failed when any of them did, and it survived only when each is known to have
+passed. Jest's report does not say which of them it failed, so one that ran to
+its end reads `not judged` there; give each test its own name, or ask with a
+command that runs one project. `Not
 judged` is a run that left no record of how the test ended, or a pass that
 entered the function in the run of its own of a fine break the shared runs
 left unjudged, which never shows the break reached. `Hung` is a break

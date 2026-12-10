@@ -128,6 +128,21 @@ describe('variance proves, asked again', () => {
     expect(first.out).toContain('\n  2 fine breaks not tried');
   });
 
+  it('once a region only another test of the same name entered changed, runs the breaks of that name again', async () => {
+    const root = await recorded();
+    const command = records('halves', 'test/left.check.mjs', { file: 'test/halves.check.mjs', also: [['halves', 'test/right.check.mjs']] });
+    execFileSync(command[0]!, command.slice(1), { cwd: root, stdio: 'pipe' });
+    const ask = ['proves', '--file', 'test/halves.check.mjs', '--name', 'halves', '--', ...command];
+    const first = await run(ask);
+
+    changed(root, 'src/halves.mjs', SOURCES['src/halves.mjs']!.replace('return 2;', 'return 1 + 1;'), command);
+    const second = await run(ask);
+
+    expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
+    expect(lines(second.out)).toEqual(lines(first.out));
+    expect(lines(first.out)[0]).toBe('test/halves.check.mjs  halves  1 test, 1 region, 1 run in N s');
+  });
+
   it('once a region the test entered but that was not broken changed, runs the test\'s breaks again', async () => {
     const root = await recorded();
     const command = records('adds', 'test/total.check.mjs');

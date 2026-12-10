@@ -12,12 +12,13 @@ const recorded = (config: string) => provesRecorded(fixture, [
 describe('variance proves under two Vitest projects', () => {
   const { proves, rowsOf } = recorded('vitest.projects.config.ts');
 
-  it('counts a test as failed when either project\'s copy fails, and as survived when both pass', async () => {
+  it('counts a test as failed when either project\'s copy fails, as survived when both pass, and as not judged when one passes and the other never started', async () => {
     const answer = rowsOf(await proves('test/projects.case.ts', 'src/projects.ts'));
 
     expect(answer.filter((row) => row.includes('returns nothing'))).toEqual([
+      expect.stringMatching(/function rate {2}returns nothing {2}1\/1 failed: 1 at test\/projects\.case\.ts:11$/u),
       expect.stringMatching(/function unread {2}returns nothing {2}0\/1 failed; survived: reads the rate$/u),
-      expect.stringMatching(/function rate {2}returns nothing {2}1\/1 failed: 1 at test\/projects\.case\.ts:7$/u),
+      expect.stringMatching(/function setUp {2}returns nothing {2}0\/1 failed; 1 not judged$/u),
     ]);
   }, 300_000);
 });
@@ -72,10 +73,10 @@ describe('variance proves under Vitest', () => {
   it('does not answer for two tests of one name by the first, when the run stalls before the second starts', async () => {
     const answer = rowsOf(await proves('test/same.case.ts', 'src/same.ts'));
 
-    // The first test alone survives each of these, and the second, which catches them, never started in the run that stalled.
+    // The first test survives each of these, and the second, which catches them, never started in the run that stalled: a run of its own says so.
     const bumped = answer.filter((row) => /function f\d  `\d` → /.test(row));
     expect(bumped).toHaveLength(5);
-    for (const row of bumped) expect(row).toContain('0/1 proven; 1 not judged');
+    for (const row of bumped) expect(row).toContain('1/1 proven: 1 at test/same.case.ts:17');
     // A run of its own runs both, and is read from both.
     const emptied = answer.filter((row) => /function (f\d|unread)  returns nothing/.test(row));
     expect(emptied.filter((row) => row.includes('1/1 failed: 1 at test/same.case.ts:17'))).toHaveLength(5);
