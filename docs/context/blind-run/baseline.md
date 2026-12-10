@@ -52,3 +52,56 @@ is not counted.
 
 **Why it did not pass.** S3 alone. The reader learns which lines are unprotected,
 and for only one of them which test should have noticed.
+
+## B, `react-hook-form`, run 2: did not pass
+
+| | |
+|---|---|
+| Commit | `6a251d19a2c2`, plus one setup commit |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node 26.13.1 |
+| Time | 42 min 44 s, 16:56 to 17:39 UTC; load average 3.6 at the start, 5.0 at the end |
+| Cost | $1.47: 17,257 output, 105,745 cache write, 1,369,140 cache read, 36 uncached input tokens |
+| Blind | yes: no match in the transcript is a read of anything hidden |
+| Tracked files afterwards | unchanged |
+
+**Overlap.** Another session's tests ran beside it for its first 1 min 41 s, and the
+one-minute load reached 9.0. Both suites passed in that time, and the breaks
+started later, so the overlap explains nothing in the result.
+
+**What it did.** The same as run 1 in outline. It opened both skills and the same
+two pages, ran the suites and the type tests, then `variance coverage` and
+`covering`. It ran `proves` on three test files, five times each, because one ask
+tries at most 20 breaks: nine minutes, with 265, 262 and 543 breaks still not
+tried. It said that under Jest `proves` "only breaks whole regions", wrote its own
+mutation tester, and ran 300 edits drawn at random from 2,542 against the unit
+suite. Unlike run 1, it then ran every survivor against the browser suite, wrote a
+test for each gap it reports, and repeated the suite without an edit to see
+whether failures were real.
+
+**What it never did.** It did not run `grow` or read a story. It did not use
+`proves` under Playwright. None of the survivors `proves` printed is in the report
+as such.
+
+| Shape | | |
+|---|---|---|
+| S1 per area | yes | the core library and `src/devtools`, each with its share of breaks caught |
+| S2 per layer | yes | unit alone, then unit with end-to-end; types pass |
+| S3 weak tests by file and case | **no** | the gaps name a source line; the one test named is named as flaky |
+| S4 each with a break or a class | yes | |
+| S5 not judged is listed | yes | read as in run 1: the type tests are only said to pass |
+| S6 chosen by measurement | yes | a random sample, called one |
+| S7 other layers asked | yes | the browser suite was run against each survivor |
+
+**Findings: 10 checked, 10 true.** Eight in the core library and two in
+`src/devtools`, checked as in run 1: both suites miss each edit, and a separate
+test fails with it. One browser test, `manualRegisterForm.spec.ts:6`, failed with
+three of the edits; repeated ten times, it also fails without one.
+
+Counted apart: the report says `devtool.spec.ts:50` is flaky. It is; it had failed
+here without an edit before this run.
+
+**Missed: 0.** Five breaks made by hand in the core library, which the report calls
+strong, were all caught. The report gives the number of breaks nothing caught
+there, 28 of 289, and names eight of them.
+
+**Why it did not pass.** S3 alone, as in run 1.
