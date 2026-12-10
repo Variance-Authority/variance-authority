@@ -191,6 +191,28 @@ describe('what a function was handed, and what a module holds', () => {
     expect(tap.read().notes.map(([, , text]) => text)).toEqual([`handed #1.${storyTap.NOTE_LIMIT + 6} a=1`]);
   });
 
+  it('keeps its own questions out of the story where the framework that answers them is instrumented too, as a linked package is', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const scope: Record<string | symbol, unknown> = { __VA__: tap.root };
+    listen(tap, scope);
+    const context = createContext(scope);
+    for (const [file, text] of [['list.js', 'function List(a) { return a }'], ['framework.js', 'let asked = 0; function kind(value) { return "thing" } function now(hook) { asked += 1; return { instance: 1, render: 1, component: List } }']] as const) {
+      runInContext(instrument(text, file)!.code, context, { filename: file });
+    }
+    scope[Symbol.for('variance-authority.story.kind')] = [runInContext('kind', context)];
+    scope[Symbol.for('variance-authority.story.instance')] = runInContext('now', context);
+    const before = tap.read().visits;
+
+    runInContext('List({})', context);
+
+    const { notes, visits } = tap.read();
+    expect(notes.map(([, , text]) => text).filter((text) => text.startsWith('handed'))).toEqual([expect.stringMatching(/^handed #1\.1 a=ref\d+ thing$/)]);
+    expect([visits - before, notes.at(-1)![0]]).toEqual([1, visits]);
+    expect(runInContext('asked', context)).toBe(1);
+  });
+
   it('never crowds out what the code said, however often a function is handed something', () => {
     const { tap, run } = handed(true);
 
