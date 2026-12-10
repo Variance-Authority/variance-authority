@@ -121,6 +121,18 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
+  it('judges a case\'s later breaks after one it hung on inside an awaited assertion, which the runner would otherwise wait for at the end of every later attempt', async () => {
+    const answer = rowsOf(await proves('test/awaited.case.ts', 'src/awaited.ts'));
+
+    expect(answer.slice(0, 5)).toEqual([
+      'test/awaited.case.ts  in src/awaited.ts  1 test, 1 region, 3 breaks in shared runs',
+      '',
+      '  src/awaited.ts:2-4  function settle  returns nothing  0/1 failed; 1 hung',
+      '  src/awaited.ts:3  function settle  call removed at column 3  0/1 proven; 1 hung',
+      '  src/awaited.ts:3  function settle  `1` → `2` at column 20  0/1 proven; survived: expects its timer to settle',
+    ]);
+  }, 300_000);
+
   it('names a break whose wait outlasts the runner\'s limit and then settles hung in the shared run, and fails none of its case\'s later attempts when it settles', async () => {
     const answer = rowsOf(await proves('test/pace.case.ts', 'src/pace.ts'));
 

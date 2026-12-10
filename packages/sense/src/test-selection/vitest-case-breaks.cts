@@ -53,6 +53,8 @@ interface Task {
   readonly context?: { readonly signal?: { readonly aborted?: boolean } };
   /** As the project sets it: a count, or an object whose `count` is one. */
   readonly retry?: number | { readonly count?: number };
+  /** The async assertions of the test not yet settled, one list for every attempt: the runner waits for each of them once a test function ends. */
+  promises?: unknown[] | undefined;
   /** A file task's own path. */
   readonly filepath?: string;
   readonly result?: { state?: string; pending?: boolean; note?: string; errors?: { name?: unknown; message?: unknown; stack?: unknown }[] | undefined };
@@ -196,6 +198,8 @@ function hooksOf(board: Board) {
         board.attempt = { kind: 'other' };
         return;
       }
+      // An assertion an earlier attempt left unsettled, as one it was stopped in, may never settle, and the runner would wait for it at the end of this one.
+      test.promises = undefined;
       if (repeats === 0) {
         board.attempt = { kind: 'clean', hit: new Set(), errors: errorsOf(test) };
         return;
