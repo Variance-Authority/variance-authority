@@ -134,3 +134,12 @@ Stryker limited to the function is faster than the narrowest `proves` ask. It is
 answered "no" only if neither happens on any of the three.
 
 ## Amendments
+
+- Before the first timed run: hono `src/types` is replaced by the next pair,
+  `src/utils/accept`. `types.ts` declares types only, so nothing in it runs.
+- Before the first timed run: one trial of the harness on query-core
+  `mutationCache` checked that both tools start and record. It is not in the figures.
+- Only the chosen files of hono, umami and db are recorded, not their whole
+  suites; query-core's 21 files are recorded whole.
+- umami: `prisma generate`, its own `pretest` step, was run. hono: its `main`
+  Vitest project is run on its own, from a config holding the same settings.
