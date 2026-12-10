@@ -19,7 +19,7 @@ function parse(argv: readonly string[]) {
 
 const TESTS = ['a.test.ts', 'b.test.ts', 'c.test.ts'];
 
-/** One case per test file, all three of which hold `native/src/lib.rs` as the suite declares it, beside `src/total.ts` some of them ran. */
+/** One case per test file, all three of which hold `native/src/lib.rs` as the suite declares it, beside `src/total.ts` some of them ran; `b.test.ts` holds `a.test.ts` too. */
 async function recorded(instrumentation: string, index: object = {
   tests: TESTS.map((file) => ({ id: `${file} > runs`, file, name: 'runs' })),
   modules: [{
@@ -32,7 +32,7 @@ async function recorded(instrumentation: string, index: object = {
   await writeTestCoverage(file, {
     version: 3,
     instrumentation,
-    tests: TESTS.map((test) => ({ file: test, complete: true, preconditions: [held(test), held('native/src/lib.rs')] })),
+    tests: TESTS.map((test) => ({ file: test, complete: true, preconditions: [held(test), held('native/src/lib.rs'), ...(test === 'b.test.ts' ? [held('a.test.ts')] : [])] })),
     modules: [],
   }, { index: encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0]) });
   return file;
@@ -54,6 +54,14 @@ describe('a source no probe reaches, which the suite declares a precondition of 
         'Where and when the 3 test files named here last ran is not known: the record names no commit.\n',
     );
     expect(formatCovering(answer, 'refs', Date.now())).toBe('native/src/lib.rs declared precondition of: every test file (3); no recorded line\n');
+  });
+});
+
+describe('a test file another test file loads', () => {
+  it('is refused as a test file, not answered as a precondition', async () => {
+    const asked = covering(parse(['--file', 'a.test.ts', '--execution', await recorded(INSTRUMENTATION_ID)]));
+
+    await expect(asked).rejects.toThrow('`a.test.ts` is a test file: the record holds its 1 case, not its lines');
   });
 });
 
