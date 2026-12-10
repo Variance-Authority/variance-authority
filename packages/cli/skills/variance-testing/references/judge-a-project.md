@@ -90,9 +90,11 @@ minutes. Read the canary first, as
 [its section](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
 names, and wherever it judged nothing, make the fine break by hand in the
 throwaway copy, installed and built on its own so its runs leave this
-checkout's record alone: one condition, operator or value, at a place question 3 chose, then run the tests
-`covering` names for the line. This is for the chosen places only, never for the
-whole project, and a place the hand breaks did not reach stays not judged.
+checkout's record alone: one condition, operator or value, at a place question
+3 chose, then run the tests `covering` names for the line. First put a throw on
+that line: a test that still passes does not load or reach the edited code, and
+its rows are not judged. This is for the chosen places only, never for the whole
+project, and a place the hand breaks did not reach stays not judged.
 
 **A `survived` row whose test loads the package's built output**, not the
 source `proves` broke, is not judged: read the test's imports before you report
@@ -122,12 +124,13 @@ treats it differently, and the cases that ran that line without it.
 
 Ask `variance covering --file <path> --line <n>` for the cases of every suite.
 Then put the same break under the nearest case of each other layer that ran the
-line, with `variance proves --file <that layer's test file> --source <path> -- <its runner>`, or
-look for the same input there.
+line, with `variance proves --file <that layer's test file> --source <path> --
+<its runner>`, or look for the same input there.
 
 | Answer | Write |
 |---|---|
-| A case of another layer fails on the break, or hands the input over and checks the result | Held, and the name of that case |
+| A case of another layer reads `proven` on the break, or a check of its rejects the changed value, or it hands the input over and checks the result | Held, and the name of that case |
+| A case of another layer fails only as `noticed by code` | Not held: neither strong nor weak |
 | No layer notices, or no other layer runs the line | A gap |
 | The other layer could not be asked | Not asked, and why |
 
@@ -144,6 +147,8 @@ wiring, flow and what the user sees.
   before and after, or the missing input, with the line that treats it
   differently. Then held, gap or not asked. A line of source with no test named
   is half a finding: name the cases that ran it and passed.
+- **Code no test ran**, from question 2, where it carries the package's own
+  behaviour: the file and lines, and the layers that could reach it.
 - **What is strong**, on the same evidence. A few caught breaks in a file say
   that those were caught, not that the file is sound.
 - **What to do first**: the gaps whose defect would cost a user most.
