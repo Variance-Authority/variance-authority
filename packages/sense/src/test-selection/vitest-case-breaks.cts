@@ -2,7 +2,7 @@
 /**
  * Vitest's seam for a case repeated once per break: each planned case runs
  * clean, then once per break its clean attempt reached with that break's switch
- * on alone, and clean again after every `GROUP` of those and after the last,
+ * on alone, and clean again after every group of those and after the last,
  * through the case's own `repeats`, and each attempt ends in one line on the
  * switchboard. A test the plan names no break
  * for is skipped. CommonJS for the reason `case-owner.cts` is: the Vitest
@@ -20,12 +20,13 @@ const now = perf.performance.now.bind(perf.performance);
 const clock = { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout };
 
 /**
- * How many break attempts one closing clean attempt vouches for. A run that
- * stalls loses the attempts since the last one, so a larger group loses more to
- * each stall, and a smaller one runs more clean attempts: at eight, an eighth
- * more attempts at most, and at most eight run again.
+ * How many break attempts one closing clean attempt vouches for, in a case
+ * planned `breaks` of them. A run that stalls loses the attempts since the last
+ * clean one, so a larger group loses more to each stall, and a smaller one runs
+ * more clean attempts: a stall loses at most eight or a sixteenth of the case's
+ * breaks, and a case of many breaks closes sixteen times at most.
  */
-const GROUP = 8;
+const groupOf = (breaks: number): number => Math.max(8, Math.ceil(breaks / 16));
 
 type Board = NonNullable<ReturnType<typeof seam.switchboard>>;
 
@@ -198,7 +199,7 @@ function hooksOf(board: Board) {
             unplanned.add(name);
             return;
           }
-          task.repeats = breaks.length + Math.ceil(breaks.length / GROUP);
+          task.repeats = breaks.length + Math.ceil(breaks.length / groupOf(breaks.length));
           planned.set(task, { name, breaks, tried: 0, open: 0 });
           count += 1;
         };
@@ -220,7 +221,7 @@ function hooksOf(board: Board) {
         return;
       }
       closed(test, own);
-      while (own.cleanFailed !== true && own.open < GROUP && own.tried < own.breaks.length) {
+      while (own.cleanFailed !== true && own.open < groupOf(own.breaks.length) && own.tried < own.breaks.length) {
         const id = own.breaks[own.tried++]!;
         if (own.hit?.has(id) !== true) continue;
         const begun = { name: own.name, repeat: repeats, break: id, begun: true } as const;
