@@ -7,8 +7,7 @@ what each label of a row means.
 ## How the breaks run
 
 With `<command>` the command that runs the tests of that file, it breaks each
-region the record says a test of the file entered, and does not already answer,
-every way its kind allows:
+region the record says a test of the file entered, every way its kind allows:
 a function returns nothing; a branch is skipped, and taken always, its
 condition made `true` or `false`; a continuation or handler is skipped. Each
 condition, operator and value of a function's own code is broken on its own
@@ -78,8 +77,9 @@ a check reads what the region works out: the same test can pass with the
 function's `&&` made `||`. Look for that in the fine breaks of the same lines.
 A function with no fine break has no row that can read proven.
 
-A fine break changes one condition, operator, value, call or property and leaves the rest of the region working, so
-only its row counts the tests that proved it. Only Vitest tries fine breaks:
+A fine break changes one condition, operator, value, call or property and
+leaves the rest of the region working, so only its row counts the tests that
+proved it. Only Vitest tries fine breaks:
 under Jest, Rstest and Playwright no row reads proven. Every region is broken,
 however its tests check: a test that judges by throwing, with no `expect`
 called, is judged by what each break makes it do, like any other.

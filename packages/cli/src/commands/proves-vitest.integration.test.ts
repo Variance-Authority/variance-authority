@@ -245,6 +245,12 @@ describe('variance proves under Vitest', () => {
     ]);
   }, 300_000);
 
+  it('reads a fine break proven when a helper the record does not probe judges it', async () => {
+    const answer = rowsOf(await proves('test/helped.case.ts', 'src/judged.ts'));
+
+    expect(answer).toContain('  src/judged.ts:1  function judged  `1` → `2` at column 56  1/1 proven: 1 at test/is-two.ts:1');
+  }, 300_000);
+
   it('reads a break noticed by code when a source file the asked one hands its result to crashes on it', async () => {
     const answer = rowsOf(await proves('test/handed.case.ts', 'src/made.ts'));
 
