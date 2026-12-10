@@ -226,7 +226,6 @@ export {
   type JourneysAround,
   type PreparedJourneys,
   type SuiteTestComposition,
-  type SuiteTestGroups,
   type SuiteTestRan,
 } from './journeys.js';
 export {
@@ -264,7 +263,6 @@ export {
 } from './native-journeys.js';
 export {
   type NativeJourneyPart as JourneyPart,
-  type NativeTestFileGroups as TestFileGroups,
   type NativeTestGroup as TestGroup,
   type NativeTestGroups as TestGroups,
 } from './native-test-groups.js';
