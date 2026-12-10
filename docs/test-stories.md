@@ -13,9 +13,9 @@ once](#what-did-a-change-do-under-tests-that-still-pass), before and after a cha
 
 ## Explain a test without recording a story
 
-With [Sense set up for your runner](#record-one), name a test no story was
-recorded for, and `variance story` explains it from the record every ordinary
-run keeps:
+With [Sense](../packages/sense) [set up for your runner](#record-one), name a
+test no story was recorded for, and `variance story` explains it from the record
+every ordinary run keeps:
 
 ```bash
 variance story --file src/cart.test.ts --name "cart > removes the last item"
