@@ -147,3 +147,9 @@ Anything else is reported as *did not help*, with the files where it did and did
 not. A better A1 to A5 alone is reported as a clearer answer, not as finding
 more: the reference teaches that shape, so it is expected to score there.
 Time, tokens and cost are reported beside the result and decide nothing.
+
+## Amendment 1, 10 December 2026, before the first run
+
+The named commit is `64645301bb03`, for every run. The blind run's baseline uses
+packages built from the same one. **After** is that commit plus the plan's
+change to the skill, and nothing the blind run changes.
