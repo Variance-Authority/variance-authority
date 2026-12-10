@@ -61,7 +61,7 @@ for (const kind of ['real', 'refactor']) for (const { sha } of picked[kind]) {
 for (const id of readdirSync(out).filter((f) => f.startsWith('plant-') && !f.endsWith('.json'))) {
   const head = story(`${id}/head1`), again = story(`${id}/head2`);
   const todayAgain = existsSync(join(out, id, 'today-again.json')) ? read(join(out, id, 'today-again.json')) : {};
-  for (const one of Object.values(todayAgain)) { bump(told.planted.A, 'same side, cases'); if (one.parted) bump(told.planted.A, 'same side, parted'); }
+  for (const one of Object.values(todayAgain)) { bump(told.planted.A, 'same side, cases'); if (one.parted) bump(told.planted.A, 'same side, parted'); if (one.corrected?.parted) bump(told.planted.A, 'same side, parted, refs corrected'); }
   for (const plant of readdirSync(join(out, id)).filter((f) => /^plant\d+$/.test(f))) {
     const other = story(`${id}/${plant}`), ordinal = Number(plant.slice(5));
     const today = existsSync(join(out, id, `today-${plant}.json`)) ? read(join(out, id, `today-${plant}.json`)) : {};
@@ -72,7 +72,7 @@ for (const id of readdirSync(out).filter((f) => f.startsWith('plant-') && !f.end
       for (const arm of ['A', 'B', 'C']) {
         const tally = told.planted[arm];
         bump(tally, truth);
-        if (arm === 'A') { const a = today[key]; if (!a || a.missing) bump(tally, `${truth}, no answer`); else if (a.parted) bump(tally, `${truth}, parted`); continue; }
+        if (arm === 'A') { const a = today[key]; if (!a || a.missing) bump(tally, `${truth}, no answer`); else { if (a.parted) bump(tally, `${truth}, parted`); if (a.corrected.parted) bump(tally, `${truth}, parted, refs corrected`); else if (a.corrected.leftOut.length > 0) bump(tally, `${truth}, not parted with a file left out, refs corrected`); } continue; }
         const a = compareCase(one, there, [again.get(key)], pair, arms[arm]);
         if (a.answer === 'cannot tell') bump(tally, `${truth}, cannot tell`);
         if (a.answer !== 'parted') { if (truth === 'planted' && a.answer === 'same' && list) console.log('missed', arm, id, plant, key); continue; }

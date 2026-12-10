@@ -6,7 +6,8 @@ import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transform } from './transform.mjs';
-import { compareReadings, listStories } from '../../packages/sense/dist/story/index.js';
+import { listStories } from '../../packages/sense/dist/story/index.js';
+import { todayAnswer } from './today.mjs';
 
 const [corpus, outRoot, project, what] = process.argv.slice(2);
 const root = resolve(corpus, project), out = resolve(outRoot, project);
@@ -79,8 +80,7 @@ function today(id, label) {
     const size = entries.reduce((sum, e) => sum + statSync(e.path).size, 0) / entries.length;
     if (label === 'head') { answers[key] = { size, readings: head.length }; continue; }
     if (head.length === 0 || other.length === 0) { answers[key] = { missing: true }; continue; }
-    const told = compareReadings(root, [{ name: 'head', readings: head }, { name: label, readings: other }]);
-    answers[key] = { parted: told.only.length + told.orders.length > 0, leftOut: told.leftOut, readings: [head.length, other.length], places: told.only.flatMap((o) => o.places.map((p) => p.at ?? p.path)).slice(0, 5), said: told.only.flatMap((o) => o.said).slice(0, 5), orders: told.orders.length };
+    answers[key] = todayAnswer(root, head, other, label);
   }
   writeFileSync(join(out, id, `today-${label}.json`), JSON.stringify(answers));
 }
