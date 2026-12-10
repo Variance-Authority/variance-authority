@@ -17,6 +17,7 @@ const COMPARISON: Comparison = {
   orders: [{ pair: [{ said: 'eyes click on button "Save" in SaveBar' }, { place: PRICE }], before: ['passed'], after: ['threw'] }],
   unsteady: { places: 1, said: 4, order: 37 },
   leftOut: [],
+  incomplete: 0,
   single: false,
 };
 

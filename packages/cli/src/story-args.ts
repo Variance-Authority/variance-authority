@@ -26,7 +26,8 @@ export interface ParsedStory {
  * that passed against the ones that threw, its readings under each of several
  * labels, or several cases, each by its readings. `1` names the readings a run
  * wrote with the variable set to `1`. A case is named as `--name` names one,
- * or as `<file> > <name>` when two files hold a case by that name.
+ * or as `<file> > <name>` when two files hold a case by that name. Labels with
+ * no case named compare every case that has a reading under each.
  */
 export type StoryCompare =
   | 'last'

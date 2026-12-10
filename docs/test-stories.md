@@ -361,6 +361,14 @@ top, is the code its `beforeEach` called, and what its own `afterEach` called
 closes the story under the hook's line. Another test's hooks are in that
 test's story, not this one.
 
+With labels and no `--name`, every test that has a reading under each label is
+compared. Tests whose first difference is the same are listed once, with how
+many of them threw and the command that opens one:
+
+```bash
+variance story --compare alone,file
+```
+
 `--compare last` is always one reading against one, so use it to see what an
 edit changed, not to explain a test that fails on some runs.
 

@@ -214,6 +214,7 @@ CI.
 | fails on some runs | nothing first: the record keeps the runs it read; when they name nothing, the same test until it has passed and thrown, twice each | `story --name <name> --compare outcome` |
 | passes alone, fails with its file, or the other way | under `VARIANCE_AUTHORITY_STORY=alone` with `-t`, then `=file` without, twice each | `story --name <name> --compare alone,file` |
 | behaves differently under a flag or a mock | each side under its own label, such as `=flag-on` | `story --name <name> --compare 1,flag-on` |
+| passes before and after a change, and you want what the change did under it | the test files under `=head`, then under `=base` through `variance janus --since <ref> --file <changed file> --`, twice each | `story --compare head,base` |
 
 A listed difference holds on every reading of one side and on none of the
 other: open the place it names. What differs between readings of one side is

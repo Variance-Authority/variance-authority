@@ -176,16 +176,18 @@ export function formatComparison(comparison: Comparison, format: 'text' | 'json'
       ? '  nothing separates the sides: whatever differs between them differs between readings of one side too'
       : '  nothing separates the sides in the files compared: whatever differs between them there differs between readings of one side too');
   }
-  const { places, said, order } = comparison.unsteady;
-  if (places + said + order > 0) {
-    const counted = [
-      places > 0 ? `${places} ${places === 1 ? 'place' : 'places'}` : '',
-      said > 0 ? `${said} ${said === 1 ? 'line' : 'lines'} said` : '',
-      order > 0 ? `${order} ${order === 1 ? 'pair' : 'pairs'} in changing order` : '',
-    ].filter(Boolean);
-    text.push('', `  left out, because they differ between readings of one side as well: ${counted.join(', ')}`);
-  }
-  return `${text.join('\n')}\n`;
+  return `${[...text, ...unsteadyText(comparison.unsteady)].join('\n')}\n`;
+}
+
+/** What differs between readings of one side as well, counted, blank line first; nothing when nothing does. */
+export function unsteadyText({ places, said, order }: Comparison['unsteady']): string[] {
+  if (places + said + order === 0) return [];
+  const counted = [
+    places > 0 ? `${places} ${places === 1 ? 'place' : 'places'}` : '',
+    said > 0 ? `${said} ${said === 1 ? 'line' : 'lines'} said` : '',
+    order > 0 ? `${order} ${order === 1 ? 'pair' : 'pairs'} in changing order` : '',
+  ].filter(Boolean);
+  return ['', `  left out, because they differ between readings of one side as well: ${counted.join(', ')}`];
 }
 
 function sideText(side: Comparison['sides'][number], quoted: boolean): string {
@@ -206,7 +208,7 @@ export function listed(names: readonly string[]): string {
   return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-function placeText({ place, path, startLine, endLine, constructLine }: PlaceDifference): string {
+export function placeText({ place, path, startLine, endLine, constructLine }: PlaceDifference): string {
   const where = declarationText(place);
   if (path === 'entry' || path === 'module') return where;
   // An arm of an `if` is placed by the line the `if` is named by, as the route draws it.
@@ -214,7 +216,7 @@ function placeText({ place, path, startLine, endLine, constructLine }: PlaceDiff
   return `${where}, ${armWords(path)}${on === undefined ? '' : ` on ${on}`}`;
 }
 
-function momentText(moment: Moment): string {
+export function momentText(moment: Moment): string {
   if ('said' in moment) return `» ${moment.said}`;
   if ('loaded' in moment) return `loading ${moment.loaded}`;
   return declarationText(moment.place);
