@@ -1,0 +1,160 @@
+import { appendFileSync } from 'node:fs';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import caseBreaks from '../test-selection/case-breaks.cjs';
+import { sourceCut } from '../test-selection/coverage-rows.js';
+import { EXTREME } from './extreme-policy.js';
+import { repeatedRun, type RepeatRun } from './repeated.js';
+
+const SOURCE = Array.from({ length: 5 }, (_, at) => `export function f${at}() {\n  return ${at};\n}\n`).join('');
+
+let root: string;
+
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), 'variance-repeated-groups-')));
+  await writeFile(join(root, 'a.test.ts'), '');
+});
+
+afterEach(() => rm(root, { recursive: true, force: true }));
+
+const clean = (hit: readonly number[], control = false) => ({ name: 'one', repeat: 0, ...(control ? { control } : {}), hit, failed: false });
+const tried = (id: number, at: number) => [
+  { name: 'one', repeat: at, break: id, begun: true },
+  { name: 'one', repeat: at, break: id, reached: true, failed: true, message: 'broke' },
+];
+
+/** The switches that `functions` pass in the served `text`, every one of them off. */
+function hitsIn(text: string, functions: readonly number[]): number[] {
+  const hit = new Set<number>();
+  const global = globalThis as Record<symbol, unknown>;
+  const key = Symbol.for(caseBreaks.SWITCH);
+  const held = global[key];
+  global[key] = (id: number) => void hit.add(id);
+  try {
+    new Function(`${text.replaceAll('export ', '')};${functions.map((at) => `f${at}();`).join('')}`)();
+  } finally {
+    global[key] = held;
+  }
+  return [...hit];
+}
+
+/**
+ * Ask five breaks of the case `one`, whose run in each pass writes what `says`
+ * gives for the breaks it was planned, and goes quiet after it when `stalls`, or
+ * is stopped at its whole deadline when `late`.
+ * `hits` runs the named functions of the source as the pass serves it, and gives
+ * the switches they passed. Gives each break's verdict, the breaks each pass
+ * planned, and the breaks left to a run of their own. `shared` is the names the
+ * record holds more than once, and `entered` the case that entered each function.
+ */
+async function asked(says: (ids: readonly number[], pass: number, hits: (functions: readonly number[]) => number[]) => { lines: readonly object[]; stalls?: boolean; late?: boolean }, shared: ReadonlySet<string> = new Set(), entered: (at: number) => string = () => 'one') {
+  const planned: number[][] = [];
+  const run: RepeatRun = async (files, _deadline, { env, signal }) => {
+    const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
+    planned.push(cases.one!);
+    const { lines, stalls, late = false } = says(cases.one!, planned.length, (functions) => hitsIn(Object.values(files)[0]!, functions));
+    appendFileSync(join(out, '1.jsonl'), [{ planned: 1 }, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''));
+    if (stalls === true) await new Promise((stopped) => signal.addEventListener('abort', stopped, { once: true }));
+    return { served: { late, unread: [] } };
+  };
+  const functions = (sourceCut(SOURCE, 'src.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+  const breaks = functions.map((span, at) => ({ path: join(root, 'src.js'), source: SOURCE, span, operator: 'returnsNothing' as const, tests: [entered(at)] }));
+  const repeating = repeatedRun(run, await mkdtemp(join(root, 'scratch-')), root, 'a.test.ts', breaks, EXTREME, 1, shared);
+  repeating.idle(50);
+  const ends = await repeating.judged(new Set(['one']));
+  return { verdicts: ends.map((each) => each?.get('one')?.verdict), planned: planned.map((ids) => ids.length), alone: [...repeating.alone()] };
+}
+
+const ALL = [0, 1, 2, 3, 4];
+
+describe('a case closed by a clean attempt after each group of its breaks', () => {
+  it('keeps the groups a clean attempt closed before the run went quiet, and runs again only the breaks tried after it, without the one it went quiet on', async () => {
+    const { verdicts, planned, alone } = await asked((ids, pass) =>
+      pass === 1
+        ? { lines: [clean(ALL), ...tried(0, 1), ...tried(1, 2), clean(ALL, true), ...tried(2, 4), { name: 'one', repeat: 5, break: 3, begun: true }], stalls: true }
+        : { lines: [clean(ids), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(ids, true)] },
+    );
+
+    // The second pass plans the third break, whose group never closed, and the fifth, never begun.
+    expect([planned, alone]).toEqual([[5, 2], [3]]);
+    expect(verdicts).toEqual(['failed', 'failed', 'failed', undefined, 'failed']);
+  });
+
+  it('still sees, in a later pass, a clean attempt that no longer enters a region judged in an earlier one', async () => {
+    const { verdicts, planned } = await asked((ids, pass, hits) =>
+      pass === 1
+        ? { lines: [clean(hits(ALL)), ...tried(0, 1), clean(hits(ALL), true), { name: 'one', repeat: 3, break: 1, begun: true }], stalls: true }
+        : { lines: [clean(hits(ALL)), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(hits([1, 2, 3, 4]), true)] },
+    );
+
+    expect(planned).toEqual([5, 3]);
+    expect(verdicts).toEqual(['failed', undefined, undefined, undefined, undefined]);
+  });
+
+  it('still sees, in a later pass, a clean attempt that enters a region only a case judged in an earlier one had entered', async () => {
+    const own = [0, 1, 2, 3];
+    const two = [clean([4]), ...tried(4, 1), clean([4], true)].map((line) => ({ ...line, name: 'two' }));
+    const closingOn = (last: readonly number[]) =>
+      asked(
+        (ids, pass, hits) =>
+          pass === 1
+            ? { lines: [...two, clean(hits(own)), { name: 'one', repeat: 1, break: 0, begun: true }], stalls: true }
+            : { lines: [clean(hits(own)), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(hits(last), true)] },
+        new Set(),
+        (at) => (at === 4 ? 'two' : 'one'),
+      );
+
+    expect((await closingOn(own)).verdicts.slice(1, 4)).toEqual(['failed', 'failed', 'failed']);
+    expect((await closingOn(ALL)).verdicts.slice(1, 4)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('judges no break tried after the last clean attempt of a run that ended there', async () => {
+    const { verdicts } = await asked(() => ({ lines: [clean(ALL), ...tried(0, 1), ...tried(1, 2), clean(ALL, true), ...tried(2, 4), ...tried(3, 5)] }));
+
+    expect(verdicts).toEqual(['failed', 'failed', undefined, undefined, undefined]);
+  });
+
+  it('judges a group only when the clean attempts on both sides of it took the path the first one took', async () => {
+    const between = (middle: object[]) => asked(() => ({ lines: [clean(ALL), ...tried(0, 1), clean(ALL, true), ...tried(1, 3), ...middle, ...tried(2, 5), clean(ALL, true), ...tried(3, 7), clean(ALL, true)] }));
+
+    expect((await between([clean([0, 1], true)])).verdicts).toEqual(['failed', undefined, undefined, 'failed', undefined]);
+    // The seam tries no break once a case failed late.
+    const late = await asked(() => ({ lines: [clean(ALL), ...tried(0, 1), clean(ALL, true), ...tried(1, 3), clean(ALL, true), { name: 'one', late: true }] }));
+    expect(late.verdicts).toEqual(['failed', undefined, undefined, undefined, undefined]);
+  });
+
+  it('keeps no group from a run that went quiet or was stopped when the record holds the name twice, since the other case of it may not have started', async () => {
+    const whole = (ids: readonly number[]) => [clean(ids), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(ids, true)];
+    const copies = (second: number) =>
+      asked((_, pass, hits) => {
+        const hit = hits(ALL);
+        return pass === 1
+          ? { lines: [clean(hit), ...tried(0, 1), clean(hit, true), { name: 'one', repeat: 3, break: 1, begun: true }], stalls: true }
+          : { lines: Array.from({ length: second }, () => whole(hit)).flat() };
+      }, new Set(['one']));
+
+    // The command ran both: neither is judged, as when no run goes quiet.
+    expect(await copies(2)).toMatchObject({ planned: [5, 4], verdicts: ALL.map(() => undefined) });
+    // It ran one, as with one project of two named: the next pass judges it.
+    expect((await copies(1)).verdicts.filter((each) => each === 'failed')).toHaveLength(4);
+    // Stopped at its whole deadline, it may not have started the other either.
+    const cut = { lines: [clean(ALL), ...tried(0, 1), clean(ALL, true)], late: true };
+    expect((await asked(() => cut, new Set(['one']))).verdicts[0]).toBeUndefined();
+    expect((await asked(() => cut)).verdicts[0]).toBe('failed');
+  });
+
+  it('judges no break whose attempt skipped or never came to it, and keeps the rest of its group', async () => {
+    const off = (id: number, at: number, how: object) => [{ name: 'one', repeat: at, break: id, begun: true }, { name: 'one', repeat: at, break: id, reached: true, failed: false, ...how }];
+    const { verdicts } = await asked(() => ({ lines: [clean(ALL), ...tried(0, 1), ...off(1, 2, { reached: false }), ...off(2, 3, { skipped: true }), ...tried(3, 4), ...off(4, 5, {}), clean(ALL, true)] }));
+
+    expect(verdicts).toEqual(['failed', undefined, undefined, 'failed', 'survived']);
+  });
+
+  it('judges nothing of a case that ran twice', async () => {
+    const once = [clean(ALL), ...tried(0, 1), clean(ALL, true)];
+
+    expect((await asked(() => ({ lines: [...once, ...once] }))).verdicts).toEqual(ALL.map(() => undefined));
+  });
+});

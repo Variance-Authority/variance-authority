@@ -2,8 +2,9 @@
 /**
  * Vitest's seam for a case repeated once per break: each planned case runs
  * clean, then once per break its clean attempt reached with that break's switch
- * on alone, then clean again, through the case's own `repeats`, and each
- * attempt ends in one line on the switchboard. A test the plan names no break
+ * on alone, and clean again after every group of those and after the last,
+ * through the case's own `repeats`, and each attempt ends in one line on the
+ * switchboard. A test the plan names no break
  * for is skipped. CommonJS for the reason `case-owner.cts` is: the Vitest
  * runner module requires it.
  */
@@ -65,6 +66,7 @@ interface Planned {
   readonly name: string;
   readonly breaks: readonly number[];
   hit?: ReadonlySet<number>;
+  /** Whether a clean attempt, the first or a closing one, failed or skipped: no later break is tried. */
   cleanFailed?: boolean;
   /** Milliseconds the clean attempt's test function ran, which a break attempt's deadline is scaled from. */
   took?: number;
@@ -73,10 +75,9 @@ interface Planned {
   /** The line saying the next break attempt began, written once that attempt starts after `stopped` settles: a run waiting out the limit has not begun it. */
   held?: { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true };
   tried: number;
-  /** Whether a break attempt ran, and so a closing clean attempt is owed, and whether it has run. */
-  broken: boolean;
-  controlled: boolean;
-  /** How many errors the case held as its closing attempt ended. */
+  /** How many break attempts ran since the last clean one: any owes a closing clean attempt. */
+  open: number;
+  /** How many errors the case held as its last closing attempt ended, until what came after it is read. */
   closedWith?: number;
 }
 
@@ -128,6 +129,14 @@ function hooksOf(board: Board) {
   // The limit of the attempt whose test function is being called now, which the runner sets as the call starts.
   let calling: Limit | undefined;
   const errorsOf = (test: Task): number => test.result?.errors?.length ?? 0;
+  // A case that failed after its closing attempt ended did not close as it opened.
+  const closed = (test: Task, own: Planned): void => {
+    if (own.closedWith !== undefined && (test.result?.state === 'fail' || errorsOf(test) > own.closedWith)) {
+      own.cleanFailed = true;
+      write({ name: own.name, late: true });
+    }
+    delete own.closedWith;
+  };
   const skippedIn = (result: Task['result']): boolean => result?.state === 'skip' || result?.pending === true;
   return {
     /**
@@ -157,7 +166,7 @@ function hooksOf(board: Board) {
       };
     },
     /**
-     * Give each planned case a repeat per break and one to close on, and say
+     * Give each planned case a repeat per break and one to close each group on, and say
      * how many there are. A concurrent case is declined, and so is one in a
      * concurrent suite, which runs beside its siblings, since one switch
      * cannot tell two cases apart; so are a case expected to fail and one the
@@ -181,8 +190,8 @@ function hooksOf(board: Board) {
             unplanned.add(name);
             return;
           }
-          task.repeats = breaks.length + 1;
-          planned.set(task, { name, breaks, tried: 0, broken: false, controlled: false });
+          task.repeats = breaks.length + seam.closingsOf(breaks.length);
+          planned.set(task, { name, breaks, tried: 0, open: 0 });
           count += 1;
         };
         visit(file, false);
@@ -191,7 +200,7 @@ function hooksOf(board: Board) {
       }
       return shut;
     },
-    /** Open an attempt: the first clean, each later one with the next break the clean attempt reached, then clean once more. */
+    /** Open an attempt: the first clean, each later one with the next break the clean attempt reached, and clean again once a group of them ran or none is left. */
     begin(test: Task, { retry, repeats }: { retry: number; repeats: number }): void {
       const own = planned.get(test);
       if (own === undefined || retry > 0) {
@@ -202,18 +211,19 @@ function hooksOf(board: Board) {
         board.attempt = { kind: 'clean', hit: new Set(), errors: errorsOf(test) };
         return;
       }
-      while (own.cleanFailed !== true && own.tried < own.breaks.length) {
+      closed(test, own);
+      while (own.cleanFailed !== true && own.open < seam.groupOf(own.breaks.length) && own.tried < own.breaks.length) {
         const id = own.breaks[own.tried++]!;
         if (own.hit?.has(id) !== true) continue;
         const begun = { name: own.name, repeat: repeats, break: id, begun: true } as const;
         if (own.stopped === undefined) write(begun);
         else own.held = begun;
-        own.broken = true;
+        own.open += 1;
         board.attempt = { kind: 'break', id, reached: false, errors: errorsOf(test) };
         return;
       }
-      if (own.broken && !own.controlled) {
-        own.controlled = true;
+      if (own.open > 0) {
+        own.open = 0;
         board.attempt = { kind: 'control', hit: new Set(), errors: errorsOf(test) };
         return;
       }
@@ -309,10 +319,9 @@ function hooksOf(board: Board) {
         const failed = result?.state === 'fail' || errorsOf(test) > ended.errors;
         // A skip ends the case: the runner runs no later attempt of it.
         const skipped = skippedIn(result);
-        if (ended.kind === 'clean') {
-          own.hit = ended.hit;
-          own.cleanFailed = failed || skipped;
-        } else own.closedWith = errorsOf(test);
+        if (ended.kind === 'clean') own.hit = ended.hit;
+        else own.closedWith = errorsOf(test);
+        own.cleanFailed = failed || skipped;
         write({ name: own.name, repeat: repeats, ...(ended.kind === 'control' ? { control: true } : {}), hit: [...ended.hit], failed, ...(skipped ? { skipped } : {}) });
         return;
       }
@@ -355,8 +364,7 @@ function hooksOf(board: Board) {
      */
     finished(test: Task): void {
       const own = planned.get(test);
-      if (own?.closedWith === undefined) return;
-      if (test.result?.state === 'fail' || errorsOf(test) > own.closedWith) write({ name: own.name, late: true });
+      if (own !== undefined) closed(test, own);
     },
   };
 }
