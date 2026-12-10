@@ -25,8 +25,8 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { InstrumentMode } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
-import { cleanId, defaultInclude, type ProbePlacement } from './instrumented-modules.js';
-import { refuseAdded } from './served-text.js';
+import { defaultInclude, type ProbePlacement } from './instrumented-modules.js';
+import { refuseAddedFound } from './served-text.js';
 import { AFTER_LOADER, SELECTION_LOADER, unprobedFiles } from './rstest-loaders.js';
 import { carriedJournal, statusesComplete } from './finished-files.js';
 import { pageTaping, writeCarriedStories } from './carried-stories.js';
@@ -370,7 +370,7 @@ export function withTestSelection(
     // First, so a setup file of the project's that loads an instrumented
     // module finds the probe log its header resolves.
     setupFiles: [seam, ...setupFiles],
-    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries), ...selectionPlugins(options, coverageFile, root, configRoot)],
+    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries), ...selectionPlugins(options, coverageFile, root, configRoot), refuseAddedFound],
     reporters: [...reporters, reporter],
     tools: {
       ...config.tools,
@@ -381,13 +381,12 @@ export function withTestSelection(
       // loader.
       rspack: [
         ...array(config.tools?.rspack),
-        (rspack: { entry?: unknown; module?: { rules?: unknown[] }; plugins?: unknown[] }) => {
+        (rspack: { entry?: unknown; module?: { rules?: unknown[] } }) => {
           // Here and not at the wrap: `--project` leaves out a project after it
           // is wrapped, and it builds nothing. Rstest still builds a project
           // none of whose files run, and only this says that it has none.
           if (buildsTestFile(rspack.entry, loaded)) for (const file of entries) own.add(file);
           const rules = rspack.module?.rules ?? [];
-          rspack.plugins = [...(rspack.plugins ?? []), refuseAddedFound];
           rspack.module = {
             ...rspack.module,
             rules: [
@@ -414,24 +413,6 @@ export function withTestSelection(
     },
   };
 }
-
-/** The part of Rspack's compiler this seam taps: what each module resolved to, of any kind. */
-interface ResolvingCompiler {
-  readonly hooks: { readonly normalModuleFactory: { readonly tap: (name: string, handler: (factory: { readonly hooks: { readonly afterResolve: { readonly tap: (name: string, handler: (data: { readonly createData?: { readonly resource?: string } }) => void) => void } } }) => void) => void } };
-}
-
-/**
- * Tells a `variance janus` run of every module Rspack resolved below Node, so a file the checkout added is refused by
- * name whatever loads it: a JSON file, an asset or a context's member never reaches the selection loader.
- */
-const refuseAddedFound = {
-  apply: (compiler: ResolvingCompiler) => {
-    const name = 'variance-authority:janus-found';
-    compiler.hooks.normalModuleFactory.tap(name, (factory) => factory.hooks.afterResolve.tap(name, ({ createData }) => {
-      if (createData?.resource !== undefined) refuseAdded(cleanId(createData.resource));
-    }));
-  },
-};
 
 /** The part of Rsbuild's plugin API this seam reads. */
 interface RsbuildPluginApi {

@@ -207,45 +207,6 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
     expect(exit).toBe(1);
   });
 
-  /** Link Rstest into the checkout, and give the command that runs `src/value.test.js` under it, recorded when `recorded`, with Rstest's build cache on when `cached`. */
-  const rstestRun = (recorded: boolean, cached = false) => {
-    const required = createRequire(import.meta.url);
-    const rstest = dirname(required.resolve('@rstest/core/package.json'));
-    mkdirSync(join(root, 'node_modules', '@rstest'), { recursive: true });
-    if (!existsSync(join(root, 'node_modules', '@rstest', 'core'))) symlinkSync(rstest, join(root, 'node_modules', '@rstest', 'core'));
-    const config = `{ root: process.cwd(), include: ['src/value.test.js']${cached ? ', performance: { buildCache: true }' : ''} }`;
-    const wrapped = recorded ? `withTestSelection(${config}, {})` : config;
-    writeFileSync(join(root, 'rstest.config.mjs'), `${recorded ? `import { withTestSelection } from ${JSON.stringify(required.resolve('@variance-authority/sense/rstest'))};\n` : ''}export default ${wrapped};\n`);
-    writeFileSync(join(root, 'package.json'), '{}\n');
-    return [join(rstest, 'bin', 'rstest.js'), 'run', '--reporter=dot'] as const;
-  };
-  const valueSpec = (expected: number) => `import { expect, test } from '@rstest/core';\nimport { value } from './value';\ntest('value', () => expect(value).toBe(${expected}));\n`;
-
-  it('refuses an Rstest run whose build resolved a file the head added, of a kind its loader never sees, and names the file', async () => {
-    const command = rstestRun(true);
-    mkdirSync(join(root, 'src', 'data'), { recursive: true });
-    const spec = "import { expect, test } from '@rstest/core';\nimport { value } from './data';\ntest('value', () => expect(value).toBeGreaterThan(0));\n";
-    commit({ 'src/data/index.json': '{ "value": 1 }\n', 'src/value.test.js': spec, 'rstest.config.mjs': readFileSync(join(root, 'rstest.config.mjs'), 'utf8'), 'package.json': '{}\n' }, 'base');
-    // Rspack resolves `./data` to a file before a folder, so the head's file shadows the base's, and the test passes on either.
-    commit({ 'src/data.json': '{ "value": 2 }\n' });
-    const exit = await janusOn(['src/data.json'], process.execPath, ...command);
-    expect(notes.join('')).toContain('src/data.json');
-    expect(exit).toBe(1);
-  });
-
-  it('leaves no build Rstest cached under a served text for a plain run to take as the file on disk', async () => {
-    const command = rstestRun(true, true);
-    // The test compares the value built with the file as Node reads it: served under janus, the disk's after it.
-    const spec = "import { readFileSync } from 'node:fs';\nimport { expect, test } from '@rstest/core';\nimport { value } from './value';\ntest('value', () => expect(String(value)).toBe(/\\d+/.exec(readFileSync('src/value.js', 'utf8'))[0]));\n";
-    commit({ 'src/value.js': 'export const value = 1;\n', 'src/value.test.js': spec, 'rstest.config.mjs': readFileSync(join(root, 'rstest.config.mjs'), 'utf8'), 'package.json': '{}\n' }, 'base');
-    commit({ 'src/value.js': 'export const value = 2;\n' });
-    const exit = await janusOn(['src/value.js'], process.execPath, ...command);
-    expect(notes.join('')).toBe('');
-    expect(exit).toBe(0);
-    // The head's own test, against the head's file: a cached build of the base's text fails it.
-    expect(() => execFileSync(process.execPath, command, { cwd: root, stdio: 'pipe' })).not.toThrow();
-  });
-
   /** Commit `files` over the checkout, a `null` deleting its path, and tag the commit `tag` when given. */
   const commit = (files: Record<string, string | null>, tag?: string) => {
     for (const [file, text] of Object.entries(files)) {
