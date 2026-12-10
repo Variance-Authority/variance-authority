@@ -1,0 +1,125 @@
+# Read a test file's cases as one plan
+
+Asked what a test file tests, what it misses or how to divide it, judge the
+cases as a set. A plan is a small model of the behaviour the file claims, with
+every case placed in it. You draw it; `variance` supplies the facts.
+
+## Choose the form by what varies
+
+Take two neighbouring cases and ask what changed between them.
+
+| What changes | Form |
+|---|---|
+| The input, on one axis | A partition: a list of classes |
+| Conditions that meet | A decision table |
+| Conditions where the first match answers | An ordered list of rules |
+| What happened before | A [state chart](#draw-a-state-chart) |
+| Who acts, and in what order | A sequence |
+| Nothing: one statement over all inputs | A law: [what the code must keep true](writing.md#find-what-the-code-must-keep-true) |
+| Nothing: one path to its end | A list of steps |
+| The subject itself | No single model: list the subjects, then take each through the steps below on its own |
+
+A cell is what the form lists: a class, a row, a transition, a step. A few cases
+on one axis whose names already list the classes need no drawing: say so, and
+still look for the class that is missing.
+
+## Draw it, then correct it
+
+1. **Draft from the names.** Split each into given, when and then, and leave a
+   blank blank. Cases that share a *when* and vary the *given* make a partition
+   or a table. A *given* that is another case's *then* is a transition.
+2. **Check the subject in the assertions.** What they read is the subject; a
+   name may describe only the stimulus. `ask test-claims` sets one case's name
+   beside what it ran and the assertions recorded for it; where none were
+   recorded, read them in the test. Correct the form if the subject moved.
+3. **Place every case**, in one cell or more, by the input it gives and what it
+   asserts, and write it down by its title. A title can claim more than its
+   input covers. List the cases that fit nowhere as unplaced. Count both against
+   the cases the runner lists: none is dropped to make the model neat.
+4. **Correct the axes.** Read the source for conditions no name mentions. A
+   recorded [story](../../variance-authority/references/story.md) and `grow`'s
+   Values section show the values the cases handed over. Say where a cell no
+   name gave came from: the record, the code or the requirement.
+5. **Look beside the file** before you call a cell open:
+   `variance covering --file <source> --function <name>` names the other tests
+   that enter the function, and `--line <a>-<b>` only those that enter the
+   cell's own lines. Open the ones that could hold the cell, and cite the case
+   whose input and assertion fill it.
+6. **Confirm what is left** with a break that applies only in that cell. In a
+   table, guard it by every condition of the row: a break of the whole region
+   is caught by a case for any one of them. Run this file, then the tests
+   `covering` named, and restore the source and the record as
+   [`proves`](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
+   says of a break by hand.
+
+Each open cell then has one mark:
+
+| Mark | When |
+|---|---|
+| Confirmed | The break survived this file and every test `covering` names for the lines it changed. Give the break |
+| Held elsewhere | A case in another file fills it, read in step 5 or seen failing in step 6. Give the file and the case |
+| A question | Anything else. Say which: *what is right here?*, when no source states the outcome, or *does a test notice?*, when the break was not run or only some of those tests were |
+
+The code can show that a cell exists, not what is right in it. A cell excluded
+on purpose carries its reason. A plan counts no percentage.
+
+This plan of a parcel price is a table, because weight and destination meet:
+
+| | Home | Abroad |
+|---|---|---|
+| Up to 2 kg | "charges the flat rate" | Held elsewhere: `checkout.test.ts`, "ships a book abroad" |
+| Over 2 kg | "adds a fee per extra kilo" | Confirmed: with the fee dropped only abroad, every test passes |
+| No weight | Question, what is right here: refused, or the flat rate? | The same question |
+
+Unplaced: "formats the price", which belongs to the formatter's tests.
+
+## Divide the file by the plan
+
+| The plan shows | The move |
+|---|---|
+| Groups along the main axis | One describe to a group, named for it |
+| Several subjects of one module | One file, a describe to a subject |
+| A subject another module owns | That module's test file |
+| Many cases in one cell | Two rules that were mixed, a table of inputs, or cases to collapse, as [hold a test against what its name says](../SKILL.md#hold-a-test-against-what-its-name-says) decides |
+| An axis another module owns | Its cells go to that module's tests; here, only where the axes meet |
+| A confirmed cell with a known outcome | A test to write: the cell, the outcome and the source that states it |
+| *Does a test notice?* | A break to run, before a test is written |
+| *What is right here?* | A question for a person, never a test of what the code does today |
+
+Say which describes or files follow, or that the file stays as it is.
+
+## Draw a state chart
+
+Much code keeps state without saying so. Signs of it:
+
+- Several flags read together, such as `loading && !error`.
+- One status value switched on in more than one place.
+- Fields that are set or empty together.
+- A call order the code depends on: `open` before `read`, `init` before use.
+- A guard that refuses work: "not ready", "already closed", "disposed".
+
+Write the chart as a table: its states as rows, the events that reach it as
+columns, and in each cell the state it goes to, or *refused*. An empty cell is a
+question, not a gap to fill from the code: a table read off the code only
+restates it. Check it against the requirement.
+
+Cases already written are placed in those cells. For tests not written yet, the
+table gives them:
+
+- One test per legal transition, named for its edge: "from open, on close, goes
+  to closed".
+- One test per refused event a caller could plausibly send: "a closed reader
+  refuses read".
+- An invariant that holds in every state, asserted after each transition, such
+  as "a closed stream holds no handle".
+
+Each test fails when its own transition is broken, and only then. Draw none
+where there is no state to track: a pure function, a flag read in one place, or
+a state the types already make impossible.
+
+## Where the plan is kept
+
+Nowhere, by default: the describes and the case names carry it. A comment at the
+top of the file holds only what they cannot say: a chart, stale when its case
+titles and the file's differ, or an excluded cell, stale when a case fills it or
+its reason no longer holds. Check that comment whenever you edit the file.
