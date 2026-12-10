@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { updateSourceIndex } from '@variance-authority/sense';
 import { cacheRootFor, declaredSuites, mainlineReadRoot } from '@variance-authority/sense/test-selection';
-import { afterAll, beforeAll, expect } from 'vitest';
+import { afterAll, beforeAll, expect, vi } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { writeMissedMainline } from './mainline-missed.js';
 import { runProves } from './proves.js';
@@ -22,12 +22,10 @@ export const repository = resolve(dirname(fileURLToPath(import.meta.url)), '../.
 export function provesRecorded(fixture: string, runner: readonly [string, ...string[]]) {
   const suite = declaredSuites(repository)?.[0]?.name;
   let cache: string;
-  let previous: string | undefined;
 
   beforeAll(async () => {
     cache = await mkdtemp(join(tmpdir(), 'variance-proves-'));
-    previous = process.env['VARIANCE_AUTHORITY_CACHE'];
-    process.env['VARIANCE_AUTHORITY_CACHE'] = cache;
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', cache);
     await promisify(execFile)(runner[0], runner.slice(1), { cwd: repository });
     await updateSourceIndex(repository);
     // The root is this repository, whose share is its real remote: its line is noted as having given nothing, so the
@@ -40,8 +38,7 @@ export function provesRecorded(fixture: string, runner: readonly [string, ...str
   }, 120_000);
 
   afterAll(async () => {
-    if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
-    else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;
+    vi.unstubAllEnvs();
     await rm(cache, { recursive: true, force: true });
   });
 
