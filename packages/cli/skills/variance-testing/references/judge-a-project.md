@@ -27,13 +27,14 @@ reads one file closer.
 ## 3. Which tests would not notice their code broken
 
 ```bash
-variance ask packages
-variance ask entrypoint --package @acme/cart
+variance coverage --fan-in
+variance covering --file src/cart.ts
 variance proves --file src/cart.test.ts -- vitest run src/cart.test.ts   # or jest, rstest run
 ```
 
-`ask entrypoint` lists a package's most imported files first. Ask `proves` of
-the test files that run them, as
+The thin end of `coverage --fan-in` is the regions one test file ran, one
+deletion from unobserved. Take the test files `covering --file` names for those
+files, and ask `proves` of each, as
 [the steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
 say. Each `survived` row is a test that ran a region and passed with it broken:
 the measure of a test's strength, and the finding to report.
@@ -42,14 +43,13 @@ the measure of a test's strength, and the finding to report.
 
 ```bash
 variance covering --file src/cart.ts --function removeItem
-VARIANCE_AUTHORITY_STORY=1 vitest run src/cart.test.ts -t 'removes the item'
+VARIANCE_AUTHORITY_STORY=1 vitest run src/cart.test.ts -t 'removes the item'   # or jest, rstest run
 variance grow --file src/cart.ts --function removeItem
 ```
 
 For the functions the earlier steps point at, record the tests `covering`
-names with their stories, then read `grow`'s "Values" section: each class of
-value a guard tells apart that no case handed, with the guard's line. Without
-stories it says `unread` instead. Confirm each class against the code, as
+names with their stories, then read `grow`'s "Values" section; without
+stories it says `unread`. Confirm each class it names against the code, as
 [before you edit](../SKILL.md#before-you-edit-understand-then-turn-it-red)
 says; some no caller can reach.
 
