@@ -1,0 +1,111 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { main } from '../bin.js';
+import type { ComparedRun } from './story-compare-run.js';
+
+const repository = resolve(import.meta.dirname, '../../../..');
+const vitest = dirname(createRequire(import.meta.url).resolve('vitest/package.json'));
+
+/** `src/pay.js`: what it hands `charge`, and how many objects it opens before a later case. */
+const pay = (rate: number, opened: string) => [
+  "import { charge, open } from './charge.js';",
+  `export const pay = (total) => charge(${rate}, total);`,
+  `export const prepare = () => ${opened};`,
+  '',
+].join('\n');
+
+const FILES: Record<string, string> = {
+  '.gitignore': 'node_modules/\n',
+  'package.json': '{ "type": "module" }\n',
+  'vitest.config.js': [
+    "import { withTestSelection } from '@variance-authority/sense/vitest';",
+    "export default withTestSelection({ test: { include: ['src/*.test.js'] } });",
+    '',
+  ].join('\n'),
+  'src/charge.js': [
+    'export function charge(rate, total) { return total; }',
+    'export function open(drawer) { return 1; }',
+    "export function route(app) { if (app.routes === undefined) return 'none'; return 'some'; }",
+    'export function stamp(at) { return 1; }',
+    '',
+  ].join('\n'),
+  'src/pay.js': pay(1, 'open({})'),
+  'src/pay.test.js': [
+    "import { expect, test } from 'vitest';",
+    "import { route, stamp } from './charge.js';",
+    "import { pay, prepare } from './pay.js';",
+    "test('charges', () => expect(pay(10)).toBe(10));",
+    "test('charges again', () => expect(pay(10)).toBe(10));",
+    "test('prepares', () => expect(prepare()).toBe(1));",
+    "test('routes', () => expect(route({ routes: [1] })).toBe('some'));",
+    "test('stamps', () => expect(stamp(process.hrtime.bigint())).toBe(1));",
+    '',
+  ].join('\n'),
+};
+
+describe('a served change compared over a whole run, on the stories Vitest writes', () => {
+  let root: string;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
+  const command = [process.execPath, join(vitest, 'vitest.mjs'), 'run'];
+  const record = (label: string, ...run: string[]) =>
+    execFileSync(run[0]!, run.slice(1), { cwd: root, stdio: 'pipe', env: { ...process.env, VARIANCE_AUTHORITY_STORY: label } });
+  const compare = async (labels: string): Promise<ComparedRun> => {
+    let out = '';
+    expect(await main(['story', '--compare', labels, '--root', root, '--format', 'json'], { out: (text) => (out += text), err: () => {} })).toBe(0);
+    return (JSON.parse(out) as { run: ComparedRun }).run;
+  };
+
+  beforeAll(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'va-story-run-')));
+    mkdirSync(join(root, 'src'));
+    mkdirSync(join(root, 'node_modules', '@variance-authority'), { recursive: true });
+    symlinkSync(vitest, join(root, 'node_modules', 'vitest'));
+    symlinkSync(join(repository, 'packages/sense'), join(root, 'node_modules', '@variance-authority', 'sense'));
+    for (const [file, text] of Object.entries(FILES)) writeFileSync(join(root, file), text);
+    git('init', '-q');
+    git('config', 'user.email', 'a@b.c');
+    git('config', 'user.name', 'a');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    git('tag', 'base');
+    writeFileSync(join(root, 'src/pay.js'), pay(2, 'open({}) && open({ more: 1 })'));
+    git('commit', '-qam', 'head');
+    const janus = [process.execPath, join(repository, 'packages/cli/dist/bin.js'), 'janus', '--since', 'base', '--file', 'src/pay.js', '--', ...command];
+    record('head', ...command);
+    record('base', ...janus);
+    for (const label of ['one', 'two', 'one', 'two']) record(label, ...command);
+  }, 120_000);
+
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it('names the value the change hands another file, under green tests, once for the cases it reached', async () => {
+    const run = await compare('head,base');
+
+    expect(run.entries.find(({ cases }) => cases === 2)).toMatchObject({
+      first: { sides: ['head'], said: 'handed rate=2, total=10' },
+      against: [{ sides: ['base'], said: 'handed rate=1, total=10' }],
+      threw: { head: 0, base: 0 },
+      open: { file: 'src/pay.test.js', name: 'charges' },
+    });
+    expect(run.single).toBe(5);
+  });
+
+  it('separates nothing in a case whose objects are only numbered later', async () => {
+    const run = await compare('head,base');
+
+    expect(run.entries.map(({ open }) => open.name)).not.toContain('routes');
+    expect(run).toMatchObject({ cases: 5, parted: 3, same: 1 });
+  });
+
+  it('cannot tell a case that differs only inside the served file, and names the file', async () => {
+    expect((await compare('head,base')).cannotTell).toEqual({ cases: 1, leftOut: { 'src/pay.js': 1 }, incomplete: 0 });
+  });
+
+  it('separates nothing between two readings of one side on each label, and counts the value that changes every run', async () => {
+    expect(await compare('one,two')).toMatchObject({ cases: 5, parted: 0, same: 5, single: 0, entries: [], unsteady: { places: 0, said: 4 } });
+  });
+});
