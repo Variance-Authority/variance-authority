@@ -1,0 +1,62 @@
+// compass: variance-authority.reach
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Route, StoryEntry } from '../story/read.js';
+import type { CoveringRegion } from './covering-change.js';
+import { areaOf, type GrowReading } from './grow-area.js';
+import { valuesRead } from './grow-values-read.js';
+
+const NAMES = ['one', 'two', 'three'];
+const charges = { id: 'c', file: 'pay.test.ts', name: 'charges' };
+const entry: StoryEntry = { path: 'charges.story', file: charges.file, name: charges.name, visits: 3 };
+
+let root: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'grow-values-read-'));
+  writeFileSync(join(root, 'pay.ts'), NAMES.map((name) => `export function ${name}(fee) { return fee ? 1 : 2; }\n`).join(''));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+/** The values of `functions`, and how many times the record's cases and the story's steps were read to say them. */
+function asked(functions: readonly string[]) {
+  const reads = { record: 0, story: 0 };
+  const regions = NAMES.map((name, at): CoveringRegion => ({
+    kind: 'function', name, startLine: at + 1, endLine: at + 1, stopped: [], address: `${name}\0entry\0${1}`,
+    get tests() {
+      reads.record += 1;
+      return [{ ...charges, distance: 0 }];
+    },
+  }));
+  const readings: readonly GrowReading[] = [{ changes: [{ file: 'pay.ts', recorded: true, regions, cases: [] }] }];
+  const now = areaOf(readings, { packages: new Map(), functions, limit: 3 });
+  const route: Route = {
+    file: charges.file, name: charges.name, before: [], files: ['pay.ts'], unresolved: [], untaken: [], untaped: 0, interleaved: 0,
+    get route() {
+      reads.story += 1;
+      return NAMES.map((name, at) => ({
+        token: { place: { file: 'pay.ts', name, kind: 'function' as const, at: `pay.ts#${name}/entry`, startLine: at + 1, endLine: at + 1 }, entered: 1, arms: [], said: [`handed fee: ${at + 1}`] },
+      }));
+    },
+  };
+  const values = valuesRead(root, now, new Map([['pay.ts', undefined]]), 3, { entries: [entry], route: () => route });
+  return { values, reads };
+}
+
+describe('the values of many functions, read together', () => {
+  it('says of each function what it says when that function is asked alone', () => {
+    const together = asked(NAMES).values;
+
+    expect(together.map((one) => [one.name, one.stories])).toEqual([['one', 1], ['two', 1], ['three', 1]]);
+    expect(together).toEqual(NAMES.flatMap((name) => asked([name]).values));
+  });
+
+  it('reads the record as often for three functions as for one', () => {
+    expect(asked(NAMES).reads.record).toBe(asked(['one']).reads.record);
+  });
+
+  it('reads a story\'s steps once, however many functions it reached', () => {
+    expect(asked(NAMES).reads.story).toBe(1);
+  });
+});
