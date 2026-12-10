@@ -50,7 +50,7 @@ describe('what a function was handed, and what a module holds', () => {
     expect(tap!.read().notes.map(([, , text]) => text)).toEqual([
       `holds cart=ref1 Object, label='${'x'.repeat(39)}…', Till=ref2 class Till, total=ref3 function total, lines=ref4 function lines, checkout=ref5 function checkout`,
       'handed n=2',
-      'handed c=ref1 Object, tax=2, rest=ref6 Array(2)',
+      'handed c=ref1 Object, tax=2, rest=ref6 Array(2), c.items=ref7 Array(1000)',
     ]);
     // A generator's body is left as it was: what it was handed is not asked for.
     expect(run('out')).toEqual([1004, 1]);
@@ -63,7 +63,7 @@ describe('what a function was handed, and what a module holds', () => {
     tap!.reset();
     run('checkout(3)');
 
-    expect(tap!.read().notes.map(([, , text]) => text)).toContain('handed c=ref1 Object, tax=3, rest=ref7 Array(2)');
+    expect(tap!.read().notes.map(([, , text]) => text)).toContain('handed c=ref1 Object, tax=3, rest=ref8 Array(2), c.items=ref7 Array(1000)');
   });
 
   it('keeps what each module holds past a reset, since a module runs once and its cases come after', () => {
@@ -113,7 +113,7 @@ describe('what a function was handed, and what a module holds', () => {
 
     run(`total(cart, { tax: 'a\\nb' })`);
 
-    expect(tap!.read().notes.at(-1)![2]).toBe("handed c=ref1 Object, tax='a\\nb', rest=ref6 Array(0)");
+    expect(tap!.read().notes.at(-1)![2]).toBe("handed c=ref1 Object, tax='a\\nb', rest=ref6 Array(0), c.items=ref7 Array(1000)");
   });
 
   it('names a proxy without running its traps, so no trap is taped, says what it was handed, or is present', () => {

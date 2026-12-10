@@ -63,6 +63,8 @@ export interface ParameterValues {
   readonly handed: readonly HandedClass[];
   /** The first tier first, then a handed class's family before a compared literal before `undefined` and `null`. */
   readonly unhanded: readonly UnhandedClass[];
+  /** For a path some case's note read: the cases whose note gave its binding an object and the path nothing, when any did. */
+  readonly unnoted?: number;
 }
 
 /** What one case's stories say a function was handed: every `handed` note at its stops. */
@@ -100,10 +102,10 @@ const TYPE_CLASS: Readonly<Record<string, string>> = {
 };
 /** A note's next `name=`: a binding, or a path one level below it (`o.constructor`, `key[1]`). */
 const NAME = /^([\p{ID_Start}$_][\p{ID_Continue}$]*(?:\.[\p{ID_Start}$_][\p{ID_Continue}$]*|\[\d+\])?)=/u;
-/** Where a value that is no string ends: at a `, ` the next `name=` follows. */
-const NEXT = /, (?=[\p{ID_Start}$_][\p{ID_Continue}$]*(?:\.[\p{ID_Start}$_][\p{ID_Continue}$]*|\[\d+\])?=)/u;
 /** The binding a path starts with. */
 const BINDING = /^[^.[]+/u;
+/** The classes of a value that holds no path a note could give. */
+const PRIMITIVE = new Set([...FAMILIES.flat().filter((kind) => !kind.startsWith('Array')), 'undefined', 'null', 'symbol']);
 
 /**
  * Each name a `handed` note gives a value, with the value as shown; nothing for a note of another kind. Given the
@@ -114,40 +116,49 @@ export function handedOf(note: string, names: readonly string[] = []): ReadonlyM
   const values = new Map<string, string>();
   if (!note.startsWith('handed ')) return values;
   const pairs: [string, string][] = [];
+  // After the names, only a path of one of them follows; with no names, any name may.
+  const bound = (name: string): boolean => names.length === 0 || (name !== BINDING.exec(name)?.[0] && names.includes(BINDING.exec(name)?.[0] ?? ''));
   let rest = note.slice('handed '.length);
   for (const [index, name] of names.entries()) {
     if (!rest.startsWith(`${name}=`)) break;
     const value = rest.slice(name.length + 1);
     const next = names[index + 1];
     const marker = `, ${next}=`;
-    // The last binding's value runs to the paths the tap names after it, as a value no name was given for does.
-    const found = next === undefined ? unnamed(value) : value.startsWith("'") ? value.indexOf(`'${marker}`, 1) + 1 || -1 : value.indexOf(marker);
+    // The last binding's value runs to the first path of a binding the tap names after it.
+    const found = next === undefined ? unnamed(value, bound) : value.startsWith("'") ? value.indexOf(`'${marker}`, 1) + 1 || -1 : value.indexOf(marker);
     const end = found < 0 ? value.length : found;
     pairs.push([name, value.slice(0, end)]);
     rest = value.slice(end + ', '.length);
   }
-  for (let name = names.length > 0 && pairs.length < names.length ? null : NAME.exec(rest); name !== null; name = NAME.exec(rest)) {
+  for (let name = names.length > 0 && pairs.length < names.length ? null : NAME.exec(rest); name !== null && bound(name[1]!); name = NAME.exec(rest)) {
     const value = rest.slice(name[0].length);
-    const end = unnamed(value);
+    const end = unnamed(value, bound);
     pairs.push([name[1]!, value.slice(0, end)]);
     rest = value.slice(end + ', '.length);
   }
   // A note cut at the tap's length ends mid-value: its last value is not read.
   if (note.endsWith('…')) pairs.pop();
-  for (const [name, value] of pairs) values.set(name, value);
+  // What reads like a name a second time is inside a value, so the first value read stands.
+  for (const [name, value] of pairs) if (!values.has(name)) values.set(name, value);
   return values;
 }
 
-/** Where a shown string ends: at a quote the note's end or its next `name=` follows, since the tap escapes no quote inside it. */
-/** Where a value no name list bounds ends: after its closing quote, or at the next `name=`. */
-function unnamed(value: string): number {
-  return value.startsWith("'") ? quoted(value) : (NEXT.exec(value)?.index ?? value.length);
-}
-
-function quoted(value: string): number {
-  for (let at = value.indexOf("'", 1); at > 0; at = value.indexOf("'", at + 1)) {
-    if (at === value.length - 1 || (value.startsWith(', ', at + 1) && NAME.test(value.slice(at + 3)))) return at + 1;
+/**
+ * Where a value no name list bounds ends: at the next `, name=` whose name `follows` accepts, and for a shown string
+ * only after a quote, since the tap escapes no quote inside it.
+ */
+function unnamed(value: string, follows: (name: string) => boolean): number {
+  const next = (at: number): boolean => {
+    const name = NAME.exec(value.slice(at));
+    return name !== null && follows(name[1]!);
+  };
+  if (value.startsWith("'")) {
+    for (let at = value.indexOf("'", 1); at > 0; at = value.indexOf("'", at + 1)) {
+      if (at === value.length - 1 || (value.startsWith(', ', at + 1) && next(at + 3))) return at + 1;
+    }
+    return value.length;
   }
+  for (let at = value.indexOf(', '); at >= 0; at = value.indexOf(', ', at + 1)) if (next(at + 2)) return at;
   return value.length;
 }
 
@@ -179,25 +190,33 @@ export function classOf(shown: string): string {
  * parameter, whether a note gave it a value or only a guard tests it.
  */
 export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): readonly ParameterValues[] {
+  const read = handed.flatMap(({ case: one, notes }) => notes.map((note) => ({ one, values: handedOf(note, parameters) })));
   const shown = new Map<string, Map<string, Set<string>>>();
-  for (const { case: one, notes } of handed) {
-    for (const note of notes) {
-      for (const [name, value] of handedOf(note, parameters)) {
-        const byValue = shown.get(name) ?? shown.set(name, new Map()).get(name)!;
-        (byValue.get(value) ?? byValue.set(value, new Set()).get(value)!).add(one);
-      }
+  for (const { one, values } of read) {
+    for (const [name, value] of values) {
+      const byValue = shown.get(name) ?? shown.set(name, new Map()).get(name)!;
+      (byValue.get(value) ?? byValue.set(value, new Set()).get(value)!).add(one);
     }
   }
   // A path stands under the binding it starts with, its paths in code-unit order; one a guard tests is listed though
   // no note gave it a value, so the gap reads as unnoted rather than as untested.
   const isPath = (name: string): boolean => name !== BINDING.exec(name)?.[0];
   const paths = [...new Set([...shown.keys(), ...guards.map((guard) => guard.name)])].filter(isPath).sort(codeUnitOrder);
+  // A note that gave a path's binding an object and the path nothing could not read it: a getter, a proxy, a page or a
+  // cut held it, so what that case held there is not known.
+  const unnoted = new Map<string, Set<string>>();
+  for (const { one, values } of read) {
+    for (const path of paths) {
+      const object = values.get(BINDING.exec(path)![0]);
+      if (object !== undefined && !PRIMITIVE.has(classOf(object)) && !values.has(path)) (unnoted.get(path) ?? unnoted.set(path, new Set()).get(path)!).add(one);
+    }
+  }
   const under = (name: string): string[] => [name, ...paths.filter((path) => BINDING.exec(path)?.[0] === name)];
   const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !isPath(name)).flatMap(under), ...paths])];
-  return named.map((name) => parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name)));
+  return named.map((name) => parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name), unnoted.get(name)?.size ?? 0));
 }
 
-function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>, guards: readonly ParameterGuard[]): ParameterValues {
+function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>, guards: readonly ParameterGuard[], unnoted: number): ParameterValues {
   const byClass = new Map<string, Set<string>>();
   for (const [value, cases] of shown) {
     const into = byClass.get(classOf(value)) ?? byClass.set(classOf(value), new Set()).get(classOf(value))!;
@@ -207,6 +226,8 @@ function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>
     .sort((a, b) => b.cases - a.cases || codeUnitOrder(a.class, b.class));
   // With nothing handed there is nothing to tell a class apart from.
   if (byClass.size === 0) return { name, handed, unhanded: [] };
+  // A case whose note could not read the path may have held any class there, so none is named as not handed.
+  if (unnoted > 0) return { name, handed, unhanded: [], unnoted };
   const ordered = [...guards].sort((a, b) => a.line - b.line);
   const put = offered([...shown.keys()], ordered);
   const unhanded = put.unhanded.flatMap((candidate) => {

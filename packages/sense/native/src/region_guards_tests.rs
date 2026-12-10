@@ -122,3 +122,9 @@ fn a_path_written_has_no_guard_and_an_element_has_none_once_its_array_s_length_c
     let source = "export function f(o: { a?: number; b?: number }, xs: number[]) {\n  o.a = 1;\n  xs.push(1);\n  return o.a || o.b || xs[0];\n}\n";
     assert_eq!(guards(source), ["f o.b value truthy 4"]);
 }
+
+#[test]
+fn a_reordered_array_keeps_its_length_guard_and_no_element_guard_and_a_computed_write_drops_every_path() {
+    let source = "export function f(xs: number[], o: { a?: number }, k: string) {\n  xs.sort();\n  o[k] = 1;\n  if (xs[0] || o.a) return 1;\n  return xs.length > 1;\n}\n";
+    assert_eq!(guards(source), ["f xs length compare > 1 5"]);
+}

@@ -145,6 +145,8 @@ describe('variance grow --function, on what its cases handed', () => {
         { name: 'o.constructor', handed: [{ class: 'function', cases: 2 }], unhanded: [{ class: 'undefined', tier: 1, line: 2, guard: 'o.constructor === undefined' }] },
       ],
     }]);
+    // A path holds what its parameter holds, so its guards are no axis of their own among the states.
+    expect((await values(root))[0]).not.toHaveProperty('states');
   });
 
   it('lists an element a guard tests under its parameter, as the note spells its path', async () => {
@@ -227,6 +229,28 @@ describe('variance grow --function, on what its cases handed', () => {
 
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain(['    o: handed Object ×1', '    o.constructor: no story noted it'].join('\n'));
+  });
+
+  it('names no class at a path as not handed when a story that noted its object left the path unread', async () => {
+    const text = [
+      'export function charge(o: object): boolean {',
+      '  if (o.constructor === undefined) return true;',
+      '  return false;',
+      '}',
+      '',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    told.stories = new Map([
+      [CHARGES, ['handed o=ref1 Object, o.constructor=ref2 function Object']],
+      [USES, ['handed o=ref3 proxy']],
+    ]);
+
+    expect(await values(root)).toMatchObject([{
+      params: [{ name: 'o' }, { name: 'o.constructor', handed: [{ class: 'function', cases: 1 }], unhanded: [], unnoted: 1 }],
+    }]);
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain('    o.constructor: handed function ×1; 1 case noted o and not o.constructor, so no class is named as not handed');
   });
 
   it('names no more states none reached than its limit, nearest first, and counts the rest', async () => {

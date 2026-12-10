@@ -109,7 +109,8 @@ export function valuesRead(
     // A function of no parameter that no story noted a value of has nothing to say.
     if (reaching.length === 0 && own !== undefined && own.parameters.length === 0) return [];
     const reached = new Set(reaching.map((one) => one.case)).size;
-    const states = statesOf(own?.parameters ?? [], own?.guards ?? [], reaching, limit);
+    // A path holds what its parameter holds, so only a parameter's own guards are an axis of the states.
+    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => own!.parameters.includes(guard.name)), reaching, limit);
     return [{
       ...at,
       stories: reached,

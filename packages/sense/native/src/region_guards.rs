@@ -82,7 +82,7 @@ pub(crate) fn guards_of(source: &str, file: &str) -> Option<Vec<FunctionGuards>>
 }
 
 fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
-    let mut visit = Guards { scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), written: HashSet::new(), held: HashMap::new(), found: Vec::new() };
+    let mut visit = Guards { scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), found: Vec::new() };
     Sites(&mut visit).visit_program(program);
 
     let mut out: Vec<FunctionGuards> = Vec::new();
@@ -112,8 +112,12 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
         }
         let changed = match &found.subject {
             Subject::Length => visit.mutated.contains(&found.symbol),
-            // An element moves when the array's length changes; a property, only when it is written.
-            Subject::Path(path) => visit.written.contains(&(found.symbol, path.clone())) || (path.starts_with('[') && visit.mutated.contains(&found.symbol)),
+            // An element moves when the array is written or reordered; a property, when it or a computed member is written.
+            Subject::Path(path) => {
+                visit.written.contains(&(found.symbol, path.clone()))
+                    || visit.rewritten.contains(&found.symbol)
+                    || (path.starts_with('[') && visit.moved.contains(&found.symbol))
+            }
             Subject::Value | Subject::Typeof => false,
         };
         if changed {
@@ -157,6 +161,10 @@ struct Guards<'s> {
     generators: Vec<u32>,
     /// Each parameter whose member is written, or that a mutating method is called on.
     mutated: HashSet<SymbolId>,
+    /// The parameters whose elements a write or a method moved.
+    moved: HashSet<SymbolId>,
+    /// The parameters a member whose name is not written in the code was written on, so any path of them may be.
+    rewritten: HashSet<SymbolId>,
     /// Each path below a parameter that is written, deleted or updated.
     written: HashSet<(SymbolId, String)>,
     /// Each local never written that is declared to hold a parameter's path.
@@ -257,6 +265,10 @@ impl<'a> Tests<'a> for Guards<'_> {
     fn writes(&mut self, member: &MemberExpression<'a>) {
         if let Some(symbol) = self.param(member.object()) {
             self.mutated.insert(symbol);
+            self.moved.insert(symbol);
+            if member_path(member).is_none() && matches!(member, MemberExpression::ComputedMemberExpression(_)) {
+                self.rewritten.insert(symbol);
+            }
         }
         // A path written is the member of a parameter; one written below it changes what it holds, not which value.
         if let Some((object, path)) = member_path(member) {
@@ -266,9 +278,12 @@ impl<'a> Tests<'a> for Guards<'_> {
         }
     }
 
-    fn mutating_call(&mut self, object: &Expression<'a>) {
+    fn mutating_call(&mut self, object: &Expression<'a>, length: bool) {
         if let Some(symbol) = self.param(object) {
-            self.mutated.insert(symbol);
+            if length {
+                self.mutated.insert(symbol);
+            }
+            self.moved.insert(symbol);
         }
     }
 }

@@ -4,8 +4,11 @@
 //! held (`walk_capture.rs`); the addon's guard reader (`region_guards.rs`)
 //! lays the same guards beside what the stories noted. Each resolves which
 //! expression is a parameter its own way: the reader by oxc's scope, the walk
-//! by the function's own parameter names, which can only name a path more,
-//! never one less.
+//! by the function's own parameter names. Where an inner declaration shadows
+//! a parameter or a local that holds a path, the two disagree: the walk can
+//! name a path the reader drops, which is a note nobody reads, or miss one the
+//! reader keeps, which the reader sees as a case that noted the parameter and
+//! not the path, and so names no class there as not handed.
 //!
 //! A test is a condition's truthiness — of `if`, `while`, `do`, `for`, `?:`,
 //! `!`, `&&` and `||` — a comparison with what the resolver takes for a
@@ -113,11 +116,13 @@ pub trait Tests<'a> {
     /// A member written, deleted or updated.
     fn writes(&mut self, _member: &MemberExpression<'a>) {}
     /// A method that changes an array's length, called on `object`.
-    fn mutating_call(&mut self, _object: &Expression<'a>) {}
+    fn mutating_call(&mut self, _object: &Expression<'a>, _length: bool) {}
 }
 
 /// The methods that change the length of the array they are called on.
 const MUTATING: [&str; 5] = ["push", "pop", "shift", "unshift", "splice"];
+/// The methods that move or replace the elements of the array they are called on and keep its length.
+const REORDERING: [&str; 4] = ["sort", "reverse", "fill", "copyWithin"];
 
 /// The walk that tells a [`Tests`] where each test is.
 pub struct Sites<'t, T>(pub &'t mut T);
@@ -251,8 +256,9 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
             self.optional(&it.callee, it.span.start);
         }
         if let Expression::StaticMemberExpression(member) = bare(&it.callee) {
-            if MUTATING.contains(&member.property.name.as_str()) {
-                self.0.mutating_call(&member.object);
+            let method = member.property.name.as_str();
+            if MUTATING.contains(&method) || REORDERING.contains(&method) {
+                self.0.mutating_call(&member.object, MUTATING.contains(&method));
             }
         }
         walk::walk_call_expression(self, it);

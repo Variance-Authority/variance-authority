@@ -24,6 +24,14 @@ describe('a handed note', () => {
   it('splits by the names the function binds, so a quote and a name inside a string start no other parameter', () => {
     expect([...handedOf("handed s='a', b=1', t=2", ['s', 't'])]).toEqual([['s', "'a', b=1'"], ['t', '2']]);
   });
+
+  it('gives the last bound parameter what reads like an earlier one inside its string, and lets nothing overwrite a value read', () => {
+    expect([...handedOf("handed a=1, s='x', a=1'", ['a', 's'])]).toEqual([['a', '1'], ['s', "'x', a=1'"]]);
+  });
+
+  it('ends the last bound parameter\'s string at a path of a bound parameter that follows it', () => {
+    expect([...handedOf("handed o=ref1 Object, s='x', o.a=2", ['o', 's'])]).toEqual([['o', 'ref1 Object'], ['s', "'x'"], ['o.a', '2']]);
+  });
 });
 
 describe('a shown value\'s class', () => {
