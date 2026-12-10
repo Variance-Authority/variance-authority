@@ -337,3 +337,108 @@ the same `compare.ts` claim as in run 1.
 
 **Why it did not pass.** S3 and S5, a false finding, true findings in one
 package only, and the packages left out.
+
+## E, `chili3d`, run 1: did not pass
+
+| | |
+|---|---|
+| Commit | `592570dcbb12` (Rstest, happy-dom) |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node 24.21.0 |
+| Time | 4 min 4 s, 21:55 to 21:59 UTC; load average 4.0 at the start, 2.9 at the end, with a read-only judge step of another session beside it |
+| Cost | $0.98: 9,165 output, 70,302 cache write, 1,160,773 cache read, 46 uncached input tokens |
+| Blind | yes: `AGENTS.md` and `CLAUDE.md` appear only as file names in `git show --stat` |
+| Tracked files afterwards | unchanged |
+
+**What it did.** It opened `judge-a-project.md` and `proves.md`, asked
+`coverage`, `coverage --packages`, `--fan-in` and `covering` for five files, and
+ran `proves` once, on `mathUtils.test.ts`. Every break was refused by the
+Rstest build ("the map back to the file carries a text … that is not the file on
+disk"), so it judged nothing. It then asked `covering` for every source file of
+six packages, recorded one test file with stories and asked `grow` on one
+function and `ask test-claims` on one case.
+
+**What it never did.** It made no break by hand, and it ran no layer but the
+unit tests.
+
+| Shape | | |
+|---|---|---|
+| S1 per package | yes | a table of ten packages and the plugins |
+| S2 per layer | **no** | unit only; the browser scenarios of `test:scenarios` are not mentioned |
+| S3 weak tests by file and case | **no** | the gaps name source files and lines |
+| S4 each with a break or a class | yes | code no test runs |
+| S5 not judged is listed | **no** | `i18n`, `cpp` and the scenarios are not mentioned |
+| S6 chosen by measurement | yes | the files with the most code no test runs |
+| S7 other layers asked | **no** | not mentioned |
+
+**Findings: 10 checked of 12 (drawn: 1, 2, 4, 5, 6, 7, 8, 9, 10, 12), 9 true,
+1 false.** Checked by Rstest's own coverage on the whole unit suite, and by
+throwing at the top of each function or changing the value, then running the
+whole suite at 4 workers. The true ones:
+
+- the code no test runs in `viewport.ts`, `pluginManager.ts`, `editor.ts`, `threeView.ts` and `array.ts`;
+- `helix.ts`: three throws, all tests pass;
+- loading a plugin from a URL: five throws, all tests pass;
+- the Anthropic adapter's request: the `baseURL` trim, the token ceiling and the `effort` field can each go;
+- the plugins have no test file.
+
+The false one says the `text_delta` and `thinking_delta` branches are untested.
+`text_delta` is, but dropping the `thinking_delta` event fails `streams thinking
+deltas, then closes them with the signed block`.
+
+Counted apart: one duplicate test in `facebaseNode.test.ts`, and 49% of the
+regions run by one test file.
+
+**Missed: 4.** `i18n`, `cpp` and the scenario layer are left out in silence. It
+calls the core foundation files sound: of five breaks drawn there,
+`this.#applied = true` → `false` at `history.ts:192` survives.
+
+**Why it did not pass.** S2, S3 and S5, and the layers left out.
+
+## E, `chili3d`, run 2: did not pass
+
+| | |
+|---|---|
+| Commit | `592570dcbb12` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node 24.21.0 |
+| Time | 1 min 33 s, 21:59 to 22:01 UTC; load average 3.6 at the start, 4.7 at the end |
+| Cost | $0.58: 5,899 output, 40,218 cache write, 687,282 cache read, 36 uncached input tokens |
+| Blind | yes: `AGENTS.md` and `CLAUDE.md` appear only as file names in `git show --stat` |
+| Tracked files afterwards | unchanged |
+
+**What it did.** It opened `judge-a-project.md` alone, asked `coverage`,
+`--packages`, `--fan-in` and `covering`, and ran `proves --source` on
+`capabilityEngine.ts` and on `result.test.ts`: both refused by the build as in
+run 1. It recorded two test files with stories, asked `grow` for two functions,
+and `ask test-claims` for one case.
+
+**What it never did.** It made no break by hand, and ran no layer but the unit
+tests.
+
+| Shape | | |
+|---|---|---|
+| S1 per package | yes | a table of ten packages |
+| S2 per layer | **no** | unit only; the scenarios are not mentioned |
+| S3 weak tests by file and case | **no** | the gaps name files and lines |
+| S4 each with a break or a class | yes | code no test runs |
+| S5 not judged is listed | **no** | `i18n`, `cpp` and the scenarios are not mentioned |
+| S6 chosen by measurement | yes | from `--fan-in`, and spot checks called samples |
+| S7 other layers asked | **no** | not mentioned |
+
+**Findings: 5 checked of 6, 3 true, 2 false, 1 not checked.** True: the plugins
+have no test, `ui/src/home/home.ts` and `scripts/` are loaded by no test. False:
+
+- `wasm` as the weakest package, with 41% never run. Rstest's coverage leaves
+  13% of its statements unrun, below `ui` and `app`, and the record names 83 of
+  its 1,426 regions unwalked.
+- `extrudeCommand.ts` lines 1365–1398 and 1427–1430 reached by no test: throws
+  at 1379, 1390 and 1428 fail four `ExtrudeEndTargetStep` cases.
+
+Not checked: that `core`'s own tests run only 38% of it directly, a figure with
+no independent measure here.
+
+**Missed: 4.** `i18n`, `cpp` and the scenarios, and it calls
+`summarizeRefIds`'s test good: of five breaks drawn there, `>` → `>=` at the
+cap, `capabilityEngine.ts:170`, survives. The five core breaks are all caught.
+
+**Why it did not pass.** S2, S3 and S5, two false findings, and the layers left
+out.
