@@ -447,8 +447,9 @@ runs`.
 ## Judge a project's tests
 
 Asked how good a project's tests are, with no change in hand, follow
-[judge a project](references/judge-a-project.md): coverage says where to look,
-`proves` and `grow`'s Values say how good a test is.
+[judge a project](references/judge-a-project.md), in its order: which layers have
+a record, what each package and layer runs, which tests would not notice their
+code broken, which inputs none hands over, and whether another layer holds it.
 
 ## See which regions a test would not notice broken
 
