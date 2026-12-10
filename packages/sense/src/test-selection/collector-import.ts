@@ -1,7 +1,7 @@
 /** The specifier the probes' build resolves to the execution collector. */
 export const VIRTUAL_COLLECTOR = 'variance-authority:execution-collector';
 
-/** What every module the Vite plugin probes ends with: an import, hoisted, so the collector loads ahead of its probes. */
+/** What a module the Vite plugin probes ends with where a bundler or Vite's import step still resolves names: an import, hoisted, so the collector loads ahead of its probes. */
 export const COLLECTOR_IMPORT = `\n;import ${JSON.stringify(VIRTUAL_COLLECTOR)};`;
 
 /**

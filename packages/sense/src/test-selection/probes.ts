@@ -134,11 +134,20 @@ export interface TestSelectionProbeOptions {
   readonly journeys?: boolean;
 }
 
+/** The part of a Vite config that says who loads its modules. */
+interface LoadedBy {
+  readonly command: string;
+  /** The path a dev server serves the app under. */
+  readonly base: string;
+  readonly consumer?: string;
+  readonly isBundled?: boolean;
+}
+
 /** The part of a Vite transform's context this reads. */
 export interface InstrumentingContext {
   readonly getCombinedSourcemap?: () => ComposedMap;
-  /** Whose modules these are: a browser's or a server's, and whether they are bundled before it loads them. */
-  readonly environment?: { readonly config?: { readonly consumer?: string; readonly isBundled?: boolean } };
+  /** Whose modules these are, from Vite 6 on: a dev server's or a build's, for a browser or a server, and whether they are bundled before it loads them. */
+  readonly environment?: { readonly config?: LoadedBy };
 }
 
 /** The map a transform returns: Vite's `SourceMapInput`, one source. */
@@ -241,8 +250,8 @@ export function testSelectionProbes(
 
   const name = 'variance-authority:test-selection-probes';
   let serving = false;
-  /** The path a dev server serves the app under. */
-  let base = '/';
+  /** The config resolved last, read where a module's own context names no environment, as on Vite 5. */
+  let resolved: LoadedBy | undefined;
   /** The modules a dev server loaded probed, because their files name their own maps. */
   const first = new Set<string>();
   /**
@@ -267,7 +276,7 @@ export function testSelectionProbes(
     // A build hands each plugin its own context, so a step is noted by module there.
     configResolved: (config) => {
       serving = config.command === 'serve';
-      base = config.base;
+      resolved = config;
       // Ahead of every transform, no map is read, so no step is watched for one.
       if (before) return;
       notes = watchUnmapped(config.plugins, name, serving ? 'context' : 'module');
@@ -304,8 +313,8 @@ export function testSelectionProbes(
       // Vite hands every transform its context; a caller that calls this by hand has none.
       const context = this as InstrumentingContext | undefined;
       // Only a bundler resolves the bare specifier: a dev server's modules are loaded one by one, by a browser under `base` or by Vite's module runner, whose URLs leave it out.
-      const environment = context?.environment?.config;
-      const collector = !serving || environment === undefined || environment.isBundled === true ? COLLECTOR_IMPORT : servedCollectorImport(environment.consumer === 'client' ? base : '/');
+      const loadedBy = context?.environment?.config ?? resolved;
+      const collector = loadedBy?.command !== 'serve' || loadedBy.isBundled === true ? COLLECTOR_IMPORT : servedCollectorImport(loadedBy.consumer === 'server' ? '/' : loadedBy.base);
       if (first.delete(specifier)) return { code: `${code}${collector}`, map: null };
       const combined = context?.getCombinedSourcemap;
       const map = typeof combined === 'function' ? () => combined.call(context) : undefined;
