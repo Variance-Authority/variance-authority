@@ -61,6 +61,9 @@ user depends on is a place to look at however many tests run it.
 
 Take a few places from each package before a second round in any.
 
+When one chosen test file holds many cases, read them as [one plan](plan.md):
+its open cells are where questions 4 and 5 look first.
+
 **Go on when** you can write the rule you chose by in one sentence. It goes in
 the report, and a sample is called a sample.
 
@@ -104,6 +107,9 @@ Ask this of the chosen places whatever question 4 could judge: a test can check
 its result well and still never hand over an empty list. Record only the test
 files `covering` names, then read the "Values" section of `grow`. Without
 [stories](../../variance-authority/references/story.md) it says `unread`.
+`grow` names classes of one value at a time. Where conditions meet, or a state
+depends on what came before, the missing input is an open cell of the file's
+[plan](plan.md).
 
 **A class counts when** a caller can reach it and you can name the line that
 treats it differently, and the cases that ran that line without it.
