@@ -1,5 +1,5 @@
 import { BANDS as FREQUENCY_BANDS } from '@variance-authority/core/compare';
-import { profileById, type Digest, type ProfileId } from '@variance-authority/core/format';
+import { isSubjectRef, profileById, type Digest, type ProfileId } from '@variance-authority/core/format';
 import {
   BANDS,
   MAX_CURRENT_SUBJECTS,
@@ -12,8 +12,8 @@ import {
   type TokenValue,
   type Window,
 } from '@variance-authority/history';
-import { identityFrom } from '@variance-authority/raster';
-import type { RunReport } from '@variance-authority/report';
+import { identityFrom, type BaselineKey } from '@variance-authority/raster';
+import type { RunReport, SubjectOrigin } from '@variance-authority/report';
 import type { BuildIngest, SubjectImages } from './review-ingest-types.js';
 import type { Decision } from './review-types.js';
 import {
@@ -45,7 +45,8 @@ import {
  * 4xx nobody mistakes for an answer.
  */
 
-export function asKey(value: unknown): { readonly subject: string; readonly label?: string } {
+/** A baseline's key: the subject and label that find it, and the origin that places it in the catalog. */
+export function asKey(value: unknown): Omit<BaselineKey, 'project'> {
   const source = record(value, '`key`');
   const label = source['label'];
   if (label !== undefined && typeof label !== 'string') {
@@ -53,8 +54,27 @@ export function asKey(value: unknown): { readonly subject: string; readonly labe
   }
   return {
     subject: string(source, 'subject', '`key`'),
-    ...(typeof label === 'string' ? { label } : {}),
+    ...(label === undefined ? {} : { label }),
+    ...asOrigin(source, '`key`'),
   };
+}
+
+/** The origin fields of `source`, each one the catalog can place by. */
+function asOrigin(source: Readonly<Record<string, unknown>>, what: string): SubjectOrigin {
+  const stated: Record<string, unknown> = {};
+  for (const field of ['kind', 'address', 'title', 'name', 'file'] as const) {
+    const given = source[field];
+    if (given === undefined) continue;
+    if (typeof given !== 'string') throw new BadRequest(`\`${field}\` of ${what} must be a string when present`);
+    stated[field] = given;
+  }
+  if (stated['kind'] !== undefined && !isSubjectRef({ id: what, kind: stated['kind'] })) {
+    throw new BadRequest(`\`kind\` of ${what} is not a kind of subject; received ${describe(stated['kind'])}`);
+  }
+  if (typeof stated['address'] === 'string' && !URL.canParse(stated['address'], 'http://catalog.invalid')) {
+    throw new BadRequest(`\`address\` of ${what} must be a URL or a path; received ${describe(stated['address'])}`);
+  }
+  return stated;
 }
 
 export function asIdentity(value: unknown): ReturnType<typeof identityFrom> & object {
@@ -126,6 +146,10 @@ export async function asBuildIngest(request: Request): Promise<BuildIngest> {
   }
   if (!Array.isArray(report['observations'])) {
     throw new BadRequest('`report.observations` must be an array');
+  }
+  for (const { subject, origin } of report['observations'] as readonly Readonly<Record<string, unknown>>[]) {
+    const what = `the origin of ${describe(subject)}`;
+    if (origin !== undefined) asOrigin(record(origin, what), what);
   }
 
   const branch = body['branch'];

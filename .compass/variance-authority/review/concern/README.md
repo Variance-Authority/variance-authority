@@ -6,7 +6,8 @@
 
 Keeps what reviewers suspect about a **subject** — a title, a place on the
 render, the evidence they pointed at and a hypothesis — and every step it takes
-between open, investigating and resolved, apart from any **decision** on the same
+between open, investigating and resolved, or *noted* for a remark that asks for
+nothing, apart from any **decision** on the same
 subject.
 
 ## Bounded context
@@ -15,23 +16,23 @@ subject.
 
 ## Inputs and outputs
 
-In: a build the subject was reported in, the subject, a title and the name of
+In: the picture it is about, as a side of a kept build or as the id of any picture still held, the subject, a title and the name of
 the person raising it; optionally a region, evidence, a note, a hypothesis and
 the state it starts in. A step takes the state it moves to and a name.
 
 Out: the concern with its whole trail, the concerns standing on a subject or
-seen in a build, and a tally of a build's concerns by state.
+seen in a build, the project's concerns a page at a time and by words, and a tally of a build's concerns by state.
 
 ## Depends on
 
 - [`build-store`](../build-store/README.md) — the subject row a concern must be
-  raised on, so a concern cannot name a render nobody uploaded
+  raised on, and the baseline's, so a concern cannot name a render nobody uploaded
 
 ## Used by
 
 - [`review-router`](../review-router/README.md) — the concern routes
-- [`review-surface`](../review-surface/README.md) — the concerns card, and the
-  count on a build's header
+- [`review-surface`](../review-surface/README.md) — the notes card, the
+  catalog item's notes, the notes page, and the count on a build's header
 
 ## Boundary
 
@@ -43,8 +44,10 @@ baseline moves.
 A concern is anchored to the subject, not to the build it was raised in. It is
 shown with its trail on every later build that reports the subject, resolved or
 not, and the retention sweep does not remove it — a suspicion that expired with
-its build would be a suspicion nobody followed up. Its region does expire: it is
-a place on the image of the build it was raised in.
+its build would be a suspicion nobody followed up. It copies the
+commit, branch and picture it was raised on, because the sweep removes the build
+that holds them. It does not keep the picture: retention is the deployment's, and
+a region is a place on a picture that may be gone.
 
 Raising and moving are the review credential's, as deciding is: a concern is
 what a person wrote, and the ingest credential lives where a failing job prints
@@ -66,7 +69,7 @@ concern keeps the resolution it was reopened from.
 - `packages/tribunal/src/migration-steps-later.ts` — the tables and the
   triggers that make the trail append-only in the database
 - `packages/tribunal/src/ui/concerns.tsx`, `packages/tribunal/src/ui/concern-form.tsx`
-  — the card on a subject page and the form behind *Looks suspicious*
+  — the card on a subject page and in the catalog, and the form
 
 ## Diagram
 

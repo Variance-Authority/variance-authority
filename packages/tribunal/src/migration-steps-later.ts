@@ -202,4 +202,104 @@ export const LATER_MIGRATIONS: readonly (readonly string[])[] = [
     `ALTER TABLE baselines ADD COLUMN snapshot TEXT`,
     `UPDATE schema_version SET version = 21`,
   ],
+  // 21 → 22: every subject the project has, and where it comes from.
+  [
+    // Written by a build and a baseline alike, so the catalog reads one index and
+    // not the union of every build. A null `origin` is *nobody stated one*, and a
+    // null `components` is *not read*. `catalog-place.ts` spells `place`.
+    `CREATE TABLE subjects (
+       project          TEXT NOT NULL,
+       subject          TEXT NOT NULL,
+       place            TEXT NOT NULL,
+       origin           TEXT,
+       origin_at_ms     INTEGER NOT NULL,
+       components       TEXT,
+       components_at_ms INTEGER NOT NULL,
+       PRIMARY KEY (project, subject)
+     ) STRICT`,
+    `CREATE INDEX subjects_by_place ON subjects (project, place, subject)`,
+    // No stored row holds a title or a file, so each starts in section 3, no known origin.
+    `INSERT INTO subjects (project, subject, place, origin_at_ms, components_at_ms)
+       SELECT project, subject, '3', 0, 0 FROM build_subjects
+       UNION
+       SELECT project, subject, '3', 0, 0 FROM baselines`,
+    // The build's time on its rows, so the latest build of a subject, and the
+    // latest that kept its picture, are each one seek however many are kept.
+    `ALTER TABLE build_subjects ADD COLUMN at_ms INTEGER NOT NULL DEFAULT 0`,
+    `UPDATE build_subjects SET at_ms = coalesce((SELECT b.at_ms FROM builds b
+        WHERE b.project = build_subjects.project AND b.build = build_subjects.build), 0)`,
+    `CREATE INDEX build_subjects_by_subject ON build_subjects (project, subject, at_ms, build)`,
+    `CREATE INDEX build_subjects_drawn ON build_subjects (project, subject, at_ms, build)
+       WHERE after_key IS NOT NULL`,
+    `UPDATE schema_version SET version = 22`,
+  ],
+  // 22 → 23: the picture a concern was raised on, and a remark that asks for nothing.
+  [
+    // SQLite widens neither a NOT NULL nor a CHECK in place, so both tables are
+    // written again. The events go first, because they reference the concerns.
+    //
+    // The commit, branch and picture are copied onto the row, because the build
+    // that holds them is swept and the concern is not. Null is *not recorded*: a
+    // baseline has no build, and an older concern was raised without them.
+    `CREATE TABLE concerns_new (
+       id         INTEGER PRIMARY KEY AUTOINCREMENT,
+       project    TEXT NOT NULL,
+       build      TEXT,
+       "commit"   TEXT,
+       branch     TEXT,
+       side       TEXT CHECK (side IN ('before', 'after', 'baseline')),
+       picture    TEXT,
+       subject    TEXT NOT NULL,
+       title      TEXT NOT NULL,
+       -- A rectangle on the picture, as JSON, or NULL for the whole render.
+       region     TEXT,
+       evidence   TEXT NOT NULL,
+       raised_by  TEXT NOT NULL,
+       at         TEXT NOT NULL,
+       at_ms      INTEGER NOT NULL,
+       CHECK ((side IS NULL) = (picture IS NULL))
+     ) STRICT`,
+    `CREATE TABLE concern_events_new (
+       seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+       project    TEXT NOT NULL,
+       concern    INTEGER NOT NULL REFERENCES concerns_new (id),
+       state      TEXT NOT NULL CHECK (state IN ('open', 'investigating', 'resolved', 'noted')),
+       note       TEXT,
+       hypothesis TEXT,
+       moved_by   TEXT NOT NULL,
+       at         TEXT NOT NULL,
+       at_ms      INTEGER NOT NULL
+     ) STRICT`,
+    `INSERT INTO concerns_new (id, project, build, subject, title, region, evidence, raised_by, at, at_ms)
+       SELECT id, project, build, subject, title, region, evidence, raised_by, at, at_ms FROM concerns`,
+    `INSERT INTO concern_events_new (seq, project, concern, state, note, hypothesis, moved_by, at, at_ms)
+       SELECT seq, project, concern, state, note, hypothesis, moved_by, at, at_ms FROM concern_events`,
+    `DROP TABLE concern_events`,
+    `DROP TABLE concerns`,
+    `ALTER TABLE concerns_new RENAME TO concerns`,
+    `ALTER TABLE concern_events_new RENAME TO concern_events`,
+    `CREATE INDEX concerns_by_subject ON concerns (project, subject, id)`,
+    `CREATE INDEX concern_events_by_concern ON concern_events (project, concern, seq)`,
+    `CREATE TRIGGER concerns_are_append_only BEFORE UPDATE ON concerns BEGIN
+       SELECT RAISE(ABORT, 'concerns are append-only: a rewritten concern changes what a reviewer suspected after they said it, and a state change is a concern_events row');
+     END`,
+    `CREATE TRIGGER concerns_are_permanent BEFORE DELETE ON concerns BEGIN
+       SELECT RAISE(ABORT, 'concerns are append-only: a deleted concern is a suspicion nobody can ever be told was resolved');
+     END`,
+    `CREATE TRIGGER concern_events_are_append_only BEFORE UPDATE ON concern_events BEGIN
+       SELECT RAISE(ABORT, 'concern events are append-only: a rewritten step changes who resolved a concern after they resolved it');
+     END`,
+    `CREATE TRIGGER concern_events_are_permanent BEFORE DELETE ON concern_events BEGIN
+       SELECT RAISE(ABORT, 'concern events are append-only: a deleted step reopens a resolved concern with nothing saying who did');
+     END`,
+    `UPDATE schema_version SET version = 23`,
+  ],
+  // 23 → 24: which removed build last had a picture of a subject.
+  [
+    // The sweep writes it, because nothing else is left to say so. NULL is *not
+    // recorded*, for a subject stored before this step. Empty is *none
+    // removed since the subject was stored*.
+    `ALTER TABLE subjects ADD COLUMN expired_build TEXT`,
+    `UPDATE schema_version SET version = 24`,
+  ],
 ];

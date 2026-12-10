@@ -240,8 +240,8 @@ export function Nowhere({ go }: { readonly go: (route: Route) => void }): ReactE
       <div className="va-body va-scroll">
         <div className="va-page">
           <p className="va-note">
-            This service answers the build list, a build, a change, a subject, a run and the
-            changelog. Whatever this link pointed at, it is not one of them — a link from a later
+            This service answers the build list, a build, a change, a subject, a run, the
+            catalog, the notes and the changelog. Whatever this link pointed at, it is not one of them — a link from a later
             version of the surface, or one that has been edited.
           </p>
           <p>

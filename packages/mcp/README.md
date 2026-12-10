@@ -412,7 +412,8 @@ console.log(decisions.run({
 
 `variance_concerns` answers, from the same deployment and with the same token,
 what reviewers suspect without having decided: each concern on a render, with
-its title, its state (`open`, `investigating` or `resolved`), the region and
+its title, its state (`open`, `investigating`, `resolved`, or `noted` for a
+remark that asks for nothing), the region and
 component it is about, what the reviewer pointed at, and every step since with
 its note and hypothesis. A call names a `subject`, a `build` or both, and
 `state` keeps one state. A `build` reads the concerns on every subject that

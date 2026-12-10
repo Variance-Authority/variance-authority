@@ -8,7 +8,7 @@ import seam from './case-breaks.cjs';
 /** The seam as the runner loads it: built, because it `require`s the switch by the name the build gives it. */
 const vitestSeam = createRequire(import.meta.url)('../../dist/test-selection/vitest-case-breaks.cjs') as typeof import('./vitest-case-breaks.cjs');
 
-type Task = { type: string; name: string; timeout?: number; tasks?: Task[]; concurrent?: boolean; repeats?: number; retry?: number | { count?: number }; filepath?: string; result?: { state?: string; pending?: boolean; note?: string; errors?: { message?: unknown; stack?: unknown }[] | undefined } };
+type Task = { type: string; name: string; timeout?: number; tasks?: Task[]; concurrent?: boolean; repeats?: number; retry?: number | { count?: number }; promises?: unknown[] | undefined; filepath?: string; result?: { state?: string; pending?: boolean; note?: string; errors?: { message?: unknown; stack?: unknown }[] | undefined } };
 
 const on = (id: number): boolean => (globalThis as unknown as Record<symbol, ((id: number) => boolean) | undefined>)[Symbol.for(seam.SWITCH)]!(id);
 let dir: string;
@@ -158,6 +158,47 @@ describe('caseBreaks', () => {
       { name: 'one', repeat: 1, break: 0, reached: true, failed: true, message: stopped, hung: true },
       { name: 'one', repeat: 2, break: 1, reached: true, failed: false },
     ]);
+  });
+
+  it("drops the async assertions a break's attempt left as it ends, and keeps those the next attempt had started before it began", async () => {
+    const test: Task = { type: 'test', name: 'one' };
+    const hooks = await planned({ one: [0, 1] }, [test]);
+    hooks.begin(test, { retry: 0, repeats: 0 });
+    on(0);
+    on(1);
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 0 });
+    hooks.begin(test, { retry: 0, repeats: 1 });
+    test.promises = [new Promise(() => undefined)];
+    hooks.end(test, { repeats: 1 });
+    const left = test.promises;
+    const own = [Promise.resolve()];
+    test.promises = own;
+    hooks.begin(test, { retry: 0, repeats: 2 });
+
+    expect(left).toBeUndefined();
+    expect(test.promises).toBe(own);
+  });
+
+  it("leaves no rejection unhandled when an assertion a break's attempt left rejects after it ended", async () => {
+    const test: Task = { type: 'test', name: 'one' };
+    const hooks = await planned({ one: [0] }, [test]);
+    hooks.begin(test, { retry: 0, repeats: 0 });
+    on(0);
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 0 });
+    hooks.begin(test, { retry: 0, repeats: 1 });
+    const { promise, reject } = Promise.withResolvers<void>();
+    test.promises = [promise];
+    hooks.end(test, { repeats: 1 });
+    const unhandled: unknown[] = [];
+    const heard = (reason: unknown): void => void unhandled.push(reason);
+    process.on('unhandledRejection', heard);
+    reject(new Error('late'));
+    await new Promise((resolve) => setImmediate(resolve));
+    process.off('unhandledRejection', heard);
+
+    expect(unhandled).toEqual([]);
   });
 
   it("starts no later attempt of a test until the attempt it stopped has settled, so the runner's own limit on that attempt cannot fail the next one", async () => {

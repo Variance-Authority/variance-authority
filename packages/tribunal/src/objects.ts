@@ -1,5 +1,6 @@
 import { guardStore } from './guard.js';
 import type { D1Like, D1PreparedLike, R2Like } from './bindings.js';
+import { ReviewError } from './review-rows.js';
 
 /**
  * One object per picture, addressed by what is in it.
@@ -351,3 +352,20 @@ export async function discard(
 
 /** How many keys R2 removes in one call. */
 const R2_DELETE = 1000;
+
+/**
+ * The image a row records at `key`. `says` is the claim the row makes.
+ *
+ * An object a row points at and that is not there is damage, not absence, so it
+ * is reported and never answered as "none was kept".
+ */
+export async function recordedImage(bucket: R2Like, key: string, says: string): Promise<ArrayBuffer> {
+  const object = await bucket.get(key);
+  if (object === null) {
+    throw new ReviewError(
+      `${says} at \`${key}\`, and the bucket has no such object. The row and the object are one ` +
+        'artifact; one without the other is damage rather than a run that saved nothing',
+    );
+  }
+  return object.arrayBuffer();
+}

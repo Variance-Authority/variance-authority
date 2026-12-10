@@ -477,16 +477,21 @@ variance proves --file src/permissions.test.ts -- <command>...
    record of how a test ended. Every break is judged all the same, and no
    survivor is evidence yet.
 3. Count only `survived` as findings: a test that passed with the region
-   broken. `Proven` is a test that failed on its own side: the asked file, a
-   helper the record does not probe, or a library such as a property runner,
-   whatever the error is called. `Noticed by code` is a test that failed in a
-   file the record probes, the source crashing: the break was felt, and no
-   check names it, so it is neither proof nor a finding.
+   broken. A row that breaks a whole region, `returns nothing`, `skipped` or
+   `always taken`, counts the tests that `failed`: they need the region to run,
+   which is no proof that they check what it works out. Only a fine break, one
+   condition, operator, value, call or property changed, reads `proven`: a test that
+   failed on its own side, in the asked file, a helper the record does not
+   probe, or a library such as a property runner. `Noticed by code` is a test
+   that failed in a file the record probes, the source crashing: neither proof
+   nor a finding. Only Vitest tries fine breaks, so no row reads `proven`
+   under another runner.
 4. Ask again while a line counts a `more break` as `not tried`. One ask gives at most
    20 breaks a run of their own; the next ask reuses the verdicts the earlier
    ones kept and tries the breaks after them.
 5. Read a survivor's region before you write its assertion: code its break is
-   equivalent to survives every assertion. Then ask again to see it proven.
+   equivalent to survives every assertion. Then ask again to see it proven, or
+   failed where the break takes a whole region.
 6. Breaking code by hand is not this command: `proves` leaves the record as it
    was, and your broken run of the recorded command rewrites it. Restore the
    source, run the recorded command again, then ask the record anything.

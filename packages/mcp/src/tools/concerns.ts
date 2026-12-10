@@ -5,7 +5,8 @@ import { count, textOf, type Reviewed, type ReviewTool } from './review.js';
  *
  * A concern is a reviewer saying "this looks wrong" without deciding anything:
  * a title, optionally a rectangle of the render, what they pointed at, and a
- * trail of states from `open` through `investigating` to `resolved`. It is
+ * trail of states from `open` through `investigating` to `resolved`, or `noted`
+ * for a remark that asks nothing of anybody. It is
  * anchored to the subject, not to the build it was raised in, so a build shows
  * every concern on the subjects it rendered, whichever build raised it. Each
  * concern prints its whole trail, because the note on the step that resolved
@@ -16,11 +17,11 @@ import { count, textOf, type Reviewed, type ReviewTool } from './review.js';
  * moves one, so nothing an agent passes here can flag a render or close a flag.
  */
 
-export type ReviewConcernState = 'open' | 'investigating' | 'resolved';
+export type ReviewConcernState = 'open' | 'investigating' | 'resolved' | 'noted';
 
-const STATES: readonly ReviewConcernState[] = ['open', 'investigating', 'resolved'];
+const STATES: readonly ReviewConcernState[] = ['open', 'investigating', 'resolved', 'noted'];
 
-/** A rectangle on the after image of the build the concern was raised in. */
+/** A rectangle on the picture the concern was raised on. */
 export interface ReviewConcernRegion {
   readonly x: number;
   readonly y: number;
@@ -42,8 +43,8 @@ export interface ReviewConcernEvent {
 /** One concern on one subject, as the deployment keeps it. */
 export interface ReviewConcern {
   readonly id: number;
-  /** The build it was raised in. */
-  readonly build: string;
+  /** The build it was raised in. Absent when it was raised on a baseline. */
+  readonly build?: string;
   readonly subject: string;
   readonly title: string;
   /** Absent when the concern is about the whole render. */
@@ -56,8 +57,8 @@ export interface ReviewConcern {
   readonly events: readonly ReviewConcernEvent[];
 }
 
-/** How many concerns stand in each state, over every subject one build showed. */
-export type ReviewConcernTally = Readonly<Record<ReviewConcernState, number>>;
+/** How many concerns stand in each state, over every subject one build showed. An older deployment counts no `noted`. */
+export type ReviewConcernTally = Readonly<Record<Exclude<ReviewConcernState, 'noted'>, number>> & { readonly noted?: number };
 
 /** The concerns a host read for one call, and where it read them. */
 export interface ConcernsSubject extends Reviewed {
@@ -106,7 +107,7 @@ export const concerns: ReviewTool<ConcernsSubject> = {
   route: '/review/concerns',
   description:
     'What reviewers suspect about a render, beside whether its baseline moved: each concern with its title, ' +
-    'state (open, investigating or resolved), the region of the render it is about, what the reviewer ' +
+    'state (open, investigating, resolved, or noted for a remark that asks for nothing), the region of the render it is about, what the reviewer ' +
     'pointed at, and every step since with its note. A build shows every concern on the subjects it ' +
     'rendered, whichever build raised it. Read with the share token, which reads and never decides — ' +
     'nothing here raises, moves or resolves a concern. Ask this to learn which renders a reviewer flagged ' +
@@ -150,13 +151,13 @@ export const concerns: ReviewTool<ConcernsSubject> = {
       ? []
       : [
         `build ${query.build}, over every subject it showed: ` +
-          STATES.map((state) => `${String(subject.tally![state])} ${state}`).join(', ') + '.',
+          STATES.flatMap((state) => subject.tally![state] === undefined ? [] : [`${String(subject.tally![state])} ${state}`]).join(', ') + '.',
       ];
     if (read.length === 0) return [`${subject.from} records no concern${on}.`, ...tally].join('\n');
 
     const lines = [`${subject.from}: ${count(read.length, 'concern')}${on}, in the order they were raised.`, ...tally, ''];
     for (const concern of read) {
-      lines.push(`  #${String(concern.id)}  ${concern.state}  ${concern.subject}  ${concern.build}  ${JSON.stringify(concern.title)}`);
+      lines.push(`  #${String(concern.id)}  ${concern.state}  ${concern.subject}  ${concern.build ?? 'baseline'}  ${JSON.stringify(concern.title)}`);
       if (concern.region !== undefined) lines.push(`      region ${placeOf(concern.region)}`);
       if (concern.evidence.length > 0) lines.push(`      evidence ${concern.evidence.join(', ')}`);
       for (const event of concern.events) {

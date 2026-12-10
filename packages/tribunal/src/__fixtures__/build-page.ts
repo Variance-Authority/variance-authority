@@ -51,7 +51,7 @@ export function build(id: string, subjects: readonly SubjectView[]): BuildDetail
 export function clientThat(
   now: BuildDetail,
   earlier: BuildDetail,
-  concerns: ReviewClient['concerns'] = async () => ({ concerns: [], tally: { open: 0, investigating: 0, resolved: 0 } }),
+  concerns: ReviewClient['concerns'] = async () => ({ concerns: [], tally: { open: 0, investigating: 0, resolved: 0, noted: 0 } }),
 ): ReviewClient {
   const refuse = (): never => {
     throw new Error('the build page reads the build list, two builds and its concerns, nothing else');

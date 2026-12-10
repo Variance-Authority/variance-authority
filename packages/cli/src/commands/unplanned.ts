@@ -2,7 +2,8 @@
 
 import { atWidth, identityDigest, type RenderIdentity } from '@variance-authority/core/format';
 import type { BaselineKey, RasterStore } from '@variance-authority/raster';
-import { keyFor, type PlannedSubject } from './collector.js';
+import type { PlannedSubject } from './collector.js';
+import { keyFor } from './plan.js';
 import { many } from './prose-counts.js';
 
 /** How the caller turns a planned subject into the identity it will be rendered at. */

@@ -61,6 +61,8 @@ function clientThat(builds: () => Promise<readonly BuildSummary[]>): ReviewClien
   return {
     builds,
     build: refuse,
+    catalog: refuse,
+    pictureUrl: () => '',
     changelog: refuse,
     churn: refuse,
     reach: refuse,
@@ -85,6 +87,8 @@ function historyClient(flakiness: () => Promise<Flakiness>): ReviewClient {
   return {
     builds: refuse,
     build: refuse,
+    catalog: refuse,
+    pictureUrl: () => '',
     changelog: refuse,
     churn: refuse,
     reach: refuse,
@@ -174,6 +178,30 @@ describe('ReviewApp', () => {
     expect(host.querySelector('.va-topbar a[href^="/auth/github/login"]')?.getAttribute('href')).toBe(
       '/auth/github/login?return=%2Fbuilds%2Fci-7',
     );
+  });
+
+  it('leads from the front page to the catalog', async () => {
+    const went: Route[] = [];
+    await act(async () => {
+      root.render(
+        <ReviewApp client={clientThat(() => Promise.resolve([]))} route={{ page: 'builds' }} onNavigate={(to) => went.push(to)} />,
+      );
+    });
+    const link = host.querySelector<HTMLAnchorElement>('.va-topbar a[href="/catalog"]');
+    await act(async () => link?.click());
+
+    expect(went).toEqual([{ page: 'catalog' }]);
+  });
+
+  it('tells the reader of a link it does not know which pages it has', async () => {
+    window.history.replaceState(null, '', '/nowhere/at/all');
+    try {
+      await mount(clientThat(() => Promise.reject(new Error('no page asks for builds here'))));
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+
+    expect(host.textContent).toContain('the catalog, the notes and the changelog');
   });
 
   it('says the list is empty only when the service said so', async () => {

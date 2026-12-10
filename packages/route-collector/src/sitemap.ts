@@ -70,8 +70,8 @@ export function subjectIdFor(url: string): string {
  * because the id is what an operator types back at `--subjects`. At a declared
  * width the root is `index @1280`, filed as `index-1280`, beside `about-1280`.
  */
-export function plannedRoute(id: string): PlannedSubject {
-  return rootNamed({ subject: { id, kind: 'route' } });
+export function plannedRoute(id: string, address?: string): PlannedSubject {
+  return rootNamed({ subject: { id, kind: 'route' }, ...(address === undefined ? {} : { address }) });
 }
 
 /** The same naming over a planned subject the route collector did not plan itself. */

@@ -382,9 +382,6 @@
   "packages/cli/src/commands/accept-message.ts overview": [
     19
   ],
-  "packages/cli/src/commands/accept.test.ts block": [
-    6
-  ],
   "packages/cli/src/commands/accept.ts overview": [
     36
   ],
@@ -3475,9 +3472,6 @@
   "packages/tribunal/src/ui/declarations.tsx overview": [
     22
   ],
-  "packages/tribunal/src/ui/difference.ts docblock": [
-    12
-  ],
   "packages/tribunal/src/ui/difference.ts overview": [
     27
   ],
@@ -3567,7 +3561,7 @@
     14
   ],
   "packages/tribunal/src/ui/review.tsx overview": [
-    43
+    41
   ],
   "packages/tribunal/src/ui/root.tsx overview": [
     17

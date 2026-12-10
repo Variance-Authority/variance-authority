@@ -106,6 +106,7 @@ export function toSubjectView(
   const ignored = optionalText(row, 'ignored', what);
   const relaxed = optionalText(row, 'relaxed', what);
   const moved = optionalText(row, 'moved', what);
+  const before = optionalText(row, 'before_key', what);
   const after = optionalText(row, 'after_key', what);
   const verdict = text(row, 'verdict', what) as ObservationRecord['verdict'];
   const width = row['candidate_width'];
@@ -120,10 +121,18 @@ export function toSubjectView(
     changedPixels: number(row, 'changed_pixels', what),
     regions: JSON.parse(text(row, 'regions', what)) as RegionRecord[],
     has: {
-      before: optionalText(row, 'before_key', what) !== undefined,
+      before: before !== undefined,
       after: after !== undefined,
       diff: optionalText(row, 'diff_key', what) !== undefined,
     },
+    ...(before === undefined && after === undefined
+      ? {}
+      : {
+          pictures: {
+            ...(before === undefined ? {} : { before }),
+            ...(after === undefined ? {} : { after }),
+          },
+        }),
     approvable:
       after !== undefined && optionalText(row, 'candidate_document_digest', what) !== undefined,
     decision,

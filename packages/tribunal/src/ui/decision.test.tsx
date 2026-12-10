@@ -58,7 +58,7 @@ function clientThat(): ReviewClient & { readonly decided: Decision[] } {
     async decide(_build: string, _on: string, decision: Decision) {
       decided.push(decision);
     },
-    concerns: async () => ({ concerns: [], tally: { open: 0, investigating: 0, resolved: 0 } }),
+    concerns: async () => ({ concerns: [], tally: { open: 0, investigating: 0, resolved: 0, noted: 0 } }),
     imageUrl: () => '',
     imageBlob: never,
   } as unknown as ReviewClient & { readonly decided: Decision[] };
@@ -155,6 +155,7 @@ describe('a verdict is taken on something the reviewer can see', () => {
     expect(live.map((each) => each.textContent?.split(' ')[0])).toEqual([
       'Looks',
       'Investigate',
+      'Write',
       'Next',
       'Keys',
     ]);
@@ -286,7 +287,7 @@ describe('the column carries what has something to say', () => {
 
   it('draws the concerns card once something is in it, and when asked for one', async () => {
     await show(subject({ findings: [], moved: [] }));
-    expect(headings()).not.toContain('Concerns');
+    expect(headings()).not.toContain('Notes');
 
     await act(async () =>
       [...host.querySelectorAll<HTMLButtonElement>('.va-actionbar button')]
@@ -294,7 +295,7 @@ describe('the column carries what has something to say', () => {
         ?.click(),
     );
 
-    expect(headings()).toContain('Concerns');
+    expect(headings()).toContain('Notes');
     expect(host.querySelector('form.va-concern-form')).not.toBeNull();
   });
 });
