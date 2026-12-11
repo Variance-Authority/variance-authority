@@ -109,6 +109,7 @@ Take its next step before you read it as an answer:
 | the package manager finds no `variance` to run, or offers to fetch one | run it from the folder whose `package.json` lists `@variance-authority/cli` |
 | `no readable workspace snapshot`, or a source index `written in format version <n>, and this release reads version <m>` | run `variance index`, then ask again; when the task forbids writing to the checkout, use `rg` or `git grep` instead |
 | no member answer for a method of a Python, Rust, Java, Kotlin or Swift file | `rg`, or that language's server: members are read from JavaScript and TypeScript only |
+| `stopped itself holding <n> MiB of memory`, or `holds <n> MiB of memory, past half its limit` | a defect in variance: report the command with its output. Raising `VARIANCE_AUTHORITY_MEMORY_LIMIT` (in MiB, 20 GiB by default) does not fix it |
 | `proves`: `<n> more break(s) not tried` | ask again: [variance-testing](../variance-testing/SKILL.md#see-which-regions-a-test-would-not-notice-broken) says how |
 
 ## Open the reference for the question

@@ -32,6 +32,7 @@ import type { AskedLine, FileDeclarations, LineHeld } from './orient.js';
 import type { NativeCasesEntered, NativeDependencyLexicon, NativeExternalOrientation, NativeOrientation, NativeOrientMapListing, NativeOrientMaps } from './native-orient.js';
 import type { NativeCommitTexts } from './native-commit-text.js';
 import type { NativeMainlineKept } from './native-mainline-kept.js';
+import type { NativeMemoryCeiling } from './memory-ceiling.js';
 import type { NativePaths } from './package-owner.js';
 import type { NativeSourceIndexes } from './native-source-index.js';
 import type { NativeDistill } from './native-distill.js';
@@ -165,7 +166,7 @@ export interface NativeAttemptsRun {
   ran?: string[] | undefined;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**

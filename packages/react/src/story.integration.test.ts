@@ -43,8 +43,9 @@ describe('a story of a React tree', () => {
     expect(said.find((line) => line.startsWith('holds '))).toMatch(
       /^holds .*ThemeContext=ref\d+ react\.context, Panel=ref\d+ function Panel, Shown=ref\d+ react\.memo, App=ref\d+ function App$/,
     );
-    const handed = said.filter((line) => line.startsWith('handed theme='));
-    expect(handed.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(handed).size).toBe(1);
+    // `App`'s own line says its instance and render; the consumer's callback is no component, so its line does not.
+    const handed = said.filter((line) => /^handed (#\d+\.\d+ )?theme=/.test(line));
+    expect(handed.map((line) => line.replace(/ref\d+/, 'ref'))).toEqual(['handed #1.1 theme=ref Object', 'handed theme=ref Object']);
+    expect(new Set(handed.map((line) => /ref\d+/.exec(line)![0])).size).toBe(1);
   });
 });
