@@ -258,6 +258,11 @@ fallback and each time it unlocks, as it happens —
 component that wrote it. A test that timed out waiting on data shows the
 boundary that fell back and never unlocked.
 
+It also says which instance of a function component each render belongs to.
+`handed #3.2 loading=false` is instance 3, at the second props it was given, so
+you can follow one mounted component through a test, and `variance grow
+--function` lists the moves between its states that no test made. This needs a `document` and React's development build.
+
 ## Where the source location comes from
 
 Nothing here reads layout, `getComputedStyle`, or any Chromium-only API, so the

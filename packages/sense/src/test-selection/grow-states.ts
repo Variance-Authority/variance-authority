@@ -7,9 +7,12 @@
  * are every combination of the ways each parameter's guards can go together, as
  * a handed value or a class no case handed (`offered`) sends them; each one
  * no call reached is a gap, named with the reached case it is fewest parameters
- * from and what to hand that case to take it there. Nothing here reads a file.
+ * from and what to hand that case to take it there. Which of the reached states
+ * one component instance moved between is `movesOf`'s. Nothing here reads a file.
  */
 
+import { renderedOf } from '../story/rendered.js';
+import { movesOf, type StateCall, type StateCalls, type StateMoves } from './grow-moves.js';
 import { classOf, guardText, handedOf, offered, outcome, valueOf, type HandedCandidate, type HandedNotes, type ParameterGuard } from './grow-values.js';
 
 /** One guard a state is read by. */
@@ -53,6 +56,8 @@ export interface ArgumentStates {
   readonly missing: readonly MissingState[];
   /** How many states the guards allow that no call reached, those `missing` leaves out counted. */
   readonly unreached: number;
+  /** The moves between the reached states, where there are two or more. */
+  readonly moves?: StateMoves;
 }
 
 /** A way one parameter's guards go together, and what to hand to send them so. */
@@ -82,15 +87,24 @@ export function statesOf(
 
   const reached = new Map<string, { outcomes: StateOutcomes; cases: string[] }>();
   const shown = new Map<string, Set<string>>();
-  for (const { case: one, notes } of handed) {
+  const stories: StateCalls[] = [];
+  for (const { case: one, notes, partial } of handed) {
+    const calls: StateCall[] = [];
+    stories.push({ case: one, calls, ...(partial === true ? { partial } : {}) });
     for (const note of notes) {
       const call = handedOf(note, parameters);
-      if (call.size === 0) continue;
+      const rendered = renderedOf(note);
+      if (call.size === 0) {
+        // A render whose note was cut before it shows a value still happened, in any state.
+        if (rendered !== undefined) calls.push({ rendered, outcomes: ordered.map(() => null) });
+        continue;
+      }
       for (const [name, value] of call) (shown.get(name) ?? shown.set(name, new Set()).get(name)!).add(value);
       const outcomes = ordered.map((guard) => {
         const value = call.get(guard.name);
         return value === undefined ? null : read(guard, { class: classOf(value), ...valueOf(value) });
       });
+      calls.push({ rendered, outcomes });
       const key = JSON.stringify(outcomes);
       const state = reached.get(key) ?? reached.set(key, { outcomes, cases: [] }).get(key)!;
       if (!state.cases.includes(one)) state.cases.push(one);
@@ -98,6 +112,8 @@ export function statesOf(
   }
   const states = [...reached.values()];
   if (states.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
+  const moves = movesOf(states.map((state) => state.outcomes), stories, limit);
+  const found = { axes, reached: states, ...(moves === undefined ? {} : { moves }) };
 
   const ways = names.map((name) => waysOf(ordered.filter((guard) => guard.name === name), [...(shown.get(name) ?? [])]));
   const slice = (outcomes: StateOutcomes, k: number): string => JSON.stringify(at[k]!.map((axis) => outcomes[axis]));
@@ -122,12 +138,12 @@ export function statesOf(
           if (seen.has(key)) continue;
           seen.add(key);
           missing.push({ outcomes, like: state.cases[0]!, but: differ.map((k, i) => ({ name: names[k]!, value: picks[i]!.value })) });
-          if (missing.length >= wanted) return { axes, reached: states, missing, unreached };
+          if (missing.length >= wanted) return { ...found, missing, unreached };
         }
       }
     }
   }
-  return { axes, reached: states, missing, unreached };
+  return { ...found, missing, unreached };
 }
 
 /**

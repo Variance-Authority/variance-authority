@@ -35,6 +35,8 @@ mod dialect;
 /// pipeline needs.
 #[doc(hidden)]
 pub mod digest;
+#[cfg_attr(not(feature = "addon"), allow(dead_code))]
+mod fires;
 mod header;
 #[cfg_attr(not(feature = "addon"), allow(dead_code))]
 mod place;

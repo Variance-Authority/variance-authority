@@ -39,15 +39,21 @@ declares, not from the record: a package no suite runs, a plugin folder with no
 tests and source in another language are rows too, marked not judged. A project
 with one package takes its top source folders as rows. `one kind alone` counts
 what a single layer runs, and `recorded by no suite` the folders none does.
+An `own` share is over every source file in the package's folder, generated
+and helper files and files no suite loaded among them, so what it leaves is not
+yet untested behaviour. `nothing` is what no case called into, files no suite
+loaded included and code that ran only while its module loaded; `not in band`, under a band, also holds what tests outside the band
+ran, so a never-run finding is read from the answer without a band. Name the
+files a share leaves before you report any of it as never run.
 
 **Go on when** no package and no layer is missing from the table. A region no
 case ran is a finding as it stands; the next questions are about what ran.
 
 ## 3. Which places to look at?
 
-Start from the outside, where a user or a caller comes in. For each package,
-take its outermost recorded layer: browser before component, component before
-integration, unit when it has nothing else.
+A place is chosen by a measured row of an answer, never by where a user or a
+caller comes in. For each package, ask its outermost recorded layer: browser
+before component, component before integration, unit when it has nothing else.
 
 ```bash
 variance coverage --suite e2e --from packages/cart --fan-in
@@ -60,29 +66,34 @@ it exports. Its `source:` line says when it found none and took every file; take
 the rows as they stand then. `most regions only one test file ran`
 lists the files that layer holds by a thread; take the top ones that carry the
 package's own behaviour. `covering` names the cases of every layer that ran
-them. Read the titles of the outermost layer's cases beside the list: a flow a
-user depends on is a place to look at however many tests run it.
+them. The titles of those cases say what a place is for; they do not choose it.
 
 Take a few places from each package before a second round in any.
 
-**Go on when** you can write the rule you chose by in one sentence. It goes in
-the report, and a sample is called a sample.
+**Go on when** every place carries the row that chose it and its number, such
+as `checkout.ts, 42 regions only one test file ran`. An entry point, a file
+name or a guess is not a measurement. The rule goes in the report, and a sample
+is called a sample.
 
 ## 4. Would a test notice its code broken?
 
 ```bash
+variance covering --file src/cart.ts --line 42 --suite unit
 variance proves --file src/cart.test.ts --source src/cart.ts -- <the command that runs and records that file>
 ```
 
 `--source` keeps the ask to the place you chose; a whole test file can take many
-minutes. Read the canary first, as
+minutes. `proves` breaks only the regions a test of the asked file entered, so
+ask it once for each test file of the layer `covering` names for the place: a
+break survives only where it survived every ask that tried it, and the place is
+judged only where each of its regions was tried. Read the canary first, as
 [the steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken) say.
 
 | Row | What it says |
 |---|---|
 | A whole region's break `failed` | The test needs that code to run. It does not say the test checks the result |
 | A fine break `proven` | A check read what the break changed |
-| `survived` | The test passed with the code broken: a candidate |
+| `survived` | The test passed with the code broken: a candidate, when no test the command ran failed on it |
 | `noticed by code` | Code stopped the test, in the source or on a line of the test, and no check rejected the value: neither strong nor weak |
 | `not broken`, `hung`, `not judged`, `not reached` | Not asked. Never count it as strong or as weak |
 
@@ -101,8 +112,12 @@ source `proves` broke, is not judged: read the test's imports before you report
 the row.
 
 **A candidate counts when** you have read the region, the break changes
-something a caller can see, and you can name the test file and the case that ran
-it and passed.
+something a caller can see, the break ran under every test file of its layer
+that `covering --line --suite` names for the line, asked once for each suite of
+that kind, not only the nearest, and
+every one of them passed, and you can name the test file and the case that ran it and passed. A test that
+reads as if it checks nothing, such as an `expect` with no `await`, is a
+candidate only after that run: a rejected promise can still fail the run.
 
 ## 5. Which inputs did no test hand over?
 
@@ -123,9 +138,11 @@ treats it differently, and the cases that ran that line without it.
 ## 6. Does another layer hold it?
 
 Ask `variance covering --file <path> --line <n>` for the cases of every suite.
-Then put the same break under the nearest case of each other layer that ran the
-line, with `variance proves --file <that layer's test file> --source <path> --
-<its runner>`, or look for the same input there.
+Then put the same break under each other layer as question 4 does under its
+own: one `variance proves --file <test file> --source <path> -- <its runner>`
+for each test file `covering --line --suite <suite>` names, asked for each suite
+of that kind, or look for the
+same input there.
 
 | Answer | Write |
 |---|---|
@@ -141,7 +158,7 @@ wiring, flow and what the user sees.
 
 - **The table** of question 2, with each package and layer marked judged,
   sampled or not judged, and why.
-- **How the places were chosen.**
+- **How the places were chosen**: each place with the row that chose it and its number.
 - **Weak tests**, by package and layer. Each one is a test file and a case, what
   it runs, what it does not notice, and the proof: the break, with the line
   before and after, or the missing input, with the line that treats it
@@ -149,8 +166,13 @@ wiring, flow and what the user sees.
   is half a finding: name the cases that ran it and passed.
 - **Code no test ran**, from question 2, where it carries the package's own
   behaviour: the file and lines, and the layers that could reach it.
-- **What is strong**, on the same evidence. A few caught breaks in a file say
-  that those were caught, not that the file is sound.
+- **What is strong**: only a place where `proves` tried fine breaks in every
+  region, every one reads `proven` and none `survived`, and no ask says a break
+  was `not tried`, with the number of `proven` rows. A whole region's `failed`
+  and `noticed by code` count for neither. Where a region has no fine break,
+  the place's strength is not judged, and
+  breaks made by hand go beside that verdict as tried and caught, such as
+  `12 of 12 caught`.
 - **What to do first**: the gaps whose defect would cost a user most.
 
 Measuring ends with the report. Acting on it, writing a test for a gap or

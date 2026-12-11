@@ -1665,7 +1665,8 @@ the import walk `--at-distance` uses: without `relations` in the suites, and
 under `--at-distance`, whose band is already the distance, the two own columns
 are one, and *nothing* reads *not in band*: a region a test outside the band
 ran is in it. With more than one package, `all` adds up every package the run
-covers, a package no test ran among them, though that package gets no row.
+covers, a package no test ran among them, though that package gets no row: a
+line under the table names each one.
 
 A region is the package's own when one of the package's tests ran it, whoever
 else did too. A region that only other packages' tests ran is counted apart,
