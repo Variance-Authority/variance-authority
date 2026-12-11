@@ -58,7 +58,11 @@ describe('the ownership report at size', () => {
     ]);
     expect(ownershipMarkdown(wasm, files)).toContain('what nothing ran, by file');
     expect(ownershipMarkdown(wasm, files).join('\n')).toContain("`own` is a share of every source file in the package's folder");
-    expect(ownershipLines(wasm, files, true).join('\n')).not.toContain('what nothing ran, by file');
+    const banded = ownershipLines(wasm, files, true);
+    const inBand = banded.indexOf('what no test in the band ran, by file');
+
+    expect(inBand).toBeGreaterThan(0);
+    expect(banded.slice(inBand + 1, inBand + 5)).toEqual(lines.slice(at + 1, at + 5));
   });
 
   it('names three packages that ran a region and counts the rest', () => {

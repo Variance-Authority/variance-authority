@@ -28,10 +28,10 @@ const NAMED_TESTERS = 3;
 
 type Entries = NonNullable<Coverage['entries']>;
 
-/** A package, a directory or a file, with the regions only other packages' tests ran under it. */
+/** A package, a directory or a file, with the regions its tree counts under it. */
 interface Node {
   name: string;
-  others: number;
+  regions: number;
   readonly by: Map<string, number>;
   readonly children: Map<string, Node>;
 }
@@ -52,8 +52,8 @@ export function ownershipLines(entries: Entries, ownership: readonly OwnedFile[]
     lines.push("run only by other packages' tests", ...table(rows));
     if (more > 0) lines.push(`  and ${grouped(more)} more packages; --format json lists every file`);
   }
-  const unrun = banded ? { rows: [], more: 0 } : unrunFiles(entries, packages, ownership);
-  if (unrun.rows.length > 0) lines.push(UNRUN, ...table(unrun.rows));
+  const unrun = unrunFiles(entries, packages, ownership);
+  if (unrun.rows.length > 0) lines.push(unrunTitle(banded), ...table(unrun.rows));
   if (unrun.more > 0) lines.push(`  and ${grouped(unrun.more)} more packages in this list; --format json lists every file`);
   return lines;
 }
@@ -92,9 +92,9 @@ export function ownershipMarkdown(entries: Entries, ownership: readonly OwnedFil
     if (more > 0) lines.push(`  and ${grouped(more)} more packages`);
     lines.push('```');
   }
-  const unrun = banded ? { rows: [], more: 0 } : unrunFiles(entries, report.packages, ownership);
+  const unrun = unrunFiles(entries, report.packages, ownership);
   if (unrun.rows.length > 0) {
-    lines.push('', '```', UNRUN, ...table(unrun.rows));
+    lines.push('', '```', unrunTitle(banded), ...table(unrun.rows));
     if (unrun.more > 0) lines.push(`  and ${grouped(unrun.more)} more packages in this list`);
     lines.push('```');
   }
@@ -246,14 +246,28 @@ function columns(ownership: readonly OwnedFile[], banded: boolean): { header: re
 
 /** The rows of the packages with the most regions only others' tests ran, each walked down to its files. */
 function trees(packages: readonly PackageRow[], ownership: readonly OwnedFile[]): { rows: readonly (readonly string[])[]; more: number } {
-  const roots = packages.filter((row) => row.others > 0).map((row) => tree(row.from, ownership)).sort(larger);
+  const roots = packages.filter((row) => row.others > 0).map((row) => tree(row.from, ownership, ONLY_OTHERS)).sort(larger);
   const rows: (readonly string[])[] = [];
   for (const root of roots.slice(0, NAMED_PACKAGES)) walk(root, 1, rows);
   return { rows, more: Math.max(0, roots.length - NAMED_PACKAGES) };
 }
 
-/** The title of the list of files that hold what nothing ran. */
-const UNRUN = 'what nothing ran, by file';
+/** The title of the list of files that hold what nothing ran, or under a band what no test in it ran. */
+function unrunTitle(banded: boolean): string {
+  return `${banded ? 'what no test in the band ran' : 'what nothing ran'}, by file`;
+}
+
+/** Which regions of a file a tree counts, which other packages' tests ran them, and whether its path nests by directory. */
+interface Counting {
+  readonly regions: (file: OwnedFile) => number;
+  readonly by: (file: OwnedFile) => Readonly<Record<string, number>>;
+  readonly nested: boolean;
+}
+
+/** What only other packages' tests ran, nested by directory, with who ran it. */
+const ONLY_OTHERS: Counting = { regions: (file) => file.others, by: (file) => file.by, nested: true };
+/** What no case called into, one row per file: the path already says its directory. */
+const NOTHING_RAN: Counting = { regions: (file) => file.regions - file.run, by: () => ({}), nested: false };
 
 /** A file's path under its package's folder; the root package keeps the whole path. */
 function inPackage(from: string, file: string): string {
@@ -267,37 +281,36 @@ function inPackage(from: string, file: string): string {
  * package's figure.
  */
 function unrunFiles(entries: Entries, packages: readonly PackageRow[], ownership: readonly OwnedFile[]): { rows: readonly (readonly string[])[]; more: number } {
-  const unrun = (file: OwnedFile) => file.regions - file.run;
   const unloaded = new Map(entries.flatMap((entry) => ('missed' in entry ? [] : [[entry.from, entry.own.unloaded.regions] as const])));
   const roots = packages.filter((row) => row.run > 0 && row.regions > row.ran)
     .sort((left, right) => right.regions - right.ran - (left.regions - left.ran) || codeUnitOrder(left.from, right.from));
   const rows: (readonly string[])[] = [];
   for (const row of roots.slice(0, NAMED_PACKAGES)) {
-    const files = ownership.filter((file) => file.owner === row.from && unrun(file) > 0).sort((left, right) => unrun(right) - unrun(left) || codeUnitOrder(left.file, right.file));
     rows.push([`  ${row.from}/`, grouped(row.regions - row.ran)]);
-    for (const file of files.slice(0, NAMED_CHILDREN)) rows.push([`    ${inPackage(row.from, file.file)}`, grouped(unrun(file))]);
-    if (files.length > NAMED_CHILDREN) rows.push([`    and ${grouped(files.length - NAMED_CHILDREN)} more`, grouped(files.slice(NAMED_CHILDREN).reduce((sum, file) => sum + unrun(file), 0))]);
+    children(tree(row.from, ownership, NOTHING_RAN), 1, rows);
     const notLoaded = unloaded.get(row.from) ?? 0;
     if (notLoaded > 0) rows.push(['    in files no suite loaded', grouped(notLoaded)]);
   }
   return { rows, more: Math.max(0, roots.length - NAMED_PACKAGES) };
 }
 
-/** The package's files only other packages' tests reached, nested by directory. */
-function tree(from: string, ownership: readonly OwnedFile[]): Node {
+/** The package's files that hold the regions `counting` counts, nested by directory when it nests. */
+function tree(from: string, ownership: readonly OwnedFile[], counting: Counting): Node {
   const root = node(`${from}/`);
   for (const file of ownership) {
-    if (file.owner !== from || file.others === 0) continue;
-    const parts = inPackage(from, file.file).split('/');
+    const regions = counting.regions(file);
+    if (file.owner !== from || regions === 0) continue;
+    const path = inPackage(from, file.file);
+    const parts = counting.nested ? path.split('/') : [path];
     let at = root;
-    add(at.by, file.by);
-    at.others += file.others;
+    add(at.by, counting.by(file));
+    at.regions += regions;
     parts.forEach((part, depth) => {
       const name = depth === parts.length - 1 ? part : `${part}/`;
       let child = at.children.get(name);
       if (child === undefined) at.children.set(name, (child = node(name)));
-      child.others += file.others;
-      add(child.by, file.by);
+      child.regions += regions;
+      add(child.by, counting.by(file));
       at = child;
     });
   }
@@ -311,12 +324,17 @@ function walk(at: Node, depth: number, rows: (readonly string[])[]): void {
     if (!only!.name.endsWith('/')) break;
     at = { ...only!, name: `${at.name}${only!.name}` };
   }
-  rows.push([`${'  '.repeat(depth)}${at.name}`, grouped(at.others), testers(at.by)]);
-  const children = [...at.children.values()].sort(larger);
-  for (const child of children.slice(0, NAMED_CHILDREN)) walk(child, depth + 1, rows);
-  if (children.length > NAMED_CHILDREN) {
-    const rest = children.slice(NAMED_CHILDREN);
-    rows.push([`${'  '.repeat(depth + 1)}and ${grouped(rest.length)} more`, grouped(rest.reduce((sum, child) => sum + child.others, 0)), '']);
+  rows.push([`${'  '.repeat(depth)}${at.name}`, grouped(at.regions), testers(at.by)]);
+  children(at, depth, rows);
+}
+
+/** Print the largest children of `at`, one level under it, and count the rest. */
+function children(at: Node, depth: number, rows: (readonly string[])[]): void {
+  const sorted = [...at.children.values()].sort(larger);
+  for (const child of sorted.slice(0, NAMED_CHILDREN)) walk(child, depth + 1, rows);
+  if (sorted.length > NAMED_CHILDREN) {
+    const rest = sorted.slice(NAMED_CHILDREN);
+    rows.push([`${'  '.repeat(depth + 1)}and ${grouped(rest.length)} more`, grouped(rest.reduce((sum, child) => sum + child.regions, 0)), '']);
   }
 }
 
@@ -329,7 +347,7 @@ function testers(by: ReadonlyMap<string, number>, name: (owner: string) => strin
 }
 
 function node(name: string): Node {
-  return { name, others: 0, by: new Map(), children: new Map() };
+  return { name, regions: 0, by: new Map(), children: new Map() };
 }
 
 function add<Key extends string>(into: Map<Key, number>, counts: Readonly<Partial<Record<Key, number>>>): void {
@@ -337,5 +355,5 @@ function add<Key extends string>(into: Map<Key, number>, counts: Readonly<Partia
 }
 
 function larger(left: Node, right: Node): number {
-  return right.others - left.others || codeUnitOrder(left.name, right.name);
+  return right.regions - left.regions || codeUnitOrder(left.name, right.name);
 }
