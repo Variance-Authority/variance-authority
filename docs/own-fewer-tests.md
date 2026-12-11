@@ -385,11 +385,12 @@ run only by other packages' tests
       uses-of.ts      32   packages/cli 32
       uses.ts         28   packages/cli 28
 run by no test
-  packages/cli/src/   1,772
-    generated/        1,204
-      parser.js       1,204
-    commands/         568
-  packages/help/src/  258
+  packages/cli/                   1,772
+    src/generated/parser.js       1,204
+    src/commands/coverage.ts      311
+    and 41 more                   257
+  packages/help/                  258
+    src/tools/render.ts           258
 ```
 
 A region is the package's own when one of its own tests ran it, whoever else
@@ -399,8 +400,8 @@ it names is the first place to ask whether the package needs a test of its own.
 A package is a workspace the root `package.json` names, and a file belongs to
 the deepest one that holds it. A suite you keep at the repository root belongs
 to `.`, so everything it runs in a package counts as another package's. The
-second tree walks each package down to what no test ran, so a share left by one
-loaded file, such as generated code, reads as that file.
+list after the tree names the files that hold what no test ran, so a share left
+by one loaded file, such as generated code, reads as that file.
 
 Owning a region is not testing it closely: a package's own flow test can reach a
 helper four imports down. `--at-distance` counts each region by the nearest test

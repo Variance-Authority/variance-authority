@@ -49,11 +49,9 @@ describe('the ownership report at size', () => {
     expect(lines[0]).toContain("`own` counts every file in the package's folder a suite loaded");
     expect(at).toBeGreaterThan(0);
     expect(lines[at + 1]).toMatch(/^ {2}packages\/wasm\/\s+1,210$/u);
-    expect(lines.slice(at + 2, at + 6)).toEqual([
-      expect.stringMatching(/^ {4}lib\/\s+1,037$/u),
-      expect.stringMatching(/^ {6}glue\.js\s+1,037$/u),
-      expect.stringMatching(/^ {4}src\/\s+173$/u),
-      expect.stringMatching(/^ {6}mesh\.ts\s+173$/u),
+    expect(lines.slice(at + 2, at + 4)).toEqual([
+      expect.stringMatching(/^ {4}lib\/glue\.js\s+1,037$/u),
+      expect.stringMatching(/^ {4}src\/mesh\.ts\s+173$/u),
     ]);
     expect(ownershipMarkdown(entries('packages/wasm'), files)).toContain('run by no test');
   });

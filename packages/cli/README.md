@@ -1651,11 +1651,12 @@ run only by other packages' tests
       uses-of.ts      32   packages/cli 32
       uses.ts         28   packages/cli 28
 run by no test
-  packages/cli/src/   1,772
-    generated/        1,204
-      parser.js       1,204
-    commands/         568
-  packages/help/src/  258
+  packages/cli/                   1,772
+    src/generated/parser.js       1,204
+    src/commands/coverage.ts      311
+    and 41 more                   257
+  packages/help/                  258
+    src/tools/render.ts           258
 ```
 
 Every share is over the package's own regions, test files left out, and the
@@ -1685,10 +1686,10 @@ deepest one that holds it, so a suite kept at the repository root belongs to
 `.` and everything it runs elsewhere is another package's. `--format json`
 lists every file under `ownership`.
 
-The second tree walks the same way down to what no test ran, in the packages
-some test did. *Own* counts every file in the package's folder that a suite
+The list after it names, for the five packages some test ran with the most
+regions no test ran, the five files that hold the most of them. *Own* counts every file in the package's folder that a suite
 loaded, generated code and helpers among them, so a low share can be one file:
-the tree names it first, and the reader decides whether it needs a test.
+the list names it first, and the reader decides whether it needs a test.
 
 Owning a region is not the same as testing it closely. A package's own
 integration test can reach a helper four imports down, and an import chain can
