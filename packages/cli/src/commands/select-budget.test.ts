@@ -299,6 +299,21 @@ describe('the edit loop under a budget', () => {
       expect(cut.notes).toContain("the selection names no test's changed regions, so the budget ran the own tests alone");
     });
 
+    it('counts a read by the region it recorded, or else by the file it read, and a changed setup as adding nothing', () => {
+      const read = (file: string, at?: SelectionReason): SelectionReason => ({ kind: 'reader', name: 'value', file, reader: file, ...(at?.kind === 'region' ? { region: at } : {}) });
+      const reads: readonly SelectionCause[] = [
+        { test: OWN, via: [region(CHANGED, 'f', 1)] },
+        { test: USES, via: [region(CHANGED, 'f', 1)] },
+        { test: NEAR, via: [read(CHANGED, region(CHANGED, 'g', 10))] },
+        { test: DEEP, via: [{ kind: 'precondition', name: 'vitest.setup.ts' }] },
+        { test: LONE, via: [read(LONELY)] },
+      ];
+      const cut = withinBudget(suiteOf(reading(reads), leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
+
+      expect(ran(cut)).toEqual([LONE, NEAR, OWN].sort());
+      expect(cut.notes).toContain('own tests entered 1 of 3 changed regions the selected tests entered; 2 other test files enter 2 more');
+    });
+
     it('orders by hops as before when a distance was asked', () => {
       const cut = withinBudget(suiteOf(reading(GAPS), leg(0, 2)), timed, { seconds: 2, asked: true }, home);
 
