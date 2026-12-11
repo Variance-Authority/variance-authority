@@ -301,6 +301,17 @@ describe('the states of an object and the paths below it', () => {
     expect(found.missing.find((state) => state.outcomes[1] === null)?.but).toEqual([{ name: 'o', value: expect.stringMatching(/^(?:null|undefined)$/u) }]);
   });
 
+  it('lists no state where one path below a parameter is absent and another holds a value', () => {
+    const HELD: ParameterGuard = { name: 'o', subject: 'value', test: 'truthy', line: 2 };
+    const STATUS: ParameterGuard = { name: 'o.status', subject: 'value', test: 'compare', operator: '===', literal: '"a"', line: 3 };
+    const KIND: ParameterGuard = { name: 'o.kind', subject: 'value', test: 'compare', operator: '===', literal: '"k"', line: 4 };
+    const found = statesOf(['o'], [HELD, STATUS, KIND], [
+      { case: 'a', notes: ["handed o=ref1 Object, o.status='a', o.kind='k'"] },
+      { case: 'zero', notes: ['handed o=0'] },
+    ]);
+    expect(found.missing.filter((state) => (state.outcomes[1] === null) !== (state.outcomes[2] === null))).toEqual([]);
+  });
+
   it('hands the parameter alone, and no value at a path, for a state below a parameter that holds nothing', () => {
     const HELD: ParameterGuard = { name: 'o', subject: 'value', test: 'nullish', line: 2 };
     const STATUS: ParameterGuard = { name: 'o.status', subject: 'value', test: 'compare', operator: '===', literal: '"a"', line: 3 };

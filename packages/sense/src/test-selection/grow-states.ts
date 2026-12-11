@@ -146,7 +146,9 @@ export function statesOf(
     choice.every((way, k) => {
       const of = base[k]! >= 0 && base[k] !== k ? choice[base[k]!] : undefined;
       if (way === undefined || of === undefined) return true;
-      return way.absent === true ? of.nothing !== undefined : of.empty !== true;
+      if (way.absent === true ? of.nothing === undefined : of.empty === true) return false;
+      // One argument: every path below a parameter is absent, or none is.
+      return choice.every((other, j) => other === undefined || j === k || base[j] === j || base[j] !== base[k] || (other.absent === true) === (way.absent === true));
     });
   const slice = (outcomes: StateOutcomes, k: number): string => JSON.stringify(at[k]!.map((axis) => outcomes[axis]));
   // The way each reached state went for each parameter, or -1 where its note shows no whole way of it.
