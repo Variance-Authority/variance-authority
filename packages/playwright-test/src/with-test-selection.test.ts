@@ -69,12 +69,13 @@ describe('a configuration that records what it ran', () => {
     // A `reporter` array of one entry is the whole of a run's reporting, so a
     // configuration that had none and is handed one has quietly lost its
     // output — which is the wrapper being noticed for the wrong reason.
-    expect(withTestSelection({}).reporter).toEqual(['list', [SELECTION_REPORTER, {}]]);
+    // Each entry a tuple: Playwright refuses an array `reporter` holding a bare name.
+    expect(withTestSelection({}).reporter).toEqual([['list'], [SELECTION_REPORTER, {}]]);
   });
 
-  it('takes a reporter spelled as one name', () => {
+  it('takes a reporter spelled as one name, as the tuple an array of reporters holds', () => {
     expect(withTestSelection({ reporter: 'dot' }).reporter).toEqual([
-      'dot',
+      ['dot'],
       [SELECTION_REPORTER, {}],
     ]);
   });

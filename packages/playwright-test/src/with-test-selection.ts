@@ -101,12 +101,10 @@ export function withTestSelection<Config extends object = PlaywrightSelectionCon
 ): Config {
   const { selection, ...recording } = options;
   refuseShard(config.shard as PlaywrightShard | null | undefined);
-  const reporters =
-    config.reporter === undefined
-      ? ['list' as const]
-      : typeof config.reporter === 'string'
-        ? [config.reporter]
-        : [...config.reporter];
+  // Playwright reads an array `reporter` as tuples and refuses a bare name in one.
+  const reporters = (config.reporter === undefined ? ['list'] : typeof config.reporter === 'string' ? [config.reporter] : config.reporter).map(
+    (reporter) => (typeof reporter === 'string' ? ([reporter] as const) : reporter),
+  );
   const compile = config['@playwright/test'] as { readonly babelPlugins?: readonly unknown[] } | undefined;
   const build = config['build'] as { readonly external?: readonly string[] } | undefined;
   const drop = selectingFiles(config, recording, selection);
