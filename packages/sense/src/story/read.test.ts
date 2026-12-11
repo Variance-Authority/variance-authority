@@ -184,6 +184,28 @@ describe('a route', () => {
     expect(route.documents).toBe(2);
   });
 
+  it('draws only what each place said, unfolded and in the order said, then each other place visited, when asked for what was said', () => {
+    // The module's top, then `removeItem` and `price` three times round, saying something at five of the stops.
+    const told = { ...story([0, 1, 4, 1, 4, 1, 4]), notes: [[2, 'handed a'], [3, 'handed p1'], [4, 'handed b'], [6, 'handed c'], [7, 'handed p3']] as [number, string][] };
+    const files = ['src/cart.ts', 'src/format.ts'];
+    const said = drawRoute(ROOT, told, files, [CART, undefined], { said: true });
+    expect(drawn(said.route)).toBe('removeItem price removeItem removeItem price src/cart.ts:top');
+    // What each place said, as a reader of notes gathers it, is what the folded route says.
+    const byPlace = (steps: readonly Step<Stop>[]): Record<string, readonly string[]> => {
+      const out: Record<string, string[]> = {};
+      const walk = (all: readonly Step<Stop>[]): void => {
+        for (const step of all) {
+          if ('repeat' in step) walk(step.repeat);
+          else if ('place' in step.token) (out[step.token.place.at] ??= []).push(...(step.token.said ?? []));
+        }
+      };
+      walk(steps);
+      return out;
+    };
+    expect(byPlace(said.route)).toEqual(byPlace(drawRoute(ROOT, told, files, [CART, undefined]).route));
+    expect(said.untaken).toEqual([]);
+  });
+
   it('names the project the case ran under, and says a page was lost where the story says so', () => {
     const route = drawRoute(ROOT, { ...story([1]), project: 'firefox', lost: true }, ['src/cart.ts', 'src/format.ts'], [CART, undefined]);
     expect(route).toMatchObject({ project: 'firefox', lost: true });

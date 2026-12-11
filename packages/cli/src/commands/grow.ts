@@ -30,7 +30,7 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   readonly tests: readonly GrowTest[];
   /** Suites whose records could not be read, and why. */
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
-  /** Under `--function`, each function named, and with no change named, each function of the area, most unhanded classes first: with what its cases' stories say it was handed and what none handed that a guard tells apart. */
+  /** Under `--function`, each function named, and with no change named, each function of the area in file and line order: with what its cases' stories say it was handed and what none handed that a guard tells apart. */
   readonly values?: readonly FunctionValues[];
   /** Whether `values` holds every function of the area, as no change was named. */
   readonly every?: true;
@@ -73,11 +73,10 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
 export async function grow(request: ParsedGrow): Promise<Grow> {
   const { read, refused, said, now, cuts } = await readArea(request);
   const { unnamed: _, tests, ...rest } = said;
-  // A change named reads what it touched; an area alone reads every function of it.
-  const every = request.functions.length === 0 && request.since === undefined;
-  const values = !every && request.functions.length === 0 ? undefined : valuesRead(request.root, now, cuts, request.limit, {
+  // A function named reads it, and an area alone every function of it; a change alone reads no values.
+  const values = now.changed && request.functions.length === 0 ? undefined : valuesRead(request.root, now, cuts, request.limit, {
     entries: listStories(request.root),
-    route: (path) => readRoute(request.root, path),
-  }, every);
-  return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(every ? { every: true as const } : {}) };
+    route: (path) => readRoute(request.root, path, { said: true }),
+  });
+  return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
 }

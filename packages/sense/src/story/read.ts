@@ -50,6 +50,7 @@ import { NO_LINE } from '../test-selection/written-lines.js';
 import { cutText } from './cut.js';
 import { recordOfStories, storyDirectories } from './directory.js';
 import { foldSteps, type Step } from './fold.js';
+import { saidStops } from './said.js';
 import stories from './format.cjs';
 import { addedTime, extentOf, timeStops, type Extent, type Timing } from './times.js';
 
@@ -195,11 +196,22 @@ export function regionsOfStory(
   return { files, regions };
 }
 
+/**
+ * How a route is drawn. `said` draws the stops something was said at, unfolded, each with what was said there in
+ * the order it was, then one stop for each other place visited: what a folded stop says is what every pass said, in
+ * pass order, so a reader of what each place said reads the same, at the cost of the notes and one pass over the
+ * visits rather than a stop for every visit and the fold. No arm is drawn, no stop is timed, `untaken` is empty, and
+ * `files` and `unresolved` are empty.
+ */
+interface RouteDrawing {
+  readonly said?: true;
+}
+
 /** The route in the story at `path`, named through the record it was taped beside. */
-export function readRoute(root: string, path: string): Route {
+export function readRoute(root: string, path: string, drawing: RouteDrawing = {}): Route {
   const story = stories.decodeStory(readFileSync(path));
   const { files, regions } = regionsOfStory(path, story);
-  return drawRoute(root, story, files, regions);
+  return drawRoute(root, story, files, regions, drawing);
 }
 
 /**
@@ -237,6 +249,7 @@ export function drawRoute(
   story: ReturnType<typeof stories.decodeStory>,
   files: readonly string[],
   regions: readonly (readonly Region[] | undefined)[],
+  drawing: RouteDrawing = {},
 ): Route {
   const bases: number[] = [];
   let total = 0;
@@ -334,9 +347,13 @@ export function drawRoute(
   const opening = { before: [] as string[], route: [] as string[] };
   const pages = new Set((story.parts ?? []).flatMap(([, , , document]) => (document === 0 ? [] : [document]))).size;
   const documents = pages > 1 ? pages : undefined;
-  const before = foldSteps(stopsOf(story.before, heard(story.beforeNotes, story.beforeLines), opening.before).stops, keyOf, added);
-  const { stops, firsts } = stopsOf(story.visits, heard(story.notes, story.lines, documents === undefined ? [] : story.parts), opening.route);
-  const route = foldSteps(timeStops(stops, firsts, story), keyOf, added);
+  const drawn = drawing.said === true
+    ? (visits: Int32Array, notes: readonly (readonly [number, string])[], opening: string[]) => saidStops(visits, notes, opening, { rows: story.rows, bases, shown, regions, declarations })
+    : stopsOf;
+  const fold = (tokens: readonly Stop[]): Step<Stop>[] => (drawing.said === true ? tokens.map((token) => ({ token })) : foldSteps(tokens, keyOf, added));
+  const before = fold(drawn(story.before, heard(story.beforeNotes, story.beforeLines), opening.before).stops);
+  const { stops, firsts } = drawn(story.visits, heard(story.notes, story.lines, documents === undefined ? [] : story.parts), opening.route);
+  const route = fold(timeStops(stops, firsts, story));
 
   const extent = extentOf(story);
 

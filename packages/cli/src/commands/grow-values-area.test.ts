@@ -86,7 +86,7 @@ describe('variance grow over an area, with no function named', () => {
       '    s: not handed, sent where no handed value went at line 3 (s as a condition): \'\', undefined, null',
       '  packages/a/src/charge.ts:6 fee, 2 stories',
       '    f: not handed, sent where no handed value went at line 7 (f > 0): 0, neg, NaN, undefined, null',
-      '  and 1 more function whose guards tell apart nothing no case handed.',
+      '  1 more function whose guards tell apart nothing no case handed.',
     ].join('\n'));
   });
 
@@ -96,9 +96,26 @@ describe('variance grow over an area, with no function named', () => {
     const text = (await grow(root, '--file', CHARGE, '--limit', '1')).out;
     expect(text).toContain([
       '    s: not handed, sent where no handed value went at line 3 (s as a condition): \'\', undefined, null',
-      '  and 1 more not handed one; --limit widens it, and --format json lists every one',
+      '  1 more function not handed one; --limit widens it, and --format json lists every one.',
     ].join('\n'));
     expect(text).not.toContain('fee, 2 stories');
+  });
+
+  it('counts a generator and a function no case ran apart from those whose guards tell apart nothing', async () => {
+    const root = await checkout({
+      later: {
+        pay: PAY,
+        add: { [CHARGE]: `${AREA}export function* ids(): Generator<number> { yield 1; }\nexport function spare(x: number): number { return x > 0 ? x : 0; }\n` },
+        suites: { unit: { ...INDEX, modules: [...INDEX.modules, { file: CHARGE, blocks: [block('charge', 1, 5, [0, 1]), block('fee', 6, 9, [0, 1]), block('tax', 10, 10, [0, 1]), block('ids', 11, 11, [0, 1]), block('spare', 12, 12, [])] }] } },
+      },
+    });
+    storied();
+    const text = (await grow(root, '--file', CHARGE)).out;
+    expect(text).toContain([
+      '  1 more function whose guards tell apart nothing no case handed.',
+      '  1 generator, whose calls the story tap hands nothing of.',
+      '  1 function no case of the record ran, so no story can say.',
+    ].join('\n'));
   });
 
   it('counts a function no story reached as unread, with the test files that record one', async () => {
