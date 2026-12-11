@@ -352,7 +352,8 @@ export function countOf(
 /**
  * The loaders of a module, read only when the record marks load time on the region asked about (or any, asked
  * about none), or a case stopped: the case index credits no case with a load. The coverage rows at `from` name the
- * test files whose run loaded it; the graph names every importer and rules out one that mocked it.
+ * test files whose run loaded it; where they name none, the graph's importers stand in. The graph alone says who
+ * mocked it and which stopped case could have reached it.
  */
 export async function loadersOf(
   index: ExecutionIndex,

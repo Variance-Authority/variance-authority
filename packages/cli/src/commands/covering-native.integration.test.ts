@@ -123,20 +123,28 @@ it.each([
   { flags: ['--line', '5'], contains: 'e2e/smoke.spec.ts' },
   { flags: ['--format', 'json'], contains: '"file": "e2e/smoke.spec.ts"' },
   { flags: ['--format', 'refs'], contains: '5 loaded: 1*' },
-])('names the e2e spec whose run loaded a module it never imported, $flags', async ({ flags, contains }) => {
+  // A file the walk finds importing the module is no loader where the record names the loaders and not it.
+  { flags: ['--format', 'refs'], importer: true, contains: '5 loaded: 1*\n' },
+  { flags: ['--format', 'json'], importer: true, contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/greet.spec.ts"' },
+])('names the e2e spec whose run loaded a module it never imported, $flags, importer $importer', async ({ flags, contains, importer, lacks }) => {
   const previous = process.cwd();
   const file = 'packages/lib/src/greet.ts';
   const spec = 'e2e/smoke.spec.ts';
+  const importing = 'e2e/greet.spec.ts';
   // The spec reaches the module through the page it opens, never through an import, so no walk of the graph finds it.
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { e2e: { kind: 'e2e' } } }),
     [spec]: "export const opened = 'the page';\n",
+    ...(importer ? { [importing]: "import { greet } from '../packages/lib/src/greet.js';\nexport const message = greet('a');\n" } : {}),
   });
   try {
     expect((await run(['index', '--wait'])).code).toBe(0);
     const recording = testCoverageFile(root, { suite: 'e2e' });
     const index = encodeAsSetExecutionIndex({
-      tests: [{ id: `${spec} > opens the page`, file: spec, name: 'opens the page', stopped: false }],
+      tests: [
+        { id: `${spec} > opens the page`, file: spec, name: 'opens the page', stopped: false },
+        ...(importer ? [{ id: `${importing} > greets`, file: importing, name: 'greets', stopped: false }] : []),
+      ],
       modules: [{ file, blocks: [
         { kind: 'branch', name: 'load', path: 'load', startLine: 5, endLine: 5, source: true, loaded: true, crossings: [] },
       ] }],
@@ -146,7 +154,7 @@ it.each([
       version: 3,
       instrumentation: INSTRUMENTATION_ID,
       commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-      tests: [{ file: spec, complete: true, preconditions: [] }],
+      tests: [spec, ...(importer ? [importing] : [])].map((one) => ({ file: one, complete: true, preconditions: [] })),
       modules: [{ file, instrumented: true, sourceDigest: digestString(readFileSync(file, 'utf8')), blocks: [
         { ordinal: 0, kind: 'module', name: file, path: 'module', digest: digestString(file), startLine: 1, endLine: 3, source: true, testFiles: [spec], loadedBy: [spec] },
       ] }],
@@ -156,6 +164,7 @@ it.each([
     const expected = spawnSync(process.execPath, [nodeEntry, ...args], { cwd: root, env, encoding: 'utf8' });
     expect(expected.status, expected.stderr).toBe(0);
     expect(expected.stdout).toContain(contains);
+    if (lacks !== undefined) expect(expected.stdout).not.toContain(lacks);
     // Of a local record the native binary answers refs alone; text and json are Node's.
     if (!flags.includes('refs')) return;
     const empty = join(root, 'empty-path');

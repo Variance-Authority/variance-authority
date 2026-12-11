@@ -137,7 +137,8 @@ export interface CoveringOptions {
   /**
    * The test files the record says loaded the module asked about
    * (`testFilesLoadingFromView`). Their cases are named on a region that ran
-   * while it evaluated, beside those the file graph names; absent names none.
+   * while it evaluated, in place of those the file graph names; absent or
+   * empty leaves the graph to name them.
    */
   readonly loadedBy?: readonly string[];
   /** The cases {@link coveringTestsInFile} names, whose ranges fold over what is left; absent keeps every case. */
@@ -305,9 +306,9 @@ function sameTests(left: readonly CoveringTest[], right: readonly CoveringTest[]
 }
 
 /**
- * The cases whose files loaded this module: the record's `loadedBy`, which names a spec that reached it through a
- * page, and the importers `affectedBy` walks, which name a file whose realm another had already loaded it in.
- * Absent when neither names a recorded case: the flag is set only inside a case's run, so somebody loaded it.
+ * The cases whose files loaded this module: the record's `loadedBy` where it names any, a spec that reached it
+ * through a page included, and a file that shared a realm another loaded it in too; otherwise the importers
+ * `affectedBy` walks. Absent when neither names a recorded case: the flag is set only inside a case's run.
  */
 export function loadersOf(
   index: ExecutionIndex,
@@ -315,12 +316,18 @@ export function loadersOf(
   relations: Relations | undefined,
   loadedBy: readonly string[] = [],
 ): readonly CoveringTest[] | undefined {
-  const files = new Set(loadedBy);
-  const affected = relations === undefined ? undefined : affectedBy(relations, [file], { through: RUNTIME_EDGES });
-  if (affected !== undefined && affected.missing.length === 0) for (const one of affected.files) files.add(one);
+  const files = loadedBy.length > 0 ? new Set(loadedBy) : importersOf(relations, file);
+  if (files === undefined) return undefined;
   const loaders = index.tests.filter((test) => files.has(test.file));
   if (loaders.length === 0) return undefined;
   return sortTests(loaders.map((test) => ({ ...test, distance: 0, loaded: true as const })));
+}
+
+/** The files that import `file` at run time; absent when the graph is, or does not hold it. */
+export function importersOf(relations: Relations | undefined, file: string): ReadonlySet<string> | undefined {
+  if (relations === undefined) return undefined;
+  const affected = affectedBy(relations, [file], { through: RUNTIME_EDGES });
+  return affected.missing.length > 0 ? undefined : new Set(affected.files);
 }
 
 /** Callers first, then the loaders of any region among `blocks` that ran during load. */
