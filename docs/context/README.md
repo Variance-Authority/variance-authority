@@ -11,6 +11,7 @@ context/
   journal/   NNNN-slug.md   append-only. What was attempted, what happened, what it cost.
   adr/       NNNN-slug.md   decisions that constrain code. Superseded, never deleted.
   spec/      X.Y.Z-tag.md   the original brief the project started from. Read-only.
+  blind-run/ *.md           a frozen evaluation: its protocol, then runs appended.
 ```
 
 `spec/` is not [`docs/specs/`](../specs/README.md), and the two are not
