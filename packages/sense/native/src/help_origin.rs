@@ -224,6 +224,21 @@ impl<'a> Parsed<'a> {
         })
     }
 
+    /// Each top-level declaration beside each type it names after `extends`,
+    /// `implements` or Kotlin's `:`, as `(declaration, supertype)`.
+    pub(crate) fn supertypes(&self) -> impl Iterator<Item = (&'a str, &'a str)> + '_ {
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        parses.symbols.range(self.row).flat_map(move |symbol| {
+            let name = text.text(parses.symbol_name.at(symbol));
+            parses.symbol_supertypes.range(symbol).map(move |at| (name, text.text(parses.supertype_name.at(at))))
+        })
+    }
+
+    /// The file each of its requests resolved to, where one did.
+    pub(crate) fn targets(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.resolved.iter().flatten().copied()
+    }
+
     /// Requests that bind imports locally, in the order the parse wrote them.
     pub(crate) fn import_requests(&self) -> impl Iterator<Item = RequestRow<'a>> + '_ {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);

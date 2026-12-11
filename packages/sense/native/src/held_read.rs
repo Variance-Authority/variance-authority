@@ -82,6 +82,7 @@ impl HeldParse {
                 signature: spanned(columns.symbol_signature, at),
                 doc: spanned(columns.symbol_doc, at),
                 reach: reach_of(columns.symbol_reach[at]).map(str::to_owned),
+                supertypes: columns.symbol_supertypes.range(at).map(|supertype| text(columns.supertype_name, supertype)).collect(),
             })
             .collect();
         let declares = view.declares_present().then(|| columns.declares.range(row).map(|at| text(columns.declare_name, at)).collect());

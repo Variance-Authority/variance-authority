@@ -18,6 +18,18 @@ const pay = (rate: number, opened: string) => [
   '',
 ].join('\n');
 
+/** `src/give.js` at the base, and at the head: `rate` returns 2, `check` throws another message, `roll` stays random, and `keep` moved down a line and renamed its local. */
+const give = (head: boolean) =>
+  [
+    `export function rate(kind) { const r = ${head ? 2 : 1}; return r; }`,
+    `export function check(at) { if (at > 0) throw new RangeError('over by ${head ? 2 : 1}'); return at; }`,
+    'export function roll() { return Math.random(); }',
+    ...(head
+      ? ['', 'export function keep(n) {', '  const doubled = n * 2;', '  return doubled;', '}']
+      : ['export function keep(n) { const twice = n * 2; return twice; }']),
+    '',
+  ].join('\n');
+
 const FILES: Record<string, string> = {
   '.gitignore': 'node_modules/\n',
   'package.json': '{ "type": "module" }\n',
@@ -36,6 +48,16 @@ const FILES: Record<string, string> = {
     '',
   ].join('\n'),
   'src/pay.js': pay(1, 'open({})'),
+  'src/give.js': give(false),
+  'src/give.test.js': [
+    "import { expect, test } from 'vitest';",
+    "import { check, keep, rate, roll } from './give.js';",
+    "test('rates', () => expect(rate('a')).toBeGreaterThan(0));",
+    "test('checks', () => expect(() => check(1)).toThrow(RangeError));",
+    "test('rolls', () => expect(roll()).toBeLessThan(1));",
+    "test('keeps', () => expect(keep(2)).toBe(4));",
+    '',
+  ].join('\n'),
   'src/pay.test.js': [
     "import { expect, test } from 'vitest';",
     "import { route, stamp } from './charge.js';",
@@ -84,6 +106,7 @@ describe('a served change compared over a whole run, on the stories Vitest write
     git('commit', '-qm', 'base');
     git('tag', 'base');
     writeFileSync(join(root, 'src/pay.js'), pay(2, 'open({}) && open({ more: 1 })'));
+    writeFileSync(join(root, 'src/give.js'), give(true));
     git('commit', '-qam', 'head');
     const janus = [process.execPath, join(repository, 'packages/cli/dist/bin.js'), 'janus', '--since', 'base', '--file', 'src/pay.js', '--', ...command];
     record('head', ...command, 'src/pay.test.js');
@@ -92,9 +115,12 @@ describe('a served change compared over a whole run, on the stories Vitest write
     record('part', ...command, 'src/pay.test.js', '-t', 'routes');
     record('long', ...command, 'src/long.test.js');
     record('long-base', ...janus, 'src/long.test.js');
+    const served = [process.execPath, join(repository, 'packages/cli/dist/bin.js'), 'janus', '--since', 'base', '--file', 'src/give.js', '--', ...command];
+    for (const label of ['give-head', 'give-base', 'give-head', 'give-base']) record(label, ...(label === 'give-head' ? command : served), 'src/give.test.js');
   }, 120_000);
 
   afterAll(() => rmSync(root, { recursive: true, force: true }));
+
 
   it('names the value the change hands another file, under green tests, once for the cases it reached', async () => {
     const run = await compare('head,base');
@@ -132,5 +158,36 @@ describe('a served change compared over a whole run, on the stories Vitest write
 
   it('separates nothing between two readings of one side on each label, and counts the value that changes every run', async () => {
     expect(await compare('one,two')).toMatchObject({ cases: 5, parted: 0, same: 5, single: 0, entries: [], unsteady: { places: 0, said: 4 } });
+  });
+
+  it('names the function a served change made return another primitive, under green tests, and both values', async () => {
+    expect((await compare('give-head,give-base')).entries.find(({ open }) => open.name === 'rates')).toMatchObject({
+      cases: 1,
+      first: { sides: ['give-head'], said: 'gave rate=2' },
+      against: [{ sides: ['give-base'], said: 'gave rate=1' }],
+      threw: { 'give-head': 0, 'give-base': 0 },
+    });
+  });
+
+  it('names the function a served change made throw another error the test catches, and both errors', async () => {
+    expect((await compare('give-head,give-base')).entries.find(({ open }) => open.name === 'checks')).toMatchObject({
+      cases: 1,
+      first: { sides: ['give-head'], said: "threw check=RangeError 'over by 2'" },
+      against: [{ sides: ['give-base'], said: "threw check=RangeError 'over by 1'" }],
+    });
+  });
+
+  it('counts a returned value that changes on every reading of each label, and does not list it', async () => {
+    const run = await compare('give-head,give-base');
+
+    expect(run.entries.map(({ open }) => open.name)).not.toContain('rolls');
+    expect(run.unsteady.said).toBe(4);
+  });
+
+  it('parts no case by a served file that only moved a function down and renamed its local', async () => {
+    const run = await compare('give-head,give-base');
+
+    expect(run.entries.map(({ open }) => open.name).sort()).toEqual(['checks', 'rates']);
+    expect(run).toMatchObject({ cases: 4, parted: 2, same: 0, cannotTell: { cases: 2 } });
   });
 });

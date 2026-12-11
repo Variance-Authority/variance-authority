@@ -143,9 +143,61 @@ pub fn declarations(tree: &Tree, source: &str) -> Vec<SourceSymbol> {
             if file_private(node, source, &FILE_PRIVATE) {
                 symbol.reach = Some("file");
             }
+            symbol.supertypes = supertypes(node, source);
             Some(symbol)
         })
         .collect()
+}
+
+/// The types a class, an interface, an enum, a record or an object writes
+/// after `extends`, `implements` or Kotlin's `:`, each as it spells the name,
+/// without its type arguments; none for a declaration that cannot write any.
+fn supertypes(node: Node, source: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    if !TYPES.contains(&node.kind()) {
+        return names;
+    }
+    for clause in named_children(node) {
+        match clause.kind() {
+            // Java: `extends A`, `implements B, C`, and an interface's `extends B, C`.
+            "superclass" => names.extend(named_children(clause).first().and_then(|written| type_name(*written, source))),
+            "super_interfaces" | "extends_interfaces" => {
+                let listed = named_children(clause).into_iter().filter(|list| list.kind() == "type_list");
+                names.extend(listed.flat_map(named_children).filter_map(|written| type_name(written, source)));
+            }
+            // Kotlin: `: A(), B, C by c`, each a delegation specifier.
+            "delegation_specifiers" => names.extend(named_children(clause).into_iter().filter_map(|specifier| delegated(specifier, source))),
+            _ => {}
+        }
+    }
+    names
+}
+
+/// The declarations [`supertypes`] reads, in both grammars.
+const TYPES: [&str; 5] = ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "object_declaration"];
+
+/// The type a Kotlin delegation specifier names: `A()` calls its constructor,
+/// `B by b` delegates to a value, and `C` is the type alone.
+fn delegated(specifier: Node, source: &str) -> Option<String> {
+    let inner = named_children(specifier).into_iter().find(|child| child.kind() != "annotation")?;
+    match inner.kind() {
+        "constructor_invocation" | "explicit_delegation" => named_children(inner).into_iter().find_map(|written| type_name(written, source)),
+        _ => type_name(inner, source),
+    }
+}
+
+/// A type's name as written, its type arguments, nullability and annotations
+/// left out: `a.b.C` of `a.b.C<D>`.
+fn type_name(written: Node, source: &str) -> Option<String> {
+    match written.kind() {
+        "type_identifier" | "scoped_type_identifier" => Some(text_of(written, source).to_string()),
+        "generic_type" | "type" | "nullable_type" => named_children(written).into_iter().find_map(|inner| type_name(inner, source)),
+        "user_type" => {
+            let parts: Vec<&str> = named_children(written).into_iter().filter(|part| part.kind() == "identifier").map(|part| text_of(part, source)).collect();
+            (!parts.is_empty()).then(|| parts.join("."))
+        }
+        _ => None,
+    }
 }
 
 /// A top-level Kotlin `private` keeps a declaration to its file. Java has no

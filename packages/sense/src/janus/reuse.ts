@@ -22,6 +22,8 @@ export interface Kept {
   readonly canary?: string;
   /** Whether the last run that repeats cases found the runner without the seam, so it tries no fine break. */
   readonly seamless?: boolean;
+  /** Whether the last ask ran one run at a time, its runs at once colliding: an ask that keeps its unbroken run runs as narrow. */
+  readonly alone?: boolean;
   readonly holding: ReadonlyMap<string, { readonly left?: string; readonly cases: number }>;
   /** The test's kept verdict on the break `key` names, while its reads hold. */
   verdict(key: string, test: string): KeptVerdict | undefined;
@@ -32,6 +34,7 @@ export interface Learnt {
   readonly deadline: number;
   readonly canary?: string;
   readonly seamless?: boolean;
+  readonly alone?: boolean;
   readonly tests: ReadonlyMap<string, { readonly reads: TestRead | undefined; readonly left?: string; readonly cases: number }>;
   readonly verdicts: readonly { readonly key: string; readonly test: string; readonly verdict: Verdict; readonly stop?: Stop }[];
 }

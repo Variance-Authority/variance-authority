@@ -10,6 +10,7 @@
 import { constants } from 'node:buffer';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { unrendered } from '../story/rendered.js';
+import { arbitraryOf, classArbitrary } from './grow-arbitraries.js';
 
 /** One function of a module's text, as the addon reads it: its parameters and the guards it makes of them. */
 export interface FunctionGuards {
@@ -46,6 +47,8 @@ export interface ParameterGuard {
 export interface HandedClass {
   readonly class: string;
   readonly cases: number;
+  /** The fast-check arbitrary that generates the class and no other, as source; absent where fast-check has no exact one. */
+  readonly arbitrary?: string;
 }
 
 /** A class no case handed a parameter that a guard tells apart. */
@@ -59,6 +62,8 @@ export interface UnhandedClass {
   readonly guard: string;
   /** For tier 2: the handed class the guard conflates it with. */
   readonly conflated?: string;
+  /** The fast-check arbitrary that generates the class and no other, as source; absent where fast-check has no exact one. */
+  readonly arbitrary?: string;
 }
 
 /** One parameter of a function: the classes its cases handed it, and those none handed that a guard tells apart. */
@@ -242,13 +247,16 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
   ];
 }
 
+/** An arbitrary as a class's field: absent where there is none. */
+const given = (arbitrary: string | undefined): { readonly arbitrary?: string } => (arbitrary === undefined ? {} : { arbitrary });
+
 function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>, guards: readonly ParameterGuard[], unnoted: number): ParameterValues {
   const byClass = new Map<string, Set<string>>();
   for (const [value, cases] of shown) {
     const into = byClass.get(classOf(value)) ?? byClass.set(classOf(value), new Set()).get(classOf(value))!;
     for (const one of cases) into.add(one);
   }
-  const handed = [...byClass].map(([kind, cases]) => ({ class: kind, cases: cases.size }))
+  const handed = [...byClass].map(([kind, cases]) => ({ class: kind, cases: cases.size, ...given(classArbitrary(kind)) }))
     .sort((a, b) => b.cases - a.cases || codeUnitOrder(a.class, b.class));
   // A case whose note could not read the path may have held any class there, so none is named as not handed; with
   // nothing handed there is nothing to tell a class apart from.
@@ -260,7 +268,7 @@ function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>
     // A class offered for its length is told apart at a guard that asks for that length.
     const asks = (guard: ParameterGuard): boolean => guard.subject === 'length' && literalsOf(guard).includes(lengthOf(candidate, candidate));
     const ranked = rank(candidate, candidate.partly === 'length' ? ordered.filter(asks) : ordered, put.handed);
-    return ranked === undefined ? [] : [ranked];
+    return ranked === undefined ? [] : [{ ...ranked, ...given(arbitraryOf(candidate)) }];
   });
   return { name, handed, unhanded: [...unhanded.filter((one) => one.tier === 1), ...unhanded.filter((one) => one.tier === 2)] };
 }
@@ -274,6 +282,8 @@ export interface Candidate {
    * `length`: a class that is every string, or every array, of one length.
    */
   readonly partly?: 'ref' | 'clipped' | 'length';
+  /** A value a guard compares with, standing for itself where its class is named: what sends the guard its way. */
+  readonly compared?: true;
 }
 
 /** A handed value put to a parameter's guards, with its note's spelling of it. */
@@ -297,8 +307,12 @@ export function offered(shown: readonly string[], guards: readonly ParameterGuar
 function candidates(observed: readonly Candidate[], guards: readonly ParameterGuard[]): readonly Candidate[] {
   const handed = new Set(observed.map((one) => one.class));
   const out: Candidate[] = [];
-  const add = (kind: string, value: unknown): void => {
-    if (!handed.has(kind) && !out.some((one) => one.class === kind)) out.push({ class: kind, value });
+  const add = (kind: string, value: unknown, compared = false): void => {
+    if (handed.has(kind)) return;
+    const at = out.findIndex((one) => one.class === kind);
+    if (at === -1) out.push({ class: kind, value, ...(compared ? { compared } : {}) });
+    // A sample that is the compared value stands for it, and so goes as that value: its constant, not its class.
+    else if (compared && Object.is(out[at]!.value, value)) out[at] = { ...out[at]!, compared };
   };
   for (const family of FAMILIES) if (family.some((kind) => handed.has(kind))) for (const kind of family) add(kind, SAMPLE.get(kind));
   for (const guard of guards) {
@@ -312,7 +326,7 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
         // sample already stands for, hides it, so the value is named.
         const kind = classOf(shownOf(value));
         const sampled = out.find((one) => one.class === kind);
-        add(handed.has(kind) || (sampled !== undefined && !Object.is(sampled.value, value)) ? shownOf(value) : kind, value);
+        add(handed.has(kind) || (sampled !== undefined && !Object.is(sampled.value, value)) ? shownOf(value) : kind, value, true);
       }
     } else if (guard.subject === 'length') {
       for (const length of literals) {

@@ -614,6 +614,39 @@ nothing writes it, with the classes the `returned` notes say the call gave back.
 Its candidates are the classes no call returned, put to its guards as a
 parameter's are.
 
+Each class comes with the [fast-check](https://fast-check.dev) arbitrary that
+generates it and no other, as source to paste into a property:
+- `0`: `fc.constantFrom(0, -0)`;
+- `neg`: `fc.double({ max: -Number.MIN_VALUE, noNaN: true })`, every negative
+  number, `-Infinity` included;
+- `num`: `fc.double({ min: Number.MIN_VALUE, noNaN: true })`, every positive
+  number, `Infinity` included;
+- `NaN`, `''`, `true`, `false`, `0n`, `undefined`, `null`: a `fc.constant`
+  of the value;
+- `str`: `fc.string({ unit: fc.integer({ min: 0, max: 0xffff }).map((code) => String.fromCharCode(code)), minLength: 1 })`,
+  any string of UTF-16 code units, lone surrogates included;
+- `Array(0)`, `Array(1)`, `Array(n)`: `fc.array(fc.anything(), …)` of length
+  zero, a new array each run, of one, and of two or more;
+- `bigint`: `fc.bigInt()` without `0n`, between `-(2n ** 255n)` and
+  `2n ** 255n - 1n`, fast-check's default bound;
+- `function`, `symbol`, `Object`, `Date`, `Map` and `Set`: a generator of that
+  kind;
+- a compared value: its `fc.constant`, also where the value is named by its
+  class, as `num = fc.constant(7)` beside `n === 7`, and where it is the
+  class's own sample, as `0 = fc.constant(0)` beside `n > 0`;
+- `length 101`: a string, or an array, of exactly that length, a string's
+  counted in UTF-16 code units as `.length` counts them.
+
+An arbitrary generates its whole class, not one side of a guard that splits
+the class: `num` beside `n < 10` generates `10` as well as `1`. Constrain it
+by the guard, such as `fc.double({ min: Number.MIN_VALUE, max: 10, maxExcluded: true })`,
+or filter it, to keep a property on the path the guard sends it.
+
+Any other kind of object, a class among them, has no arbitrary, and is named
+without one. The text gives the arbitrary beside each class no case handed, as
+`0 = fc.constantFrom(0, -0); neg = …`. `--format json` gives it on every class,
+handed or not, as `arbitrary`.
+
 A candidate a guard sends where no handed value went is listed first, with
 that guard and its line. A falsy candidate that
 a condition or `??` sends where a handed falsy value of another family went is

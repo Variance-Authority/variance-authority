@@ -6,6 +6,8 @@ compare  src/checkout/apply-coupon.test.ts > a coupon over its minimum takes its
   only when it passed, on every reading:
     went into  applyDiscount  src/pricing/apply-discount.ts:12-25, the else of the if on 18
     went into  applyDiscount  src/pricing/apply-discount.ts:12-25, past the if on 21-24
+    said       » gave isEligible=true
 
   only when it threw, on every reading:
     went into  applyDiscount  src/pricing/apply-discount.ts:12-25, the then of the if on 18
+    said       » gave isEligible=false

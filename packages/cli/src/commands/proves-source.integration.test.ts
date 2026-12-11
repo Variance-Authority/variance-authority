@@ -31,14 +31,16 @@ describe('variance proves --source', () => {
       ]);
     });
 
-    it('leaves out a test that stops only when its runs go at once, rather than counting a collision as noticing a break', async () => {
+    it('runs a test that stops only when its runs go at once one run at a time, rather than counting a collision as noticing a break', async () => {
       // The check holds a lock in the checkout while it runs: a second copy started meanwhile stops.
-      const locked = "import { mkdirSync, rmdirSync } from 'node:fs';\nimport { sign } from '../src/sign.mjs';\ntry {\n  mkdirSync('lock');\n} catch {\n  process.exit(1);\n}\nAtomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);\nrmdirSync('lock');\nsign(-2);\nif (sign(5) !== 1) process.exit(1);\n";
+      const locked = "import { mkdirSync, rmdirSync } from 'node:fs';\nimport { sign } from '../src/sign.mjs';\ntry {\n  mkdirSync('lock');\n} catch {\n  process.exit(1);\n}\nAtomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);\nrmdirSync('lock');\nsign(-2);\nif (sign(5) !== 1) process.exit(1);\n";
       await recorded({ 'test/locked.check.mjs': locked });
 
       const answered = await asks('test/sign.check.mjs', 'src/sign.mjs', records('signs', 'test/locked.check.mjs', { file: 'test/sign.check.mjs' }));
 
-      expect([answered.code, answered.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('signs: it stops in 3 of 4 unbroken runs at once')]);
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out).toContain('  src/sign.mjs:1-6  function sign  returns nothing  1/1 failed\n');
+      expect(answered.out).toContain('  src/sign.mjs:2-4  branch in sign  skipped  0/1 failed; survived: signs\n');
     });
 
     it('runs no more than its cap of breaks, and counts the ones past it', async () => {
