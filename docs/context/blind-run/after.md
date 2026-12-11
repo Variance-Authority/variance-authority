@@ -2,7 +2,9 @@
 
 Runs follow [the protocol](protocol.md), and are scored against [the baseline](baseline.md).
 
-The skill is PR #2344 at head `cce8e5bda`; the packages are the build of `origin/main` that the baseline used. Every run used Claude Code 2.1.337 with `claude-opus-5-5` on Node 24.21.0. The request, the setup and the protocol are the same as the baseline's, and the protocol and its pass rule did not change. swr (Jest unit, Playwright e2e on a Next.js site) is the held-out subject: it was opened only after the skill was final, and the skill was not changed after it. No transcript shows the agent reading `AGENTS.md`, `.agents/`, global instructions, memory, the epic or the protocol. No run changed a tracked file.
+The skill is PR #2344 at head `cce8e5bda`; the packages are the build of `origin/main` that the baseline used. Each run's final report, with its subject and setup commits: [this repository 1](after-runs/va-1.md): `64645301b` + `ee373cfae`; [this repository 2](after-runs/va-2.md): `64645301b` + `cad35af67`; [react-hook-form 1](after-runs/rhf-1.md): `6a251d1` + `34edb42`; [react-hook-form 2](after-runs/rhf-2.md): `6a251d1` + `34edb42`; [actual 1](after-runs/actual-1.md): `10a8b34` + `e0d35e7`; [actual 2](after-runs/actual-2.md): `10a8b34` + `e0d35e7`; [chili3d 1](after-runs/chili3d-1.md): `a7a176b` + `592570d`; [chili3d 2](after-runs/chili3d-2.md): `a7a176b` + `592570d`; [swr 1](after-runs/swr-1.md): `8148ef0` + `84d3bb8`; [swr 2](after-runs/swr-2.md): `8148ef0` + `84d3bb8`.
+
+Every run used Claude Code 2.1.337 with `claude-opus-5-5` on Node 24.21.0. The request, the setup and the protocol are the same as the baseline's, and the protocol and its pass rule did not change. swr (Jest unit, Playwright e2e on a Next.js site) is the held-out subject: it was opened only after the skill was final, and the skill was not changed after it. No transcript shows the agent reading `AGENTS.md`, `.agents/`, global instructions, memory, the epic or the protocol. No run changed a tracked file.
 
 | Run | Runner | Time, load at start → end | Cost | Shape failed | Findings checked: true / false | Missed (strong-place breaks) |
 |---|---|---|---|---|---|---|
