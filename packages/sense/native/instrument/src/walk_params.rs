@@ -51,6 +51,7 @@
 use std::fmt::Write;
 
 use oxc_ast::ast::*;
+use oxc_ast_visit::Visit;
 use oxc_span::GetSpan;
 
 /// The insertions that move the probe in front of the parameters, and where the
@@ -156,4 +157,41 @@ fn inert(value: &Expression) -> bool {
 
 fn typed(item: &FormalParameter) -> bool {
     item.type_annotation.is_some() || item.optional || item.has_modifier() || !item.decorators.is_empty()
+}
+
+/// Whether binding the parameters runs code: a call, a `new`, a tagged
+/// template, an `import()` or an element made in a default or a computed key.
+/// That code's steps come between the function's entry and its hand-over, so
+/// the tap cannot tell the hand-over is the function it was asked about. A
+/// function or arrow written in a default is not run by binding it; a class
+/// is walked, for its heritage, computed keys and static initializers run.
+pub fn runs(params: &FormalParameters) -> bool {
+    let mut runs = Runs(false);
+    runs.visit_formal_parameters(params);
+    runs.0
+}
+
+struct Runs(bool);
+
+impl<'a> Visit<'a> for Runs {
+    fn visit_call_expression(&mut self, _: &CallExpression<'a>) {
+        self.0 = true;
+    }
+    fn visit_new_expression(&mut self, _: &NewExpression<'a>) {
+        self.0 = true;
+    }
+    fn visit_tagged_template_expression(&mut self, _: &TaggedTemplateExpression<'a>) {
+        self.0 = true;
+    }
+    fn visit_import_expression(&mut self, _: &ImportExpression<'a>) {
+        self.0 = true;
+    }
+    fn visit_jsx_element(&mut self, _: &JSXElement<'a>) {
+        self.0 = true;
+    }
+    fn visit_jsx_fragment(&mut self, _: &JSXFragment<'a>) {
+        self.0 = true;
+    }
+    fn visit_function(&mut self, _: &Function<'a>, _: oxc_syntax::scope::ScopeFlags) {}
+    fn visit_arrow_function_expression(&mut self, _: &ArrowFunctionExpression<'a>) {}
 }

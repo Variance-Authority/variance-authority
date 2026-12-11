@@ -331,7 +331,9 @@ impl Walker {
         };
         let plan = params::plan(params, &marked, arrow);
         let handed = hands.and_then(|region| {
-            capture::call(region, &capture::parameters(params), &guarded::paths(params, block, expression), marks && plan.is_none())
+            let names = capture::parameters(params);
+            let ran = !names.is_empty() && params::runs(params);
+            capture::call(region, &names, &guarded::paths(params, block, expression), marks && plan.is_none(), ran)
         });
         self.at("", entry, |w| {
             for (at, text) in plan.iter().flat_map(|plan| &plan.before) {

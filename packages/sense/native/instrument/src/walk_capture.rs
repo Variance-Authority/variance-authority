@@ -26,6 +26,11 @@
 //! parameter, its names led by `@`, so the tap knows the step the note
 //! belongs on.
 //!
+//! A function whose parameters run code while they bind — a default that
+//! calls, constructs or makes an element — has its names led by `~`: the code
+//! ran between its entry and the hand-over, so the tap does not take the
+//! hand-over for the component a framework says is rendering.
+//!
 //! At the end of a module the names are the bindings its own statements
 //! declare: variables, functions and classes, exported or not. An import is
 //! not one — a circular import can leave it in its dead zone when this module
@@ -76,13 +81,19 @@ pub fn module(program: &Program) -> Vec<String> {
 /// each from the binding it starts with, inside its own guard, so the call
 /// runs no getter the function would not. `marks` leads the names with `@`,
 /// for a function that hands what a call returned later: the tap keeps the
-/// step its entry stands on, which that note is placed on.
-pub fn call(region: u32, names: &[String], paths: &[String], marks: bool) -> Option<String> {
+/// step its entry stands on, which that note is placed on. `ran` follows
+/// with `~`, for a function whose parameters ran code while they bound: the
+/// tap does not take that hand-over for the function a framework says is
+/// running, since the code in between may be another's.
+pub fn call(region: u32, names: &[String], paths: &[String], marks: bool, ran: bool) -> Option<String> {
     if names.is_empty() && !marks {
         return None;
     }
     let mut out = format!("__vaL&&__vaL({region},");
     let mut said = if marks { String::from("@") } else { String::new() };
+    if ran {
+        said.push('~');
+    }
     said.push_str(&names.join(","));
     for path in paths {
         said.push(',');
@@ -230,11 +241,30 @@ mod tests {
     }
 
     #[test]
+    fn a_function_whose_parameters_run_code_leads_its_names_with_a_tilde() {
+        // A default that calls, constructs, tags a template or makes an element runs another function's steps before the hand-over.
+        for (source, names) in [
+            ("function f(v = def()) { return v }\n", "~v"),
+            ("function f({ a } = new A()) { return a }\n", "~a"),
+            ("function f(v = tag`x`) { return v }\n", "~v"),
+            ("function f(icon = <Check />) { return icon }\n", "~icon"),
+        ] {
+            let out = code(source, "f.jsx");
+            assert!(out.contains(&format!("__vaL&&__vaL(1,\"{names}\"")), "{source}: {out}");
+        }
+        // A default that only names a function, or reads a value, runs nothing.
+        for (source, names) in [("function f(v = (a) => a(1), w = x.y) { return v }\n", "v,w"), ("function f(a, { b }) { return b }\n", "a,b")] {
+            let out = code(source, "f.js");
+            assert!(out.contains(&format!("__vaL&&__vaL(1,\"{names}\"")), "{source}: {out}");
+        }
+    }
+
+    #[test]
     fn a_function_whose_probe_moves_in_front_of_its_parameters_marks_its_entry_there() {
         let out = code("function f(v = def()) {\n  const got = load(v);\n  if (!got) return 0;\n  return 1;\n}\n", "f.js");
         // Marked before the default calls `def`, so the note does not stand on `def`'s step; the handed call marks nothing.
         assert!(out.contains("__va(1),__vaL&&__vaL(1,\"@\")"), "{out}");
-        assert!(out.contains("__vaL&&__vaL(1,\"v\",v);"), "{out}");
+        assert!(out.contains("__vaL&&__vaL(1,\"~v\",v);"), "{out}");
     }
 
     #[test]

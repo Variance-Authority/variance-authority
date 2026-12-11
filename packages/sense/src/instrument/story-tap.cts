@@ -287,6 +287,8 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       names = names.slice(1);
       if (names === '') return;
     }
+    // `~` says binding the parameters ran code first: it names no value.
+    if (names.startsWith('~')) names = names.slice(1);
     // Past the limit no value is read: a hot function pays for the count and the question above.
     if (parts !== undefined) {
       const into = parts.here();
