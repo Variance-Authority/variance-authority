@@ -259,8 +259,9 @@ function summary(side: LoadedSide): SideSummary {
 // A ref a story gives an object is the order its run first met it, so one more
 // object early in a run renumbers every ref after it. Across runs a handed
 // value is its kind, and a ref says only that it is an object. It is held by a
-// name, or one level below one: `app`, `app.routes`, `args[0]`.
-const REF = /(?<=^(?:handed|holds|returned) (?:.*, )?[\p{ID_Continue}$]+(?:\.[\p{ID_Continue}$]+|\[\d+\])?=)ref\d+(?!\d)/gu;
+// name, or one level below one: `app`, `app.routes`, `args[0]`, and a guard
+// site's reading adds its line and column: `again@8:10`.
+const REF = /(?<=^(?:handed|holds|returned) (?:.*, )?[\p{ID_Continue}$]+(?:\.[\p{ID_Continue}$]+|\[\d+\])?(?:@\d+:\d+)?=)ref\d+(?!\d)/gu;
 
 /** What a line said means in another run: a handed object's ref without its number, and no instance or render. */
 export function acrossRuns(said: string): string {

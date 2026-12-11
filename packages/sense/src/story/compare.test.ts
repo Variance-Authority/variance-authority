@@ -139,6 +139,16 @@ describe('two sides of a case', () => {
     expect(comparison.unsteady.said).toBe(0);
   });
 
+  it('leave out the number of a ref a guard site read, named by its line and column', () => {
+    const comparison = compareLoaded(ROOT, [
+      passed(reading([1, 4], [[1, 'returned again@8:10=ref5 Object']]), reading([1, 4], [[1, 'returned again@8:10=ref4 Object']])),
+      threw(reading([1, 4], [[1, 'returned parts.x@4:7=ref2 Array(2)']], true), reading([1, 4], [[1, 'returned parts.x@4:7=ref9 Array(2)']], true)),
+    ]);
+
+    expect(comparison.only.map((only) => only.said)).toEqual([['returned again@8:10=ref Object'], ['returned parts.x@4:7=ref Array(2)']]);
+    expect(comparison.unsteady.said).toBe(0);
+  });
+
   it('leave out which instance and render a component was handed its values in', () => {
     const comparison = compareLoaded(ROOT, [
       passed(reading([1, 4], [[1, 'handed #2.1 cart=ref2 Object']]), reading([1, 4], [[1, 'handed #7.3 cart=ref3 Object']])),
