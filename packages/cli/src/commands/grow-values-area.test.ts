@@ -124,4 +124,26 @@ describe('variance grow over an area, with no function named', () => {
     const text = (await grow(root, '--file', CHARGE)).out;
     expect(text).toContain('Values: 3 functions unread, as no story says what they were handed: run packages/a/src/pay.test.ts, packages/b/src/use.test.ts with VARIANCE_AUTHORITY_STORY=1 to record them.');
   });
+
+  it('names no more test files to record than its limit, and says how many a story kept only part of', async () => {
+    const root = await area();
+    told.stories = new Map();
+    expect((await grow(root, '--file', CHARGE, '--limit', '1')).out)
+      .toContain('Values: 3 functions unread, as no story says what they were handed: run packages/a/src/pay.test.ts and 1 more test file with VARIANCE_AUTHORITY_STORY=1 to record them.');
+    storied();
+    told.stories.set(CHARGES, [{ name: 'charge', startLine: 1, endLine: 5, said: ['handed n=5, s=\'a…'] }]);
+    expect((await grow(root, '--file', CHARGE)).out).toContain('  packages/a/src/charge.ts:1 charge, 2 stories, 1 kept only part of what was recorded, so a class in what it dropped is not listed');
+  });
+
+  it('counts the functions whose guards were not read apart, naming no class unhanded, when the text does not parse', async () => {
+    const root = await checkout({
+      later: {
+        pay: PAY,
+        add: { [CHARGE]: `${AREA}}\n` },
+        suites: { unit: { ...INDEX, modules: [...INDEX.modules, { file: CHARGE, blocks: [block('charge', 1, 5, [0, 1]), block('fee', 6, 9, [0, 1]), block('tax', 10, 10, [0, 1])] }] } },
+      },
+    });
+    storied();
+    expect((await grow(root, '--file', CHARGE)).out).toContain('\nValues: 3 functions whose guards were not read, so no class is named as not handed; --format json says why.\n');
+  });
 });
