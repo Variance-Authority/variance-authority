@@ -1,6 +1,7 @@
-import { existsSync, watch } from 'node:fs';
+import { existsSync, readFileSync, watch } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { supervised } from './supervised.js';
@@ -42,5 +43,48 @@ describe('supervised', () => {
     controller.abort();
 
     expect([await running, stopped]).toEqual([0, 1]);
+  });
+
+  it('stops a process the program started in a group of its own, when the program is killed past its grace', async () => {
+    const started = join(root, 'started');
+    // A web server that a runner starts as the leader of its own group, and a runner that does not stop when asked.
+    const server = `process.on('SIGTERM', () => {}); require('node:fs').writeFileSync(${JSON.stringify(started)}, String(process.pid)); setTimeout(() => {}, 60_000);`;
+    const program = `process.on('SIGTERM', () => {}); require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(server)}], { detached: true, stdio: 'ignore' }); setTimeout(() => {}, 60_000);`;
+    const heard = new Promise<void>((settle) => {
+      const watcher = watch(root, () => {
+        if (!existsSync(started) || readFileSync(started, 'utf8') === '') return;
+        watcher.close();
+        settle();
+      });
+    });
+    const controller = new AbortController();
+    const running = supervised(process.execPath, ['-e', program], root, process.env, 'ignore', { after: 60_000, stopped: () => {}, signal: controller.signal });
+    await heard;
+    controller.abort();
+    await running;
+    const pid = Number(readFileSync(started, 'utf8'));
+    const alive = (): boolean => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const left = alive();
+    if (left) process.kill(pid, 'SIGKILL');
+
+    expect(left).toBe(false);
+  }, 15_000);
+
+  it('leaves a server that was already up when the run started, as one a run reuses', async () => {
+    const server = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { detached: true, stdio: 'ignore' });
+    try {
+      await supervised(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], root, process.env, 'ignore', { after: 60_000, stopped: () => {}, signal: AbortSignal.abort() });
+
+      expect(server.exitCode === null && server.signalCode === null).toBe(true);
+    } finally {
+      server.kill('SIGKILL');
+    }
   });
 });
