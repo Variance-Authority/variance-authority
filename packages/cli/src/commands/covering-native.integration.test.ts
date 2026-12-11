@@ -126,6 +126,9 @@ it.each([
   // A file the walk finds importing the module is no loader where the record names the loaders and not it.
   { flags: ['--format', 'refs'], importer: true, contains: '5 loaded: 1*\n' },
   { flags: ['--format', 'json'], importer: true, contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/greet.spec.ts"' },
+  // A file that mocks the module leaves the spec's load where the record names the spec as its loader.
+  { flags: ['--format', 'refs'], importer: 'mocks', contains: '5 loaded: 1*\n' },
+  { flags: ['--format', 'json'], importer: 'mocks', contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/greet.spec.ts"' },
 ])('names the e2e spec whose run loaded a module it never imported, $flags, importer $importer', async ({ flags, contains, importer, lacks }) => {
   const previous = process.cwd();
   const file = 'packages/lib/src/greet.ts';
@@ -135,7 +138,7 @@ it.each([
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { e2e: { kind: 'e2e' } } }),
     [spec]: "export const opened = 'the page';\n",
-    ...(importer ? { [importing]: "import { greet } from '../packages/lib/src/greet.js';\nexport const message = greet('a');\n" } : {}),
+    ...(importer ? { [importing]: "import { greet } from '../packages/lib/src/greet.js';\nexport const message = greet('a');\n" + (importer === 'mocks' ? "vi.mock('../packages/lib/src/greet.js');\n" : '') } : {}),
   });
   try {
     expect((await run(['index', '--wait'])).code).toBe(0);

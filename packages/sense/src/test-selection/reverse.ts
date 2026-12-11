@@ -178,7 +178,7 @@ export function coveringTests(
 ): readonly CoveringTest[] {
   const module = index.modules.find((candidate) => candidate.file === target.file);
   if (module === undefined) return [];
-  const blocks = blocksOfTarget(ownedBlocks(index, module, options.relations), target);
+  const blocks = blocksOfTarget(ownedBlocks(index, module, options.relations, options.loadedBy), target);
   return withLoaders(testsForBlocks(index, blocks), blocks, loadersOf(index, module.file, options.relations, options.loadedBy));
 }
 
@@ -194,7 +194,7 @@ export function coveringTests(
  */
 export function ranWhileLoading(index: ExecutionIndex, target: SourceTestTarget, options: CoveringOptions = {}): boolean {
   const module = index.modules.find((candidate) => candidate.file === target.file);
-  return module !== undefined && blocksOfTarget(ownedBlocks(index, module, options.relations), target).some((block) => block.loaded === true);
+  return module !== undefined && blocksOfTarget(ownedBlocks(index, module, options.relations, options.loadedBy), target).some((block) => block.loaded === true);
 }
 
 /**
@@ -213,7 +213,7 @@ export function stoppedBefore(
 ): readonly ExecutionTest[] | undefined {
   const module = index.modules.find((candidate) => candidate.file === target.file);
   if (module === undefined) return undefined;
-  return outside(index, stoppedIn(index, module, options.relations), blocksOfTarget(ownedBlocks(index, module, options.relations), target));
+  return outside(index, stoppedIn(index, module, options.relations), blocksOfTarget(ownedBlocks(index, module, options.relations, options.loadedBy), target));
 }
 
 /** Find named tests for every indexed source line, grouped into equal adjacent ranges. */
@@ -226,7 +226,7 @@ export function coveringTestsInFile(
   if (module === undefined) return [];
   const loaders = loadersOf(index, file, options.relations, options.loadedBy);
   const stopped = stoppedIn(index, module, options.relations);
-  const blocksOwned = ownedBlocks(index, module, options.relations);
+  const blocksOwned = ownedBlocks(index, module, options.relations, options.loadedBy);
 
   const boundaries = new Set<number>();
   for (const block of blocksOwned) {

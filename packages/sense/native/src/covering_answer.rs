@@ -243,7 +243,9 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
                     *by_file.entry(file).or_insert_with(|| walk.includes(file))
                 })
                 .collect();
-            view.owns_load = walk.owns_load(by_file.keys().copied());
+            // A loader the record names that does not mock the module loaded the real one, `loadOwned` in `shadowed.ts`.
+            view.owns_load =
+                recorded.iter().any(|file| !walk.mocks(file)) || walk.owns_load(by_file.keys().copied());
             // Which cases could have reached the module and stopped is the walk's, as `stoppedIn` reads it.
             if !complete && !loaders.is_empty() {
                 let mut reachable: BTreeSet<_> = loaders.iter().copied().collect();
