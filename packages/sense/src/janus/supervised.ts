@@ -84,13 +84,13 @@ function signalled(child: ChildProcess, signal: NodeJS.Signals, known: Map<numbe
   let outside: number[] = [];
   if (!ended || known.size > 0) {
     const all = listed();
-    // A read that failed says nothing, and keeps what was found before; an ended program's number may be another's now.
+    // A read that failed says nothing: what was found before is kept for a later read, and none of it is killed unconfirmed. An ended program's number may be another's now.
     if (all.size > 0) {
       const found = descendants(all, ended ? undefined : child.pid, known);
       known.clear();
       for (const [each, since] of found) known.set(each, since);
+      outside = [...known.keys()].filter((each) => all.get(each)!.group !== child.pid);
     }
-    outside = [...known.keys()].filter((each) => all.get(each)?.group !== child.pid);
   }
   sent(-child.pid, signal);
   if (signal === 'SIGKILL') for (const each of outside) sent(each, signal);
