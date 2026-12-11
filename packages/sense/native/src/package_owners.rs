@@ -3,9 +3,10 @@
 //!
 //! The rule is `ownership` in `packages/package/src/manifest.ts`: the nearest
 //! directory above a file whose `package.json` has a string `name`, and no
-//! package when nothing above it is named, the root included. The map reads
-//! a Maven `pom.xml` as a manifest too, named by its own `artifactId`, where
-//! no `package.json` beside it names the directory first. That function
+//! package when nothing above it is named, the root included. The code map's
+//! rule is this reader's: it also reads a Maven `pom.xml` as a manifest, named
+//! by its own `artifactId`, where no `package.json` beside it names the
+//! directory first, and `ownership` stays npm's. That function
 //! asks the file system per directory, which is right for a caller holding a
 //! handful of files. The package graph holds every file in the repository, and
 //! git has already said where every manifest is, so the manifests are read
@@ -165,21 +166,21 @@ pub(crate) fn package(manifest: &str, bytes: &[u8]) -> Option<Package> {
 
 /// A Maven module, named by the `artifactId` its `<project>` states itself:
 /// a parent's, a dependency's or a plugin's is another module's name, and
-/// one a property fills in is the build's to resolve. It declares no npm
-/// dependency and offers no runtime an entry.
+/// one a property fills in is the build's to resolve. A `pom` packaging is an
+/// aggregator or a parent, which builds no code of its own, so it names none.
+/// It declares no npm dependency and offers no runtime an entry.
 fn module(manifest: &str, bytes: &[u8]) -> Option<Package> {
-    let document = roxmltree::Document::parse(std::str::from_utf8(bytes).ok()?).ok()?;
-    let maven = |node: &roxmltree::Node, tag: &str| node.has_tag_name((MAVEN, tag)) || node.has_tag_name(tag);
-    let project = Some(document.root_element()).filter(|project| maven(project, "project"))?;
-    let name = project.children().find(|node| maven(node, "artifactId"))?.text()?.trim();
-    if name.is_empty() || name.contains("${") {
+    let options = roxmltree::ParsingOptions { allow_dtd: true, ..roxmltree::ParsingOptions::default() };
+    let document = roxmltree::Document::parse_with_options(std::str::from_utf8(bytes).ok()?, options).ok()?;
+    // A tag name alone matches the element in any namespace, Maven's or none.
+    let project = Some(document.root_element()).filter(|project| project.has_tag_name("project"))?;
+    let own = |tag: &str| project.children().find(|node| node.has_tag_name(tag)).and_then(|node| node.text()).map(str::trim);
+    let name = own("artifactId")?;
+    if name.is_empty() || name.contains("${") || own("packaging") == Some("pom") {
         return None;
     }
     Some(Package { directory: parent(manifest).to_owned(), name: name.to_owned(), depends: Vec::new(), develops: Vec::new(), offers: Vec::new() })
 }
-
-/// The namespace a `pom.xml` declares its elements in, when it declares one.
-const MAVEN: &str = "http://maven.apache.org/POM/4.0.0";
 
 /// Every path in `paths` given its package, reading each tracked manifest
 /// under `root` once. A directory holding two is named by the first that

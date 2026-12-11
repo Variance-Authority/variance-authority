@@ -51,13 +51,16 @@ fn listed(root: &str) -> crate::GitTree {
     crate::git_tree(root.to_owned()).unwrap()
 }
 
+/// A file beside the aggregator, in no module.
+const ROOT: &str = "tools/Release.java";
+
 /// Each package the map read, `(directory, name)`, and the package of each Java file.
-fn read_back(index: &str) -> (Vec<(String, String)>, [String; 2]) {
+fn read_back(index: &str) -> (Vec<(String, String)>, [String; 3]) {
     let packages = crate::orient_map_state::packages(index).expect("the packages, kept beside the map");
     let mut named: Vec<(String, String)> = packages.iter().map(|package| (package.directory.clone(), package.name.clone())).collect();
     named.sort();
     let ownership = Ownership::of(packages);
-    (named, [LIB, APP].map(|path| ownership.package_of(path).to_owned()))
+    (named, [LIB, APP, ROOT].map(|path| ownership.package_of(path).to_owned()))
 }
 
 fn pairs(rows: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -71,8 +74,9 @@ fn each_module_a_pom_names_is_a_package_at_its_directory_and_holds_its_files() {
     assert_eq!(prepared.unmade, None);
     assert!(prepared.map.is_some());
     let (packages, owners) = read_back(&index);
-    assert_eq!(packages, pairs(&[("", "shop"), ("app", "app"), ("lib", "lib")]));
-    assert_eq!(owners, ["lib", "app"]);
+    // The aggregator builds no code of its own, so it names no package.
+    assert_eq!(packages, pairs(&[("app", "app"), ("lib", "lib")]));
+    assert_eq!(owners, ["lib", "app", ""]);
 }
 
 #[test]
@@ -91,7 +95,7 @@ fn an_artifact_id_edited_moves_the_map_to_the_new_name() {
     std::fs::write(fixture.0.join("app/pom.xml"), pom("storefront")).unwrap();
     let updated = carried(&listed(&root), &root, &index).unwrap().unwrap();
     assert!(!updated.kept);
-    assert_eq!(read_back(&index), (pairs(&[("", "shop"), ("app", "storefront"), ("lib", "lib")]), ["lib".to_owned(), "storefront".to_owned()]));
+    assert_eq!(read_back(&index), (pairs(&[("app", "storefront"), ("lib", "lib")]), ["lib".to_owned(), "storefront".to_owned(), String::new()]));
 }
 
 #[test]
@@ -105,6 +109,11 @@ fn a_pom_is_named_by_its_own_artifact_id_alone() {
     // A name the build fills in from a property is not one the file states.
     assert!(package("app/pom.xml", b"<project><artifactId>${name}</artifactId></project>").is_none());
     assert!(package("app/pom.xml", b"<project><artifactId>unclosed").is_none());
+    // An aggregator or a parent builds no code, so it names no package.
+    assert!(package("pom.xml", b"<project><artifactId>shop</artifactId><packaging>pom</packaging></project>").is_none());
+    // A document type declaration does not hide the name.
+    let typed = package("app/pom.xml", b"<?xml version=\"1.0\"?>\n<!DOCTYPE project>\n<project><artifactId>app</artifactId></project>");
+    assert_eq!(typed.map(|module| module.name), Some("app".to_owned()));
 }
 
 #[test]

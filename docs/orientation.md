@@ -180,7 +180,7 @@ variance ask orient --area 2
 
 The first page puts every package the manifests name into a few areas: each
 `package.json` with a `name`, and each Maven `pom.xml` that states an
-`artifactId` of its own. It
+`artifactId` of its own and builds code, so not an aggregator's or a parent's. It
 leaves out a manifest under a directory the [source index](source-index.md) skips, such
 as `node_modules` or `dist`, and a root package that has no name, holds no
 source or declares workspaces, or has no package nested in it. A package joins the packages that sit in the same
