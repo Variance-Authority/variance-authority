@@ -78,7 +78,7 @@ impl<'a> World<'a> {
         self.swift.get_or_init(|| crate::resolve_swift::Index::of(self))
     }
 
-    /// The JVM source roots, with the top-level packages each holds.
+    /// The JVM source roots, with the package directories each holds a JVM file in.
     /// Built on rayon, so `prewarm` builds it before any pool resolves through it.
     pub(crate) fn jvm_index(&self) -> &crate::resolve_jvm::Index {
         self.jvm.get_or_init(|| crate::resolve_jvm::index(self))
