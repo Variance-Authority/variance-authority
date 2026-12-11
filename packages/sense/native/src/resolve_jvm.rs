@@ -172,21 +172,19 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<
 /// copy is visible from everywhere. Among the visible, the copy in the
 /// importer's own root comes first, then one in its own module, then a main
 /// copy before a test copy. Copies nothing tells apart are all the answer, in
-/// root order.
+/// root order. With no copy visible, the importer compiles against a jar, and
+/// the answer is none, as for any name outside the workspace.
 fn nearest(index: &Index, from: &str, copies: Vec<(&str, String)>) -> Vec<String> {
-    if copies.len() == 1 {
-        return copies.into_iter().map(|(_, path)| path).collect();
-    }
     let own = from.rfind('/').and_then(|cut| index.root_of.get(&from[..cut])).map_or("", String::as_str);
     let own_module = module(index, own);
     let importer_tests = tested(index, own);
     let rank = |root: &str| {
         let same_module = own_module.is_some() && module(index, root) == own_module;
         let main = !tested(index, root);
-        (main || root == own || (importer_tests && same_module), root == own, same_module, main)
+        (main || root == own || (importer_tests && same_module)).then_some((root == own, same_module, main))
     };
-    let best = copies.iter().map(|(root, _)| rank(root)).max();
-    copies.into_iter().filter(|(root, _)| Some(rank(root)) == best).map(|(_, path)| path).collect()
+    let best = copies.iter().filter_map(|(root, _)| rank(root)).max();
+    copies.into_iter().filter(|(root, _)| best.is_some() && rank(root) == best).map(|(_, path)| path).collect()
 }
 
 /// The deepest directory at or above `directory` that a build file makes a

@@ -83,6 +83,42 @@ fn lands_a_test_import_on_the_main_copy_before_another_modules_test_copy() {
     assert_eq!(landed_in(&COPIES, "tools/src/test/java/a/tools/ToolTest.java", "a.log.Logger"), ["library/logging/src/main/java/a/log/Logger.java"]);
 }
 
+/// The one copy of a third-party name is a stub in another module's test root;
+/// the main code that imports it gets the real class from a jar.
+const STUB: [(&str, &str); 5] = [
+    ("app/pom.xml", ""),
+    ("checks/pom.xml", ""),
+    ("checks/src/test/java/org/vendor/web/Route.java", "package org.vendor.web;\npublic @interface Route {}\n"),
+    ("checks/src/test/java/com/acme/checks/RouteCheckTest.java", "package com.acme.checks;\nimport org.vendor.web.Route;\nclass RouteCheckTest {}\n"),
+    ("app/src/main/java/com/acme/app/Controller.java", "package com.acme.app;\nimport org.vendor.web.Route;\nclass Controller {}\n"),
+];
+
+#[test]
+fn lands_a_main_import_on_nothing_when_its_only_copy_is_another_modules_test() {
+    assert!(landed_in(&STUB, "app/src/main/java/com/acme/app/Controller.java", "org.vendor.web.Route").is_empty());
+}
+
+#[test]
+fn lands_a_test_import_on_the_only_copy_in_its_own_modules_tests() {
+    assert_eq!(
+        landed_in(&STUB, "checks/src/test/java/com/acme/checks/RouteCheckTest.java", "org.vendor.web.Route"),
+        ["checks/src/test/java/org/vendor/web/Route.java"]
+    );
+}
+
+#[test]
+fn lands_a_main_import_on_nothing_when_every_copy_is_another_modules_test() {
+    let files = [
+        ("app/pom.xml", ""),
+        ("one/pom.xml", ""),
+        ("two/pom.xml", ""),
+        ("one/src/test/java/org/vendor/web/Route.java", "package org.vendor.web;\npublic @interface Route {}\n"),
+        ("two/src/test/java/org/vendor/web/Route.java", "package org.vendor.web;\npublic @interface Route {}\n"),
+        ("app/src/main/java/com/acme/app/Controller.java", "package com.acme.app;\nimport org.vendor.web.Route;\nclass Controller {}\n"),
+    ];
+    assert!(landed_in(&files, "app/src/main/java/com/acme/app/Controller.java", "org.vendor.web.Route").is_empty());
+}
+
 #[test]
 fn lands_on_every_copy_that_nothing_tells_apart() {
     let files = [
