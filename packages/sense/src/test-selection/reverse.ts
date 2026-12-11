@@ -138,9 +138,15 @@ export interface CoveringOptions {
    * The test files the record says loaded the module asked about
    * (`testFilesLoadingFromView`). Their cases are named on a region that ran
    * while it evaluated, in place of those the file graph names; absent or
-   * empty leaves the graph to name them.
+   * empty leaves the graph to name them. A file that mocks the module is none.
    */
   readonly loadedBy?: readonly string[];
+  /**
+   * The test files the record says loaded one region while its module
+   * evaluated (`testFilesLoadingFromView` asked of the region). They stand in
+   * for {@link CoveringOptions.loadedBy} on that region; empty leaves it the module's.
+   */
+  readonly loadedIn?: (block: ExecutionBlock) => readonly string[];
   /** The cases {@link coveringTestsInFile} names, whose ranges fold over what is left; absent keeps every case. */
   readonly keep?: (test: CoveringTest) => boolean;
 }
@@ -179,7 +185,7 @@ export function coveringTests(
   const module = index.modules.find((candidate) => candidate.file === target.file);
   if (module === undefined) return [];
   const blocks = blocksOfTarget(ownedBlocks(index, module, options.relations, options.loadedBy), target);
-  return withLoaders(testsForBlocks(index, blocks), blocks, loadersOf(index, module.file, options.relations, options.loadedBy));
+  return withLoaders(testsForBlocks(index, blocks), blocks, loadersAt(index, module.file, options)(blocks));
 }
 
 /**
@@ -224,7 +230,7 @@ export function coveringTestsInFile(
 ): readonly SourceTestRange[] {
   const module = index.modules.find((candidate) => candidate.file === file);
   if (module === undefined) return [];
-  const loaders = loadersOf(index, file, options.relations, options.loadedBy);
+  const loaders = loadersAt(index, file, options);
   const stopped = stoppedIn(index, module, options.relations);
   const blocksOwned = ownedBlocks(index, module, options.relations, options.loadedBy);
 
@@ -242,7 +248,7 @@ export function coveringTestsInFile(
     const endLine = lines[at + 1]! - 1;
     const blocks = blocksChargedAt(blocksOwned, startLine);
     if (blocks.length === 0) continue;
-    const named = withLoaders(testsForBlocks(index, blocks), blocks, loaders);
+    const named = withLoaders(testsForBlocks(index, blocks), blocks, loaders(blocks));
     const tests = options.keep === undefined ? named : named.filter(options.keep);
     const loaded = blocks.some((block) => block.loaded === true);
     const short = outside(index, stopped, blocks);
@@ -316,11 +322,34 @@ export function loadersOf(
   relations: Relations | undefined,
   loadedBy: readonly string[] = [],
 ): readonly CoveringTest[] | undefined {
-  const files = loadedBy.length > 0 ? new Set(loadedBy) : importersOf(relations, file);
+  // A file that mocks the module ran the mock, so its load is not the module's, as `loadOwned` disowns it.
+  const files = loadedBy.length > 0
+    ? new Set(loadedBy.filter((one) => relations?.shadows.get(one)?.includes(file) !== true))
+    : importersOf(relations, file);
   if (files === undefined) return undefined;
   const loaders = index.tests.filter((test) => files.has(test.file));
   if (loaders.length === 0) return undefined;
   return sortTests(loaders.map((test) => ({ ...test, distance: 0, loaded: true as const })));
+}
+
+/** The loaders of the regions among `blocks` that ran during load: each one's own loaded set, or the module's. */
+function loadersAt(
+  index: ExecutionIndex,
+  file: string,
+  options: CoveringOptions,
+): (blocks: readonly ExecutionBlock[]) => readonly CoveringTest[] | undefined {
+  const whole = loadersOf(index, file, options.relations, options.loadedBy);
+  const own = options.loadedIn;
+  if (own === undefined) return () => whole;
+  return (blocks) => {
+    const byId = new Map<string, CoveringTest>();
+    for (const block of blocks) {
+      if (block.loaded !== true) continue;
+      const set = own(block);
+      for (const test of (set.length > 0 ? loadersOf(index, file, options.relations, set) : whole) ?? []) byId.set(test.id, test);
+    }
+    return byId.size === 0 ? undefined : sortTests([...byId.values()]);
+  };
 }
 
 /** The files that import `file` at run time; absent when the graph is, or does not hold it. */

@@ -348,17 +348,23 @@ export async function testsReaching(
  * loaders of each of its module regions, the reading `distill` takes of the
  * same rows (`loaders_of` in `coverage_rows.rs`). A file that reached the
  * module through a page, not an import, is named here and by no walk of the
- * file graph. Code-unit sorted, each once; empty when no row holds the file.
+ * file graph. Asked of a `region`, the loaders of the regions of that kind
+ * and lines alone. Code-unit sorted, each once; empty when no row holds it.
  */
-export function testFilesLoadingFromView(coverage: TestCoverageView, file: string): readonly string[] {
-  const module = BLOCK_KINDS.indexOf('module');
+export function testFilesLoadingFromView(
+  coverage: TestCoverageView,
+  file: string,
+  region?: { readonly kind: string; readonly startLine: number; readonly endLine: number },
+): readonly string[] {
+  const kind = BLOCK_KINDS.indexOf((region?.kind ?? 'module') as (typeof BLOCK_KINDS)[number]);
   const loaders = new Set<string>();
   for (const row of findModules(coverage, file)) {
     const end = coverage.moduleBlocks.at(row + 1);
     for (let block = coverage.moduleBlocks.at(row); block < end; block += 1) {
-      if (coverage.blockKind.at(block) !== module) continue;
+      if (coverage.blockKind.at(block) !== kind) continue;
+      if (region !== undefined && (coverage.blockStart.at(block) !== region.startLine || coverage.blockEnd.at(block) !== region.endLine)) continue;
       for (const test of coverage.crossings.members(coverage.blockLoadedSet.at(block))) loaders.add(testPathOf(coverage, test));
-      break;
+      if (region === undefined) break;
     }
   }
   return [...loaders].sort(codeUnitOrder);

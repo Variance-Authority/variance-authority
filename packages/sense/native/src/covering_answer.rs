@@ -224,16 +224,24 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
         tests,
         stopped: complete.then(Vec::new),
         loaders: Vec::new(),
+        region_loaders: std::collections::HashMap::new(),
         owns_load: true,
     };
     let has_loads = view.has_loads(request.target);
     if has_loads || any_stopped {
         let tree = crate::cli::runtime_tree(&request.root)?;
         let walk = tree.importers(&request.file);
-        let recorded = match coverage.as_mut() {
+        let mut recorded = match coverage.as_mut() {
             Some(coverage) if has_loads => recorded_loaders(coverage, &request.file)?,
-            _ => BTreeSet::new(),
+            _ => Recorded::default(),
         };
+        // A file that mocks the module ran the mock, so its load is not the module's, as `loadOwned` disowns it.
+        if let Some(walk) = &walk {
+            recorded.whole.retain(|file| !walk.mocks(file));
+            for files in recorded.regions.values_mut() {
+                files.retain(|file| !walk.mocks(file));
+            }
+        }
         let mut loaders = Vec::new();
         if let Some(walk) = &walk {
             let mut by_file = std::collections::HashMap::new();
@@ -244,8 +252,7 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
                 })
                 .collect();
             // A loader the record names that does not mock the module loaded the real one, `loadOwned` in `shadowed.ts`.
-            view.owns_load =
-                recorded.iter().any(|file| !walk.mocks(file)) || walk.owns_load(by_file.keys().copied());
+            view.owns_load = !recorded.whole.is_empty() || walk.owns_load(by_file.keys().copied());
             // Which cases could have reached the module and stopped is the walk's, as `stoppedIn` reads it.
             if !complete && !loaders.is_empty() {
                 let mut reachable: BTreeSet<_> = loaders.iter().copied().collect();
@@ -270,11 +277,24 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
         }
         // The loaders are the record's where it names any, `loadersOf` in `reverse.ts`: the walk stands in for it only
         // where it holds none, and still decides who mocked the module and who could have reached it and stopped.
-        if !recorded.is_empty() {
-            loaders = (0..view.tests.len() as u32).filter(|row| recorded.contains(view.tests[*row as usize].file)).collect();
+        let rows_of = |files: &BTreeSet<String>| -> Vec<u32> {
+            (0..view.tests.len() as u32).filter(|row| files.contains(view.tests[*row as usize].file)).collect()
+        };
+        if !recorded.whole.is_empty() {
+            loaders = rows_of(&recorded.whole);
+        }
+        // A region's own loaded set names its loaders, `loadedIn` in `reverse.ts`; the module's stands in where it holds none.
+        let mut region_loaders = std::collections::HashMap::new();
+        for (at, region) in regions.iter().enumerate().filter(|(_, region)| region.loaded) {
+            if let Some(files) = recorded.regions.get(&(kinds[at].to_owned(), region.start, region.end)) {
+                if !files.is_empty() {
+                    region_loaders.insert(region.at, rows_of(files));
+                }
+            }
         }
         loaders.sort_by(|a, b| view.case_order(*a, *b));
         view.loaders = loaders;
+        view.region_loaders = region_loaders;
     }
     let body = view.read(request.target)?;
     let unheld = !request.root.join(&request.file).is_file();
@@ -286,11 +306,26 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     Some((0, output))
 }
 
+/// The test files the record says loaded a module: the whole module, and each region by `(kind, start, end)`.
+#[derive(Default)]
+struct Recorded {
+    whole: BTreeSet<String>,
+    regions: std::collections::HashMap<(String, u32, u32), BTreeSet<String>>,
+}
+
 /// The test files whose run loaded `file`, as the coverage rows of the record keep them: the reading `distill`
 /// takes of the same rows, [`CoverageRows::loaders_of`](crate::coverage_rows::CoverageRows::loaders_of).
-fn recorded_loaders(record: &mut FileFrame, file: &str) -> Option<BTreeSet<String>> {
+fn recorded_loaders(record: &mut FileFrame, file: &str) -> Option<Recorded> {
     let rows = crate::coverage_rows::CoverageRows::of_frame(record).ok()?;
-    rows.loaders_of(file).ok()?.into_iter().map(|test| rows.test_file(test as usize).ok().map(str::to_owned)).collect()
+    let files = |tests: Vec<u32>| -> Option<BTreeSet<String>> {
+        tests.into_iter().map(|test| rows.test_file(test as usize).ok().map(str::to_owned)).collect()
+    };
+    let range = rows.rows_of(file).ok()?;
+    let mut regions = std::collections::HashMap::new();
+    for ((kind, start, end), tests) in rows.region_loaders(range.clone()).ok()? {
+        regions.insert((LAYOUT.coverage.block_kinds.get(kind as usize)?.clone(), start, end), files(tests)?);
+    }
+    Some(Recorded { whole: files(rows.loaders_over(range).ok()?)?, regions })
 }
 
 fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {

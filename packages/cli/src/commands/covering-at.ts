@@ -33,7 +33,9 @@ import {
   stateOf,
   stoppedBefore,
   testFilesLoadingFromView,
+  type CoveringOptions,
   type CoveringTest,
+  type ExecutionBlock,
   type ExecutionIndex,
   type ExecutionModule,
   type ExecutionTest,
@@ -361,23 +363,29 @@ export async function loadersOf(
   graph: Graph,
   from: string,
   target?: SourceTestTarget,
-): Promise<{ readonly relations?: Relations; readonly loadedBy?: readonly string[] }> {
+): Promise<Pick<CoveringOptions, 'relations' | 'loadedBy' | 'loadedIn'>> {
   const module = index.modules.find((candidate) => candidate.file === file);
   const loads = module !== undefined && marksLoadTime(module.blocks, target);
   if (!loads && !anyStopped(index)) return {};
-  const loadedBy = loads ? recordedLoaders(from, file) : [];
-  return { relations: await graph(), ...(loadedBy.length === 0 ? {} : { loadedBy }) };
+  const recorded = loads ? recordedLoaders(from, module) : undefined;
+  return { relations: await graph(), ...recorded };
 }
 
 /**
- * The test files the coverage rows at `from` say loaded `file`. None from a
- * file that is no coverage record, a journey file handed in by
- * `--execution`: the graph alone names the loaders there. A record that opens
- * and then fails to read throws, rather than reading as no loaders.
+ * The test files the coverage rows at `from` say loaded `module`, and each of
+ * its regions that ran while it evaluated. None from a file that is no
+ * coverage record, a journey file handed in by `--execution`: the graph alone
+ * names the loaders there. A record that opens and then fails to read throws.
  */
-function recordedLoaders(from: string, file: string): readonly string[] {
-  if (!isTestCoverageFile(from)) return [];
-  return askCoverageFile(from, (coverage) => testFilesLoadingFromView(coverage, file));
+function recordedLoaders(from: string, module: ExecutionModule): Pick<CoveringOptions, 'loadedBy' | 'loadedIn'> | undefined {
+  if (!isTestCoverageFile(from)) return undefined;
+  const key = (block: ExecutionBlock) => `${block.kind}\0${block.startLine}\0${block.endLine}`;
+  return askCoverageFile(from, (coverage) => {
+    const loadedBy = testFilesLoadingFromView(coverage, module.file);
+    const regions = new Map(module.blocks.filter((block) => block.loaded === true)
+      .map((block) => [key(block), testFilesLoadingFromView(coverage, module.file, block)] as const));
+    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (block) => regions.get(key(block)) ?? [] };
+  });
 }
 
 /** The file graph of the checkout, which names who imports what and who mocked it. */

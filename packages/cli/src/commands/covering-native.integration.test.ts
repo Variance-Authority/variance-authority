@@ -129,15 +129,24 @@ it.each([
   // A file that mocks the module leaves the spec's load where the record names the spec as its loader.
   { flags: ['--format', 'refs'], importer: 'mocks', contains: '5 loaded: 1*\n' },
   { flags: ['--format', 'json'], importer: 'mocks', contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/greet.spec.ts"' },
-])('names the e2e spec whose run loaded a module it never imported, $flags, importer $importer', async ({ flags, contains, importer, lacks }) => {
+  // A file the record names as a loader that mocks the module ran the mock, not the module.
+  { flags: ['--format', 'refs'], importer: 'mocks', loadedBy: 'both', contains: '5 loaded: 1*\n' },
+  { flags: ['--format', 'json'], importer: 'mocks', loadedBy: 'both', contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/greet.spec.ts"' },
+  // A region names the files its own loaded set holds, not every file that loaded the module.
+  { flags: ['--format', 'refs'], loadedBy: 'region', contains: '5 loaded: 1*\n' },
+  { flags: ['--format', 'json'], loadedBy: 'region', contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/other.spec.ts"' },
+])('names the e2e spec whose run loaded a module it never imported, $flags, importer $importer, loaded by $loadedBy', async ({ flags, contains, importer, lacks, loadedBy }) => {
   const previous = process.cwd();
   const file = 'packages/lib/src/greet.ts';
   const spec = 'e2e/smoke.spec.ts';
   const importing = 'e2e/greet.spec.ts';
+  const other = 'e2e/other.spec.ts';
+  const extra = importer ? importing : loadedBy === 'region' ? other : undefined;
   // The spec reaches the module through the page it opens, never through an import, so no walk of the graph finds it.
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { e2e: { kind: 'e2e' } } }),
     [spec]: "export const opened = 'the page';\n",
+    [other]: "export const opened = 'another page';\n",
     ...(importer ? { [importing]: "import { greet } from '../packages/lib/src/greet.js';\nexport const message = greet('a');\n" + (importer === 'mocks' ? "vi.mock('../packages/lib/src/greet.js');\n" : '') } : {}),
   });
   try {
@@ -146,7 +155,7 @@ it.each([
     const index = encodeAsSetExecutionIndex({
       tests: [
         { id: `${spec} > opens the page`, file: spec, name: 'opens the page', stopped: false },
-        ...(importer ? [{ id: `${importing} > greets`, file: importing, name: 'greets', stopped: false }] : []),
+        ...(extra === undefined ? [] : [{ id: `${extra} > greets`, file: extra, name: 'greets', stopped: false }]),
       ],
       modules: [{ file, blocks: [
         { kind: 'branch', name: 'load', path: 'load', startLine: 5, endLine: 5, source: true, loaded: true, crossings: [] },
@@ -157,9 +166,10 @@ it.each([
       version: 3,
       instrumentation: INSTRUMENTATION_ID,
       commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-      tests: [spec, ...(importer ? [importing] : [])].map((one) => ({ file: one, complete: true, preconditions: [] })),
+      tests: [spec, ...(extra === undefined ? [] : [extra])].map((one) => ({ file: one, complete: true, preconditions: [] })),
       modules: [{ file, instrumented: true, sourceDigest: digestString(readFileSync(file, 'utf8')), blocks: [
-        { ordinal: 0, kind: 'module', name: file, path: 'module', digest: digestString(file), startLine: 1, endLine: 3, source: true, testFiles: [spec], loadedBy: [spec] },
+        { ordinal: 0, kind: 'module', name: file, path: 'module', digest: digestString(file), startLine: 1, endLine: 3, source: true, testFiles: [spec], loadedBy: extra === undefined || loadedBy === undefined ? [spec] : [extra, spec] },
+        ...(loadedBy === 'region' ? [{ ordinal: 1, kind: 'branch' as const, name: 'load', path: 'load', digest: digestString('load'), startLine: 5, endLine: 5, source: true, testFiles: [spec], loadedBy: [spec] }] : []),
       ] }],
     }, { index });
     const env = { ...process.env, npm_config_user_agent: '' };

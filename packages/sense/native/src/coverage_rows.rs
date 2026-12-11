@@ -217,6 +217,27 @@ impl CoverageRows {
         self.loaders_over(self.rows_of(file)?)
     }
 
+    /// The test rows that loaded each region of `rows` of one kind and lines, `(kind, start, end)`, over every
+    /// build as [`CoverageRows::loaders_over`] reads them: a region's own loaded set, which a module region's
+    /// stands in for only where it is empty. Sorted, each once; a region whose set is empty is absent.
+    #[cfg(feature = "standalone-cli")]
+    pub fn region_loaders(&self, rows: Range<usize>) -> Result<std::collections::HashMap<(u32, u32, u32), Vec<u32>>, String> {
+        let mut by: std::collections::HashMap<(u32, u32, u32), Vec<u32>> = std::collections::HashMap::new();
+        for module in rows {
+            for block in self.blocks(module)? {
+                let loaded = self.loaded_by(block)?;
+                if !loaded.is_empty() {
+                    by.entry((self.kind[block], self.start[block], self.end[block])).or_default().extend(loaded);
+                }
+            }
+        }
+        for loaded in by.values_mut() {
+            loaded.sort_unstable();
+            loaded.dedup();
+        }
+        Ok(by)
+    }
+
     /// The test rows whose cases ran `block` while its module loaded.
     pub fn loaded_by(&self, block: usize) -> Result<Vec<u32>, String> {
         let set = self.loaded_set[block];
