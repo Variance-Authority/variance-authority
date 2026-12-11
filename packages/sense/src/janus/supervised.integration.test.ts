@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, watch } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { supervised } from './supervised.js';
@@ -16,17 +16,10 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-/** Whether `pid` still runs a while after a kill could have reached it: one killed lingers until its new parent reaps it. */
-async function alive(pid: number): Promise<boolean> {
-  for (let tries = 0; tries < 20; tries += 1) {
-    try {
-      process.kill(pid, 0);
-    } catch {
-      return false;
-    }
-    await new Promise((settle) => setTimeout(settle, 50));
-  }
-  return true;
+/** Whether `pid` still runs: one killed lingers as a zombie until its parent reaps it, and that one runs nothing. */
+function alive(pid: number): boolean {
+  const state = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
+  return state !== '' && !state.startsWith('Z');
 }
 
 describe('supervised', () => {
@@ -79,7 +72,7 @@ describe('supervised', () => {
     controller.abort();
     await running;
     const pid = Number(readFileSync(started, 'utf8'));
-    const left = await alive(pid);
+    const left = alive(pid);
     if (left) process.kill(pid, 'SIGKILL');
 
     expect(left).toBe(false);
@@ -90,7 +83,7 @@ describe('supervised', () => {
     try {
       await supervised(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], root, process.env, 'ignore', { after: 60_000, stopped: () => {}, signal: AbortSignal.abort() });
 
-      expect(await alive(server.pid!)).toBe(true);
+      expect(alive(server.pid!)).toBe(true);
     } finally {
       server.kill('SIGKILL');
     }
