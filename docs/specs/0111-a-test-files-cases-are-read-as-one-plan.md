@@ -6,7 +6,7 @@ drawn from code or a requirement for a test about to be written. Nothing takes
 a file that already has cases and says what they vary, where each one sits,
 which combination none of them has, and how the file should be divided.
 **Built on:** the skill's *Hold a test against what its name says* and, in its
-`writing.md`, *Find the state machine the code does not declare* and *Show the
+`writing.md`, *Find the state machine the code does not declare* (now the plan page's state-chart case) and *Show the
 test notices a break*; `covering`, `story`, `grow` and `proves` for the facts.
 **Waits for:** nothing. The page passed its [third trial](../context/test-plan-trial/third/result.md). Issues #2273 and #2274 would supply more of the facts.
 

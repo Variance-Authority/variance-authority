@@ -77,3 +77,10 @@ unknown events and emitted events` catches it.
 - **One note on the runner:** in `useHover.test.tsx`, an assertion that throws
   inside a listener prints its error, yet Vitest exits 0. By the protocol, the
   edit's run passes.
+
+## The full records
+
+The answers, the judges' lists, the probes, the edits and the skill diff the
+answers read are kept at a pinned commit, outside `main`:
+[`355ca6b2d638`](https://github.com/Variance-Authority/variance-authority/tree/355ca6b2d6387e6b84bac6d8bc5692a91ac72115/docs/context/test-plan-trial/third).
+Paths in backticks above are relative to that folder.

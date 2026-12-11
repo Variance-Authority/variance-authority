@@ -30,3 +30,10 @@ the owner's rule is to stop when the second trial fails. The gap lists, edits an
 small tests remain in `judging/`, so the runs can still be made.
 
 The small tests under `judging/*/probes/` are kept as `.txt`, so this repository's lint does not read a record. Drop the suffix to run one.
+
+## The full records
+
+The answers, the judges' lists, the probes, the edits and the skill diff the
+answers read are kept at a pinned commit, outside `main`:
+[`355ca6b2d638`](https://github.com/Variance-Authority/variance-authority/tree/355ca6b2d6387e6b84bac6d8bc5692a91ac72115/docs/context/test-plan-trial/second).
+Paths in backticks above are relative to that folder.
