@@ -161,8 +161,8 @@ wiring, flow and what the user sees.
 
 ## 7. The report
 
-The table and the weak tests are tables, so a missing name shows as an empty
-cell rather than as a sentence that reads complete.
+The package table and the weak tests are both tables, so a missing name shows
+as an empty cell rather than as a sentence that reads complete.
 
 - **The table** of question 2, never trimmed: each cell judged, sampled or not
   judged, and why. A package or a layer the report does not reach stays, marked
@@ -176,24 +176,26 @@ cell rather than as a sentence that reads complete.
   For a break, the case is the one question 4 named when its candidate counted.
   For a missing input, it is a case that ran the line without that input, as
   question 5 says. The break is the line before and after; a missing input
-  names the line that treats it differently. Other layers carries the mark of
-  question 6, *Does a test notice?* with its reason included. A source line
-  with no case to name is not a weak test: it goes under code no test ran when
-  no case called into it, and is not judged otherwise.
+  names the line that treats it differently. Other layers carries question 6's
+  mark with what it names: the case that holds it, the break, or, for *Does a
+  test notice?*, why. A source line with no case to name is not a weak test:
+  it goes under code no test ran when no case called into it, and is listed
+  under the place as not judged otherwise.
 - **Code no test ran**, from question 2, where it carries the package's own
   behaviour: the file and lines, and the layers that could reach it. These are
-  the lines no case called into; a file a layer loaded is never reported as
-  unrun as a whole, and a line `covering` holds only at file grain is not
-  judged, not run.
+  the lines `covering` calls `unwalked`. A `loaded` range ran while its module
+  loaded and no case called into it: list it apart, with the layers that loaded
+  it, never as unrun. A line `covering` holds only at file grain is reported as
+  not judged, never as unrun.
 - **What is strong**: only a place where `proves` tried fine breaks in every
   region, every one reads `proven` and none `survived`, and no ask says a break
   was `not tried`, with the number of `proven` rows. A whole region's `failed`
   and `noticed by code` count for neither. Where a region has no fine break,
   the place's strength is not judged, and
   breaks made by hand go beside that verdict as tried and caught, such as
-  `12 of 12 caught`. A `survived` row question 4 does not count, such as one
-  whose test loads built output, goes beside the verdict as not judged, with
-  its reason.
+  `12 of 12 caught`.
+  A place with a `survived` row question 4 does not count, such as one whose
+  test loads built output, is not judged, and the row is named with its reason.
 - **What to do first**: the gaps whose defect would cost a user most.
 
 Measuring ends with the report. Acting on it, writing a test for a gap or
