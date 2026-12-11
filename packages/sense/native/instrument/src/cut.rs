@@ -104,7 +104,7 @@ pub(crate) fn splice(source: &str, program: &Program, mut walker: Walker, keep: 
         (None, None) => prologue,
     };
     let from = walker.texts.len() as u32;
-    if let Some(held) = capture::call(0, &capture::module(program), &[], false) {
+    if let Some(held) = capture::call(0, &capture::module(program), &[], false, None) {
         walker.texts.push(';');
         walker.texts.push_str(&held);
     }
@@ -214,7 +214,7 @@ pub(crate) fn walk_firing<'a>(
     program: &'a Program<'a>,
     typescript: bool,
     entries: bool,
-    fires: Option<Vec<Vec<u32>>>,
+    fires: Option<crate::fires::Fires>,
 ) -> Walker {
     let mut walker = Walker::new(entries, crate::crossing::crossing(program));
     walker.fires = fires;
