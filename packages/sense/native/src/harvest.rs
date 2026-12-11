@@ -38,6 +38,11 @@ pub struct SourceSymbol {
     /// `module.exports`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reach: Option<&'static str>,
+    /// The types it writes after `extends`, `implements` or Kotlin's `:`, each
+    /// as it spells the name. Only the Java and Kotlin reader reads them, so a
+    /// declaration of another language carries none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub supertypes: Vec<String>,
 }
 
 /// A function another function's body declares, as [`crate::nested`] finds
@@ -288,6 +293,7 @@ impl Harvest {
             signature: signature.map(|span| self.span(span)),
             doc,
             reach: None,
+            supertypes: Vec::new(),
         });
     }
 }

@@ -83,6 +83,7 @@ impl ParseRow for Read {
         for symbol in &self.symbols {
             values.insert(&symbol.name);
             values.insert(symbol.kind);
+            values.extend(symbol.supertypes.iter().map(String::as_str));
         }
         for nested in &self.nested {
             values.insert(&nested.name);
@@ -140,7 +141,7 @@ impl ParseRow for Read {
             );
         }
         for symbol in &self.symbols {
-            into.symbol(id(&symbol.name), id(symbol.kind), (symbol.line, symbol.end_line), span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach));
+            into.symbol(id(&symbol.name), id(symbol.kind), (symbol.line, symbol.end_line), span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach), symbol.supertypes.iter().map(|name| id(name)));
         }
         for name in &self.declares {
             into.declare(id(name));

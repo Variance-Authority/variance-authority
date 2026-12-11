@@ -78,6 +78,7 @@ pub fn declaration(children: &[Node], at: usize, name: String, kind: &'static st
         signature: Some(head(node, source)),
         doc: doc_above(children, at, source, between),
         reach: None,
+        supertypes: Vec::new(),
     }
 }
 

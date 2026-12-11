@@ -318,7 +318,7 @@ export {
   type StorePackage,
   type StoreUse,
 } from './help-reading.js';
-export { answerGaps, answerSymbol, answerUses, type NameAnswer, type NameAsked } from './native-names.js';
+export { answerGaps, answerSymbol, answerUses, dispatchNotes, type NameAnswer, type NameAsked } from './native-names.js';
 export {
   openSourceTree,
   sourceTreeOf,
