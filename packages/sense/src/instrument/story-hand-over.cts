@@ -60,7 +60,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     };
 
   // Each value a function gave back in a case, once, up to {@link GAVE_LIMIT} a function; the rest are counted.
-  // TODO(#2408): a live tap — a journey's server, a page told by hand — keeps no case's values apart, so it says none.
+  // TODO: a live tap (a journey's server, a page told by hand) keeps no case's values apart, so it says none; #2408.
   let given = new Map<string, Set<string>>();
   const gave = (module: ModuleId, region: number, names: string, value: unknown): void => {
     try {
