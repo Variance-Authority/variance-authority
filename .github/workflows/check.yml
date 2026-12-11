@@ -1318,7 +1318,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: tools/idea.mjs
+          sparse-checkout: |
+            tools/idea.mjs
+            tools/github.mjs
           sparse-checkout-cone-mode: false
       - name: read each issue's verdict
         env:
