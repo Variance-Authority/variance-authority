@@ -238,3 +238,6 @@ mod keep;
 
 #[path = "orient_map_part_tests.rs"]
 mod part;
+
+#[path = "orient_map_maven_tests.rs"]
+mod maven;

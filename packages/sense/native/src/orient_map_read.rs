@@ -394,8 +394,8 @@ pub(crate) fn requests<'a>(layers: &'a [Layer<'a>], crossing: &Crossing<'a>) -> 
     file(requests, true, parses.code_lines(parse_row))
 }
 
-/// The files the index holds, and every `package.json` in a directory above
-/// one of them, in code-unit order: what git would have listed of them. A
+/// The files the index holds, and every manifest in a directory above one of
+/// them, in code-unit order: what git would have listed of them. A
 /// manifest a sparse checkout leaves out of the disk is listed as a full
 /// checkout lists it.
 pub(crate) fn beside<'a>(root: &str, indexed: impl Iterator<Item = &'a str>) -> Vec<String> {
@@ -416,7 +416,7 @@ pub(crate) fn beside<'a>(root: &str, indexed: impl Iterator<Item = &'a str>) -> 
     crate::package_owners::looked::add(root, directories.len());
     let manifests: Vec<String> = directories
         .par_iter()
-        .map(|directory| if directory.is_empty() { "package.json".to_owned() } else { format!("{directory}/package.json") })
+        .flat_map_iter(|directory| crate::package_owners::manifests_in(directory))
         .filter(|manifest| std::path::Path::new(root).join(manifest).is_file() || left_out.holds(manifest))
         .collect();
     paths.extend(manifests);
