@@ -102,11 +102,7 @@ pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<Strin
     }
     let name = |root: usize| roles.roots[root].name(&state.shown);
     let unmatched = |root: &crate::orient_map_roles::Root| {
-        root.from == crate::orient_map_roles::Origin::Config
-            && root.starts == 0
-            && root.declared.split_once(": ").is_some_and(|(directory, _)| {
-                prefix.as_ref().is_none_or(|prefix| directory == "." || under(directory) || directory == prefix || prefix.strip_prefix(directory).is_some_and(|rest| rest.starts_with('/')))
-            })
+        root.from == crate::orient_map_roles::Origin::Config && root.starts == 0 && root.declared.split_once(": ").is_some_and(|(directory, _)| meets(directory, prefix.as_deref()))
     };
     let mut roots: Vec<OrientRoot> = (0..roles.roots.len())
         // A declared pattern that starts at nothing, matching no file or only
@@ -146,4 +142,22 @@ pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<Strin
         loose_ends,
         asked,
     }))
+}
+
+/// Whether a declaration under `directory` covers some of the folder `prefix`
+/// asked about: the folder lies under it, or it lies under the folder. The
+/// repository root is `""` as the config reader spells it, or `.`.
+fn meets(directory: &str, prefix: Option<&str>) -> bool {
+    let inside = |path: &str, folder: &str| path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'));
+    prefix.is_none_or(|prefix| directory.is_empty() || directory == "." || directory == prefix || inside(directory, prefix) || inside(prefix, directory))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_declaration_meets_a_folder_it_covers_or_holds_the_root_included() {
+        for (directory, prefix, met) in [("", Some("src"), true), (".", Some("src"), true), ("apps/web", Some("apps"), true), ("apps", Some("apps/web"), true), ("apps/web", Some("apps/webby"), false), ("lib", None, true)] {
+            assert_eq!(super::meets(directory, prefix), met, "{directory} against {prefix:?}");
+        }
+    }
 }

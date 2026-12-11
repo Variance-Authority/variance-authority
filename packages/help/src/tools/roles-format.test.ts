@@ -53,10 +53,13 @@ describe('formatRoles', () => {
   });
 
   it('counts the roots past those shown, and says when the roles are from an earlier index', () => {
-    const roots = Array.from({ length: ROOTS_SHOWN + 2 }, (_, at) => ({ name: `@t/p${at}`, from: 'graph' as const, starts: 1, files: 1 }));
+    const unmatched = { name: 'apps/web: app/**/page.jsx', from: 'config' as const, starts: 0, files: 0 };
+    const roots = [...Array.from({ length: ROOTS_SHOWN + 2 }, (_, at) => ({ name: `@t/p${at}`, from: 'graph' as const, starts: 1, files: 1 })), unmatched];
     const said = formatRoles({ ...ANSWER, current: false, roots, loose: 0, looseEnds: [], asked: [] }, 'packages').split('\n');
     expect(said[0]).toBe('# 9 counted files under packages: 4 production, 2 test, 1 support, 2 loose ends');
     expect(said).toContain('- 2 more roots');
+    // A pattern that starts at no file is named past the cut, so a mistyped declaration shows.
+    expect(said).toContain('- apps/web: app/**/page.jsx (config): starts at no file: it matches none, or only tests');
     expect(said.at(-1)).toMatch(/earlier source index/u);
   });
 });

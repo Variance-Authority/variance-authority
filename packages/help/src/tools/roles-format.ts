@@ -29,8 +29,11 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
   }
   if (answer.roots.length > 0) {
     lines.push('', 'Roots (manifest: its package.json; config: `entrypoints`; graph: what its own package never imports), by files reached here:');
-    lines.push(...answer.roots.slice(0, ROOTS_SHOWN).map((root) => `- ${root.name} (${root.from}): ${root.starts === 0 ? 'starts at no file: it matches none, or only tests' : `${root.files} from ${plural(root.starts, 'start')}`}`));
-    if (answer.roots.length > ROOTS_SHOWN) lines.push(`- ${answer.roots.length - ROOTS_SHOWN} more roots`);
+    // A pattern that starts at no file is named past the cut, so a mistyped declaration shows.
+    const reaching = answer.roots.filter((root) => root.starts > 0);
+    lines.push(...reaching.slice(0, ROOTS_SHOWN).map((root) => `- ${root.name} (${root.from}): ${root.files} from ${plural(root.starts, 'start')}`));
+    if (reaching.length > ROOTS_SHOWN) lines.push(`- ${reaching.length - ROOTS_SHOWN} more roots`);
+    lines.push(...answer.roots.filter((root) => root.starts === 0).map((root) => `- ${root.name} (${root.from}): starts at no file: it matches none, or only tests`));
   }
   if (answer.loose > 0) {
     lines.push(
