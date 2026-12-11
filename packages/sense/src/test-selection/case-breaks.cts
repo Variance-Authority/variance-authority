@@ -20,7 +20,7 @@ const clock = { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout
 /** The environment that names the plan file. */
 const PLAN_VARIABLE = 'VARIANCE_AUTHORITY_BREAKS';
 
-/** The global the served code asks whether its break is on: `globalThis[Symbol.for(SWITCH)]?.(id)`. */
+/** The global the served code asks whether its break is on: `globalThis[Symbol.for(SWITCH)]?.(id)`, read once a module finds it. */
 const SWITCH = 'variance-authority.proves.break';
 
 /** How long a break may take: this many times as long as the same thing ran with nothing broken, and never less than `floor` milliseconds. */
