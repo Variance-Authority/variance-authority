@@ -112,7 +112,8 @@ the row.
 
 **A candidate counts when** you have read the region, the break changes
 something a caller can see, the break ran under every test file of its layer
-that `covering --line --suite` names for the line, not only the nearest, and
+that `covering --line --suite` names for the line, asked once for each suite of
+that kind, not only the nearest, and
 every one of them passed, and you can name the test file and the case that ran it and passed. A test that
 reads as if it checks nothing, such as an `expect` with no `await`, is a
 candidate only after that run: a rejected promise can still fail the run.
@@ -138,7 +139,8 @@ treats it differently, and the cases that ran that line without it.
 Ask `variance covering --file <path> --line <n>` for the cases of every suite.
 Then put the same break under each other layer as question 4 does under its
 own: one `variance proves --file <test file> --source <path> -- <its runner>`
-for each test file `covering --line --suite <that layer>` names, or look for the
+for each test file `covering --line --suite <suite>` names, asked for each suite
+of that kind, or look for the
 same input there.
 
 | Answer | Write |
@@ -164,8 +166,8 @@ wiring, flow and what the user sees.
 - **Code no test ran**, from question 2, where it carries the package's own
   behaviour: the file and lines, and the layers that could reach it.
 - **What is strong**: only a place where `proves` judged every region, every
-  fine break reads `proven` and none `survived`, with the number of `proven`
-  rows. A whole region's `failed` and `noticed by code` count for neither.
+  fine break reads `proven` and none `survived`, no ask says a break was `not
+  tried`, with the number of `proven` rows. A whole region's `failed` and `noticed by code` count for neither.
   Where `proves` tries no fine breaks, the place's strength is not judged, and
   breaks made by hand go beside that verdict as tried and caught, such as
   `12 of 12 caught`.
