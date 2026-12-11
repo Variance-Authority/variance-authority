@@ -214,9 +214,15 @@ describe('the moves one component instance made between states', () => {
       .toEqual({ made: [], missing: [], unmade: 0, undecided: 2, unread: 1 });
   });
 
-  it('are none inside one render, however often its component is called with the same props or calls itself', () => {
+  it('are not called unmade where one render number told two states, for a render of its own state keeps the props it had', () => {
+    expect(movesOf({ case: 'own state', notes: [at('#1.1 ', true), at('#1.1 ', false)] }, { case: 'shows', notes: [at('#2.1 ', false)] }))
+      .toEqual({ made: [], missing: [], unmade: 0, undecided: 2, unread: 0 });
+  });
+
+  it('are none inside one render its component is called in again with the same props, and undecided where the calls disagree', () => {
     expect(movesOf({ case: 'twice', notes: [at('#1.1 ', true), at('#1.1 ', true), at('#1.2 ', false), at('#1.2 ', false)] })).toMatchObject({ made: [{ from: LOADS, to: SHOWS }], undecided: 0 });
-    expect(movesOf({ case: 'itself', notes: [at('#1.1 ', false), at('#1.1 ', true), at('#1.1 ', false)] })).toEqual({ unread: 3 });
+    // One that calls itself is not told apart from a render of its own state, which keeps its props: neither is unmade.
+    expect(movesOf({ case: 'itself', notes: [at('#1.1 ', false), at('#1.1 ', true), at('#1.1 ', false)] })).toEqual({ made: [], missing: [], unmade: 0, undecided: 2, unread: 0 });
   });
 
   it('are unread for calls of no known instance, counted beside those that are read, and where no two states are shown whole', () => {

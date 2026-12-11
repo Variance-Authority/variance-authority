@@ -56,9 +56,9 @@ export function movesOf(reached: readonly StateOutcomes[], stories: readonly Sta
   if (reached.length < 2) return undefined;
   const unread = stories.reduce((count, { calls }) => count + calls.filter((call) => call.rendered === undefined).length, 0);
   const calls = stories.reduce((count, story) => count + story.calls.length, 0);
-  const read = stories.map((story) => ({ ...story, instances: instancesOf(story.calls) }));
+  const read = stories.map((story) => ({ ...story, ...instancesOf(story.calls) }));
   // A state only a call of no known instance reached is none a component was in: React itself calls one to word a warning.
-  const stood = new Set(read.flatMap(({ instances }) => instances.flat().map(([, outcomes]) => JSON.stringify(outcomes))));
+  const stood = new Set(read.flatMap(({ instances, told }) => [...instances.flat().map(([, outcomes]) => outcomes), ...told.flat()].map((outcomes) => JSON.stringify(outcomes))));
   const whole = reached.filter((outcomes) => !outcomes.includes(null) && stood.has(JSON.stringify(outcomes)));
   if (whole.length < 2) return { unread: calls };
 
@@ -76,6 +76,10 @@ export function movesOf(reached: readonly StateOutcomes[], stories: readonly Sta
         doubt(from, to);
         doubt(to, from);
       }
+    }
+    // A render told in two states was two renders the props did not tell apart, in an order a folded route does not keep.
+    for (const tellings of story.told) {
+      for (const from of tellings) for (const to of tellings) if (from !== to) doubt(from, to);
     }
     for (const { from, to } of story.instances.flatMap(stepsOf)) {
       const key = pair(from, to);
@@ -105,17 +109,27 @@ export function movesOf(reached: readonly StateOutcomes[], stories: readonly Sta
 /**
  * A story's renders by instance, each instance's by number: a folded route gathers a loop's passes, so the notes do not
  * stand in the order they were said. A component called again with the same props, or that calls itself, tells one
- * render more than once, and what the tellings do not agree on is not known.
+ * render more than once, and what the tellings do not agree on is not known. A render of the component's own state keeps
+ * its props, so its number is the last one's too: `told` holds each render's tellings where they disagree.
  */
-function instancesOf(calls: readonly StateCall[]): readonly (readonly [number, StateOutcomes])[][] {
-  const instances = new Map<string, Map<number, StateOutcomes>>();
+function instancesOf(calls: readonly StateCall[]): {
+  readonly instances: readonly (readonly [number, StateOutcomes])[][];
+  readonly told: readonly (readonly StateOutcomes[])[];
+} {
+  const instances = new Map<string, Map<number, Map<string, StateOutcomes>>>();
   for (const { rendered, outcomes } of calls) {
     if (rendered === undefined) continue;
     const renders = instances.get(rendered.instance) ?? instances.set(rendered.instance, new Map()).get(rendered.instance)!;
-    const told = renders.get(rendered.render);
-    renders.set(rendered.render, told === undefined ? outcomes : told.map((went, axis) => (went === outcomes[axis] ? went : null)));
+    const tellings = renders.get(rendered.render) ?? renders.set(rendered.render, new Map()).get(rendered.render)!;
+    tellings.set(JSON.stringify(outcomes), outcomes);
   }
-  return [...instances.values()].map((renders) => [...renders].sort(([a], [b]) => a - b));
+  const merged = (tellings: readonly StateOutcomes[]): StateOutcomes =>
+    tellings.reduce((told, outcomes) => told.map((went, axis) => (went === outcomes[axis] ? went : null)));
+  return {
+    instances: [...instances.values()].map((renders) =>
+      [...renders].map(([render, tellings]) => [render, merged([...tellings.values()])] as const).sort(([a], [b]) => a - b)),
+    told: [...instances.values()].flatMap((renders) => [...renders.values()].filter((tellings) => tellings.size > 1).map((tellings) => [...tellings.values()])),
+  };
 }
 
 /**
