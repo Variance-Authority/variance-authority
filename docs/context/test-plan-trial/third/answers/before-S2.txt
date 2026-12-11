@@ -1,0 +1,94 @@
+# before-S2
+
+| | |
+|---|---|
+| Test file | `packages/xstate-store/test/validate.test.ts` |
+| Setup commit | `8105d890a7df`, Variance Authority `d9cf24f36315` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-11T04:00:34Z, 2026-12-11T04:01:53Z |
+| Load averages, start and end | 16.03 16.71 17.39; 6.62 13.71 16.19 |
+| Wall time, turns | 77 s, 14 |
+| Tokens: input, cache written, cache read, output | 22, 37233, 371171, 6561 |
+| Cost at list price | $0.50 |
+| Skill files opened | `variance-testing` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+variance covering --file packages/xstate-store/src/validate.ts 2>&1 | head -80
+npx variance covering --file packages/xstate-store/src/validate.ts 2>&1 | head -80
+npx variance covering --file packages/xstate-store/src/validate.ts --format json 2>/dev/null | jq -c '[.. | objects | select(has("ranges"))][0].ranges[]? | select(.state != null and .state != "walked") | {lines: (.lines // .range // .start), state, cases: ((.cases // []) | map(.name? // .) )}' 2>&1 
+npx variance grow --file packages/xstate-store/src/validate.ts --suite '@xstate/store' 2>&1 | head -120
+npx variance covering --file packages/xstate-store/src/validate.ts --format json 2>/dev/null | jq -c '[.. | objects | select(has("ranges"))][0].ranges[]? | select(.state != null and .state != "walked")' | cut -c1-600
+npx variance grow --file packages/xstate-store/src/validate.ts 2>&1 | head -120
+timeout 580 npx variance proves --file packages/xstate-store/test/validate.test.ts --source packages/xstate-store/src/validate.ts -- npx vitest run packages/xstate-store/test/validate.test.ts 2>&1 | tail -70
+npx variance proves --file packages/xstate-store/test/validate.test.ts --source packages/xstate-store/src/validate.ts -- npx vitest run packages/xstate-store/test/validate.test.ts 2>&1 | tail -70
+npx variance proves --file packages/xstate-store/test/validate.test.ts --source packages/xstate-store/src/validate.ts -- npx vitest run packages/xstate-store/test/validate.test.ts 2>&1 | grep -v -E 'validate.ts:(7[6-8]|8[5-9]|9[0-9]|1[0-4][0-9]|15[0-4]|2[0-5][0-9])[ :-]' | cut -c1-500
+```
+
+## Answer, word for word
+
+````markdown
+I left the project's files as I found them; `git status` is clean. I didn't edit or add any tests. I ran the variance coverage tools and its mutation check (`variance proves`), which breaks `src/validate.ts` one spot at a time and restores it. `validate.test.ts` is the main test file for `src/validate.ts`. Its 15 tests run nearly every line, but several assertions are too loose to catch the code breaking.
+
+## What it tests
+
+All 15 tests are black-box: they build a real store, add `.with(validateSchemas())`, and drive it through `trigger`, `send` and `can`.
+
+| Area | Tests (line) |
+|---|---|
+| Initial context is checked when the extension is applied | 14 |
+| Event payloads: rejected before the transition, context unchanged, `can` returns false | 26, 153, 169 |
+| Context after a transition | 50 |
+| Emitted events: checked before effects run; events with no payload checked as `{}` | 68, 93 |
+| Unknown events and emitted events throw by default, or are ignored with an option | 120, 193, 219, 239 |
+| Event types added by another extension (`reset()`) are allowed | 271 |
+| Turning off individual checks | 293 |
+| No schemas: warns in development and does nothing | 311 |
+| Async schemas are rejected | 330 |
+
+## What it misses
+
+Running a line is not the same as checking it. These gaps either survived a deliberate break or are never reached:
+
+1. **The "turn checks off" test checks nothing.** The test at 293 sets `context: false, events: false` but sends a valid event and keeps a valid context. Forcing the context check at `validate.ts:226` or the event check at `:233` to always run made no test fail. `emitted: false` is never tested. A test needs invalid input that passes *because* the check is off.
+2. **Error messages are never checked.** Making `getStoreValidationErrorMessage` (57–74) return nothing passed all 10 tests that reach it, including the `for event "…"` suffix for async errors.
+3. **Several error details are never asserted:**
+   - Context errors: tests 14 and 50 only check `toThrow(StoreValidationError)`. Removing `reason: 'invalidContext'` or `context` (151–152) went unnoticed.
+   - Invalid emitted events: removing `reason`, `eventType` or `payload` (181–183) went unnoticed. Test 68 only checks the error class.
+   - Unknown events and emitted events: tests assert `payload: {}`, but removing the `payload` property entirely (132, 173) still passed.
+4. **Never run: events have schemas, emitted events don't, and the handler emits** (`validate.ts:162-164`). No test has events but no emitted schemas while the handler emits something, so that path never runs.
+5. **Unknown-event logic is only tested with the default option.** Changing `||` to `&&` at line 125 survived, so nothing combines `unknownEvents: 'ignore'` with an unregistered type in a way that would show it.
+6. **What the extension passes on to the next one is unchecked.** Deleting `...logic` at line 222 broke nothing. The only test with two extensions (271) puts `reset()` before validation, never after.
+7. **Smaller gaps:**
+   - Test 50, which says "macrostep", runs only one transition and doesn't check whether the context was rolled back.
+   - Async rejection is only tested on event schemas, not context or emitted ones.
+   - The production path (no warning) isn't tested.
+   - Test 311 restores its `console.warn` spy only if the test passes, so a failure leaks the spy.
+
+## Duplicates
+
+- 153 (`returns false from can…`) repeats line 39 of test 26 exactly. Delete it.
+- 193 and 219 each re-run half of 120, with the same input and the same assertions. Keep those two focused tests and delete 120, or the other way round.
+- 26, 153 and 169 build the same store three times.
+
+## Should it be split?
+
+Not into separate files. It covers one 256-line module, and it loads only that module, `reset`, and zod. Instead:
+
+- Group it into `describe` blocks that follow the code:
+  - `events` (26, 169)
+  - `context` (14, 50)
+  - `emitted` (68, 93, plus the missing gap 4)
+  - `unknown types` (193, 219, 239, 271)
+  - `options` (a rewritten 293, plus `emitted: false`)
+  - `no schemas / async` (311, 330)
+  - `StoreValidationError` (message and fields for each reason, gaps 2–3)
+- Add a small shared helper that builds the store.
+- Remove the duplicates above.
+
+That makes gaps 1–5 easy to fill, since each block has one obvious place for its missing assertion.
+````

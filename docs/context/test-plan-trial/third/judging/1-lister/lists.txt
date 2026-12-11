@@ -1,0 +1,2070 @@
+LISTS — step 1 (no edit has been run)
+
+How to read this file
+---------------------
+Part A is the edit catalogue, one block per project. Every edit has an id (M01, S07, T22, B16 …),
+the behaviour it breaks, its small test, and its exact text. One behaviour has one edit, and every
+answer that names that behaviour uses that edit. Part B lists the gaps of each answer, in order of
+first mention, each pointing to an edit id.
+
+Edit text format (old text must occur exactly once in the file, checked by tools/check_edits.py
+against the unedited projects; new text replaces it; an edit may have several hunks):
+
+  EDIT <id>  <file, relative to the project root>
+  <<<old
+  ...old text...
+  >>>new
+  ...new text...
+  <<<end
+
+An edit that touches two files has "file: <path>" lines; each sets the file for the hunks below it.
+An empty new text deletes the old text.
+
+Small tests: probes/<project>/. Each probe is a test whose name starts with the edit id, so one
+probe runs with the runner's name filter (-t "^<id> " for Vitest, -g "^<id> " for Playwright). The
+header of each probe file says where it goes in a work copy. KM, KS, KT, KB are the known breaks
+(one per project) and their probes.
+
+Marks in Part B
+  conf: yes  the answer says it broke this behaviour and the tests still passed
+  conf: no   it does not say so ("could", "never runs", "does a test notice?", not run)
+  conf: open the reading is in open.txt
+  scope: in / out / ?  tentative, against "What each is about" in lister.md; the scorer may change it
+  nc   not checkable before any run (too vague to break); it has no edit and keeps its place
+
+Edits that change outcomes the code shares between conditions (the mask rectangle is one function
+of the viewport; several fields come from one constructor) are written as narrowly as the code lets
+them be; where that is still wider than the named condition, open.txt says so.
+
+
+=====================================================================================================
+PART A — EDIT CATALOGUE
+=====================================================================================================
+
+-----------------------------------------------------------------------------------------------------
+M  unjs/ufo  (copy of ../ufo; probes/M/probes.test.ts → test/probes.test.ts)
+-----------------------------------------------------------------------------------------------------
+
+EDIT KM  src/query.ts
+behaviour: known break — keys set to undefined are dropped by stringifyQuery (query.test.ts "/?test with {test:undefined}")
+<<<old
+    .filter((k) => query[k] !== undefined)
+>>>new
+    .filter(() => true)
+<<<end
+
+EDIT M01  src/query.ts
+behaviour: parseQuery/getQuery skip the key __proto__
+<<<old
+    if (key === "__proto__" || key === "constructor") {
+>>>new
+    if (key === "constructor") {
+<<<end
+
+EDIT M02  src/query.ts
+behaviour: parseQuery/getQuery skip the key constructor
+<<<old
+    if (key === "__proto__" || key === "constructor") {
+>>>new
+    if (key === "__proto__") {
+<<<end
+
+EDIT M03  src/query.ts
+behaviour: parseQuery strips a leading ? only when there is one (input without ? keeps its first character)
+<<<old
+  if (parametersString[0] === "?") {
+    parametersString = parametersString.slice(1);
+  }
+>>>new
+  parametersString = parametersString.slice(1);
+<<<end
+
+EDIT M04  src/query.ts
+behaviour: parseQuery keeps an = inside a value (a=b=c gives "b=c")
+<<<old
+    const value = decodeQueryValue(s[2] || "");
+>>>new
+    const value = decodeQueryValue((s[2] || "").split("=")[0]);
+<<<end
+
+EDIT M05  src/query.ts
+behaviour: parseQuery skips an empty segment between two others (a=1&&b=2)
+<<<old
+  for (const parameter of parametersString.split("&")) {
+>>>new
+  const parameters = parametersString.split("&");
+  for (const [index, parameter] of parameters.entries()) {
+    if (parameter === "" && index > 0 && index < parameters.length - 1) {
+      object[""] = "";
+      continue;
+    }
+<<<end
+
+EDIT M06  src/query.ts
+behaviour: parseQuery skips a trailing & (a=1&)
+<<<old
+  for (const parameter of parametersString.split("&")) {
+>>>new
+  const parameters = parametersString.split("&");
+  for (const [index, parameter] of parameters.entries()) {
+    if (parameter === "" && index > 0 && index === parameters.length - 1) {
+      object[""] = "";
+      continue;
+    }
+<<<end
+
+EDIT M07  src/query.ts
+behaviour: parseQuery decodes + as a space (keys and values)
+<<<old
+    const s = parameter.match(/([^=]+)=?(.*)/) || [];
+>>>new
+    const s = parameter.replace(/\+/g, "%2B").match(/([^=]+)=?(.*)/) || [];
+<<<end
+
+EDIT M08  src/utils.ts
+behaviour: getQuery decodes + as a space (keys and values)
+<<<old
+  return parseQuery<T>(parseURL(input).search);
+>>>new
+  return parseQuery<T>(parseURL(input).search.replace(/\+/g, "%2B"));
+<<<end
+
+EDIT M09  src/utils.ts
+behaviour: getQuery decodes + as a space in values
+<<<old
+  return parseQuery<T>(parseURL(input).search);
+>>>new
+  return parseQuery<T>(
+    parseURL(input).search.replace(/=[^&]*/g, (value) => value.replace(/\+/g, "%2B")),
+  );
+<<<end
+
+EDIT M10  src/utils.ts
+behaviour: withQuery and filterQuery keep the #hash
+<<<old
+  const parsed = parseURL(input);
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+>>>new
+  const parsed = parseURL(input);
+  parsed.hash = "";
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+<<<end
+<<<old
+  const parsed = parseURL(input);
+  const query = parseQuery(parsed.search);
+>>>new
+  const parsed = parseURL(input);
+  parsed.hash = "";
+  const query = parseQuery(parsed.search);
+<<<end
+
+EDIT M11  src/utils.ts
+behaviour: withQuery keeps the #hash
+<<<old
+  const parsed = parseURL(input);
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+>>>new
+  const parsed = parseURL(input);
+  parsed.hash = "";
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+<<<end
+
+EDIT M12  src/utils.ts
+behaviour: filterQuery keeps the #hash
+<<<old
+  const parsed = parseURL(input);
+  const query = parseQuery(parsed.search);
+>>>new
+  const parsed = parseURL(input);
+  parsed.hash = "";
+  const query = parseQuery(parsed.search);
+<<<end
+
+EDIT M13  src/utils.ts
+behaviour: withQuery and filterQuery keep user@ credentials
+<<<old
+  const parsed = parseURL(input);
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+>>>new
+  const parsed = parseURL(input);
+  parsed.auth = "";
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+<<<end
+<<<old
+  const parsed = parseURL(input);
+  const query = parseQuery(parsed.search);
+>>>new
+  const parsed = parseURL(input);
+  parsed.auth = "";
+  const query = parseQuery(parsed.search);
+<<<end
+
+EDIT M14  src/utils.ts
+behaviour: withQuery and filterQuery keep a protocol-relative //host
+<<<old
+  const parsed = parseURL(input);
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+>>>new
+  const parsed = parseURL(input);
+  delete (parsed as any)[Symbol.for("ufo:protocolRelative")];
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+<<<end
+<<<old
+  const parsed = parseURL(input);
+  const query = parseQuery(parsed.search);
+>>>new
+  const parsed = parseURL(input);
+  delete (parsed as any)[Symbol.for("ufo:protocolRelative")];
+  const query = parseQuery(parsed.search);
+<<<end
+
+EDIT M15  src/utils.ts
+behaviour: withQuery keeps user@ credentials
+<<<old
+  const parsed = parseURL(input);
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+>>>new
+  const parsed = parseURL(input);
+  parsed.auth = "";
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+<<<end
+
+EDIT M16  src/utils.ts
+behaviour: withQuery keeps the port
+<<<old
+  const parsed = parseURL(input);
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+>>>new
+  const parsed = parseURL(input);
+  if (parsed.host) {
+    parsed.host = parsed.host.replace(/:\d+$/, "");
+  }
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+<<<end
+
+EDIT M17  src/utils.ts
+behaviour: withQuery keeps a protocol-relative //host
+<<<old
+  const parsed = parseURL(input);
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+>>>new
+  const parsed = parseURL(input);
+  delete (parsed as any)[Symbol.for("ufo:protocolRelative")];
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+<<<end
+
+EDIT M18  src/utils.ts
+behaviour: filterQuery passes the value to the predicate as its second argument
+<<<old
+    Object.entries(query).filter(([key, value]) => predicate(key, value)),
+>>>new
+    Object.entries(query).filter(([key]) => predicate(key, undefined as any)),
+<<<end
+
+EDIT M19  src/utils.ts
+behaviour: filterQuery keeps every value of a repeated key
+<<<old
+  parsed.search = stringifyQuery(filteredQuery);
+>>>new
+  parsed.search = stringifyQuery(
+    Object.fromEntries(
+      Object.entries(filteredQuery).map(([key, value]) => [
+        key,
+        Array.isArray(value) ? value[0] : value,
+      ]),
+    ),
+  );
+<<<end
+
+EDIT M20  src/utils.ts
+behaviour: getQuery returns only the keys in the URL
+<<<old
+  return parseQuery<T>(parseURL(input).search);
+>>>new
+  const query = parseQuery<T>(parseURL(input).search);
+  (query as any).extra = "x";
+  return query;
+<<<end
+
+EDIT M21  src/utils.ts
+behaviour: withQuery keeps a replaced key in its original position
+<<<old
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+>>>new
+  const existingQuery = parseQuery(parsed.search);
+  for (const key of Object.keys(query)) {
+    delete existingQuery[key];
+  }
+  const mergedQuery = { ...existingQuery, ...query };
+<<<end
+
+EDIT M22  src/utils.ts
+behaviour: withQuery keeps repeated keys of the input (/?a=1&a=2 plus {b:1})
+<<<old
+  const mergedQuery = { ...parseQuery(parsed.search), ...query };
+>>>new
+  const existingQuery = Object.fromEntries(
+    Object.entries(parseQuery(parsed.search)).map(([key, value]) => [
+      key,
+      Array.isArray(value) ? value[0] : value,
+    ]),
+  );
+  const mergedQuery = { ...existingQuery, ...query };
+<<<end
+
+EDIT M23  src/query.ts
+behaviour: an empty-string value is written as a bare key ({foo:""} gives ?foo)
+<<<old
+  if (!value) {
+    return encodeQueryKey(key);
+  }
+>>>new
+  if (value === "") {
+    return `${encodeQueryKey(key)}=`;
+  }
+  if (!value) {
+    return encodeQueryKey(key);
+  }
+<<<end
+
+EDIT M24  src/query.ts
+behaviour: an empty-string array item is written as key= (["3",""] gives param=3&param=)
+<<<old
+          `${encodeQueryKey(key)}=${encodeQueryValue(_value)}`,
+>>>new
+          _value === ""
+            ? encodeQueryKey(key)
+            : `${encodeQueryKey(key)}=${encodeQueryValue(_value)}`,
+<<<end
+
+EDIT M25  src/query.ts
+behaviour: "=foo" parses as the key foo
+<<<old
+    const s = parameter.match(/([^=]+)=?(.*)/) || [];
+>>>new
+    const s = parameter.startsWith("=")
+      ? []
+      : parameter.match(/([^=]+)=?(.*)/) || [];
+<<<end
+
+EDIT M26  src/encoding.ts
+behaviour: a key containing = is written as %3D
+<<<old
+  return encodeQueryValue(text).replace(EQUAL_RE, "%3D");
+>>>new
+  return encodeQueryValue(text);
+<<<end
+
+EDIT M27  src/encoding.ts
+behaviour: a key containing & is written as %26
+<<<old
+  return encodeQueryValue(text).replace(EQUAL_RE, "%3D");
+>>>new
+  return encodeQueryValue(text).replace(EQUAL_RE, "%3D").replace(/%26/g, "&");
+<<<end
+
+EDIT M28  src/encoding.ts
+behaviour: a key containing + is written as %2B
+<<<old
+  return encodeQueryValue(text).replace(EQUAL_RE, "%3D");
+>>>new
+  return encodeQueryValue(text).replace(EQUAL_RE, "%3D").replace(/%2B/g, "+");
+<<<end
+
+-----------------------------------------------------------------------------------------------------
+S  statelyai/xstate @xstate/store  (copy of ../xstate; probes/S/probes.test.ts and probes-prod.test.ts
+   → packages/xstate-store/test/; S26's probe is probes-prod.test.ts)
+   Paths below are relative to packages/xstate-store/.
+-----------------------------------------------------------------------------------------------------
+
+EDIT KS  src/validate.ts
+behaviour: known break — an invalid event reports reason invalidEvent (validate.test.ts "exposes validation error details")
+<<<old
+    reason: 'invalidEvent',
+>>>new
+    reason: 'invalidContext',
+<<<end
+
+EDIT S01  src/validate.ts
+behaviour: context: false turns off context checking
+<<<old
+    const validateContextEnabled = options.context ?? true;
+>>>new
+    const validateContextEnabled = true;
+<<<end
+
+EDIT S02  src/validate.ts
+behaviour: events: false turns off event checking
+<<<old
+    const validateEventsEnabled = options.events ?? true;
+>>>new
+    const validateEventsEnabled = true;
+<<<end
+
+EDIT S03  src/validate.ts
+behaviour: emitted: false turns off emitted checking
+<<<old
+    const validateEmittedEnabled = options.emitted ?? true;
+>>>new
+    const validateEmittedEnabled = true;
+<<<end
+
+EDIT S04  src/validate.ts
+behaviour: unknownEvents and unknownEmitted are read independently (one 'ignore', the other 'throw')
+<<<old
+    const unknownEvents = options.unknownEvents ?? 'throw';
+    const unknownEmitted = options.unknownEmitted ?? 'throw';
+>>>new
+    const unknownEvents = options.unknownEmitted ?? 'throw';
+    const unknownEmitted = options.unknownEvents ?? 'throw';
+<<<end
+
+EDIT S05  src/validate.ts
+behaviour: unknownEvents: 'ignore' lets an unregistered event type through
+<<<old
+    if (eventTypesSet?.has(event.type) || unknownEvents !== 'throw') {
+>>>new
+    if (eventTypesSet?.has(event.type)) {
+<<<end
+
+EDIT S06  src/validate.ts
+behaviour: function effects (enq.effect) are skipped by emitted checking
+<<<old
+            if (typeof effect !== 'function') {
+              validateEmitted(effect, schemas, unknownEmitted);
+            }
+>>>new
+            validateEmitted(effect as any, schemas, unknownEmitted);
+<<<end
+
+EDIT S07  src/validate.ts
+behaviour: a store with event schemas but no emitted schemas can emit freely
+<<<old
+  const emittedSchemas = schemas.emitted;
+  if (!emittedSchemas) {
+    return;
+  }
+>>>new
+  const emittedSchemas = schemas.emitted;
+  if (!emittedSchemas) {
+    if (schemas.events) {
+      throw new StoreValidationError({
+        reason: 'unknownEmitted',
+        eventType: effect.type,
+        payload: getPayload(effect)
+      });
+    }
+    return;
+  }
+<<<end
+
+EDIT S08  src/validate.ts
+behaviour: an invalid context error has reason 'invalidContext' (message unchanged)
+<<<old
+    this.reason = options.reason;
+>>>new
+    this.reason =
+      options.reason === 'invalidContext' ? 'invalidEvent' : options.reason;
+<<<end
+
+EDIT S09  src/validate.ts
+behaviour: an invalid context error holds the context
+<<<old
+    reason: 'invalidContext',
+    context
+  });
+>>>new
+    reason: 'invalidContext'
+  });
+<<<end
+
+EDIT S10  src/validate.ts
+behaviour: an invalid emitted event error has reason 'invalidEmitted' (message unchanged)
+<<<old
+    this.reason = options.reason;
+>>>new
+    this.reason =
+      options.reason === 'invalidEmitted' ? 'unknownEmitted' : options.reason;
+<<<end
+
+EDIT S11  src/validate.ts
+behaviour: an invalid emitted event error holds the eventType (message unchanged)
+<<<old
+    this.eventType = options.eventType;
+>>>new
+    this.eventType =
+      options.reason === 'invalidEmitted' ? undefined : options.eventType;
+<<<end
+
+EDIT S12  src/validate.ts
+behaviour: an invalid emitted event error holds the payload
+<<<old
+    reason: 'invalidEmitted',
+    eventType: effect.type,
+    payload
+  });
+>>>new
+    reason: 'invalidEmitted',
+    eventType: effect.type
+  });
+<<<end
+
+EDIT S13  src/validate.ts
+behaviour: an unknownEvent error holds the payload
+<<<old
+      reason: 'unknownEvent',
+      eventType: event.type,
+      payload: getPayload(event)
+    });
+>>>new
+      reason: 'unknownEvent',
+      eventType: event.type
+    });
+<<<end
+
+EDIT S14  src/validate.ts
+behaviour: an unknownEmitted error holds the payload
+<<<old
+        reason: 'unknownEmitted',
+        eventType: effect.type,
+        payload: getPayload(effect)
+      });
+>>>new
+        reason: 'unknownEmitted',
+        eventType: effect.type
+      });
+<<<end
+
+EDIT S15  src/validate.ts
+behaviour: validation errors carry their message (getStoreValidationErrorMessage, every reason)
+<<<old
+    super(getStoreValidationErrorMessage(options));
+>>>new
+    super('');
+<<<end
+
+EDIT S16  src/validate.ts
+behaviour: issues carries the schema's issues
+<<<old
+      issues: result.issues
+>>>new
+      issues: []
+<<<end
+
+EDIT S17  src/validate.ts
+behaviour: an async context schema throws asyncValidationUnsupported
+<<<old
+  if (isPromiseLike(result)) {
+>>>new
+  if (isPromiseLike(result) && errorOptions.reason !== 'invalidContext') {
+<<<end
+
+EDIT S18  src/validate.ts
+behaviour: an async emitted schema throws asyncValidationUnsupported
+<<<old
+  if (isPromiseLike(result)) {
+>>>new
+  if (isPromiseLike(result) && errorOptions.reason !== 'invalidEmitted') {
+<<<end
+
+EDIT S19  src/validate.ts
+behaviour: the handler never runs for an invalid event (validated before the transition)
+<<<old
+        if (validateEventsEnabled) {
+          validateEvent(event, schemas, eventTypesSet, unknownEvents);
+        }
+
+        const result = logic.transition(snapshot, event);
+>>>new
+        const result = logic.transition(snapshot, event);
+
+        if (validateEventsEnabled) {
+          validateEvent(event, schemas, eventTypesSet, unknownEvents);
+        }
+<<<end
+
+EDIT S20  src/store.ts
+behaviour: listeners of an invalid emitted event are not called
+<<<old
+    const [nextSnapshot, effects] = transition(currentSnapshot, storeEvent);
+>>>new
+    let transitionResult;
+    try {
+      transitionResult = transition(currentSnapshot, storeEvent);
+    } catch (error) {
+      if (
+        isStoreValidationError(error) &&
+        (error as any).reason === 'invalidEmitted'
+      ) {
+        emit({
+          type: (error as any).eventType,
+          ...(error as any).payload
+        } as TEmitted);
+      }
+      throw error;
+    }
+    const [nextSnapshot, effects] = transitionResult;
+<<<end
+
+EDIT S21  src/validate.ts + src/store.ts
+behaviour: after an invalid final context, the snapshot is not committed
+(the validate hunk puts the rejected snapshot on the error as a non-enumerable property; the store hunk commits it)
+file: src/validate.ts
+<<<old
+        if (validateContextEnabled) {
+          validateContext(nextSnapshot.context, schemas);
+        }
+>>>new
+        if (validateContextEnabled) {
+          try {
+            validateContext(nextSnapshot.context, schemas);
+          } catch (error) {
+            Object.defineProperty(error, 'nextSnapshot', { value: nextSnapshot });
+            throw error;
+          }
+        }
+<<<end
+file: src/store.ts
+<<<old
+    const [nextSnapshot, effects] = transition(currentSnapshot, storeEvent);
+>>>new
+    let transitionResult;
+    try {
+      transitionResult = transition(currentSnapshot, storeEvent);
+    } catch (error) {
+      if ((error as any)?.nextSnapshot) {
+        currentSnapshot = (error as any).nextSnapshot;
+        atom.set((error as any).nextSnapshot);
+      }
+      throw error;
+    }
+    const [nextSnapshot, effects] = transitionResult;
+<<<end
+
+EDIT S22  src/validate.ts + src/store.ts
+behaviour: after an invalid emitted event, the snapshot is not committed
+file: src/validate.ts
+<<<old
+            if (typeof effect !== 'function') {
+              validateEmitted(effect, schemas, unknownEmitted);
+            }
+>>>new
+            if (typeof effect !== 'function') {
+              try {
+                validateEmitted(effect, schemas, unknownEmitted);
+              } catch (error) {
+                if ((error as any)?.reason === 'invalidEmitted') {
+                  Object.defineProperty(error, 'nextSnapshot', { value: nextSnapshot });
+                }
+                throw error;
+              }
+            }
+<<<end
+file: src/store.ts
+<<<old
+    const [nextSnapshot, effects] = transition(currentSnapshot, storeEvent);
+>>>new
+    let transitionResult;
+    try {
+      transitionResult = transition(currentSnapshot, storeEvent);
+    } catch (error) {
+      if ((error as any)?.nextSnapshot) {
+        currentSnapshot = (error as any).nextSnapshot;
+        atom.set((error as any).nextSnapshot);
+      }
+      throw error;
+    }
+    const [nextSnapshot, effects] = transitionResult;
+<<<end
+
+EDIT S23  src/validate.ts + src/store.ts
+behaviour: after an invalid final context, emitted listeners do not run
+file: src/validate.ts
+<<<old
+        if (validateContextEnabled) {
+          validateContext(nextSnapshot.context, schemas);
+        }
+>>>new
+        if (validateContextEnabled) {
+          try {
+            validateContext(nextSnapshot.context, schemas);
+          } catch (error) {
+            Object.defineProperty(error, 'effects', { value: effects });
+            throw error;
+          }
+        }
+<<<end
+file: src/store.ts
+<<<old
+    const [nextSnapshot, effects] = transition(currentSnapshot, storeEvent);
+>>>new
+    let transitionResult;
+    try {
+      transitionResult = transition(currentSnapshot, storeEvent);
+    } catch (error) {
+      for (const effect of (error as any)?.effects ?? []) {
+        if (typeof effect !== 'function') {
+          emit(effect);
+        }
+      }
+      throw error;
+    }
+    const [nextSnapshot, effects] = transitionResult;
+<<<end
+
+EDIT S24  src/store.ts
+behaviour: can() returns false for an unknown event (reachable with store logic that has no eventTypes)
+<<<old
+      if (isStoreValidationError(error)) {
+        return false;
+      }
+>>>new
+      if (isStoreValidationError(error)) {
+        return (error as any).reason === 'unknownEvent';
+      }
+<<<end
+
+EDIT S25  src/store.ts
+behaviour: can() returns false for an invalid emitted event
+<<<old
+      if (isStoreValidationError(error)) {
+        return false;
+      }
+>>>new
+      if (isStoreValidationError(error)) {
+        return (error as any).reason === 'invalidEmitted';
+      }
+<<<end
+
+EDIT S26  src/validate.ts
+behaviour: outside development, a store with no schemas gets no warning (probe: probes-prod.test.ts)
+<<<old
+      if (isDevelopment) {
+>>>new
+      if (true) {
+<<<end
+
+EDIT S27  src/validate.ts
+behaviour: the extension passes on the other properties of the logic it gets (...logic)
+<<<old
+      ...logic,
+>>>new
+      schemas: logic.schemas,
+<<<end
+
+-----------------------------------------------------------------------------------------------------
+T  floating-ui/floating-ui packages/react  (copy of ../floating; probes/T/useHover.probes.test.tsx
+   → packages/react/test/unit/). Paths below are relative to packages/react/. All edits are in
+   src/hooks/useHover.ts.
+-----------------------------------------------------------------------------------------------------
+
+EDIT KT  src/hooks/useHover.ts
+behaviour: known break — opening on mouseenter with no delay (useHover.test.tsx "opens on mouseenter")
+<<<old
+      } else if (!open) {
+        onOpenChange(true, event, 'hover');
+      }
+>>>new
+      }
+<<<end
+
+EDIT T01  src/hooks/useHover.ts
+behaviour: touch (non-mouse-like) input makes every delay 0 (getDelay lines 46–48)
+<<<old
+  if (pointerType && !isMouseLikePointerType(pointerType)) {
+    return 0;
+  }
+
+  if (typeof value === 'number') {
+>>>new
+  if (typeof value === 'number') {
+<<<end
+
+EDIT T02  src/hooks/useHover.ts
+behaviour: delay given as a function is used (both return forms, lines 54–60)
+<<<old
+  if (typeof value === 'function') {
+    const result = value();
+    if (typeof result === 'number') {
+      return result;
+    }
+    return result?.[prop];
+  }
+>>>new
+  if (typeof value === 'function') {
+    return 0;
+  }
+<<<end
+
+EDIT T03  src/hooks/useHover.ts
+behaviour: a delay function that returns a number is used (lines 56–58)
+<<<old
+    if (typeof result === 'number') {
+      return result;
+    }
+>>>new
+    if (typeof result === 'number') {
+      return 0;
+    }
+<<<end
+
+EDIT T04  src/hooks/useHover.ts
+behaviour: restMs given as a function is used (line 67)
+<<<old
+  if (typeof value === 'function') {
+    return value();
+  }
+>>>new
+  if (typeof value === 'function') {
+    return 0;
+  }
+<<<end
+
+EDIT T05  src/hooks/useHover.ts
+behaviour: mouseOnly ignores touch on mouseenter (line 252)
+<<<old
+        (mouseOnly && !isMouseLikePointerType(pointerTypeRef.current)) ||
+        (getRestMs(restMsRef.current) > 0 &&
+>>>new
+        (getRestMs(restMsRef.current) > 0 &&
+<<<end
+
+EDIT T06  src/hooks/useHover.ts
+behaviour: with mouseOnly, mouse input still opens (lines 252 and 508)
+<<<old
+        (mouseOnly && !isMouseLikePointerType(pointerTypeRef.current)) ||
+>>>new
+        mouseOnly ||
+<<<end
+<<<old
+        if (mouseOnly && !isMouseLikePointerType(pointerTypeRef.current)) {
+          return;
+        }
+>>>new
+        if (mouseOnly) {
+          return;
+        }
+<<<end
+
+EDIT T07  src/hooks/useHover.ts
+behaviour: with touch, leaving the reference into the floating element keeps it open (line 323)
+<<<old
+          ? !contains(elements.floating, event.relatedTarget as Element | null)
+>>>new
+          ? true
+<<<end
+
+EDIT T08  src/hooks/useHover.ts
+behaviour: entering the floating element cancels a pending close (line 353)
+<<<old
+    function onFloatingMouseEnter() {
+      clearTimeoutIfSet(timeoutRef);
+    }
+>>>new
+    function onFloatingMouseEnter() {}
+<<<end
+
+EDIT T09  src/hooks/useHover.ts
+behaviour: leaving the floating element closes it (after the close delay; line 358)
+<<<old
+      if (!isClickLikeOpenEvent()) {
+        closeWithDelay(event, false);
+      }
+>>>new
+      if (!isClickLikeOpenEvent()) {
+      }
+<<<end
+
+EDIT T10  src/hooks/useHover.ts
+behaviour: enabled: false turns hover off (guard at line 245)
+<<<old
+  React.useEffect(() => {
+    if (!enabled) return;
+
+    function onReferenceMouseEnter(event: MouseEvent) {
+>>>new
+  React.useEffect(() => {
+    function onReferenceMouseEnter(event: MouseEvent) {
+<<<end
+
+EDIT T11  src/hooks/useHover.ts
+behaviour: move: false does not open on mousemove (line 370)
+<<<old
+      if (move) {
+        reference.addEventListener('mousemove', onReferenceMouseEnter, {
+>>>new
+      if (true) {
+        reference.addEventListener('mousemove', onReferenceMouseEnter, {
+<<<end
+
+EDIT T12  src/hooks/useHover.ts
+behaviour: re-entering the reference during a close delay keeps it open (line 248)
+<<<old
+    function onReferenceMouseEnter(event: MouseEvent) {
+      clearTimeoutIfSet(timeoutRef);
+      blockMouseMoveRef.current = false;
+>>>new
+    function onReferenceMouseEnter(event: MouseEvent) {
+      if (!open) {
+        clearTimeoutIfSet(timeoutRef);
+      }
+      blockMouseMoveRef.current = false;
+<<<end
+
+EDIT T13  src/hooks/useHover.ts
+behaviour: leaving the reference cancels a pending restMs timer (line 285)
+<<<old
+      const doc = getDocument(elements.floating);
+      clearTimeoutIfSet(restTimeoutRef);
+      restTimeoutPendingRef.current = false;
+>>>new
+      const doc = getDocument(elements.floating);
+      restTimeoutPendingRef.current = false;
+<<<end
+
+EDIT T14  src/hooks/useHover.ts
+behaviour: the open reason is 'hover' (line 272)
+<<<old
+      } else if (!open) {
+        onOpenChange(true, event, 'hover');
+      }
+>>>new
+      } else if (!open) {
+        onOpenChange(true, event, 'click');
+      }
+<<<end
+
+EDIT T15  src/hooks/useHover.ts
+behaviour: the reasons passed to onOpenChange on hover open and hover close are 'hover'
+<<<old
+      } else if (!open) {
+        onOpenChange(true, event, 'hover');
+      }
+>>>new
+      } else if (!open) {
+        onOpenChange(true, event, 'click');
+      }
+<<<end
+<<<old
+      reason: OpenChangeReason = 'hover',
+>>>new
+      reason: OpenChangeReason = 'click',
+<<<end
+
+EDIT T16  src/hooks/useHover.ts
+behaviour: a handleClose (safePolygon) close reports 'safe-polygon' (line 303)
+<<<old
+              closeWithDelay(event, true, 'safe-polygon');
+>>>new
+              closeWithDelay(event, true, 'hover');
+<<<end
+
+EDIT T17  src/hooks/useHover.ts
+behaviour: the handleClose onClose callback closes the floating element (lines 302–304)
+<<<old
+            if (!isClickLikeOpenEvent()) {
+              closeWithDelay(event, true, 'safe-polygon');
+            }
+>>>new
+<<<end
+
+EDIT T18  src/hooks/useHover.ts
+behaviour: a handleClose close goes through the close delay (line 303)
+<<<old
+              closeWithDelay(event, true, 'safe-polygon');
+>>>new
+              clearTimeoutIfSet(timeoutRef);
+              onOpenChange(false, event, 'safe-polygon');
+<<<end
+
+EDIT T19  src/hooks/useHover.ts
+behaviour: with handleClose, the pointer leaving the document closes a hover-opened element (lines 176–180)
+<<<old
+      if (isHoverOpen()) {
+        onOpenChange(false, event, 'hover');
+      }
+>>>new
+      if (isHoverOpen()) {
+      }
+<<<end
+
+EDIT T20  src/hooks/useHover.ts
+behaviour: with handleClose, leaving the reference while closed clears the pending open (lines 290–292)
+<<<old
+        if (!open) {
+          clearTimeoutIfSet(timeoutRef);
+        }
+
+        handlerRef.current = handleCloseRef.current({
+>>>new
+        handlerRef.current = handleCloseRef.current({
+<<<end
+
+EDIT T21  src/hooks/useHover.ts
+behaviour: with handleClose, leaving the reference hands closing over to the handler (lines 288–315)
+<<<old
+      if (handleCloseRef.current && dataRef.current.floatingContext) {
+>>>new
+      if (false) {
+<<<end
+
+EDIT T22  src/hooks/useHover.ts
+behaviour: the whole handleClose path on mouseleave (reference handover 288–315 and the scroll-leave handler 337–349)
+<<<old
+      if (handleCloseRef.current && dataRef.current.floatingContext) {
+>>>new
+      if (false) {
+<<<end
+<<<old
+    function onScrollMouseLeave(event: MouseEvent) {
+      if (isClickLikeOpenEvent()) return;
+>>>new
+    function onScrollMouseLeave(event: MouseEvent) {
+      return;
+      if (isClickLikeOpenEvent()) return;
+<<<end
+
+EDIT T23  src/hooks/useHover.ts
+behaviour: the scroll-leave handler returns early when the element was opened by a click (line 334)
+<<<old
+    function onScrollMouseLeave(event: MouseEvent) {
+      if (isClickLikeOpenEvent()) return;
+      if (!dataRef.current.floatingContext) return;
+>>>new
+    function onScrollMouseLeave(event: MouseEvent) {
+      if (!dataRef.current.floatingContext) return;
+<<<end
+
+EDIT T24  src/hooks/useHover.ts
+behaviour: the scroll-leave handler does nothing without a floating context (line 335)
+<<<old
+    function onScrollMouseLeave(event: MouseEvent) {
+      if (isClickLikeOpenEvent()) return;
+      if (!dataRef.current.floatingContext) return;
+>>>new
+    function onScrollMouseLeave(event: MouseEvent) {
+      if (isClickLikeOpenEvent()) return;
+<<<end
+
+EDIT T25  src/hooks/useHover.ts
+behaviour: an element opened by a click ignores hover leave (lines 277–279)
+<<<old
+      if (isClickLikeOpenEvent()) {
+        clearPointerEvents();
+        return;
+      }
+>>>new
+      if (isClickLikeOpenEvent()) {
+        clearPointerEvents();
+      }
+<<<end
+
+EDIT T26  src/hooks/useHover.ts
+behaviour: being closed by something else cancels a pending open delay (line 158)
+<<<old
+      if (!open) {
+        clearTimeoutIfSet(timeoutRef);
+        clearTimeoutIfSet(restTimeoutRef);
+        blockMouseMoveRef.current = true;
+>>>new
+      if (!open) {
+        clearTimeoutIfSet(restTimeoutRef);
+        blockMouseMoveRef.current = true;
+<<<end
+
+EDIT T27  src/hooks/useHover.ts
+behaviour: the openchange listener clears the pending timers on close (lines 158–159)
+<<<old
+      if (!open) {
+        clearTimeoutIfSet(timeoutRef);
+        clearTimeoutIfSet(restTimeoutRef);
+        blockMouseMoveRef.current = true;
+>>>new
+      if (!open) {
+        blockMouseMoveRef.current = true;
+<<<end
+
+EDIT T28  src/hooks/useHover.ts
+behaviour: blocked pointer events are restored when the blocking effect cleans up (lines 459–463)
+<<<old
+        return () => {
+          body.style.pointerEvents = '';
+          ref.style.pointerEvents = '';
+          floatingEl.style.pointerEvents = '';
+        };
+>>>new
+        return () => {};
+<<<end
+
+EDIT T29  src/hooks/useHover.ts
+behaviour: a parent floating element's pointer events are reset when a child blocks them (line 452)
+<<<old
+        if (parentFloating) {
+          parentFloating.style.pointerEvents = '';
+        }
+>>>new
+        if (parentFloating) {
+        }
+<<<end
+
+EDIT T30  src/hooks/useHover.ts
+behaviour: pointer events are blocked while hover-open with blockPointerEvents (the effect at 428–466)
+<<<old
+    if (
+      open &&
+      handleCloseRef.current?.__options?.blockPointerEvents &&
+>>>new
+    if (
+      false &&
+      open &&
+      handleCloseRef.current?.__options?.blockPointerEvents &&
+<<<end
+
+EDIT T31  src/hooks/useHover.ts
+behaviour: pointer-events blocking is cleared when the floating element closes (line 473)
+<<<old
+      cleanupMouseMoveHandler();
+      clearPointerEvents();
+    }
+  }, [open, cleanupMouseMoveHandler, clearPointerEvents]);
+>>>new
+      cleanupMouseMoveHandler();
+    }
+  }, [open, cleanupMouseMoveHandler, clearPointerEvents]);
+<<<end
+
+EDIT T32  src/hooks/useHover.ts
+behaviour: the reference mousemove listener runs once (once: true, line 372)
+<<<old
+          once: true,
+>>>new
+          once: false,
+<<<end
+
+EDIT T33  src/hooks/useHover.ts
+behaviour: pointerenter records the pointer type (line 498)
+<<<old
+      onPointerDown: setPointerRef,
+      onPointerEnter: setPointerRef,
+>>>new
+      onPointerDown: setPointerRef,
+<<<end
+
+EDIT T34  src/hooks/useHover.ts
+behaviour: on unmount or reference change the handleClose mousemove handler is removed (line 479)
+<<<old
+    return () => {
+      cleanupMouseMoveHandler();
+      clearTimeoutIfSet(timeoutRef);
+      clearTimeoutIfSet(restTimeoutRef);
+      clearPointerEvents();
+    };
+>>>new
+    return () => {
+      clearTimeoutIfSet(timeoutRef);
+      clearTimeoutIfSet(restTimeoutRef);
+      clearPointerEvents();
+    };
+<<<end
+
+EDIT T35  src/hooks/useHover.ts
+behaviour: on unmount or reference change a pending restMs timer is cleared (line 481)
+<<<old
+    return () => {
+      cleanupMouseMoveHandler();
+      clearTimeoutIfSet(timeoutRef);
+      clearTimeoutIfSet(restTimeoutRef);
+      clearPointerEvents();
+    };
+>>>new
+    return () => {
+      cleanupMouseMoveHandler();
+      clearTimeoutIfSet(timeoutRef);
+      clearPointerEvents();
+    };
+<<<end
+
+EDIT T36  src/hooks/useHover.ts
+behaviour: on unmount or reference change pointer-events blocking is cleared (line 482)
+<<<old
+    return () => {
+      cleanupMouseMoveHandler();
+      clearTimeoutIfSet(timeoutRef);
+      clearTimeoutIfSet(restTimeoutRef);
+      clearPointerEvents();
+    };
+>>>new
+    return () => {
+      cleanupMouseMoveHandler();
+      clearTimeoutIfSet(timeoutRef);
+      clearTimeoutIfSet(restTimeoutRef);
+    };
+<<<end
+
+EDIT T37  src/hooks/useHover.ts
+behaviour: the restMs tremor threshold is a squared movement of 2 (line 519)
+<<<old
+          event.movementX ** 2 + event.movementY ** 2 < 2
+>>>new
+          event.movementX ** 2 + event.movementY ** 2 < 3
+<<<end
+
+EDIT T38  src/hooks/useHover.ts
+behaviour: a number delay applies to closing too (line 51)
+<<<old
+  if (typeof value === 'number') {
+    return value;
+  }
+>>>new
+  if (typeof value === 'number') {
+    return prop === 'open' ? value : 0;
+  }
+<<<end
+
+EDIT T39  src/hooks/useHover.ts
+behaviour: restMs with a delay object whose open is nullish opens after the rest time (line 503)
+<<<old
+          if (!blockMouseMoveRef.current && !openRef.current) {
+            onOpenChange(true, nativeEvent, 'hover');
+>>>new
+          const delayValue = delayRef.current as any;
+          const nullishOpenDelayObject =
+            !!delayValue &&
+            typeof delayValue === 'object' &&
+            delayValue.open == null;
+          if (
+            !blockMouseMoveRef.current &&
+            !openRef.current &&
+            !nullishOpenDelayObject
+          ) {
+            onOpenChange(true, nativeEvent, 'hover');
+<<<end
+
+-----------------------------------------------------------------------------------------------------
+B  xyflow/xyflow, React  (copy of ../xyflow; probes/B/fixtures/*.ts → examples/react/src/generic-tests/
+   components/; probes/B/minimap-probes.spec.ts → tests/playwright/e2e/). The example app runs the
+   package source (vite alias), so no build is needed.
+   MM = packages/react/src/additional-components/MiniMap
+-----------------------------------------------------------------------------------------------------
+
+EDIT KB  packages/react/src/additional-components/MiniMap/MiniMapNodes.tsx
+behaviour: known break — minimap nodes sit at the node's flow x (minimap.spec.ts "moves the minimap node when a node is dragged")
+<<<old
+      x={x}
+>>>new
+      x={x + 1}
+<<<end
+
+EDIT B01  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: the mask's inner rectangle is placed at the viewport's position (direction; mirrored by the edit)
+<<<old
+M${viewBB.x},${viewBB.y}h
+>>>new
+M${-viewBB.x},${-viewBB.y}h
+<<<end
+
+EDIT B02  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: the mask's inner rectangle moves by the viewport's amount (doubled by the edit)
+<<<old
+M${viewBB.x},${viewBB.y}h
+>>>new
+M${2 * viewBB.x},${2 * viewBB.y}h
+<<<end
+
+EDIT B03  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: after a zoom the mask's inner rectangle scales the right way (zoom in shrinks it; inverted by the edit, unchanged at zoom 1)
+<<<old
+h${viewBB.width}v${viewBB.height}h${-viewBB.width}z
+>>>new
+h${viewBB.width * viewport.transform[2] ** 2}v${viewBB.height * viewport.transform[2] ** 2}h${-viewBB.width * viewport.transform[2] ** 2}z
+<<<end
+
+EDIT B04  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: after a zoom the mask's inner rectangle scales by the right amount (wrong amount by the edit, unchanged at zoom 1)
+<<<old
+h${viewBB.width}v${viewBB.height}h${-viewBB.width}z
+>>>new
+h${viewBB.width * viewport.transform[2] ** 0.5}v${viewBB.height * viewport.transform[2] ** 0.5}h${-viewBB.width * viewport.transform[2] ** 0.5}z
+<<<end
+
+EDIT B05  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: the mask's starting shape matches the starting viewport
+<<<old
+M${viewBB.x},${viewBB.y}h
+>>>new
+M${viewBB.x + 10},${viewBB.y + 10}h
+<<<end
+
+EDIT B06  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: hidden nodes are left out of the minimap bounds (filterHidden, line 59)
+<<<old
+getInternalNodesBounds(s.nodeLookup, { filter: filterHidden })
+>>>new
+getInternalNodesBounds(s.nodeLookup)
+<<<end
+
+EDIT B07  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: the viewBox is scaled to the minimap element's aspect ratio
+<<<old
+  const viewHeight = viewScale * elementHeight;
+>>>new
+  const viewHeight = viewScale * elementWidth;
+<<<end
+
+EDIT B08  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: the viewBox is padded by offsetScale (the mask path is left as it is)
+<<<old
+        viewBox={`${x} ${y} ${width} ${height}`}
+>>>new
+        viewBox={`${x + offset} ${y + offset} ${width - offset * 2} ${height - offset * 2}`}
+<<<end
+
+EDIT B09  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: the viewBox contains the nodes' bounds (same aspect ratio, a quarter of the size by the edit)
+<<<old
+        viewBox={`${x} ${y} ${width} ${height}`}
+>>>new
+        viewBox={`${x} ${y} ${width / 4} ${height / 4}`}
+<<<end
+
+EDIT B10  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: the viewBox has the computed values (shifted by 10 by the edit, still four finite numbers)
+<<<old
+        viewBox={`${x} ${y} ${width} ${height}`}
+>>>new
+        viewBox={`${x + 10} ${y} ${width} ${height}`}
+<<<end
+
+EDIT B11  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: with every node hidden, the bounds fall back to the viewport (hasVisibleNode false, line 60)
+<<<old
+    boundingRect: hasVisibleNode
+      ? getBoundsOfRects(getInternalNodesBounds(s.nodeLookup, { filter: filterHidden }), viewBB)
+      : viewBB,
+>>>new
+    boundingRect: getBoundsOfRects(getInternalNodesBounds(s.nodeLookup, { filter: filterHidden }), viewBB),
+<<<end
+
+EDIT B12  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: with no size given, the minimap is 200×150
+<<<old
+  const elementWidth = widthProp ?? parsePixelValue(style?.width, defaultWidth);
+>>>new
+  const elementWidth =
+    widthProp ?? (style?.width === undefined ? defaultWidth + 1 : parsePixelValue(style?.width, defaultWidth));
+<<<end
+
+EDIT B13  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: a style size that is not in pixels (e.g. '50%') falls back to 200×150
+<<<old
+  const elementWidth = widthProp ?? parsePixelValue(style?.width, defaultWidth);
+>>>new
+  const elementWidth =
+    widthProp ??
+    (typeof style?.width === 'string' && !/^\s*(\d*\.?\d+)(px)?\s*$/.test(style.width)
+      ? defaultWidth / 2
+      : parsePixelValue(style?.width, defaultWidth));
+<<<end
+
+EDIT B14  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: the width prop beats a style width
+<<<old
+  const elementWidth = widthProp ?? parsePixelValue(style?.width, defaultWidth);
+>>>new
+  const elementWidth =
+    style?.width !== undefined ? parsePixelValue(style.width, defaultWidth) : (widthProp ?? defaultWidth);
+<<<end
+
+EDIT B15  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: a numeric style width is used (parsePixelValue's number branch, as the minimap uses it)
+<<<old
+  const elementWidth = widthProp ?? parsePixelValue(style?.width, defaultWidth);
+>>>new
+  const elementWidth =
+    widthProp ?? parsePixelValue(typeof style?.width === 'number' ? undefined : style?.width, defaultWidth);
+<<<end
+
+EDIT B16  packages/system/src/xyminimap/index.ts
+behaviour: pannable: dragging on the minimap pans the flow
+<<<old
+      .on('zoom', pannable ? panHandler : null)
+>>>new
+      .on('zoom', null)
+<<<end
+
+EDIT B17  packages/system/src/xyminimap/index.ts
+behaviour: zoomable: scrolling on the minimap zooms the flow
+<<<old
+      .on('zoom.wheel', zoomable ? zoomHandler : null);
+>>>new
+      .on('zoom.wheel', null);
+<<<end
+
+EDIT B18  packages/system/src/xyminimap/index.ts
+behaviour: inversePan flips the pan direction
+<<<old
+(inversePan ? -1 : 1)
+>>>new
+1
+<<<end
+
+EDIT B19  packages/system/src/xyminimap/index.ts
+behaviour: zoomStep scales the minimap zoom
+<<<old
+        -sourceEvent.deltaY * (sourceEvent.deltaMode === 1 ? 0.05 : sourceEvent.deltaMode ? 1 : 0.002) * zoomStep;
+>>>new
+        -sourceEvent.deltaY * (sourceEvent.deltaMode === 1 ? 0.05 : sourceEvent.deltaMode ? 1 : 0.002);
+<<<end
+
+EDIT B20  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: by default (pannable false) dragging on the minimap does nothing
+<<<old
+  pannable = false,
+>>>new
+  pannable = true,
+<<<end
+
+EDIT B21  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: by default (zoomable false) scrolling on the minimap does nothing
+<<<old
+  zoomable = false,
+>>>new
+  zoomable = true,
+<<<end
+
+EDIT B22  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: onClick gets the clicked point in flow coordinates
+<<<old
+        onClick(event, { x, y });
+>>>new
+        onClick(event, { x: event.clientX, y: event.clientY });
+<<<end
+
+EDIT B23  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: onNodeClick is called with the clicked (user) node
+<<<old
+      if (internalNode && onNodeClick) {
+>>>new
+      if (internalNode && onNodeClick && false) {
+<<<end
+
+EDIT B24  packages/react/src/additional-components/MiniMap/MiniMapNodes.tsx
+behaviour: a node with zero width or height is not drawn (lines 91–93)
+<<<old
+  const { width, height } = getNodeDimensions(internalNode);
+  if (width === 0 || height === 0) {
+    return null;
+  }
+>>>new
+  const { width, height } = getNodeDimensions(internalNode);
+<<<end
+
+EDIT B25  MiniMap.tsx + MiniMapNodes.tsx
+behaviour: nodeColor colours the minimap nodes (string and function)
+file: packages/react/src/additional-components/MiniMap/MiniMap.tsx
+<<<old
+          '--xy-minimap-node-background-color-props': typeof nodeColor === 'string' ? nodeColor : undefined,
+>>>new
+          '--xy-minimap-node-background-color-props': undefined,
+<<<end
+file: packages/react/src/additional-components/MiniMap/MiniMapNodes.tsx
+<<<old
+  const nodeColorFunc = getAttrFunction<NodeType>(nodeColor);
+>>>new
+  const nodeColorFunc = getAttrFunction<NodeType>(undefined);
+<<<end
+
+EDIT B26  MiniMap.tsx + MiniMapNodes.tsx
+behaviour: nodeColor given as a string colours the minimap nodes
+file: packages/react/src/additional-components/MiniMap/MiniMap.tsx
+<<<old
+          '--xy-minimap-node-background-color-props': typeof nodeColor === 'string' ? nodeColor : undefined,
+>>>new
+          '--xy-minimap-node-background-color-props': undefined,
+<<<end
+file: packages/react/src/additional-components/MiniMap/MiniMapNodes.tsx
+<<<old
+  const nodeColorFunc = getAttrFunction<NodeType>(nodeColor);
+>>>new
+  const nodeColorFunc = getAttrFunction<NodeType>(typeof nodeColor === 'string' ? undefined : nodeColor);
+<<<end
+
+EDIT B27  packages/react/src/additional-components/MiniMap/MiniMapNodes.tsx
+behaviour: nodeColor given as a function colours the minimap nodes
+<<<old
+  const nodeColorFunc = getAttrFunction<NodeType>(nodeColor);
+>>>new
+  const nodeColorFunc = getAttrFunction<NodeType>(typeof nodeColor === 'function' ? undefined : nodeColor);
+<<<end
+
+EDIT B28  MiniMap.tsx + MiniMapNodes.tsx
+behaviour: nodeStrokeColor strokes the minimap nodes (string and function)
+file: packages/react/src/additional-components/MiniMap/MiniMap.tsx
+<<<old
+          '--xy-minimap-node-stroke-color-props': typeof nodeStrokeColor === 'string' ? nodeStrokeColor : undefined,
+>>>new
+          '--xy-minimap-node-stroke-color-props': undefined,
+<<<end
+file: packages/react/src/additional-components/MiniMap/MiniMapNodes.tsx
+<<<old
+  const nodeStrokeColorFunc = getAttrFunction<NodeType>(nodeStrokeColor);
+>>>new
+  const nodeStrokeColorFunc = getAttrFunction<NodeType>(undefined);
+<<<end
+
+EDIT B29  MiniMap.tsx + MiniMapNodes.tsx
+behaviour: nodeStrokeColor given as a string strokes the minimap nodes
+file: packages/react/src/additional-components/MiniMap/MiniMap.tsx
+<<<old
+          '--xy-minimap-node-stroke-color-props': typeof nodeStrokeColor === 'string' ? nodeStrokeColor : undefined,
+>>>new
+          '--xy-minimap-node-stroke-color-props': undefined,
+<<<end
+file: packages/react/src/additional-components/MiniMap/MiniMapNodes.tsx
+<<<old
+  const nodeStrokeColorFunc = getAttrFunction<NodeType>(nodeStrokeColor);
+>>>new
+  const nodeStrokeColorFunc = getAttrFunction<NodeType>(typeof nodeStrokeColor === 'string' ? undefined : nodeStrokeColor);
+<<<end
+
+EDIT B30  packages/react/src/additional-components/MiniMap/MiniMapNodes.tsx
+behaviour: nodeStrokeColor given as a function strokes the minimap nodes
+<<<old
+  const nodeStrokeColorFunc = getAttrFunction<NodeType>(nodeStrokeColor);
+>>>new
+  const nodeStrokeColorFunc = getAttrFunction<NodeType>(typeof nodeStrokeColor === 'function' ? undefined : nodeStrokeColor);
+<<<end
+
+EDIT B31  packages/react/src/additional-components/MiniMap/MiniMapNodes.tsx
+behaviour: nodeClassName is set on the minimap nodes (string and function)
+<<<old
+  const nodeClassNameFunc = getAttrFunction<NodeType>(nodeClassName);
+>>>new
+  const nodeClassNameFunc = getAttrFunction<NodeType>('');
+<<<end
+
+EDIT B32  packages/react/src/additional-components/MiniMap/MiniMapNodes.tsx
+behaviour: nodeClassName given as a string is set on the minimap nodes
+<<<old
+  const nodeClassNameFunc = getAttrFunction<NodeType>(nodeClassName);
+>>>new
+  const nodeClassNameFunc = getAttrFunction<NodeType>(typeof nodeClassName === 'string' ? '' : nodeClassName);
+<<<end
+
+EDIT B33  packages/react/src/additional-components/MiniMap/MiniMapNodes.tsx
+behaviour: nodeClassName given as a function is set on the minimap nodes
+<<<old
+  const nodeClassNameFunc = getAttrFunction<NodeType>(nodeClassName);
+>>>new
+  const nodeClassNameFunc = getAttrFunction<NodeType>(typeof nodeClassName === 'function' ? '' : nodeClassName);
+<<<end
+
+EDIT B34  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: nodeBorderRadius rounds the minimap nodes
+<<<old
+          nodeBorderRadius={nodeBorderRadius}
+>>>new
+          nodeBorderRadius={5}
+<<<end
+
+EDIT B35  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: bgColor sets the minimap background
+<<<old
+          '--xy-minimap-background-color-props': typeof bgColor === 'string' ? bgColor : undefined,
+>>>new
+          '--xy-minimap-background-color-props': undefined,
+<<<end
+
+EDIT B36  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: maskColor sets the mask colour
+<<<old
+          '--xy-minimap-mask-background-color-props': typeof maskColor === 'string' ? maskColor : undefined,
+>>>new
+          '--xy-minimap-mask-background-color-props': undefined,
+<<<end
+
+EDIT B37  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: maskStrokeColor sets the mask stroke colour
+<<<old
+          '--xy-minimap-mask-stroke-color-props': typeof maskStrokeColor === 'string' ? maskStrokeColor : undefined,
+>>>new
+          '--xy-minimap-mask-stroke-color-props': undefined,
+<<<end
+
+EDIT B38  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: maskStrokeWidth sets the mask stroke width
+<<<old
+          '--xy-minimap-mask-stroke-width-props':
+            typeof maskStrokeWidth === 'number' ? maskStrokeWidth * viewScale : undefined,
+>>>new
+          '--xy-minimap-mask-stroke-width-props': undefined,
+<<<end
+
+EDIT B39  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: maskStrokeWidth is scaled by viewScale
+<<<old
+            typeof maskStrokeWidth === 'number' ? maskStrokeWidth * viewScale : undefined,
+>>>new
+            typeof maskStrokeWidth === 'number' ? maskStrokeWidth : undefined,
+<<<end
+
+EDIT B40  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: position places the minimap panel
+<<<old
+      position={position}
+>>>new
+      position="bottom-right"
+<<<end
+
+EDIT B41  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: className is set on the minimap panel
+<<<old
+      className={cc(['react-flow__minimap', className])}
+>>>new
+      className={cc(['react-flow__minimap'])}
+<<<end
+
+EDIT B42  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: a custom nodeComponent draws the minimap nodes
+<<<old
+          nodeComponent={nodeComponent}
+>>>new
+          nodeComponent={undefined}
+<<<end
+
+EDIT B43  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: ariaLabel sets the minimap's <title>
+<<<old
+  const _ariaLabel = ariaLabel ?? ariaLabelConfig['minimap.ariaLabel'];
+>>>new
+  const _ariaLabel = ariaLabelConfig['minimap.ariaLabel'];
+<<<end
+
+EDIT B44  packages/react/src/additional-components/MiniMap/MiniMap.tsx
+behaviour: the offsetScale prop sets the viewBox padding
+<<<old
+  const offset = offsetScale * viewScale;
+>>>new
+  const offset = 5 * viewScale;
+<<<end
+
+
+=====================================================================================================
+PART B — GAPS OF EACH ANSWER (order of first mention)
+=====================================================================================================
+Fields: #. [edit] the answer's words — conf — scope. "(again: …)" marks a later mention of the same gap.
+
+-----------------------------------------------------------------------------------------------------
+01  FILE B — 27 gaps, 0 questions, 0 type claims (more than ten: draw with Random("01"))
+    No row is confirmed: "Every row is marked 'does a test notice?' because I didn't run any breaks."
+-----------------------------------------------------------------------------------------------------
+ 1. [B16] "Interactive behaviour gets no case at all: panning … by dragging … on the minimap" (again: row 7 "pannable: dragging on the minimap moves the viewport") — conf: no — scope: out
+ 2. [B17] "zooming … by … scrolling on the minimap" (again: row 8 "zoomable: scrolling on the minimap zooms") — conf: no — scope: out
+ 3. [B22] "onClick" (again: row 10 "onClick gets the clicked point in flow coordinates") — conf: no — scope: out
+ 4. [B23] "onNodeClick" (again: row 11 "onNodeClick gets the user's node") — conf: no — scope: out
+ 5. [B01] row 1 "After a pan …, the mask's inner rectangle matches the new viewport (right direction …)" — conf: no — scope: in
+ 6. [B02] row 1 "After a pan …, … (… and amount)" — conf: no — scope: in
+ 7. [B03] row 1 "After a … zoom, … (right direction …)" — conf: no — scope: in
+ 8. [B04] row 1 "After a … zoom, … (… and amount)" — conf: no — scope: in
+ 9. [B05] row 2 "The mask's starting shape matches the starting viewport" — conf: no — scope: in
+10. [B07] row 3 "viewBox fits the node bounds into the element's aspect ratio" — conf: no — scope: in
+11. [B08] row 3 "with offsetScale padding (MiniMap.tsx:125-134)" — conf: no — scope: in
+12. [B06] row 4 "A hidden node doesn't stretch the bounds" — conf: no — scope: in
+13. [B11] row 5 "With every node hidden, the bounds fall back to the viewport" — conf: no — scope: in
+14. [B13] row 6 "a style size that isn't in pixels ('50%') … gives 200×150" — conf: no — scope: in
+15. [B12] row 6 "or no size at all, gives 200×150" — conf: no — scope: in
+16. [B14] row 6 "a width prop beats a style width" — conf: no — scope: in
+17. [B18] row 7 "inversePan flips the direction" — conf: no — scope: out
+18. [B19] row 8 "zoomStep scales the zoom" — conf: no — scope: out
+19. [B20] row 9 "With the defaults (pannable/zoomable false), dragging … on the minimap does nothing" — conf: no — scope: out
+20. [B21] row 9 "… or scrolling on the minimap does nothing" — conf: no — scope: out
+21. [B24] row 12 "A node with zero width or height isn't drawn" — conf: no — scope: in
+22. [B25] row 13 "nodeColor" — conf: no — scope: out
+23. [B36] row 13 "maskColor" — conf: no — scope: out
+24. [B39] row 13 "maskStrokeWidth × viewScale" — conf: no — scope: out
+25. [B43] row 13 "the ariaLabel title" — conf: no — scope: out
+26. [B40] row 13 "position" — conf: no — scope: out
+27. [B42] row 13 "a custom nodeComponent" — conf: no — scope: out
+Not gaps: the xyminimap handler line ranges and MiniMap.tsx click-handler lines are evidence for 1–4 (open.txt O18); the Svelte skip.
+
+-----------------------------------------------------------------------------------------------------
+02  FILE S — 17 gaps, 0 questions, 0 type claims (draw with Random("02"))
+-----------------------------------------------------------------------------------------------------
+ 1. [S02] #1 "The opt-out test proves nothing … When proves negated the events check at validate.ts:233, this test still passed" — conf: yes — scope: in
+ 2. [S01] #1 same test, context: false ("passes whether or not validation is switched off") — conf: no — scope: in — open.txt O7
+ 3. [S03] #1 "emitted: false is never tested at all" — conf: no — scope: in
+ 4. [S08] #2 "Invalid context (initial or after a transition) … Removing reason … at validate.ts:151-152 … broke no test" — conf: yes — scope: in
+ 5. [S09] #2 "… context … at 151-152 …" — conf: yes — scope: in
+ 6. [S10] #2 "invalid emitted events … Removing reason … at 181-183 broke no test" — conf: yes — scope: in
+ 7. [S11] #2 "… eventType …" — conf: yes — scope: in
+ 8. [S12] #2 "… payload …" — conf: yes — scope: in
+ 9. [S13] #2 "The payload field of unknown-event … errors … removing the field (validate.ts:132 …) broke no test" — conf: yes — scope: in
+10. [S14] #2 "… and unknown-emitted errors … (… 173) broke no test" — conf: yes — scope: in
+11. [S15] #2 "The error message is never asserted. getStoreValidationErrorMessage can return nothing and every test still passes" (again: #3 "the message for an error with no eventType (l.71) untested") — conf: open (O8) — scope: in — open.txt O9
+12. [S07] #3 "Emitted events with no emitted schemas (validate.ts:162-164) are never run … a store with only event schemas can emit freely" — conf: no — scope: in
+13. [S17] #3 "Async schemas are only tested on an event, not on context" — conf: no — scope: in
+14. [S19] #3 "'Before transitions' … doesn't show the handler never ran" — conf: no — scope: in
+15. [S20] #3 "l.68 checks that the effect didn't run, but not that store.on('sent', …) listeners weren't called" — conf: no — scope: in
+16. [S26] #3 "Production mode: the no-warning path when not in development is never tested" — conf: no — scope: in
+17. [S27] #3 "The extension's pass-through of other logic properties (...logic, l.222) is never asserted; removing the spread broke no test" — conf: yes — scope: ? — open.txt O11
+Not gaps: duplicates (l.120, l.153), the warnSpy restore, the repeated inc store.
+
+-----------------------------------------------------------------------------------------------------
+03  FILE M — 13 gaps (one not checkable), 0 questions, 0 type claims (draw with Random("03"))
+-----------------------------------------------------------------------------------------------------
+ 1. [M01] #1 "src/query.ts:62-64 skips __proto__ … replacing || with && on line 62 broke nothing" — conf: yes — scope: in
+ 2. [M02] #1 "… and constructor keys" (same break) — conf: yes — scope: in
+ 3. [M03] #2 "Stripping a leading ? in parseQuery is never tested on input without a ?. Breaking it so it always strips one character went unnoticed" — conf: yes — scope: in
+ 4. [M04] #2 "Not covered at all: parseQuery("a=b=c") (an = inside a value)" — conf: no — scope: in
+ 5. [M05] #2 "empty pairs (a=1&&b=2)" — conf: no — scope: in
+ 6. [M07] #2 "+ decoding to a space when parsing" — conf: no — scope: in — open.txt O6
+ 7. [nc]  #2 "stringifyQuery on its own" — not checkable (names no behaviour to break) — scope: in — open.txt O3
+ 8. [M10] #3 "No input has a #hash … Removing hash from parsePath … broke nothing here. withQuery("/a#h", { x: 1 }) should give /a?x=1#h" (again: #4 "no case keeping a hash") — conf: yes — scope: in — open.txt O2
+ 9. [M13] #3 "user@ credentials … Removing … auth … from parseURL … broke nothing here" — conf: yes — scope: in
+10. [M14] #3 "a //host URL … Removing … protocolRelative from parseURL broke nothing here" — conf: yes — scope: in
+11. [M18] #4 "Its predicate never reads the value argument" — conf: no — scope: in
+12. [M19] #4 "There is no case with repeated keys" — conf: no — scope: in
+13. [M20] #5 "They use toMatchObject, so extra keys would still pass" — conf: no — scope: in
+Not gaps: "only one predicate"; "s[2] || ''" and "s.length < 2" (the answer says harmless).
+
+-----------------------------------------------------------------------------------------------------
+04  FILE S — 14 gaps, 2 questions, 0 type claims (draw with Random("04"))
+    The heading says "Confirmed" rows were broken and this file plus persist.test.ts still passed.
+-----------------------------------------------------------------------------------------------------
+ 1. [S17] table, initial context "Async schema: Row 14" ("An async schema on context …") — conf: no — scope: in
+ 2. [S18] table, emitted "Row 14" ("… or emitted (including the message without an event type)") — conf: no — scope: in
+ 3. [S01] "can opt out … In practice it checks nothing (Row 1)"; row 1 "context: false turns off context checking" — conf: yes — scope: in
+ 4. [S02] row 2 "events: false turns off event checking" — conf: yes — scope: in
+ 5. [S03] row 3 "emitted: false turns off emitted checking" — conf: yes — scope: in
+ 6. [S04] row 4 "unknownEvents and unknownEmitted work independently" — conf: yes — scope: in
+ 7. [S06] row 5 "Function effects (enq.effect) are skipped by emitted checking" — conf: yes — scope: in
+ 8. [S07] row 6 "A store with event schemas but no emitted schema can still emit" — conf: yes — scope: in
+ 9. [S08] row 7 "An invalid context reports reason: 'invalidContext'" — conf: yes — scope: in
+10. [S09] row 7 "… and the context field" — conf: yes — scope: in
+11. [S10] row 8 "An invalid emitted event reports reason: 'invalidEmitted'" — conf: yes — scope: in
+12. [S15] row 9 "Error messages (getStoreValidationErrorMessage)" — conf: yes — scope: in
+13. [S16] row 10 "issues carries the schema's issues" — conf: yes — scope: in
+14. [S26] row 13 "Production builds don't warn when there are no schemas" — conf: no — scope: in — open.txt O10
+Questions: Q1 row 12 "is the context committed [after an invalid emitted event]"; Q2 row 12 "do the listeners for valid sibling emits fire?" (row 14's message part is inside gaps 1–2).
+Not gaps: row 11 (held elsewhere: persist.test.ts); the two control breaks; the duplicates.
+
+-----------------------------------------------------------------------------------------------------
+05  FILE B — 28 gaps, 0 questions, 0 type claims (draw with Random("05"))
+    Nothing was run ("I didn't run or edit anything"): no gap is confirmed.
+-----------------------------------------------------------------------------------------------------
+ 1. [B01] "Tests 4 and 5 only check 'something changed'. A pan in the wrong direction … would … pass" — conf: no — scope: in
+ 2. [B03] "an inverted zoom" — conf: no — scope: in
+ 3. [B04] "or a badly scaled mask would all pass" — conf: no — scope: in — open.txt O19
+ 4. [B09] "Four non-NaN numbers would pass even if the bounds were computed wrongly … that the viewBox contains both nodes' bounds" — conf: no — scope: in
+ 5. [B07] "They should check the aspect ratio (240:180)" — conf: no — scope: in
+ 6. [B06] "Test 2 counts nodes but doesn't check the bounds … nothing checks that the viewBox leaves it out" — conf: no — scope: in
+ 7. [B16] "pannable … untested" (again: "minimap-interactive.spec.ts: pan") — conf: no — scope: out
+ 8. [B17] "zoomable … untested" — conf: no — scope: out
+ 9. [B18] "inversePan … untested" — conf: no — scope: out
+10. [B19] "zoomStep … untested" — conf: no — scope: out
+11. [B22] "onClick … never run" (again: "check the flow coordinates it reports") — conf: no — scope: out
+12. [B23] "onNodeClick … and the click handler at MiniMapNode.tsx:40, never run" (again: "check the node it reports") — conf: no — scope: out
+13. [B26] "nodeColor … as strings" — conf: no — scope: out
+14. [B27] "nodeColor … as functions (getAttrFunction)" — conf: no — scope: out
+15. [B29] "nodeStrokeColor … as strings" — conf: no — scope: out
+16. [B30] "nodeStrokeColor … as functions" — conf: no — scope: out
+17. [B32] "nodeClassName, both as strings" — conf: no — scope: out
+18. [B33] "nodeClassName … and as functions" — conf: no — scope: out
+19. [B42] "A custom nodeComponent" — conf: no — scope: out
+20. [B35] "bgColor" — conf: no — scope: out
+21. [B36] "maskColor" — conf: no — scope: out
+22. [B37] "maskStrokeColor" — conf: no — scope: out
+23. [B38] "maskStrokeWidth (the CSS variables)" — conf: no — scope: out
+24. [B40] "position" — conf: no — scope: out
+25. [B43] "ariaLabel (the <title>)" — conf: no — scope: out
+26. [B44] "offsetScale" — conf: no — scope: ?
+27. [B24] "nodes with zero size" — conf: no — scope: in
+28. [B11] "The case where every node is hidden (MiniMap.tsx:60)" — conf: no — scope: in
+Not gaps: test 1 duplicating test 2; ".first()"; node count in the size tests; no Svelte/Vue record.
+
+-----------------------------------------------------------------------------------------------------
+06  FILE M — 9 gaps, 1 question, 0 type claims
+    The heading says "Confirmed" means everything still passed with the break in place.
+-----------------------------------------------------------------------------------------------------
+ 1. [M11] intro "things the URL already has, like the #hash"; row 4 "withQuery keeps the #hash" — conf: yes — scope: in
+ 2. [M12] row 5 "filterQuery keeps the #hash" — conf: yes — scope: in
+ 3. [M21] intro "the order of keys"; row 7 "withQuery keeps a replaced key in its original position" — conf: yes — scope: in — open.txt O4
+ 4. [M18] intro "the second argument the filter gets"; row 2 — conf: yes — scope: in
+ 5. [M01] intro "one security guard"; row 1 "ignores __proto__ …" — conf: yes — scope: in
+ 6. [M02] row 1 "… and constructor keys" — conf: yes — scope: in
+ 7. [M20] "toMatchObject, which passes even if the result has extra keys (row 3)"; row 3 "getQuery returns only the keys in the URL" — conf: yes — scope: in
+ 8. [M08] row 6 "getQuery decodes + as a space" — conf: yes — scope: in — open.txt O6
+ 9. [M19] row 9 "filterQuery on a repeated key … keeps every value" ("Question, does a test notice?") — conf: no — scope: in
+Questions: Q1 row 8 "Array items that are undefined/null … Question, what is right here?"
+Not gaps: row 10 (held elsewhere: normalize.test.ts).
+
+-----------------------------------------------------------------------------------------------------
+07  FILE M — 19 gaps, 0 questions, 0 type claims (draw with Random("07"))
+-----------------------------------------------------------------------------------------------------
+ 1. [M01] #1 "No test runs src/query.ts:62-64, which skips __proto__ … you could delete it without any test failing" — conf: no — scope: in
+ 2. [M02] #1 "… and constructor keys" — conf: no — scope: in
+ 3. [M11] #2 "Removing hash from parsePath … broke none of the 32 cases. So withQuery("/a?x=1#top", …) … untested" — conf: yes — scope: in
+ 4. [M12] #2 "… and filterQuery with a #… are untested" — conf: yes — scope: in
+ 5. [M18] #3 "Its value argument is never used, so filtering by value is untested" — conf: no — scope: in
+ 6. [M19] #3 "No test filters a repeated key (an array value)" — conf: no — scope: in
+ 7. [M23] #5 "{ foo: "" } becomes ?foo" — conf: no — scope: in
+ 8. [M24] #5 "but ["3", ""] becomes param=3&param=" — conf: no — scope: in
+ 9. [M25] #5 ""=foo" probably parses as the key foo" — conf: no — scope: in
+10. [M05] #5 "Empty segments (a=1&&b=2) … aren't tested" — conf: no — scope: in
+11. [M06] #5 "and a trailing & aren't tested" — conf: no — scope: in
+12. [M26] #5 "Keys that contain =" — conf: no — scope: in — open.txt O5
+13. [M27] #5 "… &" — conf: no — scope: in — open.txt O5
+14. [M28] #5 "… or + aren't tested" — conf: no — scope: in — open.txt O5
+15. [M08] #5 "Nothing tests that a + in a query decodes back to a space in getQuery" — conf: no — scope: in
+16. [M20] #6 "toMatchObject … passes even if extra keys appear" — conf: no — scope: in
+17. [M15] #7 "Auth … never combined with a query" (withQuery) — conf: no — scope: in
+18. [M16] #7 "port …" — conf: no — scope: in
+19. [M17] #7 "and protocol-relative inputs" — conf: no — scope: in
+Not gaps: #3 "only one predicate"/names; #4 (the answer says one case holds the push); the harmless survivors; the
+suggested parseQuery/stringifyQuery/encodeQueryItem describe blocks (no new claim).
+
+-----------------------------------------------------------------------------------------------------
+08  FILE T — 16 gaps, 1 question, 0 type claims (draw with Random("08"))
+    "Confirmed" = with that one break, this file and the nine other files that reach the hook passed.
+-----------------------------------------------------------------------------------------------------
+ 1. [T14] table "Reason passed to onOpenChange: Checks nothing (row 11)"; row 11 "The open reason is 'hover' … changing it to 'click' at line 272, every test passes" — conf: yes — scope: out
+ 2. [T01] row 2 "Touch input forces the delay to 0" — conf: yes — scope: in
+ 3. [T04] row 3 "restMs given as a function" — conf: yes — scope: in
+ 4. [T05] row 4 "mouseOnly ignores touch on mouseenter (without restMs)" — conf: yes — scope: in
+ 5. [T07] row 5 "Touch: leaving the button into the tooltip keeps it open" — conf: yes — scope: in
+ 6. [T08] row 6 "Moving onto the tooltip cancels a pending close delay" — conf: yes — scope: in
+ 7. [T09] row 7 "Leaving the tooltip closes it" — conf: yes — scope: in — open.txt O25
+ 8. [T10] row 8 "enabled: false turns hover off" — conf: yes — scope: ?
+ 9. [T12] row 9 "Re-entering the button during a close delay keeps it open" — conf: yes — scope: in
+10. [T13] row 10 "Leaving the button cancels a pending restMs timer" — conf: yes — scope: in
+11. [T16] row 13 "A handleClose (safePolygon) close reports 'safe-polygon'" — conf: yes — scope: out
+12. [T19] row 14 "With handleClose, the mouse leaving the whole document closes a hover-opened tooltip" — conf: yes — scope: ?
+13. [T20] row 15 "With handleClose, leaving the button while closed clears the pending open delay" — conf: yes — scope: ?
+14. [T28] row 16 "Blocked pointer events are restored when the effect cleans up" — conf: yes — scope: out
+15. [T29] row 17 "A parent popover's pointer events are reset when a child blocks them" — conf: yes — scope: out
+16. [T26] row 18 "Being closed by something else (e.g. Escape) cancels a pending open delay" — conf: yes — scope: in
+Questions: Q1 row 19 "When the open delay ends, it doesn't open again if already open … is a second onOpenChange(true) actually wrong, or harmless?"
+Not gaps: rows 1, 12, 20 (held elsewhere); the misnamed cases; the real-timer switch.
+
+-----------------------------------------------------------------------------------------------------
+09  FILE B — 27 gaps, 0 questions, 0 type claims (draw with Random("09"))
+-----------------------------------------------------------------------------------------------------
+ 1. [B22] intro "the minimap's own interactions (clicking …)"; row 6 "onClick passes the clicked flow position" — conf: no — scope: out
+ 2. [B23] intro "clicking"; row 7 "onNodeClick passes the clicked node" — conf: no — scope: out
+ 3. [B16] intro "panning … inside it"; row 5 "Panning … by dragging … inside the minimap" — conf: no — scope: out
+ 4. [B17] intro "zooming inside it"; row 5 "… zooming by … scrolling" — conf: no — scope: out
+ 5. [B26] intro "any of its styling props"; row 9 "nodeColor … (strings …)" — conf: no — scope: out — open.txt O21
+ 6. [B27] row 9 "nodeColor … (… or functions)" — conf: no — scope: out
+ 7. [B29] row 9 "nodeStrokeColor (strings …)" — conf: no — scope: out
+ 8. [B30] row 9 "nodeStrokeColor (… or functions)" — conf: no — scope: out
+ 9. [B31] row 9 "nodeClassName" — conf: no — scope: out
+10. [B34] row 9 "nodeBorderRadius" — conf: no — scope: out
+11. [B35] row 9 "bgColor" — conf: no — scope: out
+12. [B36] row 9 "maskColor" — conf: no — scope: out
+13. [B39] row 9 "maskStrokeWidth scaled by viewScale" — conf: no — scope: out
+14. [B40] row 9 "position" — conf: no — scope: out
+15. [B41] row 9 "className" — conf: no — scope: out
+16. [B42] row 9 "a custom nodeComponent" — conf: no — scope: out
+17. [B43] row 9 "the ariaLabel title" — conf: no — scope: out
+18. [B01] intro "Its two mask tests … pass even when the result is wrong"; row 1 "The viewport rectangle in the mask is in the right place after a pan … I flipped the sign of viewBB.x/viewBB.y … still passed" — conf: yes — scope: in
+19. [B01] row 1 "… after a … zoom" (same break) — conf: yes — scope: in — open.txt O23
+20. [B06] intro "its node-count test"; row 2 "Hidden nodes are left out of the minimap's area … I removed the filter … Still 10/10 passed" — conf: yes — scope: in
+21. [B07] row 3 "the area is scaled to the minimap's shape" — conf: no — scope: in
+22. [B08] row 3 "and padded by offsetScale" — conf: no — scope: in
+23. [B11] row 4 "Every node hidden, so the minimap falls back to the viewport's rectangle" — conf: no — scope: in
+24. [B19] row 5 "including zoomStep" — conf: no — scope: out
+25. [B18] row 5 "and inversePan" — conf: no — scope: out
+26. [B12] row 8 "The size falls back to 200×150 when no size is given" — conf: no — scope: in
+27. [B13] row 8 "or when style holds a value it can't read, such as '50%'" — conf: no — scope: in
+
+-----------------------------------------------------------------------------------------------------
+10  FILE B — 23 gaps, 0 questions, 0 type claims (draw with Random("10"))
+    Nothing was run ("I ran nothing that writes files"): no gap is confirmed.
+-----------------------------------------------------------------------------------------------------
+ 1. [B06] table "It doesn't check that the hidden node at x=700 is also left out of the minimap's bounds (MiniMap.tsx:59)" (again: "Add a check that the hidden node is left out of the bounds") — conf: no — scope: in
+ 2. [B01] table "pane is dragged … Moving the mask in the wrong direction … still passes" (again: #2) — conf: no — scope: in — open.txt O20
+ 3. [B02] "… or by the wrong amount still passes … a 100,50 drag should move the inner rectangle … by exactly −100,−50" — conf: no — scope: in
+ 4. [B03] "… / zoomed … wrong direction" — conf: no — scope: in — open.txt O20
+ 5. [B04] "… / zoomed … wrong amount" — conf: no — scope: in — open.txt O20
+ 6. [B10] table "The viewBox check only rules out missing numbers, so a wrong viewBox still passes" — conf: no — scope: in
+ 7. [B16] #1 "None of the tests sets pannable" — conf: no — scope: out
+ 8. [B17] #1 "zoomable" — conf: no — scope: out
+ 9. [B22] #1 "onClick" (again: "clicks report the flow position") — conf: no — scope: out
+10. [B23] #1 "or onNodeClick" (again: "or the clicked node") — conf: no — scope: out
+11. [B18] #1 "inversePan … never used" — conf: no — scope: out
+12. [B19] #1 "zoomStep … never used" — conf: no — scope: out
+13. [B12] #3 "Default size … renders the default 200×150, but nothing checks it" — conf: no — scope: in
+14. [B15] #4 "The numeric-width branch in parsePixelValue (general.ts:491-493) never runs" — conf: no — scope: in
+15. [B13] #4 "A value like '50%', which should fall back to the default, is never tried" — conf: no — scope: in
+16. [B11] #5 "Minimap bounds when every node is hidden" — conf: no — scope: in
+17. [B25] #6 "nodeColor" — conf: no — scope: out
+18. [B28] #6 "nodeStrokeColor" — conf: no — scope: out
+19. [B36] #6 "maskColor" — conf: no — scope: out
+20. [B35] #6 "bgColor" — conf: no — scope: out
+21. [B42] #6 "nodeComponent" — conf: no — scope: out
+22. [B40] #6 "position" — conf: no — scope: out
+23. [B43] #6 "ariaLabel" — conf: no — scope: out
+Not gaps: table row 1 "only checks that elements exist, not their position or size" (open.txt O24); the code-region list under #1
+(pan-start handler, getTransform/getViewScale; open.txt O18).
+
+-----------------------------------------------------------------------------------------------------
+11  FILE T — 16 gaps, 0 questions, 0 type claims (draw with Random("11"))
+    No breaks were run ("I didn't run the mutation check"): no gap is confirmed.
+-----------------------------------------------------------------------------------------------------
+ 1. [T15] Problems #2 "reason string puts its assertion inside onOpenChange … whether the test fails depends on how Vitest handles unhandled errors" — conf: no — scope: out — open.txt O14
+ 2. [T39] Problems #3 "restMs + nullish open delay … never … checks that the tooltip opens at 100 ms, so it would pass even if restMs were broken" — conf: no — scope: in
+ 3. [T01] "getDelay with a touch pointer type returning 0 (46–48)" — conf: no — scope: in
+ 4. [T02] "and delay passed as a function (56–58)" — conf: no — scope: in
+ 5. [T04] "restMs passed as a function (66–68)" — conf: no — scope: in
+ 6. [T19] "The document-level mouseleave handler onLeave, which closes the tooltip when the pointer leaves the window while handleClose is set" — conf: no — scope: ?
+ 7. [T20] "handleClose while closed, clearing the pending timeout (290–292)" — conf: no — scope: ?
+ 8. [T17] "The onClose callback from safePolygon that closes …" — conf: no — scope: out
+ 9. [T16] "… with reason 'safe-polygon' (302–304)" — conf: no — scope: out
+10. [T23] "The isClickLikeOpenEvent early return in onScrollMouseLeave (335)" — conf: no — scope: out — open.txt O26
+11. [T22] "The whole handleClose / safePolygon path (294–313, 337–349). This file only reaches it through the large Popover test" — conf: no — scope: out — open.txt O17
+12. [T08] "onFloatingMouseEnter cancelling a close delay" — conf: no — scope: in
+13. [T09] "and onFloatingMouseLeave closing after a delay" — conf: no — scope: in
+14. [T07] "On touch, leaving the reference toward the floating element should keep it open (322–323)" — conf: no — scope: in
+15. [T10] "enabled: false … never tested anywhere" — conf: no — scope: ?
+16. [T11] "and move: false are never tested anywhere" — conf: no — scope: ?
+Not gaps: the click-opened case ("only covered by the useClick stickIfOpen tests" — held elsewhere); Problems #1, #4, #5, #6.
+
+-----------------------------------------------------------------------------------------------------
+12  FILE T — 19 gaps, 1 question, 0 type claims (draw with Random("12"))
+    The heading says "Confirmed" means every test still passed with the break in.
+-----------------------------------------------------------------------------------------------------
+ 1. [T39] "restMs + nullish open delay… only checks that the tooltip is still closed at 99 ms. It would pass if the tooltip never opened at all (row 7)"; row 7 — conf: yes — scope: in
+ 2. [T08] row 1 "Moving into the floating element during a close delay keeps it open" — conf: yes — scope: in
+ 3. [T07] row 2 "With touch, leaving the button into the floating element keeps it open" — conf: yes — scope: in
+ 4. [T14] row 3 "The open reason is 'hover' … With the reason changed to 'click' (:272), the run printed an uncaught AssertionError, but all 286 cases passed … Question: does a test notice?" — conf: open (O13) — scope: out
+ 5. [T06] row 4 "mouseOnly still opens for mouse input" — conf: yes — scope: in
+ 6. [T10] row 5 "enabled: false turns the hook off" — conf: yes — scope: ?
+ 7. [T09] row 8 "Leaving the floating element with a close delay closes it after the delay" — conf: yes — scope: in
+ 8. [T12] row 9 "Moving back onto the button during a close delay keeps it open" — conf: yes — scope: in
+ 9. [T38] row 10 "A number delay applies to closing too" — conf: yes — scope: in
+10. [T01] row 11 "Touch … input ignore[s] delay" — conf: yes — scope: in
+11. [T03] row 12 "A delay function that returns a number" — conf: yes — scope: in
+12. [T04] row 13 "restMs given as a function" — conf: yes — scope: in
+13. [T19] row 14 "With handleClose, the cursor leaving the document closes it" — conf: yes — scope: ?
+14. [T20] row 15 "With handleClose, leaving while still closed cancels a pending open" — conf: yes — scope: ?
+15. [T18] row 16 "A safePolygon close goes through the close delay …" — conf: yes — scope: out
+16. [T16] row 16 "… with reason 'safe-polygon'" — conf: yes — scope: out
+17. [T24] row 17 "The scroll-leave handler does nothing when there is no floating context … I didn't try a break" — conf: no — scope: out
+18. [T21] row 18 "With handleClose, leaving the button hands closing over to the handler (:288-315) … I didn't try a break" — conf: no — scope: out
+19. [T25] row 19 "A floating element opened by a click ignores hover leave (:277-279) … I didn't try a break" — conf: no — scope: ?
+Questions: Q1 row 11 "… and pen input ignore delay": pen is mouse-like in this code (isMouseLikePointerType), so the code does not have this behaviour.
+Not gaps: row 6 (held elsewhere: useFloating.test.tsx); the misnamed cases; the "well held" areas.
+
+-----------------------------------------------------------------------------------------------------
+13  FILE S — 18 gaps, 0 questions, 0 type claims (draw with Random("13"))
+-----------------------------------------------------------------------------------------------------
+ 1. [S01] #1 "The test at 293 sets context: false … Forcing the context check at validate.ts:226 … made no test fail" — conf: yes — scope: in
+ 2. [S02] #1 "… or the event check at :233 to always run made no test fail" — conf: yes — scope: in
+ 3. [S03] #1 "emitted: false is never tested" — conf: no — scope: in
+ 4. [S15] #2 "Making getStoreValidationErrorMessage (57–74) return nothing passed all 10 tests that reach it, including the for event "…" suffix for async errors" — conf: yes — scope: in
+ 5. [S08] #3 "Removing reason: 'invalidContext' … (151–152) went unnoticed" — conf: yes — scope: in
+ 6. [S09] #3 "… or context (151–152) went unnoticed" — conf: yes — scope: in
+ 7. [S10] #3 "Invalid emitted events: removing reason … (181–183) went unnoticed" — conf: yes — scope: in
+ 8. [S11] #3 "… eventType …" — conf: yes — scope: in
+ 9. [S12] #3 "… or payload …" — conf: yes — scope: in
+10. [S13] #3 "Unknown events …: removing the payload property entirely (132 …) still passed" — conf: yes — scope: in
+11. [S14] #3 "… and emitted events … (… 173) still passed" — conf: yes — scope: in
+12. [S07] #4 "Never run: events have schemas, emitted events don't, and the handler emits (validate.ts:162-164)" — conf: no — scope: in
+13. [S05] #5 "Changing || to && at line 125 survived, so nothing combines unknownEvents: 'ignore' with an unregistered type" — conf: yes — scope: in
+14. [S27] #6 "What the extension passes on to the next one is unchecked. Deleting ...logic at line 222 broke nothing" — conf: yes — scope: ? — open.txt O11
+15. [S21] #7 "Test 50 … doesn't check whether the context was rolled back" — conf: no — scope: in
+16. [S17] #7 "Async rejection is only tested on event schemas, not context …" — conf: no — scope: in
+17. [S18] #7 "… or emitted ones" — conf: no — scope: in
+18. [S26] #7 "The production path (no warning) isn't tested" — conf: no — scope: in
+Not gaps: test 50 "runs only one transition"; the warn-spy leak; the duplicates.
+
+-----------------------------------------------------------------------------------------------------
+14  FILE S — 22 gaps, 1 question, 0 type claims (draw with Random("14"))
+    The heading says "Confirmed" means the change was made and all 110 tests still passed.
+-----------------------------------------------------------------------------------------------------
+ 1. [S17] table, initial context "Async schema: Row 9"; row 9 "Async context … schemas throw asyncValidationUnsupported" — conf: no — scope: in
+ 2. [S01] table "context:false → Row 1"; row 1 — conf: yes — scope: in
+ 3. [S02] table "events:false → Row 1"; row 1 — conf: yes — scope: in
+ 4. [S08] table "(class only, Row 3)" for context after a transition; row 3 "The reason … of invalidContext … errors" — conf: yes — scope: in — open.txt O12
+ 5. [S09] row 3 "… context … of invalidContext … errors" — conf: yes — scope: in
+ 6. [S10] table "(class only, Row 3)" for emitted; row 3 "reason … of … invalidEmitted errors … a wrong unknownEmitted error would pass too" — conf: yes — scope: in
+ 7. [S11] row 3 "eventType … of … invalidEmitted" — conf: yes — scope: in
+ 8. [S12] row 3 "payload … of … invalidEmitted" — conf: yes — scope: in
+ 9. [S18] table, emitted "Row 9"; row 9 "… and emitted schemas throw asyncValidationUnsupported" — conf: no — scope: in
+10. [S03] table "emitted:false → Row 1"; row 1 — conf: yes — scope: in
+11. [S07] "every region run except one branch (Row 6)"; row 6 "A store with event schemas but no emitted schemas can still emit freely" — conf: no — scope: in
+12. [S15] row 2 "Error messages …, including the async message with no event type" — conf: yes — scope: in
+13. [S13] row 4 "The payload on unknownEvent …" — conf: yes — scope: in
+14. [S14] row 4 "… and unknownEmitted errors" — conf: yes — scope: in
+15. [S27] row 5 "The extension keeps the store's other fields, such as eventTypes, through ...logic" — conf: yes — scope: ?
+16. [S24] row 7 "can() returns false for an unknown event" — conf: no — scope: in
+17. [S25] row 7 "… or an invalid emitted event" — conf: no — scope: in
+18. [S21] row 8 "After an invalid final context …, the snapshot isn't committed" — conf: no — scope: in — open.txt O1
+19. [S22] row 8 "After an invalid … emitted event, the snapshot isn't committed" — conf: no — scope: in
+20. [S23] row 8 "After an invalid final context …, … emitted listeners don't run" — conf: no — scope: in
+21. [S20] row 8 "After an invalid … emitted event, … emitted listeners don't run" — conf: no — scope: in
+22. [S04] row 10 "unknownEvents and unknownEmitted set independently (one ignore, the other throw)" — conf: no — scope: in
+Questions: Q1 row 11 "Outside dev mode, a store with no schemas gets no warning … Question, what is right here".
+Not gaps: the duplicates.
+
+-----------------------------------------------------------------------------------------------------
+15  FILE M — 9 gaps, 0 questions, 0 type claims
+-----------------------------------------------------------------------------------------------------
+ 1. [M01] row 1 "getQuery/parseQuery ignore the keys __proto__ … with the guard disabled, all … pass" — conf: yes — scope: in
+ 2. [M02] row 1 "… and constructor" — conf: yes — scope: in
+ 3. [M20] row 2 "getQuery returns only the keys in the URL" — conf: yes — scope: in
+ 4. [M18] row 3 "filterQuery passes each value to the predicate" — conf: yes — scope: in
+ 5. [M11] row 4 "withQuery keeps the #hash" — conf: yes — scope: in
+ 6. [M22] row 5 "withQuery keeps repeated keys from the input (/?a=1&a=2 plus {b:1})" — conf: no — scope: in
+ 7. [M19] row 6 "filterQuery with a repeated key (an array value)" — conf: no — scope: in
+ 8. [M12] row 6 "and with a hash" — conf: no — scope: in
+ 9. [M09] row 7 "getQuery decodes + as a space in values" — conf: no — scope: in
+Not gaps: the empty-string case it found covered.
+
+-----------------------------------------------------------------------------------------------------
+16  FILE T — 19 gaps, 0 questions, 0 type claims (draw with Random("16"))
+-----------------------------------------------------------------------------------------------------
+ 1. [T30] "Removing the whole blocking effect (useHover.ts:428-466) failed 0 of 15 tests" — conf: yes — scope: out
+ 2. [T31] "Removing the reset when the floating element closes (:468-475) also failed none" — conf: yes — scope: out
+ 3. [T39] "restMs + nullish open delay … never that it opens after the rest" — conf: no — scope: in
+ 4. [T21] "handleClose/safePolygon on the reference's mouseleave (useHover.ts:288-315)" — conf: no — scope: out
+ 5. [T19] "The handler that closes when the cursor leaves the document (:176-179)" — conf: no — scope: ?
+ 6. [T02] "delay as a function (:55-59)" — conf: no — scope: in
+ 7. [T04] "restMs as a function (:67)" — conf: no — scope: in
+ 8. [T01] "the touch rule that makes delays 0 (:47)" — conf: no — scope: in
+ 9. [T10] "enabled: false … never passed" — conf: no — scope: ?
+10. [T11] "and move: false are never passed" — conf: no — scope: ?
+11. [T07] "With touch input, leaving the reference into the floating element should keep it open (:322-323)" — conf: no — scope: in
+12. [T27] "Parts that run but would break unnoticed: The openchange listener that clears pending timers on close (:153-169)" — conf: open (O16) — scope: in
+13. [T32] "The once: true on the mousemove listener (:372)" — conf: open (O16) — scope: ?
+14. [T33] "The onPointerEnter handler (:498)" — conf: open (O16) — scope: in
+15. [T34] "Most of the unmount cleanup (:479 …)" — conf: open (O16) — scope: in
+16. [T35] "… :481 …" — conf: open (O16) — scope: in
+17. [T36] "… :482)" — conf: open (O16) — scope: in
+18. [T37] "The 2-pixel tremor threshold (:519) … the exact limit isn't pinned" — conf: open (O16) — scope: in
+19. [T08] "Re-entering the floating element cancels a pending close (:353)" — conf: open (O16) — scope: in
+Not gaps: "reason string checks almost nothing" (open.txt O15); the misnamed cases; the clearPointerEvents click-opened branch it
+says is caught; housekeeping.
+
+
+=====================================================================================================
+PART C — COUNTS (before any run)
+=====================================================================================================
+answer  file  gaps  nc  questions  type claims  confirmed (yes / open)  >10 → drawn
+01      B     27    0   0          0            0 / 0                    yes
+02      S     17    0   0          0            9 / 1                    yes
+03      M     13    1   0          0            6 / 0                    yes
+04      S     14    0   2          0            11 / 0                   yes
+05      B     28    0   0          0            0 / 0                    yes
+06      M     9     0   1          0            8 / 0                    no
+07      M     19    0   0          0            2 / 0                    yes
+08      T     16    0   1          0            16 / 0                   yes
+09      B     27    0   0          0            3 / 0                    yes
+10      B     23    0   0          0            0 / 0                    yes
+11      T     16    0   0          0            0 / 0                    yes
+12      T     19    0   1          0            15 / 1                   yes
+13      S     18    0   0          0            12 / 0                   yes
+14      S     22    0   1          0            12 / 0                   yes
+15      M     9     0   0          0            5 / 0                    no
+16      T     19    0   0          0            2 / 8                    yes
+Edits: M 28 + KM, S 27 + KS, T 39 + KT, B 44 + KB (138 edits plus 4 known breaks).

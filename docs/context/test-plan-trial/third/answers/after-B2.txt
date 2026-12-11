@@ -1,0 +1,76 @@
+# after-B2
+
+| | |
+|---|---|
+| Test file | `tests/playwright/e2e/minimap.spec.ts` |
+| Setup commit | `8665f2ee4a2f`, Variance Authority `d9cf24f36315` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-11T04:05:14Z, 2026-12-11T04:06:25Z |
+| Load averages, start and end | 7.41 10.68 14.38; 5.75 9.46 13.62 |
+| Wall time, turns | 71 s, 16 |
+| Tokens: input, cache written, cache read, output | 22, 43889, 401129, 7034 |
+| Cost at list price | $0.57 |
+| Skill files opened | `variance-testing`, `variance-testing/references/plan.md`, `variance-authority/SKILL.md` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+ls tests/playwright tests/playwright/e2e
+pnpm exec variance covering --file packages/react/src/additional-components/MiniMap/MiniMap.tsx 2>&1 | head -60
+do pnpm exec variance covering --file $f --suite e2e 2>&1 | grep -v '^\s*$' | head -30
+pnpm exec variance grow --file packages/react/src/additional-components/MiniMap/MiniMap.tsx --suite e2e 2>&1 | head -60
+```
+
+## Answer, word for word
+
+````markdown
+## What the file tests
+
+`minimap.spec.ts` has 7 cases in two describes. The describes follow the fixtures they load, not the behaviour they check. Grouped by what they check, the file covers four things:
+
+| Behaviour | Case | What the assertion actually checks |
+|---|---|---|
+| **Which nodes appear** (visible / hidden / zero-size / custom component) | "renders one minimap node per visible node" | 2 flow nodes and 2 minimap nodes. The fixture has a third, hidden node, so this checks hidden nodes are left out (`MiniMapNodes.tsx:86`) |
+| **Minimap nodes follow node position** | "moves the minimap node when a node is dragged" | Exact `x`/`y` before and after a drag. This is the strongest case in the file |
+| **The viewport mask follows the viewport** | "renders the minimap with a viewport mask", "…when the pane is dragged", "…when the pane is zoomed" | That the mask exists, and that its `d` attribute changed |
+| **How the minimap's size is chosen** (the `width`/`height` props win, then a pixel `style` size, then the 200×150 default) | "uses the width and height props…", "supports string width and height in the style prop" | `width=240 height=180`, and that `viewBox` holds 4 numbers that aren't NaN |
+
+Interactive behaviour gets no case at all: panning or zooming by dragging or scrolling on the minimap, `onClick` and `onNodeClick`.
+
+The coverage record backs this up. Only this file and `props.spec.ts` (the colorMode cases) reach the MiniMap code, and `props.spec.ts` never mentions the minimap, so it reaches the code without checking it. In `packages/system/src/xyminimap/index.ts`, the zoom handler (43–57), the pan-start handler (61–71) and the pan handler (73–104) are **unwalked**: no test runs them. In `MiniMap.tsx`, the click handlers (172–175, 179–185) were never entered. The record only covers the React run in Chromium; I have nothing on Svelte or Vue.
+
+## What it misses
+
+| # | Untested behaviour | Evidence | Mark |
+|---|---|---|---|
+| 1 | After a pan or zoom, the mask's inner rectangle matches the new viewport (right direction and amount) | Both cases only assert `d` changed. A mask that moves the wrong way still passes | Does a test notice? |
+| 2 | The mask's starting shape matches the starting viewport | "renders … with a viewport mask" only checks `toBeAttached()` | Does a test notice? |
+| 3 | `viewBox` fits the node bounds into the element's aspect ratio, with `offsetScale` padding (`MiniMap.tsx:125-134`) | The size cases only check for 4 numbers that aren't NaN | Does a test notice? |
+| 4 | A hidden node doesn't stretch the bounds (`selector`, `filterHidden`, `MiniMap.tsx:30-60`) | The hidden node sits at x=700, but no case in that fixture reads `viewBox` | Does a test notice? |
+| 5 | With every node hidden, the bounds fall back to the viewport (`hasVisibleNode` false, line 60) | No fixture has this | Does a test notice? |
+| 6 | Size fallback: a style size that isn't in pixels (`'50%'`), or no size at all, gives 200×150. Also, a `width` prop beats a style width | `parsePixelValue` has no tests anywhere. Only the two "happy" fixtures exist | Does a test notice? |
+| 7 | `pannable`: dragging on the minimap moves the viewport; `inversePan` flips the direction | xyminimap 73–104 unwalked | Does a test notice? |
+| 8 | `zoomable`: scrolling on the minimap zooms; `zoomStep` scales the zoom | xyminimap 43–57 unwalked | Does a test notice? |
+| 9 | With the defaults (`pannable`/`zoomable` false), dragging or scrolling on the minimap does nothing | No case | Does a test notice? |
+| 10 | `onClick` gets the clicked point in flow coordinates | `MiniMap.tsx:172-175` never entered | Does a test notice? |
+| 11 | `onNodeClick` gets the user's node | `MiniMap.tsx:179-185` never entered | Does a test notice? |
+| 12 | A node with zero width or height isn't drawn (`MiniMapNodes.tsx:91-93`) | No fixture has an unmeasured node | Does a test notice? |
+| 13 | Styling and accessibility props: `nodeColor`, `maskColor`, `maskStrokeWidth × viewScale`, the `ariaLabel` title, `position`, a custom `nodeComponent` | No case sets them; the record shows nothing entered the function at `MiniMapNode.tsx` line 40 | Does a test notice? |
+
+Every row is marked "does a test notice?" because I didn't run any breaks. Each one would mean editing product source and re-running the suite, which rewrites the coverage record, and you asked me to leave the files as they were. The Svelte skip of the style-size case gives its reason in the file, so it's a deliberate exclusion, not a gap.
+
+## How to divide it
+
+1. **`MiniMap` → three describes, one per behaviour**:
+   - **`nodes`**: the existing count and drag cases, plus a zero-size node (row 12).
+   - **`viewport mask`**: the three mask cases. Make them check the inner rectangle's numbers against the viewport instead of just checking that something changed (rows 1, 2, 4, 5).
+   - **`size`**: merge the two size cases into one table over fixtures: prop, pixel style, `'50%'` style, nothing. Assert exact `viewBox` values (rows 3, 6).
+2. **A new `minimap-interaction.spec.ts`** with its own fixtures (`pannable`, `zoomable`, `inversePan`, `onClick`, `onNodeClick`). It drives the untested `XYMinimap` code in `packages/system` and needs different flow setups from the rest (rows 7–11).
+3. **Unit tests elsewhere**: `parsePixelValue` belongs in a `@xyflow/system` unit test. The bounds and `viewBox` maths could get unit tests too, but only if it's pulled out of the component first, and that's a code change.
+4. **Styling props (row 13)**: these are best done as a single props-table case or a visual-regression snapshot, not one end-to-end test per prop.
+
+I didn't change any files: everything above comes from reading the code and the existing coverage record.
+````

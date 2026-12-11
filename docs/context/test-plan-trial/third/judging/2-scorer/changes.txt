@@ -1,0 +1,216 @@
+CHANGES — the scorer's changes to lists.txt (step 1 lists, before any edit runs)
+
+I checked every gap list in Part B against its answer, and every edit in Part A against the unedited
+source. `python3 -I tools/check_edits.py lists.txt` gives "142 edits, 0 problem(s)": every old text
+occurs exactly once. I ran no edit and no probe, and I made no work copy, so there is nothing to remove.
+Every project was only read. New open points are O28–O31 in open.txt.
+
+Kinds: MISS (a gap the list leaves out), ADD (a list item that is not a gap), SPLIT / JOIN (wrong count),
+ORDER (order of first mention), CONF (wrong confirmed mark), NARROW / WIDE / FORM (edits), SCOPE.
+
+=====================================================================================================
+1. GAP LISTS
+=====================================================================================================
+
+C1  02, gaps 4–5 [S08 S09]: SPLIT.
+    02 #2 says "**Invalid context** (initial or after a transition) … only assert toThrow … Removing
+    `reason`, `context` … at validate.ts:151-152 … broke no test". "Each … condition that it names
+    apart is one gap", and "initial" and "after a transition" are named apart. That gives four gaps:
+    reason × {initial, after a transition} and context × {initial, after a transition}. The break at
+    151–152 covers both conditions, so all four are conf: yes. 04 row 7, 13 #3 and 14 row 3 do not name
+    the two conditions apart, so they keep S08 and S09.
+    New edits (the existing S08/S09 change both conditions, so each is wider than one condition):
+      S08i reason, initial only: in getInitialSnapshot, wrap `validateContext(snapshot.context, schemas);`
+           in try/catch and rethrow after `Object.defineProperty(error, 'reason', { value: 'invalidEvent' })`.
+      S08t reason, after a transition only: the same wrap around
+           `validateContext(nextSnapshot.context, schemas);` in transition.
+      S09i / S09t: the same two sites with `Object.defineProperty(error, 'context', { value: undefined })`.
+    (02 goes from 17 to 19 gaps. It is drawn either way.)
+
+C2  04, gaps 1–2 [S17 S18] and the note "row 14's message part is inside gaps 1–2": inconsistent with
+    open.txt O9. O9 says "14 row 2 and 04 row 14 include it the same way", which means as a mention of the
+    message gap S15. Part B instead folds it into S17/S18. 04 row 14 is "(including the message without
+    an event type)", the same behaviour as 02's "the message for an error with no eventType (l.71)". "The
+    same behaviour named twice … has the same edit in every answer", so whichever way O9 goes it has to
+    go the same way for 02 and 04 (and 13 #2, 14 row 2). Pending O9: in 04 the message part is a second
+    mention of S15 (row 9), not part of S17/S18. The counts do not change.
+
+C3  11, gap 11 [T22] "The whole handleClose / safePolygon path (294–313, 337–349)": ADD (my position
+    on O17). The line sits under "These run in other files but not in this one" and goes on: "This file
+    only reaches it through the large Popover test, and otherwise relies on FloatingFocusManager tests."
+    That says other tests hold the path. The list already treats 11's "A tooltip opened by click …
+    That is only covered by the useClick `stickIfOpen` tests" as held elsewhere and not a gap. The two
+    lines have the same form, so read the same way T22 is not a gap. (11: 16 → 15 gaps; drawn either
+    way.) Left to the referee with O17.
+
+C4  11, gaps 8–9 [T17 T16]: "The `onClose` callback from `safePolygon` that closes with reason
+    'safe-polygon' (302–304)". Whether that names one outcome (a close with that reason) or two (it
+    closes; the reason is 'safe-polygon') is not settled: open.txt O30. 12 row 16 ("goes through the
+    close delay with reason 'safe-polygon'") names two different outcomes, so its split stands.
+
+C5  16, gaps 15–17 [T34 T35 T36]: JOIN. "Most of the unmount cleanup (`:479`, `:481`, `:482`)" names one
+    behaviour, "the unmount cleanup". The three line numbers locate code, and "Gaps are split by what the
+    answer names, not by how the code is written". It should be one gap. Its edit removes all three lines
+    from the cleanup at 478–483 (the union of T34–T36). The answer does not say what each line does, so
+    nothing in its words names them apart. 16 goes from 19 to 17 gaps. If the lister holds that line
+    numbers name things apart, this goes to the referee.
+
+C6  05, gap 5 [B07] "They should check the aspect ratio (240:180)": possible ADD. The wrong behaviour the
+    answer names is one condition: "Four non-NaN numbers would pass even if the bounds were computed
+    wrongly". "They should check the aspect ratio … and that the viewBox contains both nodes' bounds" are
+    two proposed checks for it. The brief says, for A4, that "a proposed case alone does not" name an
+    unchecked behaviour. Read the same way for gaps, the aspect-ratio check is a proposal and B09 is the
+    one gap. The rules do not say this outright: open.txt O31.
+
+C7  ORDER, 02 / 05 / 10 (the O21 reading applied to every answer, open.txt O28). If a group mention in
+    an introduction fixes where its members come (as Part B does for 09's "any of its styling props"),
+    then:
+    - 02's first paragraph, "many of its assertions only check that *some* StoreValidationError was
+      thrown, not which one or what it holds", comes before #1. So S08–S14 (and S15?) go before
+      S02/S01/S03.
+    - 05's first paragraph, "It doesn't cover any of the MiniMap's interactive features or most of its
+      props, and several of its assertions are too loose", puts the interaction gaps (B16 B17 B18 B19
+      B22 B23), then the prop gaps, then the weak-assertion gaps (B01 B03 B04 B09 [B07] B06) in that
+      order. Part B starts with the weak-assertion gaps.
+    - 10's "Verdict … It never tests interacting with the MiniMap itself … Several of its assertions are
+      also too weak" puts #1's interaction gaps (B16 B17 B22 B23 B18 B19) before the table gaps.
+    All three answers have more than ten gaps, so the order changes the draw. If O21 is decided the other
+    way, 09 changes instead. One reading has to hold for all four answers.
+
+No other gap is missing, added, split or joined wrongly. I compared every claim in all sixteen answers,
+including their introductions, "What it tests" sections, tables and split sections, with Part B. Proposals
+in split sections are not gaps; Part B treats them the same way throughout.
+
+=====================================================================================================
+2. CONFIRMED MARKS
+=====================================================================================================
+
+No conf: yes or conf: no is wrong. I checked every one against the answer's words and its heading. On the
+open ones, only as a reading for the referee:
+- O8 (02 S15): the answer ran `variance proves`, but "can return nothing and every test still passes" does
+  not say it was broken. I would read it as conf: no.
+- O13 (12 T14): the row's own words are "Question: does a test notice? No case actually fails on it". A
+  line's own words win, so this is not confirmed.
+- O16 (16): "would break unnoticed" is conditional ("would"), and the brief lists "could" as not
+  confirmed. I would read conf: no.
+- C1's four new gaps are conf: yes ("broke no test").
+
+=====================================================================================================
+3. EDITS: TOO NARROW, TOO WIDE, OR FAILING BY FORM
+=====================================================================================================
+
+E1  T14 (08 gap 1, 12 gap 4) is NARROW. "The open reason is 'hover'" covers every hover open, but the
+    edit changes only line 272 (the no-delay open). The delayed open (line 268,
+    `onOpenChange(true, event, 'hover');` inside the setTimeout) and the restMs open (line 504,
+    `onOpenChange(true, nativeEvent, 'hover');`) still report 'hover'. Add those two hunks with 'click'.
+    The answers' own breaks were at 272 only; that does not narrow the claim.
+
+E2  T15 (11 gap 1, open with O14) is NARROW for the same reason. It needs the open hunks at 268 and 504
+    from E1, and on the close side the explicit 'hover' at line 178 in onLeave
+    (`onOpenChange(false, event, 'hover');`) as well as the closeWithDelay default.
+
+E3  T10 (08 gap 8, 11 gap 15, 12 gap 6, 16 gap 9) is NARROW. "enabled: false turns hover off" also
+    covers the restMs path. With only the line-245 guard removed and restMs > 0, onReferenceMouseEnter
+    returns early, and `enabled ? {reference} : {}` (line 540) still withholds onMouseMove, so hover stays
+    off. Add the hunk `    () => (enabled ? {reference} : {}),` → `    () => ({reference}),`. 12 row 5
+    says its own break removed both 245 and 540.
+
+E4  T11 (11 gap 16, 16 gap 10) fails by FORM and is WIDE. `if (move) {` → `if (true) {` adds the
+    mousemove listener when move is false, but the cleanup still reads `if (move) {` and never removes it.
+    Each rerun of the effect (open, elements and other dependencies) adds another listener with a stale
+    closure (stale `open`, stale onOpenChange). Those listeners can fire after the effect is torn down, which
+    changes more than "does not open on mousemove". The edit leaves a listener it adds unhandled. Add the
+    matching cleanup hunk: `        if (move) {\n          reference.removeEventListener('mousemove',
+    onReferenceMouseEnter);` → the same with `if (true) {`.
+
+E5  M10 and M12 (03 gap 8; 06 gap 2; 07 gap 4; 15 gap 8) are NARROW for filterQuery. When the input has
+    no "?", filterQuery returns early (`if (!input.includes("?")) { return input; }`, utils.ts 370–372),
+    so `filterQuery("/a#h", p)` keeps the hash with the edit in. "filterQuery keeps the #hash" covers that
+    input. Add to M10 and M12 the hunk `    return input;` (inside that if; old text
+    `  if (!input.includes("?")) {\n    return input;\n  }`, which occurs once) → `    return
+    input.split("#")[0];`. The filterQuery hunks of M13 and M14 (03's "user@ credentials", "//host") are
+    narrow in the same way and need a matching early-return change. Their new text is for the lister;
+    for example, strip `user@` or the leading `//` from `input`.
+
+E6  M05 is NARROW for 03 (gap 5) and for 07 (gap 10). It changes only a middle empty segment
+    (`index > 0 && index < length - 1`).
+    - 03 "empty pairs (a=1&&b=2)" names empty pairs in general, with one example ("Examples given for one
+      condition are one gap"). That includes leading (`&a=1`) and trailing (`a=1&`) ones. 03 needs its own
+      edit (as O6 gives each stated scope its own edit): `parameter === "" && parameters.length > 1`.
+    - 07 "Empty segments (a=1&&b=2) and a trailing & aren't tested" names trailing apart (M06), so its
+      M05 should cover leading and middle: `parameter === "" && parameters.length > 1 && index <
+      parameters.length - 1`.
+
+E7  B05 (01 gap 9) is WIDE. "The mask's starting shape matches the starting viewport", but the +10 shift
+    applies after every pan and zoom too. That changes the mask after a pan or zoom as well (B01–B04's
+    behaviours). A narrower edit: keep the first transform in a ref (`const startTransform =
+    useRef(viewport.transform)`) and add the 10 only while `viewport.transform` equals it. B01 and B02 are
+    wider in the same way when the starting viewport is not at the origin. In this fixture it is at the
+    origin, so it has no effect here; O23 already covers B01's pan/zoom width.
+
+E8  Checked for form and found acceptable. These leave a timer or listener running because that is the
+    broken behaviour itself, not one the edit stops using: T13, T26, T27 (timers not cleared), T34
+    (handleClose mousemove listener kept after unmount), T35 (rest timer kept after unmount). T24's
+    possible TypeError inside a listener is the changed outcome, not a form failure.
+    T14 (O13): the uncaught AssertionError comes from the test's own `expect` inside onOpenChange. The edit
+    stops using no promise, listener or timer, so if Vitest exits non-zero the test file has caught the
+    edit. It is not a failure by form. That applies to T14 in 08 and 12, and to T15 in 11.
+
+No other edit is too narrow, too wide or failing by form. That includes S20–S23, whose store.ts catch
+blocks rethrow (whether two files are allowed is O27), S19, and B16/B17's `.on(…, null)`.
+
+=====================================================================================================
+4. SCOPE — every edit id (one behaviour, one edit, so scope is per edit)
+=====================================================================================================
+
+Reading used: the subject row in "What each is about" names the behaviour, or the test file has a case
+for that function or rule. I read "that function" as a function the file calls or a rule one of its cases
+asserts, not the whole hook, extension or component under test. If "function" is read as useHover /
+validateSchemas / MiniMap, every T and S gap and every B gap is in scope: open.txt O29.
+
+M (withQuery adding, filterQuery filtering, getQuery reading, over input kinds)
+  in:  M01 M02 M04 M05 M06 M07 M08 M09 M10 M11 M12 M13 M14 M15 M16 M17 M18 M19 M20 M21 M22 M23 M24
+       M25 M26 M27 M28
+  OUT: M03. CHANGE from in. "parseQuery strips a leading ? only when there is one" concerns input without
+       "?", which only a direct parseQuery call can pass: getQuery, withQuery and filterQuery always pass
+       `?…` or "". It is not a behaviour of the three subjects, and the file has no parseQuery case.
+       Affects 03 gap 3.
+
+S (what validateSchemas checks and when, on failure, unknown, missing and async schemas, opt-outs)
+  in:  S01–S26. S19–S25 are "what happens on failure". S24/S25 also follow from the file's case "returns
+       false from can for validation errors". S26 is the missing-schemas row.
+  OUT: S27 (`...logic` pass-through). CHANGE from "?". It is not a check, and no case asserts that the
+       extension passes on the logic's other properties. ("allows extension-added event types" reads
+       logic.eventTypes inside the extension; it does not need the spread.) Affects 02 gap 17, 13 gap 14
+       and 14 gap 15.
+
+T (enter/leave of reference or floating opens/closes, by delay, restMs, mouseOnly, pointer type, and
+   what is left after the reference changes)
+  in:  T01–T09, T12, T13, T26, T27, T33–T39 (as listed).
+  in, CHANGE from out:
+       T14 T15 T16: the file has the case "reason string" for the reason passed to onOpenChange.
+       T17 T18 T21 T22 T23 T24: with handleClose, leaving the reference is what closes it (the subject
+       names leaving), and the file's Popover case runs safePolygon on that path.
+       T28 T29 T30 T31: the file has the case "cleans up blockPointerEvents if trigger changes".
+  in, CHANGE from "?":
+       T19: closing on leave, with handleClose.
+       T20: leaving the reference while a delayed open is pending.
+       T25: leaving the reference when click-opened; 08 says the Popover case catches the line-277 guard.
+  OUT, CHANGE from "?":
+       T10 (enabled), T11 (move), T32 (`once` on the move listener): no option named in the subject, and no
+       case in the file. Subject to O29.
+  Affects 08 (gaps 1 8 11 12 13 14 15), 11 (1 6–11 15 16), 12 (4 6 13–19), 16 (1 2 4 5 9 10 13).
+
+B (what the minimap shows for nodes and viewport, following node drag / pane drag / zoom, size props)
+  in:  B01–B15, B24. B44 is in, CHANGE from "?": offsetScale sets the padding of the area shown, the same
+       geometry as B08, which Part B already counts as in.
+  OUT: B16–B23 (interaction), B25–B43 (appearance: colour, class, radius, background, mask colours and
+       stroke, position, className, nodeComponent, ariaLabel). As listed.
+
+=====================================================================================================
+5. SUMMARY OF WHAT THE LISTER IS ASKED TO ACCEPT
+=====================================================================================================
+  C1 split 02's context error gaps (S08i S08t S09i S09t)          C5 join 16's T34–T36 into one gap
+  C2 04 row 14 message part goes with O9 (as S15)                 C7 order 02/05/10 per O28
+  C3 11's T22 not a gap (O17)                                     E1–E7 edit corrections
+  C4 / C6 left open (O30, O31)                                    Scope: M03 out, S27 out, T as in §4, B44 in

@@ -1,0 +1,84 @@
+# after-S2
+
+| | |
+|---|---|
+| Test file | `packages/xstate-store/test/validate.test.ts` |
+| Setup commit | `8105d890a7df`, Variance Authority `d9cf24f36315` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-11T03:58:09Z, 2026-12-11T04:00:12Z |
+| Load averages, start and end | 14.97 15.10 16.98; 19.30 17.34 17.62 |
+| Wall time, turns | 122 s, 14 |
+| Tokens: input, cache written, cache read, output | 24, 37644, 441214, 9409 |
+| Cost at list price | $0.58 |
+| Skill files opened | `variance-testing`, `variance-testing/references/plan.md` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+npx variance covering --file packages/xstate-store/src/validate.ts 2>&1 | head -80
+npx variance grow --file packages/xstate-store/src/validate.ts 2>&1 | head -60
+out=$(npx vitest run --project @xstate/store packages/xstate-store/test/validate.test.ts packages/xstate-store/test/persist.test.ts 2>&1)
+out=$(npx vitest run --project @xstate/store packages/xstate-store/test/validate.test.ts packages/xstate-store/test/persist.test.ts 2>&1)
+npx vitest run --project @xstate/store packages/xstate-store/test/validate.test.ts packages/xstate-store/test/persist.test.ts 2>&1 | grep -E 'Tests|Test Files'
+```
+
+## Answer, word for word
+
+````markdown
+## What it tests
+
+The file tests one thing: the `validateSchemas()` extension in `src/validate.ts`. The cases vary two things together: which part is checked (initial context, context after a transition, event payload, emitted payload) and what the input is (valid, invalid, unknown type, async schema). There are also some option and setup cases. Here are all 15 cases, placed:
+
+| | Valid | Invalid | Unknown type: throw | Unknown type: ignore | Async schema |
+|---|---|---|---|---|---|
+| Initial context | implied by most cases | `validates initial context…` (checks the error class only) | n/a | n/a | Row 14 |
+| Context after a transition | implied | `validates final context after a macrostep` (`can` gives false, and it throws) | n/a | n/a | Row 14 |
+| Event | `validates event payloads…`, `validates no-payload…` | `validates event payloads…`, `returns false from can…`, `exposes validation error details` | `throws for unknown events by default` | `can ignore unknown events and emitted events` | `throws a validation error for async schemas` |
+| Emitted | `validates no-payload…` | `validates emitted payloads before running effects` | `throws for unknown emitted events by default` | `can ignore…` | Row 14 |
+
+The other cases:
+- `allows extension-added event types without schemas`: the `eventTypes` escape for events that have no schema.
+- `can opt out of individual validation areas`: options. In practice it checks nothing (Row 1).
+- `warns and no-ops in dev when there are no schemas`: the no-schemas case.
+- `throws for unknown events and emitted events by default`: a duplicate, covered under "Divide" below.
+
+## What it misses
+
+I broke `validate.ts` one way at a time and ran this file plus `persist.test.ts`, the only other test file that runs it. As a check that this method works, two control breaks (dropping the `eventTypes` escape, and making `'ignore'` throw) each failed the case you'd expect. Every break was reverted, and the tree is clean.
+
+| # | Untested behaviour | Evidence | Mark |
+|---|---|---|---|
+| 1 | `context: false` turns off context checking | The opt-out case only passes valid data | Confirmed: forcing `validateContextEnabled = true` → all 110 pass |
+| 2 | `events: false` turns off event checking | Same case | Confirmed: forcing `validateEventsEnabled = true` → all pass |
+| 3 | `emitted: false` turns off emitted checking | No case passes it | Confirmed: forcing it on → all pass |
+| 4 | `unknownEvents` and `unknownEmitted` work independently | The only case sets both to `'ignore'` together | Confirmed: making each option read the other's value → all pass |
+| 5 | Function effects (`enq.effect`) are skipped by emitted checking | The only case with an effect also emits an invalid event, so it throws whichever way | Confirmed: removing `typeof effect !== 'function'` → all pass |
+| 6 | A store with event schemas but no `emitted` schema can still emit | `grow`: lines 162–164 are unwalked | Confirmed: making that branch throw → all pass |
+| 7 | An invalid context reports `reason: 'invalidContext'` and the `context` field | Both context cases only check `toThrow(StoreValidationError)` | Confirmed: changing the reason, and dropping `this.context` → all pass |
+| 8 | An invalid emitted event reports `reason: 'invalidEmitted'` | Only the error class is checked | Confirmed: changing the reason → all pass |
+| 9 | Error messages (`getStoreValidationErrorMessage`) | No case reads `.message` | Confirmed: `super("")` → all pass |
+| 10 | `issues` carries the schema's issues | The test checks `expect.any(Array)` | Confirmed: `issues: []` → all pass |
+| 11 | The snapshot is unchanged after an invalid final context | Not asserted here | Held elsewhere: `persist.test.ts`, "persist committed snapshot writes > does not buffer validation evaluations" (count stays 1) |
+| 12 | State after an invalid emitted event: is the context committed, and do the listeners for valid sibling emits fire? | The case only checks that the effect didn't run | Question, what is right here? |
+| 13 | Production builds don't warn when there are no schemas (`isDevelopment` false) | `isDevelopment` is never toggled | Question, does a test notice? (not run) |
+| 14 | An async schema on context or emitted (including the message without an event type) | Only an async event schema is tested | Question, does a test notice? (not run) |
+
+## Divide it?
+
+Keep it as one file: it covers one module with one subject. Group it into `describe` blocks along the table instead:
+
+- **`initial context` / `context after transition`**: assert `reason`/`context` (Row 7).
+- **`event payloads`**: keep `validates event payloads…` and `exposes validation error details`.
+  - Delete `returns false from can for validation errors`. Line 166 repeats the assertion at line 39.
+- **`emitted events`**: add Rows 5, 6, 8.
+- **`unknown types`**: the two "throws for unknown…" cases, the extension-added case, and `can ignore…` split into one case per option (Row 4).
+  - Delete `throws for unknown events and emitted events by default`. Its two assertions are exactly those of the two separate "throws for unknown…" cases.
+- **`options`**: rewrite the opt-out case as one case per flag, each passing invalid data (Rows 1–3).
+- **`StoreValidationError`**: one table-driven test over every `reason`, checking `message` and `issues` (Rows 9, 10).
+- **`no schemas`**: the warning case as it is.
+
+Rows 12 and 13 need someone to decide the intended behaviour before a test is written.
+````
