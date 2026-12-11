@@ -88,19 +88,6 @@ pub(crate) struct Roles {
     pub(crate) reach: Vec<Vec<u32>>,
 }
 
-/// The counted files that import each of `files`, in the order `files` names them.
-pub(crate) fn importers(out: &[Vec<usize>], files: &[usize]) -> Vec<Vec<u32>> {
-    let mut importers: Vec<Vec<u32>> = vec![Vec::new(); files.len()];
-    for (from, to) in out.iter().enumerate() {
-        for &to in to {
-            if let Some(at) = files.iter().position(|&file| file == to) {
-                importers[at].push(from as u32);
-            }
-        }
-    }
-    importers
-}
-
 /// The roots, each with the files it starts at and whether its walk stops at a
 /// test, and the files `entrypoints` declares in each package.
 fn rooted(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: &[bool], entries: &[Vec<usize>], entrypoints: &[Entrypoint]) -> (Vec<(Root, Vec<usize>, bool)>, Vec<Vec<usize>>) {
@@ -192,14 +179,13 @@ pub(crate) fn roles(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: 
         }
     }
     let production: Vec<bool> = reach.iter().map(|roots| !roots.is_empty()).collect();
+    // Support is what the tests no root reaches lead to, short of a test or
+    // production: one more root for the same walk.
+    let tests: Vec<Vec<u32>> = vec![(0..files).filter(|&at| named[at] && !production[at]).map(|at| at as u32).collect()];
     let mut supported = vec![false; files];
-    let mut queue: Vec<usize> = (0..files).filter(|&at| named[at] && !production[at]).collect();
-    while let Some(at) = queue.pop() {
-        for &to in &out[at] {
-            if !production[to] && !named[to] && !supported[to] {
-                supported[to] = true;
-                queue.push(to);
-            }
+    for reached in walk(files, &tests, |at| out[at].iter().copied(), |_, to| if production[to] || named[to] { 0 } else { u64::MAX }, |_, _, reached| reached.iter().map(|&(at, _)| at as usize).collect::<Vec<_>>()) {
+        for at in reached.into_iter().filter(|&at| !named[at]) {
+            supported[at] = true;
         }
     }
     let role = (0..files)

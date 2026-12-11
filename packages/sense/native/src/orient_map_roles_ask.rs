@@ -11,7 +11,7 @@
 use napi_derive::napi;
 
 use crate::entrypoints::Entrypoint;
-use crate::orient_map_roles::{importers, Role};
+use crate::orient_map_roles::Role;
 
 /// The patterns the root config's `entrypoints` declares under one directory,
 /// relative to it: `*` within one segment, `**` any number of them.
@@ -80,6 +80,30 @@ pub struct OrientRoles {
     pub asked: Vec<OrientFileRole>,
 }
 
+/// The counted files that import each of `shown`, in code-unit order, read off
+/// the source index at `index` (`importers` in `chain_lookup.rs`); none when no
+/// index is published there.
+fn importers(index: &str, paths: &[String], shown: &[usize]) -> napi::Result<Vec<Vec<String>>> {
+    let unread = |error: String| napi::Error::from_reason(format!("the source index at {index} did not read: {error}"));
+    let Some(chain) = crate::index_chain::read_chain(index).map_err(unread)? else { return Ok(vec![Vec::new(); shown.len()]) };
+    let segments: Vec<&[u8]> = chain.segments.iter().map(|segment| &segment[..]).collect();
+    let layers = crate::compact::opened(&segments, "segment").map_err(unread)?;
+    Ok(shown
+        .iter()
+        .map(|&at| {
+            let mut by: Vec<String> = crate::chain_lookup::importers(&layers, &paths[at])
+                .into_iter()
+                .map(|(file, _)| file)
+                .filter(|file| paths.binary_search_by(|probe| crate::order::code_unit(probe, file)).is_ok())
+                .map(str::to_owned)
+                .collect();
+            by.sort_by(|a, b| crate::order::code_unit(a, b));
+            by.dedup();
+            by
+        })
+        .collect())
+}
+
 /// The roles kept beside the index at `index`, of the files under the
 /// directory `from` (every counted file when it is empty or absent): counted,
 /// with the roots that reach them and the first `limit` loose ends. `files` are each answered with their role and roots. `undefined` when
@@ -115,14 +139,12 @@ pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<Strin
     roots.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| crate::order::code_unit(&a.name, &b.name)));
     let loose: Vec<usize> = inside.iter().copied().filter(|&at| roles.role[at] == Role::Loose).collect();
     let shown: Vec<usize> = loose.iter().copied().take(limit as usize).collect();
-    let importing = if shown.is_empty() { Vec::new() } else { importers(&graph.out, &shown) };
+    let importing = if shown.is_empty() { Vec::new() } else { importers(&index, &graph.paths, &shown)? };
     let loose_ends = shown
         .iter()
-        .zip(&importing)
-        .map(|(&at, importing)| {
+        .zip(importing)
+        .map(|(&at, by)| {
             let path = &graph.paths[at];
-            let mut by: Vec<String> = importing.iter().map(|&from| graph.paths[from as usize].clone()).collect();
-            by.sort_by(|a, b| crate::order::code_unit(a, b));
             OrientLooseEnd { path: path.clone(), folder: path.rsplit_once('/').map_or_else(String::new, |(folder, _)| folder.to_owned()), importers: by }
         })
         .collect();

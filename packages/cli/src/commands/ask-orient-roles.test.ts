@@ -100,6 +100,14 @@ describe('variance ask orient --roles', () => {
     `);
   });
 
+  it('names what imports a loose end, read off the source index', async () => {
+    repository({ ...KIT, 'packages/kit/scripts/seed.ts': "import { util } from '../src/util.js';\nimport { lib } from './lib.js';\nexport const seeded = util + lib;\n", 'packages/kit/scripts/lib.ts': 'export const lib = 1;\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const { out } = await run(['ask', 'orient', '--roles', 'packages/kit/scripts']);
+    expect(out).toContain('- packages/kit/scripts/lib.ts (in packages/kit/scripts; imported by packages/kit/scripts/seed.ts)');
+    expect(out).toContain('- packages/kit/scripts/seed.ts (in packages/kit/scripts; nothing imports it)');
+  });
+
   it('refuses a folder that climbs out of the checkout, as `--from` refuses it', async () => {
     repository(KIT);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);

@@ -38,10 +38,6 @@ fn fold(entrypoints: &[Entrypoint]) -> Roles {
     roles(&paths, &owner, &out, &named, &entries, entrypoints).0
 }
 
-fn fold_out() -> Vec<Vec<usize>> {
-    PATHS.iter().map(|(.., out)| out.to_vec()).collect()
-}
-
 fn declared(patterns: &[&str]) -> Vec<Entrypoint> {
     vec![Entrypoint { directory: "apps/web".to_owned(), patterns: patterns.iter().map(|p| (*p).to_owned()).collect() }]
 }
@@ -78,7 +74,6 @@ fn each_file_is_production_test_support_or_a_loose_end_and_production_names_its_
             ("tools/x/run.ts", Role::Production, vec!["x (graph)".to_owned()]),
         ]
     );
-    assert_eq!(importers(&fold_out(), &[3, 8]), [vec![2], vec![]], "a loose end names what imports it");
 }
 
 #[test]
