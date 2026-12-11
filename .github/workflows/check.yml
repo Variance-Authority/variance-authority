@@ -383,12 +383,14 @@ jobs:
       # out rather than build a CLI to make it again. Only the merge commit and
       # what it alone holds travel: its two parents, the record's commit and
       # the head, are in every job's clone. A head the record's commit already
-      # holds merges to that commit itself, which needs no bundle.
+      # holds leaves the checkout on that commit, which needs no bundle.
       - name: hand the merge on
         if: steps.merge.outputs.merged == 'true'
         shell: bash
+        env:
+          COMMIT: ${{ steps.read.outputs.commit }}
         run: |
-          git rev-parse -q --verify HEAD^2 >/dev/null || exit 0
+          [ "$(git rev-parse HEAD)" != "$(git rev-parse "$COMMIT^{commit}")" ] || exit 0
           git bundle create "$RUNNER_TEMP/base/merge.bundle" HEAD ^HEAD^1 ^HEAD^2
 
       - name: hand the read on
