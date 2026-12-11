@@ -65,6 +65,7 @@ describe('variance grow --function, on what its cases handed', () => {
     told.stories = new Map([[CHARGES, ["handed n=5, s='a', note='x'"]], [USES, ["handed n=-1, s='bc', note='y'"]]]);
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain(['    n: handed neg ×1, num ×1', '      not handed, unordered at line 2 (n <= 0): NaN', '    s: handed str ×2'].join('\n'));
+    expect(await values(root)).toMatchObject([{ params: [{ name: 'n', unhanded: [{ class: 'NaN', tier: 1, line: 2, unordered: true }] }, { name: 's' }, { name: 'note' }] }]);
   });
 
   it('names the empty length where a nested function orders a parameter\'s length against a computed bound', async () => {

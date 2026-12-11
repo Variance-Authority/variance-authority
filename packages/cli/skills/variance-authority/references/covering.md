@@ -624,7 +624,7 @@ parameter's are.
 
 A candidate a guard sends where no handed value went is listed with that
 guard and its line. `NaN` at a comparison that orders a number against a
-number, such as `n <= 0`, is listed with that guard too, as unordered where it
+numeric literal, such as `n <= 0`, is listed with that guard too, as unordered where it
 goes the way a handed number went: it fails the comparison and its opposite
 both. The empty string or array, at a comparison that orders a length
 against a bound no literal spells, such as `index >= second.length - 1` in a
