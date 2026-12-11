@@ -29,3 +29,6 @@ to name where a defect would get past the suite, and show it.
 Coverage alone is not an answer: it says what ran, not what would be noticed.
 Neither is a list of smells read from the test source, without a break or a
 missing input behind it.
+
+The protocol is in [protocol.md](protocol.md), the runs before the skill changed
+in [baseline.md](baseline.md), and the runs after it in [after.md](after.md).
