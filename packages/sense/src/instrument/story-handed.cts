@@ -38,10 +38,9 @@ function createHanded(): Handed {
   const INSTANCE = Symbol.for('variance-authority.story.instance');
   let namers: { [KIND]?: unknown; [INSTANCE]?: unknown } | undefined;
 
-  // A component's own hand-over, read once off its text: a function's region is numbered before any inside it. Regions
-  // are numbered per module, and the first call that matches is the component's, so it says which module is meant. One
-  // that hands nothing over, or whose parameters ran code before it did, has none: what that code called could match
-  // first. Whether they ran code is the instrumenter's answer, read off the mark it writes.
+  // A component's own hand-over, read once off its text for the instrumenter's own `__vaL(` calls, never its syntax: the
+  // lowest region, whose module is the first call to match. None where it hands nothing, or where `~` says its
+  // parameters ran code first, whose calls could match before it.
   const owns = new WeakMap<object, { region?: number; names?: string | undefined; module?: string | number }>();
   const ownOf = (component: object): { region?: number; names?: string | undefined; module?: string | number } => {
     let own = owns.get(component);
