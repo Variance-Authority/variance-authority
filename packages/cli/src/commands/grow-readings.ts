@@ -9,6 +9,7 @@
  * license is `growArea`'s.
  */
 
+import { within } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { caseBody } from '@variance-authority/sense';
 import {
@@ -67,6 +68,8 @@ export interface GrowReadings {
 /** What one suite's record says of every line of the asked files. */
 interface WholeFiles extends GrowRecord {
   readonly changed: readonly StatedChange[];
+  /** The files asked of it: those named, and every file it recorded under an asked folder. */
+  readonly area: readonly string[];
 }
 
 /** Every line of a file, as a change over the whole of it. */
@@ -80,7 +83,7 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
   const listed = request.since === undefined ? undefined : await listedChange(request.since, request.root);
   if (listed !== undefined && listed.lines.size === 0) throw nothingChanged(request.since!);
   // Every changed file is asked: whether a record holds it is the record's to say, through a built output or not at all.
-  const area = request.files.length > 0 ? request.files : [...listed!.lines.keys()].sort(codeUnitOrder);
+  const named = request.files.length > 0 || request.scopes.length > 0 ? request.files : [...listed!.lines.keys()].sort(codeUnitOrder);
   const source = {
     command: 'covering' as const,
     root: request.root,
@@ -90,8 +93,8 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
   };
   const suites = suitesToRead(source);
   const answers = suites === undefined
-    ? [{ ...(await wholeFiles(source, area, graphOnce(request.root))), suite: request.suite ?? 'execution' }]
-    : await askEach(request.root, suites, (one, graph) => wholeFiles({ ...source, suite: one.name }, area, graph));
+    ? [{ ...(await wholeFiles(source, named, graphOnce(request.root), request.scopes)), suite: request.suite ?? 'execution' }]
+    : await askEach(request.root, suites, (one, graph) => wholeFiles({ ...source, suite: one.name }, named, graph, request.scopes));
 
   const readings: GrowReading[] = [];
   const read: string[] = [];
@@ -108,6 +111,11 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
     readings.push(await readingOf(one, request, listed));
   }
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
+  const area = request.scopes.length === 0 ? named : [...new Set(answers.flatMap((one) => ('area' in one ? one.area : [])))].sort(codeUnitOrder);
+  const empty = request.scopes.find((scope) => !area.some((file) => within(file, [scope])));
+  if (empty !== undefined) {
+    throw new OperatorError(`\`${empty}\` is a folder that holds no recorded source file: no run of ${read.join(', ')} loaded a file under it. Ask with a folder that holds source a suite ran.`);
+  }
   await joinCuts(readings, request.root);
   return { area, readings, read, records, refused, ...(listed === undefined ? {} : { listed }) };
 }
@@ -148,18 +156,23 @@ async function readingOf(one: WholeFiles & { readonly suite: string }, request: 
  */
 async function wholeFiles(
   source: { readonly command: 'covering'; readonly root: string; readonly format: 'json'; readonly suite?: string; readonly execution?: string },
-  area: readonly string[],
+  named: readonly string[],
   graph: Graph,
+  scopes: readonly string[] = [],
 ): Promise<WholeFiles> {
   const found = source.execution === undefined ? await recordedOrMainline(source) : undefined;
   try {
     const { from, record } = await recordAt(source, found);
+    // A folder asks for every file this record holds under it: the record's own listing says which.
+    // bound: the files under the folders the asker named.
+    const held = scopes.length === 0 ? [] : (await readIndex(from, new Map())).files.filter((file) => within(file, scopes));
+    const area = [...new Set([...named, ...held])];
     const changed = new Map(area.map((file) => [file, WHOLE]));
     const { index } = await readIndex(from, changed);
     const at = record?.at;
     const laid = { ...(found?.origin === undefined ? {} : { origin: found.origin }), ...(found?.pinned === undefined ? {} : { pinned: found.pinned }) };
     return {
-      from, ...(at === undefined ? {} : { at }), ...(record === undefined ? {} : { snapshot: record.snapshot }), ...laid,
+      from, area, ...(at === undefined ? {} : { at }), ...(record === undefined ? {} : { snapshot: record.snapshot }), ...laid,
       changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at }),
     };
   } catch (error) {

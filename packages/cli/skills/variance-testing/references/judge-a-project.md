@@ -70,6 +70,19 @@ them. The titles of those cases say what a place is for; they do not choose it.
 
 Take a few places from each package before a second round in any.
 
+To see a package's functions in one list, give `grow` its folder:
+
+```bash
+variance grow --file packages/cart
+```
+
+It lists them longest first, each with how many of its package's cases and
+other packages' cases ran it, whether a story said what it was handed, and how
+many breaks of it a kept `proves` verdict says survived. Under the list it
+counts the functions no story has read and the files no `proves` verdict has
+judged, with the command that would read each. `grow` runs nothing. A function's
+length is the size of the place, not a measurement of how well it is tested.
+
 **Go on when** every place carries the row that chose it and its number, such
 as `checkout.ts, 42 regions only one test file ran`. An entry point, a file
 name or a guess is not a measurement. The rule goes in the report, and a sample

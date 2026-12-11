@@ -568,6 +568,18 @@ file, it refuses naming the file. `grow` reads no run history: it prints no comp
 freshness or gap. The last line counts the rows by kind, and the same record
 prints the same bytes.
 
+Given a folder rather than a file, `grow` answers about every function under
+it: `packages/cart`, `packages/cart/src`, or `.` for the project. It lists them
+longest first, then by file and line, the first 20 unless `--limit` says how
+many. Each row gives the function's lines, its own and other packages' cases,
+what its stories say it was handed, and how many breaks a kept `proves` verdict
+judged in it and how many survived. Below the list, `Not read:` counts the
+functions no story reached, with the test files whose stories would read the
+most of them, and the files no `proves` verdict judged, each with a `variance
+proves` command for a test file that ran it. A folder takes no `--since`,
+`--function` or `--closes`, and a folder that holds no file a recorded run
+loaded is refused as a folder, not as a file the run never loaded.
+
 Under `--function`, a "Values" section follows the tests. It covers each
 touched function, and for each one it says what its cases were handed and
 which classes of value none handed that the function's own code tells apart.

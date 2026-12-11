@@ -6,7 +6,7 @@ import { digestString } from '../digest.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { EXTREME } from './extreme-policy.js';
-import { keepVerdicts, keptVerdicts, type KeptAsk } from './kept.js';
+import { keepVerdicts, keptStrength, keptVerdicts, type KeptAsk } from './kept.js';
 import type { RepeatedVerdict } from './repeated.js';
 import { keptAnswer, learnable, reuseOf, type Kept } from './reuse.js';
 
@@ -148,5 +148,39 @@ describe('what kept verdicts leave an ask to run', () => {
   it('keeps of what a run of a break said the verdicts of the tests it ran for, save hung', () => {
     const verdicts = new Map<string, RepeatedVerdict>([['a', 'noticed'], ['b', 'hung'], ['c', 'survived']]);
     expect(learnable('x', new Set(['a', 'b']), verdicts, new Map([['a', { at: 'test/m.check.mjs:2' }]]))).toEqual([{ key: 'x', test: 'a', verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }]);
+  });
+});
+
+describe('kept strength', () => {
+  /** Keep verdicts of `t` on two breaks of `used` and one of `idle`, by the key `protectionOf` keeps a break by: its file and its region's key first. */
+  async function kept(): Promise<string> {
+    const cut = sourceCut(SOURCE, join(ask.root, 'src/m.mjs'), 'presence')!;
+    const regions = cut.rows.filter((row) => row.kind === 'module' || row.name === 'used').map((row) => ({ key: regionKey(row), digest: row.digest! }));
+    const reads = { preconditions: [{ name: 'test/m.check.mjs', digest: digestString(CHECK) }], modules: [{ module: 'src/m.mjs', digests: [cut.sourceDigest], mode: 'presence' as const, regions }] };
+    const used = regionKey({ kind: 'function', name: 'used', path: 'entry', source: true });
+    const idle = regionKey({ kind: 'function', name: 'idle', path: 'entry', source: true });
+    const key = (region: string, operator: string) => JSON.stringify(['src/m.mjs', region, 'd', 't', operator]);
+    await keepVerdicts(ask, {
+      deadline: 1000,
+      tests: new Map([['t', { reads, cases: 1 }]]),
+      verdicts: [
+        { key: key(used, 'empty'), test: 't', verdict: 'noticed' },
+        { key: key(used, 'return'), test: 't', verdict: 'survived' },
+        { key: key(idle, 'empty'), test: 't', verdict: 'notReached' },
+      ],
+    });
+    return used;
+  }
+
+  it('counts the breaks of each region a held verdict judged, and those every test let through, for the files asked', async () => {
+    const used = await kept();
+    expect(await keptStrength(ask.root, new Set(['src/m.mjs']))).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 2, survived: 1 }]])]]));
+    expect(await keptStrength(ask.root, new Set(['src/other.mjs']))).toEqual(new Map());
+  });
+
+  it('counts nothing once a region the judged test entered changed', async () => {
+    await kept();
+    writeFileSync(join(ask.root, 'src/m.mjs'), SOURCE.replace('n * RATE', 'n + RATE'));
+    expect(await keptStrength(ask.root, new Set(['src/m.mjs']))).toEqual(new Map());
   });
 });

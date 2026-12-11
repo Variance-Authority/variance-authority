@@ -1,0 +1,87 @@
+// compass: variance-authority.reach
+import { describe, expect, it } from 'vitest';
+import { EXTREME } from '@variance-authority/sense/test-selection';
+import { keepVerdicts } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
+import { INDEX, PAY, growFixture } from './grow.fixture.js';
+
+const { checkout, grow } = growFixture();
+
+/** Each listed function as `file:line name`, in the order `grow` lists them. */
+async function listed(root: string, ...argv: string[]): Promise<readonly string[]> {
+  const { code, out, err } = await grow(root, ...argv, '--format', 'json');
+  expect(err).toBe('');
+  expect(code).toBe(0);
+  return (JSON.parse(out) as { functions: { file: string; startLine: number; name: string }[] }).functions.map((one) => `${one.file}:${one.startLine} ${one.name}`);
+}
+
+describe('variance grow over a folder, a package or the project', () => {
+  /** Package a's functions, longest first: `fee` is six lines, the callback `split` hands `map` one, every other three, and a tie goes by file, then line. */
+  const A = ['packages/a/src/pay.ts:5 fee', 'packages/a/src/pay.ts:1 pay', 'packages/a/src/pay.ts:12 refund', 'packages/a/src/rate.ts:1 rate', 'packages/a/src/split.ts:1 split', 'packages/a/src/split.ts:2 split/map.arg0'];
+
+  it('lists the functions of a folder, a package and the project, longest first', async () => {
+    const root = await checkout();
+    expect(await listed(root, '--file', 'packages/a/src')).toEqual(A);
+    expect(await listed(root, '--file', 'packages/a')).toEqual(A);
+    expect(await listed(root, '--file', '.')).toEqual([...A.slice(0, 5), 'packages/b/src/other.ts:1 other', A[5]]);
+  });
+
+  it('says each function on one line with its counts, and how many it left out', async () => {
+    const root = await checkout();
+    const { code, out } = await grow(root, '--file', 'packages/a', '--limit', '2');
+    expect(code).toBe(0);
+    expect(out).toContain([
+      'Functions under packages/a, longest first: 2 of 6.',
+      '  packages/a/src/pay.ts:5-10 fee, 6 lines: 0 own cases, 1 case of other packages; no story; no verdict',
+      '  packages/a/src/pay.ts:1-3 pay, 3 lines: 1 own case; no story; no verdict',
+      '4 more functions; --limit widens it.',
+    ].join('\n'));
+    // A scope's answer is its functions: no region is listed whole.
+    expect(out).not.toContain('Unguarded:');
+  });
+
+  it('names what it has not read: the functions no story reached and the files no `proves` verdict judged, with the command for each', async () => {
+    const root = await checkout();
+    const { out } = await grow(root, '--file', 'packages/a', '--limit', '2');
+    expect(out).toContain([
+      'Not read: 4 functions no story says what they were handed: run packages/a/src/pay.test.ts, packages/b/src/use.test.ts with VARIANCE_AUTHORITY_STORY=1 to record them.',
+      '  1 function no case of the record ran, so no story can say.',
+    ].join('\n'));
+    expect(out).toContain([
+      'Not read: 3 files no `proves` verdict judged:',
+      '  variance proves --file packages/a/src/pay.test.ts --source packages/a/src/pay.ts -- <command>',
+      '  variance proves --file packages/b/src/use.test.ts --source packages/a/src/rate.ts -- <command>',
+      '  and 1 more file; --limit widens it.',
+    ].join('\n'));
+  });
+
+  it('counts the breaks a kept `proves` verdict judged in a function, and those that survived, and asks no `proves` of its file', async () => {
+    const root = await checkout();
+    // A test that read nothing the checkout could change holds its verdicts; `fee` is keyed as `protectionOf` keys a break.
+    const fee = ['function', 'fee', 'entry', '1'].join('\0');
+    const key = (operator: string) => JSON.stringify(['packages/a/src/pay.ts', fee, 'd', 't', operator]);
+    await keepVerdicts({ root, file: 'packages/b/src/use.test.ts', command: ['node'], cwd: root, policy: EXTREME }, {
+      deadline: 1000,
+      tests: new Map([['uses fee', { reads: { preconditions: [], modules: [] }, cases: 1 }]]),
+      verdicts: [{ key: key('empty'), test: 'uses fee', verdict: 'noticed' }, { key: key('return'), test: 'uses fee', verdict: 'survived' }],
+    });
+    const { out } = await grow(root, '--file', 'packages/a', '--limit', '2');
+    expect(out).toContain('  packages/a/src/pay.ts:5-10 fee, 6 lines: 0 own cases, 1 case of other packages; no story; 1 of 2 breaks survived');
+    expect(out).toContain('Not read: 2 files no `proves` verdict judged:');
+    expect(out).not.toContain('--source packages/a/src/pay.ts');
+  });
+
+  it('refuses a folder that holds no recorded source as a folder, not as a file the run never loaded', async () => {
+    const root = await checkout({ later: { pay: PAY, add: { 'docs/guide.md': '# guide\n' }, suites: { unit: INDEX } } });
+    const { code, err } = await grow(root, '--file', 'docs');
+    expect(code).toBe(2);
+    expect(err).toContain('`docs` is a folder that holds no recorded source file: no run of unit loaded a file under it.');
+    expect(err).not.toContain('never loaded');
+  });
+
+  it('answers a file as it did, with no function list', async () => {
+    const root = await checkout();
+    const { out } = await grow(root, '--file', 'packages/a/src/pay.ts');
+    expect(out).not.toContain('Functions under');
+    expect(out).toContain('regions ');
+  });
+});

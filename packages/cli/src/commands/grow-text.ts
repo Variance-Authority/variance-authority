@@ -15,10 +15,12 @@ import { OperatorError } from '../exit.js';
 import { addedSince, testFile, unloadedFile } from './covering-unloaded.js';
 import type { Grow } from './grow.js';
 import type { GrowRecord } from './grow-readings.js';
+import { formatScope } from './grow-scope-text.js';
 import { areaValuesText, valuesText } from './grow-values-text.js';
 
 /** Say the answer as asked. */
 export function formatGrow(answer: Grow, format: 'text' | 'json', limit: number): string {
+  if (answer.scope !== undefined) return formatScope({ ...answer, scope: answer.scope }, format);
   if (format === 'json') return `${JSON.stringify({ ...answer, counts: growCounts(answer) }, undefined, 2)}\n`;
   return `${growText(answer, limit).join('\n')}\n`;
 }

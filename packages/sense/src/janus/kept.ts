@@ -10,8 +10,9 @@
  * record's cache root, beside the record they are read with.
  */
 
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import { instrumentationId } from '../instrument/identity.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
@@ -109,9 +110,51 @@ function storePath({ root, file, command, cwd, policy }: KeptAsk): string {
   return join(cacheRootFor(root), 'proves', `${digestString(JSON.stringify(key)).replaceAll(':', '-')}.json`);
 }
 
+/** What the kept verdicts say of one region: how many of its breaks a held verdict judged, and how many of those every test that reached it let through. */
+export interface KeptStrength {
+  readonly breaks: number;
+  readonly survived: number;
+}
+
+/** A verdict that says a test noticed the break. */
+const NOTICED: ReadonlySet<string> = new Set(['proven', 'noticed', 'failed']);
+
+/**
+ * Every verdict any ask of `proves` kept for a region of `files`, while what its test read holds, by file and by the
+ * region's key (`regionKey` of `coverage-rows`): the reader `grow` asks of strength, running nothing.
+ */
+export async function keptStrength(root: string, files: ReadonlySet<string>): Promise<ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>> {
+  const directory = join(cacheRootFor(root), 'proves');
+  // bound: one file per ask of `proves` made in this checkout, not per file of it.
+  const names = await readdir(directory).catch(() => [] as string[]);
+  const texts = new Map<string, Promise<string | undefined>>();
+  const breaks = new Map<string, Map<string, Map<string, boolean>>>();
+  for (const name of names.filter((one) => one.endsWith('.json')).sort(codeUnitOrder)) {
+    const store = await readStore(join(directory, name));
+    if (store === undefined) continue;
+    const holding = new Set<string>();
+    for (const [test, kept] of Object.entries(store.tests)) if (await readsHold(root, kept.reads, texts)) holding.add(test);
+    for (const [key, byTest] of Object.entries(store.verdicts)) {
+      const [file, region] = JSON.parse(key) as [string, string];
+      if (!files.has(file)) continue;
+      for (const [test, kept] of Object.entries(byTest)) {
+        if (!holding.has(test) || kept.of !== store.tests[test]!.of || (!NOTICED.has(kept.verdict) && kept.verdict !== 'survived')) continue;
+        const regions = breaks.get(file) ?? breaks.set(file, new Map()).get(file)!;
+        const each = regions.get(region) ?? regions.set(region, new Map()).get(region)!;
+        each.set(key, each.get(key) === true || NOTICED.has(kept.verdict));
+      }
+    }
+  }
+  return new Map([...breaks].map(([file, regions]) => [file, new Map([...regions].map(([region, each]) => [region, { breaks: each.size, survived: [...each.values()].filter((noticed) => !noticed).length }]))]));
+}
+
 async function storeOf(ask: KeptAsk): Promise<Store | undefined> {
+  return readStore(storePath(ask));
+}
+
+async function readStore(path: string): Promise<Store | undefined> {
   try {
-    const store = JSON.parse(await readFile(storePath(ask), 'utf8')) as Store;
+    const store = JSON.parse(await readFile(path, 'utf8')) as Store;
     return store.version === VERSION ? store : undefined;
   } catch {
     // None kept yet, or a file that does not read, which keeps nothing.

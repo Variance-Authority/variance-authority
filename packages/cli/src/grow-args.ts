@@ -1,5 +1,6 @@
 // compass: variance-authority.reach
-import { resolve } from 'node:path';
+import { statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { countOf, noPositionals, oneRecord, type Flags } from './args.js';
 import { checkoutFile } from './checkout-file.js';
 import { DEEP_TESTS } from './deep-tests.js';
@@ -13,6 +14,8 @@ export interface ParsedGrow {
   readonly root: string;
   /** `--file`, repeated or comma separated, as the record spells each path. Empty under `--since` alone: the diff names the files. */
   readonly files: readonly string[];
+  /** Each `--file` that is a folder in the checkout, `.` the project: its area is every recorded source file under it, said one row per function. */
+  readonly scopes: readonly string[];
   /** `--function`, repeated: the declarations the change touches. Empty when no change is named and nothing is touched, or when the diff from `--since` says which. */
   readonly functions: readonly string[];
   /** `--since <ref>`: the regions the diff from there changed are the touched ones. */
@@ -20,11 +23,16 @@ export interface ParsedGrow {
   readonly suite?: string;
   readonly execution?: string;
   readonly format: 'text' | 'json';
-  /** `--limit`: how many own tests each region to read names; {@link DEEP_TESTS} when not said, as covering's Deep gap names. */
+  /** `--limit`: how many own tests each region to read names, and under a folder how many test files and files each line names; {@link DEEP_TESTS} when not said, as covering's Deep gap names. */
   readonly limit: number;
+  /** Under {@link scopes}: how many functions to list, `--limit` when said, else {@link SCOPE_ROWS}. */
+  readonly rows?: number;
   /** `--closes <id> --test <file>:<name> [--cites <file>:<line>]`: whether that test closes the region `grow` named by that id. */
   readonly closes?: GrowClaim;
 }
+
+/** How many functions an answer over a folder lists when `--limit` does not say: a page an agent reads whole. */
+export const SCOPE_ROWS = 20;
 
 /**
  * Parse `variance grow`. An area is needed, from `--file` or from the diff
@@ -34,27 +42,37 @@ export interface ParsedGrow {
 export function parseGrowArgs(flags: Flags): ParsedGrow {
   noPositionals(flags.positionals, 'grow');
   const root = resolve(flags.values.get('--root') ?? process.cwd());
-  const files = (flags.repeated.get('--file') ?? []).flatMap((raw) => raw.split(',')).filter((file) => file !== '').map((file) => checkoutFile(root, file, '--file'));
+  const paths = (flags.repeated.get('--file') ?? []).flatMap((raw) => raw.split(',')).filter((file) => file !== '').map((file) => checkoutFile(root, file, '--file'));
+  // A folder is a scope, not a file: the checkout says which a path is.
+  const isFolder = (path: string): boolean => statSync(join(root, path), { throwIfNoEntry: false })?.isDirectory() === true;
+  const scopes = paths.filter(isFolder);
+  const files = paths.filter((path) => !isFolder(path));
   const functions = (flags.repeated.get('--function') ?? []).filter((name) => name !== '');
   const since = flags.values.get('--since');
   if (since === '') throw new OperatorError('`--since` takes a ref, such as `origin/main`.');
-  if (files.length === 0 && since === undefined) {
+  if (paths.length === 0 && since === undefined) {
     throw new OperatorError('grow needs `--file <path>` or `--since <ref>`: the files a change is in, or the diff that names them.');
   }
   if (since !== undefined && functions.length > 0) {
     throw new OperatorError('`--since` and `--function` are alternatives: each says what the change touches, the diff by its lines and `--function` by name.');
+  }
+  if (scopes.length > 0 && (since !== undefined || functions.length > 0 || flags.values.has('--closes'))) {
+    throw new OperatorError(`\`${scopes[0]}\` is a folder: \`grow\` lists its functions with no change named, so \`--since\`, \`--function\` and \`--closes\` take files.`);
   }
   const format = flags.values.get('--format') ?? 'text';
   if (format !== 'text' && format !== 'json') throw new OperatorError(`--format must be text or json, not \`${format}\``);
   const suite = flags.values.get('--suite');
   const execution = flags.values.get('--execution');
   oneRecord(suite, execution, '--execution');
-  const limit = countOf(flags.values.get('--limit'), 'own tests to name for each region, and states no call reached for each function') ?? DEEP_TESTS;
+  const asked = countOf(flags.values.get('--limit'), 'own tests to name for each region, states no call reached for each function, and functions under a folder');
+  const limit = asked ?? DEEP_TESTS;
   const closes = claimOf(flags, root);
   return {
     command: 'grow',
     root,
     files: [...new Set(files)],
+    scopes: [...new Set(scopes)],
+    ...(scopes.length === 0 ? {} : { rows: asked ?? SCOPE_ROWS }),
     functions: [...new Set(functions)],
     ...(since === undefined ? {} : { since }),
     ...(suite === undefined ? {} : { suite }),
