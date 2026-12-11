@@ -58,6 +58,8 @@ impl Graph {
     /// outside the directories it names, the files its own code never imports.
     pub(crate) fn walk(&mut self) {
         let (roles, closure_roots) = crate::orient_map_roles::roles(&self.paths, &self.owner, &self.out, &self.named, &self.entries, &self.entrypoints);
+        // Shipped is read off the roles once: what is not on the tests' side,
+        // loose ends included (`orient_map_shipped.rs` says why).
         let test: Vec<bool> = roles.role.iter().map(|role| matches!(role, Role::Test | Role::Support)).collect();
         let roots: Vec<usize> = closure_roots.into_iter().flatten().collect();
         self.roles = roles;
