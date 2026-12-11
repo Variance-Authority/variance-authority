@@ -149,8 +149,9 @@ Write the answer as one of the marks of [the plan's ledger](plan.md#write-every-
 | Answer | Mark |
 |---|---|
 | A case of another layer reads `proven` on the break, or a check of its rejects the changed value, or it hands the input over and checks the result | Held elsewhere, and the name of that case |
-| No layer notices, or no other layer runs the line | Confirmed, with the break |
+| The break ran under every test `covering` names for the line, and none noticed it | Confirmed, with the break |
 | A case of another layer fails only as `noticed by code`, which is neither strong nor weak | *Does a test notice?*, with what failed |
+| No other layer runs the line, and the break was not run | *Does a test notice?*, with that evidence |
 | The other layer could not be asked | *Does a test notice?*, and why it was not asked |
 
 Lower layers are the place for classes of input and branches, upper layers for
