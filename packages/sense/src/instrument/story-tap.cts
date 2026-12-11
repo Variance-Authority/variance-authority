@@ -58,28 +58,19 @@
  *
  * ## What a region was handed
  *
- * The walk ends every function's first region, once its parameters are bound,
- * and every module, once its top level has run, with a call nobody answers:
- * `__vaL&&__vaL(region, "a,b", a, b)`. `__vaL` is the `V` a root hands a
- * module when it registers, and only the tap hands one over, so the values
- * reach a story and nothing else. Each call is a note — `handed c=ref1 Object,
- * tax=2` for a function, `holds cart=ref1 Object, Till=ref2 class Till` for a
- * module — said where the region was entered.
- *
- * How each value is spelled, and each path a guard tests below a parameter,
- * is [`story-handed.cts`](story-handed.cts)'s. A function a framework puts in
- * the realm's `Symbol.for('variance-authority.story.kind')` array is asked
- * first what an object is.
+ * What a function was bound to, a module declared, and a named function gave
+ * back or threw are notes too, said by
+ * [`story-hand-over.cts`](story-hand-over.cts).
  *
  * ## Written to be sent as text
  *
  * {@link createTap} closes over everything it uses but {@link NOTE_LIMIT},
- * {@link NOTE_LENGTH}, {@link GAVE_LIMIT} and `story-handed.cts`' `createHanded`, so a page that
+ * {@link NOTE_LENGTH} and `story-hand-over.cts`' `createHandOver`, so a page that
  * carries stories is sent its source with those before it: see `story/page.ts`.
  */
 
 import probeLog = require('./probe-log.cjs');
-import storyHanded = require('./story-handed.cjs');
+import storyHandOver = require('./story-hand-over.cjs');
 import storyParts = require('./story-parts.cjs');
 import type { ModuleId } from './index.js';
 
@@ -164,9 +155,6 @@ const TAPE_LIMIT = 1 << 24;
 const NOTE_LIMIT = 4096;
 const NOTE_LENGTH = 240;
 
-/** How many values one function's `return` and `throw` give a case's story, each once; the rest are counted. */
-const GAVE_LIMIT = 8;
-
 /**
  * A root in front of `engine` that tapes every visit.
  *
@@ -213,7 +201,6 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   // nothing followed, visit or note, gives way to the next.
   type Line = [at: number, key: string, line: number, said: number, hook?: 1];
   let lines: Line[] = [];
-  const held = new Map<ModuleId, string>();
   // Whether the next write is the module's own probe, which follows `e`.
   let rooting = false;
   // What has more to say about the line that is ending; see `drainWith`.
@@ -228,15 +215,6 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   // Made only when live; a page sent this function's source is sent `storyParts` beside it.
   const parts = live ? storyParts.createParts(engine, limit, { ids: rowIds, bases: rowBases }) : undefined;
 
-  // Every object a region handed over, by identity, for as long as the realm
-  // holds it: refs outlive a reset, so a module's bindings, held once when it
-  // ran, still name what a later case is handed.
-  const handed = storyHanded.createHanded();
-
-  // Where the last entry to each function that marks its entry stood on the tape, 0 when the tape did not keep it,
-  // by module and the function's own region.
-  let steps = new Map<string, number>();
-
   // A note stands on the step of the visit taped before it; one given `step`, on the step marked under that key.
   const put = (text: string, step?: string): string => {
     const line = text.length > NOTE_LENGTH ? `${text.slice(0, NOTE_LENGTH - 1)}…` : text;
@@ -247,7 +225,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       inner.s?.();
       if (step === undefined) notes.push([taped, engine.current().key, line]);
       else {
-        const at = steps.get(step) ?? 0;
+        const at = handOver.stepAt(step);
         // A visit the tape did not keep has no step to stand on.
         if (at === 0) {
           unnoted += 1;
@@ -261,77 +239,14 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     return line;
   };
 
-  // Whether the tap is asking a framework about a value or a call. Its answer may be instrumented code, as a linked
-  // package's is: that code runs for the tap and not for the case, and told, it would be asked about in turn, without end. The
-  // engine still hears it: a probe marks its module logged before it writes.
-  let asking = false;
-
-  // What a row's regions hand over: the names the walk wrote, and their values. A `return` or a `throw` (`<`, `!`)
-  // is answered with its value, which the code goes on with.
-  const handing =
-    (module: ModuleId) =>
-    (region: number, names: string, ...values: unknown[]): unknown => {
-      if (asking) return values[0];
-      asking = true;
-      try {
-        const mark = names.charCodeAt(0);
-        if (mark === 60 || mark === 33) gave(module, region, names, values[0]);
-        else hand(module, region, names, values);
-      } finally {
-        asking = false;
-      }
-      return values[0];
-    };
-
-  // Each value a function gave back in a case, once, up to {@link GAVE_LIMIT} a function; the rest are counted.
-  // TODO: a live head's parts keep no case's values apart, so it says none.
-  let given = new Map<string, Set<string>>();
-  const gave = (module: ModuleId, region: number, names: string, value: unknown): void => {
-    let said: string | undefined;
-    try {
-      said = parts === undefined ? handed.gave(value, names[0] === '!') : undefined;
-    } catch {
-      // What the story could not say never reaches the code that said it.
-    }
-    if (said === undefined) return;
-    inner.s?.();
-    const key = `${engine.current().key}\0${module}\0${region}`;
-    const seen = given.get(key) ?? given.set(key, new Set()).get(key)!;
-    if (seen.has(said)) return;
-    if (seen.size >= GAVE_LIMIT) return void (unnoted += 1);
-    seen.add(said);
-    if (room('gave')) put(`${names[0] === '!' ? 'threw' : 'gave'} ${names.slice(1)}=${said}`);
-  };
-
-  const hand = (module: ModuleId, region: number, names: string, values: readonly unknown[]): void => {
-    // `^` hands the function itself first: asked before the room is, so a render the tape has no room for is still counted.
-    const at = names.charCodeAt(0) === 64 ? 1 : 0;
-    const own = names[at] === '^';
-    const rendering = own ? handed.rendering(values[0]) : '';
-    if (own) names = names.slice(0, at) + names.slice(at + 1);
-    // A function that hands what a call returned marks its entry's step first, whatever room is left.
-    if (at === 1) {
-      // Every visit is kept until the tape fills, so one was dropped exactly when the counts part.
-      if (parts !== undefined) parts.mark(`${module}\0${region}`);
-      else steps.set(`${module}\0${region}`, taped === visits ? taped : 0);
-      names = names.slice(1);
-      if (names === '') return;
-    }
-    // Past the limit no value is read: a hot function pays for the count and the question above.
-    if (parts !== undefined) {
-      const into = parts.here();
-      if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;
-    } else if (!room('handed')) return;
-    try {
-      // A name marked `=` is a local's a guard tests, handed after its declaration what a
-      // call returned into it, `returned parts=ref1 Array(3)`, on the step its function's entry marked.
-      if (names.startsWith('=')) put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, `${module}\0${region}`);
-      else if (region !== 0) put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`);
-      else held.set(module, put(`holds ${handed.said(names.split(','), values).join(', ')}`));
-    } catch {
-      // What the story could not say never reaches the code that said it.
-    }
-  };
+  // What each row's regions hand over, said through `put`.
+  const handOver = storyHandOver.createHandOver(engine, parts, {
+    put,
+    room,
+    unnote: () => void (unnoted += 1),
+    // Every visit is kept until the tape fills, so one was dropped exactly when the counts part.
+    step: () => (taped === visits ? taped : 0),
+  });
 
   const record = (entry: number): void => {
     if (parts !== undefined) return parts.tape(entry);
@@ -374,7 +289,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       // A row's base is a visit only from the module's own probe, which writes
       // it just after raising the depth. Any other is a probe logging its
       // module's root into a bucket that has not held it that way yet.
-      if (!asking && (rooting || !known.has(entry & 0x7fffffff))) record(entry);
+      if (!handOver.asking() && (rooting || !known.has(entry & 0x7fffffff))) record(entry);
       rooting = false;
       inner.g(entry);
     },
@@ -382,7 +297,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       const registered = inner.r(id, count);
       let probes = known.get(registered.b);
       if (probes === undefined) {
-        probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handing(id));
+        probes = engine.probes(root, registered.f, registered.s, registered.b, pass, handOver.handing(id));
         known.set(registered.b, probes);
         rowIds.push(id);
         rowCounts.push(count);
@@ -428,7 +343,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     root,
     engine,
     read() {
-      return { tape, taped, visits, at, keys, notes, lines, unnoted, held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases } };
+      return { tape, taped, visits, at, keys, notes, lines, unnoted, held: handOver.held, rows: { ids: rowIds, counts: rowCounts, bases: rowBases } };
     },
     note(text: string): void {
       if (parts !== undefined) {
@@ -468,15 +383,14 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       drain?.(false);
     },
     nameIn(scope: object): void {
-      handed.nameIn(scope);
+      handOver.nameIn(scope);
     },
     reset(): void {
       notes = [];
-      steps = new Map();
+      handOver.reset();
       lines = [];
       unnoted = 0;
       kept = { spoken: 0, handed: 0, framed: 0, paged: 0, gave: 0 };
-      given = new Map();
       taped = 0;
       visits = 0;
       at = [];
@@ -504,4 +418,4 @@ function tapOf(root: unknown): Tap | undefined {
   return (root as { [key: symbol]: Tap | undefined })[Symbol.for('variance-authority.story.tap')];
 }
 
-export = { createTap, tapOf, TAPE_LIMIT, NOTE_LIMIT, NOTE_LENGTH, GAVE_LIMIT, PART_LIMIT: storyParts.PART_LIMIT, PART_NOTES: storyParts.PART_NOTES };
+export = { createTap, tapOf, TAPE_LIMIT, NOTE_LIMIT, NOTE_LENGTH, PART_LIMIT: storyParts.PART_LIMIT, PART_NOTES: storyParts.PART_NOTES };
