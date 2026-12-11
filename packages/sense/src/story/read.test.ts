@@ -207,6 +207,11 @@ describe('a route', () => {
     expect(said.opening).toEqual({ route: ['opened'] });
     expect(drawRoute(ROOT, { ...story([]), notes: [[1, 'late']] as [number, string][] }, files, [CART, undefined], { said: true }).opening).toEqual({ route: ['late'] });
     expect({ files: said.files, unresolved: said.unresolved, untaken: said.untaken }).toEqual({ files: full.files, unresolved: full.unresolved, untaken: full.untaken });
+    // What was said while a module loaded stays on the file that loaded, and the module still counts as entered.
+    const loading = { ...story([5 | EVALUATING, 1]), notes: [[1, 'loading']] as [number, string][] };
+    const loaded = drawRoute(ROOT, loading, files, [CART, undefined], { said: true });
+    expect(loaded.route).toMatchObject([{ token: { loaded: ['src/format.ts'], said: ['loading'] } }, { token: { place: { name: 'removeItem' } } }]);
+    expect(loaded.files).toEqual(drawRoute(ROOT, loading, files, [CART, undefined]).files);
   });
 
   it('names the project the case ran under, and says a page was lost where the story says so', () => {
