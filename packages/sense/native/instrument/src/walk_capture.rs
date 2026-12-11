@@ -330,6 +330,9 @@ mod tests {
         // A nested function's return is its own, and one with no name hands nothing back.
         assert!(out.contains("return (__vaL||__vaT)(6,\"<g\",async () =>"), "{out}");
         assert!(!out.contains("anon#0"), "{out}");
+        // A callback is named by where it is written, and hands back under that name.
+        let out = code("function f(xs) { return xs.map((x) => { return x * 2 }) }\n", "f.js");
+        assert!(out.contains("return (__vaL||__vaT)(2,\"<f/map.arg0\",x * 2) }"), "{out}");
         // A function with no name, a generator and a bare `return` hand nothing back.
         for source in ["(function () { return 1 })();\n", "function* f() { return 1 }\n", "function f() { return }\n"] {
             assert!(!code(source, "f.js").contains("__vaT)("), "{source}");

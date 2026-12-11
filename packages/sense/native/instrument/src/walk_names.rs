@@ -20,13 +20,15 @@ pub(super) struct Scope {
     pub(super) name: String,
     pub(super) counts: HashMap<String, u32>,
     pub(super) anon: u32,
+    /// Whether the scope took the next `anon#i` for want of a name of its own or a hint (`map.arg0`, an object key).
+    pub(super) anonymous: bool,
     /// The region a function's own `return` and `throw` hand their value back under: `walk_capture.rs`' `result`.
     pub(super) result: Option<u32>,
 }
 
 impl Scope {
     pub(super) fn new(name: String) -> Self {
-        Self { name, counts: HashMap::new(), anon: 0, result: None }
+        Self { name, counts: HashMap::new(), anon: 0, anonymous: false, result: None }
     }
 }
 
@@ -48,13 +50,14 @@ impl Walker {
     /// Push the scope a declaration opens: its own name, or the next `anon#i`.
     pub(super) fn named(&mut self, own: Option<String>) {
         let outer = self.scope();
+        let anonymous = own.is_none();
         let own = own.unwrap_or_else(|| {
             let at = outer.anon;
             outer.anon += 1;
             format!("anon#{at}")
         });
         let name = if outer.name.is_empty() { own } else { format!("{}/{own}", outer.name) };
-        self.scopes.push(Scope::new(name));
+        self.scopes.push(Scope { anonymous, ..Scope::new(name) });
     }
 
     /// Keep the name a declaration binds a function or arrow to, for that function's entry: `reached`.

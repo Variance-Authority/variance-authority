@@ -311,7 +311,8 @@ impl Walker {
         // One number says the probe and what is handed over are one function's.
         let hands = self.hands(entry).filter(|_| !generator);
         let scope = self.scope();
-        scope.result = hands.filter(|_| !scope.name.rsplit('/').next().is_some_and(|own| own.starts_with("anon#")));
+        // A callback named by a hint, `f/map.arg0`, hands its value back under that name; one with no name, nothing.
+        scope.result = hands.filter(|_| !scope.anonymous);
         let returns = hands.map_or_else(Vec::new, |_| guarded::returns(params, block));
         let marks = !returns.is_empty();
         for (end, name) in returns {
