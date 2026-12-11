@@ -19,6 +19,7 @@
 
 import {
   anyStopped,
+  askCoverageFile,
   coveringChange,
   coveringTests,
   functionsUnder,
@@ -30,6 +31,7 @@ import {
   regionsUnder,
   stateOf,
   stoppedBefore,
+  testFilesLoadingFromView,
   type CoveringTest,
   type ExecutionIndex,
   type ExecutionModule,
@@ -121,7 +123,7 @@ export async function coveringAt(
     return undefined;
   }
 
-  const graph = await loadersOf(before ?? index, file, read.graph, target);
+  const graph = await loadersOf(before ?? index, file, read.graph, from, target);
   const unknown = overwrittenOn(before ?? index, target, graph);
   // Each placed line is read on its own: a call into one of its regions outranks a flag there, whatever the rest of the target holds.
   const line = (recorded: number): SourceTestTarget => ({ file, line: recorded });
@@ -352,20 +354,40 @@ export function countOf(
  * no region — on a block or a crossing, or when a recorded case stopped and a
  * hole has to be told from a region nobody walked.
  *
- * The record credits no case with that: a module evaluates once per realm, for
- * whichever case imported it first. The graph names every case whose file
- * imports the module, and rules out one that mocked it. A question about a
- * region only a case called into never pays for the scan. Every covering
- * answer, fresh or stale, whole file or one line, decides here.
+ * The case index credits no case with that: a module evaluates once per realm,
+ * for whichever case imported it first. The coverage rows at `from` name the
+ * test files whose run loaded it, which is how a browser spec that reached it
+ * through a page is named; the graph names every case whose file imports the
+ * module, and rules out one that mocked it. A question about a region only a
+ * case called into never pays for either. Every covering answer, fresh or
+ * stale, whole file or one line, decides here.
  */
 export async function loadersOf(
   index: ExecutionIndex,
   file: string,
   graph: Graph,
+  from: string,
   target?: SourceTestTarget,
-): Promise<{ readonly relations?: Relations }> {
+): Promise<{ readonly relations?: Relations; readonly loadedBy?: readonly string[] }> {
   const module = index.modules.find((candidate) => candidate.file === file);
-  return (module !== undefined && marksLoadTime(module.blocks, target)) || anyStopped(index) ? { relations: await graph() } : {};
+  const loads = module !== undefined && marksLoadTime(module.blocks, target);
+  if (!loads && !anyStopped(index)) return {};
+  const loadedBy = loads ? recordedLoaders(from, file) : [];
+  return { relations: await graph(), ...(loadedBy.length === 0 ? {} : { loadedBy }) };
+}
+
+/**
+ * The test files the coverage rows at `from` say loaded `file`. None from an
+ * index with no coverage rows, a journey file handed in by `--execution`: the
+ * graph alone names the loaders there, as `heldAsPrecondition` reads the same
+ * record.
+ */
+function recordedLoaders(from: string, file: string): readonly string[] {
+  try {
+    return askCoverageFile(from, (coverage) => testFilesLoadingFromView(coverage, file));
+  } catch {
+    return [];
+  }
 }
 
 /** The file graph of the checkout, which names who imports what and who mocked it. */

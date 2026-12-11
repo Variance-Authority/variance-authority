@@ -228,16 +228,21 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     let has_loads = view.has_loads(request.target);
     if has_loads || any_stopped {
         let tree = crate::cli::runtime_tree(&request.root)?;
-        if let Some(walk) = tree.importers(&request.file) {
+        let walk = tree.importers(&request.file);
+        // The walk names the test files that import the module, a realm another file had already loaded it in
+        // included; the coverage rows name those whose run loaded it, a page's included.
+        let recorded = if nested && has_loads { recorded_loaders(&request.record, &request.file)? } else { BTreeSet::new() };
+        let mut loaders = Vec::new();
+        if let Some(walk) = &walk {
             let mut by_file = std::collections::HashMap::new();
-            let mut loaders: Vec<_> = view
-                .tests
-                .iter()
-                .enumerate()
-                .filter(|(_, test)| *by_file.entry(test.file).or_insert_with(|| walk.includes(test.file)))
-                .map(|(row, _)| row as u32)
+            loaders = (0..view.tests.len() as u32)
+                .filter(|&row| {
+                    let file = view.tests[row as usize].file;
+                    *by_file.entry(file).or_insert_with(|| walk.includes(file))
+                })
                 .collect();
             view.owns_load = walk.owns_load(by_file.keys().copied());
+            // Which cases could have reached the module and stopped is the walk's, as `stoppedIn` reads it.
             if !complete && !loaders.is_empty() {
                 let mut reachable: BTreeSet<_> = loaders.iter().copied().collect();
                 for region in &regions {
@@ -258,9 +263,16 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
                 }
                 view.stopped = known.then_some(stopped);
             }
-            loaders.sort_by(|a, b| view.case_order(*a, *b));
-            view.loaders = loaders;
         }
+        if !recorded.is_empty() {
+            let walked: BTreeSet<_> = loaders.iter().copied().collect();
+            loaders.extend(
+                (0..view.tests.len() as u32)
+                    .filter(|row| !walked.contains(row) && recorded.contains(view.tests[*row as usize].file)),
+            );
+        }
+        loaders.sort_by(|a, b| view.case_order(*a, *b));
+        view.loaders = loaders;
     }
     let body = view.read(request.target)?;
     let unheld = !request.root.join(&request.file).is_file();
@@ -270,6 +282,25 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
         Format::Text => text::text(&request, unheld, &body, &view)?,
     };
     Some((0, output))
+}
+
+/// The test files whose run loaded `file`, as the coverage rows of the record keep them on each of its module
+/// regions: the reading `distill` takes of the same rows (`distill_read.rs`).
+fn recorded_loaders(record: &Path, file: &str) -> Option<BTreeSet<String>> {
+    use crate::coverage_rows::{CoverageRows, MODULE};
+    let rows = CoverageRows::read(&std::fs::read(record).ok()?).ok()?;
+    let mut loaders = BTreeSet::new();
+    for module in 0..rows.modules() {
+        if rows.module_file(module).ok()? != file {
+            continue;
+        }
+        if let Some(block) = rows.blocks(module).ok()?.find(|block| rows.kind(*block) == MODULE) {
+            for test in rows.loaded_by(block).ok()? {
+                loaders.insert(rows.test_file(test as usize).ok()?.to_owned());
+            }
+        }
+    }
+    Some(loaders)
 }
 
 fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {

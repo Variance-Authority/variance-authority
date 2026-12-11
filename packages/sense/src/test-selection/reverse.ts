@@ -129,10 +129,17 @@ export interface CoveringOptions {
   /**
    * The file graph. A region that ran only while its module evaluated names
    * the cases whose files import the module through it ({@link
-   * ExecutionBlock.loaded}); without it those cases are not named, and
-   * {@link ranWhileLoading} says the list is short.
+   * ExecutionBlock.loaded}); without it or {@link CoveringOptions.loadedBy}
+   * those cases are not named, and {@link ranWhileLoading} says the list is
+   * short.
    */
   readonly relations?: Relations;
+  /**
+   * The test files the record says loaded the module asked about
+   * (`testFilesLoadingFromView`). Their cases are named on a region that ran
+   * while it evaluated, beside those the file graph names; absent names none.
+   */
+  readonly loadedBy?: readonly string[];
   /** The cases {@link coveringTestsInFile} names, whose ranges fold over what is left; absent keeps every case. */
   readonly keep?: (test: CoveringTest) => boolean;
 }
@@ -171,14 +178,15 @@ export function coveringTests(
   const module = index.modules.find((candidate) => candidate.file === target.file);
   if (module === undefined) return [];
   const blocks = blocksOfTarget(ownedBlocks(index, module, options.relations), target);
-  return withLoaders(testsForBlocks(index, blocks), blocks, loadersOf(index, module.file, options.relations));
+  return withLoaders(testsForBlocks(index, blocks), blocks, loadersOf(index, module.file, options.relations, options.loadedBy));
 }
 
 /**
  * Whether the region a target names ran while its module evaluated.
  *
- * The cases that loaded it are named only through the file graph, so a reader
- * that asked {@link coveringTests} without one holds a list that may be short,
+ * The cases that loaded it are named only through the file graph and the
+ * record's loaders, so a reader that asked {@link coveringTests} without them
+ * holds a list that may be short,
  * and this is how it finds out. An empty list and a region that only ran
  * during load are opposite answers to *did anything go here*. With a graph, a
  * run the graph lays to a mock alone does not count: see `loadOwned`.
@@ -215,7 +223,7 @@ export function coveringTestsInFile(
 ): readonly SourceTestRange[] {
   const module = index.modules.find((candidate) => candidate.file === file);
   if (module === undefined) return [];
-  const loaders = loadersOf(index, file, options.relations);
+  const loaders = loadersOf(index, file, options.relations, options.loadedBy);
   const stopped = stoppedIn(index, module, options.relations);
   const blocksOwned = ownedBlocks(index, module, options.relations);
 
@@ -297,26 +305,30 @@ function sameTests(left: readonly CoveringTest[], right: readonly CoveringTest[]
 }
 
 /**
- * The cases whose files import this module, by the file graph.
+ * The cases whose files loaded this module: those the record says loaded it
+ * ({@link CoveringOptions.loadedBy}), and those whose files import it by the
+ * file graph.
  *
- * `affectedBy` is the owner: it walks the edges the scan read and leaves out a
- * file whose mocks cut every trail, which is the reading the
- * file-grain selector gives the same module. Absent without a graph, and when
- * the graph does not hold the module, because then it cannot say who imports
- * it and an empty list would say nobody does. Absent too when the graph names
- * none of the recorded cases: the flag is only ever set inside a case's run, so
- * somebody loaded the module, and a graph that finds nobody did not see how —
- * a page-side module a browser spec reached through the page, not an import.
+ * `affectedBy` is the graph's owner: it walks the edges the scan read and
+ * leaves out a file whose mocks cut every trail, which is the reading the
+ * file-grain selector gives the same module. The graph adds nothing when it
+ * does not hold the module, because then it cannot say who imports it. The
+ * record names a file the graph cannot: a page-side module a browser spec
+ * reached through the page, not an import. The graph names one the record
+ * does not: a file whose realm another file had already loaded the module in.
+ * Absent when neither names a recorded case: the flag is only ever set inside
+ * a case's run, so somebody loaded the module, and an empty list would say
+ * nobody did.
  */
 export function loadersOf(
   index: ExecutionIndex,
   file: string,
   relations: Relations | undefined,
+  loadedBy: readonly string[] = [],
 ): readonly CoveringTest[] | undefined {
-  if (relations === undefined) return undefined;
-  const affected = affectedBy(relations, [file], { through: RUNTIME_EDGES });
-  if (affected.missing.length > 0) return undefined;
-  const files = new Set(affected.files);
+  const files = new Set(loadedBy);
+  const affected = relations === undefined ? undefined : affectedBy(relations, [file], { through: RUNTIME_EDGES });
+  if (affected !== undefined && affected.missing.length === 0) for (const one of affected.files) files.add(one);
   const loaders = index.tests.filter((test) => files.has(test.file));
   if (loaders.length === 0) return undefined;
   return sortTests(loaders.map((test) => ({ ...test, distance: 0, loaded: true as const })));

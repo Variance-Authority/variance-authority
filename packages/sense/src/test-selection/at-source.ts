@@ -71,7 +71,7 @@ import type { TestCoverageView } from './format-view.js';
 import { chargeLine, rowsOf } from './blocks-around.js';
 import { askCoverageFile } from './coverage-file.js';
 import { distanceFromView, type DistanceOptions, type TestDistance } from './distance.js';
-import { findModules } from './lookup.js';
+import { findModules, testPathOf } from './lookup.js';
 import type { SelectionCause, SelectionReason } from './narrowing.js';
 import { NO_LINE } from './written-lines.js';
 
@@ -341,6 +341,27 @@ export async function testsReaching(
   point: SourcePoint,
 ): Promise<SourceAudience> {
   return askCoverageFile(file, (coverage) => testsReachingFromView(coverage, point));
+}
+
+/**
+ * The test files whose run loaded `file`, as the coverage rows keep them: the
+ * loaders of each of its module regions, the reading `distill` takes of the
+ * same rows (`loaded_by` in `coverage_rows.rs`). A file that reached the
+ * module through a page, not an import, is named here and by no walk of the
+ * file graph. Code-unit sorted, each once; empty when no row holds the file.
+ */
+export function testFilesLoadingFromView(coverage: TestCoverageView, file: string): readonly string[] {
+  const module = BLOCK_KINDS.indexOf('module');
+  const loaders = new Set<string>();
+  for (const row of findModules(coverage, file)) {
+    const end = coverage.moduleBlocks.at(row + 1);
+    for (let block = coverage.moduleBlocks.at(row); block < end; block += 1) {
+      if (coverage.blockKind.at(block) !== module) continue;
+      for (const test of coverage.crossings.members(coverage.blockLoadedSet.at(block))) loaders.add(testPathOf(coverage, test));
+      break;
+    }
+  }
+  return [...loaders].sort(codeUnitOrder);
 }
 
 /**
