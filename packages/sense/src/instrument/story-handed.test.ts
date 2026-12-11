@@ -405,4 +405,31 @@ function run() {
     // An object returned is not said, nor anything a function with no name gave.
     expect(unnoted).toBe(4);
   });
+
+  it('throws what the function threw where no proxy can be told, as in a page, and runs no trap to say it', () => {
+    // A page's realm has no `process`, so the tap cannot ask Node which objects are proxies.
+    const ask = process.getBuiltinModule;
+    Object.assign(process, { getBuiltinModule: undefined });
+    let tap: ReturnType<typeof storyTap.createTap>;
+    try {
+      const engine = probeLog.createEngine(false, probeSet.probeSet);
+      engine.use(engine.open('case'));
+      tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    } finally {
+      Object.assign(process, { getBuiltinModule: ask });
+    }
+    const context = createContext({ __VA__: tap.root });
+    const source = `let trapped = 0;
+const revoked = Proxy.revocable({}, {});
+revoked.revoke();
+const live = new Proxy(new Error('x'), { getOwnPropertyDescriptor(target, key) { trapped += 1; return Reflect.getOwnPropertyDescriptor(target, key) } });
+function fail(error) { throw error }
+function caught(error) { try { fail(error) } catch (thrown) { return thrown === error } }`;
+    runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+
+    expect(runInContext('caught(revoked.proxy)', context)).toBe(true);
+    expect(runInContext('caught(live)', context)).toBe(true);
+    expect(runInContext('trapped', context)).toBe(0);
+  });
 });
+

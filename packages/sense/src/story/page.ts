@@ -44,6 +44,7 @@ export function storyPageSource(limit = storyTap.TAPE_LIMIT, part?: string): str
   return `(() => {
 const NOTE_LIMIT = ${storyTap.NOTE_LIMIT};
 const NOTE_LENGTH = ${storyTap.NOTE_LENGTH};
+const GAVE_LIMIT = ${storyTap.GAVE_LIMIT};
 const storyHanded = { createHanded: (${storyHanded.createHanded.toString()}) };
 ${part === undefined ? PLACING : LIVE}const createTap = (${storyTap.createTap.toString()});
 const addedNodes = (${probeCuts.addedNodes.toString()});

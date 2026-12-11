@@ -74,7 +74,7 @@
  * ## Written to be sent as text
  *
  * {@link createTap} closes over everything it uses but {@link NOTE_LIMIT},
- * {@link NOTE_LENGTH} and `story-handed.cts`' `createHanded`, so a page that
+ * {@link NOTE_LENGTH}, {@link GAVE_LIMIT} and `story-handed.cts`' `createHanded`, so a page that
  * carries stories is sent its source with those before it: see `story/page.ts`.
  */
 
@@ -163,6 +163,9 @@ const TAPE_LIMIT = 1 << 24;
  */
 const NOTE_LIMIT = 4096;
 const NOTE_LENGTH = 240;
+
+/** How many values one function's `return` and `throw` give a case's story, each once; the rest are counted. */
+const GAVE_LIMIT = 8;
 
 /**
  * A root in front of `engine` that tapes every visit.
@@ -280,17 +283,22 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       return values[0];
     };
 
-  // Each value a function gave back in a case, once, up to eight a function; the rest are counted.
+  // Each value a function gave back in a case, once, up to {@link GAVE_LIMIT} a function; the rest are counted.
   // TODO: a live head's parts keep no case's values apart, so it says none.
   let given = new Map<string, Set<string>>();
   const gave = (module: ModuleId, region: number, names: string, value: unknown): void => {
-    const said = parts === undefined ? handed.gave(value, names[0] === '!') : undefined;
+    let said: string | undefined;
+    try {
+      said = parts === undefined ? handed.gave(value, names[0] === '!') : undefined;
+    } catch {
+      // What the story could not say never reaches the code that said it.
+    }
     if (said === undefined) return;
     inner.s?.();
     const key = `${engine.current().key}\0${module}\0${region}`;
     const seen = given.get(key) ?? given.set(key, new Set()).get(key)!;
     if (seen.has(said)) return;
-    if (seen.size >= 8) return void (unnoted += 1);
+    if (seen.size >= GAVE_LIMIT) return void (unnoted += 1);
     seen.add(said);
     if (room('gave')) put(`${names[0] === '!' ? 'threw' : 'gave'} ${names.slice(1)}=${said}`);
   };
@@ -496,4 +504,4 @@ function tapOf(root: unknown): Tap | undefined {
   return (root as { [key: symbol]: Tap | undefined })[Symbol.for('variance-authority.story.tap')];
 }
 
-export = { createTap, tapOf, TAPE_LIMIT, NOTE_LIMIT, NOTE_LENGTH, PART_LIMIT: storyParts.PART_LIMIT, PART_NOTES: storyParts.PART_NOTES };
+export = { createTap, tapOf, TAPE_LIMIT, NOTE_LIMIT, NOTE_LENGTH, GAVE_LIMIT, PART_LIMIT: storyParts.PART_LIMIT, PART_NOTES: storyParts.PART_NOTES };

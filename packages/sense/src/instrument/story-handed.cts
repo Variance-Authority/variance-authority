@@ -120,14 +120,21 @@ function createHanded(): Handed {
     let link: unknown = Object(root);
     try {
       for (; object(link); link = Object.getPrototypeOf(link) as unknown) {
-        if (isProxy === undefined || isProxy(link) === true) return absent;
-        const own = Object.getOwnPropertyDescriptor(link, key);
-        if (own !== undefined) return Object.hasOwn(own, 'value') ? { value: own.value as unknown } : absent;
+        const own = ownData(link, key);
+        if (own !== undefined) return own;
       }
       return { value: undefined };
     } catch {
       return absent;
     }
+  };
+  // `link`'s own data property `key`, or `undefined` where it has none; `absent` where reading it would run a getter or
+  // a proxy trap, or no proxy can be told. It may throw, as a revoked proxy's descriptor does: its callers catch.
+  const ownData = (link: object, key: string): { value: unknown } | typeof absent | undefined => {
+    if (isProxy === undefined || isProxy(link) === true) return absent;
+    const own = Object.getOwnPropertyDescriptor(link, key);
+    if (own === undefined) return undefined;
+    return Object.hasOwn(own, 'value') ? { value: own.value as unknown } : absent;
   };
 
   return {
@@ -144,7 +151,13 @@ function createHanded(): Handed {
       if (!threw) return undefined;
       const kind = kindOf(value);
       if (kind === 'proxy') return kind;
-      const message = Object.getOwnPropertyDescriptor(value, 'message')?.value;
+      let message: unknown;
+      try {
+        const own = ownData(value, 'message');
+        if (own !== undefined && own !== absent) message = own.value;
+      } catch {
+        // What cannot be read without the thrown value's own code is left out.
+      }
       return typeof message === 'string' ? `${kind} ${shown(message)}` : kind;
     },
     rendering(own) {
