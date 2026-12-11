@@ -1,6 +1,9 @@
+import { execFile } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { run } from './ask-packages.fixture.js';
@@ -347,5 +350,17 @@ describe('variance proves', () => {
     expect(answered.out).not.toContain('survived');
     expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 failed; 1 not judged\n');
     expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: its run left no record of how adds ended.\n');
+  });
+
+  it('prints the answer alone, none of what the runs of the command print, which it reads nothing of', async () => {
+    const said = "import { log } from '../src/log.mjs';\nimport { total } from '../src/total.mjs';\nconsole.log('the check ran');\nconsole.error('the check ran');\nlog('adding');\nif (total(2, 3) !== 5) process.exit(1);\n";
+    const root = await recorded({ 'test/total.check.mjs': said });
+    const bin = fileURLToPath(new URL('../../dist/bin.js', import.meta.url));
+
+    // As a person types it, in a process of its own: each run's streams are this process's, never the test's.
+    const { stdout, stderr } = await promisify(execFile)(process.execPath, [bin, 'proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')], { cwd: root });
+
+    expect(stdout).toContain('\n  src/total.mjs:1-3  function total  returns nothing  1/1 failed\n');
+    expect(`${stdout}${stderr}`).not.toContain('the check ran');
   });
 });

@@ -40,6 +40,7 @@ import storyFrames from '../instrument/story-frames.cjs';
 import moduleIds from '../test-selection/module-id.cjs';
 import { inCheckout, placesOf, regionsOfStory, type Place, type Region, type StoryEntry } from './read.js';
 import stories from './format.cjs';
+import { unrendered } from './rendered.js';
 import { steady } from './steady.js';
 
 /** The readings one side of a comparison is made of, and what to call it. */
@@ -261,9 +262,10 @@ function summary(side: LoadedSide): SideSummary {
 // name, or one level below one: `app`, `app.routes`, `args[0]`.
 const REF = /(?<=^(?:handed|holds|returned) (?:.*, )?[\p{ID_Continue}$]+(?:\.[\p{ID_Continue}$]+|\[\d+\])?=)ref\d+(?!\d)/gu;
 
-/** What a line said means in another run: a handed object's ref without its number. */
+/** What a line said means in another run: a handed object's ref without its number, and no instance or render. */
 export function acrossRuns(said: string): string {
-  return said.replace(REF, 'ref');
+  // An instance and its render are numbered the same way, by the order the run met them.
+  return unrendered(said).replace(REF, 'ref');
 }
 
 /**

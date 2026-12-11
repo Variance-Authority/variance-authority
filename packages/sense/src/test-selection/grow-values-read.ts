@@ -11,7 +11,9 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { Route, StoryEntry } from '../story/read.js';
+import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
+import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
 import { valuesOf, type ParameterValues } from './grow-values.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
@@ -31,7 +33,7 @@ export interface FunctionValues {
   readonly guardsUnread?: string;
   /** A generator: the story tap hands nothing of its calls. */
   readonly generator?: true;
-  /** How many of the stories that reached it kept only part of what was recorded: a class handed or a state reached in what they dropped is not listed. */
+  /** How many of the stories that reached it kept only part of what was recorded: a class handed, a state reached or a move made in what they dropped is not listed. */
   readonly incomplete?: number;
   /** Its calls as states of its guards, when a story reached it and a guard reads a parameter: `statesOf`'s, with each case named. */
   readonly states?: FunctionStates;
@@ -51,6 +53,8 @@ export interface FunctionStates {
   readonly missing: readonly { readonly outcomes: StateOutcomes; readonly like: CaseName; readonly but: readonly { readonly name: string; readonly value: string }[] }[];
   /** How many states none reached, those `missing` leaves out counted. */
   readonly unreached: number;
+  /** Where two or more were reached: the moves one component instance made between them, with each case named, and those none made. */
+  readonly moves?: StateMoves<CaseName>;
 }
 
 /** The checkout's stories, as `listStories` lists them, and how to read one's route, as `readRoute` does. */
@@ -93,13 +97,13 @@ export function valuesRead(
     const own = read === undefined || 'unread' in read ? undefined : read.find((fn) => fn.address === joined?.region.address);
     const at = { file: row.file, name: row.name, startLine: row.startLine };
     if (own?.generator === true) return [{ ...at, stories: 0, params: [], generator: true }];
-    const stopping = stories
+    const ran = stories
       .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
-      .flatMap((entry) => {
+      .map((entry) => {
         const { partial, handed } = toldBy(entry.path);
-        const notes = handed.get(placeKey(row));
-        return notes === undefined ? [] : [{ case: `${entry.file}\0${entry.name}`, partial, notes }];
+        return { case: `${entry.file}\0${entry.name}`, partial, notes: handed.get(placeKey(row)) };
       });
+    const stopping = ran.flatMap(({ notes, ...one }) => (notes === undefined ? [] : [{ ...one, notes }]));
     // A story that stopped at the function and lost what it was handed there, or kept a note cut at the tap's length,
     // kept only part of it.
     const incomplete = stopping.filter(({ partial, notes }) => partial || notes.some((note) => note.endsWith('…'))).length;
@@ -107,8 +111,10 @@ export function valuesRead(
     // A function of no parameter and no local a call returned into that no story noted a value of has nothing to say.
     if (reaching.length === 0 && own !== undefined && own.parameters.length === 0 && !own.guards.some((guard) => guard.returned != null)) return [];
     const reached = new Set(reaching.map((one) => one.case)).size;
+    // What a partial story dropped may hold a move, so one that kept no note of the function is told too.
+    const calls = ran.filter((one) => one.partial || (one.notes ?? []).length > 0).map((one) => ({ ...one, notes: one.notes ?? [] }));
     // A path holds what its parameter holds, so only a parameter's own guards are an axis of the states.
-    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => own!.parameters.includes(guard.name)), reaching, limit);
+    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => own!.parameters.includes(guard.name)), calls, limit);
     return [{
       ...at,
       stories: reached,
@@ -122,6 +128,7 @@ export function valuesRead(
           reached: states.reached.map((state) => ({ outcomes: state.outcomes, cases: state.cases.map(caseName) })),
           missing: states.missing.map((state) => ({ ...state, like: caseName(state.like) })),
           unreached: states.unreached,
+          ...(states.moves === undefined ? {} : { moves: 'made' in states.moves ? { ...states.moves, made: states.moves.made.map((move) => ({ ...move, cases: move.cases.map(caseName) })) } : states.moves }),
         },
       }),
     }];
@@ -137,13 +144,15 @@ interface Told {
 }
 
 function toldOf(route: Route): Told {
+  // Each page document numbers its instances from one, so where a case ran in two, a number says no one instance.
+  const told = (said: string): string => (route.documents === undefined ? said : unrendered(said));
   const handed = new Map<string, string[]>();
   for (const { stop } of numbered(route)) {
     if (stop === undefined || !('place' in stop)) continue;
     const key = placeKey(stop.place);
     let notes = handed.get(key);
     if (notes === undefined) handed.set(key, notes = []);
-    for (const said of stop.said ?? []) if (said.startsWith('handed ') || said.startsWith('returned ')) notes.push(said);
+    for (const said of stop.said ?? []) if (said.startsWith('handed ') || said.startsWith('returned ')) notes.push(told(said));
   }
   return { partial: route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true, handed };
 }

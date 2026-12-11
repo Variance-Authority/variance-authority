@@ -691,7 +691,16 @@ what an object is either: a `Proxy` is a `proxy`. A string, a number or
 any other primitive is written as it is, so a token a function is handed lands
 in the story file beside the rest. The ref is the object's identity for the
 whole run, so the same ref at two steps is the same object: here `Panel` read
-the very theme `ThemeProvider` was given. A local that a call's result is
+the very theme `ThemeProvider` was given.
+
+With the same setup file, in a suite that has a `document` and runs React's
+development build, a function component's line also says which mounted instance
+it is and which of its renders: `handed #3.2 loading=false` is instance 3, at the
+second props it was given. A call with the same props is the same render. Follow
+one instance by its number to see what it was handed from render to render. A
+component bound to no name, as an anonymous default export is, is left unmarked.
+
+A local that a call's result is
 declared into, `const parts = split(value)`, gets a line of its own on the
 step of the function's last entry when a guard in the function tests it, as it tests a parameter:
 `returned parts=ref3 Array(2)`. The examples elsewhere on this page leave these
@@ -701,7 +710,8 @@ When you [compare readings](#compare-readings-of-one-test), a handed line is
 compared as a printed one is: a value handed on every reading of one side and
 on no reading of the other is listed with its step. A ref is numbered in the
 order the run first met each object, so across readings it is compared without
-its number: `ref Object`, by kind.
+its number: `ref Object`, by kind. A component's instance and render are left
+out in the same way.
 
 The calls that hand the values over are in the instrumented code on every run,
 but they do nothing unless the run records a story: on any other run each is

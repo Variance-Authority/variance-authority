@@ -7,18 +7,53 @@ import type { Read } from './read.js';
  *
  * Nothing in a JVM import separates this repository's packages from the
  * platform's, so every request is a guess and a miss is silence. What a file
- * does say for certain is its own package, and the edges that come from it are
- * the majority of a JVM codebase's real ones: two classes in one package see
- * each other with no import at all, and a reader that only reads `import`
- * statements reports them as unrelated.
+ * does say for certain is its own package: two classes in one package see each
+ * other with no import at all, and a reader that only reads `import`
+ * statements reports them as unrelated. A Java file names the types it uses,
+ * so it asks for those; a Kotlin function may live in any file of its package.
  */
 
 describe('what a JVM file asks for', () => {
-  it('asks for its own package, which nothing in the file imports', () => {
-    const java = readJava('package a.b;\nclass Thing {}\n');
+  it('asks its own package for each name a Java file uses where a type stands, which nothing in the file imports', () => {
+    const java = readJava([
+      'package a.b;',
+      'import a.c.Shadow;',
+      'class Thing<T> extends Base {',
+      '  Helper helper; Shadow shadow; T held; Inner inner;',
+      '  static class Inner {}',
+      '  @Mark void go() { Util.run(); Runnable later = Ref::call; long at = Clock.NOW; }',
+      '}',
+      '',
+    ].join('\n'));
+
+    // `Shadow` is imported, `T` and `Inner` are the file's own, and each hides a same-package type of its name.
+    expect(java.requests.map((request) => request.value)).toEqual([
+      'a.c.Shadow', 'a.b.Base', 'a.b.Helper', 'a.b.Mark', 'a.b.Util', 'a.b.Runnable', 'a.b.Ref', 'a.b.Clock',
+    ]);
+    expect(java.requests.find((request) => request.value === 'a.b.Util')?.line).toBe(6);
+  });
+
+  it('reads the type a record pattern and a qualified annotation name, which the grammar spells as plain identifiers', () => {
+    const java = readJava([
+      'package a.b;',
+      '@Config.Property class Thing {',
+      '  void go(Object held) { if (held instanceof Point(int x, int y)) {} }',
+      '}',
+      '',
+    ].join('\n'));
+
+    expect(java.requests.map((request) => request.value)).toEqual(['a.b.Config', 'a.b.Object', 'a.b.Point']);
+  });
+
+  it('reads the annotation a package-info file puts on its package', () => {
+    const java = readJava(['@Owned', 'package a.b;', ''].join('\n'));
+
+    expect(java.requests.map((request) => request.value)).toEqual(['a.b.Owned']);
+  });
+
+  it('asks a Kotlin file for its whole package, since a top-level function may live in any file of it', () => {
     const kotlin = readKotlin('package a.b\n\nclass Thing\n');
 
-    expect(java.requests[0]?.value).toBe('a.b.*');
     expect(kotlin.requests[0]?.value).toBe('a.b.*');
   });
 
