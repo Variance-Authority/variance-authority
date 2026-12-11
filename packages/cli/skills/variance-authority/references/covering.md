@@ -629,7 +629,8 @@ generates it and no other, as source to paste into a property:
 - `bigint`: every bigint but `0n`;
 - `function`, `symbol`, `Object`, `Date`, `Map` and `Set`: a generator of that
   kind;
-- a compared value: its `fc.constant`, which `str` or `num` also generates;
+- a compared value: its `fc.constant`, also where the value is named by its
+  class, as `num = fc.constant(7)` beside `n === 7`;
 - `length 101`: a string, or an array, of exactly that length.
 
 Any other kind of object, a class among them, has no arbitrary, and is named

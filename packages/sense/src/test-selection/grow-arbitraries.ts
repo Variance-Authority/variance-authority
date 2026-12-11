@@ -46,14 +46,13 @@ export function classArbitrary(kind: string): string | undefined {
  * exact one, as for an object kind of the code's own. A length is a string's where the candidate stands for a string,
  * and an array's where it stands for an array.
  */
-export function arbitraryOf({ class: kind, value, partly }: Candidate): string | undefined {
+export function arbitraryOf({ class: kind, value, partly, compared }: Candidate): string | undefined {
   if (partly === 'length') {
-    const length = Number(kind.slice('length '.length));
-    if (typeof value === 'string') return `fc.string({ minLength: ${length}, maxLength: ${length} })`;
-    return Array.isArray(value) ? `fc.array(fc.anything(), { minLength: ${length}, maxLength: ${length} })` : undefined;
+    if (typeof value === 'string') return `fc.string({ minLength: ${value.length}, maxLength: ${value.length} })`;
+    return Array.isArray(value) ? `fc.array(fc.anything(), { minLength: ${value.length}, maxLength: ${value.length} })` : undefined;
   }
-  // A class not in the table is a compared value, held as the guard compares it, or a kind of object.
-  return classArbitrary(kind) ?? literalOf(value);
+  // A compared value is what sends its guard the way no handed value went; the rest of its class may not.
+  return compared === true ? literalOf(value) : classArbitrary(kind);
 }
 
 /** A compared value as a constant, written as source; nothing for an object, which a guard compares by identity. */

@@ -282,6 +282,8 @@ export interface Candidate {
    * `length`: a class that is every string, or every array, of one length.
    */
   readonly partly?: 'ref' | 'clipped' | 'length';
+  /** A value a guard compares with, standing for itself where its class is named: what sends the guard its way. */
+  readonly compared?: true;
 }
 
 /** A handed value put to a parameter's guards, with its note's spelling of it. */
@@ -305,8 +307,8 @@ export function offered(shown: readonly string[], guards: readonly ParameterGuar
 function candidates(observed: readonly Candidate[], guards: readonly ParameterGuard[]): readonly Candidate[] {
   const handed = new Set(observed.map((one) => one.class));
   const out: Candidate[] = [];
-  const add = (kind: string, value: unknown): void => {
-    if (!handed.has(kind) && !out.some((one) => one.class === kind)) out.push({ class: kind, value });
+  const add = (kind: string, value: unknown, compared = false): void => {
+    if (!handed.has(kind) && !out.some((one) => one.class === kind)) out.push({ class: kind, value, ...(compared ? { compared } : {}) });
   };
   for (const family of FAMILIES) if (family.some((kind) => handed.has(kind))) for (const kind of family) add(kind, SAMPLE.get(kind));
   for (const guard of guards) {
@@ -320,7 +322,7 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
         // sample already stands for, hides it, so the value is named.
         const kind = classOf(shownOf(value));
         const sampled = out.find((one) => one.class === kind);
-        add(handed.has(kind) || (sampled !== undefined && !Object.is(sampled.value, value)) ? shownOf(value) : kind, value);
+        add(handed.has(kind) || (sampled !== undefined && !Object.is(sampled.value, value)) ? shownOf(value) : kind, value, true);
       }
     } else if (guard.subject === 'length') {
       for (const length of literals) {

@@ -28,8 +28,8 @@ describe('arbitraryOf', () => {
   });
 
   it('gives a compared literal as itself', () => {
-    expect(arbitraryOf({ class: "'auto'", value: 'auto' })).toBe('fc.constant("auto")');
-    expect(arbitraryOf({ class: '101', value: 101 })).toBe('fc.constant(101)');
+    expect(arbitraryOf({ class: "'auto'", value: 'auto', compared: true })).toBe('fc.constant("auto")');
+    expect(arbitraryOf({ class: '101', value: 101, compared: true })).toBe('fc.constant(101)');
   });
 
   it('gives a length as a string or an array of exactly that length, as its cases were handed', () => {
@@ -69,6 +69,11 @@ describe('a parameter\'s values with their arbitraries', () => {
   it('leaves a kind with no exact arbitrary without one', () => {
     const [r] = valuesOf(['r'], [{ name: 'r', subject: 'value', test: 'nullish', line: 2 }], [{ case: 'a', notes: ['handed r=ref1 Request'] }]);
     expect(r!.handed).toEqual([{ class: 'Request', cases: 1 }]);
+  });
+
+  it('gives a compared value its own constant where no case handed its class, so it goes the guard\'s way', () => {
+    const [n] = valuesOf(['n'], [{ name: 'n', subject: 'value', test: 'compare', operator: '===', literal: '7', line: 2 }], [{ case: 'a', notes: ["handed n='a'"] }]);
+    expect(n!.unhanded).toContainEqual(expect.objectContaining({ class: 'num', guard: 'n === 7', arbitrary: 'fc.constant(7)' }));
   });
 
   it('gives a compared number as a number where the cases handed bigints too', () => {
