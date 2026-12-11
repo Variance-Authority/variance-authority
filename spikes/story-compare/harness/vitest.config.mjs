@@ -42,7 +42,9 @@ const configs = {
 };
 let config = configs[project];
 if (process.env.STORY_TODAY) {
-  const { withTestSelection } = await import('../../../packages/sense/dist/test-selection/vitest.js');
+  // A literal specifier is bundled with the config by some Vitest versions, and the bundle cannot require Node's modules.
+  const selection = new URL('../../../packages/sense/dist/test-selection/vitest.js', import.meta.url).href;
+  const { withTestSelection } = await import(selection);
   config = withTestSelection(config);
 }
 export default { root, server: { fs: { strict: false } }, ...config };
