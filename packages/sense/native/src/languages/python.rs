@@ -78,6 +78,7 @@ pub fn declarations(tree: &tree_sitter::Tree, source: &str) -> Vec<SourceSymbol>
                     signature: Some(head(node, source)),
                     doc: docstring(node),
                     reach: None,
+                    supertypes: Vec::new(),
                 });
             }
             "expression_statement" => {
@@ -99,6 +100,7 @@ pub fn declarations(tree: &tree_sitter::Tree, source: &str) -> Vec<SourceSymbol>
                         signature: Some(head(assignment, source)),
                         doc: None,
                         reach: None,
+                        supertypes: Vec::new(),
                     });
                 }
             }

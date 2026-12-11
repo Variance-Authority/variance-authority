@@ -64,4 +64,10 @@ export interface SourceSymbol {
   readonly signature?: TextSpan;
   readonly doc?: TextSpan;
   readonly reach?: SourceSymbolReach;
+  /**
+   * The types it writes after `extends`, `implements` or Kotlin's `:`, each as
+   * it spells the name. Only the Java and Kotlin reader reads them, so a
+   * declaration of another language carries none.
+   */
+  readonly supertypes?: readonly string[];
 }

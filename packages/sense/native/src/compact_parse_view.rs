@@ -88,6 +88,7 @@ impl<'s, 'a> ParseView<'s, 'a> {
                     signature: None,
                     doc: None,
                     reach: reach_of(columns.symbol_reach[at]),
+                    supertypes: columns.symbol_supertypes.range(at).map(|supertype| stored.text(columns.supertype_name.at(supertype)).to_owned()).collect(),
                 })
                 .collect(),
         )
@@ -121,6 +122,9 @@ impl ParseRow for ParseView<'_, '_> {
         for symbol in columns.symbols.range(row) {
             text(columns.symbol_name, symbol);
             text(columns.symbol_kind, symbol);
+            for supertype in columns.symbol_supertypes.range(symbol) {
+                text(columns.supertype_name, supertype);
+            }
         }
         for at in columns.mocks_minus.range(row) {
             text(columns.mock_minus, at);
@@ -211,6 +215,7 @@ impl ParseRow for ParseView<'_, '_> {
                 span(columns.symbol_signature, symbol),
                 span(columns.symbol_doc, symbol),
                 columns.symbol_reach[symbol],
+                columns.symbol_supertypes.range(symbol).map(|supertype| id(columns.supertype_name, supertype)),
             );
         }
         for at in self.declares() {

@@ -57,6 +57,10 @@ pub(crate) struct Parses<'a> {
     pub symbol_doc: Ends<'a>,
     /// A symbol's reach as [`crate::harvest::reach_code`] stores it.
     pub symbol_reach: &'a [u8],
+    /// Each symbol's end in [`Self::supertype_name`].
+    pub symbol_supertypes: U32s<'a>,
+    /// The names the symbols extend or implement, as string ids.
+    pub supertype_name: U32s<'a>,
     pub mocks_minus: U32s<'a>,
     pub mocks_plus: U32s<'a>,
     pub mock_minus: U32s<'a>,
@@ -128,6 +132,7 @@ impl<'a> Parses<'a> {
         let nested_name = u32s("nested.name")?;
         let binding_member_name = u32s("binding-members.name")?;
         let binding_within_name = u32s("binding-within.name")?;
+        let supertype_name = u32s("supertypes.name")?;
         let parses = Parses {
             key,
             way: u32s("parses.key-way")?,
@@ -171,6 +176,8 @@ impl<'a> Parses<'a> {
             symbol_signature: ends("symbols.signature-start", "symbols.signature-end", "symbols.signature-text")?,
             symbol_doc: ends("symbols.doc-start", "symbols.doc-end", "symbols.doc-text")?,
             symbol_reach: stored.codes("symbols.reach", REACHES.len() as u8)?,
+            symbol_supertypes: stored.offsets("symbols.supertypes", symbol_name.len(), supertype_name.len())?,
+            supertype_name,
             symbol_name,
             mocks_minus: stored.offsets("parses.mocks-minus", rows, mock_minus.len())?,
             mocks_plus: stored.offsets("parses.mocks-plus", rows, mock_plus.len())?,

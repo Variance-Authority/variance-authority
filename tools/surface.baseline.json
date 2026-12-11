@@ -3137,6 +3137,7 @@
         "dependenciesAround": "function",
         "dependencyStackNative": "function",
         "describedWordsNative": "function",
+        "dispatchNotes": "function",
         "encodeHelpStore": "function",
         "existedAt": "function",
         "existingAt": "function",
