@@ -10,8 +10,23 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_syntax::number::ToJsString;
 
-use super::{Body, Scope, Walker};
+use std::collections::HashMap;
+
+use super::{Body, Walker};
 use oxc_span::GetSpan;
+
+/// A name scope: what regions opened in it are named under, and how many of each step and anonymous function it has seen.
+pub(super) struct Scope {
+    pub(super) name: String,
+    pub(super) counts: HashMap<String, u32>,
+    pub(super) anon: u32,
+}
+
+impl Scope {
+    pub(super) fn new(name: String) -> Self {
+        Self { name, counts: HashMap::new(), anon: 0 }
+    }
+}
 
 impl Walker {
     /// `if#0`, `if#1`, `for#0` — numbered within the path that contains them.

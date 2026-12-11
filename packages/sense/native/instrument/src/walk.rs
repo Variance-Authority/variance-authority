@@ -90,6 +90,7 @@ mod names;
 mod params;
 
 pub use block::{Block, Edit, Guard, Kind};
+use names::Scope;
 
 /// What a function's region is laid over.
 #[derive(Clone, Copy)]
@@ -97,18 +98,6 @@ enum Body<'b, 'a> {
     None,
     Block(&'b FunctionBody<'a>),
     Expression(&'b Expression<'a>),
-}
-
-struct Scope {
-    name: String,
-    counts: HashMap<String, u32>,
-    anon: u32,
-}
-
-impl Scope {
-    fn new(name: String) -> Self {
-        Self { name, counts: HashMap::new(), anon: 0 }
-    }
 }
 
 pub struct Walker {
