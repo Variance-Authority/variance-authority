@@ -164,7 +164,7 @@ async function wholeFiles(
   try {
     const { from, record } = await recordAt(source, found);
     // A folder asks for every file this record holds under it: the record's own listing says which.
-    // bound: the files under the folders the asker named.
+    // bound: the files under the folders the asker named. `.` names the checkout: every recorded file reaches JS here, until the cut moves to where the record is read (#2281).
     const held = scopes.length === 0 ? [] : (await readIndex(from, new Map())).files.filter((file) => within(file, scopes));
     const area = [...new Set([...named, ...held])];
     const changed = new Map(area.map((file) => [file, WHOLE]));
