@@ -117,7 +117,7 @@ Read after the design was committed (82cb728bc).
 | Arguments | `handed`, at entry, for functions with parameters and not generators: primitives, and an object as a ref and a kind | Partial. Two objects of one kind with different contents read the same. |
 | Outcomes | `returned`, only for a local that a call fills and a guard tests | Mostly absent. `return a + b` against `return a - b` leaves the same story. |
 | Arguments at exit | None | Absent. |
-| A callee carried across two texts | Regions keyed by coordinate; a file whose second text the record cannot name is left out whole | Partial, and the file left out is the one that changed. |
+| A callee carried across two texts | Regions keyed by coordinate; a file whose second text the record cannot name is left out whole | Partial, and the file left out is the one that changed. Reuse `placeAcross` (`sense/test-selection/placed.ts`), which places a range of one text in another through git's line map; only pairing an edited function with its counterpart by name is new. The spike's `carried()` is its own copy, for the throwaway arm only. |
 | First parting, callers folded | None. Every difference is listed by side | Absent. |
 | Every call kept | 4,096 handed notes to a tape, the rest counted | Absent for a busy case. |
 | How a case ended | `stopped`, true or false | Partial: it does not say who threw. |
