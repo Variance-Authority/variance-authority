@@ -145,12 +145,11 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
   const made = breaks.map(() => false);
   const fine = new Set(breaks.flatMap(({ span }, id) => ('switched' in span ? [id] : [])));
   const served: Record<string, string> = {};
-  // The function that asks the switch is appended, so no line moves.
-  const held = `\n${caseBreaks.ASKER}`;
   for (const [path, { source, ids }] of files) {
-    const switched = switchedText(path, source, ids.map((id) => ({ span: breaks[id]!.span, operator: breaks[id]!.operator, on: caseBreaks.asking(id) })));
+    const asker = caseBreaks.askerIn(source);
+    const switched = switchedText(path, source, ids.map((id) => ({ span: breaks[id]!.span, operator: breaks[id]!.operator, on: asker.asking(id) })));
     switched.made.forEach((each, at) => (made[ids[at]!] = each === true));
-    if (switched.made.some((each) => each === true)) served[path] = `${switched.text}${held}`;
+    if (switched.made.some((each) => each === true)) served[path] = `${switched.text}\n${asker.declared}`; // appended, so no line moves
   }
   const cases = new Map<string, number[]>();
   breaks.forEach(({ tests }, id) => {

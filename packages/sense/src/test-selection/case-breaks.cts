@@ -20,23 +20,25 @@ const clock = { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout
 /** The environment that names the plan file. */
 const PLAN_VARIABLE = 'VARIANCE_AUTHORITY_BREAKS';
 
-/** The global the served code asks whether its break is on, through the function `ASKER` declares. */
+/** The global the served code asks whether its break is on, through the function `askerIn` declares. */
 const SWITCH = 'variance-authority.proves.break';
 
-/** The name of the function a served module asks whether a break is on. */
-const ASKS = '__varianceAuthorityBreak';
-
 /**
- * The function a served module asks, declared once at its end and hoisted. It
- * reads the switch off the global once it is there, not at every break it
- * passes: in a loop the lookup cost ten times the test. Only a switch found is
- * kept, so one installed after the module loaded is still read.
+ * The function a served module asks whether a break is on, and the call a
+ * break makes. It is declared once at the module's end and hoisted, under a
+ * name the source does not spell, so no binding of its own hides it. It reads
+ * the switch off the global once it is there, not at every break it passes: in
+ * a loop the lookup cost ten times the test. Only a switch found is kept, so
+ * one installed after the module loaded is still read. A break starts with a
+ * name, so it never joins the line before it.
  */
-const ASKER = `function ${ASKS}(id) { return (${ASKS}.on || (${ASKS}.on = globalThis[Symbol.for(${JSON.stringify(SWITCH)})]))?.(id); }`;
-
-/** What a break in served code asks: it starts with a name, so it never joins the line before it. */
-function asking(id: number): string {
-  return `${ASKS}(${id})`;
+function askerIn(source: string): { readonly declared: string; readonly asking: (id: number) => string } {
+  let name = '__varianceAuthorityBreak';
+  for (let more = 1; source.includes(name); more += 1) name = `__varianceAuthorityBreak${more}`;
+  return {
+    declared: `function ${name}(id) { return (${name}.on || (${name}.on = globalThis[Symbol.for(${JSON.stringify(SWITCH)})]))?.(id); }`,
+    asking: (id) => `${name}(${id})`,
+  };
 }
 
 /** How long a break may take: this many times as long as the same thing ran with nothing broken, and never less than `floor` milliseconds. */
@@ -276,4 +278,4 @@ function linesOf(text: string): AttemptLine[] {
 // `proves` requires this first in every Node process a shared run starts, so a process that opens no attempt, such as one a case starts, still has the switch. Without the plan it installs nothing, so served code runs as written.
 switchboard();
 
-export = { PLAN_VARIABLE, SWITCH, ASKER, asking, deadlineAfter, groupOf, repeatsOf, attemptAfter, lineOfEnd, asks, now, stopHung, thenable, ownersOf, switchboard, linesOf };
+export = { PLAN_VARIABLE, SWITCH, askerIn, deadlineAfter, groupOf, repeatsOf, attemptAfter, lineOfEnd, asks, now, stopHung, thenable, ownersOf, switchboard, linesOf };
