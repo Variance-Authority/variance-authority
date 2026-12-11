@@ -246,21 +246,26 @@ change over, run the same line with `VARIANCE_AUTHORITY_AT_DISTANCE=2-`.
 Every selected file runs in one of `0-1` and `2-`, by the same rules that place
 it in `0-2` or `3-` above.
 
-This repository's own agents run a narrower line after each edit, as
-`yarn test:loop`: their linter in front of it, and only the changed files' own
-tests, then the tests that enter what the own tests left, as many as 15 s of
-recorded test time holds. Classic coverage guides how far it widens: a changed
-function or block that no own test entered, and another selected test did,
-sends the run to the test that enters the most of those, nearest first. A file
-whose own tests entered every changed region stops at them, and a file with no
-own test reaches its nearest tests, however many imports away. That a test
-entered a region says it ran the code, not that it checks it. A test is a file's own when
-it sits in the file's package and enters it: along the edges it ran, it imports
-the file, and imports no other module that imports it directly; a barrel that
-only re-exports it does not count. A test whose own file, setup or
-configuration changed is its own as well. A test that imports `checkout.ts` and the
-`money.ts` formatter `checkout.ts` uses is `checkout.ts`'s own, and only an
-importer of `money.ts`. [What a selection
+This repository's own agents run another line after each edit, as
+`yarn test:loop`: their linter in front of it, and
+`VARIANCE_AUTHORITY_BUDGET=15` in place of the distance. The budget is seconds
+of recorded test time, and any line can set it. With no
+`VARIANCE_AUTHORITY_AT_DISTANCE` beside it, the run takes the changed files'
+own tests first. A test is a file's own when it sits in the file's package and,
+along the edges it ran, imports the file and no other module that imports the
+file directly; a barrel that only re-exports the file does not count. A test
+whose own file, setup or configuration changed is its own as well. A test that
+imports `checkout.ts` and the `money.ts` formatter `checkout.ts` uses is
+`checkout.ts`'s own, and only an importer of `money.ts`.
+
+The run then widens by classic coverage, one test file at a time, to the
+selected test that ran the most of the changed functions and blocks the own
+tests did not run; when two ran as many, the one fewer imports away goes first.
+It stops when every changed function and block some selected test ran has run,
+or when the next file would pass the budget, and it names what it left for CI.
+So a file whose own tests ran every change stops at them, and a file with no
+own test reaches its nearest test, however many imports away. That a test ran a
+change says nothing about whether it checks it. [What a selection
 costs](#what-a-selection-costs) gives the times of the line alone.
 
 ## Run it on a pull request
