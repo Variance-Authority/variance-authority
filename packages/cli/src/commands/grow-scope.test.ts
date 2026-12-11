@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { EXTREME, cacheRootFor } from '@variance-authority/sense/test-selection';
+import { EXTREME, cacheRootFor, scopeAnswer, type GrowAreaOf } from '@variance-authority/sense/test-selection';
+import { formatScope } from './grow-scope-text.js';
 import { keepVerdicts } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
 import { INDEX, PAY, block, growFixture } from './grow.fixture.js';
 
@@ -80,6 +81,18 @@ describe('variance grow over a folder, a package or the project', () => {
     const { out } = await grow(root, '--file', 'packages/a', '--limit', '2');
     expect(out).toContain('Not read: 4 files no `proves` verdict judged:');
     expect(out).toContain('  and 2 more files; --limit widens it.');
+  });
+
+  it('says the cases it counted of a function whose reach the records cannot settle, and that it read none of one the area did not hold', () => {
+    const row = (name: string, startLine: number) => ({ file: 'src/a.ts', name, path: 'entry', startLine, endLine: startLine + 2 });
+    const counts = { total: 2, empty: [], unstoried: 0, record: [], recordFiles: 0, unrun: 0, unjudged: 0, judge: [], unrunFiles: 0 };
+    const region = { file: 'src/a.ts', name: 'held', region: 'function', startLine: 1, endLine: 3, kind: 'unknown', own: 0, foreign: { files: 7, cases: 103 } };
+    const now = { regions: new Map([['r', region]]), rows: new Map() } as unknown as Pick<GrowAreaOf, 'regions' | 'rows'>;
+    const scope = scopeAnswer({ ...counts, rows: [row('held', 1), row('lost', 5)] }, now, [], new Map());
+    const text = formatScope({ read: ['unit'], refused: [], scope: { ...scope, under: ['src'] } }, 'text');
+    expect(text).toContain('src/a.ts:1-3 held, 3 lines: 0 own cases, 103 cases of other packages, reach unknown;');
+    expect(text).toContain('src/a.ts:5-7 lost, 3 lines: reach not read;');
+    expect(scope.functions[1]!.reach).toBeUndefined();
   });
 
   it('refuses a folder that holds no recorded source as a folder, not as a file the run never loaded', async () => {

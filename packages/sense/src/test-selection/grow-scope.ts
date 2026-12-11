@@ -23,8 +23,8 @@ export interface ScopeFunction {
   readonly startLine: number;
   readonly endLine: number;
   readonly lines: number;
-  /** The cases that called into it: its own package's, and the rest's. `unknown` when the records read cannot say. */
-  readonly reach: { readonly kind: GrowKind; readonly own: number; readonly foreign: number };
+  /** The cases that called into it: its own package's, and the rest's, with the kind `unknown` when the records read cannot settle it. Absent when the area of its file holds no region of its lines and name. */
+  readonly reach?: { readonly kind: GrowKind; readonly own: number; readonly foreign: number };
   /** What its cases' stories say it was handed: absent when its values were not read. */
   readonly inputs?: { readonly stories: number; readonly unhanded?: number; readonly generator?: true; readonly guardsUnread?: true };
   /** What the kept `proves` verdicts say of it: absent when none judged it. */
@@ -66,22 +66,22 @@ export function scopeAnswer(
   values: readonly FunctionValues[],
   strength: ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>,
 ): ScopeAnswer {
-  const at = (file: string, startLine: number, name: string): string => `${file}\0${startLine}\0${name}`;
-  const valued = new Map(values.map((one) => [at(one.file, one.startLine, one.name), one]));
+  // A function is its lines and name: `areaOf` folds callbacks of one name on the same lines into one, and so does the reader.
+  const at = (file: string, startLine: number, endLine: number, name: string): string => `${file}\0${startLine}\0${endLine}\0${name}`;
+  const valued = new Map(values.map((one) => [`${one.file}\0${one.startLine}\0${one.name}`, one]));
   // bound: the regions of the files of the rows shown.
-  const regions = new Map([...(now?.regions ?? [])].filter(([, region]) => region.region === 'function').map(([id, region]) => [at(region.file, region.startLine, region.name), { id, region }]));
-  const functions = read.rows.map(({ file, name, startLine, endLine }): ScopeFunction => {
-    const found = regions.get(at(file, startLine, name));
-    const path = found === undefined ? undefined : now!.rows.get(found.id)?.region.address?.split('\0')[1];
-    const judged = path === undefined ? undefined : strength.get(file)?.get(regionKey({ kind: 'function', name, path, source: true }));
-    const value = valued.get(at(file, startLine, name));
+  const regions = new Map([...(now?.regions ?? [])].filter(([, region]) => region.region === 'function').map(([, region]) => [at(region.file, region.startLine, region.endLine, region.name), region]));
+  const functions = read.rows.map(({ file, name, path, startLine, endLine }): ScopeFunction => {
+    const found = regions.get(at(file, startLine, endLine, name));
+    const judged = strength.get(file)?.get(regionKey({ kind: 'function', name, path, source: true }));
+    const value = valued.get(`${file}\0${startLine}\0${name}`);
     return {
       file,
       name,
       startLine,
       endLine,
       lines: endLine - startLine + 1,
-      reach: found === undefined ? { kind: 'unknown', own: 0, foreign: 0 } : { kind: found.region.kind, own: found.region.own ?? 0, foreign: found.region.foreign.cases },
+      ...(found === undefined ? {} : { reach: { kind: found.kind, own: found.own ?? 0, foreign: found.foreign.cases } }),
       ...(value === undefined ? {} : { inputs: inputsOf(value) }),
       ...(judged === undefined ? {} : { strength: judged }),
     };

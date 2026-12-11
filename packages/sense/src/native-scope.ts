@@ -14,7 +14,8 @@ export interface NativeScopeAsk {
 
 /** `scopeFunctions`' answer: the rows shown and the counts, never a list as long as the area. */
 export interface NativeScopeRead {
-  rows: { file: string; name: string; startLine: number; endLine: number }[];
+  /** `path` is the path the record reads each by, as `regionKey` keys it. */
+  rows: { file: string; name: string; path: string; startLine: number; endLine: number }[];
   total: number;
   empty: string[];
   unstoried: number;

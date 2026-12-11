@@ -99,13 +99,14 @@ export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
 async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
   const { records, read, refused } = await scopeRecords(request);
   const strength = await keptStrength(request.root);
+  const stories = listStories(request.root);
   const listed = await readScope({
     records: [...records],
     scopes: [...request.scopes],
     rows: request.rows!,
     limit: request.limit,
     // bound: one row per story kept in the checkout, as `listStories` already lists them.
-    storied: listStories(request.root).map((entry) => `${entry.file}\0${entry.name}`),
+    storied: stories.map((entry) => `${entry.file}\0${entry.name}`),
     // bound: the files a kept `proves` verdict judged, one store per ask of `proves`.
     judged: [...strength.keys()],
   });
@@ -117,7 +118,7 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
   const files = [...new Set(listed.rows.map((row) => row.file))].sort(codeUnitOrder);
   const area = files.length === 0 ? undefined : await readArea({ ...request, scopes: [], files });
   const values = area === undefined ? [] : valuesRead(request.root, area.now, area.cuts, request.limit, {
-    entries: listStories(request.root),
+    entries: stories,
     route: (path) => readRoute(request.root, path, { said: true }),
   });
   const scope = { under: request.scopes, ...scopeAnswer(listed, area?.now, values, strength) };

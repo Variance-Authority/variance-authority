@@ -77,7 +77,10 @@ export { absentText, commitLines, formatCoveringChange, lostText, noneStood, sto
 export { limitAcross } from './execution-set-columns.js';
 export { EXECUTION_FORMAT, decodeExecutionIndex, encodeExecutionIndex, isEncodedExecutionIndex } from './execution-format.js';
 export { combineRecords } from './record-combine.js';
-export { type NativeCombinedRecord as CombinedRecord, type NativeCombinedShard as CombinedShard } from '../native-record.js';
+export {
+  type NativeCombinedRecord as CombinedRecord,
+  type NativeCombinedShard as CombinedShard,
+} from '../native-record.js';
 export { finalizeJestJourneys, pendingJourneyDirectory, stitchJourneyArtifacts, type JourneyArtifactResult } from './jest-journey-artifact.js';
 export { aroundText, shareOf } from './case-times.js';
 export { encodeAsSetExecutionIndex, journeyGaps, openSetColumns, type JourneyGaps } from './execution-set-format.js';

@@ -37,6 +37,8 @@ pub struct ScopeAsk {
 pub struct ScopeRow {
     pub file: String,
     pub name: String,
+    /// The path the record reads the function by, as `regionKey` keys it.
+    pub path: String,
     pub start_line: u32,
     pub end_line: u32,
 }
@@ -79,6 +81,7 @@ pub struct ScopeRead {
 struct Function {
     file: String,
     name: String,
+    path: String,
     start: u32,
     end: u32,
     /// The test files whose cases ran it, interned.
@@ -107,6 +110,8 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     let mut functions: Vec<Function> = Vec::new();
     // A function by its file, name and path, as `regionKey` keys it, and which of the regions so named it is.
     let mut by_path: HashMap<(String, String, String, u32), usize> = HashMap::new();
+    // Callbacks of one name on the same lines are one function, as `areaOf` folds a part into a region of the same lines.
+    let mut by_lines: HashMap<(String, String, u32, u32), usize> = HashMap::new();
     let mut files: HashMap<String, File> = HashMap::new();
     let mut framed: HashSet<String> = HashSet::new();
     for record in &ask.records {
@@ -153,21 +158,27 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
                     continue;
                 }
                 let name = journey.text(region.name)?;
-                let key = (file.to_owned(), name.to_owned(), journey.text(region.path)?.to_owned(), *nth);
+                let path = journey.text(region.path)?;
+                let key = (file.to_owned(), name.to_owned(), path.to_owned(), *nth);
                 let at = match by_path.get(&key) {
                     Some(&at) => at,
                     None if frames => {
-                        functions.push(Function {
-                            file: file.to_owned(),
-                            name: name.to_owned(),
-                            start: region.start,
-                            end: region.end,
-                            tests: HashSet::new(),
-                            storied: false,
+                        let lines = (file.to_owned(), name.to_owned(), region.start, region.end);
+                        let at = *by_lines.entry(lines).or_insert_with(|| {
+                            functions.push(Function {
+                                file: file.to_owned(),
+                                name: name.to_owned(),
+                                path: path.to_owned(),
+                                start: region.start,
+                                end: region.end,
+                                tests: HashSet::new(),
+                                storied: false,
+                            });
+                            functions.len() - 1
                         });
-                        state.longest = state.longest.max(region.end - region.start + 1);
-                        by_path.insert(key, functions.len() - 1);
-                        functions.len() - 1
+                        state.longest = state.longest.max(region.end.saturating_sub(region.start) + 1);
+                        by_path.insert(key, at);
+                        at
                     }
                     None => continue,
                 };
@@ -238,12 +249,18 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         .collect();
 
     functions.sort_unstable_by(|a, b| {
-        (b.end - b.start).cmp(&(a.end - a.start)).then_with(|| code_unit(&a.file, &b.file)).then(a.start.cmp(&b.start))
+        let length = |one: &Function| one.end.saturating_sub(one.start);
+        length(b)
+            .cmp(&length(a))
+            .then_with(|| code_unit(&a.file, &b.file))
+            .then(a.start.cmp(&b.start))
+            .then_with(|| code_unit(&a.name, &b.name))
+            .then_with(|| code_unit(&a.path, &b.path))
     });
     let rows = functions
         .into_iter()
         .take(ask.rows as usize)
-        .map(|function| ScopeRow { file: function.file, name: function.name, start_line: function.start, end_line: function.end })
+        .map(|function| ScopeRow { file: function.file, name: function.name, path: function.path, start_line: function.start, end_line: function.end })
         .collect();
     Ok(ScopeRead {
         rows,

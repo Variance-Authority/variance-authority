@@ -45,8 +45,9 @@ function scopeText({ read, refused, scope }: Scoped): readonly string[] {
 }
 
 function reachOf({ reach }: ScopeFunction): string {
-  if (reach.kind === 'unknown') return 'reach unknown';
-  return `${plural(reach.own, 'own case')}${reach.foreign === 0 ? '' : `, ${plural(reach.foreign, 'case')} of other packages`}`;
+  if (reach === undefined) return 'reach not read';
+  const counts = `${plural(reach.own, 'own case')}${reach.foreign === 0 ? '' : `, ${plural(reach.foreign, 'case')} of other packages`}`;
+  return reach.kind === 'unknown' ? `${counts}, reach unknown` : counts;
 }
 
 function inputsOf({ inputs }: ScopeFunction): string {

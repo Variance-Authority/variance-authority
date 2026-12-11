@@ -52,6 +52,11 @@ export type Stop = 'timedOut' | { readonly at: string };
  */
 export type Verdict = 'proven' | 'noticed' | 'failed' | 'survived' | 'notReached' | 'unjudged';
 
+/** Whether a verdict says a test noticed the break: it was `proven`, `noticed` or `failed`. */
+export function noticedBy(verdict: string): boolean {
+  return verdict === 'proven' || verdict === 'noticed' || verdict === 'failed';
+}
+
 export interface ExtremePolicy {
   /** The kinds of region a break is made in, each with the breaks made in it, in the order they run. */
   readonly breaks: Readonly<Record<string, readonly RegionOperator[]>>;

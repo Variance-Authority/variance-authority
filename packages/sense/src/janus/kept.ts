@@ -19,7 +19,7 @@ import { cacheRootFor } from '../test-selection/cache-layers.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { writeCoverageBytes } from '../test-selection/record-location.js';
 import type { TestRead } from './extreme.js';
-import type { ExtremePolicy } from './extreme-policy.js';
+import { noticedBy, type ExtremePolicy } from './extreme-policy.js';
 import type { Kept, KeptVerdict, Learnt } from './reuse.js';
 
 /** Bumped when what a kept file holds changes shape, or a verdict it keeps would now be read otherwise, so an older one is read as none. */
@@ -121,9 +121,6 @@ export interface KeptStrength {
   readonly survived: number;
 }
 
-/** A verdict that says a test noticed the break. */
-const NOTICED: ReadonlySet<string> = new Set(['proven', 'noticed', 'failed']);
-
 /**
  * Every verdict any ask of `proves` kept for a region of `files`, or of any file when none are named, while what its test read holds, by file and by the
  * region's key (`regionKey` of `coverage-rows`): the reader `grow` asks of strength, running nothing.
@@ -144,10 +141,10 @@ export async function keptStrength(root: string, files?: ReadonlySet<string>): P
       if (files !== undefined && !files.has(file)) continue;
       for (const test of Object.keys(byTest)) {
         const kept = heldVerdict(store, holding, key, test);
-        if (kept === undefined || (!NOTICED.has(kept.verdict) && kept.verdict !== 'survived')) continue;
+        if (kept === undefined || (!noticedBy(kept.verdict) && kept.verdict !== 'survived')) continue;
         const regions = breaks.get(file) ?? breaks.set(file, new Map()).get(file)!;
         const each = regions.get(region) ?? regions.set(region, new Map()).get(region)!;
-        each.set(key, each.get(key) === true || NOTICED.has(kept.verdict));
+        each.set(key, each.get(key) === true || noticedBy(kept.verdict));
       }
     }
   }
