@@ -86,7 +86,7 @@ pub struct ScopeRead {
     pub unrun_files: u32,
     /// Under a test: the cases of it the records hold; absent under a folder.
     pub cases: Option<u32>,
-    /// Under a test: why no record holds a case it names, when none does.
+    /// Under a test: why its name chose no case, in a record that declares its file or, when none does, in all of them.
     pub unchosen: Option<String>,
     /// Under a test's case: the name of the case its name chose, which may hold the name asked rather than be it.
     pub chose: Option<String>,
@@ -156,8 +156,10 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     let mut framed: HashSet<String> = HashSet::new();
     // The test's cases read by the id the record gives each, so a case several records hold is read once.
     let mut read_cases: HashSet<String> = HashSet::new();
-    let mut stopped: Vec<String> = Vec::new();
-    // Why the test chose no case: the first record that declares its file says why.
+    // A case any record holds a stopped run of, though another finished it.
+    let mut stopped: HashSet<String> = HashSet::new();
+    // Why the name chose no case in a record that declares its file, the first: one such refusal refuses the ask, as a
+    // name one suite finds ambiguous would otherwise read the other suites alone.
     let mut unchosen: Option<String> = None;
     let mut chose: Option<String> = None;
     for record in &ask.records {
@@ -174,9 +176,10 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
                             chose = Some(journey.test_numbered_name(case as usize)?.to_owned());
                         }
                         let id = journey.test_id(case as usize)?;
-                        if read_cases.insert(id.to_owned()) && journey.test_settled(case as usize)? == Some(STOPPED) {
+                        read_cases.insert(id.to_owned());
+                        if journey.test_settled(case as usize)? == Some(STOPPED) {
                             // An id the record numbered says its project and number; an id of another shape says neither.
-                            stopped.push(match crate::case_id::numbered_name(id, file) {
+                            stopped.insert(match crate::case_id::numbered_name(id, file) {
                                 Some(_) => id.to_owned(),
                                 None => format!("{file} > {}", journey.test_name(case as usize)?),
                             });
@@ -358,11 +361,12 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         cases: ask.test_file.as_ref().map(|_| read_cases.len() as u32),
         unchosen: match &ask.test_file {
             Some(file) if read_cases.is_empty() => Some(unchosen.unwrap_or_else(|| format!("No record holds a test declared in {file}."))),
-            _ => None,
+            _ => unchosen,
         },
         chose,
         stopped_cases: stopped.len() as u32,
         stopped: {
+            let mut stopped: Vec<String> = stopped.into_iter().collect();
             stopped.sort_unstable_by(|a, b| code_unit(a, b));
             stopped.into_iter().take(ask.limit as usize).collect()
         },

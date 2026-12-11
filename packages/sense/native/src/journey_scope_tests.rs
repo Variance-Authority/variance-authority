@@ -143,6 +143,22 @@ fn a_journey_two_projects_ran_is_counted_by_the_record_s_case_id() {
 }
 
 #[test]
+fn a_case_one_record_stopped_is_named_and_a_name_one_record_finds_ambiguous_is_refused() {
+    let modules = [("src/a.ts", vec![("function", "first", 1, 9, vec![0])])];
+    let finished = record_with(&[case("t.test.ts", "pays")], &modules);
+    let stopped = record_with(&[Test { settled: crate::journey_journal::STOPPED, ..case("t.test.ts", "pays") }, case("t.test.ts", "pays back")], &modules);
+    let read = entered_by(vec![finished.clone(), stopped.clone()], "t.test.ts", None).unwrap();
+    let loose = entered_by(vec![finished.clone(), stopped.clone()], "t.test.ts", Some("PAY")).unwrap();
+    std::fs::remove_file(finished).unwrap();
+    std::fs::remove_file(stopped).unwrap();
+
+    // The run the second record holds stopped, though the first finished it.
+    assert_eq!((read.cases, read.stopped.as_slice()), (Some(2), ["t.test.ts > pays".to_owned()].as_slice()));
+    // `PAY` chooses `pays` in the first record and two cases in the second: the second's refusal stands.
+    assert!(loose.unchosen.unwrap().starts_with("2 recorded tests in t.test.ts have PAY in their names"));
+}
+
+#[test]
 fn a_later_record_adds_the_functions_its_cases_of_the_test_entered_to_those_the_first_framed() {
     let unit = record_of("t.test.ts", &[("src/a.ts", vec![("function", "kept", 1, 5, vec![0])])]);
     let browser = record_with(&[case("e2e/walk.spec.ts", "walks")], &[("src/a.ts", vec![("function", "kept", 2, 9, vec![0])]), ("src/e.ts", vec![("function", "late", 1, 3, vec![0])])]);
