@@ -158,14 +158,19 @@ pub(crate) fn read(index: &str, stamp: &str) -> Option<State> {
 /// The state the map's head names beside the index at `index`, and whether it
 /// answers for that index as it stands now; `None` when no head names one.
 pub(crate) fn kept(index: &str) -> Option<(bool, State)> {
-    use crate::orient_map_head::{answering, Payload};
     let bytes = std::fs::read(state_path(index)).ok()?;
     let mut from = In::new(&bytes);
-    let stamp = from.str()?;
+    let current = standing(index, from.str()?)?;
+    Some((current, decode(&mut from)?))
+}
+
+/// Whether the state stamped `stamp` answers for the index at `index` as it
+/// stands now; `None` when the map's head names no such state.
+fn standing(index: &str, stamp: &str) -> Option<bool> {
+    use crate::orient_map_head::{answering, Payload};
     let answers = answering(index, Payload::State, stamp);
     (answers != stamp).then_some(())?;
-    let current = Some(answers) == crate::orient_map::manifest_digest(index);
-    Some((current, decode(&mut from)?))
+    Some(Some(answers) == crate::orient_map::manifest_digest(index))
 }
 
 /// The packages the state beside the index at `index` holds, when the map's
@@ -174,7 +179,6 @@ pub(crate) fn kept(index: &str) -> Option<(bool, State)> {
 /// their end are read, not the graph after them.
 pub(crate) fn packages(index: &str) -> Option<Vec<Package>> {
     use std::io::Read as _;
-    use crate::orient_map_head::{answering, Payload};
     let mut file = std::fs::File::open(state_path(index)).ok()?;
     let (mut bytes, mut wanted, mut checked) = (Vec::new(), 1u64 << 16, false);
     loop {
@@ -183,7 +187,7 @@ pub(crate) fn packages(index: &str) -> Option<Vec<Package>> {
         let mut from = In::new(&bytes);
         let Some(written) = from.str() else { if ended { return None } wanted *= 4; continue };
         if !checked {
-            (Some(answering(index, Payload::State, written)) == crate::orient_map::manifest_digest(index)).then_some(())?;
+            standing(index, written)?.then_some(())?;
             checked = true;
         }
         if let Some((_, packages)) = from.u32().and_then(|_| opening(&mut from)) {

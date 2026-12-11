@@ -108,6 +108,13 @@ describe('variance ask orient --roles', () => {
     expect(out).toContain('- packages/kit/scripts/seed.ts (in packages/kit/scripts; nothing imports it)');
   });
 
+  it('words an `entrypoints` the reader refuses once, on the code map `variance index` could not prepare', async () => {
+    repository({ ...KIT, 'variance.config.json': JSON.stringify({ entrypoints: { '../elsewhere': ['*.ts'] } }) });
+    const { code, out } = await run(['index']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toMatch(/^code map: not prepared: .*variance\.config\.json: "entrypoints\.\.\.\/elsewhere" is not a directory inside the repository/mu);
+  });
+
   it('refuses a folder that climbs out of the checkout, as `--from` refuses it', async () => {
     repository(KIT);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
