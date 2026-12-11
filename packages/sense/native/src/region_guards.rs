@@ -49,7 +49,9 @@ use oxc_semantic::Scoping;
 use oxc_span::GetSpan;
 use oxc_syntax::operator::UnaryOperator;
 use oxc_syntax::symbol::SymbolId;
-use variance_sense_instrument::native::{bare, callee_name, member_path, parameters, subject_call, Block, Kind, Sites, Subject, Tests};
+use oxc_ast_visit::walk;
+use oxc_syntax::scope::ScopeFlags;
+use variance_sense_instrument::native::{bare, member_path, noted, parameters, Block, Kind, Noted, Sites, Subject, Tests};
 
 use crate::read::Lines;
 use crate::region_effects::{addresses, innermost_function, parsed};
@@ -85,9 +87,11 @@ pub struct ParameterGuard {
     pub line: u32,
     /// For a local assigned once what a call returned: the call, as its text spells it, or its callee's with `(…)`.
     pub returned: Option<String>,
-    /// For a value no parameter holds, the key the tap notes it under where the guard reads it: `base@5`, a local's
-    /// name, or `getQueryData@2`, a call's callee's, and the line its text starts on.
+    /// For a value no parameter holds, the key the tap notes it under where the guard reads it: `base@5:9`, a local's
+    /// name, or `getQueryData@2:17`, a call's callee's, and the line and column its text starts at.
     pub site: Option<String>,
+    /// For a value no parameter holds, whether it is a local's rather than what a call returned.
+    pub local: Option<bool>,
 }
 
 /// Each function of `source`, with its parameters and the guards it makes of
@@ -103,7 +107,7 @@ pub(crate) fn guards_of(source: &str, file: &str) -> Option<Vec<FunctionGuards>>
 }
 
 fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
-    let mut visit = Guards { source, scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), holding: HashSet::new(), locals: HashMap::new(), returned: HashMap::new(), targets: HashSet::new(), found: Vec::new(), reads: Vec::new() };
+    let mut visit = Guards { source, scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), returned: HashMap::new(), found: Vec::new() };
     Sites::new(&mut visit).visit_program(program);
 
     let mut out: Vec<FunctionGuards> = Vec::new();
@@ -157,45 +161,38 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
             line: lines.at(found.at),
             returned: None,
             site: None,
+            local: None,
         };
         if !out[at].guards.contains(&guard) {
             out[at].guards.push(guard);
         }
     }
     // A value no parameter holds is read through the tap where the guard reads it, so a write before it changes
-    // nothing the guard is said with. A local is one its own function declares, as the instrument names it, and not
-    // one a parameter's name or a path of a parameter it holds already says; a member read of a local another guard
-    // of the function tests adds nothing to it.
-    let mut reads: Vec<(usize, Read)> = Vec::new();
-    for read in visit.reads {
-        let Some(at) = own(read.guard.at) else { continue };
-        if let Some(symbol) = read.local {
-            let Some((name, declared_at)) = visit.locals.get(&symbol) else { continue };
-            let shared = out[at].parameters.iter().any(|param| param == name)
-                || visit.params.values().any(|(param, param_at)| param == name && own(*param_at) == Some(at));
-            if own(*declared_at) != Some(at) || shared || visit.holding.contains(&symbol) {
-                continue;
-            }
-        }
-        reads.push((at, read));
-    }
-    let tested: HashSet<(usize, String)> = reads.iter().filter(|(_, read)| read.local.is_some() && read.guard.test != "member").map(|(at, read)| (*at, read.name.clone())).collect();
-    for (at, read) in reads {
-        if read.local.is_some() && read.guard.test == "member" && tested.contains(&(at, read.name.clone())) {
+    // nothing the guard is said with; which, and under what key, the walk's own `noted` says.
+    let mut functions = Functions { scoping, out: Vec::new() };
+    functions.visit_program(program);
+    for read in functions.out {
+        let Some(at) = own(read.start) else { continue };
+        if read.test == "compare" && read.literal.is_none() {
             continue;
         }
         let returned = read.local.and_then(|symbol| visit.returned.get(&symbol))
             .filter(|_| !read.local.is_some_and(|symbol| scoping.get_resolved_references(symbol).any(|reference| reference.is_write())))
             .map(|(_, _, call)| call.clone());
         let guard = ParameterGuard {
-            name: read.name.clone(),
-            subject: read.guard.subject.kind().to_owned(),
-            test: read.guard.test.to_owned(),
-            operator: read.guard.operator.map(str::to_owned),
-            literal: read.guard.literal,
-            line: lines.at(read.guard.at),
+            name: match (read.local, read.call) {
+                (Some(symbol), _) => scoping.symbol_name(symbol).to_owned(),
+                (None, Some((call, callee))) => spelled(source, call, callee),
+                (None, None) => continue,
+            },
+            subject: read.subject.kind().to_owned(),
+            test: read.test.to_owned(),
+            operator: read.operator.map(str::to_owned),
+            literal: read.literal,
+            line: lines.at(read.at),
             returned,
-            site: Some(format!("{}@{}", read.key, lines.at(read.from))),
+            site: Some(format!("{}@{}:{}", read.key, lines.at(read.start), lines.column(source, read.start))),
+            local: Some(read.local.is_some()),
         };
         if !out[at].guards.contains(&guard) {
             out[at].guards.push(guard);
@@ -204,16 +201,28 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
     out
 }
 
-/// A guard of a value no parameter holds: a local, by its binding, or a call.
-struct Read {
-    guard: Found,
-    local: Option<SymbolId>,
-    /// The local's name, or the call as [`spelled`] spells it.
-    name: String,
-    /// What the tap notes it under, before its line: the local's name, or the call's [`callee_name`].
-    key: String,
-    /// Where the subject's text starts, whose line is the site's.
-    from: u32,
+/// Each function's guards of values no parameter holds, as the walk's `noted` reads them.
+struct Functions<'s> {
+    scoping: &'s Scoping,
+    out: Vec<Noted>,
+}
+
+impl<'a> Visit<'a> for Functions<'_> {
+    fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
+        let scoping = self.scoping;
+        self.out.extend(noted(scoping, &it.params, it.body.as_deref(), None, &|with| literal(scoping, with)));
+        walk::walk_function(self, it, flags);
+    }
+
+    fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
+        let scoping = self.scoping;
+        let (body, expression) = match &it.body {
+            ArrowFunctionBody::FunctionBody(body) => (Some(&**body), None),
+            expression => (None, Some(expression.to_expression())),
+        };
+        self.out.extend(noted(scoping, &it.params, body, expression, &|with| literal(scoping, with)));
+        walk::walk_arrow_function_expression(self, it);
+    }
 }
 
 struct Found {
@@ -244,16 +253,9 @@ struct Guards<'s> {
     written: HashSet<(SymbolId, String)>,
     /// Each local never written that is declared to hold a parameter's path.
     held: HashMap<SymbolId, (SymbolId, String)>,
-    /// Each local declared to hold a parameter's path, written or not: what the path says, no read through the tap.
-    holding: HashSet<SymbolId>,
-    /// Each local a variable declaration binds: its name, and where it is bound.
-    locals: HashMap<SymbolId, (String, u32)>,
     /// Each local a declaration statement assigns from a call: its name, where it is bound, and the call.
     returned: HashMap<SymbolId, (String, u32, String)>,
-    /// The objects of each member written, deleted or updated, by span: a read there is a write's.
-    targets: HashSet<(u32, u32)>,
     found: Vec<Found>,
-    reads: Vec<Read>,
 }
 
 impl Guards<'_> {
@@ -262,68 +264,44 @@ impl Guards<'_> {
         self.params.contains_key(&symbol).then_some(symbol)
     }
 
-    /// A guard of a local or a call, as the instrument passes it through the tap: a member read of the object a write
-    /// writes is the write's, and of a name, only a local's.
-    /// A guard of a subject no parameter holds; `picked` when a `||` or `&&` used for its value tests it.
-    fn read(&mut self, object: &Expression, subject: Subject, test: &'static str, operator: Option<&'static str>, literal: Option<String>, at: u32, picked: bool) {
-        let span = bare(object).span();
-        if test == "member" && self.targets.contains(&(span.start, span.end)) {
-            return;
-        }
-        let guard = Found { symbol: SymbolId::new(0), subject, test, operator, literal, at };
-        let read = match bare(object) {
-            Expression::Identifier(it) => {
-                // Whether it is a local is asked once the walk is done: a loop's test is read before its head declares.
-                let Some(local) = self.symbol(object) else { return };
-                Read { guard, local: Some(local), name: it.name.to_string(), key: it.name.to_string(), from: span.start }
-            }
-            // A call a bare condition tests is a predicate's truth, which the branch it takes already says.
-            _ if test == "truthy" && guard.subject == Subject::Value && !picked => return,
-            _ => {
-                let Some(call) = subject_call(object) else { return };
-                Read { guard, local: None, name: spelled(self.source, call), key: callee_name(call), from: span.start }
-            }
-        };
-        self.reads.push(read);
-    }
-
     fn symbol(&self, expression: &Expression) -> Option<SymbolId> {
         let Expression::Identifier(it) = bare(expression) else { return None };
         it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())
     }
 
-    /// A literal as JSON, or nothing when the expression is none; `undefined` only where it is the global one.
-    fn literal(&self, expression: &Expression) -> Option<String> {
-        match bare(expression) {
-            Expression::NumericLiteral(it) => number(it.value),
-            Expression::UnaryExpression(it) if it.operator == UnaryOperator::UnaryNegation => match bare(&it.argument) {
-                Expression::NumericLiteral(it) => number(-it.value),
-                _ => None,
-            },
-            Expression::StringLiteral(it) => it.value.as_str().and_then(|text| serde_json::to_string(text).ok()),
-            Expression::TemplateLiteral(it) if it.expressions.is_empty() => {
-                it.quasis.first().and_then(|quasi| quasi.value.cooked.as_ref()).and_then(|text| text.as_str()).and_then(|text| serde_json::to_string(text).ok())
-            }
-            Expression::BooleanLiteral(it) => Some(it.value.to_string()),
-            Expression::NullLiteral(_) => Some("null".to_owned()),
-            Expression::Identifier(it) if it.name == "undefined" => {
-                let declared = it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id()).is_some();
-                (!declared).then(|| "undefined".to_owned())
-            }
+}
+
+/// A literal as JSON, or nothing when the expression is none; `undefined` only where it is the global one.
+fn literal(scoping: &Scoping, expression: &Expression) -> Option<String> {
+    match bare(expression) {
+        Expression::NumericLiteral(it) => number(it.value),
+        Expression::UnaryExpression(it) if it.operator == UnaryOperator::UnaryNegation => match bare(&it.argument) {
+            Expression::NumericLiteral(it) => number(-it.value),
             _ => None,
+        },
+        Expression::StringLiteral(it) => it.value.as_str().and_then(|text| serde_json::to_string(text).ok()),
+        Expression::TemplateLiteral(it) if it.expressions.is_empty() => {
+            it.quasis.first().and_then(|quasi| quasi.value.cooked.as_ref()).and_then(|text| text.as_str()).and_then(|text| serde_json::to_string(text).ok())
         }
+        Expression::BooleanLiteral(it) => Some(it.value.to_string()),
+        Expression::NullLiteral(_) => Some("null".to_owned()),
+        Expression::Identifier(it) if it.name == "undefined" => {
+            let declared = it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id()).is_some();
+            (!declared).then(|| "undefined".to_owned())
+        }
+        _ => None,
     }
 }
 
 /// A call as its text spells it, when that is one short line; else its callee's text with `(…)`.
-fn spelled(source: &str, call: &CallExpression) -> String {
-    let text = |span: oxc_span::Span| source.get(span.start as usize..span.end as usize).unwrap_or("");
-    let whole = text(call.span);
+fn spelled(source: &str, call: (u32, u32), callee: (u32, u32)) -> String {
+    let text = |(start, end): (u32, u32)| source.get(start as usize..end as usize).unwrap_or("");
+    let whole = text(call);
     let short = |text: &str| text.chars().count() <= 40 && !text.contains('\n');
     if short(whole) {
         return whole.to_owned();
     }
-    let callee = text(call.callee.span());
+    let callee = text(callee);
     let callee = if short(callee) { callee } else { "a call" };
     format!("{callee}(…)")
 }
@@ -337,7 +315,7 @@ fn number(value: f64) -> Option<String> {
 impl<'a> Tests<'a> for Guards<'_> {
     fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, operator: Option<&'static str>, with: Option<&Expression<'a>>, at: u32) {
         let literal = match with {
-            Some(with) => match self.literal(with) {
+            Some(with) => match literal(self.scoping, with) {
                 Some(literal) => Some(literal),
                 None => return,
             },
@@ -351,7 +329,6 @@ impl<'a> Tests<'a> for Guards<'_> {
                     let (symbol, path) = self.held[&symbol].clone();
                     (symbol, Subject::Path(path))
                 } else {
-                    self.read(object, subject, test, operator, literal, at, false);
                     return;
                 }
             }
@@ -362,29 +339,17 @@ impl<'a> Tests<'a> for Guards<'_> {
         self.found.push(Found { symbol, subject, test, operator, literal, at });
     }
 
-    fn picks(&mut self, object: &Expression<'a>, at: u32) {
-        if !matches!(bare(object), Expression::Identifier(_)) {
-            self.read(object, Subject::Value, "truthy", None, None, at, true);
-        }
-    }
-
     fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, path: String) {
         let (Some(local), Some(symbol)) = (local.symbol_id.get(), self.param(object)) else { return };
-        self.holding.insert(local);
         if !self.scoping.get_resolved_references(local).any(|reference| reference.is_write()) {
             self.held.insert(local, (symbol, path));
         }
     }
 
-    fn declares(&mut self, local: &BindingIdentifier<'a>) {
-        if let Some(symbol) = local.symbol_id.get() {
-            self.locals.insert(symbol, (local.name.to_string(), local.span.start));
-        }
-    }
-
     fn returns(&mut self, local: &BindingIdentifier<'a>, call: &CallExpression<'a>, _: u32) {
         let Some(symbol) = local.symbol_id.get() else { return };
-        self.returned.insert(symbol, (local.name.to_string(), local.span.start, spelled(self.source, call)));
+        let callee = call.callee.span();
+        self.returned.insert(symbol, (local.name.to_string(), local.span.start, spelled(self.source, (call.span.start, call.span.end), (callee.start, callee.end))));
     }
 
     fn bind(&mut self, params: &FormalParameters<'a>) {
@@ -408,8 +373,6 @@ impl<'a> Tests<'a> for Guards<'_> {
     }
 
     fn writes(&mut self, member: &MemberExpression<'a>) {
-        let object = bare(member.object()).span();
-        self.targets.insert((object.start, object.end));
         if let Some(symbol) = self.param(member.object()) {
             self.mutated.insert(symbol);
             self.moved.insert(symbol);

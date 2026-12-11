@@ -79,9 +79,9 @@ impl Walker {
         scope.result = hands.filter(|_| !scope.anonymous);
         // Each value no parameter holds is noted where a guard reads it, on the step the entry marks.
         let mut marks = false;
-        if let (Some(region), Some(lines)) = (hands, &self.lines) {
-            for (start, end, name) in reads::reads(params, block, expression) {
-                let Some(site) = lines(start).map(|line| format!("{name}@{line}")) else { continue };
+        if let Some(region) = hands {
+            for (start, end, name) in reads::reads(&self.scoping, params, block, expression) {
+                let Some(site) = (self.lines)(start).map(|(line, column)| format!("{name}@{line}:{column}")) else { continue };
                 if self.authored.as_ref().is_none_or(|authored| authored.contains(&site)) {
                     self.sites.insert(site.clone());
                     self.passing.insert((start, end), (region, site));

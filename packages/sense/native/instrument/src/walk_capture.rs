@@ -120,8 +120,8 @@ pub fn mark(region: u32) -> String {
 }
 
 /// What opens the pass-through a guard's subject that is no parameter is read through, closed by `)`:
-/// `__vaP(region,"=base@4",` before `base`. The `=` tells the tap the name is a guard site's, a local's name or a
-/// call's callee's and the guard's line, not a parameter's; the header's `__vaP` hands it to the tap, or with no
+/// `__vaP(region,"=base@4:9",` before `base`. The `=` tells the tap the name is a guard site's, a local's name or a
+/// call's callee's and the line and column the subject starts at, not a parameter's; the header's `__vaP` hands it to the tap, or with no
 /// story answers with the value, so the subject is evaluated once, where it stood. It starts with a name, not a
 /// parenthesis, so a statement it starts never continues one written without its `;`.
 pub fn passing(region: u32, site: &str) -> String {
@@ -273,27 +273,27 @@ mod tests {
         // The function marks its entry's step, and each pass-through names its region: the tap puts the note on that
         // step, whatever region numbers a transformed text gives.
         assert!(out.contains("__vaL&&__vaL(1,\"@^v\",f,v);"), "{out}");
-        // Read where the guard reads it, by its name and the guard's line, and nowhere after its declaration.
-        assert!(out.contains("if (__vaP(1,\"=parts@4\",parts).length === 0 || !__vaP(1,\"=got@4\",got)) {__va(3);return"), "{out}");
+        // Read where the guard reads it, by its name and the line and column it starts at, and nowhere after its declaration.
+        assert!(out.contains("if (__vaP(1,\"=parts@4:7\",parts).length === 0 || !__vaP(1,\"=got@4:30\",got)) {__va(3);return"), "{out}");
         assert!(out.contains("const parts = split(v), n = 1;\n"), "{out}");
         // A local no guard tests, a write, a delete, an update and a read in a nested function pass through nothing.
         assert!(!out.contains("=kept"), "{out}");
         assert!(!out.contains("=base@"), "{out}");
         // A call is wrapped whole, so its receiver stays its `this`; a nested function's guards are its own.
         assert!(out.contains("__vaL&&__vaL(8,\"@\");"), "{out}");
-        assert!(out.contains("return (__vaP(8,\"=inner@11\",inner) ? __vaP(8,\"=get@11\",this.a.get(kept)) ?? read() : n) + base.w"), "{out}");
+        assert!(out.contains("return (__vaP(8,\"=inner@11:45\",inner) ? __vaP(8,\"=get@11:53\",this.a.get(kept)) ?? read() : n) + base.w"), "{out}");
     }
 
     #[test]
     fn a_local_written_again_passes_through_where_a_member_read_reads_it() {
         let out = code("function f(v) {\n  let base = v;\n  base = step(base);\n  return base.x;\n}\n", "f.js");
-        assert!(out.contains("base = step(base);\n  return (__vaL||__vaT)(1,\"<f\",__vaP(1,\"=base@4\",base).x);"), "{out}");
+        assert!(out.contains("base = step(base);\n  return (__vaL||__vaT)(1,\"<f\",__vaP(1,\"=base@4:10\",base).x);"), "{out}");
     }
 
     #[test]
     fn a_call_inside_an_optional_chain_is_not_wrapped_and_the_chain_is() {
         let out = code("function f(v) {\n  return v?.get() ?? (v?.get().x ?? 0);\n}\n", "f.js");
-        assert!(out.contains("__vaP(1,\"=get@2\",v?.get()) ?? (v?.get().x ?? 0)"), "{out}");
+        assert!(out.contains("__vaP(1,\"=get@2:10\",v?.get()) ?? (v?.get().x ?? 0)"), "{out}");
     }
 
     #[test]
@@ -304,9 +304,31 @@ mod tests {
             assert!(!out.contains(&format!("={name}@")), "{name}: {out}");
         }
         // `||` and `&&` used for their value hand the call's value on; a comparison and `.length` read more than its truth.
-        assert!(out.contains("__vaP(1,\"=first@4\",first(v)) || []"), "{out}");
-        assert!(out.contains("__vaP(1,\"=size@5\",size(v)) > 1"), "{out}");
-        assert!(out.contains("__vaP(1,\"=keys@5\",keys(v)).length"), "{out}");
+        assert!(out.contains("__vaP(1,\"=first@4:13\",first(v)) || []"), "{out}");
+        assert!(out.contains("__vaP(1,\"=size@5:15\",size(v)) > 1"), "{out}");
+        assert!(out.contains("__vaP(1,\"=keys@5:31\",keys(v)).length"), "{out}");
+    }
+
+    #[test]
+    fn a_name_the_function_does_not_bind_passes_through_nothing_whatever_its_own_shadow_is_called() {
+        let out = code("function getFetch() {\n  if (typeof fetch === 'undefined') { const fetch = require('x'); return fetch }\n  return fetch\n}\n", "f.js");
+        // The `typeof` of a global that is not there answers `undefined`; read through the tap, it would throw.
+        assert!(out.contains("if (typeof fetch === 'undefined')"), "{out}");
+        assert!(!out.contains("=fetch@"), "{out}");
+    }
+
+    #[test]
+    fn two_calls_of_one_callee_on_one_line_pass_through_under_two_sites() {
+        let out = code("function f(ctx, k) {\n  return ctx.a.get(k) ?? ctx.b.get(k);\n}\n", "f.js");
+        assert!(out.contains("__vaP(1,\"=get@2:10\",ctx.a.get(k)) ?? ctx.b.get(k)"), "{out}");
+        let out = code("function f(ctx, k) {\n  return (ctx.a.get(k) ?? 0) + (ctx.b.get(k) ?? 1);\n}\n", "f.js");
+        assert!(out.contains("(__vaP(1,\"=get@2:11\",ctx.a.get(k)) ?? 0) + (__vaP(1,\"=get@2:33\",ctx.b.get(k)) ?? 1)"), "{out}");
+    }
+
+    #[test]
+    fn every_call_a_chain_of_value_ors_can_give_passes_through() {
+        let out = code("function f(v) {\n  return a(v) || b(v) || [];\n}\n", "f.js");
+        assert!(out.contains("return (__vaL||__vaT)(1,\"<f\",__vaP(1,\"=a@2:10\",a(v)) || __vaP(1,\"=b@2:18\",b(v)) || []);"), "{out}");
     }
 
     #[test]

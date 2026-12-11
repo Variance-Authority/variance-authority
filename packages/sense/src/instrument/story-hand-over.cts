@@ -5,9 +5,10 @@
  * `handed` or `holds` note; a named function's own `return` and `throw` pass through
  * `(__vaL||__vaT)(region, "<add", value)` on every run, and a story notes `gave add=2` or
  * `threw add=RangeError 'no *'`, each value once a case, up to {@link GAVE_LIMIT} a function. A value a
- * guard tests that no parameter holds passes through `__vaP(region, "=base@4", base)` where the guard
- * reads it, and a story notes `returned base@4=ref1 Object` on the step its function's entry marked,
- * each class once an entry, so a guard in a loop notes what reached it, not every pass.
+ * guard tests that no parameter holds passes through `__vaP(region, "=base@4:9", base)` where the guard
+ * reads it, and a story notes `returned base@4:9=ref1 Object` on the step of the entry that first passed
+ * it, each value as it is said once a case, an object's ref aside, so a guard in a loop notes what reached
+ * it, not every pass.
  * Spelling is [`story-handed.cts`](story-handed.cts)'s. A page is sent {@link createHandOver}
  * as source, after {@link GAVE_LIMIT} and `createHanded`: see `story/page.ts`.
  */
@@ -83,20 +84,29 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     }
   };
 
-  // The guard sites and classes the case passed through: a site notes a class once a case, on the step of the entry that
-  // first passed it. The values reader reads each case's classes, never which entry they came from.
+  // What each guard site passed in this case, as it is said with an object's ref aside: a site notes each once, on the
+  // step of the entry that first passed it, and only when it was noted, so a value past the room is said in a later case.
   let passing = new Set<string>();
   const passed = (module: ModuleId, region: number, site: string, value: unknown): void => {
-    let key: string;
+    let said: string;
     try {
-      key = `${module}\0${region}\0${site}\0${kindOf(value)}`;
+      said = handed.said([site.slice(1)], [value]).join(', ');
     } catch {
       // A revoked proxy answers no question: what the story could not say never reaches the code that said it.
       return;
     }
-    if (passing.has(key)) return;
+    const key = `${module}\0${region}\0${said.replace(/^([^=]*)=ref\d+ /u, '$1=')}`;
+    if (passing.has(key) || !room(region)) return;
     passing.add(key);
-    hand(module, region, site, [value]);
+    // `returned parts@4:7=ref1 Array(3)`, on the step its function's entry marked.
+    saying.put(`returned ${said}`, `${module}\0${region}`);
+  };
+
+  // Whether a `handed` note has room; past it no value is read, so a hot function pays for the count and the question.
+  const room = (region: number): boolean => {
+    if (parts === undefined) return saying.room('handed');
+    const into = parts.here();
+    return region !== 0 && into !== undefined && parts.room(into, 'handed');
   };
 
   const hand = (module: ModuleId, region: number, names: string, values: readonly unknown[]): void => {
@@ -112,16 +122,9 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       names = names.slice(1);
       if (names === '') return;
     }
-    // Past the limit no value is read: a hot function pays for the count and the question above.
-    if (parts !== undefined) {
-      const into = parts.here();
-      if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;
-    } else if (!saying.room('handed')) return;
+    if (!room(region)) return;
     try {
-      // A name marked `=` is a guard site's, a value no parameter holds where the guard reads it,
-      // `returned parts@4=ref1 Array(3)`, on the step its function's entry marked.
-      if (names.startsWith('=')) saying.put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, `${module}\0${region}`);
-      else if (region !== 0) saying.put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`);
+      if (region !== 0) saying.put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`);
       else held.set(module, saying.put(`holds ${handed.said(names.split(','), values).join(', ')}`));
     } catch {
       // What the story could not say never reaches the code that said it.
@@ -144,30 +147,6 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       passing = new Set();
     },
   };
-}
-
-/**
- * The class a value passing a guard site is noted once a case by, as the values reader tells classes apart: zero, a
- * negative, a positive or `NaN`; an empty string or another; an array by none, one or more elements; an object by its
- * constructor's name.
- */
-function kindOf(value: unknown): string {
-  switch (typeof value) {
-    case 'number':
-      return value === 0 ? '0' : value < 0 ? 'neg' : value > 0 ? 'num' : 'NaN';
-    case 'string':
-      return value === '' ? "''" : 'str';
-    case 'bigint':
-      return value === 0n ? '0n' : 'bigint';
-    case 'boolean':
-      return String(value);
-    case 'object':
-      if (value === null) return 'null';
-      if (Array.isArray(value)) return `Array(${Math.min(value.length, 2)})`;
-      return `object ${(Object.getPrototypeOf(value) as { constructor?: { name?: unknown } } | null)?.constructor?.name}`;
-    default:
-      return typeof value;
-  }
 }
 
 export = { createHandOver, GAVE_LIMIT };

@@ -19,18 +19,10 @@
 //! a path is told to each reader, which reads a test of the local's value as one
 //! of the path.
 //!
-//! A value no parameter holds is read where a guard reads it (`walk_reads.rs`): a
-//! local the function declares, however often it is written, or a call, or an
-//! `await` of one, that more than a bare condition tests: a call `if`, `!`, `?:`
-//! or a condition's `||` reads is a predicate's truth, which the branch taken
-//! already says, where a `||` or `&&` used for its value hands it on. The walk
-//! wraps that subject in a pass-through the tap notes under the local's name or
-//! the callee's, and the guard's line, and the reader
-//! names the guard by the same key. A member read of such a local is a guard
-//! too, unless another guard of the function tests the same local, and one
-//! of the object an assignment, a `delete` or an update writes is none. A
-//! member read of what a call returned is a chain's next link, never a guard,
-//! and a local that holds a parameter's path is that path, never passed through.
+//! A value no parameter holds is read where a guard reads it: [`super::reads`]
+//! decides which, by scope, and under what key, for the walk and the reader both.
+
+use std::collections::HashSet;
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
@@ -216,25 +208,42 @@ const REORDERING: [&str; 4] = ["sort", "reverse", "fill", "copyWithin"];
 pub struct Sites<'t, T> {
     tests: &'t mut T,
     /// Each `||` and `&&` a condition reads, by span: its operands are conditions too, not values it hands on.
-    conditions: Vec<(u32, u32)>,
+    conditions: HashSet<(u32, u32)>,
 }
 
 impl<'t, 'a, T: Tests<'a>> Sites<'t, T> {
     pub fn new(tests: &'t mut T) -> Self {
-        Sites { tests, conditions: Vec::new() }
+        Sites { tests, conditions: HashSet::new() }
     }
 
     fn condition(&mut self, expression: &Expression<'a>) {
         match bare(expression) {
             Expression::UnaryExpression(it) if it.operator == UnaryOperator::LogicalNot => self.condition(&it.argument),
             Expression::LogicalExpression(it) if it.operator != LogicalOperator::Coalesce => {
-                self.conditions.push((it.span.start, it.span.end));
+                self.conditions.insert((it.span.start, it.span.end));
                 self.condition(&it.left);
                 self.condition(&it.right);
             }
             other => {
                 let (object, subject) = subject_of(other);
                 self.tests.tested(object, subject, "truthy", None, None, other.span().start);
+            }
+        }
+    }
+
+    /// The left of a `||` or `&&` whose value is handed on: each operand a chain of them can give is picked, so in
+    /// `a() || b() || []` both calls are.
+    fn pick(&mut self, expression: &Expression<'a>) {
+        match bare(expression) {
+            Expression::LogicalExpression(it) if it.operator != LogicalOperator::Coalesce => {
+                self.pick(&it.left);
+                self.pick(&it.right);
+            }
+            other => {
+                let (object, subject) = subject_of(other);
+                if subject == Subject::Value {
+                    self.tests.picks(object, other.span().start);
+                }
             }
         }
     }
@@ -350,10 +359,7 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
         } else {
             self.condition(&it.left);
             if !self.conditions.contains(&(it.span.start, it.span.end)) {
-                let (object, subject) = subject_of(&it.left);
-                if subject == Subject::Value {
-                    self.tests.picks(object, it.left.span().start);
-                }
+                self.pick(&it.left);
             }
         }
         walk::walk_logical_expression(self, it);

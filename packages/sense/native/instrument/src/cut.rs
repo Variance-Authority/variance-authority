@@ -222,23 +222,24 @@ pub(crate) fn walk_firing<'a>(
     typescript: bool,
     entries: bool,
     fires: Option<crate::fires::Fires>,
-    lines: Option<Box<dyn Fn(u32) -> Option<u32>>>,
+    lines: Option<Box<dyn Fn(u32) -> Option<(u32, u32)>>>,
     authored: Option<std::collections::HashSet<String>>,
 ) -> Walker {
-    let mut walker = Walker::new(entries, crate::crossing::crossing(program));
+    let lines = lines.unwrap_or_else(|| own_lines(program.source_text));
+    let scoping = oxc_semantic::SemanticBuilder::new().build(program).semantic.into_scoping();
+    let mut walker = Walker::new(entries, crate::crossing::crossing(program), lines, scoping);
     walker.fires = fires;
     walker.authored = authored;
-    walker.lines = Some(lines.unwrap_or_else(|| own_lines(program.source_text)));
     let start = if typescript { typescript_start(program) } else { program.span.start };
     walker.open(Kind::Module, "module", start, program.span.end, None);
     walker.list(&program.body, "", 0);
     walker
 }
 
-/// The line each byte offset of a text stands on, from 1.
-fn own_lines(source: &str) -> Box<dyn Fn(u32) -> Option<u32>> {
-    let starts: Vec<u32> = std::iter::once(0).chain(source.match_indices('\n').map(|(at, _)| at as u32 + 1)).collect();
-    Box::new(move |offset| Some(starts.partition_point(|start| *start <= offset) as u32))
+/// The line and column each byte offset of a text stands on, from 1, as the guard reader counts them.
+fn own_lines(source: &str) -> Box<dyn Fn(u32) -> Option<(u32, u32)>> {
+    let (lines, text) = (crate::lines::Lines::new(source), source.to_owned());
+    Box::new(move |offset| Some((lines.at(offset), lines.column(&text, offset))))
 }
 
 /// Where TypeScript-ESTree says a program starts: the first directive or

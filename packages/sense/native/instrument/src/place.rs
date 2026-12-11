@@ -138,9 +138,10 @@ pub fn place(
     Some(Placed { cut, mappings: own, carried })
 }
 
-/// The authored line a byte offset of the transformed text stands on, from 1, by the nearest segment at or before it
-/// on its own line; nothing where its line maps none there.
-fn authored_lines(transformed: &str, authored: &str, segments: &[Segment]) -> Box<dyn Fn(u32) -> Option<u32>> {
+/// The authored line and column a byte offset of the transformed text stands on, from 1, by the nearest segment at or
+/// before it on its own line, and as far past that segment's origin as the offset is past the segment; nothing where its
+/// line maps none there.
+fn authored_lines(transformed: &str, authored: &str, segments: &[Segment]) -> Box<dyn Fn(u32) -> Option<(u32, u32)>> {
     let table = (!transformed.is_ascii()).then(|| Utf16::new(transformed));
     let (generated, original) = (starts(transformed), starts(authored));
     let segments: Vec<(u32, u32)> = segments.iter().map(|it| (it.generated, it.original)).collect();
@@ -148,7 +149,8 @@ fn authored_lines(transformed: &str, authored: &str, segments: &[Segment]) -> Bo
         let unit = table.as_ref().map_or(offset, |table| table.at(offset));
         let line_start = generated[generated.partition_point(|start| *start <= unit) - 1];
         let (at, from) = segments[..segments.partition_point(|(at, _)| *at <= unit)].last()?;
-        (*at >= line_start).then(|| original.partition_point(|start| *start <= *from) as u32)
+        let line = original.partition_point(|start| *start <= *from);
+        (*at >= line_start).then(|| (line as u32, from - original[line - 1] + unit - at + 1))
     })
 }
 

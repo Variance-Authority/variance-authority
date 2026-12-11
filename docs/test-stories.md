@@ -703,12 +703,14 @@ component bound to no name, as an anonymous default export is, is left unmarked.
 
 A value a guard in the function tests that no parameter holds gets a line of
 its own on the step of the function's last entry, read where the guard reads
-it: a local, by its name and the guard's line, `returned parts@3=ref3
-Array(2)`, and a call tested with no local between, `read() ?? fallback`, by
-the name it calls, `returned read@2=undefined`. A local written again, as a
-loop writes it, says what it held there, not what it was first given. Each
-kind of value is said once a case, so a guard in a loop, or in a function the
-case calls again, says what reached it, not every pass. A call that only a bare
+it: a local, by its name and the line and column it is read at, `returned
+parts@3:7=ref3 Array(2)`, and a call tested with no local between, `read() ??
+fallback`, by the name it calls, `returned read@2:10=undefined`. A local written
+again, as a loop writes it, says what it held there, not what it was first
+given. Each value is said once a case, an object by its kind, so a guard in a
+loop, or in a function the case calls again, says what reached it, not every
+pass. A name the function does not declare itself, a global's or an outer
+function's, is not noted. A call that only a bare
 condition tests, `if (has(v))` or `!has(v)`, is not noted: the branch it took
 says its truth. The examples elsewhere on this page leave these
 lines out, so their steps read short.

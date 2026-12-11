@@ -306,24 +306,24 @@ async function box(value) { const parts = split(value), kept = split(value); con
 
     // A note stands on the step its function's entry marked, whatever the tape took since: `split` and the resume were taped after it.
     const { tape, notes, rows } = tap.read();
-    for (const name of ['parts', 'got']) {
-      const [taped] = notes.find(([, , text]) => text.startsWith(`returned ${name}@2=`))!;
+    for (const site of ['parts@2:124', 'got@2:147']) {
+      const [taped] = notes.find(([, , text]) => text.startsWith(`returned ${site}=`))!;
       const before = instrumented.blocks.find((block) => block.ordinal === (tape[taped - 1]! & 0x7fffffff) - rows.bases[0]!);
       expect(before).toMatchObject({ name: 'box', path: 'entry' });
     }
 
     expect(notes.map(([, , text]) => text).filter((text) => !text.startsWith('holds '))).toEqual([
       "handed value='a b'",
-      // Said where the guard reads it, by its name and the guard's line, on the step box's entry marked; the module's
-      // bindings took the refs before it. A chain's next link (`.filter` of what `split` returned) is no guard.
-      'returned parts@2=ref3 Array(2)',
-      "returned got@2='a b'",
+      // Said where the guard reads it, by its name and the line and column it starts at, on the step box's entry marked;
+      // the module's bindings took the refs before it. A chain's next link (`.filter` of what `split` returned) is no guard.
+      'returned parts@2:124=ref3 Array(2)',
+      "returned got@2:147='a b'",
       "handed s='a b'",
       "handed s='a b'",
     ]);
   });
 
-  it('says each class a guard read once a case, keeps a call\'s receiver, and changes nothing the guard reads', () => {
+  it('says each value a guard read once a case, keeps a call\'s receiver, and changes nothing the guard reads', () => {
     const source = `const o = { v: 7, get() { return this.v } };
 function walk(xs) { let at = null; for (const x of xs) { at = x; if (at) {} } return at }
 function read() { return o.get() ?? 0 }`;
@@ -333,12 +333,15 @@ function read() { return o.get() ?? 0 }`;
     const context = createContext({ __VA__: tap.root });
     runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
 
-    expect(runInContext('[walk([1, 2, 3, 0]), walk([5]), read()]', context)).toEqual([0, 5, 7]);
+    expect(runInContext('[walk([1, 2, 3, 0]), walk([1, 5]), read()]', context)).toEqual([0, 5, 7]);
     expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('returned '))).toEqual([
-      'returned at@2=1',
-      'returned at@2=0',
-      // A second entry reads a positive number again: the case has said that class, so it is not said twice.
-      'returned get@3=7',
+      'returned at@2:70=1',
+      'returned at@2:70=2',
+      'returned at@2:70=3',
+      'returned at@2:70=0',
+      // A second entry reads `1` again: the case has said it, so it is not said twice.
+      'returned at@2:70=5',
+      'returned get@3:26=7',
     ]);
   });
 

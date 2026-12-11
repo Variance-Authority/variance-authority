@@ -9,7 +9,7 @@
 
 import { constants } from 'node:buffer';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { unrendered } from '../story/rendered.js';
+import { BINDING, handedOf } from './grow-values-notes.js';
 
 /** One function of a module's text, as the addon reads it: its parameters and the guards it makes of them. */
 export interface FunctionGuards {
@@ -42,9 +42,11 @@ export interface ParameterGuard {
   readonly returned?: string | null;
   /**
    * For a value no parameter holds, a local's or a call's, the key the tap notes it under where the guard reads it:
-   * `base@4`, `getQueryData@2`. Its name is the local's, or the call as its text spells it.
+   * `base@4:9`, `getQueryData@2:15`, by line and column. Its name is the local's, or the call as its text spells it.
    */
   readonly site?: string | null;
+  /** For a value no parameter holds, whether it is a local's rather than what a call returned. */
+  readonly local?: boolean | null;
 }
 
 /** A class some case handed a parameter, and how many cases did. */
@@ -77,8 +79,10 @@ export interface ParameterValues {
   readonly unnoted?: number;
   /** For a local assigned once what a call returned, the call: its classes are what the call returned. */
   readonly returned?: string;
-  /** For a value no parameter holds, the guard site its classes were noted at: `base@4`. */
+  /** For a value no parameter holds, the guard site its classes were noted at: `base@4:9`. */
   readonly site?: string;
+  /** For a value no parameter holds, whether it is a local's rather than what a call returned. */
+  readonly local?: boolean;
 }
 
 /** What one case's stories say a function was handed: every `handed` note at its stops, and every `returned` note of a value a guard of it read. */
@@ -120,70 +124,11 @@ const LONGEST_ARRAY = 2 ** 32 - 1;
 const TYPE_CLASS: Readonly<Record<string, string>> = {
   string: 'str', number: 'num', boolean: 'true', bigint: 'bigint', undefined: 'undefined', object: 'Object', function: 'function', symbol: 'symbol',
 };
-/** A note's next `name=`: a binding, or a path one level below it (`o.constructor`, `key[1]`). */
-const NAME = /^([\p{ID_Start}$_][\p{ID_Continue}$]*(?:\.[\p{ID_Start}$_][\p{ID_Continue}$]*|\[\d+\])?)=/u;
-/** A `returned` note: the guard site, a name and a line, and the value as shown. */
-const PASSED = /^returned ([^=,\s]+@\d+)=(.*)$/su;
-/** The binding a path starts with. */
-const BINDING = /^[^.[]+/u;
+/** A `returned` note: the guard site, a name, a line and a column, and the value as shown. */
+const PASSED = /^returned ([^=,\s]+@\d+:\d+)=(.*)$/su;
 /** The classes of a value that holds no path a note could give. */
 // Below these the code throws, so no case can hold a value at a path there.
 const THROWS = new Set(['undefined', 'null']);
-
-/**
- * Each name a `handed` note gives a value, with the value as shown; nothing for a note of another kind. Given the
- * names the function binds, in the order the tap writes them, a value runs to the next of them, so a string holding a
- * quote and a `name=` starts no other parameter; without them, a value runs to the next `name=`.
- */
-export function handedOf(note: string, names: readonly string[] = []): ReadonlyMap<string, string> {
-  const values = new Map<string, string>();
-  if (!note.startsWith('handed ')) return values;
-  const pairs: [string, string][] = [];
-  // After the names, only a path of one of them follows; with no names, any name may.
-  const bound = (name: string): boolean => names.length === 0 || (name !== BINDING.exec(name)?.[0] && names.includes(BINDING.exec(name)?.[0] ?? ''));
-  let rest = unrendered(note).slice('handed '.length);
-  for (const [index, name] of names.entries()) {
-    if (!rest.startsWith(`${name}=`)) break;
-    const value = rest.slice(name.length + 1);
-    const next = names[index + 1];
-    const marker = `, ${next}=`;
-    // The last binding's value runs to the first path of a binding the tap names after it.
-    const found = next === undefined ? unnamed(value, bound) : value.startsWith("'") ? value.indexOf(`'${marker}`, 1) + 1 || -1 : value.indexOf(marker);
-    const end = found < 0 ? value.length : found;
-    pairs.push([name, value.slice(0, end)]);
-    rest = value.slice(end + ', '.length);
-  }
-  for (let name = names.length > 0 && pairs.length < names.length ? null : NAME.exec(rest); name !== null && bound(name[1]!); name = NAME.exec(rest)) {
-    const value = rest.slice(name[0].length);
-    const end = unnamed(value, bound);
-    pairs.push([name[1]!, value.slice(0, end)]);
-    rest = value.slice(end + ', '.length);
-  }
-  // A note cut at the tap's length ends mid-value: its last value is not read.
-  if (note.endsWith('…')) pairs.pop();
-  // What reads like a name a second time is inside a value, so the first value read stands.
-  for (const [name, value] of pairs) if (!values.has(name)) values.set(name, value);
-  return values;
-}
-
-/**
- * Where a value no name list bounds ends: at the next `, name=` whose name `follows` accepts, and for a shown string
- * only after a quote, since the tap escapes no quote inside it.
- */
-function unnamed(value: string, follows: (name: string) => boolean): number {
-  const next = (at: number): boolean => {
-    const name = NAME.exec(value.slice(at));
-    return name !== null && follows(name[1]!);
-  };
-  if (value.startsWith("'")) {
-    for (let at = value.indexOf("'", 1); at > 0; at = value.indexOf("'", at + 1)) {
-      if (at === value.length - 1 || (value.startsWith(', ', at + 1) && next(at + 3))) return at + 1;
-    }
-    return value.length;
-  }
-  for (let at = value.indexOf(', '); at >= 0; at = value.indexOf(', ', at + 1)) if (next(at + 2)) return at;
-  return value.length;
-}
 
 /**
  * The class of a value as the tap shows it (`handed n=0, s='text', d=ref1 Object`): `0`, `neg`, `num`, `NaN`; `''`,
@@ -213,7 +158,7 @@ export function classOf(shown: string): string {
  * parameter, whether a note gave it a value or only a guard tests it.
  */
 export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): readonly ParameterValues[] {
-  // A value no parameter holds is noted where a guard reads it, `returned base@4=ref1 Object`, under its site: one row
+  // A value no parameter holds is noted where a guard reads it, `returned base@4:9=ref1 Object`, under its site: one row
   // a site, in the order the guards read them, kept only for a site a guard of the function names.
   const sites = new Map<string, ParameterGuard>();
   for (const guard of guards) if (guard.site != null && !sites.has(guard.site)) sites.set(guard.site, guard);
@@ -250,10 +195,10 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
   return [
     ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), unnoted.get(name)?.size ?? 0)),
     // Each value no parameter holds after what was handed, in the order its guards first read it.
-    ...[...sites].map(([site, { name, returned }]) => ({
+    ...[...sites].map(([site, { name, returned, local }]) => ({
       ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), 0),
       site,
-      ...(returned == null ? {} : { returned }),
+      ...(local == null ? {} : { local }), ...(returned == null ? {} : { returned }),
     })),
   ];
 }

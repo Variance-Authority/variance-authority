@@ -70,7 +70,7 @@ pub mod guarded;
 #[path = "walk_hoisted.rs"]
 mod hoisted;
 #[path = "walk_reads.rs"]
-mod reads;
+pub(crate) mod reads;
 #[path = "walk_names.rs"]
 mod names;
 #[path = "walk_params.rs"]
@@ -113,15 +113,18 @@ pub struct Walker {
     /// compiler wrote, or one the authored text holds in a parameter, is at no guard the reader finds, so nothing
     /// passes through for it.
     pub authored: Option<std::collections::HashSet<String>>,
-    /// The authored line an offset of this text stands on, from 1; nothing where a transformed text's map says none.
-    pub lines: Option<Box<dyn Fn(u32) -> Option<u32>>>,
+    /// The authored line and column an offset of this text stands on, from 1; nothing where a transformed text's map
+    /// says none.
+    lines: Box<dyn Fn(u32) -> Option<(u32, u32)>>,
+    /// The program's scopes, which say whose binding a name a guard reads is: `walk_reads.rs`.
+    scoping: oxc_semantic::Scoping,
     /// The authored regions each region of this text fires, when the text is a
     /// project's transform of the file the regions were cut from: `fires.rs`.
     pub fires: Option<crate::fires::Fires>,
 }
 
 impl Walker {
-    pub fn new(entries: bool, crossing: HashSet<(u32, u32)>) -> Self {
+    pub fn new(entries: bool, crossing: HashSet<(u32, u32)>, lines: Box<dyn Fn(u32) -> Option<(u32, u32)>>, scoping: oxc_semantic::Scoping) -> Self {
         Self {
             entries,
             crossing,
@@ -136,7 +139,8 @@ impl Walker {
             declared: None,
             cased: None,
             passing: HashMap::new(),
-            lines: None,
+            lines,
+            scoping,
             authored: None,
             sites: std::collections::HashSet::new(),
             fires: None,

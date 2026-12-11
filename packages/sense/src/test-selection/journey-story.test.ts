@@ -24,13 +24,16 @@ afterEach(async () => {
   await forget();
 });
 
-/** What each execution was handed, by journey, read back from the stories its accounts carried. */
+/**
+ * What each execution was handed, by journey, read back from the stories its accounts carried: the `handed` notes,
+ * without what a guard of the function read (`returned`).
+ */
 function handed(reports: readonly JourneyReport[]): Map<string, string[]> {
   const byJourney = new Map<string, string[]>();
   for (const report of reports) {
     if (report.journey === UNATTRIBUTED || report.story === undefined) continue;
     const story = storyFormat.decodeStory(Buffer.from(report.story, 'base64'));
-    const said = [...story.beforeNotes, ...story.notes].map(([, text]) => text);
+    const said = [...story.beforeNotes, ...story.notes].map(([, text]) => text).filter((text) => !text.startsWith('returned '));
     byJourney.set(report.journey, [...(byJourney.get(report.journey) ?? []), ...said]);
   }
   return byJourney;

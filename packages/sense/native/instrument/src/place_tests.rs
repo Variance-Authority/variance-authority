@@ -107,7 +107,7 @@ fn a_function_hands_over_under_the_authored_region_its_probe_fires_and_one_only_
     let placed = place(authored, &format!("{helper}{authored}"), "f.js", &map(&points), 0, "f.js@00", false, false).expect("it parses");
     let code = &placed.cut.code;
     assert!(code.contains("__va(1);__vaL&&__vaL(1,\"@^x\",f,x);"), "{code}");
-    assert!(code.contains("__vaP(1,\"=got@1\",got) ? x : 0"), "{code}");
+    assert!(code.contains("__vaP(1,\"=got@1:45\",got) ? x : 0"), "{code}");
     assert!(code.contains("function helper(y) {void 0; return y }"), "{code}");
 }
 
