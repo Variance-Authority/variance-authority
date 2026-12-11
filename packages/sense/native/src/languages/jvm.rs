@@ -7,13 +7,19 @@
 //! A parse error is unknown only **where an import could have been**: the top
 //! level, where both grammars put the package and the imports. An `ERROR` node
 //! inside a function body hides no import, so it costs nothing.
+//!
+//! A Java file's own package is asked for one name at a time: each name the
+//! body uses where a type can stand, which Java's filename rule makes a file.
+//! A Kotlin file asks for its whole package, because a top-level function or
+//! property it calls may live in any file there, and which one says only that
+//! file's declarations, which no reader of this file sees.
 
 use std::collections::HashSet;
 
 use tree_sitter::{Node, Tree};
 
 use super::shape::{Binding, Export, Kind, Read, Request};
-use super::{declaration, file_private, kind_of, line_of, named_children, text_of};
+use super::{declaration, file_private, kind_of, line_of, named_children, preorder, text_of};
 use crate::harvest::SourceSymbol;
 
 /// The suffix that makes a request name a package directory rather than a file.
@@ -24,6 +30,10 @@ struct Gathering {
     exports: Vec<Export>,
     seen: HashSet<String>,
     broken: bool,
+    /// A Java file's package, asked for by name once the body is read.
+    package: Option<String>,
+    /// The simple names single-type imports bind, which hide a same-package type.
+    imported: HashSet<String>,
 }
 
 pub fn read(source: &str, tree: &Tree, id: &str) -> Read {
@@ -33,9 +43,16 @@ pub fn read(source: &str, tree: &Tree, id: &str) -> Read {
         exports: Vec::new(),
         seen: HashSet::new(),
         broken: false,
+        package: None,
+        imported: HashSet::new(),
     };
 
     walk(root, source, &mut held);
+    if let Some(package) = held.package.take() {
+        for (name, line) in named_types(root, source, &held.imported) {
+            want(&mut held, &format!("{package}.{name}"), &name, line);
+        }
+    }
 
     Read {
         requests: held.requests,
@@ -63,9 +80,10 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
             held.broken = true;
         }
         match child.kind() {
-            "package_declaration" | "package_header" => {
-                // The file's own package. Visible without an import, and the
-                // edge nothing else in the file would ever produce.
+            // The file's own package: visible without an import, and the edge
+            // nothing else in the file would ever produce. See the module doc.
+            "package_declaration" => held.package = dotted(child, source),
+            "package_header" => {
                 if let Some(name) = dotted(child, source) {
                     want(held, &format!("{name}{WHOLE_PACKAGE}"), "*", line);
                 }
@@ -93,6 +111,7 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
                 let value = if wide {
                     format!("{name}{WHOLE_PACKAGE}")
                 } else {
+                    held.imported.insert(alias.clone().unwrap_or_else(|| last.clone()));
                     name.clone()
                 };
                 want(held, &value, alias.as_deref().unwrap_or(&last), line);
@@ -153,6 +172,58 @@ fn want(held: &mut Gathering, value: &str, local: &str, line: u32) {
         guessed: true,
         item: false,
     });
+}
+
+/// Each name a Java file uses where a type can stand, once, with the line it
+/// is first used on: a type, the left end of a qualified name or a method
+/// reference or a record pattern, and an annotation. A name the file declares, as a type or a type
+/// parameter, or binds by a single-type import is left out: either hides a
+/// same-package type of that name. A qualified name's later parts are a member
+/// or a nested type of the first, so only the first is a package's.
+fn named_types(root: Node, source: &str, imported: &HashSet<String>) -> Vec<(String, u32)> {
+    let mut used: Vec<Node> = Vec::new();
+    let mut own: HashSet<String> = HashSet::new();
+    // Read from the parent, which says what each child is: a node's own parent
+    // costs a walk down from the root to find.
+    preorder(root, |node| {
+        match node.kind() {
+            // A package name is no type, but an annotation on it names one.
+            "package_declaration" => {
+                used.extend(named_children(node).into_iter().filter(|child| matches!(child.kind(), "marker_annotation" | "annotation")).filter_map(|annotation| leftmost(annotation.child_by_field_name("name"))));
+                return false;
+            }
+            "import_declaration" => return false,
+            "method_invocation" | "field_access" => used.extend(identifier(node.child_by_field_name("object"))),
+            "marker_annotation" | "annotation" => used.extend(leftmost(node.child_by_field_name("name"))),
+            // The grammar spells a record pattern's type as a name, not a type.
+            "record_pattern" => used.extend(leftmost(named_children(node).into_iter().next())),
+            "method_reference" => used.extend(identifier(node.named_child(0))),
+            _ => own.extend(declared(node, source)),
+        }
+        let types = named_children(node).into_iter().filter(|child| child.kind() == "type_identifier");
+        match node.kind() {
+            "type_parameter" => own.extend(types.map(|name| text_of(name, source).to_owned())),
+            "scoped_type_identifier" => used.extend(node.named_child(0).filter(|child| child.kind() == "type_identifier")),
+            _ => used.extend(types),
+        }
+        true
+    });
+    fn identifier(child: Option<Node>) -> Option<Node> {
+        child.filter(|child| child.kind() == "identifier")
+    }
+    /// The first part of a qualified name, `Config` of `Config.Property`.
+    fn leftmost(mut child: Option<Node>) -> Option<Node> {
+        while let Some(scoped) = child.filter(|child| child.kind() == "scoped_identifier") {
+            child = scoped.child_by_field_name("scope");
+        }
+        identifier(child)
+    }
+    let mut seen = HashSet::new();
+    used.into_iter()
+        .map(|node| (text_of(node, source), node))
+        .filter(|(name, _)| !own.contains(*name) && !imported.contains(*name) && seen.insert(*name))
+        .map(|(name, node)| (name.to_owned(), line_of(node)))
+        .collect()
 }
 
 /// `/\*\s*;?\s*$/` — a statement whose last written character is a wildcard.
