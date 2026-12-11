@@ -46,6 +46,8 @@ export interface ParameterGuard {
 export interface HandedClass {
   readonly class: string;
   readonly cases: number;
+  /** The fast-check arbitrary that generates the class and no other, as source; absent where fast-check has no exact one. */
+  readonly arbitrary?: string;
 }
 
 /** A class no case handed a parameter that a guard tells apart. */
@@ -59,6 +61,8 @@ export interface UnhandedClass {
   readonly guard: string;
   /** For tier 2: the handed class the guard conflates it with. */
   readonly conflated?: string;
+  /** The fast-check arbitrary that generates the class and no other, as source; absent where fast-check has no exact one. */
+  readonly arbitrary?: string;
 }
 
 /** One parameter of a function: the classes its cases handed it, and those none handed that a guard tells apart. */

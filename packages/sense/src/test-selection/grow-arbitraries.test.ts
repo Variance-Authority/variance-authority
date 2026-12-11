@@ -1,0 +1,73 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import storyHanded from '../instrument/story-handed.cjs';
+import { arbitraryOf, withArbitraries } from './grow-arbitraries.js';
+import { classOf, valuesOf, type ParameterGuard } from './grow-values.js';
+
+/** The arbitrary's source text, run against fast-check as an agent's test would. */
+function generator(source: string): fc.Arbitrary<unknown> {
+  return new Function('fc', `return ${source}`)(fc) as fc.Arbitrary<unknown>;
+}
+
+/** The class a value reads as once the tap has spelled it in a `handed` note. */
+function readAs(value: unknown): string {
+  const [said] = storyHanded.createHanded().said(['x'], [value]);
+  return classOf(said!.slice('x='.length));
+}
+
+const CLASSES = [
+  '0', 'neg', 'num', 'NaN', "''", 'str', 'Array(0)', 'Array(1)', 'Array(n)', 'false', 'true', '0n', 'bigint',
+  'undefined', 'null', 'function', 'symbol', 'Object', 'Date', 'Map', 'Set',
+];
+
+describe('arbitraryOf', () => {
+  it.each(CLASSES)('generates %s and no other class', (kind) => {
+    const source = arbitraryOf({ class: kind, value: undefined });
+    expect(source).toBeTypeOf('string');
+    fc.assert(fc.property(generator(source!), (value) => readAs(value) === kind), { numRuns: 200, seed: 1 });
+  });
+
+  it('gives a compared literal as itself', () => {
+    expect(arbitraryOf({ class: "'auto'", value: 'auto' })).toBe('fc.constant("auto")');
+    expect(arbitraryOf({ class: '101', value: 101 })).toBe('fc.constant(101)');
+  });
+
+  it('gives a length as a string or an array of exactly that length, as its cases were handed', () => {
+    fc.assert(fc.property(generator(arbitraryOf({ class: 'length 3', value: 'aaa', partly: 'length' })!), (value) => typeof value === 'string' && value.length === 3), { seed: 1 });
+    fc.assert(fc.property(generator(arbitraryOf({ class: 'length 3', value: Array.from({ length: 3 }), partly: 'length' })!), (value) => Array.isArray(value) && value.length === 3), { seed: 1 });
+  });
+
+  it('gives no arbitrary for a kind fast-check has no exact one of', () => {
+    expect(arbitraryOf({ class: 'Request', value: {} })).toBeUndefined();
+    expect(arbitraryOf({ class: 'class', value: Function.prototype })).toBeUndefined();
+  });
+});
+
+describe('a parameter\'s values with their arbitraries', () => {
+  it('gives each class handed and each none handed its arbitrary', () => {
+    const [n] = valuesOf(['n'], [{ name: 'n', subject: 'value', test: 'compare', operator: '>', literal: '0', line: 2 }], [{ case: 'a', notes: ['handed n=5'] }]);
+    const given = withArbitraries(n!);
+    expect(given.handed).toEqual([{ class: 'num', cases: 1, arbitrary: 'fc.double({ min: Number.MIN_VALUE, noNaN: true })' }]);
+    expect(given.unhanded.slice(0, 2)).toMatchObject([
+      { class: '0', arbitrary: 'fc.constantFrom(0, -0)' },
+      { class: 'neg', arbitrary: 'fc.double({ max: -Number.MIN_VALUE, noNaN: true })' },
+    ]);
+  });
+
+  it('gives a length none handed as a string where only strings were handed, and a compared value as itself', () => {
+    const guards: ParameterGuard[] = [
+      { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '100', line: 3 },
+      { name: 's', subject: 'value', test: 'compare', operator: '===', literal: '"auto"', line: 4 },
+    ];
+    const [s] = valuesOf(['s'], guards, [{ case: 'a', notes: ["handed s='ab'"] }]);
+    expect(withArbitraries(s!).unhanded).toEqual(expect.arrayContaining([
+      expect.objectContaining({ class: 'length 101', arbitrary: 'fc.string({ minLength: 101, maxLength: 101 })' }),
+      expect.objectContaining({ class: "'auto'", arbitrary: 'fc.constant("auto")' }),
+    ]));
+  });
+
+  it('leaves a kind with no exact arbitrary without one', () => {
+    const [r] = valuesOf(['r'], [{ name: 'r', subject: 'value', test: 'nullish', line: 2 }], [{ case: 'a', notes: ['handed r=ref1 Request'] }]);
+    expect(withArbitraries(r!).handed).toEqual([{ class: 'Request', cases: 1 }]);
+  });
+});

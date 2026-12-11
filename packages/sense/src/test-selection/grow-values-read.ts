@@ -16,6 +16,7 @@ import { numbered } from '../story/view.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
 import { valuesOf, type ParameterValues } from './grow-values.js';
+import { withArbitraries } from './grow-arbitraries.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
 import type { GrowAreaOf, GrowRegion } from './grow-area.js';
 
@@ -118,7 +119,7 @@ export function valuesRead(
     return [{
       ...at,
       stories: reached,
-      params: valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching),
+      params: valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching).map(withArbitraries),
       ...(reached === 0 ? { record: [...new Set([...cases].map((key) => key.split('\0')[0]!))].sort(codeUnitOrder) } : {}),
       ...(unread === undefined ? {} : { guardsUnread: unread }),
       ...(incomplete === 0 ? {} : { incomplete }),

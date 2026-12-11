@@ -614,6 +614,29 @@ nothing writes it, with the classes the `returned` notes say the call gave back.
 Its candidates are the classes no call returned, put to its guards as a
 parameter's are.
 
+Each class comes with the [fast-check](https://fast-check.dev) arbitrary that
+generates it and no other, as source to paste into a property:
+- `0`: `fc.constantFrom(0, -0)`;
+- `neg`: `fc.double({ max: -Number.MIN_VALUE, noNaN: true })`, every negative
+  number, `-Infinity` included;
+- `num`: `fc.double({ min: Number.MIN_VALUE, noNaN: true })`, every positive
+  number, `Infinity` included;
+- `NaN`, `''`, `Array(0)`, `true`, `false`, `0n`, `undefined`, `null`: a
+  `fc.constant` of the value;
+- `str`: `fc.string({ minLength: 1 })`;
+- `Array(1)`, `Array(n)`: `fc.array(fc.anything(), …)` of length one, and of
+  two or more;
+- `bigint`: every bigint but `0n`;
+- `function`, `symbol`, `Object`, `Date`, `Map` and `Set`: a generator of that
+  kind;
+- a compared value: its `fc.constant`;
+- `length 101`: a string, or an array, of exactly that length.
+
+Any other kind of object, a class among them, has no arbitrary, and is named
+without one. The text gives the arbitrary beside each class no case handed, as
+`0 = fc.constantFrom(0, -0); neg = …`. `--format json` gives it on every class,
+handed or not, as `arbitrary`.
+
 A candidate a guard sends where no handed value went is listed first, with
 that guard and its line. A falsy candidate that
 a condition or `??` sends where a handed falsy value of another family went is

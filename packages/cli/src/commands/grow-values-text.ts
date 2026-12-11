@@ -3,7 +3,8 @@
  * The values section of `variance grow --function` as text: under each
  * function, every parameter with the classes its cases handed, then the
  * classes none handed that a guard tells apart, grouped by the guard and its
- * line, one sent where no handed value went before a conflation; then each
+ * line, one sent where no handed value went before a conflation, each with
+ * the fast-check arbitrary that generates it where there is one; then each
  * call whose return a guard tests, with what it returned, read the same way;
  * then the states its calls reached by those guards, and those none reached,
  * and the moves a mounted component made between the reached ones, and those
@@ -45,7 +46,7 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
       const verb = param.returned === undefined ? 'handed' : 'returned';
       const name = param.returned === undefined ? param.name : `${param.name} = ${param.returned}`;
       lines.push(`    ${name}: ${handed === '' ? `no story noted it${unnoted}` : `${verb} ${handed}${unnoted}`}`);
-      for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`      ${said}: ${classes.join(', ')}`);
+      for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`      ${said}: ${classes.join('; ')}`);
     }
     if (one.states !== undefined) lines.push(...statesText(one.states));
   }
@@ -84,7 +85,7 @@ function grouped(unhanded: FunctionValues['params'][number]['unhanded'], verb: '
     const said = one.tier === 1
       ? `not ${verb}, sent where no ${verb} value went at line ${one.line} (${one.guard})`
       : `not ${verb}, read as the ${verb} ${one.conflated} at line ${one.line} (${one.guard})`;
-    (groups.get(said) ?? groups.set(said, []).get(said)!).push(one.class);
+    (groups.get(said) ?? groups.set(said, []).get(said)!).push(one.arbitrary === undefined ? one.class : `${one.class} = ${one.arbitrary}`);
   }
   return groups;
 }
