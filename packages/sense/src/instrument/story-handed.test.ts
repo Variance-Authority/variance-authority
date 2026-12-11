@@ -346,19 +346,17 @@ function read() { return o.get() ?? 0 }`;
   });
 
   it('spends no room on a value a guard read that the case has said, so a later value is said', () => {
-    const source = `const o = { v: 7, get() { return this.v } };
-function walk(xs) { let at = null; for (const x of xs) { at = x; if (at) {} } return at }
+    const source = `function walk(xs) { let at = null; for (const x of xs) { at = x; if (at) {} } return at }
 function take(v) { return v }`;
     const engine = probeLog.createEngine(false, probeSet.probeSet);
     engine.use(engine.open('case'));
     const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
     const context = createContext({ __VA__: tap.root, limit: storyTap.NOTE_LIMIT });
     runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
-
     // One value reaches the guard more times than the case has room for notes, then a second one does.
     runInContext('walk([...Array(limit + 1).fill(1), 2]); take(3)', context);
     const notes = tap.read().notes.map(([, , text]) => text);
-    expect(notes.filter((text) => text.startsWith('returned '))).toEqual(['returned at@2:70=1', 'returned at@2:70=2']);
+    expect(notes.filter((text) => text.startsWith('returned '))).toEqual(['returned at@1:70=1', 'returned at@1:70=2']);
     expect(notes).toContain('handed v=3');
   });
 
