@@ -87,7 +87,7 @@ enum Body<'b, 'a> {
     Expression(&'b Expression<'a>),
 }
 
-pub struct Walker {
+pub struct Walker<'p> {
     entries: bool,
     /// The functions whose text leaves this realm, by span: `crossing.rs`.
     crossing: HashSet<(u32, u32)>,
@@ -113,18 +113,15 @@ pub struct Walker {
     /// compiler wrote, or one the authored text holds in a parameter, is at no guard the reader finds, so nothing
     /// passes through for it.
     pub authored: Option<std::collections::HashSet<String>>,
-    /// The authored line and column an offset of this text stands on, from 1; nothing where a transformed text's map
-    /// says none.
-    lines: Box<dyn Fn(u32) -> Option<(u32, u32)>>,
-    /// The program's scopes, which say whose binding a name a guard reads is: `walk_reads.rs`.
-    scoping: oxc_semantic::Scoping,
+    /// What a guard's subject needs to pass through the tap: none for a walk that only cuts regions.
+    through: Option<reads::Through<'p>>,
     /// The authored regions each region of this text fires, when the text is a
     /// project's transform of the file the regions were cut from: `fires.rs`.
     pub fires: Option<crate::fires::Fires>,
 }
 
-impl Walker {
-    pub fn new(entries: bool, crossing: HashSet<(u32, u32)>, lines: Box<dyn Fn(u32) -> Option<(u32, u32)>>, scoping: oxc_semantic::Scoping) -> Self {
+impl<'p> Walker<'p> {
+    pub(crate) fn new(entries: bool, crossing: HashSet<(u32, u32)>, through: Option<reads::Through<'p>>) -> Self {
         Self {
             entries,
             crossing,
@@ -139,8 +136,7 @@ impl Walker {
             declared: None,
             cased: None,
             passing: HashMap::new(),
-            lines,
-            scoping,
+            through,
             authored: None,
             sites: std::collections::HashSet::new(),
             fires: None,
@@ -258,7 +254,7 @@ impl Walker {
     }
 }
 
-impl<'a> Visit<'a> for Walker {
+impl<'a> Visit<'a> for Walker<'_> {
     fn visit_statement(&mut self, it: &Statement<'a>) {
         self.statement(it);
     }

@@ -88,6 +88,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
   // step of the entry that first passed it, and only when it was noted, so a value past the room is said in a later case.
   let passing = new Set<string>();
   const passed = (module: ModuleId, region: number, site: string, value: unknown): void => {
+    if (!room(region)) return;
     let said: string;
     try {
       said = handed.said([site.slice(1)], [value]).join(', ');
@@ -96,7 +97,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       return;
     }
     const key = `${module}\0${region}\0${said.replace(/^([^=]*)=ref\d+ /u, '$1=')}`;
-    if (passing.has(key) || !room(region)) return;
+    if (passing.has(key)) return;
     passing.add(key);
     // `returned parts@4:7=ref1 Array(3)`, on the step its function's entry marked.
     saying.put(`returned ${said}`, `${module}\0${region}`);

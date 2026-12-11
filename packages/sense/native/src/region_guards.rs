@@ -46,12 +46,11 @@ use napi_derive::napi;
 use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_semantic::Scoping;
-use oxc_span::GetSpan;
-use oxc_syntax::operator::UnaryOperator;
+use oxc_span::{GetSpan, Span};
 use oxc_syntax::symbol::SymbolId;
 use oxc_ast_visit::walk;
 use oxc_syntax::scope::ScopeFlags;
-use variance_sense_instrument::native::{bare, member_path, noted, parameters, Block, Kind, Noted, Sites, Subject, Tests};
+use variance_sense_instrument::native::{bare, crossing, member_path, noted, parameters, passes, spelled_literal, Block, Kind, Noted, Passes, Sites, Subject, Tests};
 
 use crate::read::Lines;
 use crate::region_effects::{addresses, innermost_function, parsed};
@@ -169,13 +168,10 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
     }
     // A value no parameter holds is read through the tap where the guard reads it, so a write before it changes
     // nothing the guard is said with; which, and under what key, the walk's own `noted` says.
-    let mut functions = Functions { scoping, out: Vec::new() };
+    let mut functions = Functions { scoping, crossing: crossing(program), out: Vec::new() };
     functions.visit_program(program);
     for read in functions.out {
         let Some(at) = own(read.start) else { continue };
-        if read.test == "compare" && read.literal.is_none() {
-            continue;
-        }
         let returned = read.local.and_then(|symbol| visit.returned.get(&symbol))
             .filter(|_| !read.local.is_some_and(|symbol| scoping.get_resolved_references(symbol).any(|reference| reference.is_write())))
             .map(|(_, _, call)| call.clone());
@@ -204,24 +200,38 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
 /// Each function's guards of values no parameter holds, as the walk's `noted` reads them.
 struct Functions<'s> {
     scoping: &'s Scoping,
+    /// Every function whose text leaves the realm: the walk passes nothing in it through.
+    crossing: HashSet<(u32, u32)>,
     out: Vec<Noted>,
+}
+
+impl Functions<'_> {
+    /// One function's guards, as the walk [`passes`] them; whether to read the functions inside it.
+    fn function<'a>(&mut self, span: Span, generator: bool, params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>, expression: Option<&Expression<'a>>) -> bool {
+        match passes(&self.crossing, (span.start, span.end), generator) {
+            Passes::Own => self.out.extend(noted(self.scoping, params, body, expression)),
+            Passes::Nested => {}
+            Passes::Nothing => return false,
+        }
+        true
+    }
 }
 
 impl<'a> Visit<'a> for Functions<'_> {
     fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
-        let scoping = self.scoping;
-        self.out.extend(noted(scoping, &it.params, it.body.as_deref(), None, &|with| literal(scoping, with)));
-        walk::walk_function(self, it, flags);
+        if self.function(it.span, it.generator, &it.params, it.body.as_deref(), None) {
+            walk::walk_function(self, it, flags);
+        }
     }
 
     fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
-        let scoping = self.scoping;
         let (body, expression) = match &it.body {
             ArrowFunctionBody::FunctionBody(body) => (Some(&**body), None),
             expression => (None, Some(expression.to_expression())),
         };
-        self.out.extend(noted(scoping, &it.params, body, expression, &|with| literal(scoping, with)));
-        walk::walk_arrow_function_expression(self, it);
+        if self.function(it.span, false, &it.params, body, expression) {
+            walk::walk_arrow_function_expression(self, it);
+        }
     }
 }
 
@@ -271,28 +281,6 @@ impl Guards<'_> {
 
 }
 
-/// A literal as JSON, or nothing when the expression is none; `undefined` only where it is the global one.
-fn literal(scoping: &Scoping, expression: &Expression) -> Option<String> {
-    match bare(expression) {
-        Expression::NumericLiteral(it) => number(it.value),
-        Expression::UnaryExpression(it) if it.operator == UnaryOperator::UnaryNegation => match bare(&it.argument) {
-            Expression::NumericLiteral(it) => number(-it.value),
-            _ => None,
-        },
-        Expression::StringLiteral(it) => it.value.as_str().and_then(|text| serde_json::to_string(text).ok()),
-        Expression::TemplateLiteral(it) if it.expressions.is_empty() => {
-            it.quasis.first().and_then(|quasi| quasi.value.cooked.as_ref()).and_then(|text| text.as_str()).and_then(|text| serde_json::to_string(text).ok())
-        }
-        Expression::BooleanLiteral(it) => Some(it.value.to_string()),
-        Expression::NullLiteral(_) => Some("null".to_owned()),
-        Expression::Identifier(it) if it.name == "undefined" => {
-            let declared = it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id()).is_some();
-            (!declared).then(|| "undefined".to_owned())
-        }
-        _ => None,
-    }
-}
-
 /// A call as its text spells it, when that is one short line; else its callee's text with `(…)`.
 fn spelled(source: &str, call: (u32, u32), callee: (u32, u32)) -> String {
     let text = |(start, end): (u32, u32)| source.get(start as usize..end as usize).unwrap_or("");
@@ -306,16 +294,10 @@ fn spelled(source: &str, call: (u32, u32), callee: (u32, u32)) -> String {
     format!("{callee}(…)")
 }
 
-/// A number as JSON; none for one JSON cannot hold, such as `1e999`, which overflows to infinity.
-fn number(value: f64) -> Option<String> {
-    if !value.is_finite() { return None; }
-    Some(if value.fract() == 0.0 && value.abs() < 1e15 { format!("{}", value as i64) } else { format!("{value}") })
-}
-
 impl<'a> Tests<'a> for Guards<'_> {
     fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, operator: Option<&'static str>, with: Option<&Expression<'a>>, at: u32) {
         let literal = match with {
-            Some(with) => match literal(self.scoping, with) {
+            Some(with) => match spelled_literal(self.scoping, with) {
                 Some(literal) => Some(literal),
                 None => return,
             },

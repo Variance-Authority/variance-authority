@@ -45,7 +45,10 @@
 //! `enum`, a namespace, an import alias.
 
 use oxc_ast::ast::*;
+use oxc_ast_visit::Visit;
+use oxc_span::GetSpan;
 
+use super::guarded::{bare, literal, Sites, Subject, Tests};
 use crate::header::json_string;
 
 /// The bindings a parameter list makes, in the order it makes them.
@@ -131,7 +134,7 @@ pub fn passing(region: u32, site: &str) -> String {
     out
 }
 
-impl super::Walker {
+impl super::Walker<'_> {
     /// A named function's own `return` or `throw` (`mark` `<` or `!`), its value handed back through the tap:
     /// `return (__vaL||__vaT)(1,"<add",value)`. The tap answers with `value`, and with no story the header's
     /// `__vaT` does, so the value is computed once either way. A bare `return` hands nothing.
@@ -210,6 +213,68 @@ pub fn redeclares(body: &FunctionBody, name: &str) -> bool {
         Statement::ClassDeclaration(it) => it.id.as_ref().is_some_and(|id| id.name == name),
         _ => false,
     })
+}
+
+/// The paths below its own parameters that a function's guards test, each as
+/// the note spells it (`o.constructor`, `key[1]`), in the order the text first
+/// tests them. A test of a name the function binds counts wherever it stands in
+/// the function, inside a nested one too, as the guard reader counts it.
+pub fn paths<'a>(params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>, expression: Option<&Expression<'a>>) -> Vec<String> {
+    let names = crate::walk::capture::parameters(params);
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let mut found = Paths { names, held: Vec::new(), out: Vec::new() };
+    let mut sites = Sites::new(&mut found);
+    sites.visit_formal_parameters(params);
+    if let Some(body) = body {
+        sites.visit_function_body(body);
+    }
+    if let Some(expression) = expression {
+        sites.visit_expression(expression);
+    }
+    // In the order the source writes them, each once.
+    found.out.sort_by_key(|(at, _)| *at);
+    let mut named: Vec<String> = Vec::new();
+    for (_, path) in found.out {
+        if !named.contains(&path) {
+            named.push(path);
+        }
+    }
+    named
+}
+
+struct Paths {
+    names: Vec<String>,
+    /// Each local declared to hold a parameter's path, with the path; by name, so a shadow names a path more, never one less.
+    held: Vec<(String, String)>,
+    out: Vec<(u32, String)>,
+}
+
+impl<'a> Tests<'a> for Paths {
+    fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, _: Option<&'static str>, with: Option<&Expression<'a>>, _: u32) {
+        let Expression::Identifier(name) = bare(object) else { return };
+        if test == "compare" && !with.is_some_and(literal) {
+            return;
+        }
+        let named = match subject {
+            Subject::Path(path) if self.names.iter().any(|it| it == name.name.as_str()) => format!("{}{path}", name.name),
+            Subject::Value => match self.held.iter().rev().find(|(local, _)| local == name.name.as_str()) {
+                Some((_, path)) => path.clone(),
+                None => return,
+            },
+            _ => return,
+        };
+        self.out.push((object.span().start, named));
+    }
+
+    fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, path: String) {
+        if let Expression::Identifier(name) = bare(object) {
+            if self.names.iter().any(|it| it == name.name.as_str()) {
+                self.held.push((local.name.to_string(), format!("{}{path}", name.name)));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -323,6 +388,30 @@ mod tests {
         assert!(out.contains("__vaP(1,\"=get@2:10\",ctx.a.get(k)) ?? ctx.b.get(k)"), "{out}");
         let out = code("function f(ctx, k) {\n  return (ctx.a.get(k) ?? 0) + (ctx.b.get(k) ?? 1);\n}\n", "f.js");
         assert!(out.contains("(__vaP(1,\"=get@2:11\",ctx.a.get(k)) ?? 0) + (__vaP(1,\"=get@2:33\",ctx.b.get(k)) ?? 1)"), "{out}");
+    }
+
+    #[test]
+    fn a_local_whose_member_a_new_or_a_decorator_reads_passes_through_nothing_there() {
+        let out = code("function f(v, k) {\n  const ns = load(v);\n  return [new ns.Thing(v), new ns[k](), new ns.a.B()];\n}\n", "f.js");
+        // Wrapped, `new ns.Thing(v)` would construct the pass-through's answer and call `Thing` on it.
+        assert!(out.contains("new ns.Thing(v), new ns[k](), new ns.a.B()"), "{out}");
+        assert!(!out.contains("=ns@"), "{out}");
+        let out = code("function f(v) {\n  const ns = load(v);\n  class A { @ns.dec m() {} }\n  return A;\n}\n", "f.ts");
+        assert!(out.contains("@ns.dec m()"), "{out}");
+        assert!(!out.contains("=ns@"), "{out}");
+    }
+
+    #[test]
+    fn a_class_field_a_function_declares_is_no_guard_of_that_function() {
+        let out = code("function f(v) {\n  class A { p = g(v) ?? 1 }\n  return new A();\n}\n", "f.js");
+        assert!(out.contains("p = g(v) ?? 1"), "{out}");
+        assert!(!out.contains("=g@"), "{out}");
+    }
+
+    #[test]
+    fn a_comparison_with_what_no_note_can_spell_passes_through_nothing() {
+        let out = code("function f() {\n  const undefined = 1, n = g(), m = g();\n  if (n === undefined) return 0;\n  return m > 1e999;\n}\n", "f.js");
+        assert!(!out.contains("=n@") && !out.contains("=m@"), "{out}");
     }
 
     #[test]

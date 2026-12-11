@@ -345,6 +345,24 @@ function read() { return o.get() ?? 0 }`;
     ]);
   });
 
+  it('spells no value a guard read once the tape has no room for it', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    let asked = 0;
+    const scope = { __VA__: tap.root, [Symbol.for('variance-authority.story.kind')]: [() => void (asked += 1)] };
+    listen(tap, scope);
+    const context = createContext(scope);
+    runInContext(instrument('function fill(n) { return n }\nfunction step() { const o = {}; if (o) return o }', 'fixture.js')!.code, context, { filename: 'fixture.js' });
+
+    for (let call = 0; call <= storyTap.NOTE_LIMIT; call += 1) runInContext('fill(1)', context);
+    asked = 0;
+    for (let call = 0; call < 8; call += 1) runInContext('step()', context);
+
+    // Past the room the value is not spelled at all, so no framework is asked what it is.
+    expect(asked).toBe(0);
+  });
+
   it('reads a path below a string as the code does, and runs no trap and no inherited field to name the value at a path', () => {
     const source = `let trapped = 0;
 const handler = { getOwnPropertyDescriptor(t, k) { trapped += 1; return Reflect.getOwnPropertyDescriptor(t, k) }, getPrototypeOf(t) { trapped += 1; return Reflect.getPrototypeOf(t) } };

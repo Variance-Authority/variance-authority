@@ -90,7 +90,7 @@ pub fn place(
     })?;
     let program = &parsed.program;
 
-    let mut walked = cut::walk(program, false, entries);
+    let mut walked = cut::regions(program, false, entries);
     let mut regions = std::mem::take(&mut walked.blocks);
     if !transformed.is_ascii() {
         let table = Utf16::new(transformed);

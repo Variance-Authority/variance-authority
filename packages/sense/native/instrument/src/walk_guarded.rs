@@ -197,6 +197,9 @@ pub trait Tests<'a> {
     fn writes(&mut self, _member: &MemberExpression<'a>) {}
     /// A method that changes an array's length, called on `object`.
     fn mutating_call(&mut self, _object: &Expression<'a>, _length: bool) {}
+    /// What a `new` constructs, or a decorator: a member read there is the callee's, which nothing may stand in for,
+    /// since `new f().C` and `@f().d` read another member than `new o.C` and `@o.d`.
+    fn constructs(&mut self, _callee: (u32, u32)) {}
 }
 
 /// The methods that change the length of the array they are called on.
@@ -299,6 +302,32 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
         self.tests.entered();
         walk::walk_arrow_function_expression(self, it);
         self.tests.left();
+    }
+
+    /// A class field's initializer runs as each instance is made, or as the class is: no guard of the function the
+    /// class stands in.
+    fn visit_property_definition(&mut self, it: &PropertyDefinition<'a>) {
+        self.tests.entered();
+        walk::walk_property_definition(self, it);
+        self.tests.left();
+    }
+
+    fn visit_accessor_property(&mut self, it: &AccessorProperty<'a>) {
+        self.tests.entered();
+        walk::walk_accessor_property(self, it);
+        self.tests.left();
+    }
+
+    fn visit_new_expression(&mut self, it: &NewExpression<'a>) {
+        let callee = it.callee.span();
+        self.tests.constructs((callee.start, callee.end));
+        walk::walk_new_expression(self, it);
+    }
+
+    fn visit_decorator(&mut self, it: &Decorator<'a>) {
+        let expression = it.expression.span();
+        self.tests.constructs((expression.start, expression.end));
+        walk::walk_decorator(self, it);
     }
 
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
@@ -410,68 +439,6 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
             self.member(&it.object, it.span.start);
         }
         walk::walk_computed_member_expression(self, it);
-    }
-}
-
-/// The paths below its own parameters that a function's guards test, each as
-/// the note spells it (`o.constructor`, `key[1]`), in the order the text first
-/// tests them. A test of a name the function binds counts wherever it stands in
-/// the function, inside a nested one too, as the guard reader counts it.
-pub fn paths<'a>(params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>, expression: Option<&Expression<'a>>) -> Vec<String> {
-    let names = crate::walk::capture::parameters(params);
-    if names.is_empty() {
-        return Vec::new();
-    }
-    let mut found = Paths { names, held: Vec::new(), out: Vec::new() };
-    let mut sites = Sites::new(&mut found);
-    sites.visit_formal_parameters(params);
-    if let Some(body) = body {
-        sites.visit_function_body(body);
-    }
-    if let Some(expression) = expression {
-        sites.visit_expression(expression);
-    }
-    // In the order the source writes them, each once.
-    found.out.sort_by_key(|(at, _)| *at);
-    let mut named: Vec<String> = Vec::new();
-    for (_, path) in found.out {
-        if !named.contains(&path) {
-            named.push(path);
-        }
-    }
-    named
-}
-
-struct Paths {
-    names: Vec<String>,
-    /// Each local declared to hold a parameter's path, with the path; by name, so a shadow names a path more, never one less.
-    held: Vec<(String, String)>,
-    out: Vec<(u32, String)>,
-}
-
-impl<'a> Tests<'a> for Paths {
-    fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, _: Option<&'static str>, with: Option<&Expression<'a>>, _: u32) {
-        let Expression::Identifier(name) = bare(object) else { return };
-        if test == "compare" && !with.is_some_and(literal) {
-            return;
-        }
-        let named = match subject {
-            Subject::Path(path) if self.names.iter().any(|it| it == name.name.as_str()) => format!("{}{path}", name.name),
-            Subject::Value => match self.held.iter().rev().find(|(local, _)| local == name.name.as_str()) {
-                Some((_, path)) => path.clone(),
-                None => return,
-            },
-            _ => return,
-        };
-        self.out.push((object.span().start, named));
-    }
-
-    fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, path: String) {
-        if let Expression::Identifier(name) = bare(object) {
-            if self.names.iter().any(|it| it == name.name.as_str()) {
-                self.held.push((local.name.to_string(), format!("{}{path}", name.name)));
-            }
-        }
     }
 }
 

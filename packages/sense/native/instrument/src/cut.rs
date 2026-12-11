@@ -100,7 +100,7 @@ pub(crate) struct Spliced {
 
 /// Splice a walk's probes into the text it walked, keeping the list of
 /// insertions only when `keep` asks for it.
-pub(crate) fn splice(source: &str, program: &Program, mut walker: Walker, keep: bool) -> Spliced {
+pub(crate) fn splice(source: &str, program: &Program, mut walker: Walker<'_>, keep: bool) -> Spliced {
     let prologue = prologue_end(program);
     // The window closes after the last top-level statement, never at the end of the text.
     let last = match (program.body.last(), program.directives.last()) {
@@ -210,8 +210,14 @@ impl Utf16 {
 }
 
 /// The walk over a program another parse made, from its module region down.
-pub(crate) fn walk<'a>(program: &'a Program<'a>, typescript: bool, entries: bool) -> Walker {
+pub(crate) fn walk<'a>(program: &'a Program<'a>, typescript: bool, entries: bool) -> Walker<'a> {
     walk_firing(program, typescript, entries, None, None, None)
+}
+
+/// The regions of a program another parse made, and nothing the walk would write: no guard's subject is read, so no
+/// scope is built for one.
+pub(crate) fn regions<'a>(program: &'a Program<'a>, typescript: bool, entries: bool) -> Walker<'a> {
+    descend(Walker::new(entries, crate::crossing::crossing(program), None), program, typescript)
 }
 
 /// The walk, with each region's probe firing the authored regions `fires` names, and each offset on the authored
@@ -224,22 +230,20 @@ pub(crate) fn walk_firing<'a>(
     fires: Option<crate::fires::Fires>,
     lines: Option<Box<dyn Fn(u32) -> Option<(u32, u32)>>>,
     authored: Option<std::collections::HashSet<String>>,
-) -> Walker {
-    let lines = lines.unwrap_or_else(|| own_lines(program.source_text));
-    let scoping = oxc_semantic::SemanticBuilder::new().build(program).semantic.into_scoping();
-    let mut walker = Walker::new(entries, crate::crossing::crossing(program), lines, scoping);
+) -> Walker<'a> {
+    // Scope analysis `crossing.rs` built for a function named at a crossing call is the one a guard's reader needs.
+    let (crossing, scoping) = crate::crossing::scoped(program);
+    let mut walker = Walker::new(entries, crossing, Some(crate::walk::reads::Through::new(program, scoping, lines)));
     walker.fires = fires;
     walker.authored = authored;
+    descend(walker, program, typescript)
+}
+
+fn descend<'a>(mut walker: Walker<'a>, program: &'a Program<'a>, typescript: bool) -> Walker<'a> {
     let start = if typescript { typescript_start(program) } else { program.span.start };
     walker.open(Kind::Module, "module", start, program.span.end, None);
     walker.list(&program.body, "", 0);
     walker
-}
-
-/// The line and column each byte offset of a text stands on, from 1, as the guard reader counts them.
-fn own_lines(source: &str) -> Box<dyn Fn(u32) -> Option<(u32, u32)>> {
-    let (lines, text) = (crate::lines::Lines::new(source), source.to_owned());
-    Box::new(move |offset| Some((lines.at(offset), lines.column(&text, offset))))
 }
 
 /// Where TypeScript-ESTree says a program starts: the first directive or

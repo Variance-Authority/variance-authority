@@ -32,7 +32,7 @@ impl Scope {
     }
 }
 
-impl Walker {
+impl Walker<'_> {
     /// `if#0`, `if#1`, `for#0` — numbered within the path that contains them.
     pub(super) fn step(&mut self, kind: &str) -> String {
         let key = format!("{} {kind}", self.path);

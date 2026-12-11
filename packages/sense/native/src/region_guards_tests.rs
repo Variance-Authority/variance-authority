@@ -221,7 +221,11 @@ fn wrapped(source: &str) -> Vec<String> {
 
 #[test]
 fn the_reader_names_every_site_the_instrument_passes_through_and_no_other() {
-    let source = "export async function f(v: number[], d = read() ?? 1) {\n  if (typeof fetch === 'undefined') { const fetch = need(); if (!fetch) return null; }\n  const parts = split(v);\n  if (parts.length === 0 || !(await load(v))) return null;\n  let base = v;\n  base = step(base);\n  const got = first(v) || second(v) || [];\n  return (ctx.a.get(v) ?? 0) + (ctx.b.get(v) ?? 1) + base.x + (got && size(v) > 1 ? 1 : 0) + (() => { const inner = g(); return inner ? 1 : 0 })();\n}\n";
+    let source = "export async function f(v: number[], d = read() ?? 1) {\n  if (typeof fetch === 'undefined') { const fetch = need(); if (!fetch) return null; }\n  const parts = split(v);\n  if (parts.length === 0 || !(await load(v))) return null;\n  let base = v;\n  base = step(base);\n  const got = first(v) || second(v) || [];\n  return (ctx.a.get(v) ?? 0) + (ctx.b.get(v) ?? 1) + base.x + (got && size(v) > 1 ? 1 : 0) + (() => { const inner = g(); return inner ? 1 : 0 })();\n}\n\
+        export function* gen(v: number) { const n = pick(v); if (n) yield n; }\n\
+        export function cross(page: any) { return page.evaluate(() => { const t = probe(); return t ? 1 : 0 }); }\n\
+        export function make(v: number) { const ns = load(v); class A { p = g(v) ?? 1; @ns.dec m() {} } return [new ns.Thing(v), new ns[v](), A]; }\n\
+        export function odd() { const undefined = 1, n = h(), m = h(); if (n === undefined) return 0; return m > 1e999; }\n";
     let mut read: Vec<String> = guards_of(source, "f.ts").expect("it parses").into_iter().flat_map(|function| function.guards).filter_map(|guard| guard.site).collect();
     read.sort();
     read.dedup();
@@ -229,6 +233,8 @@ fn the_reader_names_every_site_the_instrument_passes_through_and_no_other() {
     passed.sort();
     assert_eq!(passed, read);
     assert_eq!(read, ["base@8:54", "fetch@2:66", "first@7:15", "get@8:11", "get@8:33", "got@8:64", "inner@8:129", "parts@4:7", "second@7:27", "size@8:71"]);
+    // Neither reads a generator's guards, a function that leaves the realm, a member a `new` or a decorator reads, a
+    // class field, or a comparison with what no note spells.
     // Neither reads a parameter's default, or the `typeof` of a global that a local of its own name shadows only inside.
     assert!(!read.iter().any(|site| site.starts_with("read@") || site == "fetch@2:14"), "{read:?}");
     assert!(read.iter().any(|site| site.starts_with("fetch@2:")), "{read:?}");
