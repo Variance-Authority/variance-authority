@@ -608,10 +608,16 @@ not the path — a getter, a proxy, or a page — the path says how many cases
 did, and names no class as not handed, since what those cases held there is
 unknown.
 
-A local declared from a call, `const parts = split(value)` or with `await`, is
-listed after the parameters as `parts = split(value)` when a guard tests it and
-nothing writes it, with the classes the `returned` notes say the call gave back.
-Its candidates are the classes no call returned, put to its guards as a
+A value no parameter holds that a guard tests is listed after the parameters,
+once for each line a guard reads it on, with the classes the `returned` notes
+say it was there. A call tested with no local between, `read() ?? fallback`,
+is listed as `read()`, with what it returned. A local the function declares is
+listed by its name, with what it held where the guard read it, whatever wrote
+it before; one declared once from a call, `const parts = split(value)` or with
+`await`, and never written again, is listed as `parts = split(value)`, with
+what the call returned. A member read of such a local, `o.k`, is a guard of it,
+which throws on `undefined` and `null`, unless another guard already tests the
+local. Its candidates are the classes it never was, put to its guards as a
 parameter's are.
 
 A candidate a guard sends where no handed value went is listed first, with

@@ -60,7 +60,8 @@ fn every_function_is_named_with_its_parameters_and_a_generator_with_none() {
 #[test]
 fn a_local_of_a_parameter_s_name_is_not_the_parameter() {
     let source = "export function f(n: number) {\n  const g = () => { const n = 1; return n > 0; };\n  return g;\n}\n";
-    assert_eq!(guards(source), Vec::<String>::new());
+    assert_eq!(guards(source), ["f/g n value compare > 0 2"]);
+    assert_eq!(sites(source), ["n n@2"]);
 }
 
 #[test]
@@ -143,25 +144,63 @@ fn a_local_assigned_once_what_a_call_or_its_await_returned_is_guarded_by_the_cal
 }
 
 #[test]
-fn a_local_written_again_or_whose_name_the_function_binds_twice_or_read_below_is_no_guard() {
+fn a_local_written_again_or_bound_twice_is_guarded_where_it_is_read_and_one_a_parameter_names_is_not() {
     let source = "export function f(a: string) {\n  let n = count(a);\n  n += 1;\n  if (n) return 1;\n  const o = read(a);\n  if (o.k) return 2;\n  { const a = g(); if (a) return 3; }\n  { const b = g(); if (b) return 4; }\n  { const b = h(); if (b) return 5; }\n  for (const c = g(); c; ) return 6;\n  return 0;\n}\n";
-    assert_eq!(guards(source), Vec::<String>::new());
+    // Only one written again is said with no call, since what it holds where the guard reads it may be another's.
+    assert_eq!(guards(source), ["f n value truthy 4", "f o = read(a) value member 6", "f b = g() value truthy 8", "f b = h() value truthy 9", "f c value truthy 10"]);
+    assert_eq!(sites(source), ["n n@4", "o o@6", "b b@8", "b b@9", "c c@10"]);
 }
 
 #[test]
-fn a_local_shares_its_name_with_one_written_again_and_is_no_guard() {
+fn a_local_sharing_its_name_with_one_written_again_is_guarded_by_its_own_call() {
     let source = "export function f(a: string) {\n  { let b = g(a); b = h(b); }\n  { const b = g(a); if (b) return 1; }\n  return 0;\n}\n";
-    assert_eq!(guards(source), Vec::<String>::new());
+    assert_eq!(guards(source), ["f b = g(a) value truthy 3"]);
 }
 
 #[test]
-fn a_local_a_call_returned_whose_length_a_method_changes_keeps_no_length_guard() {
+fn a_local_a_call_returned_whose_length_a_method_changes_keeps_its_length_guard_read_where_it_tests() {
     let source = "export function f(a: string) {\n  const xs = list(a);\n  xs.push(1);\n  if (xs) return xs.length > 1;\n  return false;\n}\n";
-    assert_eq!(guards(source), ["f xs = list(a) value truthy 4"]);
+    assert_eq!(guards(source), ["f xs = list(a) value truthy 4", "f xs = list(a) length compare > 1 4"]);
 }
 
 #[test]
 fn a_local_an_optional_call_returned_is_guarded_by_the_call_however_long_its_letters() {
     let source = "export async function f(a: string) {\n  const hit = await cache?.get(a);\n  if (hit) return 1;\n  const naïveté = ééééééééééééééééééé(a);\n  return naïveté ? 2 : 0;\n}\n";
     assert_eq!(guards(source), ["f hit = cache?.get(a) value truthy 3", "f naïveté = ééééééééééééééééééé(a) value truthy 5"]);
+}
+
+/// Each guard of a value that is not a parameter as `name site`: the key the tap notes it under.
+fn sites(source: &str) -> Vec<String> {
+    guards_of(source, "f.ts")
+        .expect("it parses")
+        .into_iter()
+        .flat_map(|function| function.guards.into_iter().filter_map(|it| it.site.map(|site| format!("{} {site}", it.name))))
+        .collect()
+}
+
+#[test]
+fn a_call_a_guard_tests_with_no_local_between_is_guarded_by_its_text_and_noted_by_its_callee_and_line() {
+    let source = "export function f(fallback: number[], ctx: { client: { getQueryData(k: string): number[] | undefined } }) {\n  const got = ctx.client.getQueryData('a key that is long enough') ?? fallback;\n  return read() ?? got;\n}\n";
+    assert_eq!(guards(source), ["f ctx.client value member 2", "f ctx.client.getQueryData(…) value nullish 2", "f read() value nullish 3"]);
+    assert_eq!(sites(source), ["ctx.client.getQueryData(…) getQueryData@2", "read() read@3"]);
+}
+
+#[test]
+fn a_local_written_again_is_guarded_where_it_is_read_and_a_member_read_of_it_is_a_guard() {
+    let source = "export function f(start: object, keys: string[]) {\n  let base = start;\n  for (const key of keys) base = step(base, key);\n  base.x = 1;\n  return base.y;\n}\n";
+    assert_eq!(guards(source), ["f base value member 5"]);
+    assert_eq!(sites(source), ["base base@5"]);
+}
+
+#[test]
+fn a_member_read_of_a_local_a_call_returned_is_a_guard_and_of_a_parameter_none() {
+    let source = "export function f(a: { k: number }) {\n  const o = read(a);\n  return o.k + a.k;\n}\n";
+    assert_eq!(guards(source), ["f o = read(a) value member 3"]);
+    assert_eq!(sites(source), ["o o@3"]);
+}
+
+#[test]
+fn a_member_read_of_a_local_another_guard_tests_adds_no_guard() {
+    let source = "export async function box(value: string) {\n  const parts = split(value);\n  if (parts.length === 0) return null;\n  const got = await load(\n    value,\n  );\n  return typeof got === 'string' ? parts[0] : null;\n}\n";
+    assert_eq!(sites(source), ["parts parts@3", "got got@7"]);
 }

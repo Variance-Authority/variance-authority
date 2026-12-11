@@ -123,7 +123,7 @@ pub fn place(
     for ordinal in fires.regions.first().into_iter().flatten().filter(|it| **it != 0) {
         head.push_str(&format!("__va({ordinal});"));
     }
-    let walker = cut::walk_firing(program, false, entries, Some(fires));
+    let walker = cut::walk_firing(program, false, entries, Some(fires), Some(authored_lines(transformed, authored, &segments)));
     let mut spliced = cut::splice(transformed, program, walker, true);
     spliced.code.insert_str(spliced.header_byte, &head);
     let mut edits = spliced.edits;
@@ -136,6 +136,20 @@ pub fn place(
     cut.header_byte = spliced.header_byte;
     cut.module = parsed.module_record.has_module_syntax;
     Some(Placed { cut, mappings: own, carried })
+}
+
+/// The authored line a byte offset of the transformed text stands on, from 1, by the nearest segment at or before it
+/// on its own line; nothing where its line maps none there.
+fn authored_lines(transformed: &str, authored: &str, segments: &[Segment]) -> Box<dyn Fn(u32) -> Option<u32>> {
+    let table = (!transformed.is_ascii()).then(|| Utf16::new(transformed));
+    let (generated, original) = (starts(transformed), starts(authored));
+    let segments: Vec<(u32, u32)> = segments.iter().map(|it| (it.generated, it.original)).collect();
+    Box::new(move |offset| {
+        let unit = table.as_ref().map_or(offset, |table| table.at(offset));
+        let line_start = generated[generated.partition_point(|start| *start <= unit) - 1];
+        let (at, from) = segments[..segments.partition_point(|(at, _)| *at <= unit)].last()?;
+        (*at >= line_start).then(|| original.partition_point(|start| *start <= *from) as u32)
+    })
 }
 
 /// A mapped position: generated and original offsets, in UTF-16 code units.

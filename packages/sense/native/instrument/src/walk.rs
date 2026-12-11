@@ -102,9 +102,11 @@ pub struct Walker {
     declared: Option<hoisted::Declared>,
     /// The slot a `switch` hands the case it walks next: every case is its block.
     cased: Option<hoisted::Slot>,
-    /// The locals a function's guards test what a call returned into, by where their declaration ends, with the
-    /// function's region: `walk_capture.rs`' `returned`.
-    returning: HashMap<u32, (u32, Vec<String>)>,
+    /// Each guard's subject that no parameter holds, by span, with the region it is noted under and its site, the
+    /// name and the authored line: `walk_capture.rs`' `passing`.
+    passing: HashMap<(u32, u32), (u32, String)>,
+    /// The authored line an offset of this text stands on, from 1; nothing where a transformed text's map says none.
+    pub lines: Option<Box<dyn Fn(u32) -> Option<u32>>>,
     /// The authored regions each region of this text fires, when the text is a
     /// project's transform of the file the regions were cut from: `fires.rs`.
     pub fires: Option<crate::fires::Fires>,
@@ -125,7 +127,8 @@ impl Walker {
             bound: None,
             declared: None,
             cased: None,
-            returning: HashMap::new(),
+            passing: HashMap::new(),
+            lines: None,
             fires: None,
         }
     }
@@ -175,13 +178,6 @@ impl Walker {
             }
             let decision = self.at(path, current, |w| w.statement(statement));
             self.declared = None;
-            if let (Statement::VariableDeclaration(_), Some((region, names))) = (statement, self.returning.remove(&statement.span().end)) {
-                for name in names {
-                    let call = capture::returned(region, &name);
-                    self.push(statement.span().end, format_args!(";{call}"));
-                }
-                self.push(statement.span().end, format_args!(";"));
-            }
             let (Some(label), Some(next)) = (decision, statements.get(index + 1)) else {
                 continue;
             };
@@ -251,6 +247,18 @@ impl Walker {
 impl<'a> Visit<'a> for Walker {
     fn visit_statement(&mut self, it: &Statement<'a>) {
         self.statement(it);
+    }
+
+    /// A guard's subject no parameter holds passes through the tap, wrapped whole, so it is evaluated once, where it stood.
+    fn visit_expression(&mut self, it: &Expression<'a>) {
+        let span = it.span();
+        let Some((region, site)) = self.passing.remove(&(span.start, span.end)) else {
+            return walk::walk_expression(self, it);
+        };
+        let open = capture::passing(region, &site);
+        self.push(span.start, format_args!("{open}"));
+        walk::walk_expression(self, it);
+        self.push(span.end, format_args!(")"));
     }
 
     fn visit_block_statement(&mut self, it: &BlockStatement<'a>) {

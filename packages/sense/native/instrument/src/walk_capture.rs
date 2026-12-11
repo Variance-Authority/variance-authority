@@ -86,8 +86,8 @@ pub fn module(program: &Program) -> Vec<String> {
 /// `paths` are named after the bindings and handed no value: the tap reads
 /// each from the binding it starts with, inside its own guard, so the call
 /// runs no getter the function would not. `marks` leads the names with `@`,
-/// for a function that hands what a call returned later: the tap keeps the
-/// step its entry stands on, which that note is placed on. `own` names the
+/// for a function whose guards read a value no parameter holds: the tap
+/// keeps the step its entry stands on, which those notes are placed on. `own` names the
 /// binding the function is reached by: handed first, its names led by `^`.
 pub fn call(region: u32, names: &[String], paths: &[String], marks: bool, own: Option<&str>) -> Option<String> {
     if names.is_empty() && !marks {
@@ -119,14 +119,15 @@ pub fn mark(region: u32) -> String {
     format!("__vaL&&__vaL({region},\"@\")")
 }
 
-/// The dormant call that hands what a call returned into `name`, said after the declaration that assigns it:
-/// `__vaL&&__vaL(region,"=parts",parts)`. The `=` tells the tap the name is a local's, not a parameter's.
-pub fn returned(region: u32, name: &str) -> String {
-    let mut out = format!("__vaL&&__vaL({region},");
-    json_string(&mut out, &format!("={name}"));
+/// What opens the pass-through a guard's subject that is no parameter is read through, closed by `)`:
+/// `__vaP(region,"=base@4",` before `base`. The `=` tells the tap the name is a guard site's, a local's name or a
+/// call's callee's and the guard's line, not a parameter's; the header's `__vaP` hands it to the tap, or with no
+/// story answers with the value, so the subject is evaluated once, where it stood. It starts with a name, not a
+/// parenthesis, so a statement it starts never continues one written without its `;`.
+pub fn passing(region: u32, site: &str) -> String {
+    let mut out = format!("__vaP({region},");
+    json_string(&mut out, &format!("={site}"));
     out.push(',');
-    out.push_str(name);
-    out.push(')');
     out
 }
 
@@ -256,6 +257,8 @@ mod tests {
     fn a_path_whose_member_is_read_or_that_a_local_holds_is_named() {
         let out = code("function f(o, s, k) {\n  const ctor = o.constructor;\n  delete s.copy_[k];\n  return ctor === undefined || o.a.b;\n}\n", "f.js");
         assert!(out.contains("__vaL&&__vaL(1,\"^o,s,k,s.copy_,o.constructor,o.a\",f,o,s,k);"), "{out}");
+        // A local that holds a parameter's path is that path, which the entry hands: nothing passes through for it.
+        assert!(!out.contains("=ctor@"), "{out}");
     }
 
     #[test]
@@ -265,17 +268,32 @@ mod tests {
     }
 
     #[test]
-    fn a_local_a_guard_tests_what_a_call_returned_into_is_handed_after_its_declaration() {
-        let out = code("async function f(v) {\n  const parts = split(v), n = 1;\n  const got = await load(v)\n  if (parts.length === 0 || !got) return null;\n  const kept = keep(v);\n  return () => { const inner = g(); return inner ? kept : n };\n}\n", "f.js");
-        // The function marks its entry's step, and the call names its region: the tap puts the note on that step,
-        // not on the callee's it taped last, whatever region numbers a transformed text gives.
+    fn a_value_a_guard_tests_that_is_no_parameter_passes_through_the_tap_where_the_guard_reads_it() {
+        let out = code("async function f(v) {\n  const parts = split(v), n = 1;\n  const got = await load(v)\n  if (parts.length === 0 || !got) return null;\n  const kept = keep(v);\n  let base = v;\n  for (const k of v) base = step(base, k);\n  base.x = 1;\n  delete base.y;\n  base.z++;\n  return () => { const inner = g(); return (inner ? this.a.get(kept) ?? read() : n) + base.w };\n}\n", "f.js");
+        // The function marks its entry's step, and each pass-through names its region: the tap puts the note on that
+        // step, whatever region numbers a transformed text gives.
         assert!(out.contains("__vaL&&__vaL(1,\"@^v\",f,v);"), "{out}");
-        assert!(out.contains("const parts = split(v), n = 1;;__vaL&&__vaL(1,\"=parts\",parts);\n"), "{out}");
-        assert!(out.contains("const got = __vaR(await load(v),2);__vaL&&__vaL(1,\"=got\",got);\n"), "{out}");
-        // A local no guard tests is not handed, and one of a nested function is that function's.
-        assert!(!out.contains("\"=kept\""), "{out}");
-        assert!(out.contains("{__va(6);__vaL&&__vaL(6,\"@\");"), "{out}");
-        assert!(out.contains("const inner = g();;__vaL&&__vaL(6,\"=inner\",inner);"), "{out}");
+        // Read where the guard reads it, by its name and the guard's line, and nowhere after its declaration.
+        assert!(out.contains("if (__vaP(1,\"=parts@4\",parts).length === 0 || !__vaP(1,\"=got@4\",got)) {__va(3);return"), "{out}");
+        assert!(out.contains("const parts = split(v), n = 1;\n"), "{out}");
+        // A local no guard tests, a write, a delete, an update and a read in a nested function pass through nothing.
+        assert!(!out.contains("=kept"), "{out}");
+        assert!(!out.contains("=base@"), "{out}");
+        // A call is wrapped whole, so its receiver stays its `this`; a nested function's guards are its own.
+        assert!(out.contains("__vaL&&__vaL(8,\"@\");"), "{out}");
+        assert!(out.contains("return (__vaP(8,\"=inner@11\",inner) ? __vaP(8,\"=get@11\",this.a.get(kept)) ?? read() : n) + base.w"), "{out}");
+    }
+
+    #[test]
+    fn a_local_written_again_passes_through_where_a_member_read_reads_it() {
+        let out = code("function f(v) {\n  let base = v;\n  base = step(base);\n  return base.x;\n}\n", "f.js");
+        assert!(out.contains("base = step(base);\n  return (__vaL||__vaT)(1,\"<f\",__vaP(1,\"=base@4\",base).x);"), "{out}");
+    }
+
+    #[test]
+    fn a_call_inside_an_optional_chain_is_not_wrapped_and_the_chain_is() {
+        let out = code("function f(v) {\n  return v?.get() ?? (v?.get().x ?? 0);\n}\n", "f.js");
+        assert!(out.contains("__vaP(1,\"=get@2\",v?.get()) ?? (v?.get().x ?? 0)"), "{out}");
     }
 
     #[test]

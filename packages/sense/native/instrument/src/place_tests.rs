@@ -95,7 +95,7 @@ fn a_local_only_the_transform_wrote_a_function_for_is_handed_nothing() {
     let transformed = "export const a = 1;\nfunction helper() { const got = load(); return got ? 1 : 2 }\n";
     let placed = place(authored, transformed, "a.js", "AAAA", 0, "a.js@00", false, false).expect("it parses");
     // No probe visits the function, so no step stands for what its call returned.
-    assert!(!placed.cut.code.contains("\"=got\""), "{}", placed.cut.code);
+    assert!(!placed.cut.code.contains("\"=got@"), "{}", placed.cut.code);
     assert!(!placed.cut.code.contains("\"@"), "{}", placed.cut.code);
 }
 
@@ -107,7 +107,7 @@ fn a_function_hands_over_under_the_authored_region_its_probe_fires_and_one_only_
     let placed = place(authored, &format!("{helper}{authored}"), "f.js", &map(&points), 0, "f.js@00", false, false).expect("it parses");
     let code = &placed.cut.code;
     assert!(code.contains("__va(1);__vaL&&__vaL(1,\"@^x\",f,x);"), "{code}");
-    assert!(code.contains("__vaL&&__vaL(1,\"=got\",got)"), "{code}");
+    assert!(code.contains("__vaP(1,\"=got@1\",got) ? x : 0"), "{code}");
     assert!(code.contains("function helper(y) {void 0; return y }"), "{code}");
 }
 

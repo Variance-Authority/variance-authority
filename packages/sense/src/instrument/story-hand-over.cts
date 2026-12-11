@@ -4,7 +4,10 @@
  * The walk's `__vaL&&__vaL(region, "a,b", a, b)` at a function's or module's first region is a
  * `handed` or `holds` note; a named function's own `return` and `throw` pass through
  * `(__vaL||__vaT)(region, "<add", value)` on every run, and a story notes `gave add=2` or
- * `threw add=RangeError 'no *'`, each value once a case, up to {@link GAVE_LIMIT} a function.
+ * `threw add=RangeError 'no *'`, each value once a case, up to {@link GAVE_LIMIT} a function. A value a
+ * guard tests that no parameter holds passes through `__vaP(region, "=base@4", base)` where the guard
+ * reads it, and a story notes `returned base@4=ref1 Object` on the step its function's entry marked,
+ * each class once an entry, so a guard in a loop notes what reached it, not every pass.
  * Spelling is [`story-handed.cts`](story-handed.cts)'s. A page is sent {@link createHandOver}
  * as source, after {@link GAVE_LIMIT} and `createHanded`: see `story/page.ts`.
  */
@@ -52,6 +55,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       try {
         const mark = names.charCodeAt(0);
         if (mark === 60 || mark === 33) gave(module, region, names, values[0]);
+        else if (mark === 61) passed(module, region, names, values[0]);
         else hand(module, region, names, values);
       } finally {
         asking = false;
@@ -79,6 +83,24 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     }
   };
 
+  // The guard sites and classes each function's last entry passed through, by the step it marked: a site notes a class
+  // once an entry.
+  let passing = new Map<string, Set<string>>();
+  const passed = (module: ModuleId, region: number, site: string, value: unknown): void => {
+    const step = `${module}\0${region}`;
+    const seen = passing.get(step) ?? passing.set(step, new Set()).get(step)!;
+    let key: string;
+    try {
+      key = `${site}\0${kindOf(value)}`;
+    } catch {
+      // A revoked proxy answers no question: what the story could not say never reaches the code that said it.
+      return;
+    }
+    if (seen.has(key)) return;
+    seen.add(key);
+    hand(module, region, site, [value]);
+  };
+
   const hand = (module: ModuleId, region: number, names: string, values: readonly unknown[]): void => {
     // `^` hands the function itself first: asked before the room is, so a render the tape has no room for is still counted.
     const at = names.charCodeAt(0) === 64 ? 1 : 0;
@@ -87,6 +109,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     if (own) names = names.slice(0, at) + names.slice(at + 1);
     // A function that hands what a call returned marks its entry's step first, whatever room is left.
     if (at === 1) {
+      passing.delete(`${module}\0${region}`);
       if (parts !== undefined) parts.mark(`${module}\0${region}`);
       else steps.set(`${module}\0${region}`, saying.step());
       names = names.slice(1);
@@ -98,8 +121,8 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;
     } else if (!saying.room('handed')) return;
     try {
-      // A name marked `=` is a local's a guard tests, handed after its declaration what a
-      // call returned into it, `returned parts=ref1 Array(3)`, on the step its function's entry marked.
+      // A name marked `=` is a guard site's, a value no parameter holds where the guard reads it,
+      // `returned parts@4=ref1 Array(3)`, on the step its function's entry marked.
       if (names.startsWith('=')) saying.put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, `${module}\0${region}`);
       else if (region !== 0) saying.put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`);
       else held.set(module, saying.put(`holds ${handed.said(names.split(','), values).join(', ')}`));
@@ -121,8 +144,33 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     reset(): void {
       steps = new Map();
       given = new Map();
+      passing = new Map();
     },
   };
+}
+
+/**
+ * The class a value passing a guard site is noted once an entry by, as the values reader tells classes apart: zero, a
+ * negative, a positive or `NaN`; an empty string or another; an array by none, one or more elements; an object by its
+ * constructor's name.
+ */
+function kindOf(value: unknown): string {
+  switch (typeof value) {
+    case 'number':
+      return value === 0 ? '0' : value < 0 ? 'neg' : value > 0 ? 'num' : 'NaN';
+    case 'string':
+      return value === '' ? "''" : 'str';
+    case 'bigint':
+      return value === 0n ? '0n' : 'bigint';
+    case 'boolean':
+      return String(value);
+    case 'object':
+      if (value === null) return 'null';
+      if (Array.isArray(value)) return `Array(${Math.min(value.length, 2)})`;
+      return `object ${(Object.getPrototypeOf(value) as { constructor?: { name?: unknown } } | null)?.constructor?.name}`;
+    default:
+      return typeof value;
+  }
 }
 
 export = { createHandOver, GAVE_LIMIT };

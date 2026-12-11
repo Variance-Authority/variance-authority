@@ -292,7 +292,7 @@ function weigh(o) { if (o.size === 0 || !o.tags || o.constructor === undefined) 
     expect(runInContext('[got, trapped]', context)).toEqual([1, 0]);
   });
 
-  it('says what a call returned into a local a guard tests, after its declaration, and nothing of one no guard tests', async () => {
+  it('says what a value no parameter holds was where a guard reads it, on its function\'s entry, and nothing of one no guard reads', async () => {
     const source = `const split = (s) => s.split(' ').filter(Boolean);
 async function box(value) { const parts = split(value), kept = split(value); const got = await Promise.resolve(value); if (parts.length === 0 || !got) return null; return kept }`;
     const engine = probeLog.createEngine(false, probeSet.probeSet);
@@ -304,21 +304,42 @@ async function box(value) { const parts = split(value), kept = split(value); con
 
     await runInContext("box('a b')", context);
 
-    // A note stands on the stop of the visit taped before it, and `split` was taped last: what it returned stands on `box`'s.
+    // A note stands on the step its function's entry marked, whatever the tape took since: `split` and the resume were taped after it.
     const { tape, notes, rows } = tap.read();
     for (const name of ['parts', 'got']) {
-      const [taped] = notes.find(([, , text]) => text.startsWith(`returned ${name}=`))!;
+      const [taped] = notes.find(([, , text]) => text.startsWith(`returned ${name}@2=`))!;
       const before = instrumented.blocks.find((block) => block.ordinal === (tape[taped - 1]! & 0x7fffffff) - rows.bases[0]!);
       expect(before).toMatchObject({ name: 'box', path: 'entry' });
     }
 
     expect(notes.map(([, , text]) => text).filter((text) => !text.startsWith('holds '))).toEqual([
       "handed value='a b'",
-      // Said after the whole declaration, so after both its calls; the module's bindings took the refs before it.
-      'returned parts=ref3 Array(2)',
-      "returned got='a b'",
+      // Said where the guard reads it, by its name and the guard's line, on the step box's entry marked; the module's
+      // bindings took the refs before it. A chain's next link (`.filter` of what `split` returned) is no guard.
+      'returned parts@2=ref3 Array(2)',
+      "returned got@2='a b'",
       "handed s='a b'",
       "handed s='a b'",
+    ]);
+  });
+
+  it('says each class a guard in a loop read once an entry, keeps a call\'s receiver, and changes nothing the guard reads', () => {
+    const source = `const o = { v: 7, get() { return this.v } };
+function walk(xs) { let at = null; for (const x of xs) { at = x; if (at) {} } return at }
+function read() { return o.get() ?? 0 }`;
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const context = createContext({ __VA__: tap.root });
+    runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+
+    expect(runInContext('[walk([1, 2, 3, 0]), walk([5]), read()]', context)).toEqual([0, 5, 7]);
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('returned '))).toEqual([
+      'returned at@2=1',
+      'returned at@2=0',
+      // A second entry is a second call: what reached the guard is said again.
+      'returned at@2=5',
+      'returned get@3=7',
     ]);
   });
 

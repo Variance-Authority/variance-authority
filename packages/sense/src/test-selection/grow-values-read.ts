@@ -108,13 +108,13 @@ export function valuesRead(
     // kept only part of it.
     const incomplete = stopping.filter(({ partial, notes }) => partial || notes.some((note) => note.endsWith('…'))).length;
     const reaching = stopping.filter((one) => one.notes.length > 0);
-    // A function of no parameter and no local a call returned into that no story noted a value of has nothing to say.
-    if (reaching.length === 0 && own !== undefined && own.parameters.length === 0 && !own.guards.some((guard) => guard.returned != null)) return [];
+    // A function of no parameter and no guard of a value no parameter holds that no story noted a value of has nothing to say.
+    if (reaching.length === 0 && own !== undefined && own.parameters.length === 0 && !own.guards.some((guard) => guard.site != null)) return [];
     const reached = new Set(reaching.map((one) => one.case)).size;
     // What a partial story dropped may hold a move, so one that kept no note of the function is told too.
     const calls = ran.filter((one) => one.partial || (one.notes ?? []).length > 0).map((one) => ({ ...one, notes: one.notes ?? [] }));
     // A path holds what its parameter holds, so only a parameter's own guards are an axis of the states.
-    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => own!.parameters.includes(guard.name)), calls, limit);
+    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => guard.site == null && own!.parameters.includes(guard.name)), calls, limit);
     return [{
       ...at,
       stories: reached,

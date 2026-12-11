@@ -206,22 +206,31 @@ impl Utf16 {
 
 /// The walk over a program another parse made, from its module region down.
 pub(crate) fn walk<'a>(program: &'a Program<'a>, typescript: bool, entries: bool) -> Walker {
-    walk_firing(program, typescript, entries, None)
+    walk_firing(program, typescript, entries, None, None)
 }
 
-/// The walk, with each region's probe firing the authored regions `fires` names.
+/// The walk, with each region's probe firing the authored regions `fires` names, and each offset on the authored
+/// line `lines` says: the walked text's own lines when it says none.
 pub(crate) fn walk_firing<'a>(
     program: &'a Program<'a>,
     typescript: bool,
     entries: bool,
     fires: Option<crate::fires::Fires>,
+    lines: Option<Box<dyn Fn(u32) -> Option<u32>>>,
 ) -> Walker {
     let mut walker = Walker::new(entries, crate::crossing::crossing(program));
     walker.fires = fires;
+    walker.lines = Some(lines.unwrap_or_else(|| own_lines(program.source_text)));
     let start = if typescript { typescript_start(program) } else { program.span.start };
     walker.open(Kind::Module, "module", start, program.span.end, None);
     walker.list(&program.body, "", 0);
     walker
+}
+
+/// The line each byte offset of a text stands on, from 1.
+fn own_lines(source: &str) -> Box<dyn Fn(u32) -> Option<u32>> {
+    let starts: Vec<u32> = std::iter::once(0).chain(source.match_indices('\n').map(|(at, _)| at as u32 + 1)).collect();
+    Box::new(move |offset| Some(starts.partition_point(|start| *start <= offset) as u32))
 }
 
 /// Where TypeScript-ESTree says a program starts: the first directive or

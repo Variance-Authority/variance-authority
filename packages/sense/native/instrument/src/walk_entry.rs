@@ -77,10 +77,15 @@ impl Walker {
         let scope = self.scope();
         // A callback named by a hint, `f/map.arg0`, hands its value back under that name; one with no name, nothing.
         scope.result = hands.filter(|_| !scope.anonymous);
-        let returns = hands.map_or_else(Vec::new, |_| guarded::returns(params, block));
-        let marks = !returns.is_empty();
-        for (end, name) in returns {
-            self.returning.entry(end).or_insert_with(|| (hands.unwrap_or(entry), Vec::new())).1.push(name);
+        // Each value no parameter holds is noted where a guard reads it, on the step the entry marks.
+        let mut marks = false;
+        if let (Some(region), Some(lines)) = (hands, &self.lines) {
+            for (start, end, name) in guarded::reads(params, block, expression) {
+                if let Some(line) = lines(start) {
+                    self.passing.insert((start, end), (region, format!("{name}@{line}")));
+                    marks = true;
+                }
+            }
         }
         // A probe moved in front of the parameters marks the step there, before a default's calls are taped.
         let probe = self.probe(entry);

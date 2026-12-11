@@ -17,10 +17,17 @@
 //! its `typeof`, its `.length`, or a path one level below it: a property named
 //! in the text, or an element at a whole-number index. A local declared to hold
 //! a path is told to each reader, which reads a test of the local's value as one
-//! of the path. So is a local a declaration statement assigns from a call, or
-//! from an `await` of one: what the call returned is the value a test of the
-//! local reads, which the tap notes after the statement and the reader names
-//! by the call.
+//! of the path.
+//!
+//! A value no parameter holds is read where a guard reads it ([`reads`]): a
+//! local the function declares, however often it is written, or a call, or an
+//! `await` of one. The walk wraps that subject in a pass-through the tap notes
+//! under the local's name or the callee's, and the guard's line, and the reader
+//! names the guard by the same key. A member read of such a local is a guard
+//! too, unless another guard of the function tests the same local, and one
+//! of the object an assignment, a `delete` or an update writes is none. A
+//! member read of what a call returned is a chain's next link, never a guard,
+//! and a local that holds a parameter's path is that path, never passed through.
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
@@ -119,6 +126,41 @@ pub fn call_of<'e, 'a>(init: &'e Expression<'a>) -> Option<&'e CallExpression<'a
     }
 }
 
+/// The call a guard's subject is, when the pass-through can wrap it whole: a call, an optional chain that ends in
+/// one, or an `await` of either. A call after a `?.` inside a chain is none: wrapped alone, it would step out of the
+/// chain's short circuit.
+pub fn subject_call<'e, 'a>(subject: &'e Expression<'a>) -> Option<&'e CallExpression<'a>> {
+    let call = call_of(subject)?;
+    let whole = match bare(subject) {
+        Expression::AwaitExpression(it) => bare(&it.argument),
+        other => other,
+    };
+    (matches!(whole, Expression::ChainExpression(_)) || !in_chain(&call.callee)).then_some(call)
+}
+
+/// Whether an expression holds an optional link below it, so the call it is the callee of is inside a chain.
+fn in_chain(expression: &Expression) -> bool {
+    match expression {
+        Expression::StaticMemberExpression(it) => it.optional || in_chain(&it.object),
+        Expression::ComputedMemberExpression(it) => it.optional || in_chain(&it.object),
+        Expression::PrivateFieldExpression(it) => it.optional || in_chain(&it.object),
+        Expression::CallExpression(it) => it.optional || in_chain(&it.callee),
+        _ => false,
+    }
+}
+
+/// The name a call's guard site is noted under: its callee's last name, `getQueryData` for
+/// `ctx.client.getQueryData(k)`, or `call` for a callee that names none. It holds no `=` and no `,`.
+pub fn callee_name(call: &CallExpression) -> String {
+    match bare(&call.callee) {
+        Expression::Identifier(it) => it.name.to_string(),
+        Expression::StaticMemberExpression(it) => it.property.name.to_string(),
+        Expression::PrivateFieldExpression(it) => it.field.name.to_string(),
+        Expression::Super(_) => "super".to_owned(),
+        _ => "call".to_owned(),
+    }
+}
+
 /// A comparison's operator, and the same comparison read from its other side.
 pub fn comparison(operator: BinaryOperator) -> Option<(&'static str, &'static str)> {
     Some(match operator {
@@ -143,6 +185,8 @@ pub trait Tests<'a> {
     fn holds(&mut self, _local: &BindingIdentifier<'a>, _object: &Expression<'a>, _path: String) {}
     /// A local a declaration statement, ending at `end`, assigns from `call`, as `const parts = split(value)`.
     fn returns(&mut self, _local: &BindingIdentifier<'a>, _call: &CallExpression<'a>, _end: u32) {}
+    /// A local a variable declaration binds, however destructured.
+    fn declares(&mut self, _local: &BindingIdentifier<'a>) {}
     /// A function's parameter list, unless it is a generator's.
     fn bind(&mut self, _params: &FormalParameters<'a>) {}
     /// Where a generator's body starts.
@@ -180,7 +224,8 @@ impl<'a, T: Tests<'a>> Sites<'_, T> {
         }
     }
 
-    /// `object.…`: a member test of a path, or of a name that may hold one; the reader drops the rest.
+    /// `object.…`: a member test of a path, or of a name that may hold one; the reader drops the rest. A member of
+    /// what a call returned is a chain's next link, which nobody wrote as a test.
     fn member(&mut self, object: &Expression<'a>, at: u32) {
         let (object, subject) = subject_of(object);
         if matches!(subject, Subject::Path(_)) || (subject == Subject::Value && matches!(bare(object), Expression::Identifier(_))) {
@@ -233,6 +278,9 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
     }
 
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
+        for local in it.id.get_binding_identifiers() {
+            self.0.declares(local);
+        }
         if let (BindingPattern::BindingIdentifier(local), Some(init)) = (&it.id, &it.init) {
             if let Some((object, path)) = path_of(init) {
                 self.0.holds(local, object, path);
@@ -400,39 +448,96 @@ impl<'a> Tests<'a> for Paths {
     }
 }
 
-/// The locals of a function's own statements that a declaration assigns from a call and a guard tests the value,
-/// `typeof` or `.length` of, each with where its statement ends, in the order they are declared; by name, as the tap
-/// notes them, so a shadow names a local more, which is a note nobody reads.
-pub fn returns<'a>(params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>) -> Vec<(u32, String)> {
-    let Some(body) = body else { return Vec::new() };
-    let mut found = Returns { depth: 0, declared: Vec::new(), tested: Vec::new() };
+/// The subjects of a function's own guards that no parameter holds, each to pass through the tap where the guard
+/// reads it: its span, and the name the tap notes it under — a local's own, or a call's [`callee_name`] — in the
+/// order the text reads them, each once. A local is one the function's own statements declare, by name, as the tap
+/// notes it, so a shadow names one more, which is a note nobody reads; one the parameters name is a parameter's. A
+/// guard of a nested function is that function's. A member read is kept only of a subject no other guard reads.
+pub fn reads<'a>(params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>, expression: Option<&Expression<'a>>) -> Vec<(u32, u32, String)> {
+    let mut found = Reads { depth: 0, params: crate::walk::capture::parameters(params), declared: Vec::new(), holding: Vec::new(), targets: Vec::new(), out: Vec::new() };
     let mut sites = Sites(&mut found);
-    sites.visit_formal_parameters(params);
-    sites.visit_function_body(body);
-    let Returns { declared, tested, .. } = found;
-    declared.into_iter().filter(|(_, name)| tested.contains(name)).collect()
+    if let Some(body) = body {
+        sites.visit_function_body(body);
+    }
+    if let Some(expression) = expression {
+        sites.visit_expression(expression);
+    }
+    let Reads { mut out, declared, holding, .. } = found;
+    // Asked once the walk is done: a loop's test is read before its head declares, and a `var` may be declared below.
+    // A local declared to hold a parameter's path is that path, which the entry already hands.
+    out.retain(|(_, _, name, _, local)| !local || (declared.contains(name) && !holding.contains(name)));
+    // A local another guard tests is read there; its member reads add nothing to it.
+    let tested: Vec<&str> = out.iter().filter(|(.., member, local)| !member && *local).map(|(_, _, name, ..)| name.as_str()).collect();
+    let mut kept: Vec<(u32, u32, String)> = Vec::new();
+    for (start, end, name, member, local) in &out {
+        if *member && *local && tested.contains(&name.as_str()) {
+            continue;
+        }
+        if !kept.iter().any(|(at, to, _)| at == start && to == end) {
+            kept.push((*start, *end, name.clone()));
+        }
+    }
+    kept.sort_by_key(|(start, ..)| *start);
+    kept
 }
 
-struct Returns {
-    /// How many functions inside this one the walk stands in: a local of a nested function is that one's to note.
+struct Reads {
+    /// How many functions inside this one the walk stands in: a guard of a nested function is that one's.
     depth: u32,
-    declared: Vec<(u32, String)>,
-    tested: Vec<String>,
+    params: Vec<String>,
+    /// The locals the function's own statements declare.
+    declared: Vec<String>,
+    /// The locals declared to hold a path of a parameter.
+    holding: Vec<String>,
+    /// The objects of each member written, deleted or updated, by span: a read there is a write's.
+    targets: Vec<(u32, u32)>,
+    /// Each subject: its span, its name, whether a member read tests it, and whether it is a local.
+    out: Vec<(u32, u32, String, bool, bool)>,
 }
 
-impl<'a> Tests<'a> for Returns {
+impl<'a> Tests<'a> for Reads {
     fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, _: Option<&'static str>, with: Option<&Expression<'a>>, _: u32) {
-        let Expression::Identifier(name) = bare(object) else { return };
-        if matches!(subject, Subject::Path(_)) || test == "member" || (test == "compare" && !with.is_some_and(literal)) {
+        if self.depth > 0 || matches!(subject, Subject::Path(_)) || (test == "compare" && !with.is_some_and(literal)) {
             return;
         }
-        self.tested.push(name.name.to_string());
+        let member = test == "member";
+        let span = bare(object).span();
+        if member && self.targets.contains(&(span.start, span.end)) {
+            return;
+        }
+        match bare(object) {
+            Expression::Identifier(it) => {
+                let name = it.name.as_str();
+                if self.params.iter().any(|param| param == name) {
+                    return;
+                }
+                self.out.push((span.start, span.end, name.to_owned(), member, true));
+            }
+            _ => {
+                if let Some(call) = subject_call(object) {
+                    self.out.push((span.start, span.end, callee_name(call), member, false));
+                }
+            }
+        }
     }
 
-    fn returns(&mut self, local: &BindingIdentifier<'a>, _: &CallExpression<'a>, end: u32) {
+    fn declares(&mut self, local: &BindingIdentifier<'a>) {
         if self.depth == 0 {
-            self.declared.push((end, local.name.to_string()));
+            self.declared.push(local.name.to_string());
         }
+    }
+
+    fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, _: String) {
+        if let Expression::Identifier(it) = bare(object) {
+            if self.depth == 0 && self.params.iter().any(|param| param == it.name.as_str()) {
+                self.holding.push(local.name.to_string());
+            }
+        }
+    }
+
+    fn writes(&mut self, member: &MemberExpression<'a>) {
+        let span = bare(member.object()).span();
+        self.targets.push((span.start, span.end));
     }
 
     fn entered(&mut self) {

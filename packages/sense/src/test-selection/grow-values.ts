@@ -38,8 +38,13 @@ export interface ParameterGuard {
   /** For a comparison: the literal compared with, as JSON, or `undefined`. */
   readonly literal?: string | null;
   readonly line: number;
-  /** For a local assigned what a call returned, the call: `split(value)`. Its name is the local's. */
+  /** For a local assigned once what a call returned, the call: `split(value)`. Its name is the local's. */
   readonly returned?: string | null;
+  /**
+   * For a value no parameter holds, a local's or a call's, the key the tap notes it under where the guard reads it:
+   * `base@4`, `getQueryData@2`. Its name is the local's, or the call as its text spells it.
+   */
+  readonly site?: string | null;
 }
 
 /** A class some case handed a parameter, and how many cases did. */
@@ -70,11 +75,13 @@ export interface ParameterValues {
   readonly unhanded: readonly UnhandedClass[];
   /** For a path some case's note read: the cases whose note gave its binding an object and the path nothing, when any did. */
   readonly unnoted?: number;
-  /** For a local assigned what a call returned, the call: its classes are what the call returned. */
+  /** For a local assigned once what a call returned, the call: its classes are what the call returned. */
   readonly returned?: string;
+  /** For a value no parameter holds, the guard site its classes were noted at: `base@4`. */
+  readonly site?: string;
 }
 
-/** What one case's stories say a function was handed: every `handed` note at its stops, and every `returned` note of what a call it made returned. */
+/** What one case's stories say a function was handed: every `handed` note at its stops, and every `returned` note of a value a guard of it read. */
 export interface HandedNotes {
   readonly case: string;
   readonly notes: readonly string[];
@@ -115,6 +122,8 @@ const TYPE_CLASS: Readonly<Record<string, string>> = {
 };
 /** A note's next `name=`: a binding, or a path one level below it (`o.constructor`, `key[1]`). */
 const NAME = /^([\p{ID_Start}$_][\p{ID_Continue}$]*(?:\.[\p{ID_Start}$_][\p{ID_Continue}$]*|\[\d+\])?)=/u;
+/** A `returned` note: the guard site, a name and a line, and the value as shown. */
+const PASSED = /^returned ([^=,\s]+@\d+)=(.*)$/su;
 /** The binding a path starts with. */
 const BINDING = /^[^.[]+/u;
 /** The classes of a value that holds no path a note could give. */
@@ -204,13 +213,16 @@ export function classOf(shown: string): string {
  * parameter, whether a note gave it a value or only a guard tests it.
  */
 export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): readonly ParameterValues[] {
-  // What a call returned into a local is the local's value, read as a handed one: one note, one name, kept only for a
-  // local a guard tests.
-  const returns = new Map<string, string>();
-  for (const guard of guards) if (guard.returned != null) returns.set(guard.name, guard.returned);
+  // A value no parameter holds is noted where a guard reads it, `returned base@4=ref1 Object`, under its site: one row
+  // a site, in the order the guards read them, kept only for a site a guard of the function names.
+  const sites = new Map<string, ParameterGuard>();
+  for (const guard of guards) if (guard.site != null && !sites.has(guard.site)) sites.set(guard.site, guard);
+  const own = guards.filter((guard) => guard.site == null);
   const valuesIn = (note: string): ReadonlyMap<string, string> => {
     if (!note.startsWith('returned ')) return handedOf(note, parameters);
-    return new Map([...handedOf(`handed ${note.slice('returned '.length)}`)].filter(([name]) => returns.has(name)));
+    const passed = PASSED.exec(note);
+    // A note cut at the tap's length ends mid-value: its value is not read.
+    return passed === null || !sites.has(passed[1]!) || note.endsWith('…') ? new Map() : new Map([[passed[1]!, passed[2]!]]);
   };
   const read = handed.flatMap(({ case: one, notes }) => notes.map((note) => ({ one, values: valuesIn(note) })));
   const shown = new Map<string, Map<string, Set<string>>>();
@@ -223,7 +235,7 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
   // A path stands under the binding it starts with, its paths in code-unit order; one a guard tests is listed though
   // no note gave it a value, so the gap reads as unnoted rather than as untested.
   const isPath = (name: string): boolean => name !== BINDING.exec(name)?.[0];
-  const paths = [...new Set([...shown.keys(), ...guards.map((guard) => guard.name)])].filter(isPath).sort(codeUnitOrder);
+  const paths = [...new Set([...shown.keys(), ...own.map((guard) => guard.name)])].filter((name) => !sites.has(name) && isPath(name)).sort(codeUnitOrder);
   // A note that gave a path's binding a value the code reads below and the path nothing could not read it: a getter, a
   // proxy, a page or a cut held it, so what that case held there is not known.
   const unnoted = new Map<string, Set<string>>();
@@ -234,11 +246,15 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
     }
   }
   const under = (name: string): string[] => [name, ...paths.filter((path) => BINDING.exec(path)?.[0] === name)];
-  const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !isPath(name)).flatMap(under), ...paths])].filter((name) => !returns.has(name));
+  const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !sites.has(name) && !isPath(name)).flatMap(under), ...paths])];
   return [
-    ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name), unnoted.get(name)?.size ?? 0)),
-    // Each call after what was handed, in the order its guards first test it.
-    ...[...returns].map(([name, call]) => ({ ...parameter(name, shown.get(name) ?? new Map(), guards.filter((guard) => guard.name === name), 0), returned: call })),
+    ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), unnoted.get(name)?.size ?? 0)),
+    // Each value no parameter holds after what was handed, in the order its guards first read it.
+    ...[...sites].map(([site, { name, returned }]) => ({
+      ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), 0),
+      site,
+      ...(returned == null ? {} : { returned }),
+    })),
   ];
 }
 
