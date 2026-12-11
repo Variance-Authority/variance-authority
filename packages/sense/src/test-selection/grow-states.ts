@@ -66,7 +66,9 @@ export interface ArgumentStates {
 interface Way {
   readonly value: string;
   readonly outcomes: StateOutcomes;
-  /** Only `null` or `undefined` send it, so a path below the parameter holds nothing: the call throws on reading one. */
+  /** The value with no path to read, `null` or `undefined`, that sends it, so a path below the parameter may hold nothing. */
+  readonly nothing?: string;
+  /** Only such a value sends it, so every path below the parameter holds nothing: the call throws on reading one. */
   readonly empty?: true;
   /** A path's way below a parameter that holds nothing, which no guard of the path reads. */
   readonly absent?: true;
@@ -137,16 +139,31 @@ export function statesOf(
   const held = names.map((name) => waysOf(ordered.filter((guard) => guard.name === name), [...(shown.get(name) ?? [])]));
   // A path below a parameter some way of which holds nothing holds nothing there too: one way more, which reads nothing.
   const base = names.map((name) => names.indexOf(BINDING.exec(name)![0]));
-  const ways = held.map((own, k) => (base[k]! >= 0 && base[k] !== k && held[base[k]!]!.some((way) => way.empty) ? [...own, { value: '', outcomes: at[k]!.map(() => null), absent: true as const }] : own));
-  // A path is absent exactly where its parameter holds nothing.
+  const ways = held.map((own, k) => (base[k]! >= 0 && base[k] !== k && held[base[k]!]!.some((way) => way.nothing !== undefined) ? [...own, { value: '', outcomes: at[k]!.map(() => null), absent: true as const }] : own));
+  // A path is absent where its parameter holds nothing, and holds a way where it holds something; a way of the parameter
+  // that both send allows either.
   const fits = (choice: readonly (Way | undefined)[]): boolean =>
-    choice.every((way, k) => way === undefined || base[k] === k || base[k]! < 0 || choice[base[k]!] === undefined || (choice[base[k]!]!.empty === true) === (way.absent === true));
+    choice.every((way, k) => {
+      const of = base[k]! >= 0 && base[k] !== k ? choice[base[k]!] : undefined;
+      if (way === undefined || of === undefined) return true;
+      return way.absent === true ? of.nothing !== undefined : of.empty !== true;
+    });
   const slice = (outcomes: StateOutcomes, k: number): string => JSON.stringify(at[k]!.map((axis) => outcomes[axis]));
   // The way each reached state went for each parameter, or -1 where its note shows no whole way of it.
   const went = states.map((state) => names.map((_, k) => ways[k]!.findIndex((way) => JSON.stringify(way.outcomes) === slice(state.outcomes, k))));
   const possible = countOf(ways, base);
   const unreached = possible - went.filter((own) => own.every((index) => index >= 0) && fits(own.map((index, k) => ways[k]![index]))).length;
 
+  // What to hand for each name a gap differs in: an absent path is its parameter holding nothing, handed once.
+  const handsOf = (differ: readonly number[], picks: readonly Way[]): { name: string; value: string }[] => {
+    const hands = new Map<string, string>();
+    differ.forEach((k, i) => {
+      const pick = picks[i]!;
+      if (pick.absent !== true) hands.set(names[k]!, pick.value);
+      else if (!differ.includes(base[k]!)) hands.set(names[base[k]!]!, held[base[k]!]!.find((way) => way.nothing !== undefined)!.nothing!);
+    });
+    return [...hands].map(([name, value]) => ({ name, value }));
+  };
   const missing: MissingState[] = [];
   const seen = new Set(reached.keys());
   const wanted = Math.min(limit, unreached);
@@ -165,7 +182,7 @@ export function statesOf(
           const key = JSON.stringify(outcomes);
           if (seen.has(key)) continue;
           seen.add(key);
-          missing.push({ outcomes, like: state.cases[0]!, but: differ.map((k, i) => ({ name: names[k]!, value: picks[i]!.value })) });
+          missing.push({ outcomes, like: state.cases[0]!, but: handsOf(differ, picks) });
           if (missing.length >= wanted) return { ...found, missing, unreached };
         }
       }
@@ -180,7 +197,9 @@ function countOf(ways: readonly (readonly Way[])[], base: readonly number[]): nu
   return ways.reduce((count, own, k) => {
     if (base[k] !== k && base[k]! >= 0) return count;
     const paths = below(k);
-    const per = own.reduce((sum, way) => sum + paths.reduce((product, j) => product * (way.empty === true ? 1 : ways[j]!.filter((one) => one.absent !== true).length), 1), 0);
+    const whole = paths.reduce((product, j) => product * ways[j]!.filter((one) => one.absent !== true).length, 1);
+    // A way that holds nothing has its paths absent; one that may hold either has both.
+    const per = own.reduce((sum, way) => sum + (way.empty === true ? 1 : way.nothing !== undefined && paths.length > 0 ? 1 + whole : whole), 0);
     return count * per;
   }, 1);
 }
@@ -206,8 +225,14 @@ function waysOf(own: readonly ParameterGuard[], values: readonly string[]): read
   if (found.size === 0) return [{ value: '', outcomes: own.map(() => null) }];
   return [...found.values()].map(({ outcomes, sending }) => {
     const alone = sending.find((one) => classes.get(one.class)!.size === 1);
+    const nothing = sending.find((one) => THROWS.has(one.class))?.class;
     const empty = sending.every((one) => THROWS.has(one.class));
-    return { value: alone?.class ?? sending.find((one) => one.shown !== undefined)?.shown ?? sending[0]!.class, outcomes, ...(empty ? { empty } : {}) };
+    return {
+      value: alone?.class ?? sending.find((one) => one.shown !== undefined)?.shown ?? sending[0]!.class,
+      outcomes,
+      ...(nothing === undefined ? {} : { nothing }),
+      ...(empty ? { empty } : {}),
+    };
   });
 }
 
