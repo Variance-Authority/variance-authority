@@ -57,6 +57,7 @@ describe('the ownership report at size', () => {
       expect.stringMatching(/^ {4}in files no suite loaded\s+40$/u),
     ]);
     expect(ownershipMarkdown(wasm, files)).toContain('what nothing ran, by file');
+    expect(ownershipMarkdown(wasm, files).join('\n')).toContain("`own` is a share of every source file in the package's folder");
     expect(ownershipLines(wasm, files, true).join('\n')).not.toContain('what nothing ran, by file');
   });
 

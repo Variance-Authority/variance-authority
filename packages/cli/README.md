@@ -1691,9 +1691,8 @@ packages some test ran with the most of it, the package's figure, the five
 files holding the most regions no case called into, and what files no suite
 loaded hold. *Own* is a share of every source file in the package's folder,
 generated code and helpers among them, so a low share can be one file, and the
-list names it first. A file's count takes in a region that ran
-only before reach, which the column counts as ran. Under `--at-distance` the
-list is left out.
+list names it first. The files and the line for what no suite loaded add up to
+the package's figure. Under `--at-distance` the list is left out.
 
 Owning a region is not the same as testing it closely. A package's own
 integration test can reach a helper four imports down, and an import chain can
