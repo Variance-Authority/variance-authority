@@ -48,6 +48,14 @@ describe('variance grow --entered-by a test file, a case or a journey', () => {
     expect([code, out]).toEqual([0, expect.stringContaining('Functions 1 case of packages/b/src/use.test.ts:uses fee entered, longest first:')]);
   });
 
+  it('refuses a record it cannot read, and names the test asked', async () => {
+    // A crossing at a depth is written in the row spelling, which the scope reader does not open.
+    const deep = { ...INDEX, modules: INDEX.modules.map((module) => ({ ...module, blocks: module.blocks.map((one) => ({ ...one, crossings: one.crossings.map((crossing) => ({ ...crossing, distance: 1 })) })) })) };
+    const root = await checkout({ suites: { unit: deep } });
+    const { code, err } = await grow(root, '--entered-by', 'packages/a/src/pay.test.ts:charges');
+    expect([code, err]).toEqual([2, expect.stringContaining('`packages/a/src/pay.test.ts:charges` was not read: the record at ')]);
+  });
+
   it('refuses a case no record holds a run of, and names it', async () => {
     const root = await checkout();
     const { code, err } = await grow(root, '--entered-by', 'packages/a/src/pay.test.ts:refunds');

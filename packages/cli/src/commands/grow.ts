@@ -114,7 +114,7 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     judged: [...strength.keys()],
   });
   // A name chooses the case that holds it, as `ask grep --test --name` does: the answer names the case it chose.
-  const chose = 'unread' in listed ? undefined : (listed.chose ?? request.enteredBy?.name);
+  const chose = ('unread' in listed ? undefined : listed.chose) ?? request.enteredBy?.name;
   const asked = request.enteredBy === undefined ? undefined : `${request.enteredBy.file}${chose === undefined ? '' : `:${chose}`}`;
   if ('unread' in listed) throw new OperatorError(`\`${asked ?? request.scopes.join('`, `')}\` was not read: ${listed.unread}.`);
   if (listed.unchosen != null) throw new OperatorError(`${listed.unchosen} Read: ${read.join(', ')}.`);
