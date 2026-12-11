@@ -3,9 +3,15 @@
  * `VARIANCE_AUTHORITY_BUDGET`: a ceiling of recorded test time on one run of
  * the selection, which the edit loop sets so it answers in seconds.
  *
- * The cut is a prefix ordered by containment: a changed file's own tests —
- * those in its package that enter it — shortest first, then its importers in
- * its package, then those in other packages, nearest first.
+ * With no distance asked, the loop widens by what the own tests left: a
+ * changed file's own tests — those in its package that enter it — shortest
+ * first, then, while changed regions other selected tests entered stay
+ * unentered by them, the test entering the most of those, ties to its own
+ * package first, then the nearer, then the shorter. A file whose own tests entered every changed region stops
+ * there; a file with no own test reaches its nearest tests, however far.
+ * Classic coverage guides the order and proves nothing. With a distance asked,
+ * the cut is a prefix ordered by containment: own tests, then importers in the
+ * package, then those in other packages, nearest first.
  * It only adds to `skip`, and a selection that declined to narrow skips
  * nothing (ADR-0062), so it cuts nothing there either, with one exception: a
  * local seam's suite run whole because the change moved a `before` entry is
@@ -15,9 +21,10 @@
 import { isTestPath } from '@variance-authority/sense';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText } from '@variance-authority/core/shard';
-import type { SuiteTimes, TestDistance } from '@variance-authority/sense/test-selection';
+import type { SelectionReason, SuiteTimes, TestDistance } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { packageOf } from '../package-home.js';
+import { many } from './prose-counts.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
 import { topLevel } from './since.js';
 import { suiteTimes } from './suite-times.js';
@@ -77,19 +84,26 @@ export function withinBudget(
   if (times.times.size === 0) return unchanged(`${times.recording} holds no test durations to price by`);
 
   const candidates = ranked(selection, times.times, home);
+  const guide = budget.asked ? undefined : guided(selection, candidates, budget.seconds * 1000);
+  const order = guide === undefined ? candidates : guide.order;
   const taken: Candidate[] = [];
   const cut: Candidate[] = [];
   let spent = 0;
-  for (const candidate of candidates) {
-    const fits = cut.length === 0 && (budget.asked || candidate.tier === 0) && spent + candidate.price <= budget.seconds * 1000;
+  for (const candidate of order) {
+    const fits = cut.length === 0 && spent + candidate.price <= budget.seconds * 1000;
     if (fits) {
       taken.push(candidate);
       spent += candidate.price;
     } else cut.push(candidate);
   }
+  if (guide !== undefined) {
+    const chosen = new Set(order);
+    cut.push(...candidates.filter((candidate) => !chosen.has(candidate)));
+  }
   const total = candidates.reduce((sum, candidate) => sum + candidate.price, 0);
   const ran = `${variable} ran ${taken.length} of ${candidates.length} selected, ${durationText(spent)} of ${durationText(total)} recorded`;
-  if (cut.length === 0) return { ...selection, notes: [ran, ...selection.notes], reading: { ...selection.reading, notes: [ran, ...selection.reading.notes] } };
+  const entered = guide === undefined ? [] : guidedNote(guide);
+  if (cut.length === 0) return { ...selection, notes: [ran, ...entered, ...selection.notes], reading: { ...selection.reading, notes: [ran, ...entered, ...selection.reading.notes] } };
 
   const notes = [
     `${ran}; ${cut.length} ${cut.length === 1 ? 'is' : 'are'} left for CI:`,
@@ -98,6 +112,7 @@ export function withinBudget(
     ...(budget.asked || !cut.some((candidate) => candidate.tier !== 0)
       ? []
       : ['`VARIANCE_AUTHORITY_AT_DISTANCE=0-` takes the rest in order, under the same budget, after the own tests']),
+    ...entered,
   ];
   const left = cut.map((candidate) => candidate.test);
   const skip = new Set([...selection.skip, ...left]);
@@ -208,6 +223,112 @@ function ranked(selection: SuiteReading, times: ReadonlyMap<string, number>, hom
     .sort((a, b) => a.tier - b.tier || (a.tier === 0 ? 0 : a.hops - b.hops) || a.price - b.price || codeUnitOrder(a.test, b.test));
 }
 
+/** What a budget with no distance asked runs: own tests, then the tests that enter what they left. */
+interface Guide {
+  /** Every candidate taken, own tests first; each fits the ceiling. */
+  readonly order: readonly Candidate[];
+  /** Changed regions the selected tests entered, each key a region or a changed file no test entered a region of. */
+  readonly regions: number;
+  /** Of those, entered by the own tests taken; absent when the selection names no causes to count by. */
+  readonly own?: number;
+  /** How many wider test files were taken, and the regions they added. */
+  readonly added: number;
+  readonly adds: number;
+  /** Regions some selected test entered that no taken test did: the ceiling left them. */
+  readonly left: number;
+  /** Tests within two imports the record never saw whole, taken after the fill: what they enter is unknown, not nothing. */
+  readonly unread: number;
+}
+
+/**
+ * The own tests, shortest first, as many as fit `ceiling`; then, while the
+ * changed regions they entered leave some that other selected tests entered,
+ * the test that fits what is left of the ceiling and enters the most of those
+ * — ties to the changed file's package first, then the nearer, then the shorter: classic coverage guides how far the
+ * loop widens, so a file whose own tests entered every changed region stops
+ * there, and a file with no own test reaches its nearest tests, however far.
+ * A test kept by an import or a read stands for the changed file the reason
+ * names — an import trail's first file, a read's declaring file — when no test
+ * entered a region of that file; a read that recorded its region is that region.
+ * Coverage says a test ran the code, never that it checks it.
+ */
+function guided(selection: SuiteReading, candidates: readonly Candidate[], ceiling: number): Guide {
+  const causes = selection.reading.causes;
+  const via = new Map((causes ?? []).map((cause) => [cause.test, cause.via]));
+  const key = (region: Extract<SelectionReason, { kind: 'region' }>) =>
+    `${region.file}:${region.startLine}-${region.endLine} ${region.name} ${region.path}`;
+  const regioned = new Set(candidates.flatMap((candidate) => (via.get(candidate.test) ?? []).flatMap((reason) => (reason.kind === 'region' ? [reason.file] : []))));
+  const file = (changed: string | undefined): readonly string[] => (changed === undefined || regioned.has(changed) ? [] : [changed]);
+  const entered = (test: string): ReadonlySet<string> =>
+    new Set(
+      (via.get(test) ?? []).flatMap((reason) => {
+        switch (reason.kind) {
+          case 'region':
+            return [key(reason)];
+          case 'reader':
+            return reason.region === undefined ? file(reason.file) : [key(reason.region)];
+          case 'importer':
+            return file(reason.trail[0]);
+          case 'precondition':
+            // A changed setup keeps every test it governs as its own: none of them adds what another left.
+            return [];
+        }
+      }),
+    );
+  const order: Candidate[] = [];
+  const chosen = new Set<Candidate>();
+  let spent = 0;
+  for (const candidate of candidates.filter((each) => each.tier === 0)) {
+    if (spent + candidate.price > ceiling) break;
+    order.push(candidate);
+    chosen.add(candidate);
+    spent += candidate.price;
+  }
+  const wider = candidates.filter((candidate) => candidate.tier !== 0).map((candidate) => ({ candidate, regions: entered(candidate.test) }));
+  const covered = new Set(order.flatMap((candidate) => [...entered(candidate.test)]));
+  const all = new Set(candidates.flatMap((candidate) => [...entered(candidate.test)]));
+  const gap = new Set([...all].filter((region) => !covered.has(region)));
+  const own = covered.size;
+  let added = 0;
+  while (gap.size > 0) {
+    // Candidates come nearest and shortest first, so the first of the widest wins a tie.
+    let best: { readonly candidate: Candidate; readonly adds: readonly string[] } | undefined;
+    for (const { candidate, regions } of wider) {
+      if (chosen.has(candidate) || spent + candidate.price > ceiling) continue;
+      const adds = [...regions].filter((region) => gap.has(region));
+      if (adds.length > (best?.adds.length ?? 0)) best = { candidate, adds };
+    }
+    if (best === undefined) break;
+    order.push(best.candidate);
+    chosen.add(best.candidate);
+    spent += best.candidate.price;
+    added += 1;
+    for (const region of best.adds) gap.delete(region);
+  }
+  // A test the record never saw whole may enter more than it names: the near ones run as the hops would have run them.
+  const incomplete = new Set(selection.reading.incomplete ?? []);
+  let unread = 0;
+  for (const { candidate } of wider) {
+    if (chosen.has(candidate) || !incomplete.has(candidate.test) || candidate.hops > 2 || spent + candidate.price > ceiling) continue;
+    order.push(candidate);
+    chosen.add(candidate);
+    spent += candidate.price;
+    unread += 1;
+  }
+  return { order, regions: all.size, ...(causes === undefined ? {} : { own }), added, adds: all.size - own - gap.size, left: gap.size, unread };
+}
+
+/** How many changed regions the own tests entered, how many the wider tests add, and how many the ceiling left unentered. */
+function guidedNote(guide: Guide): readonly string[] {
+  const unread = guide.unread === 0 ? [] : [`${many(guide.unread, 'test file')} within two imports the record never saw whole ${guide.unread === 1 ? 'runs' : 'run'} as well`];
+  if (guide.own === undefined) return ['the selection names no test\'s changed regions, so the budget ran the own tests alone', ...unread];
+  if (guide.regions === 0) return unread;
+  const line = `own tests entered ${guide.own} of ${guide.regions} changed regions the selected tests entered`;
+  const more = guide.added === 0 ? '' : `; ${many(guide.added, 'other test file')} ${guide.added === 1 ? 'enters' : 'enter'} ${guide.adds} more`;
+  const left = guide.left === 0 ? '' : `${guide.added === 0 ? ';' : ','} and the budget leaves ${guide.left} unentered`;
+  return [`${line}${more}${left}`, ...unread];
+}
+
 /**
  * A test's own file, setup or configuration changed (0 hops), or it enters a
  * changed file of its own package — imports it directly, and through no other
@@ -223,7 +344,8 @@ function tierOf(test: string, distance: TestDistance | undefined, home: (file: s
 
 /**
  * The selection `select` answers for `request`, cut to its budget: the
- * changed files' own tests, as many as fit, unless a leg was asked.
+ * changed files' own tests, then the tests entering the changed regions they
+ * left, as many as fit; an asked leg is cut by hops instead.
  */
 export async function budgetedSuite(
   request: SuiteRequest & { readonly budget: number },

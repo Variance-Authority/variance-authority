@@ -30,15 +30,24 @@ function hitsIn(text: string, functions: readonly number[]): number[] {
   const hit = new Set<number>();
   const global = globalThis as Record<symbol, unknown>;
   const key = Symbol.for(caseBreaks.SWITCH);
-  const held = global[key];
-  global[key] = (id: number) => void hit.add(id);
+  const held = Object.getOwnPropertyDescriptor(global, key);
+  const on = (id: number) => void hit.add(id);
+  reads = 0;
+  Object.defineProperty(global, key, { configurable: true, get: () => ((reads += 1), on) });
   try {
     new Function(`${text.replaceAll('export ', '')};${functions.map((at) => `f${at}();`).join('')}`)();
   } finally {
-    global[key] = held;
+    if (held === undefined) delete global[key];
+    else Object.defineProperty(global, key, held);
   }
   return [...hit];
 }
+
+/** How many times the last served text `hitsIn` ran read the switch off the global. */
+let reads = 0;
+
+/** The text the last pass served for the source. */
+let served = '';
 
 /**
  * Ask five breaks of the case `one`, whose run in each pass writes what `says`
@@ -54,6 +63,7 @@ async function asked(says: (ids: readonly number[], pass: number, hits: (functio
   const run: RepeatRun = async (files, _deadline, { env, signal }) => {
     const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
     planned.push(cases.one!);
+    served = Object.values(files)[0]!;
     const { lines, stalls, late = false } = says(cases.one!, planned.length, (functions) => hitsIn(Object.values(files)[0]!, functions));
     appendFileSync(join(out, '1.jsonl'), [{ planned: 1 }, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''));
     if (stalls === true) await new Promise((stopped) => signal.addEventListener('abort', stopped, { once: true }));
@@ -146,5 +156,44 @@ describe('a case closed by a clean attempt after each group of its breaks', () =
     const once = [clean(ALL), ...tried(0, 1), clean(ALL, true)];
 
     expect((await asked(() => ({ lines: [...once, ...once] }))).verdicts).toEqual(ALL.map(() => undefined));
+  });
+});
+
+describe('the switch the served code asks', () => {
+  it('finds a switch installed after the code first passed a break', async () => {
+    await asked((ids) => ({ lines: [clean(ids), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(ids, true)] }));
+    const key = Symbol.for(caseBreaks.SWITCH);
+    const global = globalThis as Record<symbol, unknown>;
+    const seen = new Set<number>();
+    const call = new Function(`${served.replaceAll('export ', '')};return () => f0();`)() as () => unknown;
+    call();
+    global[key] = (id: number) => void seen.add(id);
+    try {
+      call();
+    } finally {
+      delete global[key];
+    }
+
+    expect(seen.size).toBe(1);
+  });
+
+  it('leaves the code as written in a process that has no switch', async () => {
+    await asked((ids) => ({ lines: [clean(ids), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(ids, true)] }));
+    expect([served === SOURCE, globalThis[Symbol.for(caseBreaks.SWITCH) as never]]).toEqual([false, undefined]);
+
+    expect(new Function(`${served.replaceAll('export ', '')};return [f0(), f1(), f2(), f3(), f4()];`)()).toEqual(ALL);
+  });
+
+  it('is read off the global once for the module, however many times the code passes a break', async () => {
+    let read = 0;
+    await asked((ids, pass, hits) => {
+      if (pass === 1) {
+        hits(Array.from({ length: 50 }, () => 0));
+        read = reads;
+      }
+      return { lines: [clean(ids), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(ids, true)] };
+    });
+
+    expect(read).toBe(1);
   });
 });
