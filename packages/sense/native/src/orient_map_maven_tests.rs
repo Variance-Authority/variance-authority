@@ -114,6 +114,10 @@ fn a_pom_is_named_by_its_own_artifact_id_alone() {
     // A document type declaration does not hide the name.
     let typed = package("app/pom.xml", b"<?xml version=\"1.0\"?>\n<!DOCTYPE project>\n<project><artifactId>app</artifactId></project>");
     assert_eq!(typed.map(|module| module.name), Some("app".to_owned()));
+    // A comment inside the element does not cut the name, nor hide a `pom` packaging.
+    let commented = package("app/pom.xml", b"<project><artifactId>store<!-- x -->front</artifactId></project>");
+    assert_eq!(commented.map(|module| module.name), Some("storefront".to_owned()));
+    assert!(package("pom.xml", b"<project><artifactId>shop</artifactId><packaging><!-- x -->pom</packaging></project>").is_none());
 }
 
 #[test]

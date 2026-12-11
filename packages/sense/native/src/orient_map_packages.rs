@@ -55,12 +55,11 @@ pub(super) fn redeclare(state: &mut State, root: &str, layers: &[Layer], snapsho
     let (mut declared, mut offering) = (false, Vec::new());
     let mut asked = HashSet::new();
     for directory in changed.iter().map(|(path, _)| parent(path)).filter(|directory| asked.insert(*directory)) {
-        // The directory's package, from the first manifest git lists there that names one.
-        let mut read = None;
+        let mut named = Vec::new();
         for manifest in crate::package_owners::manifests_in(directory).filter(|manifest| snapshot.lists(manifest)) {
-            read = crate::package_owners::package(&manifest, &std::fs::read(Path::new(root).join(&manifest)).map_err(|_| Refused::Unread)?);
-            if read.is_some() { break }
+            named.extend(crate::package_owners::package(&manifest, &std::fs::read(Path::new(root).join(&manifest)).map_err(|_| Refused::Unread)?));
         }
+        let read = crate::package_owners::per_directory(named).into_iter().next();
         match (position.get(directory), read) {
             (None, None) => {}
             (None, Some(read)) => {

@@ -145,6 +145,13 @@ pub(crate) fn read_manifests<T: Send>(root: &std::path::Path, paths: &[String], 
     rows.into_iter().map(|(_, _, row)| row).collect()
 }
 
+/// The package each directory names, from `named` in [`read_manifests`]
+/// order: the first of a directory's manifests that names one names it.
+pub(crate) fn per_directory(mut named: Vec<Package>) -> Vec<Package> {
+    named.dedup_by(|later, first| later.directory == first.directory);
+    named
+}
+
 /// Where a manifest's file name stands in [`MANIFESTS`].
 fn rank(path: &str) -> usize {
     MANIFESTS.iter().position(|name| path.rsplit('/').next() == Some(name)).unwrap_or(MANIFESTS.len())
@@ -174,12 +181,14 @@ fn module(manifest: &str, bytes: &[u8]) -> Option<Package> {
     let document = roxmltree::Document::parse_with_options(std::str::from_utf8(bytes).ok()?, options).ok()?;
     // A tag name alone matches the element in any namespace, Maven's or none.
     let project = Some(document.root_element()).filter(|project| project.has_tag_name("project"))?;
-    let own = |tag: &str| project.children().find(|node| node.has_tag_name(tag)).and_then(|node| node.text()).map(str::trim);
+    // Every text node of the element, so a comment inside it does not cut the name.
+    let own = |tag: &str| project.children().find(|node| node.has_tag_name(tag))
+        .map(|node| node.children().filter_map(|text| text.is_text().then(|| text.text()).flatten()).collect::<String>().trim().to_owned());
     let name = own("artifactId")?;
-    if name.is_empty() || name.contains("${") || own("packaging") == Some("pom") {
+    if name.is_empty() || name.contains("${") || own("packaging").as_deref() == Some("pom") {
         return None;
     }
-    Some(Package { directory: parent(manifest).to_owned(), name: name.to_owned(), depends: Vec::new(), develops: Vec::new(), offers: Vec::new() })
+    Some(Package { directory: parent(manifest).to_owned(), name, depends: Vec::new(), develops: Vec::new(), offers: Vec::new() })
 }
 
 /// Every path in `paths` given its package, reading each tracked manifest
@@ -189,8 +198,7 @@ fn module(manifest: &str, bytes: &[u8]) -> Option<Package> {
 /// is a copy or an output, not a package, and names nothing.
 pub(crate) fn owners<'a>(root: &str, paths: &'a [String]) -> Owners<'a> {
     // An unreadable or unnamed manifest defers to the nearest named parent.
-    let mut named = read_manifests(std::path::Path::new(root), paths, package);
-    named.dedup_by(|later, first| later.directory == first.directory);
+    let named = per_directory(read_manifests(std::path::Path::new(root), paths, package));
     let by_directory: HashMap<&str, u32> =
         named.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
 

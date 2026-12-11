@@ -32,8 +32,9 @@ a row is the id `--area` takes.
 A package is a directory whose `package.json` has a `name`, or whose Maven
 `pom.xml` states an `artifactId` of its own, not its parent's, so each module of
 a multi-module Maven build is a package. A `pom.xml` of `pom` packaging, an
-aggregator or a parent, builds no code and names none. Where both sit in one directory, the
-named `package.json` names it.
+aggregator or a parent, builds no code and names none, and neither does an
+`artifactId` a property fills in, such as `${name}`: its files belong to the
+package above. Where both sit in one directory, the named `package.json` names it.
 
 A root package is on the map beside the packages nested in it when its manifest
 has a `name`, it holds source, and it declares no workspaces: no entry in
