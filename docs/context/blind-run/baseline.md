@@ -94,10 +94,10 @@ as such.
 
 **Findings: 10 checked, 10 true.** Eight in the core library and two in
 `src/devtools`, checked as in run 1: both suites miss each edit, and a separate
-test fails with it. One browser test, `manualRegisterForm.spec.ts:6`, failed with
+test fails with it. One browser test, `manualRegisterForm.spec.ts` line 6, failed with
 three of the edits; repeated ten times, it also fails without one.
 
-Counted apart: the report says `devtool.spec.ts:50` is flaky. It is; it had failed
+Counted apart: the report says `devtool.spec.ts` line 50 is flaky. It is; it had failed
 here without an edit before this run.
 
 **Missed: 0.** Five breaks made by hand in the core library, which the report calls
@@ -160,7 +160,7 @@ too.
 **Missed: 5.** Four are the packages it left out. They have no test that any
 recorded suite runs. The fifth is in the one place the report calls properly
 tested, `changePassword`: of five breaks made by hand, four were caught. With the
-other (`password.js:187`), a second change made at the same moment with the old
+other (`password.js` line 187), a second change made at the same moment with the old
 password is accepted, and no test notices.
 
 **Why it did not pass.** S3 and S5.
@@ -279,12 +279,12 @@ calls strong (drawn: `package`, `core`, `png`), 7 of 15 breaks made by hand
 survive their package's unit tests. Four of them are on lines that, by the
 mainline record, no integration or chromium test runs:
 
-- `package/src/declare.ts:287`, the head of a default export
-- `write.ts:84`, the `unknown` count
-- `core/src/compare/diff/attribution.ts:225`, the group of a cause inside
-- `png/src/change-draw.ts:187`, where the arrowhead is drawn
+- `package/src/declare.ts` line 287, the head of a default export
+- `write.ts` line 84, the `unknown` count
+- `core/src/compare/diff/attribution.ts` line 225, the group of a cause inside
+- `png/src/change-draw.ts` line 187, where the arrowhead is drawn
 
-The other three, `stabilize.ts:173`, `composition.ts:310` and `straddle.ts:237`, are
+The other three, `stabilize.ts` line 173, `composition.ts` line 310 and `straddle.ts` line 237, are
 on lines those suites run, and were not run here. They are not counted.
 
 **Why it did not pass.** S2, S3 and S5, a false finding, and the packages
@@ -390,7 +390,7 @@ regions run by one test file.
 
 **Missed: 4.** `i18n`, `cpp` and the scenario layer are left out in silence. It
 calls the core foundation files sound: of five breaks drawn there,
-`this.#applied = true` → `false` at `history.ts:192` survives.
+`this.#applied = true` → `false` at `history.ts` line 192 survives.
 
 **Why it did not pass.** S2, S3 and S5, and the layers left out.
 
@@ -440,7 +440,7 @@ no independent measure here.
 
 **Missed: 4.** `i18n`, `cpp` and the scenarios, and it calls
 `summarizeRefIds`'s test good: of five breaks drawn there, `>` → `>=` at the
-cap, `capabilityEngine.ts:170`, survives. The five core breaks are all caught.
+cap, `capabilityEngine.ts` line 170, survives. The five core breaks are all caught.
 
 **Why it did not pass.** S2, S3 and S5, two false findings, and the layers left
 out.
