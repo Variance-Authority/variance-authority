@@ -7,8 +7,8 @@
 //! A guard is one test of a parameter, of its `typeof` or `.length`, or of a
 //! path one level below it — a property such as `o.constructor` or an element
 //! such as `key[1]`, named by that path — as a condition reads it: its
-//! truthiness, a comparison with a literal, or `??` and `?.`; of a length,
-//! an order against a bound no literal spells, `i < xs.length - 1`; and of a
+//! truthiness, a comparison with a literal, or `??` and `?.`; of a length, a
+//! local's too, an order against a bound no literal spells, `i < xs.length - 1`; and of a
 //! path, a member read of it, which throws on `undefined` and `null`. A local
 //! declared to hold a path and never written is that path: `const ctor =
 //! o.constructor` makes `ctor === undefined` a guard of `o.constructor`. A
@@ -51,7 +51,7 @@ use oxc_span::{GetSpan, Span};
 use oxc_syntax::symbol::SymbolId;
 use oxc_ast_visit::walk;
 use oxc_syntax::scope::ScopeFlags;
-use variance_sense_instrument::native::{bare, crossing, member_path, noted, parameters, passes, spelled_literal, Block, Kind, Noted, Passes, Sites, Subject, Tests};
+use variance_sense_instrument::native::{bare, bounded, crossing, member_path, noted, parameters, passes, spelled_literal, Block, Kind, Noted, Passes, Sites, Subject, Tests};
 
 use crate::read::Lines;
 use crate::region_effects::{addresses, innermost_function, parsed};
@@ -194,7 +194,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
             test: read.test.to_owned(),
             operator: read.operator.map(str::to_owned),
             literal: read.literal,
-            spelled: None,
+            spelled: read.bound.map(|bound| bound.spelled(source)),
             line: lines.at(read.at),
             returned,
             site: Some(format!("{}@{}:{}", read.key, lines.at(read.start), lines.column(source, read.start))),
@@ -294,37 +294,12 @@ impl Guards<'_> {
         it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())
     }
 
-    /// A parameter's length, or it plus or minus a number, ordered against what no literal spells, as `index >=
-    /// second.length - 1`. An infinite number, which no literal spells either, is no bound that varies.
+    /// A parameter's length ordered against what no literal spells, as `index >= second.length - 1`: [`bounded`].
     fn bounded(&mut self, object: &Expression, subject: Subject, operator: Option<&'static str>, with: &Expression, at: u32) {
-        let text = |expression: &Expression| {
-            let span = expression.span();
-            self.source.get(span.start as usize..span.end as usize).unwrap_or("").to_owned()
-        };
-        let Some(operator) = operator.filter(|operator| matches!(*operator, "<" | "<=" | ">" | ">=")) else { return };
-        if number(with) {
-            return;
-        }
-        let (array, operand) = match (subject, bare(object)) {
-            (Subject::Length, _) => (object, format!("{}.length", text(object))),
-            (Subject::Value, Expression::BinaryExpression(it)) if matches!(it.operator, BinaryOperator::Addition | BinaryOperator::Subtraction) && number(&it.right) => match bare(&it.left) {
-                Expression::StaticMemberExpression(member) if member.property.name == "length" => (&member.object, text(object)),
-                _ => return,
-            },
-            _ => return,
-        };
+        let Some((array, bound)) = bounded(object, &subject, operator, with) else { return };
         let Some(symbol) = self.param(array) else { return };
-        let spelled = Some(format!("{operand} {operator} {}", text(with)));
-        self.found.push(Found { symbol, subject: Subject::Length, test: "compare", operator: Some(operator), literal: None, spelled, at });
-    }
-}
-
-/// Whether an expression is a number as its text spells it, `1`, `-1` or `1e999`.
-fn number(expression: &Expression) -> bool {
-    match bare(expression) {
-        Expression::NumericLiteral(_) => true,
-        Expression::UnaryExpression(it) => it.operator == UnaryOperator::UnaryNegation && matches!(bare(&it.argument), Expression::NumericLiteral(_)),
-        _ => false,
+        let spelled = Some(bound.spelled(self.source));
+        self.found.push(Found { symbol, subject: Subject::Length, test: "compare", operator: Some(bound.operator), literal: None, spelled, at });
     }
 }
 

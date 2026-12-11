@@ -274,3 +274,29 @@ fn a_local_read_at_two_places_is_one_binding_and_two_locals_sharing_a_name_are_t
     // A call is no binding: its site is all it is.
     assert_eq!(bindings(source), ["n n@4:7 n@2:7", "n n@5:7 n@2:7", "b b@6:24 b@6:11", "b b@7:24 b@7:11"]);
 }
+
+#[test]
+fn a_local_s_length_ordered_against_a_computed_bound_is_a_guard_of_it_beside_its_member_read() {
+    // recharts `calculateWordsByLines` at f4efe44c (Text.tsx:388): `originalResult.length > maxLines`.
+    let source = "export function f(words: string[], { maxLines }: { maxLines: number }) {\n  const lines = split(words);\n  let rows = words;\n  rows = rows.slice(1);\n  if (rows.length - 1 >= maxLines) return 0;\n  return lines.length > maxLines || lines.length > 1e999 || longest(lines) > 10;\n}\n";
+    let found: Vec<(String, Option<String>, Option<String>)> = guards_of(source, "f.ts").expect("it parses").into_iter()
+        .flat_map(|function| function.guards)
+        .filter(|it| it.site.as_deref().is_some_and(|site| site.starts_with("lines@") || site.starts_with("rows@5")))
+        .map(|it| (format!("{} {} {} {} {}", it.name, it.subject, it.test, it.operator.unwrap_or_default(), it.line), it.site, it.spelled))
+        .collect();
+    assert_eq!(found, [
+        ("rows length compare >= 5".to_owned(), Some("rows@5:7".to_owned()), Some("rows.length - 1 >= maxLines".to_owned())),
+        ("rows value member  5".to_owned(), Some("rows@5:7".to_owned()), None),
+        ("lines length compare > 6".to_owned(), Some("lines@6:10".to_owned()), Some("lines.length > maxLines".to_owned())),
+        ("lines value member  6".to_owned(), Some("lines@6:10".to_owned()), None),
+        // An infinite bound is none that varies: only its member read is a guard.
+        ("lines value member  6".to_owned(), Some("lines@6:37".to_owned()), None),
+    ]);
+    // The tap passes each through where the guard reads it, and nowhere a guard does not.
+    let mut read: Vec<String> = guards_of(source, "f.ts").expect("it parses").into_iter().flat_map(|function| function.guards).filter_map(|guard| guard.site).collect();
+    read.sort();
+    read.dedup();
+    let mut passed = wrapped(source);
+    passed.sort();
+    assert_eq!(passed, read);
+}

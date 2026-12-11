@@ -104,6 +104,31 @@ describe('variance grow --function, on what a guard read that no parameter holds
     expect(out).toContain(['    base: held Object ×2', '      not held, sent where no held value went at line 4 (a member of base): undefined, null'].join('\n'));
   });
 
+  it.each([
+    // recharts `calculateWordsByLines` at f4efe44c (Text.tsx:388): the fix that followed tested an empty `originalResult`.
+    ['a call returned into it', '  const lines = split(words);', 'lines = split(words): returned', 'returned'],
+    ['it holds', '  let lines = words;\n  lines = lines.filter(Boolean);', 'lines: held', 'held'],
+  ])('names the empty length where a local %s orders its length against a computed bound', async (_, declared, said, verb) => {
+    const text = [
+      'export function charge(words: string[], { maxLines }: { maxLines: number }): boolean {',
+      declared,
+      '  return lines.length > maxLines || longest(lines) > 10;',
+      '}',
+      '',
+    ].join('\n');
+    const line = declared.split('\n').length + 2;
+    told.stories = new Map([
+      [CHARGES, ['handed words=ref1 Array(3), maxLines=2', `returned lines@${line}:10=ref2 Array(1)`]],
+      [USES, ['handed words=ref3 Array(4), maxLines=3', `returned lines@${line}:10=ref4 Array(3)`]],
+    ]);
+
+    const { out } = await grow(await charged(text), '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain(`    ${said} Array(1) ×1, Array(n) ×1\n`);
+    expect(out).toContain(`      not ${verb}, empty at line ${line} (lines.length > maxLines): Array(0)\n`);
+    // The member read there still tells the nullish two apart.
+    expect(out).toContain(`      not ${verb}, sent where no ${verb} value went at line ${line} (a member of lines): undefined, null\n`);
+  });
+
   it('reads a member read of a local a call returned as a guard of it, and of a parameter as none', async () => {
     const text = ['export function charge(a: { k: number }): number {', '  const o = read(a);', '  return o.k + a.k;', '}', ''].join('\n');
     told.stories = new Map([[CHARGES, ['handed a=ref1 Object', 'returned o@3:10=ref2 Object']]]);
