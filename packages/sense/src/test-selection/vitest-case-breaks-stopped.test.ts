@@ -266,7 +266,9 @@ describe('caseBreaks, once it stops an attempt', () => {
       waited = [...(test.promises ?? [])];
     });
 
-    expect(waited).toEqual([own]);
+    // By identity: `toEqual` reads two promises as equal.
+    expect(waited).toHaveLength(1);
+    expect(waited[0]).toBe(own);
   });
 
   it('leaves to the attempt open now an assertion recorded by code an attempt that ended on its own left running', async () => {
@@ -300,7 +302,9 @@ describe('caseBreaks, once it stops an attempt', () => {
       waited = [...(test.promises ?? [])];
     });
 
-    expect(waited).toEqual([own, left]);
+    expect(waited).toHaveLength(2);
+    expect(waited[0]).toBe(own);
+    expect(waited[1]).toBe(left);
   });
 
   it('charges the code an attempt that ended on its own left running to the attempt open when it runs', async () => {
