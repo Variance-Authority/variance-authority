@@ -362,20 +362,22 @@ function sparse(length: number): readonly unknown[] {
 }
 
 /**
- * Where a guard first tells an unhanded class apart: tier 1 where it sends it where no handed value went, or where it
- * orders a number and the class is `NaN`, and else where it orders a length against a bound that varies and the class is empty; tier 2,
+ * Where a guard first tells an unhanded class apart: tier 1 where it sends it where no handed value went, and else where it
+ * orders a number and the class is `NaN`, or where it orders a length against a bound that varies and the class is empty; tier 2,
  * for a falsy one, where a truthiness, nullish or member guard sends it where a handed falsy value of another family, or the
  * other nullish one, went. None where no guard does: nothing in the code says it matters.
  */
 function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed: readonly Candidate[]): UnhandedClass | undefined {
+  let unordered: ParameterGuard | undefined;
   for (const guard of guards) {
     const went = new Set(observed.map((one) => outcome(guard, one)));
     // A guard the notes do not show a handed value's way through tells nothing apart from it.
     if (went.has('unknown')) continue;
-    const apart = !went.has(outcome(guard, candidate));
-    if (apart || ordersNaN(guard, candidate)) return { class: candidate.class, tier: 1, line: guard.line, guard: guardText(guard), ...(apart ? {} : { unordered: true as const }) };
+    if (!went.has(outcome(guard, candidate))) return { class: candidate.class, tier: 1, line: guard.line, guard: guardText(guard) };
+    if (unordered === undefined && ordersNaN(guard, candidate)) unordered = guard;
   }
-  // Only where no guard that sends it somewhere tells it apart: one that does says more of it than that it is empty.
+  // Only where no guard sends it where no handed value went: one that does says more of it than that it is unordered or empty.
+  if (unordered !== undefined) return { class: candidate.class, tier: 1, line: unordered.line, guard: guardText(unordered), unordered: true };
   const bound = guards.find((guard) => emptyAtBound(guard, candidate));
   if (bound !== undefined) return { class: candidate.class, tier: 1, line: bound.line, guard: guardText(bound), empty: true };
   if (candidate.value) return undefined;
