@@ -262,7 +262,8 @@ The run then widens by classic coverage, one test file at a time, to the
 selected test that ran the most of the changed functions and blocks the own
 tests did not run; when two ran as many, the one fewer imports away goes first.
 It stops when every changed function and block some selected test ran has run,
-or when the next file would pass the budget, and it names what it left for CI.
+or when no file that still fits the budget runs any more of them, and it names
+what it left for CI.
 So a file whose own tests ran every change stops at them, and a file with no
 own test reaches its nearest test, however many imports away. That a test ran a
 change says nothing about whether it checks it. [What a selection

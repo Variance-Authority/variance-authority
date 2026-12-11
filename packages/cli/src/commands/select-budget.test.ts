@@ -218,7 +218,7 @@ describe('the edit loop under a budget', () => {
 
       // DEEP adds `g` and `h`, after which NEAR adds nothing; LONE is the only test of a file with none of its own.
       expect(ran(cut)).toEqual([DEEP, LONE, OWN].sort());
-      expect(cut.notes).toContain('own tests entered 1 of 4 changed regions the selected tests entered; 2 other test files enter the 3 more');
+      expect(cut.notes).toContain('own tests entered 1 of 4 changed regions the selected tests entered; 2 other test files enter 3 more');
     });
 
     it('runs only the own tests when they enter every changed region, though wider tests enter them too', () => {
@@ -241,14 +241,62 @@ describe('the edit loop under a budget', () => {
       const cut = withinBudget(suiteOf(reading(imported), leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
 
       expect(ran(cut)).toEqual([LONE, OWN].sort());
-      expect(cut.notes).toContain('own tests entered 1 of 2 changed regions the selected tests entered; 1 other test file enters the 1 more');
+      expect(cut.notes).toContain('own tests entered 1 of 2 changed regions the selected tests entered; 1 other test file enters 1 more');
     });
 
     it('takes the own tests first and the widest addition next, until the budget ends, and says what it left unentered', () => {
       const cut = withinBudget(suiteOf(reading(GAPS), leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 2, asked: false }, home);
 
       expect(ran(cut)).toEqual([DEEP, OWN].sort());
-      expect(cut.notes).toContain('own tests entered 1 of 4 changed regions the selected tests entered; 2 other test files enter the 3 more, and the budget leaves 1 of them unentered');
+      expect(cut.notes).toContain('own tests entered 1 of 4 changed regions the selected tests entered; 1 other test file enters 2 more, and the budget leaves 1 unentered');
+    });
+
+    it('runs a test for the changed file its import names, though it sits nearer another changed file', () => {
+      // LONE is kept by its import of `lonely.ts`; the walk measured it nearest `widget.ts`, whose region the own test entered.
+      const imported: readonly SelectionCause[] = [
+        { test: OWN, via: [region(CHANGED, 'f', 1)] },
+        { test: LONE, via: [{ kind: 'importer', trail: [LONELY, LONE] }] },
+      ];
+      const nearer = distances.map((distance) => (distance.test === LONE ? { ...distance, from: CHANGED } : distance));
+      const cut = withinBudget(suiteOf({ ...reading(imported), ground: { ...reading(imported).ground, distances: nearer } } as SelectInput, leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
+
+      expect(ran(cut)).toEqual([LONE, OWN].sort());
+    });
+
+    it('passes over a wider test the budget cannot hold for the next that fits', () => {
+      const priced: SuiteTimes = { recording: '/cache/coverage.bin', times: new Map([...second, [DEEP, 60_000]]) };
+      const cut = withinBudget(suiteOf(reading(GAPS), leg(0, Number.MAX_SAFE_INTEGER)), priced, { seconds: 15, asked: false }, home);
+
+      // DEEP would add `g` and `h` but costs a minute; NEAR adds `g`, LONE adds `lonely.ts`'s `k`, and `h` is left.
+      expect(ran(cut)).toEqual([LONE, NEAR, OWN].sort());
+      expect(cut.notes).toContain('own tests entered 1 of 4 changed regions the selected tests entered; 2 other test files enter 2 more, and the budget leaves 1 unentered');
+    });
+
+    it('counts only the regions the own tests it ran entered', () => {
+      const SECOND = 'packages/a/src/second.test.ts';
+      const owned: readonly SelectionCause[] = [
+        { test: OWN, via: [region(CHANGED, 'f', 1)] },
+        { test: SECOND, via: [region(CHANGED, 'g', 10)] },
+      ];
+      const both = [...distances, { test: SECOND, bearing: 'direct', hops: 1, from: CHANGED, enters: [CHANGED] } satisfies TestDistance];
+      const priced: SuiteTimes = { recording: '/cache/coverage.bin', times: new Map([...second, [SECOND, 5000]]) };
+      const input: SelectInput = {
+        at: '/cache/coverage.bin',
+        commit: 'c0ffee',
+        ground: { kind: 'read', narrowing: { whole: [...tests, SECOND], entered: [...tests, SECOND], unread: [], stale: [], because: owned }, distances: both },
+      };
+      const cut = withinBudget(suiteOf(input, leg(0, Number.MAX_SAFE_INTEGER)), priced, { seconds: 2, asked: false }, home);
+
+      expect(ran(cut)).toEqual([OWN]);
+      expect(cut.notes).toContain('own tests entered 1 of 2 changed regions the selected tests entered; and the budget leaves 1 unentered');
+    });
+
+    it('says it ran the own tests alone when the selection names no changed regions', () => {
+      const unnamed: SelectInput = { at: '/cache/coverage.bin', commit: 'c0ffee', ground: { kind: 'read', narrowing: { whole: tests, entered: tests, unread: [], stale: [] }, distances } };
+      const cut = withinBudget(suiteOf(unnamed, leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
+
+      expect(ran(cut)).toEqual([OWN]);
+      expect(cut.notes).toContain("the selection names no test's changed regions, so the budget ran the own tests alone");
     });
 
     it('orders by hops as before when a distance was asked', () => {

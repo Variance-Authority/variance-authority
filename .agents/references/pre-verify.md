@@ -79,8 +79,8 @@ that other selected tests entered, the test entering the most of what is left
 runs next, ties to the nearer and the shorter: a file whose own tests entered
 every changed region stops there, and a file with no own test reaches its
 nearest tests, however many hops out. A test kept by an import or a read with
-no region recorded stands for the changed file it is nearest to. The first file
-that would pass the ceiling ends the run, and a note counts the changed regions
+no region recorded stands for the changed file that reason names. A test that
+would pass the ceiling is passed over for the next that fits, and a note counts the changed regions
 the own tests entered, those the other tests add, and those the budget left. A file the record holds no time for counts
 at the slowest of its package. The seam prints `ran <n> of <m> selected, <t> of
 <T> recorded` and names what it left for CI; the budget only ever adds to the

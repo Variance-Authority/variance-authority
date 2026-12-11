@@ -161,7 +161,7 @@ describe('a leg read from a real record and a real graph', () => {
     const guided = await selectSuite({ root, budget: 15 });
 
     expect([...guided.skip].sort()).toEqual([FAR, GHOST, IDLE]);
-    expect(guided.notes).toContain('own tests entered 1 of 2 changed regions the selected tests entered; 1 other test file enters the 1 more');
+    expect(guided.notes).toContain('own tests entered 1 of 2 changed regions the selected tests entered; 1 other test file enters 1 more');
   });
 
   // `BOTH` imports the widget, and imports the caller that imports it too: it
