@@ -51,14 +51,17 @@ pub struct ScopeJudge {
 #[napi(object)]
 pub struct ScopeRead {
     /// The first `rows` functions, longest first, then by file and line.
+    /// bound: the `rows` the caller asked for
     pub rows: Vec<ScopeRow>,
     /// Every function of the area.
     pub total: u32,
     /// The folders asked that hold no recorded source file, as asked.
+    /// bound: the folders the caller named
     pub empty: Vec<String>,
     /// Functions a case ran and no case with a story did.
     pub unstoried: u32,
     /// The test files that ran the most of those, the first `limit`.
+    /// bound: the `limit` the caller asked for
     pub record: Vec<String>,
     /// How many test files ran one of them.
     pub record_files: u32,
@@ -67,6 +70,7 @@ pub struct ScopeRead {
     /// Files a case ran that no kept verdict judged, top-level code alone included.
     pub unjudged: u32,
     /// The first `limit` of them, by their longest function, each with a test file to judge it.
+    /// bound: the `limit` the caller asked for
     pub judge: Vec<ScopeJudge>,
     /// Files no case ran.
     pub unrun_files: u32,
@@ -256,6 +260,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
 }
 
 /// The functions under `ask.scopes` in the records `ask.records`, longest first, and what was not read of them.
+/// bound: takes the suites' records, the stories and the kept `proves` files; returns the `rows` and `limit` asked
 #[napi(catch_unwind)]
 pub fn scope_functions(ask: ScopeAsk) -> napi::Result<ScopeRead> {
     read(&ask).map_err(napi::Error::from_reason)
