@@ -73,15 +73,22 @@ node tools/needs.mjs`. That is the lint `verify:near` starts with, the
 compiler, then the changed files' own tests — a test whose own file, setup or
 configuration changed, or one in the changed file's package that enters it, by
 importing it with no other module it imports doing so too — measured from the text each test last ran over, and cut to 15 s of
-recorded test time. Containment orders the cut: a change to a file is checked
-first by its own tests, shortest first, and the first file that
-would pass the ceiling ends the run. A file the record holds no time for counts
+recorded test time. A change to a file is checked first by its own tests,
+shortest first. Then, while the changed regions the own tests entered leave some
+that other selected tests entered, the test entering the most of what is left
+runs next, ties to the nearer and the shorter: a file whose own tests entered
+every changed region stops there, and a file with no own test reaches its
+nearest tests, however many hops out. A test kept by an import or a read with
+no region recorded stands for the changed file it is nearest to. The first file
+that would pass the ceiling ends the run, and a note counts the changed regions
+the own tests entered, those the other tests add, and those the budget left. A file the record holds no time for counts
 at the slowest of its package. The seam prints `ran <n> of <m> selected, <t> of
 <T> recorded` and names what it left for CI; the budget only ever adds to the
 skip list, and a selection that declined to narrow is not cut. Widening is the
 caller's decision: `VARIANCE_AUTHORITY_AT_DISTANCE=0-` takes the importers in
 the same package, then those in other packages, nearest first, under the same
-budget, and `VARIANCE_AUTHORITY_BUDGET` sets another ceiling. The compiler and
+budget, in that order and not by what they enter, and `VARIANCE_AUTHORITY_BUDGET`
+sets another ceiling. The compiler and
 the runner are the loop
 [`docs/test-an-edit.md`](../../docs/test-an-edit.md#the-loop-an-agent-runs-after-each-edit)
 publishes, with no script of ours in them. Lint adds about 0.15 s, and it stops
@@ -106,22 +113,22 @@ Verification runs in waves, nearest and cheapest first, and each wave starts
 only when the one before it is green:
 
 ```bash
-yarn verify:near    # 1. lint, tsc --build, the selection within two imports, 60 s of it across the slices
+yarn verify:near    # 1. lint, tsc --build, the loop's selection, 60 s of it across the slices
 yarn verify:rules   # 2. yarn check, once near is green
 ```
 
 The order is the order failures arrive in. Lint and an incremental
-`tsc --build` take about a second each, and a test within two imports of the
-edit fails first and for the simplest reason, so the near wave answers in
+`tsc --build` take about a second each, and the own tests and the tests entering
+what they left fail first and for the simplest reason, so the near wave answers in
 seconds and is the only wave the edit loop repeats. It type-checks with
 `tsc --build`, not `yarn typecheck`, whose `--force` rebuilds every project.
 The repository checks are minutes and cannot be selected, so they run once the
 change has stopped moving.
 
-**The far wave is CI's.** `yarn verify:far` is the rest of the selection — `0-2`
-and `3-` partition it, so in CI together they run every selected file once, and
-a test file the recording never saw in both. Locally near runs 60 s of its leg,
-20 s for each of its three slices; CI runs the leg whole. An agent runs near and rules, then opens
+**The far wave is CI's.** `yarn verify:far` is the leg `3-`. CI runs `0-2` and
+`3-`, which partition the selection, so together they run every selected file
+once, and a test file the recording never saw in both. Locally near runs 60 s of
+the loop's selection, 20 s for each of its three slices, and sets no leg. An agent runs near and rules, then opens
 the pull request: a local far run costs many minutes and repeats what CI runs. A
 failure CI reports is reproduced per file, never by re-running the wave.
 
@@ -269,12 +276,12 @@ than two imports away*, not *the first two groups*: a change whose nearest test
 is five hops out answers it with nothing, which is the true answer. Start at
 `0` — a test whose own source you just edited.
 
-The near and far waves are a partition: `0-2` then `3-`. The tests with no
+CI's two legs are a partition: `0-2` then `3-`. The tests with no
 measurable distance run in the leg that holds the furthest measured hop, or in
 the leg open at the top when nothing was measured, so the two legs run every
-selected file once. The far wave reads the record the near wave just saved at
+selected file once. The far leg reads the record the near leg just saved at
 HEAD, so it also runs any selected test nearer than three hops that still last
-ran before HEAD: one the near wave's reading did not select. `variance select
+ran before HEAD: one the near leg's reading did not select. `variance select
 --at-distance` prints how many selected files a leg leaves behind, and the
 range that runs them.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kept, type ExecutionNarrowing, type SuiteTimes, type TestDistance } from '@variance-authority/sense/test-selection';
+import { kept, type ExecutionNarrowing, type SelectionCause, type SelectionReason, type SuiteTimes, type TestDistance } from '@variance-authority/sense/test-selection';
 import { withinBudget } from './select-budget.js';
 import type { Leg } from './select-leg.js';
 import { suiteOf } from './select-suite.js';
@@ -179,6 +179,82 @@ describe('the edit loop under a budget', () => {
 
       expect(runs(cut)).toEqual(WHOLE);
       expect(cut.notes[0]).toMatch(/^`VARIANCE_AUTHORITY_BUDGET=20` cuts nothing: /u);
+    });
+  });
+
+  describe('the changed regions the own tests left, when no distance was asked', () => {
+    const LONELY = 'packages/a/src/lonely.ts';
+    const NEAR = 'packages/a/src/near.test.ts';
+    const DEEP = 'packages/b/src/deep.test.ts';
+    const LONE = 'packages/c/src/lone.test.ts';
+    const tests = [OWN, USES, NEAR, DEEP, LONE];
+    const region = (file: string, name: string, startLine: number): SelectionReason => ({ kind: 'region', file, name, path: '', startLine, endLine: startLine + 5 });
+    const distances: readonly TestDistance[] = [
+      { test: OWN, bearing: 'direct', hops: 1, from: CHANGED, enters: [CHANGED] },
+      { test: USES, bearing: 'direct', hops: 1, from: CHANGED, enters: [CHANGED] },
+      { test: NEAR, bearing: 'transitive', hops: 2, from: CHANGED },
+      { test: DEEP, bearing: 'transitive', hops: 3, from: CHANGED },
+      { test: LONE, bearing: 'transitive', hops: 4, from: LONELY },
+    ];
+    const second = new Map(tests.map((test) => [test, 1000]));
+    const timed: SuiteTimes = { recording: '/cache/coverage.bin', times: second };
+    const reading = (causes: readonly SelectionCause[]): SelectInput => ({
+      at: '/cache/coverage.bin',
+      commit: 'c0ffee',
+      ground: { kind: 'read', narrowing: { whole: tests, entered: tests, unread: [], stale: [], because: causes }, distances },
+    });
+    // The own test enters `f`; `g` and `h` only wider tests enter, and `lonely.ts` has no own test at all.
+    const GAPS: readonly SelectionCause[] = [
+      { test: OWN, via: [region(CHANGED, 'f', 1)] },
+      { test: USES, via: [region(CHANGED, 'f', 1)] },
+      { test: NEAR, via: [region(CHANGED, 'g', 10)] },
+      { test: DEEP, via: [region(CHANGED, 'g', 10), region(CHANGED, 'h', 20)] },
+      { test: LONE, via: [region(LONELY, 'k', 1)] },
+    ];
+    const ran = (selection: Parameters<typeof kept>[0]) => [...kept(selection, tests)].sort();
+
+    it('runs the tests that enter what the own tests did not, the one adding most first, however many hops away', () => {
+      const cut = withinBudget(suiteOf(reading(GAPS), leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
+
+      // DEEP adds `g` and `h`, after which NEAR adds nothing; LONE is the only test of a file with none of its own.
+      expect(ran(cut)).toEqual([DEEP, LONE, OWN].sort());
+      expect(cut.notes).toContain('own tests entered 1 of 4 changed regions the selected tests entered; 2 other test files enter the 3 more');
+    });
+
+    it('runs only the own tests when they enter every changed region, though wider tests enter them too', () => {
+      const covered: readonly SelectionCause[] = [
+        { test: OWN, via: [region(CHANGED, 'f', 1), region(CHANGED, 'g', 10)] },
+        { test: USES, via: [region(CHANGED, 'f', 1)] },
+        { test: DEEP, via: [region(CHANGED, 'g', 10)] },
+      ];
+      const cut = withinBudget(suiteOf(reading(covered), leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
+
+      expect(ran(cut)).toEqual([OWN]);
+      expect(cut.notes).toContain('own tests entered 2 of 2 changed regions the selected tests entered');
+    });
+
+    it('runs the nearest test of a changed file the import graph alone reaches, with no region recorded', () => {
+      const imported: readonly SelectionCause[] = [
+        { test: OWN, via: [region(CHANGED, 'f', 1)] },
+        { test: LONE, via: [{ kind: 'importer', trail: [LONELY, LONE] }] },
+      ];
+      const cut = withinBudget(suiteOf(reading(imported), leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
+
+      expect(ran(cut)).toEqual([LONE, OWN].sort());
+      expect(cut.notes).toContain('own tests entered 1 of 2 changed regions the selected tests entered; 1 other test file enters the 1 more');
+    });
+
+    it('takes the own tests first and the widest addition next, until the budget ends, and says what it left unentered', () => {
+      const cut = withinBudget(suiteOf(reading(GAPS), leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 2, asked: false }, home);
+
+      expect(ran(cut)).toEqual([DEEP, OWN].sort());
+      expect(cut.notes).toContain('own tests entered 1 of 4 changed regions the selected tests entered; 2 other test files enter the 3 more, and the budget leaves 1 of them unentered');
+    });
+
+    it('orders by hops as before when a distance was asked', () => {
+      const cut = withinBudget(suiteOf(reading(GAPS), leg(0, 2)), timed, { seconds: 2, asked: true }, home);
+
+      expect(ran(cut)).toEqual([NEAR, OWN].sort());
     });
   });
 

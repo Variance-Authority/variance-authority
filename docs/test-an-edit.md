@@ -248,7 +248,13 @@ it in `0-2` or `3-` above.
 
 This repository's own agents run a narrower line after each edit, as
 `yarn test:loop`: their linter in front of it, and only the changed files' own
-tests, as many as 15 s of recorded test time holds. A test is a file's own when
+tests, then the tests that enter what the own tests left, as many as 15 s of
+recorded test time holds. Classic coverage guides how far it widens: a changed
+function or block that no own test entered, and another selected test did,
+sends the run to the test that enters the most of those, nearest first. A file
+whose own tests entered every changed region stops at them, and a file with no
+own test reaches its nearest tests, however many imports away. That a test
+entered a region says it ran the code, not that it checks it. A test is a file's own when
 it sits in the file's package and enters it: along the edges it ran, it imports
 the file, and imports no other module that imports it directly; a barrel that
 only re-exports it does not count. A test whose own file, setup or
