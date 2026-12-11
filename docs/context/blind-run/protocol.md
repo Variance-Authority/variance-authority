@@ -183,3 +183,22 @@ command that fails there: issue 2307 reports that `proves` judges no break under
 Rstest, and if a run meets that, the run is kept and scored as it is.
 
 The whole passes when all five subjects do.
+
+## Amendment 2, 11 December 2026, before the second round
+
+swr was opened for the after-change runs, so it can no longer stand for a
+subject the skill was not tuned on. The second round needs a new held-out
+subject with the same runners. It applies to the second round only.
+
+**Subject D2 is `BabylonJS/Spector.js`**, at
+`0e8d1fc6d127ed03c1dcc457858682e7de5115d7`: a WebGL debugger, one package in
+TypeScript with an `mcp` folder beside it, `jest` `^30.5.2`, `@playwright/test`
+`^1.65.0`, and 35 test files by name. It was chosen from that metadata, with no
+source or test read. It takes D's place in the second round, and the rule on
+replacing a subject covers it as it covered D.
+
+The second round runs from one build of `origin/main` with the pull requests
+that answer the first round's causes merged into it, named with its commit in
+the round's record. Every subject is set up again from that build, its record
+made again, and the skills are the ones that build ships. The request, the
+agent, the limits, the scoring and the pass are unchanged.
