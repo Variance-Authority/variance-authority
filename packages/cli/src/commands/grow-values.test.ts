@@ -151,8 +151,8 @@ describe('variance grow --function, on what its cases handed', () => {
         { name: 'o.constructor', handed: [{ class: 'function', cases: 2 }], unhanded: [{ class: 'undefined', tier: 1, line: 2, guard: 'o.constructor === undefined' }] },
       ],
     }]);
-    // A path holds what its parameter holds, so its guards are no axis of their own among the states.
-    expect((await values(root))[0]).not.toHaveProperty('states');
+    // An object handed again may hold another state below it, so a path's guard is an axis of the states.
+    expect((await values(root))[0]).toMatchObject({ states: { axes: [{ line: 2, guard: 'o.constructor === undefined' }], reached: [{ outcomes: ['false'] }] } });
   });
 
   it('lists an element a guard tests under its parameter, as the note spells its path', async () => {
@@ -306,7 +306,7 @@ describe('variance grow --function, on what its cases handed', () => {
       '      no case moved from true, truthy to true, falsy',
       '      no case moved from false, truthy to true, truthy',
       '      and 3 more moves no case made; --limit widens it',
-      '      moves of 1 call unread: no component instance is known for it',
+      '      moves of 1 call unread: no component instance, nor object a guard reads below, is known for it',
     ].join('\n'));
     expect(await values(root)).toMatchObject([{
       states: { moves: { made: [{ from: ['true', 'truthy'], to: ['false', 'truthy'], cases: [charges] }], unmade: 5, unread: 1 } },
@@ -324,11 +324,29 @@ describe('variance grow --function, on what its cases handed', () => {
     expect(out).not.toContain('no case moved from true, truthy to false, truthy');
   });
 
+  it('names the moves one object made across the plain calls it was handed to, where a guard reads a path below it', async () => {
+    const text = [
+      'export function charge(store: { status: string }): boolean {',
+      "  if (store.status === 'loading') return true;",
+      '  return false;',
+      '}',
+      '',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    told.stories = new Map([
+      [CHARGES, ["handed store=ref1 Object, store.status='loading'", "handed store=ref1 Object, store.status='failed'"]],
+      [USES, ["handed store=ref2 Object, store.status='loading'"]],
+    ]);
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain(['      moved from true to false: charges', '      no case moved from false to true'].join('\n'));
+  });
+
   it('says the moves are unread where no call says which component instance it rendered', async () => {
     const root = await charged();
     told.stories = new Map([[CHARGES, ["handed n=5, s='a', note='x'", "handed n=0, s='a', note='x'"]]]);
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
-    expect(out).toContain('\n      moves between them unread: no two of them are shown for a known component instance\n');
+    expect(out).toContain('\n      moves between them unread: no two of them are shown for a known component instance or object\n');
     expect(out).not.toContain('no case moved');
   });
 

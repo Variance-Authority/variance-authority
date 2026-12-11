@@ -85,6 +85,8 @@ export interface HandedNotes {
   readonly notes: readonly string[];
   /** The story dropped visits or notes, so the function may have been handed more. */
   readonly partial?: boolean;
+  /** The case ran in two or more pages, each numbering its objects from one, so a ref names no one object across its notes. */
+  readonly pages?: true;
 }
 
 const FAMILIES: readonly (readonly string[])[] = [
@@ -121,7 +123,8 @@ const TYPE_CLASS: Readonly<Record<string, string>> = {
 /** A note's next `name=`: a binding, or a path one level below it (`o.constructor`, `key[1]`). */
 const NAME = /^([\p{ID_Start}$_][\p{ID_Continue}$]*(?:\.[\p{ID_Start}$_][\p{ID_Continue}$]*|\[\d+\])?)=/u;
 /** The binding a path starts with. */
-const BINDING = /^[^.[]+/u;
+/** The parameter or local a name or a path below it starts with: `o` of `o.constructor` and of `key[1]`. */
+export const BINDING = /^[^.[]+/u;
 /** The classes of a value that holds no path a note could give. */
 // Below these the code throws, so no case can hold a value at a path there.
 const THROWS = new Set(['undefined', 'null']);

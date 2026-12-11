@@ -7,13 +7,15 @@
  * are every combination of the ways each parameter's guards can go together, as
  * a handed value or a class no case handed (`offered`) sends them; each one
  * no call reached is a gap, named with the reached case it is fewest parameters
- * from and what to hand that case to take it there. Which of the reached states
- * one component instance moved between is `movesOf`'s. Nothing here reads a file.
+ * from and what to hand that case to take it there. A path below a parameter is
+ * an axis as the parameter is: an object handed again holds a state of its own.
+ * Which of the reached states one component instance, or one object handed to
+ * plain calls, moved between is `movesOf`'s. Nothing here reads a file.
  */
 
-import { renderedOf } from '../story/rendered.js';
+import { renderedOf, type Rendered } from '../story/rendered.js';
 import { movesOf, type StateCall, type StateCalls, type StateMoves } from './grow-moves.js';
-import { classOf, guardText, handedOf, offered, outcome, valueOf, type HandedCandidate, type HandedNotes, type ParameterGuard } from './grow-values.js';
+import { BINDING, classOf, guardText, handedOf, offered, outcome, valueOf, type HandedCandidate, type HandedNotes, type ParameterGuard } from './grow-values.js';
 
 /** One guard a state is read by. */
 export interface StateAxis {
@@ -85,15 +87,19 @@ export function statesOf(
   const names = [...new Set(ordered.map((guard) => guard.name))];
   const at = names.map((name) => ordered.flatMap((guard, index) => (guard.name === name ? [index] : [])));
 
+  // A plain call is one object's where it was handed, at the first parameter a guard reads a path below, an object the tap
+  // named by its ref: the object carries the state the function branches on, so two calls of it in a row are a move.
+  const carriers = parameters.filter((name) => ordered.some((guard) => guard.name !== name && BINDING.exec(guard.name)?.[0] === name));
   const reached = new Map<string, { outcomes: StateOutcomes; cases: string[] }>();
   const shown = new Map<string, Set<string>>();
   const stories: StateCalls[] = [];
-  for (const { case: one, notes, partial } of handed) {
+  for (const { case: one, notes, partial, pages } of handed) {
     const calls: StateCall[] = [];
+    const handings = new Map<string, number>();
     stories.push({ case: one, calls, ...(partial === true ? { partial } : {}) });
     for (const note of notes) {
       const call = handedOf(note, parameters);
-      const rendered = renderedOf(note);
+      const rendered = renderedOf(note) ?? (pages === true ? undefined : handing(call, handings));
       if (call.size === 0) {
         // A render whose note was cut before it shows a value still happened, in any state.
         if (rendered !== undefined) calls.push({ rendered, outcomes: ordered.map(() => null) });
@@ -109,6 +115,16 @@ export function statesOf(
       const state = reached.get(key) ?? reached.set(key, { outcomes, cases: [] }).get(key)!;
       if (!state.cases.includes(one)) state.cases.push(one);
     }
+  }
+  // Each object's calls in a case, numbered in the order the story holds them, as a component's renders are.
+  function handing(call: ReadonlyMap<string, string>, handings: Map<string, number>): Rendered | undefined {
+    for (const name of carriers) {
+      const ref = /^(ref\d+) /u.exec(call.get(name) ?? '')?.[1];
+      if (ref === undefined) continue;
+      const instance = `${name}=${ref}`;
+      return { instance, render: handings.set(instance, (handings.get(instance) ?? 0) + 1).get(instance)! };
+    }
+    return undefined;
   }
   const states = [...reached.values()];
   if (states.length === 0) return { axes, reached: [], missing: [], unreached: 0 };

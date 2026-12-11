@@ -4,8 +4,10 @@
  * of the states `statesOf` found one mounted component went between, and which
  * no case took it between. A component's own `handed` note says its instance
  * and render, `#3.2`, so a move is two renders of one instance in a row that
- * stand in different states. Two components mounted apart are two starts and no
- * move, and a call that says no instance is no part of one. A render React
+ * stand in different states. A plain call is numbered as a render of the object
+ * it was handed where a guard reads below it (`statesOf`'s). Two components
+ * mounted apart are two starts and no move, and a call of neither is no part of
+ * one. A render React
  * began and dropped is a render here: its note says nothing of the commit.
  * A move the stories do not settle, because a render was lost or its instance is
  * not known, is not called unmade.

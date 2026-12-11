@@ -242,3 +242,32 @@ describe('the moves one component instance made between states', () => {
     expect(moves).toMatchObject({ missing: [{ from: LOADS, to: SHOWS }], unmade: 2 });
   });
 });
+
+describe('the moves one object made between states, across the plain calls it was handed to', () => {
+  const PARAMS = ['store', 'action'];
+  const STATUS: ParameterGuard = { name: 'store.status', subject: 'value', test: 'compare', operator: '===', literal: '"loading"', line: 2 };
+  const apply = (store: string, status: string) => `handed store=${store} Object, action=ref90 Object, store.status='${status}'`;
+  const [LOADS, FAILS] = [['true'], ['false']];
+  const movesOf = (...handed: Parameters<typeof statesOf>[2]) => statesOf(PARAMS, [STATUS], handed).moves;
+
+  it('are two calls in a row handed one object whose path a guard reads, and the way back no case took is listed', () => {
+    expect(movesOf(
+      { case: 'fails', notes: [apply('ref1', 'loading'), apply('ref1', 'failed')] },
+      { case: 'loads', notes: [apply('ref2', 'loading')] },
+    )).toEqual({ made: [{ from: LOADS, to: FAILS, cases: ['fails'] }], missing: [{ from: FAILS, to: LOADS }], unmade: 1, undecided: 0, unread: 0 });
+  });
+
+  it('are none between two objects', () => {
+    expect(movesOf({ case: 'two', notes: [apply('ref1', 'loading'), apply('ref2', 'failed')] })).toMatchObject({ made: [], unmade: 2, unread: 0 });
+  });
+
+  it('are unread for an object no guard reads a path below', () => {
+    const OWN: ParameterGuard = { name: 'action', subject: 'value', test: 'nullish', line: 2 };
+    const call = (action: string) => `handed store=ref1 Object, action=${action}`;
+    expect(statesOf(PARAMS, [OWN], [{ case: 'a', notes: [call('ref2 Object'), call('undefined')] }]).moves).toEqual({ unread: 2 });
+  });
+
+  it('are unread where the case ran in two pages, whose refs each number from one', () => {
+    expect(movesOf({ case: 'pages', pages: true, notes: [apply('ref1', 'loading'), apply('ref1', 'failed')] })).toEqual({ unread: 2 });
+  });
+});

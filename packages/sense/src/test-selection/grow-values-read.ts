@@ -15,7 +15,7 @@ import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
-import { valuesOf, type ParameterValues } from './grow-values.js';
+import { BINDING, valuesOf, type ParameterValues } from './grow-values.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
 import type { GrowAreaOf, GrowRegion } from './grow-area.js';
 
@@ -100,8 +100,8 @@ export function valuesRead(
     const ran = stories
       .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
       .map((entry) => {
-        const { partial, handed } = toldBy(entry.path);
-        return { case: `${entry.file}\0${entry.name}`, partial, notes: handed.get(placeKey(row)) };
+        const { partial, pages, handed } = toldBy(entry.path);
+        return { case: `${entry.file}\0${entry.name}`, partial, ...(pages ? { pages } : {}), notes: handed.get(placeKey(row)) };
       });
     const stopping = ran.flatMap(({ notes, ...one }) => (notes === undefined ? [] : [{ ...one, notes }]));
     // A story that stopped at the function and lost what it was handed there, or kept a note cut at the tap's length,
@@ -113,8 +113,8 @@ export function valuesRead(
     const reached = new Set(reaching.map((one) => one.case)).size;
     // What a partial story dropped may hold a move, so one that kept no note of the function is told too.
     const calls = ran.filter((one) => one.partial || (one.notes ?? []).length > 0).map((one) => ({ ...one, notes: one.notes ?? [] }));
-    // A path holds what its parameter holds, so only a parameter's own guards are an axis of the states.
-    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => own!.parameters.includes(guard.name)), calls, limit);
+    // A parameter and each path below it are axes of the states: an object handed again may hold another state there.
+    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => own!.parameters.includes(BINDING.exec(guard.name)![0])), calls, limit);
     return [{
       ...at,
       stories: reached,
@@ -139,6 +139,8 @@ export function valuesRead(
 interface Told {
   /** Whether the story dropped visits or notes, or lost a page. */
   readonly partial: boolean;
+  /** Whether the case ran in two or more pages, each numbering its instances and objects from one. */
+  readonly pages?: true;
   /** Every `handed` and `returned` note by the place it stands on ({@link placeKey}): none under a place it stopped at and said nothing of, and no entry for one it never stopped at. */
   readonly handed: ReadonlyMap<string, readonly string[]>;
 }
@@ -154,7 +156,7 @@ function toldOf(route: Route): Told {
     if (notes === undefined) handed.set(key, notes = []);
     for (const said of stop.said ?? []) if (said.startsWith('handed ') || said.startsWith('returned ')) notes.push(told(said));
   }
-  return { partial: route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true, handed };
+  return { partial: route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true, ...(route.documents === undefined ? {} : { pages: true as const }), handed };
 }
 
 /**
