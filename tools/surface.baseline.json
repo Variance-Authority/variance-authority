@@ -3245,6 +3245,7 @@
         "ripgrepNative": "function",
         "runGraphOf": "function",
         "saturationNative": "function",
+        "scopeDirectory": "function",
         "seedPaths": "function",
         "shadowReach": "function",
         "shippedFiles": "function",
