@@ -1,4 +1,5 @@
-//! A language's source roots, and which of them hold each top-level name. A
+//! A language's source roots, and which of them hold each top-level name, or
+//! each package directory. A
 //! tree with a manifest per tool has hundreds of roots, and a name no root
 //! holds — `os`, `java.util`, any library — would otherwise ask every one of
 //! them for every candidate file. The index answers the same roots in the same

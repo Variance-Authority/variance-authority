@@ -279,11 +279,13 @@ fn a_package_is_asked_only_of_the_roots_whose_directory_for_it_holds_a_jvm_file(
 
 /// A nested name that matches no file is witnessed at each prefix a file
 /// could take, in the roots that hold that prefix's package: an `Outer.java`
-/// added beside the importer's package would be the file `a.b.Outer.Inner` means,
-/// and a package no root holds yet is witnessed in the importer's own root.
+/// added beside the importer's package would be the file `a.b.Outer.Inner` means.
+/// A root's own directory is never asked for a dotted name, since a type in
+/// the unnamed package cannot be imported.
 #[test]
 fn a_nested_name_that_matches_no_file_is_witnessed_at_each_prefix_in_the_roots_holding_it() {
     let world_files = [
+        ("lib/Loose.java", "class Loose {}\n"),
         ("src/main/java/a/b/Thing.java", "package a.b;\npublic class Thing {}\n"),
         ("src/test/java/a/b/ThingTest.java", "package a.b;\nclass ThingTest {}\n"),
     ];
@@ -293,10 +295,5 @@ fn a_nested_name_that_matches_no_file_is_witnessed_at_each_prefix_in_the_roots_h
     let world = World::new(Some(&known), None).reading(&parsing, &texting);
     let mut tried = Vec::new();
     assert!(resolve(&world, "src/main/java/a/b/Thing.java", "a.b.Outer.Inner", &mut tried).is_empty());
-    // `a/b/Outer` holds no file, so the importer's own root witnesses the name itself.
-    assert_eq!(tried, ["src/main/java/a/b/Outer/Inner.java", "src/main/java/a/b/Outer.java", "src/test/java/a/b/Outer.java"]);
-    // A package no root holds yet is witnessed once, in the importer's own root.
-    let mut tried = Vec::new();
-    assert!(resolve(&world, "src/test/java/a/b/ThingTest.java", "a.c.Fresh", &mut tried).is_empty());
-    assert_eq!(tried, ["src/test/java/a/c/Fresh.java"]);
+    assert_eq!(tried, ["src/main/java/a/b/Outer.java", "src/test/java/a/b/Outer.java"]);
 }

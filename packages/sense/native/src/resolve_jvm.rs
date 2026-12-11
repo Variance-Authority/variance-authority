@@ -139,8 +139,7 @@ pub(crate) fn index(world: &World) -> Index {
 /// file there, so a lookup costs the package's copies, never the world's root
 /// count. A file appearing where a probe found none can change the answer, so
 /// each probe that missed goes to `tried`: each prefix's file, in the roots
-/// that hold that prefix's package, and the name's own file in the importer's
-/// root when no root holds its package yet.
+/// that hold that prefix's package. A package no root holds is not witnessed.
 pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<String>) -> Vec<String> {
     let index = world.jvm_index();
     if let Some(package) = request.strip_suffix(WHOLE_PACKAGE) {
@@ -149,16 +148,11 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<
         return sources_in(world, index.holding_package(&directory), &directory).filter(|path| *path != from).map(str::to_owned).collect();
     }
     let segments: Vec<&str> = request.split('.').collect();
-    // A package no root holds yet is witnessed in the importer's own root,
-    // where its first file is likeliest to appear.
-    let package = segments[..segments.len() - 1].join("/");
-    if index.holding_package(&package).next().is_none() {
-        if let Some(own) = from.rfind('/').and_then(|cut| index.root_of.get(&from[..cut])) {
-            tried.push(at(own, &format!("{}{}", segments.join("/"), JVM_FILES[0])));
-        }
-    }
     // The longest prefix that is a file: `a.b.C.Inner` is the file `a/b/C`.
-    for depth in (1..=segments.len()).rev() {
+    // A dotted name never means a file in a root's own directory: a type in
+    // the unnamed package cannot be imported.
+    let shallowest = if segments.len() > 1 { 2 } else { 1 };
+    for depth in (shallowest..=segments.len()).rev() {
         let relative = segments[..depth].join("/");
         let mut copies: Vec<(&str, String)> = Vec::new();
         for root in index.holding_package(&segments[..depth - 1].join("/")) {
