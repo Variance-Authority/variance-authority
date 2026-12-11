@@ -1,0 +1,584 @@
+{
+ "excalidraw": {
+  "pin": "02fbf77ded170d9405ca7c4b94f30c4652d8278a",
+  "real": [
+   {
+    "sha": "02fbf77ded170d9405ca7c4b94f30c4652d8278a",
+    "title": "fix(editor): fix arrow label hitboxes over overlapping elements and related selection issues (#12957)",
+    "source": [
+     "packages/element/src/collision.ts",
+     "packages/element/src/distance.ts",
+     "packages/element/src/linearElementEditor.ts",
+     "packages/element/src/textElement.ts",
+     "packages/excalidraw/components/App.arrowText.ts",
+     "packages/excalidraw/components/App.text.ts",
+     "packages/excalidraw/components/App.tsx"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/element/collision.test.tsx"
+     },
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/element/linearElementEditor.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "cf895ebf57b263d620b587c03b4320af9b5802b9",
+    "title": "fix(editor): open element links on tap in the non-interactive editor (#12948)",
+    "source": [
+     "packages/excalidraw/components/App.tsx"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/interactivity.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "226831368ade0e3af4946ca87c79b00a1bb10b86",
+    "title": "fix(editor): keep the selection when a long-press opens the context menu (#12920)",
+    "source": [
+     "packages/excalidraw/components/App.selectionTool.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/contextmenu.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "c22fb7990998bc16cc5643b5e91f071032e25fb2",
+    "title": "fix(editor): detect pasted CSV with quoted cells as a chart (#12883)",
+    "source": [
+     "packages/excalidraw/charts/charts.parse.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/charts.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "55f85911b7c4d6c41a8e3db745026cf6a569de22",
+    "title": "fix(editor): route elbow arrows after their bound elements in multi-element resize and rotate (#12562)",
+    "source": [
+     "packages/element/src/resizeElements.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/element/resize.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "4ad1c828a43f06a0526ac9c72d8a07031bce9891",
+    "title": "feat(editor): show recently used commands that fit the selection in the command palette (#12882)",
+    "source": [
+     "packages/excalidraw/actions/actionProperties.tsx",
+     "packages/excalidraw/components/CommandPalette/CommandPalette.tsx"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/commandPalette.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "d9c9e1cedb295af1f2357394464c486fd66be23f",
+    "title": "feat(editor): command palette fixes + more commands (#12837)",
+    "source": [
+     "packages/excalidraw/actions/actionAddToLibrary.ts",
+     "packages/excalidraw/actions/actionClipboard.tsx",
+     "packages/excalidraw/actions/actionCropEditor.tsx",
+     "packages/excalidraw/actions/actionDistribute.tsx",
+     "packages/excalidraw/actions/actionExport.tsx",
+     "packages/excalidraw/actions/actionFrame.ts",
+     "packages/excalidraw/actions/actionToggleShapeSwitch.tsx",
+     "packages/excalidraw/components/CommandPalette/CommandPalette.tsx",
+     "packages/excalidraw/components/main-menu/DefaultItems.tsx"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/__snapshots__/contextmenu.test.tsx.snap"
+     },
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/commandPalette.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "597a2c8fcbfba4f99d3a4d3b0758c663eb18657c",
+    "title": "fix(editor): retry Mermaid chunks that fail to load before asking for a reload (#12868)",
+    "source": [
+     "packages/excalidraw/components/TTDDialog/TTDDialog.tsx",
+     "packages/excalidraw/components/TTDDialog/common.ts",
+     "packages/excalidraw/components/TTDDialog/types.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/MermaidToExcalidraw.test.tsx"
+     }
+    ]
+   }
+  ],
+  "refactor": [
+   {
+    "sha": "51dbd4831b5ae5bdd0efa30e51e345a7d2ee66df",
+    "title": "refactor: make element type conversion more generic (#9504)",
+    "source": [
+     "packages/common/src/utils.ts",
+     "packages/element/src/selection.ts",
+     "packages/element/src/typeChecks.ts",
+     "packages/element/src/types.ts",
+     "packages/excalidraw/actions/actionProperties.tsx",
+     "packages/excalidraw/components/ConvertElementTypePopup.tsx",
+     "packages/excalidraw/components/Range.tsx",
+     "packages/excalidraw/scene/index.ts"
+    ],
+    "tests": [
+     {
+      "status": "A",
+      "file": "packages/common/src/utils.test.ts"
+     },
+     {
+      "status": "D",
+      "file": "packages/excalidraw/tests/utils.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "ff2ed5d26a9d0e4af6899d28833542e45dd7f829",
+    "title": "refactor: change movePoints pointUpdates type (#9499)",
+    "source": [
+     "packages/common/src/utility-types.ts",
+     "packages/element/src/binding.ts",
+     "packages/element/src/flowchart.ts",
+     "packages/element/src/linearElementEditor.ts",
+     "packages/element/src/types.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/linearElementEditor.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "fa05ae1230079eeb1b87d900236ceb3260103e90",
+    "title": "refactor: remove `defaultProps` (#9035)",
+    "source": [
+     "packages/excalidraw/components/ToolButton.tsx"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "107eae3916d293e9431d3fda61fe3a7c1398a90d",
+    "title": "refactor: separate resizing logic from pointer (#8155)",
+    "source": [
+     "packages/excalidraw/actions/actionFlip.ts",
+     "packages/excalidraw/components/App.tsx",
+     "packages/excalidraw/components/Stats/Dimension.tsx",
+     "packages/excalidraw/components/Stats/MultiDimension.tsx",
+     "packages/excalidraw/components/Stats/utils.ts",
+     "packages/excalidraw/element/resizeElements.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/excalidraw/tests/resize.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "d426cc968d49071749c0d831490501cf572eb571",
+    "title": "refactor: remove portal as it is no longer needed (#7623)",
+    "source": [
+     "excalidraw-app/collab/Collab.tsx",
+     "excalidraw-app/data/index.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "excalidraw-app/tests/collab.test.tsx"
+     }
+    ]
+   },
+   {
+    "sha": "c72e853c852a1dc3169e16567ba4fa51bd4c2291",
+    "title": "refactor: editor events sub/unsub refactor (#7483)",
+    "source": [
+     "packages/excalidraw/components/App.tsx",
+     "packages/excalidraw/emitter.ts",
+     "packages/excalidraw/types.ts",
+     "packages/excalidraw/utils.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "7bd6496854d95ea3b25576308a4b47cdac20b3fa",
+    "title": "refactor: Fix Typo (#7445)",
+    "source": [
+     "packages/excalidraw/components/App.tsx",
+     "packages/excalidraw/types.ts"
+    ],
+    "tests": []
+   }
+  ]
+ },
+ "hono": {
+  "pin": "4768f6665e5f5d3ed9c6dfe6ed80760669305fcc",
+  "real": [
+   {
+    "sha": "ee089794347e66f4925db1419c1ee0844ffe33e0",
+    "title": "fix(method-override): compare the Content-Type media type without regard to case (#5740)",
+    "source": [
+     "src/middleware/method-override/index.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "src/middleware/method-override/index.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "528c479b63adac93f403633915be864ea9a80626",
+    "title": "fix(client): escape the parameter name in replaceUrlParam (#5739)",
+    "source": [
+     "src/client/utils.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "src/client/utils.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "3df015d5a915268135baa95f744fa07c8a0ac2d7",
+    "title": "fix(router): reject a regex parameter that starts with ^ in RegExpRouter and PatternRouter (#5738)",
+    "source": [
+     "src/router/pattern-router/router.ts",
+     "src/router/reg-exp-router/node.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "src/hono.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "src/router/pattern-router/router.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "src/router/reg-exp-router/router.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "408dd6b24538c3d4c58b25d8a1ce4347de6bc675",
+    "title": "fix(router): pass the route path to UnsupportedPathError in LinearRouter and PatternRouter (#5737)",
+    "source": [
+     "src/router/linear-router/router.ts",
+     "src/router/pattern-router/router.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "src/router/linear-router/router.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "src/router/pattern-router/router.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "e04b4f2fd72bf9f91b124ad6d422bc7eee39a074",
+    "title": "fix(linear-router): reject a literal suffix after a regex parameter (#5736)",
+    "source": [
+     "src/router/linear-router/router.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "src/router/linear-router/router.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "397574c1a3839429e322e489f9ef4a7b4e4b2fa5",
+    "title": "fix(linear-router): match a regex parameter that matches zero characters (#5735)",
+    "source": [
+     "src/router/linear-router/router.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "src/router/linear-router/router.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "79bd2775db214be949e258783caed80ac1e11d06",
+    "title": "fix(linear-router): match a regex parameter with a lazy quantifier (#5733)",
+    "source": [
+     "src/router/linear-router/router.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "src/router/linear-router/router.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "1821a1c1624d177dd2fc1e371dec00af0e2ded48",
+    "title": "fix(jsx/dom): take only a function returned by a ref callback as its cleanup (#5709)",
+    "source": [
+     "src/jsx/dom/render.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "src/jsx/dom/index.test.tsx"
+     }
+    ]
+   }
+  ],
+  "refactor": [
+   {
+    "sha": "dac5d5794c6134711e469c5e69d09cd6274e1fc1",
+    "title": "refactor(on-handler): use forEach for consistent handler iteration (#5326)",
+    "source": [
+     "src/hono-base.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "21b44b6db6118fc77fabb49832fc4cadd0ef8ec8",
+    "title": "refactor(aws-lambada): remove FIXME in `@ts-expect-error` (#5130)",
+    "source": [
+     "src/adapter/aws-lambda/handler.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "5ef800ee4500bbf5f270bba9d2b743eb3ddb64b6",
+    "title": "refactor(timing): Test/add test for middleware timing (#4991)",
+    "source": [
+     "src/middleware/timing/timing.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "src/middleware/timing/index.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "8e2cccc2fb3899519e43c774d0626cebaf79fe5a",
+    "title": "refactor(language): Test/improve tests on languages middleware (#4980)",
+    "source": [
+     "src/middleware/language/language.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "src/middleware/language/index.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "a5be555b3163236909f5699f783bbd03e28ea226",
+    "title": "refactor: use `unique symbol` for more accurate typing. (#4651)",
+    "source": [
+     "src/request/constants.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "d130f76cb105bb57c48ac487943116ae7a32c74e",
+    "title": "refactor(jwks): mark allowedAlgorithms, so the user can pass a `const` array (#4641)",
+    "source": [
+     "src/utils/jwt/jwt.ts",
+     "src/utils/jwt/types.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "41ee1bba727fff0d8e096e8c5f602b13e64af1c0",
+    "title": "refactor(client): refactor `HonoURL` types (#4592)",
+    "source": [
+     "src/client/types.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "d8ea652ab9fbe42e482bbcfb3764b378116b74b2",
+    "title": "refactor(hono-base): add type annotations (#4591)",
+    "source": [
+     "src/hono-base.ts"
+    ],
+    "tests": []
+   }
+  ]
+ },
+ "actual": {
+  "pin": "10a8b3486f73d46021ffda6a24bd581c5e70a8d5",
+  "real": [
+   {
+    "sha": "4b866927048a3c709cb7960fc15f7874f356e130",
+    "title": "fix registering a local file with a server (#9895)",
+    "source": [
+     "packages/loot-core/src/server/sync/index.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/desktop-client/src/sync-events.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/main.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/sync/sync.property.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/sync/sync.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/sync-server/src/app-sync.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "2a58761f6c154f7fefc2b4d1a575edd0f84857f2",
+    "title": "feat: implement regex formulas (#9236)",
+    "source": [
+     "packages/loot-core/src/shared/formulas/customFunctions.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/rules/formula-action.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "a89df960fa623c0051badd27992f52bbfcf669a5",
+    "title": "fix db query types that did not match the selected columns (#9774)",
+    "source": [
+     "packages/loot-core/src/server/accounts/sync.ts",
+     "packages/loot-core/src/server/aql/schema/executors.ts",
+     "packages/loot-core/src/server/budget/actions.ts",
+     "packages/loot-core/src/server/budget/app.ts",
+     "packages/loot-core/src/server/db/index.ts",
+     "packages/loot-core/src/server/models.ts",
+     "packages/loot-core/src/server/tools/app.ts",
+     "packages/loot-core/src/server/transactions/merge.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "6aa9dba614c8ea1799b926acfddd2245189e49b7",
+    "title": "fix(api): await the batch update in deleteTransaction (#9602)",
+    "source": [
+     "packages/loot-core/src/server/api.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/api/methods.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/api.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "3b8bba71c3bfd1184074563e1dd56c4d867d97d4",
+    "title": "fix: budget a schedule template without an amount as 0 (#9613)",
+    "source": [
+     "packages/loot-core/src/server/budget/schedule-template.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/budget/schedule-template.db.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "c58dd37c59d6b51094bf14b6778df719d3e176cb",
+    "title": "feat(api): expose dashboard and widget management methods (#8981)",
+    "source": [
+     "packages/loot-core/src/server/dashboard/app.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/api/methods.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/dashboard/app.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "5897cfa65afec3d0252d7467e5b7a033fb66900b",
+    "title": "fix: reject invalid category group updates (#8856) (#9374)",
+    "source": [
+     "packages/loot-core/src/server/budget/app.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/api/methods.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/budget/app.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "9e80790d6813de89304dad3a7452d7ee31dea816",
+    "title": "fix: api allow partial category updates without name (#8857) (#9258)",
+    "source": [
+     "packages/loot-core/src/server/budget/app.ts",
+     "packages/loot-core/src/server/db/index.ts"
+    ],
+    "tests": [
+     {
+      "status": "A",
+      "file": "packages/loot-core/src/server/budget/app.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/db/index.test.ts"
+     }
+    ]
+   }
+  ],
+  "refactor": []
+ }
+}

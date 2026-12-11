@@ -120,6 +120,7 @@ fn parse_rows(stored: &Stored, columns: &Parses) -> Result<(), String> {
         (columns.binding_member_binding, "binding member bindings"),
         (columns.binding_member_name, "binding member names"),
         (columns.binding_within_name, "binding member paths"),
+        (columns.supertype_name, "supertype names"),
     ] {
         held(stored, column, what)?;
     }

@@ -209,7 +209,12 @@ The answer prints a key for its marks. What the key leaves out:
 - `» text` under a step is a line the code emitted at that step: a `console`
   line as `console.log …`, an Eyes entry as `eyes …` with a query's arguments
   and what it found, a `vae` announcement as `vae …`. `» handed a=1, b=ref2
-  Object` is what the function was bound to on entry, and `» holds …` what a
+  Object` is what the function was bound to on entry, `» gave total=12` and
+  `» threw parse=RangeError 'no *'` a primitive its own `return` gave and what
+  its own `throw` threw, once a test for each value, a callback under the
+  name the walk gives it (`gave f/map.arg0=2`) and an `async` function's
+  `return p` of a promise not at all, where `return await p` is said, and
+  `» holds …` what a
   module's top level declared: at its step when the test loaded it, in the
   header for every test that goes through it when it loaded with the file. One ref is one object everywhere in
   the run: the same ref at two steps is the same value handed on. Lines

@@ -1,0 +1,56 @@
+name: agent label
+
+# `agent:debugging` says a session is working on a pull request, and the session
+# that put it on is often gone when the head's checks finish: nothing wakes it.
+# This takes the label off once every check on the head but `site` has
+# passed, unless a cycle put it on again after they finished. A red head keeps
+# it: a failure is what does reach a session. It puts nothing on.
+# `tools/agent-label.mjs` holds the rule and says why.
+#
+# A check finishes as the last job of a workflow run or of an app's check suite,
+# so both end events run it. GitHub sends no `check_suite` event for a suite of
+# its own Actions, hence the workflows by name: every one that checks a pull
+# request's head. A new workflow that does joins the list, or a pull request
+# it finishes last on keeps the label. Both events run only from the default
+# branch, with its copy of this file, so nothing a pull request changes runs
+# here.
+
+on:
+  workflow_run:
+    workflows: [check, variance, ci-image]
+    types: [completed]
+  check_suite:
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  checks: read
+  statuses: read
+  pull-requests: write
+
+jobs:
+  take-off:
+    # A run on `main` names no pull request. A run can name a fork's own
+    # pull requests, by that fork's numbers, so only those based here are judged.
+    if: >-
+      github.event.workflow_run.pull_requests[0] ||
+      github.event.check_suite.pull_requests[0]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/agent-label.mjs
+            tools/github.mjs
+          sparse-checkout-cone-mode: false
+      - name: take the label off what nobody is checking
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPO_ID: ${{ github.event.repository.id }}
+        run: |
+          node tools/agent-label.mjs $(jq -r --argjson id "$REPO_ID" \
+            '(.workflow_run.pull_requests // []) + (.check_suite.pull_requests // []) | .[] | select(.base.repo.id == $id) | .number' \
+            "$GITHUB_EVENT_PATH")

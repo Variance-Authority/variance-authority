@@ -1640,7 +1640,7 @@ parts each package's coverage over its own regions (the figures are
 illustrative):
 
 ```text
-coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests
+coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests; `own` is a share of every source file in the package's folder, or in its declared entry points and what they import, generated code, helpers and files no suite loaded among them
                  regions  coverage  own ≤1 hop  own further  consumers only  nothing  unit   e2e    by
   packages/cli   9,790    81.9%     38.2%       43.7%        0.0%            18.1%    72.4%  41.0%
   packages/help  2,327    88.9%     21.4%       57.7%        9.8%            11.1%    79.1%  12.3%  packages/cli 229
@@ -1650,6 +1650,13 @@ run only by other packages' tests
     tools/            210  packages/cli 210
       uses-of.ts      32   packages/cli 32
       uses.ts         28   packages/cli 28
+what nothing ran, by file
+  packages/cli/                   1,772
+    src/generated/parser.js       1,204
+    src/commands/coverage.ts      311
+    in files no suite loaded      257
+  packages/help/                  258
+    src/tools/render.ts           258
 ```
 
 Every share is over the package's own regions, test files left out, and the
@@ -1678,6 +1685,15 @@ left out. A package here is a row of the table, and a file belongs to the
 deepest one that holds it, so a suite kept at the repository root belongs to
 `.` and everything it runs elsewhere is another package's. `--format json`
 lists every file under `ownership`.
+
+The list after it names the files behind the *nothing* column: for the five
+packages some test ran with the most of it, the package's figure, the five
+files holding the most regions no case called into, and what files no suite
+loaded hold. *Own* is a share of every source file in the package's folder, or
+in its declared entry points and what they import, generated code and helpers
+among them, so a low share can be one file, and the list names it first. The
+files and the line for what no suite loaded add up to the package's figure.
+Under `--at-distance` it names the files behind *not in band* instead.
 
 Owning a region is not the same as testing it closely. A package's own
 integration test can reach a helper four imports down, and an import chain can

@@ -222,7 +222,11 @@ only from that root and from the tests of its own module, the directory whose
 below the repository's top. Of
 the copies left, one in the importer's own source root comes first, then one in
 its own module, then a main copy before a test copy. Copies nothing tells apart
-are each an edge. Kotlin adds one difference: a top-level function may
+are each an edge. Main code never compiles against a test root, so a main
+import of a class whose only files named for it are in test roots reaches no
+file, as an import of a name from a jar does. A wildcard import, and a Kotlin
+name found in a file of its package not named for it, are not held to this yet; a test keeps its best copy, since a test dependency on
+another module's tests is not in the layout. Kotlin adds one difference: a top-level function may
 live in any file of its package, because Kotlin has no filename rule. To select
 Java tests from what they ran rather than from this graph, see [Java
 tests](jvm.md).
