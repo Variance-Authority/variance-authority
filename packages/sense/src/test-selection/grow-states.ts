@@ -15,7 +15,7 @@
 
 import { renderedOf, type Rendered } from '../story/rendered.js';
 import { movesOf, type StateCall, type StateCalls, type StateMoves } from './grow-moves.js';
-import { BINDING, classOf, guardText, handedOf, offered, outcome, valueOf, type HandedCandidate, type HandedNotes, type ParameterGuard } from './grow-values.js';
+import { BINDING, REFERENCE, THROWS, classOf, guardText, handedOf, offered, outcome, valueOf, type HandedCandidate, type HandedNotes, type ParameterGuard } from './grow-values.js';
 
 /** One guard a state is read by. */
 export interface StateAxis {
@@ -66,6 +66,10 @@ export interface ArgumentStates {
 interface Way {
   readonly value: string;
   readonly outcomes: StateOutcomes;
+  /** Only `null` or `undefined` send it, so a path below the parameter holds nothing: the call throws on reading one. */
+  readonly empty?: true;
+  /** A path's way below a parameter that holds nothing, which no guard of the path reads. */
+  readonly absent?: true;
 }
 
 /**
@@ -89,17 +93,19 @@ export function statesOf(
 
   // A plain call is one object's where it was handed, at the first parameter a guard reads a path below, an object the tap
   // named by its ref: the object carries the state the function branches on, so two calls of it in a row are a move.
-  const carriers = parameters.filter((name) => ordered.some((guard) => guard.name !== name && BINDING.exec(guard.name)?.[0] === name));
+  const carrier = parameters.find((name) => ordered.some((guard) => guard.name !== name && BINDING.exec(guard.name)?.[0] === name));
+  // The axes below it, which say whether a step between two of its calls was its own.
+  const own = ordered.flatMap((guard, axis) => (carrier !== undefined && guard.name !== carrier && BINDING.exec(guard.name)?.[0] === carrier ? [axis] : []));
   const reached = new Map<string, { outcomes: StateOutcomes; cases: string[] }>();
   const shown = new Map<string, Set<string>>();
   const stories: StateCalls[] = [];
-  for (const { case: one, notes, partial, pages } of handed) {
+  for (const { case: one, notes, partial, pages, unordered } of handed) {
     const calls: StateCall[] = [];
     const handings = new Map<string, number>();
     stories.push({ case: one, calls, ...(partial === true ? { partial } : {}) });
     for (const note of notes) {
       const call = handedOf(note, parameters);
-      const rendered = renderedOf(note) ?? (pages === true ? undefined : handing(call, handings));
+      const rendered = renderedOf(note) ?? (pages === true || unordered === true ? undefined : handing(call, handings));
       if (call.size === 0) {
         // A render whose note was cut before it shows a value still happened, in any state.
         if (rendered !== undefined) calls.push({ rendered, outcomes: ordered.map(() => null) });
@@ -110,7 +116,7 @@ export function statesOf(
         const value = call.get(guard.name);
         return value === undefined ? null : read(guard, { class: classOf(value), ...valueOf(value) });
       });
-      calls.push({ rendered, outcomes });
+      calls.push({ rendered, outcomes, ...(rendered !== undefined && renderedOf(note) === undefined ? { own } : {}) });
       const key = JSON.stringify(outcomes);
       const state = reached.get(key) ?? reached.set(key, { outcomes, cases: [] }).get(key)!;
       if (!state.cases.includes(one)) state.cases.push(one);
@@ -118,25 +124,28 @@ export function statesOf(
   }
   // Each object's calls in a case, numbered in the order the story holds them, as a component's renders are.
   function handing(call: ReadonlyMap<string, string>, handings: Map<string, number>): Rendered | undefined {
-    for (const name of carriers) {
-      const ref = /^(ref\d+) /u.exec(call.get(name) ?? '')?.[1];
-      if (ref === undefined) continue;
-      const instance = `${name}=${ref}`;
-      return { instance, render: handings.set(instance, (handings.get(instance) ?? 0) + 1).get(instance)! };
-    }
-    return undefined;
+    const ref = carrier === undefined ? undefined : REFERENCE.exec(call.get(carrier) ?? '')?.[1];
+    if (ref === undefined) return undefined;
+    const instance = `${carrier}=${ref}`;
+    return { instance, render: handings.set(instance, (handings.get(instance) ?? 0) + 1).get(instance)! };
   }
   const states = [...reached.values()];
   if (states.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
   const moves = movesOf(states.map((state) => state.outcomes), stories, limit);
   const found = { axes, reached: states, ...(moves === undefined ? {} : { moves }) };
 
-  const ways = names.map((name) => waysOf(ordered.filter((guard) => guard.name === name), [...(shown.get(name) ?? [])]));
+  const held = names.map((name) => waysOf(ordered.filter((guard) => guard.name === name), [...(shown.get(name) ?? [])]));
+  // A path below a parameter some way of which holds nothing holds nothing there too: one way more, which reads nothing.
+  const base = names.map((name) => names.indexOf(BINDING.exec(name)![0]));
+  const ways = held.map((own, k) => (base[k]! >= 0 && base[k] !== k && held[base[k]!]!.some((way) => way.empty) ? [...own, { value: '', outcomes: at[k]!.map(() => null), absent: true as const }] : own));
+  // A path is absent exactly where its parameter holds nothing.
+  const fits = (choice: readonly (Way | undefined)[]): boolean =>
+    choice.every((way, k) => way === undefined || base[k] === k || base[k]! < 0 || choice[base[k]!] === undefined || (choice[base[k]!]!.empty === true) === (way.absent === true));
   const slice = (outcomes: StateOutcomes, k: number): string => JSON.stringify(at[k]!.map((axis) => outcomes[axis]));
   // The way each reached state went for each parameter, or -1 where its note shows no whole way of it.
   const went = states.map((state) => names.map((_, k) => ways[k]!.findIndex((way) => JSON.stringify(way.outcomes) === slice(state.outcomes, k))));
-  const possible = ways.reduce((count, own) => count * own.length, 1);
-  const unreached = possible - went.filter((own) => own.every((index) => index >= 0)).length;
+  const possible = countOf(ways, base);
+  const unreached = possible - went.filter((own) => own.every((index) => index >= 0) && fits(own.map((index, k) => ways[k]![index]))).length;
 
   const missing: MissingState[] = [];
   const seen = new Set(reached.keys());
@@ -148,6 +157,9 @@ export function statesOf(
       for (const differ of choose(names.length, far)) {
         if (!must.every((k) => differ.includes(k))) continue;
         for (const picks of product(differ.map((k) => ways[k]!.filter((_, index) => index !== went[s]![k])))) {
+          const choice = went[s]!.map((index, k) => ways[k]![index]);
+          differ.forEach((k, i) => { choice[k] = picks[i]; });
+          if (!fits(choice)) continue;
           const outcomes = [...state.outcomes];
           differ.forEach((k, i) => at[k]!.forEach((axis, j) => { outcomes[axis] = picks[i]!.outcomes[j]!; }));
           const key = JSON.stringify(outcomes);
@@ -160,6 +172,17 @@ export function statesOf(
     }
   }
   return { ...found, missing, unreached };
+}
+
+/** How many choices of one way per name fit: below a way that holds nothing, each path takes its absent way alone. */
+function countOf(ways: readonly (readonly Way[])[], base: readonly number[]): number {
+  const below = (k: number): number[] => base.flatMap((of, j) => (of === k && j !== k ? [j] : []));
+  return ways.reduce((count, own, k) => {
+    if (base[k] !== k && base[k]! >= 0) return count;
+    const paths = below(k);
+    const per = own.reduce((sum, way) => sum + paths.reduce((product, j) => product * (way.empty === true ? 1 : ways[j]!.filter((one) => one.absent !== true).length), 1), 0);
+    return count * per;
+  }, 1);
 }
 
 /**
@@ -183,7 +206,8 @@ function waysOf(own: readonly ParameterGuard[], values: readonly string[]): read
   if (found.size === 0) return [{ value: '', outcomes: own.map(() => null) }];
   return [...found.values()].map(({ outcomes, sending }) => {
     const alone = sending.find((one) => classes.get(one.class)!.size === 1);
-    return { value: alone?.class ?? sending.find((one) => one.shown !== undefined)?.shown ?? sending[0]!.class, outcomes };
+    const empty = sending.every((one) => THROWS.has(one.class));
+    return { value: alone?.class ?? sending.find((one) => one.shown !== undefined)?.shown ?? sending[0]!.class, outcomes, ...(empty ? { empty } : {}) };
   });
 }
 

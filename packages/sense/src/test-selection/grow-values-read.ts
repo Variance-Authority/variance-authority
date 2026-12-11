@@ -100,8 +100,9 @@ export function valuesRead(
     const ran = stories
       .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
       .map((entry) => {
-        const { partial, pages, handed } = toldBy(entry.path);
-        return { case: `${entry.file}\0${entry.name}`, partial, ...(pages ? { pages } : {}), notes: handed.get(placeKey(row)) };
+        const { partial, pages, unordered, handed } = toldBy(entry.path);
+        const key = placeKey(row);
+        return { case: `${entry.file}\0${entry.name}`, partial, ...(pages ? { pages } : {}), ...(unordered.has(key) ? { unordered: true as const } : {}), notes: handed.get(key) };
       });
     const stopping = ran.flatMap(({ notes, ...one }) => (notes === undefined ? [] : [{ ...one, notes }]));
     // A story that stopped at the function and lost what it was handed there, or kept a note cut at the tap's length,
@@ -141,6 +142,8 @@ interface Told {
   readonly partial: boolean;
   /** Whether the case ran in two or more pages, each numbering its instances and objects from one. */
   readonly pages?: true;
+  /** Each place two of whose steps one folded loop holds, so its notes stand by step and not in the order they were said. */
+  readonly unordered: ReadonlySet<string>;
   /** Every `handed` and `returned` note by the place it stands on ({@link placeKey}): none under a place it stopped at and said nothing of, and no entry for one it never stopped at. */
   readonly handed: ReadonlyMap<string, readonly string[]>;
 }
@@ -149,14 +152,20 @@ function toldOf(route: Route): Told {
   // Each page document numbers its instances from one, so where a case ran in two, a number says no one instance.
   const told = (said: string): string => (route.documents === undefined ? said : unrendered(said));
   const handed = new Map<string, string[]>();
-  for (const { stop } of numbered(route)) {
+  const loops = new Map<string, Set<number>>();
+  const unordered = new Set<string>();
+  for (const { stop, heads } of numbered(route)) {
     if (stop === undefined || !('place' in stop)) continue;
     const key = placeKey(stop.place);
+    // A fold adds a loop's passes step by step, so a place at two steps of one loop has its notes gathered by step.
+    const within = loops.get(key) ?? loops.set(key, new Set()).get(key)!;
+    if (heads.some((head) => within.has(head))) unordered.add(key);
+    for (const head of heads) within.add(head);
     let notes = handed.get(key);
     if (notes === undefined) handed.set(key, notes = []);
     for (const said of stop.said ?? []) if (said.startsWith('handed ') || said.startsWith('returned ')) notes.push(told(said));
   }
-  return { partial: route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true, ...(route.documents === undefined ? {} : { pages: true as const }), handed };
+  return { partial: route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true, ...(route.documents === undefined ? {} : { pages: true as const }), unordered, handed };
 }
 
 /**

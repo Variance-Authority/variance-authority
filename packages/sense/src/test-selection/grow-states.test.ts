@@ -267,7 +267,38 @@ describe('the moves one object made between states, across the plain calls it wa
     expect(statesOf(PARAMS, [OWN], [{ case: 'a', notes: [call('ref2 Object'), call('undefined')] }]).moves).toEqual({ unread: 2 });
   });
 
+  it('are unread where a loop the story folded holds the function at two steps, whose passes stand gathered by step', () => {
+    expect(movesOf({ case: 'folded', unordered: true, notes: [apply('ref1', 'loading'), apply('ref1', 'loading'), apply('ref1', 'failed'), apply('ref1', 'failed')] })).toEqual({ unread: 4 });
+  });
+
+  it('are keyed by the first parameter a guard reads below alone, so a call that holds no object there is unread', () => {
+    const KEY: ParameterGuard = { name: 'action.type', subject: 'value', test: 'nullish', line: 3 };
+    const call = (store: string, status: string) => `handed store=${store}, action=ref9 Object, store.status='${status}', action.type=undefined`;
+    expect(statesOf(PARAMS, [STATUS, KEY], [{ case: 'a', notes: [call('undefined', 'loading'), call('undefined', 'failed')] }]).moves).toEqual({ unread: 2 });
+  });
+
+  it('are not made by an object whose own paths stayed where they were, as a config handed beside the state', () => {
+    const STRICT: ParameterGuard = { name: 'config.strict', subject: 'value', test: 'truthy', line: 2 };
+    const LOADING: ParameterGuard = { name: 'state.status', subject: 'value', test: 'compare', operator: '===', literal: '"loading"', line: 3 };
+    const call = (state: string, status: string) => `handed config=ref1 Object, state=${state} Object, config.strict=true, state.status='${status}'`;
+    expect(statesOf(['config', 'state'], [STRICT, LOADING], [{ case: 'two objects', notes: [call('ref2', 'loading'), call('ref3', 'failed')] }]).moves)
+      .toMatchObject({ made: [], missing: [{ from: ['truthy', 'false'], to: ['truthy', 'true'] }], undecided: 1 });
+  });
+
   it('are unread where the case ran in two pages, whose refs each number from one', () => {
     expect(movesOf({ case: 'pages', pages: true, notes: [apply('ref1', 'loading'), apply('ref1', 'failed')] })).toEqual({ unread: 2 });
+  });
+});
+
+describe('the states of an object and the paths below it', () => {
+  it('names no state no call can reach, a path holding a value below a parameter that holds none', () => {
+    const HELD: ParameterGuard = { name: 'o', subject: 'value', test: 'nullish', line: 2 };
+    const STATUS: ParameterGuard = { name: 'o.status', subject: 'value', test: 'compare', operator: '===', literal: '"a"', line: 3 };
+    const found = statesOf(['o'], [HELD, STATUS], [
+      { case: 'none', notes: ['handed o=null'] },
+      { case: 'a', notes: ["handed o=ref1 Object, o.status='a'"] },
+      { case: 'b', notes: ["handed o=ref2 Object, o.status='b'"] },
+    ]);
+    expect(found).toMatchObject({ missing: [], unreached: 0 });
   });
 });
