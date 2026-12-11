@@ -25,10 +25,11 @@ describe('variance grow --function, on what its cases handed', () => {
       name: 'charge',
       startLine: 1,
       stories: 2,
+      // A parameter that lists no class comes before the classes, which come in rank order.
       params: [
+        { name: 'note', handed: [{ class: 'str', cases: 2 }], unhanded: [] },
         { name: 'n', handed: [{ class: 'num', cases: 2 }], unhanded: at(2, 'n > 0', '0', 'neg', 'NaN', 'undefined', 'null') },
         { name: 's', handed: [{ class: 'str', cases: 2 }], unhanded: at(3, 's as a condition', "''", 'undefined', 'null') },
-        { name: 'note', handed: [{ class: 'str', cases: 2 }], unhanded: [] },
       ],
       states: {
         axes: [{ line: 2, guard: 'n > 0' }, { line: 3, guard: 's as a condition' }],
@@ -47,16 +48,44 @@ describe('variance grow --function, on what its cases handed', () => {
     expect(out).toContain([
       'Values: what each case\'s story says the function was handed and its guarded calls returned, and what none did that a guard tells apart.',
       '  packages/a/src/charge.ts:1 charge, 2 stories',
+      '    note: handed str ×2',
       '    n: handed num ×2',
       '      not handed, sent where no handed value went at line 2 (n > 0): 0, neg, NaN, undefined, null',
       '    s: handed str ×2',
       '      not handed, sent where no handed value went at line 3 (s as a condition): \'\', undefined, null',
-      '    note: handed str ×2',
       '    states, by n > 0 (line 2), s as a condition (line 3):',
       '      reached true, truthy: charges, uses fee',
       '      not reached false, truthy: like charges, but n=0',
       '      not reached true, falsy: like charges, but s=\'\'',
       '      not reached false, falsy: like charges, but n=0, s=\'\'',
+    ].join('\n'));
+  });
+
+  it('lists first the classes of a value its cases handed in more kinds, then by tier and line, whatever the parameters\' order', async () => {
+    const text = [
+      'export function charge(count: number, value: string | undefined): string {',
+      '  if (count > 0) return \'\';',
+      '  return value ?? \'x\';',
+      '}',
+      '',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    told.stories = new Map([[CHARGES, ["handed count=5, value='a'"]], [USES, ['handed count=7, value=undefined']]]);
+
+    // `value` held a string and a nullish value, two kinds; `count` only numbers, one.
+    expect(await values(root)).toMatchObject([{
+      params: [
+        { name: 'value', unhanded: [{ class: 'null', tier: 2, line: 3 }] },
+        { name: 'count', unhanded: ['0', 'neg', 'NaN', 'undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 2 })) },
+      ],
+    }]);
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain([
+      '    value: handed str ×1, undefined ×1',
+      '      not handed, read as the handed undefined at line 3 (value ?? …): null',
+      '    count: handed num ×2',
+      '      not handed, sent where no handed value went at line 2 (count > 0): 0, neg, NaN, undefined, null',
     ].join('\n'));
   });
 

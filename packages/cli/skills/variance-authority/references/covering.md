@@ -608,7 +608,7 @@ not the path — a getter, a proxy, or a page — the path says how many cases
 did, and names no class as not handed, since what those cases held there is
 unknown.
 
-A value no parameter holds that a guard tests is listed after the parameters,
+A value no parameter holds that a guard tests is listed too,
 once for each place a guard reads it, with the classes the `returned` notes
 say it was there. A call tested with no local between, `read() ?? fallback`,
 is listed as `read()`, with what it returned; one only a bare condition tests,
@@ -622,12 +622,22 @@ which throws on `undefined` and `null`, unless another guard already tests the
 local. Its candidates are the classes it never was, put to its guards as a
 parameter's are.
 
-A candidate a guard sends where no handed value went is listed first, with
-that guard and its line. A falsy candidate that
-a condition or `??` sends where a handed falsy value of another family went is
-listed after those, as read as that handed class. A candidate no guard tells
-apart is left out, so a parameter no guard reads lists only its handed
-classes. When no story reached the function, the line names each parameter
+A candidate a guard sends where no handed value went is listed with that
+guard and its line. A falsy candidate that a condition or `??` sends where a
+handed falsy value of another family went is listed as read as that handed
+class. A candidate no guard tells apart is left
+out, so a parameter no guard reads lists only its handed classes.
+
+The candidates of a function are listed in one order, after the parameters and
+values that list none. First come those of a value the stories saw in more
+kinds: nullish, boolean, number, string, array, function, or any other kind by
+its name. A local's kinds are counted over every place a guard reads it, and a
+call's at its own place. A value seen in several kinds comes from something the
+function does not control, such as a lookup, a store or a caller's data. Then
+those a guard sends where no handed value went come before those read as a
+handed class, and then they come by line. A parameter or value whose candidates
+another's part is listed again, with its handed classes, for each run of its
+own. When no story reached the function, the line names each parameter
 as unread. It also names the test files of the cases that ran the
 function, to run with `VARIANCE_AUTHORITY_STORY=1`.
 

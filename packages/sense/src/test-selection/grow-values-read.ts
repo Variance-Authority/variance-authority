@@ -4,9 +4,10 @@
  * names: what the stories of the cases the record says ran the function note
  * it was handed, as the caller reads them, and the guards it tests its
  * parameters with, read by `regionGuards` in the text its rows were cut from.
- * Which classes no case handed a guard tells apart is `valuesOf`'s, and which
- * states of its guards the calls reached is `statesOf`'s. Nothing runs: a
- * function no story reached says which test files to record one with.
+ * Which classes no case handed a guard tells apart is `valuesOf`'s, their order
+ * is `ranked`'s, and which states of its guards the calls reached is
+ * `statesOf`'s. Nothing runs: a function no story reached says which test
+ * files to record one with.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -16,6 +17,7 @@ import { numbered } from '../story/view.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
 import { valuesOf, type ParameterValues } from './grow-values.js';
+import { ranked } from './grow-values-rank.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
 import type { GrowAreaOf, GrowRegion } from './grow-area.js';
 
@@ -26,6 +28,7 @@ export interface FunctionValues {
   readonly startLine: number;
   /** How many cases' stories reached the function. */
   readonly stories: number;
+  /** Those that list no class not handed first, then each run of one's classes in `ranked`'s order: a value seen in more kinds first, then by tier and line. */
   readonly params: readonly ParameterValues[];
   /** When no story reached it: the test files of the cases the record says ran it, to run with the story variable. */
   readonly record?: readonly string[];
@@ -118,7 +121,7 @@ export function valuesRead(
     return [{
       ...at,
       stories: reached,
-      params: valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching),
+      params: ranked(valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching)),
       ...(reached === 0 ? { record: [...new Set([...cases].map((key) => key.split('\0')[0]!))].sort(codeUnitOrder) } : {}),
       ...(unread === undefined ? {} : { guardsUnread: unread }),
       ...(incomplete === 0 ? {} : { incomplete }),
