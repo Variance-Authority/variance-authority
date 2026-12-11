@@ -88,11 +88,11 @@ files that bind it. A file that binds the name and declares it too, as a type,
 is listed at its declaration alone. The answer does not say where the value
 comes from. A name an import binds with `as` is answered with that import and
 the original it names. A member of an interface, a type literal or a class is answered with its
-container and the file and line that declare it, one block per declaration,
+container, the file and line that declare it, the declared line and its doc, one block per declaration,
 after every other declaration of the name. `Tree.has` asks for the member `has`
 of `Tree` alone; when `Tree` is declared and no body read declares `has` on it,
 the answer names `Tree`'s declaration and leaves what it inherits, and a
-member of an enum, a namespace or an object literal, which the source index does
+member of a TypeScript enum, a namespace or an object literal, which the source index does
 not read, to the go-to-definition of the language server for `Tree`'s language. `ask search` finds
 a function inside a function by its name, under the function that holds it, and
 a member by its name, by `container.member`, or by the doc above it. They print

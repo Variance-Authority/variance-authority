@@ -280,7 +280,7 @@ service for JavaScript and TypeScript, which lists those uses and implementation
 from JavaScript and TypeScript files and Java top-level types only, so a Python
 class's methods, a Rust struct's fields and `impl` methods and a Java nested
 type's members are not, and the lines that use a member
-from JavaScript and TypeScript only; top-level declarations are read in
+are read from JavaScript and TypeScript only; top-level declarations are read in
 every language the index reads, Python, Rust, Java, Kotlin and Swift
 included, and a function or an arrow function declared inside another
 function's body is read in JavaScript and TypeScript and answered with the

@@ -245,7 +245,7 @@ Lines that use a member are read from JavaScript and TypeScript files only, so n
 Ask the declaration's own language for them: its language server's find-references on `Accounts.closeAndSettle` at lib/src/main/java/p/Accounts.java:7.
 ```
 
-When the source index holds files of those languages, a fourth line names them
+When the source index holds files of those languages, a last line names them
 and sends you to their language server, as under `symbol`.
 
 A use is a line that reads the member (`props.size`, `props['size']`,
