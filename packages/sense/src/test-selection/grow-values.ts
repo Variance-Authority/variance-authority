@@ -9,6 +9,7 @@
 
 import { constants } from 'node:buffer';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { unrendered } from '../story/rendered.js';
 
 /** One function of a module's text, as the addon reads it: its parameters and the guards it makes of them. */
 export interface FunctionGuards {
@@ -77,6 +78,8 @@ export interface ParameterValues {
 export interface HandedNotes {
   readonly case: string;
   readonly notes: readonly string[];
+  /** The story dropped visits or notes, so the function may have been handed more. */
+  readonly partial?: boolean;
 }
 
 const FAMILIES: readonly (readonly string[])[] = [
@@ -129,7 +132,7 @@ export function handedOf(note: string, names: readonly string[] = []): ReadonlyM
   const pairs: [string, string][] = [];
   // After the names, only a path of one of them follows; with no names, any name may.
   const bound = (name: string): boolean => names.length === 0 || (name !== BINDING.exec(name)?.[0] && names.includes(BINDING.exec(name)?.[0] ?? ''));
-  let rest = note.slice('handed '.length);
+  let rest = unrendered(note).slice('handed '.length);
   for (const [index, name] of names.entries()) {
     if (!rest.startsWith(`${name}=`)) break;
     const value = rest.slice(name.length + 1);
