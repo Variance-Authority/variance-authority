@@ -26,12 +26,13 @@ export function saidStops(
   const LOADED = 2;
   const kinds = new Uint8Array(total);
   for (const entry of visits) kinds[entry & 0x7fffffff]! |= entry & stories.EVALUATING ? LOADED : CALLED;
-  const places: (Place | undefined)[] = new Array(total);
+  const places = new Map<number, Place>();
   for (let index = 0; index < total; index += 1) {
     if (kinds[index] === 0) continue;
     const row = rowOf(index);
     if (kinds[index]! & LOADED) visit(index, row, true);
-    if (kinds[index]! & CALLED) places[index] = visit(index, row, false);
+    const place = kinds[index]! & CALLED ? visit(index, row, false) : undefined;
+    if (place !== undefined) places.set(index, place);
   }
   const stops: Stop[] = [];
   const firsts: number[] = [];
@@ -49,14 +50,14 @@ export function saidStops(
       const entry = visits[last]!;
       const index = entry & 0x7fffffff;
       firsts.push(last);
-      stops.push(entry & stories.EVALUATING ? { loaded: [fileOf(rowOf(index))], said: heard } : { place: places[index]!, entered: 0, arms: [], said: heard });
+      stops.push(entry & stories.EVALUATING ? { loaded: [fileOf(rowOf(index))], said: heard } : { place: places.get(index)!, entered: 0, arms: [], said: heard });
     }
     heard.push(said);
   }
   // Then each other place it visited, once, with nothing said: a reader still sees that the case stopped there.
   const spoken = new Set(stops.flatMap((stop) => ('place' in stop ? [stop.place.at] : [])));
-  for (const place of places) {
-    if (place === undefined || spoken.has(place.at)) continue;
+  for (const place of places.values()) {
+    if (spoken.has(place.at)) continue;
     spoken.add(place.at);
     firsts.push(visits.length - 1);
     stops.push({ place, entered: 0, arms: [] });
