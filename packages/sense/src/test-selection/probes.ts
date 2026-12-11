@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { captureAfter, heldOriginal, type ComposedMap, placeModule } from './captured-modules.js';
 import { cleanId, defaultInclude, fileOrNone, mayTake, type ProbePlacement } from './instrumented-modules.js';
 import { repositoryRoot } from './repository-root.js';
+import { servedText } from './served-text.js';
 import { builtMap, handedTexts, namesItsMap } from './source-lines.js';
 import { type UnmappedNotes, refuseTransformsAfter, unmappedSteps, watchUnmapped } from './unmapped-transforms.js';
 import probeLists from '../instrument/probe-lists.cjs';
@@ -294,7 +295,8 @@ export function testSelectionProbes(
     },
     resolveId: (id) => (id === VIRTUAL_COLLECTOR || id === RESOLVED_COLLECTOR ? RESOLVED_COLLECTOR : null),
     load: (id) => {
-      if (id !== RESOLVED_COLLECTOR) return serving && !before ? probedFirst(id) : null;
+      // A build reads the file below Node, so a text `variance janus` serves reaches it only here; a dev server reads it through Node.
+      if (id !== RESOLVED_COLLECTOR) return serving ? (before ? null : probedFirst(id)) : id === cleanId(id) ? servedText(id) ?? null : null;
       const collector = executionCollectorSource(options.mode);
       if (stories) return toldCollector(collector).then(served);
       return served(collector);

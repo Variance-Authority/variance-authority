@@ -87,7 +87,9 @@ minutes. `proves` breaks only the regions a test of the asked file entered, so
 ask it once for each test file of the layer `covering` names for the place: a
 break survives only where it survived every ask that tried it, and the place is
 judged only where each of its regions was tried. Read the canary first, as
-[the steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken) say.
+[the steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken) say. It breaks the code under any runner whose files Node reads, and
+under Rstest and a `vite build`, whose bundlers read source themselves, through
+the recording that hands them the broken text.
 
 | Row | What it says |
 |---|---|
@@ -144,12 +146,15 @@ for each test file `covering --line --suite <suite>` names, asked for each suite
 of that kind, or look for the
 same input there.
 
-| Answer | Write |
+Write the answer as one of the marks of [the plan's ledger](plan.md#write-every-miss-in-one-ledger):
+
+| Answer | Mark |
 |---|---|
-| A case of another layer reads `proven` on the break, or a check of its rejects the changed value, or it hands the input over and checks the result | Held, and the name of that case |
-| A case of another layer fails only as `noticed by code` | Not held: neither strong nor weak |
-| No layer notices, or no other layer runs the line | A gap |
-| The other layer could not be asked | Not asked, and why |
+| A case of another layer reads `proven` on the break, or a check of its rejects the changed value, or it hands the input over and checks the result | Held elsewhere, and the name of that case |
+| The break ran under every test `covering` names for the line, and none noticed it | Confirmed, with the break |
+| A case of another layer fails only as `noticed by code`, which is neither strong nor weak | *Does a test notice?*, with what failed |
+| No other layer runs the line, and the break was not run | *Does a test notice?*, with that evidence |
+| The other layer could not be asked | *Does a test notice?*, and why it was not asked |
 
 Lower layers are the place for classes of input and branches, upper layers for
 wiring, flow and what the user sees.
@@ -162,7 +167,7 @@ wiring, flow and what the user sees.
 - **Weak tests**, by package and layer. Each one is a test file and a case, what
   it runs, what it does not notice, and the proof: the break, with the line
   before and after, or the missing input, with the line that treats it
-  differently. Then held, gap or not asked. A line of source with no test named
+  differently. Then its mark from question 6. A line of source with no test named
   is half a finding: name the cases that ran it and passed.
 - **Code no test ran**, from question 2, where it carries the package's own
   behaviour: the file and lines, and the layers that could reach it.
