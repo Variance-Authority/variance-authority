@@ -14,6 +14,7 @@
 
 // compass: variance-authority.reach.crossings
 
+use std::cmp::Ordering;
 use std::ops::Range;
 
 use crate::journey_columns::{self, Decoded};
@@ -66,6 +67,17 @@ pub(crate) struct CoverageRows {
 impl CoverageRows {
     pub fn read(bytes: &[u8]) -> Result<CoverageRows, String> {
         let (version, decoded) = journey_columns::decode_wanted(bytes, &COLUMNS)?;
+        CoverageRows::checked(version, &decoded)
+    }
+
+    /// The rows of a record already open, reading only their columns from the file.
+    #[cfg(feature = "standalone-cli")]
+    pub fn of_frame(record: &mut journey_columns::FileFrame) -> Result<CoverageRows, String> {
+        let decoded = record.selected(&COLUMNS)?;
+        CoverageRows::checked(record.version, &decoded)
+    }
+
+    fn checked(version: u8, decoded: &Decoded) -> Result<CoverageRows, String> {
         if !LAYOUT.coverage.readable(version) {
             return Err(format!("unsupported test coverage version: {version}"));
         }
@@ -73,7 +85,7 @@ impl CoverageRows {
         if decoded.is_empty() {
             return Err(WITHOUT_COVERAGE.to_owned());
         }
-        let rows = CoverageRows::of(&decoded)?;
+        let rows = CoverageRows::of(decoded)?;
         let blocks = rows.kind.len();
         if rows.complete.len() != rows.test_path.len() {
             return Err("coverage test columns disagree".to_owned());
@@ -164,6 +176,45 @@ impl CoverageRows {
     /// Whether the block is the project's source rather than generated or bundled code.
     pub fn source(&self, block: usize) -> bool {
         self.source[block] == 1
+    }
+
+    /// The module rows recorded under `file`, side by side: the encoder sorts them by path in code-unit order.
+    pub fn rows_of(&self, file: &str) -> Result<Range<usize>, String> {
+        let bound = |before: fn(Ordering) -> bool| -> Result<usize, String> {
+            let (mut low, mut high) = (0, self.modules());
+            while low < high {
+                let middle = (low + high) / 2;
+                if before(crate::order::code_unit(self.module_file(middle)?, file)) { low = middle + 1 } else { high = middle }
+            }
+            Ok(low)
+        };
+        Ok(bound(Ordering::is_lt)?..bound(Ordering::is_le)?)
+    }
+
+    /// The test rows whose cases ran `module`'s top level while it loaded, sorted, each once.
+    pub fn module_loaders(&self, module: usize) -> Result<Vec<u32>, String> {
+        let Some(block) = self.blocks(module)?.find(|block| self.kind[*block] == MODULE) else { return Ok(Vec::new()) };
+        let mut by = self.loaded_by(block)?;
+        by.sort_unstable();
+        by.dedup();
+        Ok(by)
+    }
+
+    /// The test rows that loaded the module of `rows`, the rows of one path: each row is a build that read it
+    /// (`findModules` in `lookup.ts`), and a test file that evaluated it in any of them loaded it. Sorted, each once.
+    pub fn loaders_over(&self, rows: Range<usize>) -> Result<Vec<u32>, String> {
+        let mut by = Vec::new();
+        for module in rows {
+            by.extend(self.module_loaders(module)?);
+        }
+        by.sort_unstable();
+        by.dedup();
+        Ok(by)
+    }
+
+    /// The test rows that loaded `file`, over every row recorded under it: see [`CoverageRows::loaders_over`].
+    pub fn loaders_of(&self, file: &str) -> Result<Vec<u32>, String> {
+        self.loaders_over(self.rows_of(file)?)
     }
 
     /// The test rows whose cases ran `block` while its module loaded.

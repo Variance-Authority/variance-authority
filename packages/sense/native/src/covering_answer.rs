@@ -155,15 +155,16 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     let from = request.record.to_str()?;
     let mut record = FileFrame::open(&request.record).ok()??;
     let cases = record.frame(LAYOUT.coverage.part("index")).ok()?;
-    let nested = cases.is_some();
-    let mut cases = if let Some(cases) = cases {
+    // A case index nested in a coverage record: the record keeps the coverage rows beside it.
+    let (mut cases, mut coverage) = if let Some(cases) = cases {
         if request.format != Format::Refs || !recorded_frame(&mut record, &request) {
             return None;
         }
-        cases
+        (cases, Some(record))
     } else {
-        record
+        (record, None)
     };
+    let nested = coverage.is_some();
     if cases.version != LAYOUT.cases.format || !cases.columns.iter().any(|column| column.name == "blocks.calledSet") {
         return None;
     }
@@ -229,9 +230,10 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     if has_loads || any_stopped {
         let tree = crate::cli::runtime_tree(&request.root)?;
         let walk = tree.importers(&request.file);
-        // The walk names the test files that import the module, a realm another file had already loaded it in
-        // included; the coverage rows name those whose run loaded it, a page's included.
-        let recorded = if nested && has_loads { recorded_loaders(&request.record, &request.file)? } else { BTreeSet::new() };
+        let recorded = match coverage.as_mut() {
+            Some(coverage) if has_loads => recorded_loaders(coverage, &request.file)?,
+            _ => BTreeSet::new(),
+        };
         let mut loaders = Vec::new();
         if let Some(walk) = &walk {
             let mut by_file = std::collections::HashMap::new();
@@ -264,12 +266,10 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
                 view.stopped = known.then_some(stopped);
             }
         }
+        // The loaders are the record's where it names any, `loadersOf` in `reverse.ts`: the walk stands in for it only
+        // where it holds none, and still decides who mocked the module and who could have reached it and stopped.
         if !recorded.is_empty() {
-            let walked: BTreeSet<_> = loaders.iter().copied().collect();
-            loaders.extend(
-                (0..view.tests.len() as u32)
-                    .filter(|row| !walked.contains(row) && recorded.contains(view.tests[*row as usize].file)),
-            );
+            loaders = (0..view.tests.len() as u32).filter(|row| recorded.contains(view.tests[*row as usize].file)).collect();
         }
         loaders.sort_by(|a, b| view.case_order(*a, *b));
         view.loaders = loaders;
@@ -284,23 +284,11 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     Some((0, output))
 }
 
-/// The test files whose run loaded `file`, as the coverage rows of the record keep them on each of its module
-/// regions: the reading `distill` takes of the same rows (`distill_read.rs`).
-fn recorded_loaders(record: &Path, file: &str) -> Option<BTreeSet<String>> {
-    use crate::coverage_rows::{CoverageRows, MODULE};
-    let rows = CoverageRows::read(&std::fs::read(record).ok()?).ok()?;
-    let mut loaders = BTreeSet::new();
-    for module in 0..rows.modules() {
-        if rows.module_file(module).ok()? != file {
-            continue;
-        }
-        if let Some(block) = rows.blocks(module).ok()?.find(|block| rows.kind(*block) == MODULE) {
-            for test in rows.loaded_by(block).ok()? {
-                loaders.insert(rows.test_file(test as usize).ok()?.to_owned());
-            }
-        }
-    }
-    Some(loaders)
+/// The test files whose run loaded `file`, as the coverage rows of the record keep them: the reading `distill`
+/// takes of the same rows, [`CoverageRows::loaders_of`](crate::coverage_rows::CoverageRows::loaders_of).
+fn recorded_loaders(record: &mut FileFrame, file: &str) -> Option<BTreeSet<String>> {
+    let rows = crate::coverage_rows::CoverageRows::of_frame(record).ok()?;
+    rows.loaders_of(file).ok()?.into_iter().map(|test| rows.test_file(test as usize).ok().map(str::to_owned)).collect()
 }
 
 fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {

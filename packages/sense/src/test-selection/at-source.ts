@@ -346,7 +346,7 @@ export async function testsReaching(
 /**
  * The test files whose run loaded `file`, as the coverage rows keep them: the
  * loaders of each of its module regions, the reading `distill` takes of the
- * same rows (`loaded_by` in `coverage_rows.rs`). A file that reached the
+ * same rows (`loaders_of` in `coverage_rows.rs`). A file that reached the
  * module through a page, not an import, is named here and by no walk of the
  * file graph. Code-unit sorted, each once; empty when no row holds the file.
  */
