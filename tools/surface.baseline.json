@@ -3859,6 +3859,7 @@
         "stoppedBefore": "function",
         "structuralParent": "function",
         "testCoverageFile": "function",
+        "testFilesLoadingFromView": "function",
         "testHops": "function",
         "testPlaces": "function",
         "testsDeclaringFromView": "function",
