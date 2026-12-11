@@ -9,7 +9,9 @@
  * one import hop, its own tests ran them only from further, only its consumers'
  * tests ran them, or nothing did; then each kind of suite's own tests. The tree
  * under it walks a package down to the files only other packages' tests reach,
- * largest first, so the place a test belongs is the first line read.
+ * largest first, so the place a test belongs is the first line read. A list
+ * after it names the files that hold what nothing ran, so a share left by one
+ * loaded file, such as generated glue, reads as that file.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -26,29 +28,26 @@ const NAMED_TESTERS = 3;
 
 type Entries = NonNullable<Coverage['entries']>;
 
-/** A package, a directory or a file, with the regions only other packages' tests ran under it. */
+/** A package, a directory or a file, with the regions its tree counts under it. */
 interface Node {
   name: string;
-  others: number;
+  regions: number;
   readonly by: Map<string, number>;
   readonly children: Map<string, Node>;
 }
 
-/** One row per package, then the tree of what only other packages' tests ran. */
+/** One row per package, the tree of what only other packages' tests ran, then the files nothing ran. */
 export function ownershipLines(entries: Entries, ownership: readonly OwnedFile[], banded = false): readonly string[] {
   const report = packageReport(entries, ownership, banded);
   if (report === undefined) return [];
   const { packages, shown, header, cells, before, idle } = report;
   const lines = [
-    `coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, ${banded ? 'what no test in the band ran' : 'what nothing ran'}, and each kind of suite's own tests`,
+    `coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, ${banded ? 'what no test in the band ran' : 'what nothing ran'}, and each kind of suite's own tests; \`own\` is a share of every source file in the package's folder, or in its declared entry points and what they import, generated code, helpers and files no suite loaded among them`,
     ...table([['', ...header, 'by'], ...shown.map((row) => [`  ${row.from}`, ...cells(row), testers(row.by)])]),
   ];
   if (before > 0) lines.push(`  ${beforeSentence(before)}`);
   if (idle.length > 0) lines.push(`  no test ran: ${idle.join(', ')}`);
-  const { rows, more } = trees(packages, ownership);
-  if (rows.length === 0) return lines;
-  lines.push("run only by other packages' tests", ...table(rows));
-  if (more > 0) lines.push(`  and ${grouped(more)} more packages; --format json lists every file`);
+  lines.push(...treeLines(packages, ownership, entries, banded, false));
   return lines;
 }
 
@@ -71,7 +70,7 @@ export function ownershipMarkdown(entries: Entries, ownership: readonly OwnedFil
     '',
     `<details><summary>📦 Coverage of each of ${grouped(report.packages.length)} packages</summary>`,
     '',
-    'Every share is over the package\'s own regions. A region is its own tests\' when a test in its package ran it, whoever else did, and within one hop when the nearest of them imports its file; consumers only is what only other packages\' tests ran. The kinds count its own tests alone.',
+    'Every share is over the package\'s own regions. A region is its own tests\' when a test in its package ran it, whoever else did, and within one hop when the nearest of them imports its file; consumers only is what only other packages\' tests ran. The kinds count its own tests alone. `own` is a share of every source file in the package\'s folder, or in its declared entry points and what they import, generated code, helpers and files no suite loaded among them.',
     '',
     `| Package | ${report.header.join(' | ')} | By |`,
     `|---|${report.header.map(() => '--:').join('|')}|---|`,
@@ -80,13 +79,7 @@ export function ownershipMarkdown(entries: Entries, ownership: readonly OwnedFil
   ];
   if (report.before > 0) lines.push('', `${beforeSentence(report.before)[0]!.toUpperCase()}${beforeSentence(report.before).slice(1)}.`);
   if (report.idle.length > 0) lines.push('', `No test ran: ${report.idle.map((name) => `\`${name}\``).join(', ')}.`);
-  const { rows, more } = trees(report.packages, ownership);
-  if (rows.length > 0) {
-    lines.push('', '```', "run only by other packages' tests", ...table(rows));
-    if (more > 0) lines.push(`  and ${grouped(more)} more packages`);
-    lines.push('```');
-  }
-  lines.push('', '</details>');
+  lines.push(...treeLines(report.packages, ownership, entries, banded, true), '', '</details>');
   return lines;
 }
 
@@ -232,29 +225,98 @@ function columns(ownership: readonly OwnedFile[], banded: boolean): { header: re
   };
 }
 
-/** The rows of the packages with the most regions only others' tests ran, each walked down to its files. */
-function trees(packages: readonly PackageRow[], ownership: readonly OwnedFile[]): { rows: readonly (readonly string[])[]; more: number } {
-  const roots = packages.filter((row) => row.others > 0).map((row) => tree(row.from, ownership)).sort(larger);
+/**
+ * The rows of the packages with the most regions `counting` counts, each walked
+ * down to its files, and after each its total that is no file. A package's
+ * figure is its files' and that total's added up.
+ */
+function trees(packages: readonly PackageRow[], ownership: readonly OwnedFile[], counting: Counting): { rows: readonly (readonly string[])[]; more: number } {
+  const roots = packages.filter(counting.walks).map((row) => {
+    const root = tree(row.from, ownership, counting);
+    const after = counting.after?.(row);
+    if (after !== undefined) root.regions += after.regions;
+    return { root, after };
+  }).filter(({ root }) => root.regions > 0).sort((left, right) => larger(left.root, right.root));
   const rows: (readonly string[])[] = [];
-  for (const root of roots.slice(0, NAMED_PACKAGES)) walk(root, 1, rows);
+  for (const { root, after } of roots.slice(0, NAMED_PACKAGES)) {
+    walk(root, 1, rows);
+    if (after !== undefined && after.regions > 0) rows.push([`    ${after.name}`, grouped(after.regions)]);
+  }
   return { rows, more: Math.max(0, roots.length - NAMED_PACKAGES) };
 }
 
-/** The package's files only other packages' tests reached, nested by directory. */
-function tree(from: string, ownership: readonly OwnedFile[]): Node {
+/**
+ * The tree of what only other packages' tests ran, then the files that hold
+ * what nothing ran, or under a band what no test in it ran; each under its
+ * title, as text or in a pull request's code block.
+ */
+function treeLines(packages: readonly PackageRow[], ownership: readonly OwnedFile[], entries: Entries, banded: boolean, markdown: boolean): readonly string[] {
+  const titled: readonly [string, Counting][] = [
+    ["run only by other packages' tests", ONLY_OTHERS],
+    [`${banded ? 'what no test in the band ran' : 'what nothing ran'}, by file`, nothingRan(entries)],
+  ];
+  return titled.flatMap(([title, counting]) => {
+    const { rows, more } = trees(packages, ownership, counting);
+    if (rows.length === 0) return [];
+    const lines = [title, ...table(rows)];
+    if (more > 0) lines.push(`  and ${grouped(more)} more packages${markdown ? '' : '; --format json lists every file'}`);
+    return markdown ? ['', '```', ...lines, '```'] : lines;
+  });
+}
+
+/**
+ * Which packages a tree walks; which regions of a file it counts, which other
+ * packages' tests ran them, and whether its path nests by directory; and the
+ * total a package holds outside its files, printed last whatever its size.
+ */
+interface Counting {
+  readonly walks: (row: PackageRow) => boolean;
+  readonly regions: (file: OwnedFile) => number;
+  readonly by: (file: OwnedFile) => Readonly<Record<string, number>>;
+  readonly nested: boolean;
+  readonly after?: (row: PackageRow) => { readonly name: string; readonly regions: number };
+}
+
+/** What only other packages' tests ran, nested by directory, with who ran it. */
+const ONLY_OTHERS: Counting = { walks: (row) => row.others > 0, regions: (file) => file.others, by: (file) => file.by, nested: true };
+
+/**
+ * The `nothing` column of each package some test ran, one row per file, since
+ * the path already says its directory, then what files no suite loaded hold.
+ */
+function nothingRan(entries: Entries): Counting {
+  const unloaded = new Map(entries.flatMap((entry) => ('missed' in entry ? [] : [[entry.from, entry.own.unloaded.regions] as const])));
+  return {
+    walks: (row) => row.run > 0,
+    regions: (file) => file.regions - file.run,
+    by: () => ({}),
+    nested: false,
+    after: (row) => ({ name: 'in files no suite loaded', regions: unloaded.get(row.from) ?? 0 }),
+  };
+}
+
+/** A file's path under its package's folder; the root package keeps the whole path. */
+function inPackage(from: string, file: string): string {
+  return from === '.' ? file : file.slice(from.length + 1);
+}
+
+/** The package's files that hold the regions `counting` counts, nested by directory when it nests. */
+function tree(from: string, ownership: readonly OwnedFile[], counting: Counting): Node {
   const root = node(`${from}/`);
   for (const file of ownership) {
-    if (file.owner !== from || file.others === 0) continue;
-    const parts = (from === '.' ? file.file : file.file.slice(from.length + 1)).split('/');
+    const regions = counting.regions(file);
+    if (file.owner !== from || regions === 0) continue;
+    const path = inPackage(from, file.file);
+    const parts = counting.nested ? path.split('/') : [path];
     let at = root;
-    add(at.by, file.by);
-    at.others += file.others;
+    add(at.by, counting.by(file));
+    at.regions += regions;
     parts.forEach((part, depth) => {
       const name = depth === parts.length - 1 ? part : `${part}/`;
       let child = at.children.get(name);
       if (child === undefined) at.children.set(name, (child = node(name)));
-      child.others += file.others;
-      add(child.by, file.by);
+      child.regions += regions;
+      add(child.by, counting.by(file));
       at = child;
     });
   }
@@ -268,12 +330,12 @@ function walk(at: Node, depth: number, rows: (readonly string[])[]): void {
     if (!only!.name.endsWith('/')) break;
     at = { ...only!, name: `${at.name}${only!.name}` };
   }
-  rows.push([`${'  '.repeat(depth)}${at.name}`, grouped(at.others), testers(at.by)]);
+  rows.push([`${'  '.repeat(depth)}${at.name}`, grouped(at.regions), testers(at.by)]);
   const children = [...at.children.values()].sort(larger);
   for (const child of children.slice(0, NAMED_CHILDREN)) walk(child, depth + 1, rows);
   if (children.length > NAMED_CHILDREN) {
     const rest = children.slice(NAMED_CHILDREN);
-    rows.push([`${'  '.repeat(depth + 1)}and ${grouped(rest.length)} more`, grouped(rest.reduce((sum, child) => sum + child.others, 0)), '']);
+    rows.push([`${'  '.repeat(depth + 1)}and ${grouped(rest.length)} more`, grouped(rest.reduce((sum, child) => sum + child.regions, 0)), '']);
   }
 }
 
@@ -286,7 +348,7 @@ function testers(by: ReadonlyMap<string, number>, name: (owner: string) => strin
 }
 
 function node(name: string): Node {
-  return { name, others: 0, by: new Map(), children: new Map() };
+  return { name, regions: 0, by: new Map(), children: new Map() };
 }
 
 function add<Key extends string>(into: Map<Key, number>, counts: Readonly<Partial<Record<Key, number>>>): void {
@@ -294,5 +356,5 @@ function add<Key extends string>(into: Map<Key, number>, counts: Readonly<Partia
 }
 
 function larger(left: Node, right: Node): number {
-  return right.others - left.others || codeUnitOrder(left.name, right.name);
+  return right.regions - left.regions || codeUnitOrder(left.name, right.name);
 }

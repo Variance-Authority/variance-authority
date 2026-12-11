@@ -23,6 +23,11 @@
 interface Handed {
   /** Each name with its value: the bindings `values` holds, then each path below one that can be read. */
   said(names: readonly string[], values: readonly unknown[]): string[];
+  /**
+   * What a function's `return` gave, when it is a primitive, or its `throw` threw: an object thrown is its kind and,
+   * read as `kindOf` reads, its own `message`, `RangeError 'no *'`, and never a ref, which only one run's numbering holds.
+   */
+  gave(value: unknown, threw: boolean): string | undefined;
   /** `#3.2 ` where `own`, the function a call handed itself as, is the component the framework is rendering, and nothing for any other. */
   rendering(own: unknown): string;
   /** Ask the namers in `scope`'s kind array, as it holds them then, what each object is, and its frameworks whose call it is. */
@@ -115,14 +120,21 @@ function createHanded(): Handed {
     let link: unknown = Object(root);
     try {
       for (; object(link); link = Object.getPrototypeOf(link) as unknown) {
-        if (isProxy === undefined || isProxy(link) === true) return absent;
-        const own = Object.getOwnPropertyDescriptor(link, key);
-        if (own !== undefined) return Object.hasOwn(own, 'value') ? { value: own.value as unknown } : absent;
+        const own = ownData(link, key);
+        if (own !== undefined) return own;
       }
       return { value: undefined };
     } catch {
       return absent;
     }
+  };
+  // `link`'s own data property `key`, or `undefined` where it has none; `absent` where reading it would run a getter or
+  // a proxy trap, or no proxy can be told. It may throw, as a revoked proxy's descriptor does: its callers catch.
+  const ownData = (link: object, key: string): { value: unknown } | typeof absent | undefined => {
+    if (isProxy === undefined || isProxy(link) === true) return absent;
+    const own = Object.getOwnPropertyDescriptor(link, key);
+    if (own === undefined) return undefined;
+    return Object.hasOwn(own, 'value') ? { value: own.value as unknown } : absent;
   };
 
   return {
@@ -133,6 +145,22 @@ function createHanded(): Handed {
         if (held !== absent) said.push(`${path}=${shown(held.value)}`);
       }
       return said;
+    },
+    gave(value, threw) {
+      if (!object(value)) return typeof value === 'symbol' ? undefined : shown(value);
+      if (!threw) return undefined;
+      // Where no proxy can be told, as in a page, naming the object could run its traps: it is only an object.
+      if (isProxy === undefined) return 'object';
+      const kind = kindOf(value);
+      if (kind === 'proxy') return kind;
+      let message: unknown;
+      try {
+        const own = ownData(value, 'message');
+        if (own !== undefined && own !== absent) message = own.value;
+      } catch {
+        // What cannot be read without the thrown value's own code is left out.
+      }
+      return typeof message === 'string' ? `${kind} ${shown(message)}` : kind;
     },
     rendering(own) {
       const asked = namers?.[INSTANCE];

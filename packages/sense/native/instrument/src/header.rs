@@ -26,6 +26,7 @@ const TAIL: &str = concat!(
     "function __va(i){__vaI().va(i)}",
     "function __vaR(v,i){return __vaI().R(v,i)}",
     "function __vaE(){__vaI().E()}",
+    "function __vaT(r,n,v){return v}",
     "(__vaM||__vaI()).T();",
 );
 
@@ -71,6 +72,8 @@ mod tests {
         assert!(text.contains("function __va(i){__vaI().va(i)}"), "{text}");
         assert!(text.contains("function __vaR(v,i){return __vaI().R(v,i)}"), "{text}");
         assert!(text.contains("function __vaE(){__vaI().E()}"), "{text}");
+        // What a function's `return` and `throw` hand back where no story's tap answers: `walk_capture.rs`' `result`.
+        assert!(text.contains("function __vaT(r,n,v){return v}"), "{text}");
         assert!(text.ends_with("(__vaM||__vaI()).T();"), "{text}");
         assert!(!text.contains('&'), "the gate is the root's: {text}");
     }

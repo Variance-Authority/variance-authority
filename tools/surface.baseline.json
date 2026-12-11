@@ -2791,6 +2791,10 @@
           "types": "./dist/test-selection/cache-root.d.ts",
           "default": "./dist/test-selection/cache-root.js"
         },
+        "./memory-ceiling": {
+          "types": "./dist/memory-ceiling.d.ts",
+          "default": "./dist/memory-ceiling.js"
+        },
         "./side-effects": {
           "types": "./dist/side-effects.d.ts",
           "default": "./dist/side-effects.js"
@@ -3133,6 +3137,7 @@
         "dependenciesAround": "function",
         "dependencyStackNative": "function",
         "describedWordsNative": "function",
+        "dispatchNotes": "function",
         "encodeHelpStore": "function",
         "existedAt": "function",
         "existingAt": "function",
@@ -3893,6 +3898,10 @@
       },
       "./cache-root": {
         "cacheRootFor": "function"
+      },
+      "./memory-ceiling": {
+        "NativeMemoryCeiling": "interface",
+        "guardMemory": "function"
       },
       "./side-effects": {
         "declaresSideEffects": "function"

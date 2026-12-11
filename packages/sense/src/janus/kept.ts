@@ -40,6 +40,8 @@ interface Store {
   readonly canary?: string;
   /** Whether the last run that repeats cases said no plan: the runner has no seam. */
   readonly seamless?: true;
+  /** Whether the last ask ran one run at a time: its runs at once collided, and one alone did not. */
+  readonly alone?: true;
   readonly tests: Readonly<Record<string, KeptTest>>;
   readonly verdicts: Readonly<Record<string, Readonly<Record<string, KeptVerdict & { readonly of: string }>>>>;
 }
@@ -63,7 +65,7 @@ export async function keptVerdicts(ask: KeptAsk, tests: readonly string[]): Prom
     if (kept !== undefined && (await readsHold(ask.root, kept.reads, files))) holding.set(test, { cases: kept.cases, ...(kept.left === undefined ? {} : { left: kept.left }) });
   }
   return {
-    ...(store === undefined ? {} : { deadline: store.deadline, ...(store.canary === undefined ? {} : { canary: store.canary }), ...(store.seamless === true ? { seamless: true } : {}) }),
+    ...(store === undefined ? {} : { deadline: store.deadline, ...(store.canary === undefined ? {} : { canary: store.canary }), ...(store.seamless === true ? { seamless: true } : {}), ...(store.alone === true ? { alone: true } : {}) }),
     holding,
     verdict: (key, test) => {
       const kept = store?.verdicts[key]?.[test];
@@ -99,7 +101,7 @@ export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> 
     const of = tests[test]?.of;
     if (of !== undefined) (verdicts[key] ??= {})[test] = { verdict, ...(stop === undefined ? {} : { stop }), of };
   }
-  const next: Store = { version: VERSION, deadline: learnt.deadline, ...(learnt.canary === undefined ? {} : { canary: learnt.canary }), ...(learnt.seamless === true ? { seamless: true as const } : {}), tests, verdicts };
+  const next: Store = { version: VERSION, deadline: learnt.deadline, ...(learnt.canary === undefined ? {} : { canary: learnt.canary }), ...(learnt.seamless === true ? { seamless: true as const } : {}), ...(learnt.alone === true ? { alone: true as const } : {}), tests, verdicts };
   await writeCoverageBytes(storePath(ask), new TextEncoder().encode(JSON.stringify(next)));
 }
 

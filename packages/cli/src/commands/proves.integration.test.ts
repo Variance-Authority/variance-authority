@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -350,6 +351,50 @@ describe('variance proves', () => {
     expect(answered.out).not.toContain('survived');
     expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 failed; 1 not judged\n');
     expect(answered.out).toContain('\nThe canary said nothing, so no survivor is vouched for: its run left no record of how adds ended.\n');
+  });
+
+  it('runs the command one run at a time where the unbroken runs collide on a fixed port and one alone does not, and judges every break', async () => {
+    // A free port, then a check that holds it as a web server does while its test runs, and stops when another run holds it.
+    const port = await new Promise<number>((done) => {
+      const probe = createServer().listen(0, () => {
+        const { port: free } = probe.address() as { port: number };
+        probe.close(() => done(free));
+      });
+    });
+    const server = `import { createServer } from 'node:net';\nconst server = createServer().once('error', () => process.exit(1)).listen(${port}, () => setTimeout(() => server.close(), 500));\nawait new Promise((done) => server.once('close', done));\n`;
+    await recorded({ 'test/server.check.mjs': `${server}await import('./total.check.mjs');\n` });
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/server.check.mjs', { file: 'test/total.check.mjs' })]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toContain('src/log.mjs:1-3  function log  returns nothing  0/1 failed; survived: adds');
+    expect(answered.out).toContain('src/total.mjs:1-3  function total  returns nothing  1/1 failed');
+  });
+
+  it('runs the command one run at a time where the unbroken runs build into one shared folder, and judges every break', async () => {
+    // A check that builds into a folder of the checkout as a web server's build does, and stops when another run's build is there.
+    const build = "import { rmSync, writeFileSync } from 'node:fs';\ntry {\n  writeFileSync('build.out', 'built', { flag: 'wx' });\n} catch {\n  process.exit(1);\n}\nawait new Promise((done) => setTimeout(done, 500));\nrmSync('build.out');\n";
+    await recorded({ 'test/build.check.mjs': `${build}await import('./total.check.mjs');\n` });
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/build.check.mjs', { file: 'test/total.check.mjs' })]);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out).toContain('src/log.mjs:1-3  function log  returns nothing  0/1 failed; survived: adds');
+    expect(answered.out).toContain('src/total.mjs:1-3  function total  returns nothing  1/1 failed');
+  });
+
+  it('keeps running the command several runs at once where they do not collide', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'va-proves-width-'));
+    // Each run marks itself, waits, notes how many marks stand, and takes its own away: runs at once see each other. The run that repeats cases, which its plan names, starts beside the others whatever the width, and makes no mark.
+    const width = `import { appendFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';\nimport { join } from 'node:path';\nconst marks = ${JSON.stringify(join(runs, 'marks'))};\nif (process.env.VARIANCE_AUTHORITY_BREAKS === undefined) {\n  writeFileSync(join(marks, String(process.pid)), '');\n  await new Promise((done) => setTimeout(done, 500));\n  appendFileSync(${JSON.stringify(join(runs, 'seen.log'))}, readdirSync(marks).length + '\\n');\n  rmSync(join(marks, String(process.pid)));\n}\n`;
+    mkdirSync(join(runs, 'marks'));
+    await recorded({ 'test/width.check.mjs': `${width}await import('./total.check.mjs');\n` });
+
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/width.check.mjs', { file: 'test/total.check.mjs' })]);
+
+    expect(answered.code).toBe(EXIT_CLEAN);
+    // The unbroken runs, and the breaks' runs, started together.
+    expect(Math.max(...readFileSync(join(runs, 'seen.log'), 'utf8').trim().split('\n').map(Number))).toBeGreaterThan(1);
   });
 
   it('prints the answer alone, none of what the runs of the command print, which it reads nothing of', async () => {

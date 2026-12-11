@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { guardMemory } from '@variance-authority/sense/memory-ceiling';
 import { repositoryRoot } from '@variance-authority/sense/test-selection';
 import { serveReportFile, serveVantage } from './server.js';
 
@@ -30,6 +31,10 @@ import { serveReportFile, serveVantage } from './server.js';
 // either a flag, which this surface refuses on purpose, or sniffing the file,
 // which makes the two formats' futures depend on each other.
 const [, , path] = process.argv;
+
+// Before anything answers: a process past its memory limit stops itself, as
+// `memory-ceiling.ts` says, and a watcher lives as long as the run it watches.
+guardMemory(['variance-authority-mcp', ...process.argv.slice(2)].join(' '));
 
 if (path === '--watch') {
   const { address } = await serveVantage({ root: repositoryRoot(process.cwd()) });
