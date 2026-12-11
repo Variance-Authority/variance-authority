@@ -43,6 +43,13 @@ export interface SourceScope {
   readonly files: readonly string[];
 }
 
+/** `from` spelt from the repository root, `''` for the root; refused when it climbs out. */
+export function scopeDirectory(from: string): string {
+  const dir = directoryOf(from);
+  if (dir === undefined) throw new Error(`"${from}" is not a directory inside the repository`);
+  return dir;
+}
+
 /**
  * The files `from` reaches along the recorded imports, from its declared entry
  * points or, without them, from every file under it. Without `from`, every file.
@@ -50,8 +57,7 @@ export interface SourceScope {
 export function sourceScope(records: readonly FileRecord[], from?: string, entrypoints?: Entrypoints): SourceScope {
   const all = records.map((record) => record.file).sort(codeUnitOrder);
   if (from === undefined) return { seeds: 'everything', files: all };
-  const dir = directoryOf(from);
-  if (dir === undefined) throw new Error(`"${from}" is not a directory inside the repository`);
+  const dir = scopeDirectory(from);
 
   const under = dir === '' ? all : all.filter((file) => file.startsWith(`${dir}/`));
   if (under.length === 0) throw new Error(`the source index holds no file under "${from}"; spell the directory from the repository root`);

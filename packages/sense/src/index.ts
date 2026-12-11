@@ -114,7 +114,7 @@ export { classifyNames, type ClassifiedNames } from './classify-names.js';
 export { classifiedAreas, type AreasAsked, type ClassifiedAreas, type RankedArea } from './classified-areas.js';
 export { packageOwner, pathKinds, type PathKind, type PathKinds, type SourceTrees } from './package-owner.js';
 export { isTestPath } from './test-path.js';
-export { fileSizes, matchesGlob, sourceScope, type FileSize, type SourceScope } from './source-scope.js';
+export { fileSizes, matchesGlob, scopeDirectory, sourceScope, type FileSize, type SourceScope } from './source-scope.js';
 
 export {
   packagesAround,

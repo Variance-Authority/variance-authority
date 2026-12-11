@@ -100,6 +100,14 @@ describe('variance ask orient --roles', () => {
     `);
   });
 
+  it('refuses a folder that climbs out of the checkout, as `--from` refuses it', async () => {
+    repository(KIT);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const climbed = await run(['ask', 'orient', '--roles', '../elsewhere']);
+    expect(climbed.code).not.toBe(EXIT_CLEAN);
+    expect(climbed.err).toContain('"../elsewhere" is not a directory inside the repository');
+  });
+
   it('makes a loose end production once the root config declares its root in entrypoints', async () => {
     repository({ ...KIT, 'variance.config.json': JSON.stringify({ entrypoints: { 'packages/kit': ['scripts/*.ts'] } }) });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
