@@ -315,6 +315,25 @@ describe('two sides of a case', () => {
     expect(comparison.leftOut).toEqual(['src/cart.ts']);
   });
 
+  it('list no guard\'s value named by its place in a left-out file, and still one in a file it keeps', () => {
+    // Only the text after the edit has a guard in `cart.ts`: its value is named
+    // by a line and column the text before has no counterpart for.
+    const both = (visits: number[], said: [number, string][], stopped = false): Loaded => {
+      const read = reading([], said, stopped);
+      return {
+        ...read,
+        story: { ...read.story, rows: [['src/cart.ts@0a', 5], ['src/cart.ts@1f', 5], ['src/format.ts', 2]], visits: Int32Array.from(visits) },
+        files: ['src/cart.ts', 'src/cart.ts', 'src/format.ts'],
+        regions: [undefined, CART, undefined],
+      };
+    };
+    const after = (): Loaded => both([0, 6, 10], [[2, 'returned base@4:9=1'], [3, 'returned size@2:3=2']], true);
+    const comparison = compareLoaded(ROOT, [passed(both([0, 6, 10], []), both([0, 6, 10], [])), threw(after(), after())]);
+
+    expect(comparison.only).toEqual([{ sides: ['threw'], places: [], said: ['returned size@2:3=2'] }]);
+    expect(comparison.leftOut).toEqual(['src/cart.ts']);
+  });
+
   it('order no moment of a left-out file, its loading included', () => {
     // Each side loaded `cart.ts` at its own text, one the record cannot name,
     // and said the same line before it on one side and after it on the other.
