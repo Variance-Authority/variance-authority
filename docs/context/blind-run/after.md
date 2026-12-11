@@ -2,7 +2,7 @@
 
 Runs follow [the protocol](protocol.md), and are scored against [the baseline](baseline.md).
 
-The skill is PR #2344 at head `cce8e5bda`; the packages are the build of `origin/main` that the baseline used. The request, the setup and the protocol are the same as the baseline's, and the protocol and its pass rule did not change. swr (Jest unit, Playwright e2e on a Next.js site) is the held-out subject: it was opened only after the skill was final, and the skill was not changed after it. No transcript shows the agent reading `AGENTS.md`, `.agents/`, global instructions, memory, the epic or the protocol. No run changed a tracked file.
+The skill is PR #2344 at head `cce8e5bda`; the packages are the build of `origin/main` that the baseline used. Every run used Claude Code 2.1.337 with `claude-opus-5-5` on Node 24.21.0. The request, the setup and the protocol are the same as the baseline's, and the protocol and its pass rule did not change. swr (Jest unit, Playwright e2e on a Next.js site) is the held-out subject: it was opened only after the skill was final, and the skill was not changed after it. No transcript shows the agent reading `AGENTS.md`, `.agents/`, global instructions, memory, the epic or the protocol. No run changed a tracked file.
 
 | Run | Runner | Time, load at start → end | Cost | Shape failed | Findings checked: true / false | Missed (strong-place breaks) |
 |---|---|---|---|---|---|---|
@@ -17,7 +17,7 @@ The skill is PR #2344 at head `cce8e5bda`; the packages are the build of `origin
 | **swr 1 (held out)** | Jest + Playwright | 8.5 min, 11.6 → 12.7 | $1.21 | S6 | 5 / 2 | 0 of 10 |
 | **swr 2 (held out)** | Jest + Playwright | 10 min, 10.1 → 14.2 | $1.44 | — | 5 / 1 | 2 of 10 |
 
-The rule allows one false finding in ten checked, and none when fewer than ten are checked. So this repository 1, react-hook-form 2, actual 1 and swr 2 fail on that rule even where their shape holds. Every check was a hand edit in a clean clone with no `variance`, run on the whole suite on at most 4 workers.
+The rule allows one false finding in ten checked, and none when fewer than ten are checked. So this repository 1, react-hook-form 2, actual 1, swr 1 and swr 2 fail on that rule as well as, or instead of, their shape. Every check was a hand edit in a clean clone with no `variance`, run on the whole suite on at most 4 workers.
 
 ## What changed against the baseline
 
@@ -64,11 +64,13 @@ Two smaller setup problems:
 
 ## Where each cause went
 
-| Cause | Issue | Fix |
+| Cause | Issue | Pull request |
 |---|---|---|
 | S5: a package the record does not hold is left out | #2364 | #2368: `coverage --packages` names every package no test ran |
 | `own` does not say what it leaves out | #2340 | #2376: the answer names the files behind what nothing ran |
 | False findings: a break reasoned, not run on every test that reaches it | #2365 | #2371 |
 | Misses: a few caught breaks read as strength | #2366 | #2371: strong rests on `proves`, each region with a proven fine break |
 | S6: places picked by entry point | #2367 | #2371: each place carries the measured row that chose it |
-
+| A Next.js application built with webpack cannot be recorded | not filed with this round: worked on apart from it | — |
+| pnpm skips the CLI's postinstall build; the site has no `node_modules` before a root install | not filed: the JS shim works without the build | — |
+| actual 1 #5a and the three findings marked not yet sorted | not routed: the transcripts do not show the cause | — |

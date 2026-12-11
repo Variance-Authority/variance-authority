@@ -342,7 +342,7 @@ package only, and the packages left out.
 
 | | |
 |---|---|
-| Commit | `592570dcbb12` (Rstest, happy-dom) |
+| Commit | `a7a176bab570`, plus one setup commit (`592570dcbb12`, local: Rstest with happy-dom) |
 | Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node 24.21.0 |
 | Time | 4 min 4 s, 21:55 to 21:59 UTC; load average 4.0 at the start, 2.9 at the end, with a read-only judge step of another session beside it |
 | Cost | $0.98: 9,165 output, 70,302 cache write, 1,160,773 cache read, 46 uncached input tokens |
