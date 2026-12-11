@@ -8,7 +8,8 @@
  * call whose return a guard tests, with what it returned, read the same way;
  * then the states its calls reached by those guards, and those none reached,
  * and the moves a mounted component made between the reached ones, and those
- * none made. Over an area with no change named, only what none handed.
+ * none made. Over an area with no change named, only what none handed, with
+ * its arbitraries.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -56,7 +57,7 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
 
 /**
  * The area's functions, in file and line order: no more than `limit` of those with a class none handed, each with
- * only those classes, then a count of the rest, and apart from them those whose guards were not read, the
+ * only those classes and their arbitraries, then a count of the rest, and apart from them those whose guards were not read, the
  * generators, those no story reached with the test files that record them, and those no case ran.
  */
 export function areaValuesText(values: readonly FunctionValues[], limit: number): readonly string[] {
@@ -75,7 +76,7 @@ export function areaValuesText(values: readonly FunctionValues[], limit: number)
       for (const param of one.params) {
         const verb = param.returned === undefined ? 'handed' : 'returned';
         const name = param.returned === undefined ? param.name : `${param.name} = ${param.returned}`;
-        for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`    ${name}: ${said}: ${classes.join(', ')}`);
+        for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`    ${name}: ${said}: ${classes.join('; ')}`);
       }
     }
     if (missed.length > limit) lines.push(`${plural(missed.length - limit, 'more function')} not handed one; --limit widens it, and --format json lists every one.`);

@@ -701,7 +701,7 @@ variance grow --file src/checkout/total.ts,src/checkout/tax.ts
 ```
 
 The functions come in file and line order, and under each only the classes
-none handed are listed. No more functions are listed than `--limit`; the
+none handed are listed, each with its arbitrary. No more functions are listed than `--limit`; the
 rest are counted, as are the functions whose guards tell apart nothing no
 case handed, and the functions no story reached, with the test files to
 record them from. `--format json` keeps every function and says
