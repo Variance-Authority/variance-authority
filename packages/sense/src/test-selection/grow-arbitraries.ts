@@ -18,7 +18,7 @@ const ARBITRARIES: ReadonlyMap<string, string> = new Map([
   ['num', 'fc.double({ min: Number.MIN_VALUE, noNaN: true })'],
   ['NaN', 'fc.constant(Number.NaN)'],
   ["''", "fc.constant('')"],
-  ['str', 'fc.string({ minLength: 1 })'],
+  ['str', "fc.string({ unit: 'binary', minLength: 1 })"],
   ['Array(0)', 'fc.array(fc.anything(), { maxLength: 0 })'],
   ['Array(1)', 'fc.array(fc.anything(), { minLength: 1, maxLength: 1 })'],
   ['Array(n)', 'fc.array(fc.anything(), { minLength: 2 })'],
@@ -48,7 +48,8 @@ export function classArbitrary(kind: string): string | undefined {
  */
 export function arbitraryOf({ class: kind, value, partly, compared }: Candidate): string | undefined {
   if (partly === 'length') {
-    if (typeof value === 'string') return `fc.string({ minLength: ${value.length}, maxLength: ${value.length} })`;
+    // `.length` counts UTF-16 code units, so each unit is one of them, any of the 65,536.
+    if (typeof value === 'string') return `fc.string({ unit: fc.integer({ min: 0, max: 0xffff }).map((code) => String.fromCharCode(code)), minLength: ${value.length}, maxLength: ${value.length} })`;
     return Array.isArray(value) ? `fc.array(fc.anything(), { minLength: ${value.length}, maxLength: ${value.length} })` : undefined;
   }
   // A compared value is what sends its guard the way no handed value went; the rest of its class may not.

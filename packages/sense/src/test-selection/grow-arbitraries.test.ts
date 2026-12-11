@@ -37,6 +37,14 @@ describe('arbitraryOf', () => {
     fc.assert(fc.property(generator(arbitraryOf({ class: 'length 3', value: Array.from({ length: 3 }), partly: 'length' })!), (value) => Array.isArray(value) && value.length === 3), { seed: 1 });
   });
 
+  it('generates strings past ASCII, and a length in the code units `.length` counts', () => {
+    const past = (source: string) => fc.sample(generator(source), { numRuns: 500, seed: 1 }).some((value) => [...(value as string)].some((unit) => unit.charCodeAt(0) > 0x7f));
+    expect(past(arbitraryOf({ class: 'str', value: undefined })!)).toBe(true);
+    const length = arbitraryOf({ class: 'length 3', value: 'aaa', partly: 'length' })!;
+    expect(past(length)).toBe(true);
+    fc.assert(fc.property(generator(length), (value) => (value as string).length === 3), { numRuns: 500, seed: 1 });
+  });
+
   it('gives no arbitrary for a kind fast-check has no exact one of', () => {
     expect(arbitraryOf({ class: 'Request', value: {} })).toBeUndefined();
     expect(arbitraryOf({ class: 'class', value: Function.prototype })).toBeUndefined();
@@ -61,7 +69,7 @@ describe('a parameter\'s values with their arbitraries', () => {
     ];
     const [s] = valuesOf(['s'], guards, [{ case: 'a', notes: ["handed s='ab'"] }]);
     expect(s!.unhanded).toEqual(expect.arrayContaining([
-      expect.objectContaining({ class: 'length 101', arbitrary: 'fc.string({ minLength: 101, maxLength: 101 })' }),
+      expect.objectContaining({ class: 'length 101', arbitrary: 'fc.string({ unit: fc.integer({ min: 0, max: 0xffff }).map((code) => String.fromCharCode(code)), minLength: 101, maxLength: 101 })' }),
       expect.objectContaining({ class: "'auto'", arbitrary: 'fc.constant("auto")' }),
     ]));
   });

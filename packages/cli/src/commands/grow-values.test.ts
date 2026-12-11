@@ -76,7 +76,7 @@ const values = async (root: string) => {
 /** Each class's fast-check arbitrary, as the answer spells it. */
 const ARBITRARY: Readonly<Record<string, string>> = {
   0: 'fc.constantFrom(0, -0)', neg: 'fc.double({ max: -Number.MIN_VALUE, noNaN: true })', num: 'fc.double({ min: Number.MIN_VALUE, noNaN: true })',
-  NaN: 'fc.constant(Number.NaN)', "''": "fc.constant('')", str: 'fc.string({ minLength: 1 })', undefined: 'fc.constant(undefined)', null: 'fc.constant(null)',
+  NaN: 'fc.constant(Number.NaN)', "''": "fc.constant('')", str: "fc.string({ unit: 'binary', minLength: 1 })", undefined: 'fc.constant(undefined)', null: 'fc.constant(null)',
 };
 
 describe('variance grow --function, on what its cases handed', () => {

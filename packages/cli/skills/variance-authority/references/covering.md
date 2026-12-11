@@ -623,15 +623,22 @@ generates it and no other, as source to paste into a property:
   number, `Infinity` included;
 - `NaN`, `''`, `true`, `false`, `0n`, `undefined`, `null`: a `fc.constant`
   of the value;
-- `str`: `fc.string({ minLength: 1 })`;
+- `str`: `fc.string({ unit: 'binary', minLength: 1 })`, any code point;
 - `Array(0)`, `Array(1)`, `Array(n)`: `fc.array(fc.anything(), …)` of length
   zero, a new array each run, of one, and of two or more;
-- `bigint`: every bigint but `0n`;
+- `bigint`: `fc.bigInt()` without `0n`, between `-(2n ** 255n)` and
+  `2n ** 255n - 1n`, fast-check's default bound;
 - `function`, `symbol`, `Object`, `Date`, `Map` and `Set`: a generator of that
   kind;
 - a compared value: its `fc.constant`, also where the value is named by its
   class, as `num = fc.constant(7)` beside `n === 7`;
-- `length 101`: a string, or an array, of exactly that length.
+- `length 101`: a string, or an array, of exactly that length, a string's
+  counted in UTF-16 code units as `.length` counts them.
+
+An arbitrary generates its whole class, not one side of a guard that splits
+the class: `num` beside `n < 10` generates `10` as well as `1`. Constrain it
+by the guard, such as `fc.double({ min: Number.MIN_VALUE, max: 10, maxExcluded: true })`,
+or filter it, to keep a property on the path the guard sends it.
 
 Any other kind of object, a class among them, has no arbitrary, and is named
 without one. The text gives the arbitrary beside each class no case handed, as
