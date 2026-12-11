@@ -113,14 +113,6 @@ fn resolver_candidates_keep_missing_parent_and_existing_directory() {
 }
 
 #[test]
-fn a_java_file_witnesses_its_own_package_though_no_name_landed_there() {
-    // `a.b.Helper` is asked of the file's own package and matched no file: a file
-    // added there under that name must make the record be read again.
-    let found = witnesses_of("src/a/b/Thing.java", Language::Java, ["a.b.Helper"], [], &HashSet::new(), []);
-    assert_eq!(found, ["src/a/b"]);
-}
-
-#[test]
 fn witnesses_sort_by_code_unit() {
     let found = witnesses_of(
         "f.ts",

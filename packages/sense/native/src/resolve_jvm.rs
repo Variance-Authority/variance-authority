@@ -125,12 +125,15 @@ pub(crate) fn index(world: &World) -> Index {
 
 /// Every file a JVM import could mean: a whole package, the file the longest
 /// prefix names, or, for a Kotlin name that is no file, every Kotlin file of its package.
-pub(crate) fn resolve(world: &World, from: &str, request: &str) -> Vec<String> {
+/// Each path it looked at, file or package directory, goes to `tried`, so a file
+/// appearing at one can make the importer's answer be asked again.
+pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<String>) -> Vec<String> {
     let index = world.jvm_index();
     let roots = &index.roots;
     let top = request.split('.').next().unwrap_or("");
     if let Some(package) = request.strip_suffix(WHOLE_PACKAGE) {
         let directory = package.replace('.', "/");
+        tried.extend(roots.holding(top).map(|root| at(root, &directory)));
         return sources_in(world, roots.holding(top), &directory).filter(|path| *path != from).map(str::to_owned).collect();
     }
     let segments: Vec<&str> = request.split('.').collect();
@@ -140,7 +143,10 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str) -> Vec<String> {
         let mut copies: Vec<(&str, String)> = Vec::new();
         for root in roots.holding(top) {
             // One file per root: Java's filename rule makes the `.java` the class.
-            let found = JVM_FILES.iter().map(|extension| at(root, &format!("{relative}{extension}"))).find(|path| world.has(path));
+            let found = JVM_FILES.iter().map(|extension| at(root, &format!("{relative}{extension}"))).find(|path| {
+                tried.push(path.clone());
+                world.has(path)
+            });
             if let Some(path) = found.filter(|path| path != from) {
                 copies.push((root, path));
             }

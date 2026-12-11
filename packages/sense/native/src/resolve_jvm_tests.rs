@@ -24,7 +24,7 @@ fn landed_in(files: &[(&str, &str)], from: &str, request: &str) -> Vec<String> {
     let parsing = |paths: &[&str]| paths.iter().map(|_| None).collect();
     let texting = |path: &str| held.get(path).map(|text| (*text).to_owned());
     let world = World::new(Some(&known), None).reading(&parsing, &texting);
-    resolve(&world, from, request)
+    resolve(&world, from, request, &mut Vec::new())
 }
 
 #[test]

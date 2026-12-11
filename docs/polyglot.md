@@ -210,13 +210,12 @@ the source root is derived from what the files themselves declare rather than
 from a convention list — a file at `a/b/c/Thing.java` declaring `package b.c`
 sits under root `a`, and Maven and Gradle layouts fall out of that instead of
 being assumed. Types in the same package are visible with no import at all, so
-a Java file depends on each file of its own package whose type its code names,
-and on no other. A name that matches no file, such as `String`, adds no edge
-in a Java-only package, and reaches each Kotlin file in a mixed one, as a Java
-import of such a name does.
-A Kotlin file depends on its whole package, because a top-level function it
-calls may live in any file there. When two source roots hold a file for the same name, the
-import lands where the build would compile it. A test root's copy is passed
+a Java file depends on each file of its own package whose type its code names.
+A name that matches no file, such as `String`, adds no edge in a Java-only
+package, and reaches each Kotlin file in a mixed one, as a Java import of such a
+name does. A Kotlin file depends on its whole package, because a top-level
+function it calls may live in any file there. When two source roots hold a file
+for the same name, the import lands where the build would compile it. A test root's copy is passed
 over while a copy the importer's build sees exists: a build sees a test root
 only from that root and from the tests of its own module, the directory whose
 `pom.xml`, `build.gradle` or `build.gradle.kts` sits nearest above the root,
