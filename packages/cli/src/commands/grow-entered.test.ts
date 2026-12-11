@@ -42,6 +42,12 @@ describe('variance grow --entered-by a test file, a case or a journey', () => {
     expect(out).toContain('Not read: 1 case stopped before it finished, so the record holds its run only up to there: e2e/pay.spec.ts: pays and refunds.');
   });
 
+  it('names the case a loose name chose', async () => {
+    const root = await checkout({ suites: { unit: INDEX, e2e: JOURNEY } });
+    const { code, out } = await grow(root, '--entered-by', 'packages/b/src/use.test.ts:FEE');
+    expect([code, out]).toEqual([0, expect.stringContaining('Functions 1 case of packages/b/src/use.test.ts:uses fee entered, longest first:')]);
+  });
+
   it('refuses a case no record holds a run of, and names it', async () => {
     const root = await checkout();
     const { code, err } = await grow(root, '--entered-by', 'packages/a/src/pay.test.ts:refunds');

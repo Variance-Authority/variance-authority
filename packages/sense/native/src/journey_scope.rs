@@ -88,6 +88,8 @@ pub struct ScopeRead {
     pub cases: Option<u32>,
     /// Under a test: why no record holds a case it names, when none does.
     pub unchosen: Option<String>,
+    /// Under a test's case: the name of the case its name chose, which may hold the name asked rather than be it.
+    pub chose: Option<String>,
     /// Under a test: those of its cases that stopped before they finished, the first `limit`, as `<file>: <name>`.
     /// bound: the `limit` the caller asked for
     pub stopped: Vec<String>,
@@ -123,12 +125,23 @@ fn in_area(own: &Option<Vec<bool>>, mut ran: impl Iterator<Item = u32>) -> bool 
     own.as_ref().is_none_or(|own| ran.any(|case| own[case as usize]))
 }
 
-/// What a test names in one record: each case it chose, or why it chose none.
+/// What a test names in one record that declares its file: each case it chose, or why it chose none. A record that
+/// declares none of the file's cases names nothing and says nothing.
 fn cases_of(journey: &Journey, file: &str, name: Option<&str>) -> Result<Result<Vec<u32>, String>, String> {
+    let declared = declared(journey, file)?;
     Ok(match name {
+        _ if declared.is_empty() => Ok(Vec::new()),
         Some(name) => chosen(journey, file, Some(name))?.map(|case| vec![case]),
-        None => Ok(declared(journey, file)?.into_iter().map(|(case, _)| case).collect()),
+        None => Ok(declared.into_iter().map(|(case, _)| case).collect()),
     })
+}
+
+/// A case as the records name it: its name, and how many cases of its file before it share that name, as `adds#1` is
+/// the second test titled `adds`; two records that hold one case name it alike.
+fn case_key(journey: &Journey, file: &str, case: u32) -> Result<(String, usize), String> {
+    let name = journey.test_name(case as usize)?;
+    let before = declared(journey, file)?.into_iter().filter(|&(at, held)| at < case && held == name).count();
+    Ok((name.to_owned(), before))
 }
 
 fn within(file: &str, scopes: &[String]) -> bool {
@@ -149,10 +162,12 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     let mut by_lines: HashMap<(String, String, u32, u32), usize> = HashMap::new();
     let mut files: HashMap<String, File> = HashMap::new();
     let mut framed: HashSet<String> = HashSet::new();
-    let mut read_cases = 0;
+    // The test's cases read, each once though several records hold it.
+    let mut read_cases: HashSet<(String, usize)> = HashSet::new();
     let mut stopped: Vec<String> = Vec::new();
-    // Why the test chose no case: a record that declares its file says why first.
-    let mut unchosen: Option<(bool, String)> = None;
+    // Why the test chose no case: the first record that declares its file says why.
+    let mut unchosen: Option<String> = None;
+    let mut chose: Option<String> = None;
     for record in &ask.records {
         let journey = Journey::open(record)?;
         // Under a test, which of this record's cases are its own; under a folder, every case counts.
@@ -160,22 +175,21 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         if let Some(file) = &ask.test_file {
             let mut own = vec![false; journey.tests()];
             match cases_of(&journey, file, ask.test_name.as_deref())? {
-                Ok(chose) if !chose.is_empty() => {
-                    for case in chose {
+                Ok(cases) => {
+                    for case in cases {
                         own[case as usize] = true;
-                        read_cases += 1;
-                        if journey.test_settled(case as usize)? == Some(STOPPED) {
+                        let key = case_key(&journey, file, case)?;
+                        if ask.test_name.is_some() {
+                            chose.get_or_insert_with(|| key.0.clone());
+                        }
+                        let stops = journey.test_settled(case as usize)? == Some(STOPPED);
+                        if read_cases.insert(key) && stops {
                             stopped.push(format!("{file}: {}", journey.test_name(case as usize)?));
                         }
                     }
                 }
-                Ok(_) => {
-                    unchosen.get_or_insert((false, format!("No record holds a test declared in {file}.")));
-                }
                 Err(reason) => {
-                    if !unchosen.as_ref().is_some_and(|(declares, _)| *declares) {
-                        unchosen = Some((true, reason));
-                    }
+                    unchosen.get_or_insert(reason);
                 }
             }
             asked = Some(own);
@@ -346,8 +360,12 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         unjudged: unjudged.len() as u32,
         judge,
         unrun_files,
-        cases: ask.test_file.as_ref().map(|_| read_cases),
-        unchosen: if read_cases == 0 { unchosen.map(|(_, reason)| reason) } else { None },
+        cases: ask.test_file.as_ref().map(|_| read_cases.len() as u32),
+        unchosen: match &ask.test_file {
+            Some(file) if read_cases.is_empty() => Some(unchosen.unwrap_or_else(|| format!("No record holds a test declared in {file}."))),
+            _ => None,
+        },
+        chose,
         stopped_cases: stopped.len() as u32,
         stopped: {
             stopped.sort_unstable_by(|a, b| code_unit(a, b));

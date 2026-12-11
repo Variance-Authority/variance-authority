@@ -31,6 +31,8 @@ export interface NativeScopeRead {
   /** Under a test: its cases the records hold, why none holds one when none does, and those that stopped, the first `limit` of them. */
   cases?: number | null;
   unchosen?: string | null;
+  /** Under a test's case: the name of the case its name chose, which may hold the name asked rather than be it. */
+  chose?: string | null;
   stopped: string[];
   stoppedCases: number;
 }

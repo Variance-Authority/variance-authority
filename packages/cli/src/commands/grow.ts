@@ -113,7 +113,9 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     // bound: the files a kept `proves` verdict judged, one store per ask of `proves`.
     judged: [...strength.keys()],
   });
-  const asked = request.enteredBy === undefined ? undefined : `${request.enteredBy.file}${request.enteredBy.name === undefined ? '' : `:${request.enteredBy.name}`}`;
+  // A name chooses the case that holds it, as `ask grep --test --name` does: the answer names the case it chose.
+  const chose = 'unread' in listed ? undefined : (listed.chose ?? request.enteredBy?.name);
+  const asked = request.enteredBy === undefined ? undefined : `${request.enteredBy.file}${chose === undefined ? '' : `:${chose}`}`;
   if ('unread' in listed) throw new OperatorError(`\`${asked ?? request.scopes.join('`, `')}\` was not read: ${listed.unread}.`);
   if (listed.unchosen != null) throw new OperatorError(`${listed.unchosen} Read: ${read.join(', ')}.`);
   const [empty] = listed.empty;

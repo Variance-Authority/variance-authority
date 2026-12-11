@@ -106,6 +106,25 @@ fn a_test_no_record_holds_a_run_of_is_named_with_the_reason() {
 }
 
 #[test]
+fn a_record_that_does_not_declare_the_test_neither_answers_why_nor_counts_its_cases_twice() {
+    let other = record_of("u.test.ts", &[("src/a.ts", vec![("function", "first", 1, 9, vec![0])])]);
+    let file = three();
+    let records = vec![other.clone(), file.clone(), file.clone()];
+    let unnamed = entered_by(records.clone(), "t.test.ts", Some("three")).unwrap();
+    let loose = entered_by(records.clone(), "t.test.ts", Some("ON")).unwrap();
+    let whole = entered_by(records, "t.test.ts", None).unwrap();
+    std::fs::remove_file(other).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    // The record that declares `t.test.ts` says why `three` chose none, though one that does not was read first.
+    assert!(unnamed.unchosen.unwrap().starts_with("No recorded test in t.test.ts has three in its name."));
+    // A loose name says the case it chose.
+    assert_eq!((loose.cases, loose.chose.as_deref()), (Some(1), Some("one")));
+    // A case two records hold is one case.
+    assert_eq!((whole.cases, whole.stopped_cases, whole.chose), (Some(2), 1, None));
+}
+
+#[test]
 fn a_later_record_adds_the_functions_its_cases_of_the_test_entered_to_those_the_first_framed() {
     let unit = record_of("t.test.ts", &[("src/a.ts", vec![("function", "kept", 1, 5, vec![0])])]);
     let browser = record_with(&[case("e2e/walk.spec.ts", "walks")], &[("src/a.ts", vec![("function", "kept", 2, 9, vec![0])]), ("src/e.ts", vec![("function", "late", 1, 3, vec![0])])]);
