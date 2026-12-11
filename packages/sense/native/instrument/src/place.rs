@@ -50,6 +50,7 @@ use crate::cut::{self, Cut, Utf16};
 use crate::dialect::dialect;
 use crate::fires::Fires;
 use crate::header::header;
+use crate::lines::Lines;
 use crate::walk::{Block, Kind};
 
 /// One module's probes, placed on its transformed text.
@@ -123,7 +124,7 @@ pub fn place(
     for ordinal in fires.regions.first().into_iter().flatten().filter(|it| **it != 0) {
         head.push_str(&format!("__va({ordinal});"));
     }
-    let walker = cut::walk_firing(program, false, entries, Some(fires), Some(authored_lines(transformed, authored, &segments)), Some(std::mem::take(&mut cut.sites)));
+    let walker = cut::walk_firing(program, false, entries, Some(fires), Some(authored_lines(transformed, &segments)), Some(std::mem::take(&mut cut.sites)));
     let mut spliced = cut::splice(transformed, program, walker, true);
     spliced.code.insert_str(spliced.header_byte, &head);
     let mut edits = spliced.edits;
@@ -138,40 +139,36 @@ pub fn place(
     Some(Placed { cut, mappings: own, carried })
 }
 
-/// The authored line and column a byte offset of the transformed text stands on, from 1, by the nearest segment at or
-/// before it on its own line, and as far past that segment's origin as the offset is past the segment; nothing where its
-/// line maps none there.
-fn authored_lines(transformed: &str, authored: &str, segments: &[Segment]) -> Box<dyn Fn(u32) -> Option<(u32, u32)>> {
+/// The authored line and column a byte offset of the transformed text stands on, from 1, as a segment starting at that
+/// offset states it; nothing where none starts there, or where those that do disagree.
+///
+/// A map states an origin for a segment's first column only: a column further in is no position it names, and counted
+/// on from the segment it can land on another site of the same name on the line, so a value would be noted there.
+fn authored_lines(transformed: &str, segments: &[Segment]) -> Box<dyn Fn(u32) -> Option<(u32, u32)>> {
     let table = (!transformed.is_ascii()).then(|| Utf16::new(transformed));
-    let (generated, original) = (starts(transformed), starts(authored));
-    let segments: Vec<(u32, u32)> = segments.iter().map(|it| (it.generated, it.original)).collect();
+    let segments: Vec<(u32, (u32, u32))> = segments.iter().map(|it| (it.generated, it.stated)).collect();
     Box::new(move |offset| {
         let unit = table.as_ref().map_or(offset, |table| table.at(offset));
-        let line_start = generated[generated.partition_point(|start| *start <= unit) - 1];
-        let (at, from) = segments[..segments.partition_point(|(at, _)| *at <= unit)].last()?;
-        let line = original.partition_point(|start| *start <= *from);
-        (*at >= line_start).then(|| (line as u32, from - original[line - 1] + unit - at + 1))
+        let first = segments.partition_point(|(at, _)| *at < unit);
+        let mut stated = segments[first..].iter().take_while(|(at, _)| *at == unit).map(|(_, stated)| *stated);
+        let site = stated.next()?;
+        stated.all(|other| other == site).then_some(site)
     })
 }
 
-/// A mapped position: generated and original offsets, in UTF-16 code units.
+/// A mapped position: generated and original offsets, in UTF-16 code units, and the original line and column the map
+/// states for it, from 1.
 #[derive(Clone, Copy)]
 struct Segment {
     generated: u32,
     original: u32,
+    stated: (u32, u32),
 }
 
 /// Where each line starts, in UTF-16 code units. A map's lines end at `\n`.
 fn starts(text: &str) -> Vec<u32> {
-    let mut out = vec![0];
-    let mut at = 0u32;
-    for character in text.chars() {
-        at += character.len_utf16() as u32;
-        if character == '\n' {
-            out.push(at);
-        }
-    }
-    out
+    let table = (!text.is_ascii()).then(|| Utf16::new(text));
+    Lines::new(text).starts().iter().map(|start| table.as_ref().map_or(*start as u32, |table| table.at(*start as u32))).collect()
 }
 
 /// The segments of `mappings` whose source is `source`, ordered by generated offset.
@@ -208,7 +205,7 @@ fn segments(mappings: &str, source: u32, generated: &[u32], original: &[u32], un
                     at += 1;
                 }
             }
-            out.push(Segment { generated: at, original: from });
+            out.push(Segment { generated: at, original: from, stated: (line as u32 + 1, from - o + 1) });
         }
     }
     out.sort_by_key(|it| it.generated);

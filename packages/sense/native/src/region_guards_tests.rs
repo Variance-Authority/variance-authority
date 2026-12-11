@@ -116,7 +116,9 @@ fn a_member_of_a_path_tests_it_and_a_local_that_holds_a_path_is_the_path() {
 #[test]
 fn a_local_written_or_of_a_path_written_holds_no_path() {
     let source = "export function f(o: { a?: object; b?: object }) {\n  let a = o.a;\n  a = {};\n  const b = o.b;\n  o.b = {};\n  return a.x || b.y;\n}\n";
-    assert_eq!(guards(source), Vec::<String>::new());
+    // Neither guards a path; the local written again is a value of its own, guarded where it is read.
+    assert_eq!(guards(source), ["f a value member 6"]);
+    assert_eq!(sites(source), ["a a@6:10"]);
 }
 
 #[test]
@@ -238,4 +240,11 @@ fn the_reader_names_every_site_the_instrument_passes_through_and_no_other() {
     // Neither reads a parameter's default, or the `typeof` of a global that a local of its own name shadows only inside.
     assert!(!read.iter().any(|site| site.starts_with("read@") || site == "fetch@2:14"), "{read:?}");
     assert!(read.iter().any(|site| site.starts_with("fetch@2:")), "{read:?}");
+}
+
+#[test]
+fn a_local_declared_to_hold_a_parameter_s_path_and_written_again_is_guarded_where_it_is_read() {
+    let source = "export function f(input: { base?: object }, fallback: object) {\n  let base = input.base;\n  base = get(base);\n  return base ?? fallback;\n}\n";
+    assert_eq!(sites(source), ["base base@4:10"]);
+    assert_eq!(wrapped(source), ["base@4:10"]);
 }
