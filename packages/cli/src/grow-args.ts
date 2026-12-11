@@ -59,6 +59,9 @@ export function parseGrowArgs(flags: Flags): ParsedGrow {
   if (scopes.length > 0 && (since !== undefined || functions.length > 0 || flags.values.has('--closes'))) {
     throw new OperatorError(`\`${scopes[0]}\` is a folder: \`grow\` lists its functions with no change named, so \`--since\`, \`--function\` and \`--closes\` take files.`);
   }
+  if (scopes.length > 0 && files.length > 0) {
+    throw new OperatorError(`\`${scopes[0]}\` is a folder and \`${files[0]}\` a file: \`grow\` lists the functions under folders, or answers about files, one at a time.`);
+  }
   const format = flags.values.get('--format') ?? 'text';
   if (format !== 'text' && format !== 'json') throw new OperatorError(`--format must be text or json, not \`${format}\``);
   const suite = flags.values.get('--suite');

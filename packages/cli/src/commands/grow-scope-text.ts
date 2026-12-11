@@ -53,7 +53,9 @@ function reachOf({ reach }: ScopeFunction): string {
 
 function inputsOf({ inputs }: ScopeFunction): string {
   if (inputs?.generator === true) return 'a generator';
-  if (inputs === undefined || inputs.stories === 0) return 'no story';
+  // A function `valuesRead` said nothing of, as one with no parameter no story reached, is not one a story is missing for.
+  if (inputs === undefined) return 'values not read';
+  if (inputs.stories === 0) return 'no story';
   const stories = plural(inputs.stories, 'story', 'stories');
   return inputs.unhanded === undefined ? `${stories}, guards not read` : `${stories}, ${plural(inputs.unhanded, 'class', 'classes')} not handed`;
 }

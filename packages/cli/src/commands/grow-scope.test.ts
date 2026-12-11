@@ -78,6 +78,14 @@ describe('variance grow over a folder, a package or the project', () => {
     expect(err).not.toContain('never loaded');
   });
 
+  it('refuses a folder beside a change, or beside a file, whose functions it would list under the folder', async () => {
+    const root = await checkout();
+    for (const argv of [['--since', 'HEAD'], ['--function', 'fee'], ['--file', 'packages/b/src/other.ts']]) {
+      const { code, err } = await grow(root, '--file', 'packages/a', ...argv);
+      expect([code, err.split('\n')[0]!.startsWith('`packages/a` is a folder')]).toEqual([2, true]);
+    }
+  });
+
   it('answers a file as it did, with no function list', async () => {
     const root = await checkout();
     const { out } = await grow(root, '--file', 'packages/a/src/pay.ts');

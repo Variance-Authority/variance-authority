@@ -67,11 +67,16 @@ export async function keptVerdicts(ask: KeptAsk, tests: readonly string[]): Prom
     ...(store === undefined ? {} : { deadline: store.deadline, ...(store.canary === undefined ? {} : { canary: store.canary }), ...(store.seamless === true ? { seamless: true } : {}) }),
     holding,
     verdict: (key, test) => {
-      const kept = store?.verdicts[key]?.[test];
-      if (kept === undefined || !holding.has(test) || kept.of !== store!.tests[test]!.of) return undefined;
-      return { verdict: kept.verdict, ...(kept.stop === undefined ? {} : { stop: kept.stop }) };
+      const kept = store === undefined ? undefined : heldVerdict(store, holding, key, test);
+      return kept === undefined ? undefined : { verdict: kept.verdict, ...(kept.stop === undefined ? {} : { stop: kept.stop }) };
     },
   };
+}
+
+/** The verdict `store` kept of `test` on the break `key`, while the test's reads hold and it was judged on what they are now. */
+function heldVerdict(store: Store, holding: { has(test: string): boolean }, key: string, test: string): (KeptVerdict & { readonly of: string }) | undefined {
+  const kept = store.verdicts[key]?.[test];
+  return kept === undefined || !holding.has(test) || kept.of !== store.tests[test]!.of ? undefined : kept;
 }
 
 /**
@@ -137,8 +142,9 @@ export async function keptStrength(root: string, files: ReadonlySet<string>): Pr
     for (const [key, byTest] of Object.entries(store.verdicts)) {
       const [file, region] = JSON.parse(key) as [string, string];
       if (!files.has(file)) continue;
-      for (const [test, kept] of Object.entries(byTest)) {
-        if (!holding.has(test) || kept.of !== store.tests[test]!.of || (!NOTICED.has(kept.verdict) && kept.verdict !== 'survived')) continue;
+      for (const test of Object.keys(byTest)) {
+        const kept = heldVerdict(store, holding, key, test);
+        if (kept === undefined || (!NOTICED.has(kept.verdict) && kept.verdict !== 'survived')) continue;
         const regions = breaks.get(file) ?? breaks.set(file, new Map()).get(file)!;
         const each = regions.get(region) ?? regions.set(region, new Map()).get(region)!;
         each.set(key, each.get(key) === true || NOTICED.has(kept.verdict));
