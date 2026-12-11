@@ -2,7 +2,8 @@
 
 A **test story** is the order one test ran its code in, as numbered steps:
 each function it ran, the branch taken at each `if`, how often each loop ran,
-the values each function was handed and the lines the code printed. Every
+the values each function was handed, what it gave back or threw, and the lines
+the code printed. Every
 ordinary run already records which line of the test first ran each piece of
 code and how long each line took, and `variance story --name`
 [explains a test from that](#explain-a-test-without-recording-a-story). Record
@@ -463,8 +464,8 @@ compare  4 cases with a reading under head and base
   handed `charge` another currency, and neither threw, so no assertion reacted.
   Whether one should have is your decision. The last line opens one of the tests.
 - **`nothing separates`** counts tests that ran the same code, in the same
-  order, with the same recorded values. A function that returned another value
-  on the same path can still be among them.
+  order, with the same recorded values. A function that returned another
+  object on the same path can still be among them.
 - **`cannot tell`** counts tests where no difference was found and part of the
   run was not compared, most often the changed file itself.
 
@@ -706,6 +707,13 @@ step of the function's last entry when a guard in the function tests it, as it t
 `returned parts=ref3 Array(2)`. The examples elsewhere on this page leave these
 lines out, so their steps read short.
 
+A named function's own `return` and `throw` get a line too, at the step where
+it gave the value: `gave total=12` when it returned a primitive, and `threw
+parse=RangeError 'no *'` when it threw, an object thrown shown as its kind and
+its own `message`. A returned object has no such line. Each value is written
+once a test for each function, up to eight a function, and the rest are
+counted as unnoted.
+
 When you [compare readings](#compare-readings-of-one-test), a handed line is
 compared as a printed one is: a value handed on every reading of one side and
 on no reading of the other is listed with its step. A ref is numbered in the
@@ -715,8 +723,10 @@ out in the same way.
 
 The calls that hand the values over are in the instrumented code on every run,
 but they do nothing unless the run records a story: on any other run each is
-one read of a variable and a branch not taken. What a function returned is
-shown only for the locals above, and a generator not at all.
+one read of a variable and a branch not taken. A function's value is
+shown only where its own `return` or `throw` statement gives it: not for an
+arrow whose body is an expression, a bare `return`, a function that ends
+without one, an anonymous function or a generator.
 
 ## What the code prints
 
