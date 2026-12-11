@@ -90,6 +90,17 @@ describe('variance grow over an area, with no function named', () => {
     ].join('\n'));
   });
 
+  it('lists no more functions than its limit, and counts the rest', async () => {
+    const root = await area();
+    storied();
+    const text = (await grow(root, '--file', CHARGE, '--limit', '1')).out;
+    expect(text).toContain([
+      '    s: not handed, sent where no handed value went at line 3 (s as a condition): \'\', undefined, null',
+      '  and 1 more not handed one; --limit widens it, and --format json lists every one',
+    ].join('\n'));
+    expect(text).not.toContain('fee, 2 stories');
+  });
+
   it('counts a function no story reached as unread, with the test files that record one', async () => {
     const root = await area();
     told.stories = new Map();
