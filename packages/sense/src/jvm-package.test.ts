@@ -40,6 +40,9 @@ const FILES: Readonly<Record<string, string>> = {
   [`${MAIN}/Port.java`]: 'package com.acme.app;\n@Marker\nclass Port { long at = Clock.now(); Runnable run = Helper::help; }\n',
   [`${TEST}/Clock.java`]: 'package com.acme.app;\nclass Clock { static long now() { return 1; } }\n',
   [`${TEST}/ServiceTest.java`]: 'package com.acme.app;\nclass ServiceTest { Service service; long at = Clock.now(); }\n',
+  [`${MAIN}/Canvas.java`]: 'package com.acme.app;\nclass Canvas { Widget widget; }\n',
+  // Kotlin, so named for none of its types, and holding a function Java sees only as `ShapesKt.draw`.
+  [`${MAIN}/shapes.kt`]: 'package com.acme.app\n\nclass Widget\n\nfun draw() {}\n',
   'other/src/main/java/com/acme/app/ElsewhereInPackage.java': 'package com.acme.app;\nclass ElsewhereInPackage {}\n',
 };
 
@@ -76,6 +79,10 @@ describe('a Java file and its own package', () => {
 
   it('lands a main file on the main copy of a name a test root declares too, and a test on its own', () => {
     expect(edgesOf(`${TEST}/ServiceTest.java`)).toEqual([`${MAIN}/Service.java`, `${TEST}/Clock.java`]);
+  });
+
+  it('lands a name on the Kotlin file that declares the type, and no other name on any Kotlin file', () => {
+    expect(edgesOf(`${MAIN}/Canvas.java`)).toEqual([`${MAIN}/shapes.kt`]);
   });
 
   it('gives a file that names nothing of its package no edge into it', () => {

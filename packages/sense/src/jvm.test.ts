@@ -33,6 +33,18 @@ describe('what a JVM file asks for', () => {
     expect(java.requests.find((request) => request.value === 'a.b.Util')?.line).toBe(6);
   });
 
+  it('reads the type a record pattern and a qualified annotation name, which the grammar spells as plain identifiers', () => {
+    const java = readJava([
+      'package a.b;',
+      '@Config.Property class Thing {',
+      '  void go(Object held) { if (held instanceof Point(int x, int y)) {} }',
+      '}',
+      '',
+    ].join('\n'));
+
+    expect(java.requests.map((request) => request.value)).toEqual(['a.b.Config', 'a.b.Object', 'a.b.Point']);
+  });
+
   it('asks a Kotlin file for its whole package, since a top-level function may live in any file of it', () => {
     const kotlin = readKotlin('package a.b\n\nclass Thing\n');
 

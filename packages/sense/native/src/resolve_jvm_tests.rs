@@ -27,6 +27,20 @@ fn landed_in(files: &[(&str, &str)], from: &str, request: &str) -> Vec<String> {
     resolve(&world, from, request)
 }
 
+/// The same world, each file read by its language's reader, so its declarations are known.
+fn read_and_landed(files: &[(&str, &str)], from: &str, request: &str) -> Vec<String> {
+    let held: HashMap<&str, &str> = files.iter().copied().collect();
+    let known: HashMap<String, u32> = files.iter().map(|(path, _)| (*path).to_owned()).zip(0..).collect();
+    let parsing = |paths: &[&str]| {
+        paths.iter().map(|path| held.get(path).map(|source| crate::read_any::read_file(path, source, &oxc_allocator::Allocator::default(), true))).collect()
+    };
+    let texting = |path: &str| held.get(path).map(|text| (*text).to_owned());
+    let world = World::new(Some(&known), None).reading(&parsing, &texting);
+    let mut landed = resolve(&world, from, request);
+    landed.sort();
+    landed
+}
+
 #[test]
 fn derives_the_source_root_from_what_the_file_says_its_package_is() {
     assert_eq!(landed("src/main/java/a/c/Far.java", "a.b.Thing"), ["src/main/java/a/b/Thing.java"]);
@@ -47,7 +61,40 @@ fn stops_at_the_file_when_a_segment_left_over_is_a_name_inside_it() {
 
 #[test]
 fn falls_back_to_the_package_when_a_kotlin_name_is_not_a_filename() {
-    assert_eq!(landed("src/main/java/a/c/Far.java", "a.b.parse"), ["src/main/kotlin/a/b/helpers.kt"]);
+    assert_eq!(read_and_landed(&FILES, "src/main/kotlin/a/c/far.kt", "a.b.parse"), ["src/main/kotlin/a/b/helpers.kt"]);
+}
+
+/// A package holding Java and Kotlin, each Kotlin file named for none of its types.
+const MIXED: [(&str, &str); 3] = [
+    ("src/main/java/a/b/Thing.java", "package a.b;\npublic class Thing {}\n"),
+    ("src/main/kotlin/a/b/helpers.kt", "package a.b\n\nfun parse() {}\n"),
+    ("src/main/kotlin/a/b/shapes.kt", "package a.b\n\nclass Widget\nobject Registry\n"),
+];
+
+#[test]
+fn lands_a_java_name_only_on_the_kotlin_file_that_declares_the_type() {
+    assert_eq!(read_and_landed(&MIXED, "src/main/java/a/b/Thing.java", "a.b.Widget"), ["src/main/kotlin/a/b/shapes.kt"]);
+    assert_eq!(read_and_landed(&MIXED, "src/main/java/a/b/Thing.java", "a.b.Registry"), ["src/main/kotlin/a/b/shapes.kt"]);
+}
+
+#[test]
+fn lands_a_java_name_no_kotlin_type_declares_nowhere_even_a_top_level_function() {
+    assert!(read_and_landed(&MIXED, "src/main/java/a/b/Thing.java", "a.b.String").is_empty());
+    assert!(read_and_landed(&MIXED, "src/main/java/a/b/Thing.java", "a.b.parse").is_empty());
+}
+
+#[test]
+fn lands_a_java_name_of_a_kotlin_file_s_class_on_that_file() {
+    assert_eq!(read_and_landed(&MIXED, "src/main/java/a/b/Thing.java", "a.b.HelpersKt"), ["src/main/kotlin/a/b/helpers.kt"]);
+}
+
+#[test]
+fn keeps_a_kotlin_file_whose_declarations_are_unknown_in_a_java_name_s_answer() {
+    // Nothing here was read, so neither Kotlin file is known to lack the name.
+    assert_eq!(landed_in(&MIXED, "src/main/java/a/b/Thing.java", "a.b.String"), [
+        "src/main/kotlin/a/b/helpers.kt",
+        "src/main/kotlin/a/b/shapes.kt",
+    ]);
 }
 
 #[test]

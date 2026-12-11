@@ -176,29 +176,28 @@ fn want(held: &mut Gathering, value: &str, local: &str, line: u32) {
 
 /// Each name a Java file uses where a type can stand, once, with the line it
 /// is first used on: a type, the left end of a qualified name or a method
-/// reference, and an annotation. A name the file declares, as a type or a type
+/// reference or a record pattern, and an annotation. A name the file declares, as a type or a type
 /// parameter, or binds by a single-type import is left out: either hides a
 /// same-package type of that name. A qualified name's later parts are a member
 /// or a nested type of the first, so only the first is a package's.
 fn named_types(root: Node, source: &str, imported: &HashSet<String>) -> Vec<(String, u32)> {
     let mut used: Vec<Node> = Vec::new();
-    let mut declared: HashSet<&str> = HashSet::new();
+    let mut own: HashSet<String> = HashSet::new();
     // Read from the parent, which says what each child is: a node's own parent
     // costs a walk down from the root to find.
     preorder(root, |node| {
         match node.kind() {
             "package_declaration" | "import_declaration" => return false,
-            "class_declaration" | "interface_declaration" | "enum_declaration" | "record_declaration" | "annotation_type_declaration" => {
-                declared.extend(node.child_by_field_name("name").map(|name| text_of(name, source)));
-            }
             "method_invocation" | "field_access" => used.extend(identifier(node.child_by_field_name("object"))),
-            "marker_annotation" | "annotation" => used.extend(identifier(node.child_by_field_name("name"))),
+            "marker_annotation" | "annotation" => used.extend(leftmost(node.child_by_field_name("name"))),
+            // The grammar spells a record pattern's type as a name, not a type.
+            "record_pattern" => used.extend(leftmost(named_children(node).into_iter().next())),
             "method_reference" => used.extend(identifier(node.named_child(0))),
-            _ => {}
+            _ => own.extend(declared(node, source)),
         }
         let types = named_children(node).into_iter().filter(|child| child.kind() == "type_identifier");
         match node.kind() {
-            "type_parameter" => declared.extend(types.map(|name| text_of(name, source))),
+            "type_parameter" => own.extend(types.map(|name| text_of(name, source).to_owned())),
             "scoped_type_identifier" => used.extend(node.named_child(0).filter(|child| child.kind() == "type_identifier")),
             _ => used.extend(types),
         }
@@ -207,10 +206,17 @@ fn named_types(root: Node, source: &str, imported: &HashSet<String>) -> Vec<(Str
     fn identifier(child: Option<Node>) -> Option<Node> {
         child.filter(|child| child.kind() == "identifier")
     }
+    /// The first part of a qualified name, `Config` of `Config.Property`.
+    fn leftmost(mut child: Option<Node>) -> Option<Node> {
+        while let Some(scoped) = child.filter(|child| child.kind() == "scoped_identifier") {
+            child = scoped.child_by_field_name("scope");
+        }
+        identifier(child)
+    }
     let mut seen = HashSet::new();
     used.into_iter()
         .map(|node| (text_of(node, source), node))
-        .filter(|(name, _)| !declared.contains(name) && !imported.contains(*name) && seen.insert(*name))
+        .filter(|(name, _)| !own.contains(*name) && !imported.contains(*name) && seen.insert(*name))
         .map(|(name, node)| (name.to_owned(), line_of(node)))
         .collect()
 }
