@@ -7,7 +7,9 @@ const [outRoot, project, list] = process.argv.slice(2);
 const out = join(outRoot, project), pair = pairing(join(out, 'tables'));
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const { [project]: picked } = read(new URL('./changes.json', import.meta.url));
-const story = (id) => load(join(out, id, 'story'));
+// With STORY_SHALLOW set, every run is read from its shallow recording, `s-` before its name, and only B is to be read from the answer.
+const shallow = Boolean(process.env.STORY_SHALLOW);
+const story = (id) => load(join(out, shallow ? id.replace(/([^/]+)$/, 's-$1') : id, 'story'));
 const ran = (id) => existsSync(join(out, id, 'run.json')) ? read(join(out, id, 'run.json')) : undefined;
 const arms = { B: { shallow: true }, C: {} };
 const bump = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
@@ -22,9 +24,8 @@ const twice = (a, b, again, third) => {
     const first = compareCase(one, b.get(key), [], pair, arms[arm]);
     if (first.answer === 'cannot tell') { bump(tally, `cannot tell: ${first.why}`); continue; }
     if (first.answer === 'parted') bump(tally, 'after 0 repeats');
-    // Only a case with a repeat can be counted after one; the base side has none.
-    if (runs.length > 0) bump(tally, 'cases with a repeat');
-    if (runs.length > 0) { const once = compareCase(one, b.get(key), runs.slice(0, 1), pair, arms[arm]); if (once.answer === 'parted') { bump(tally, 'after 1 repeat'); if (arm === 'C') told.partings.push({ kind: 'false', case: key, ...once }); } }
+    // Only a case whose repeat could be compared counts after one; the base side has none.
+    if (runs.length > 0) { const once = compareCase(one, b.get(key), runs.slice(0, 1), pair, arms[arm]); bump(tally, once.answer === 'cannot tell' ? `repeat, cannot tell: ${once.why}` : 'cases with a repeat'); if (once.answer === 'parted') { bump(tally, 'after 1 repeat'); if (arm === 'C') told.partings.push({ kind: 'false', case: key, ...once }); } }
     if (runs.length > 1 && compareCase(one, b.get(key), runs, pair, arms[arm]).answer === 'parted') bump(tally, 'after 2 repeats');
   }
 };
@@ -48,7 +49,7 @@ for (const kind of ['real', 'refactor']) for (const { sha } of picked[kind]) {
     row[arm] = { ...tally, 'distinct firsts': firsts.size };
     for (const [at, v] of firsts) told.partings.push({ kind, arm, id, at, ...v });
   }
-  if (existsSync(join(out, id, 'new-head2/run.json'))) {
+  if (!shallow && existsSync(join(out, id, 'new-head2/run.json'))) {
     const [n1, nb, n2] = ['new-head1', 'new-base1', 'new-head2'].map((r) => story(`${id}/${r}`));
     const caught = { red: 0, B: 0, C: 0, unsaid: [] };
     for (const [key, one] of n1) if (one.state === 'pass' && nb.get(key)?.state === 'fail') {

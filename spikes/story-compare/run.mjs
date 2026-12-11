@@ -107,6 +107,8 @@ if (what === 'changes') {
     run(`${id}/head3`, at, { mode: 'deep' });
     run(`${id}/shallow`, at, { mode: 'shallow' });
     run(`${id}/served`, at, base);
+    // B recorded as B, so its noise is measured under its own conditions, not under C's deeper walk.
+    for (const r of ['head1', 'base1', 'head2', 'base2', 'head3']) run(`${id}/s-${r}`, at, { mode: 'shallow', ...(r.startsWith('base') ? base : {}) });
     const changed = tests.filter((t) => /\.(test|spec)\.tsx?$/.test(t.file)).map((t) => t.file);
     if (changed.length > 0) {
       git('reset', '-q', '--hard');
@@ -125,6 +127,8 @@ if (what === 'changes') {
     if (tests.length === 0) { console.log(`${file} no test imports it`); continue; }
     run(`${id}/head1`, tests, { mode: 'deep' });
     run(`${id}/head2`, tests, { mode: 'deep' });
+    run(`${id}/s-head1`, tests, { mode: 'shallow' });
+    run(`${id}/s-head2`, tests, { mode: 'shallow' });
     // Today's recorder keeps one record a checkout, so each file starts with none.
     const labels = new Set(['head', 'again', ...functions.map((f) => `plant${f.k}`)]);
     const done = [...labels].every((label) => existsSync(join(out, id, `today-${label}.json`)));
@@ -143,6 +147,7 @@ if (what === 'changes') {
       // On disk, so the planted text is another text to every arm, as an edit is.
       writeFileSync(join(root, file), transform(git('show', `HEAD:${file}`), file, { calls: false, plant: f.k }).code);
       run(`${id}/plant${f.k}`, tests, { mode: 'deep', plant: '1' });
+      run(`${id}/s-plant${f.k}`, tests, { mode: 'shallow', plant: '1' });
       if (!done) { run(`${id}/today-plant${f.k}`, tests, { today: `plant${f.k}`, plant: '1' }); today(id, `plant${f.k}`); }
       git('reset', '-q', '--hard');
     }
