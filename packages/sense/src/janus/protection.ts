@@ -421,10 +421,12 @@ function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
 /**
  * Each run records into a cache of its own under `scratch`, so what a run's
  * record says is that run's: no break folds into the checkout's record or into
- * another run's.
+ * another run's. What a run prints goes nowhere: the verdicts are read from
+ * the record, and every run passed through would print the runner's whole
+ * output again.
  */
 function runIn(scratch: string, command: readonly [string, ...string[]], cwd: string) {
-  const stdio: StdioOptions = ['ignore', 2, 2];
+  const stdio: StdioOptions = 'ignore';
   return async (files: Readonly<Record<string, string>>, deadline: number, extra: { readonly env?: Readonly<Record<string, string>>; readonly preload?: string; readonly signal?: AbortSignal } = {}) => {
     const cache = await mkdtemp(join(scratch, 'run-'));
     const supervision = { stdio, deadline, ...(extra.signal === undefined ? {} : { signal: extra.signal }) };
