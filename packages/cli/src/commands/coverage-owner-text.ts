@@ -44,7 +44,7 @@ export function ownershipLines(entries: Entries, ownership: readonly OwnedFile[]
     ...table([['', ...header, 'by'], ...shown.map((row) => [`  ${row.from}`, ...cells(row), testers(row.by)])]),
   ];
   if (before > 0) lines.push(`  ${beforeSentence(before)}`);
-  if (idle.length > 0) lines.push(`  no test of their own ran: ${idle.join(', ')}`);
+  if (idle.length > 0) lines.push(`  no test ran: ${idle.join(', ')}`);
   const { rows, more } = trees(packages, ownership);
   if (rows.length === 0) return lines;
   lines.push("run only by other packages' tests", ...table(rows));
@@ -79,7 +79,7 @@ export function ownershipMarkdown(entries: Entries, ownership: readonly OwnedFil
       `| \`${row.from}\` | ${report.cells(row).join(' | ')} | ${testers(row.by, (name) => `\`${name}\``)} |`),
   ];
   if (report.before > 0) lines.push('', `${beforeSentence(report.before)[0]!.toUpperCase()}${beforeSentence(report.before).slice(1)}.`);
-  if (report.idle.length > 0) lines.push('', `No test of their own ran: ${report.idle.map((name) => `\`${name}\``).join(', ')}.`);
+  if (report.idle.length > 0) lines.push('', `No test ran: ${report.idle.map((name) => `\`${name}\``).join(', ')}.`);
   const { rows, more } = trees(report.packages, ownership);
   if (rows.length > 0) {
     lines.push('', '```', "run only by other packages' tests", ...table(rows));

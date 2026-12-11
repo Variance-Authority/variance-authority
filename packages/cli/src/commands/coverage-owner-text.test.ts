@@ -30,11 +30,11 @@ describe('the ownership report at size', () => {
 
     const lines = ownershipLines(listed, files);
 
-    expect(lines).toContain('  no test of their own ran: libs/idle, plugins/macro');
+    expect(lines).toContain('  no test ran: libs/idle, plugins/macro');
     expect(lines.join('\n')).not.toMatch(/packages? no test ran/u);
     expect(lines).toContain('  and 2 more packages; --format json lists every file');
     expect(ownershipMarkdown(listed, files)).toContain('  and 2 more packages');
-    expect(ownershipMarkdown(listed, files)).toContain('No test of their own ran: `libs/idle`, `plugins/macro`.');
+    expect(ownershipMarkdown(listed, files)).toContain('No test ran: `libs/idle`, `plugins/macro`.');
   });
 
   it('names three packages that ran a region and counts the rest', () => {
