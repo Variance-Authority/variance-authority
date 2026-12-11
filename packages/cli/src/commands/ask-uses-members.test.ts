@@ -5,6 +5,7 @@ import { sourceIndexPath } from '@variance-authority/sense';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { checkout, run } from './ask-packages.fixture.js';
+import { ACCOUNTS, JAVA_MEMBERS } from './java-members.fixture.js';
 
 /**
  * `variance ask uses` over a member of an interface, a type literal or a
@@ -163,9 +164,9 @@ describe('variance ask uses over a member', () => {
     expect(code).toBe(EXIT_CLEAN);
     expect(err).toBe('');
     expect(out).toContain('`scan_things` is not published by this workspace');
-    expect(out).toContain('No file in this workspace declares `scan_things` at its top level, and no JavaScript or TypeScript file declares it as a member.');
+    expect(out).toContain('No file in this workspace declares `scan_things` at its top level, and no JavaScript, TypeScript or Java file declares it as a member.');
     expect(out).toContain(
-      "Members are read from JavaScript and TypeScript files only, and this workspace's Python files were not read for them: " +
+      "Members are read from JavaScript, TypeScript and Java files only, and this workspace's Python files were not read for them: " +
         "if `scan_things` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });
@@ -177,7 +178,7 @@ describe('variance ask uses over a member', () => {
     const { code, out } = await run(['ask', 'uses', '--name', 'resolveThings']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain(
-      `${STOP}\n${ROUTE}\nMembers are read from JavaScript and TypeScript files only, and this workspace's Python files were not read for them: ` +
+      `${STOP}\n${ROUTE}\nMembers are read from JavaScript, TypeScript and Java files only, and this workspace's Python files were not read for them: ` +
         "if `resolveThings` is a member there too, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });
@@ -191,6 +192,23 @@ describe('variance ask uses over a member', () => {
     expect(err).toBe('');
     expect(out).toContain('`scan_things` is not published by this workspace');
     expect(out).not.toContain('Members are read');
+  });
+
+  it('says no line of a Java file is read for the uses of a Java member, and hands them to its language server', async () => {
+    const teller = 'lib/src/main/java/p/Teller.java';
+    checkout({ ...JAVA_MEMBERS, [teller]: 'package p;\npublic class Teller {\n    void run(Accounts accounts) { accounts.closeAndSettle("a"); }\n}\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Accounts.closeAndSettle']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toMatch(new RegExp(`^${ACCOUNTS.replaceAll('.', '\\.')}:7 — Accounts$`, 'm'));
+    expect(out).toContain(
+      `Lines that use a member are read from JavaScript and TypeScript files only, so none is listed for \`Accounts\` at ${ACCOUNTS}:7.\n` +
+        `Ask the declaration's own language for them: its language server's find-references on \`Accounts.closeAndSettle\` at ${ACCOUNTS}:7.`,
+    );
+    // Teller.java's line does use it: saying no line does would be wrong, and TypeScript does not read Java.
+    expect(out).not.toContain('No line uses');
+    expect(out).not.toContain("TypeScript's language service");
   });
 
   it('refuses a name nothing publishes, saying no source index is published, when the source index is gone', async () => {

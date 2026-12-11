@@ -277,8 +277,9 @@ declaration's `file:line`, or with several declarations the one you
 pick from its list, for
 find-references and go-to-implementation in that language's tooling, TypeScript's language
 service for JavaScript and TypeScript, which lists those uses and implementations. Members are read
-from JavaScript and TypeScript files only, so a Python class's methods and a
-Rust struct's fields and `impl` methods are not; top-level declarations are read in
+from JavaScript, TypeScript and Java files only, so a Python class's methods and a
+Rust struct's fields and `impl` methods are not, and the lines that use a member
+from JavaScript and TypeScript only; top-level declarations are read in
 every language the index reads, Python, Rust, Java, Kotlin and Swift
 included, and a function or an arrow function declared inside another
 function's body is read in JavaScript and TypeScript and answered with the
@@ -303,7 +304,7 @@ their full names, so a rule written only as a test is found by the words of its
 title, however the test was registered. A title holds a word as a name does: a
 word of it is that word, starts with it, or shares its stem. The list is each
 suite's last run: a case added since is missing and one removed since is still
-listed, until a run of that suite writes its record. When the workspace also holds Python, Rust, Java, Kotlin or Swift
+listed, until a run of that suite writes its record. When the workspace also holds Python, Rust, Kotlin or Swift
 files, `ask symbol` ends with a sentence that names those languages, whether or
 not it found a member, and `ask search` says it when nothing answered, and each
 sends you to their language server's workspace symbols. The graph does not record that one

@@ -73,8 +73,8 @@ describe('a member answer says which languages its members were not read from', 
   });
 
   it('names every language the index holds whose members were not read, in one sentence', () => {
-    expect(stop(['Java', 'Kotlin', 'Swift'])).toBe(
-      "Members are read from JavaScript and TypeScript files only, and this workspace's Java, Kotlin and Swift files were not read for them: " +
+    expect(stop(['Kotlin', 'Swift'])).toBe(
+      "Members are read from JavaScript, TypeScript and Java files only, and this workspace's Kotlin and Swift files were not read for them: " +
         "if `size` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });

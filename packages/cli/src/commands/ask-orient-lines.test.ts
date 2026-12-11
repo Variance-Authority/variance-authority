@@ -7,6 +7,7 @@ import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { EXIT_CLEAN } from '../exit.js';
 import { orient } from '@variance-authority/help/tools';
+import { ACCOUNTS, JAVA_MEMBERS } from './java-members.fixture.js';
 
 /**
  * `variance ask orient --files <path>:<line>`, through the command a person
@@ -134,7 +135,7 @@ describe('variance ask orient at a line', () => {
       'Lines asked about, from the source index:',
       '  src/props.ts:1  in interface Props > property name, method onClick (line 1)',
       '  src/props.ts:2  in function a, function b (line 2)',
-      '  src/cart.py:3   in class Cart (lines 1–3); members are read from JavaScript and TypeScript only, so it may also be in a member of it',
+      '  src/cart.py:3   in class Cart (lines 1–3); members are read from JavaScript, TypeScript and Java only, so it may also be in a member of it',
       '  src/moved.ts:4  changed since the index parsed it, so its lines are not answered from that parse; `variance index` updates it',
       '',
     ]);
@@ -239,5 +240,23 @@ describe('variance ask orient at a line, within a budget', () => {
     expect((await run(['ask', 'orient', '--files', 'src/cart.ts', '--budget', '100'])).err).toContain('each file is given as `<path>:<line>`, and `src/cart.ts` names none');
     expect((await run(['ask', 'orient', '--budget', '100'])).err).toContain('`--budget` packs the text around lines given with `--files`');
     expect((await run(['ask', 'orient', '--files', 'src/cart.ts:3', '--budget', '100', '--declarations'])).err).toContain('`--budget` limits source at lines; `--declarations` requests a structural map');
+  });
+});
+
+describe('variance ask orient in a Java file', () => {
+  it('lists the members of a class, and packs the method holding a line rather than the class', async () => {
+    repository(JAVA_MEMBERS);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const listed = await run(['ask', 'orient', '--files', ACCOUNTS, '--declarations']);
+    expect(listed.code).toBe(EXIT_CLEAN);
+    expect(listed.out).not.toContain('the index reads members from');
+    expect(listed.out).toMatch(/^ +5 {2}private final String ledgerName = "main";$/mu);
+    expect(listed.out).toMatch(/^ +7 {2}public void closeAndSettle\(String id\) \{$/mu);
+
+    const packed = await run(['ask', 'orient', '--files', `${ACCOUNTS}:8`]);
+    expect(packed.code).toBe(EXIT_CLEAN);
+    expect(packed.out).toContain(`==> ${ACCOUNTS}:7-9  method closeAndSettle, holding line 8 <==`);
+    expect(packed.out).not.toContain('class Accounts, holding line 8');
   });
 });

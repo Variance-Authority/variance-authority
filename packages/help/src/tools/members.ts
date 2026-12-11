@@ -129,10 +129,9 @@ export function routes(members: Members, spell: Spelling): readonly string[] {
  * What each language whose members the scan does not record is called in a
  * sentence. A stylesheet declares no members, so it has no name here.
  */
-const UNREAD_MEMBERS: Readonly<Record<Exclude<LanguageId, 'module' | 'style'>, string>> = {
+const UNREAD_MEMBERS: Readonly<Record<Exclude<LanguageId, 'module' | 'style' | 'java'>, string>> = {
   python: 'Python',
   rust: 'Rust',
-  java: 'Java',
   kotlin: 'Kotlin',
   swift: 'Swift',
 };
@@ -161,7 +160,7 @@ export function membersUnreadOf(root: string, name: string, files?: ReadonlySet<
 
 /**
  * Where a reading of the member asked for stops, given the languages `elsewhere`
- * names: members are read from JavaScript and TypeScript only, so a member of
+ * names: members are read from JavaScript, TypeScript and Java only, so a member of
  * those languages' files is their language server's to find, beside any
  * declaration the answer lists. Nothing when there are none, or the
  * declarations were not read.
@@ -189,8 +188,11 @@ export function unreadStop(languages: readonly string[]): string | undefined {
 
 const unread = (languages: readonly string[]): string => {
   const named = languages.length === 1 ? languages[0]! : `${languages.slice(0, -1).join(', ')} and ${languages.at(-1)!}`;
-  return `Members are read from JavaScript and TypeScript files only, and this workspace's ${named} files were not read for them`;
+  return `Members are read from ${READ_FROM} files only, and this workspace's ${named} files were not read for them`;
 };
+
+/** The languages whose members the scan records, as a sentence names them. */
+export const READ_FROM = 'JavaScript, TypeScript and Java';
 
 /** The name of `file`'s language when the scan records no members of it; absent when it does. */
 export function memberlessLanguageOf(file: string): string | undefined {
@@ -208,7 +210,7 @@ export function holdsMembers(kind: string): boolean {
 /** Why no member of `file` is listed when its language's members are not read; nothing when they are. */
 export function membersNotReadIn(file: string): string | undefined {
   const language = memberlessLanguageOf(file);
-  return language === undefined ? undefined : `the index reads members from JavaScript and TypeScript only, so none of this ${language} file is listed`;
+  return language === undefined ? undefined : `the index reads members from ${READ_FROM} only, so none of this ${language} file is listed`;
 }
 
 /** `N places`, in words a sentence takes. */

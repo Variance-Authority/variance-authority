@@ -88,12 +88,12 @@ describe('the declarations part of an orientation', () => {
   it('says a file in a language whose members the index does not read lists none of them', () => {
     expect(
       formatDeclarations([
-        { file: 'src/Basket.java', read: true, declarations: [{ name: 'Basket', kind: 'class', line: 4, exported: true, members: [] }], more: 0, moreMembers: 0, bound: 0, exportsKept: true },
+        { file: 'src/Basket.kt', read: true, declarations: [{ name: 'Basket', kind: 'class', line: 4, exported: true, members: [] }], more: 0, moreMembers: 0, bound: 0, exportsKept: true },
       ]),
     ).toEqual([
       '',
       'Declared at the top level, from the source index:',
-      '  src/Basket.java  (the index reads members from JavaScript and TypeScript only, so none of this Java file is listed)',
+      '  src/Basket.kt  (the index reads members from JavaScript, TypeScript and Java only, so none of this Kotlin file is listed)',
       '    4  exported class Basket',
     ]);
   });

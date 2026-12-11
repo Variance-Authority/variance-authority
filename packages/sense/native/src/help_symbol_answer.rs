@@ -181,13 +181,7 @@ fn exact_symbol(asking: &Asking<'_>, rows: &Rows, name: &str, binds: Vec<Alias>,
     if !kept.is_empty() { blocks.extend(unread_line(&reading.unread)); }
     blocks.extend(aliased);
     if !members.is_empty() {
-        blocks.extend(members.iter().take(limit).map(|site| {
-            let container = match site.on.as_str() {
-                "a type literal" | "a class" => site.on.clone(),
-                on => format!("`{on}`"),
-            };
-            format!("{name}\na member of {container}, declared at {}:{}\n`{}` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.", site.at, site.line, surface.tool("uses"))
-        }));
+        blocks.extend(members.iter().take(limit).map(|site| site.said(name, surface)));
         if members.len() > limit {
             let more = members.len() - limit;
             let noun = if more == 1 { "member declaration" } else { "member declarations" };
@@ -294,7 +288,7 @@ pub(crate) fn nowhere(name: &str, published: &[&str], layers: &[crate::compact::
     let files = if unread.is_empty() { "" } else { " that the source index read" };
     let stop = member_stop(layers, member_name(name).1, "there");
     let absence = container.unwrap_or_else(|| {
-        let at_top = if stop.is_none() { ", at its top level or as a member." } else { " at its top level, and no JavaScript or TypeScript file declares it as a member." };
+        let at_top = if stop.is_none() { ", at its top level or as a member." } else { " at its top level, and no JavaScript, TypeScript or Java file declares it as a member." };
         format!("No file in {where_}{files} declares `{name}`{at_top}")
     });
     let mut blocks = vec![hint, absence];
@@ -375,12 +369,12 @@ pub(crate) fn member_name(name: &str) -> (Option<&str>, &str) {
 
 pub(crate) fn member_stop(layers: &[Layer], member: &str, where_: &str) -> Option<String> {
     let extensions = indexed_extensions(layers);
-    let other = [(Language::Python, "Python"), (Language::Rust, "Rust"), (Language::Java, "Java"), (Language::Kotlin, "Kotlin"), (Language::Swift, "Swift")]
+    let other = [(Language::Python, "Python"), (Language::Rust, "Rust"), (Language::Kotlin, "Kotlin"), (Language::Swift, "Swift")]
         .into_iter().filter(|(language, _)| extensions.iter().any(|extension| language_of(extension) == Some(*language)))
         .map(|(_, name)| name).collect::<Vec<_>>();
     let (last, earlier) = other.split_last()?;
     let languages = if earlier.is_empty() { (*last).to_owned() } else { format!("{} and {last}", earlier.join(", ")) };
-    Some(format!("Members are read from JavaScript and TypeScript files only, and this workspace's {languages} files were not read for them: if `{member}` is a member {where_}, ask their language server's workspace symbols for it, then its find-references on the declaration."))
+    Some(format!("Members are read from JavaScript, TypeScript and Java files only, and this workspace's {languages} files were not read for them: if `{member}` is a member {where_}, ask their language server's workspace symbols for it, then its find-references on the declaration."))
 }
 
 /// What the imports by path answer: one block per file they name or reach an

@@ -66,8 +66,8 @@ from it:
   written in. A member counts from the line of its name. `at the top level of
   the module` means no declaration the index records encloses the line, such as
   a blank line between two functions; a function written inside a top-level
-  block, such as an `if`, is not recorded. Members are read from JavaScript and
-  TypeScript only, so in another language a line in a class or a type, or in no
+  block, such as an `if`, is not recorded. Members are read from JavaScript,
+  TypeScript and Java only, so in another language a line in a class or a type, or in no
   declaration, may be in a member, and the answer says so. `the index holds no
   parse of its declarations` means the line may be in any declaration. A file
   changed since `variance index` parsed it is not answered from that parse, as
@@ -75,7 +75,7 @@ from it:
 - **`Declared at the top level`** lists each file's own declarations from the
   source index, by line: the kind, the name, and `exported` when an export
   binds it. A class's, an interface's or a type's members follow it, one row
-  per line that declares them; members are read from JavaScript and TypeScript only, and a file in
+  per line that declares them; members are read from JavaScript, TypeScript and Java only, and a file in
   another language says so. A file shows at most 40 declaration and member
   rows, and one line counts the declarations and member lines it left out; ask
   `symbol --name <name>` for one of those. A name the file only binds, such as

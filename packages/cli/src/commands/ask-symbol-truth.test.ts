@@ -5,6 +5,7 @@ import { sourceIndexPath } from '@variance-authority/sense';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { checkout, run } from './ask-packages.fixture.js';
+import { ACCOUNTS, JAVA_MEMBERS } from './java-members.fixture.js';
 
 /**
  * `variance ask symbol` says one of three facts about a name: where the
@@ -154,12 +155,12 @@ describe('variance ask symbol says what is true of a name', () => {
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain('a member of `Scanner`, declared at packages/lib/src/native.ts:2');
     expect(out).toContain(
-      "Members are read from JavaScript and TypeScript files only, and this workspace's Python files were not read for them: " +
+      "Members are read from JavaScript, TypeScript and Java files only, and this workspace's Python files were not read for them: " +
         "if `resolveThings` is a member there too, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });
 
-  it('says members were read from JavaScript and TypeScript only, and names the languages the index holds whose members were not', async () => {
+  it('says members were read from JavaScript, TypeScript and Java only, and names the languages the index holds whose members were not', async () => {
     checkout({
       ...NATIVE,
       'tools/scan.py': 'class Scanner:\n    def scan_things(self):\n        return []\n',
@@ -171,13 +172,43 @@ describe('variance ask symbol says what is true of a name', () => {
     expect(err).toBe('');
     expect(out).not.toContain('at its top level or as a member.');
     expect(out).toContain(
-      'No file in this workspace declares `scan_things` at its top level, and no JavaScript or TypeScript file declares it as a member.',
+      'No file in this workspace declares `scan_things` at its top level, and no JavaScript, TypeScript or Java file declares it as a member.',
     );
     expect(out).toContain(
-      "Members are read from JavaScript and TypeScript files only, and this workspace's Python and Rust files were not read for them: " +
+      "Members are read from JavaScript, TypeScript and Java files only, and this workspace's Python and Rust files were not read for them: " +
         "if `scan_things` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });
+  it('answers a Java method and a Java field with their container, declared line and doc', async () => {
+    checkout(JAVA_MEMBERS);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const method = await run(['ask', 'symbol', '--name', 'closeAndSettle']);
+    expect(method.code).toBe(EXIT_CLEAN);
+    expect(method.out).toContain(
+      `closeAndSettle\na member of \`Accounts\`, declared at ${ACCOUNTS}:7\npublic void closeAndSettle(String id) {\nCloses an account and settles its balance.\n`,
+    );
+    expect(method.out).not.toContain('Members are read');
+    // No line of a Java file is read for its uses, so `ask uses` is not offered as their answer.
+    expect(method.out).toContain(
+      `Lines that use a member are read from JavaScript and TypeScript files only: its language server's find-references on ${ACCOUNTS}:7 names them.`,
+    );
+    expect(method.out).not.toContain('names the lines that use it');
+    const field = await run(['ask', 'symbol', '--name', 'ledgerName']);
+    expect(field.out).toContain(
+      `ledgerName\na member of \`Accounts\`, declared at ${ACCOUNTS}:5\nprivate final String ledgerName = "main";\nThe ledger the accounts write to.\n`,
+    );
+  });
+
+  it('names Kotlin and not Java among the languages whose members were not read', async () => {
+    checkout({ ...JAVA_MEMBERS, 'lib/src/main/kotlin/p/Ledger.kt': 'package p\n\nclass Ledger {\n    fun settleAll() {}\n}\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const { out } = await run(['ask', 'symbol', '--name', 'settleAll']);
+    expect(out).toContain(
+      "Members are read from JavaScript, TypeScript and Java files only, and this workspace's Kotlin files were not read for them: " +
+        "if `settleAll` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration.",
+    );
+  });
+
   const TREE = {
     'packages/lib/src/tree.ts':
       'export interface Tree {\n  chainsTo(path: string): boolean;\n}\n\nfunction chainsTo(path: string): boolean {\n  return path !== \'\';\n}\n\nexport const tree = (): Tree => ({ chainsTo });\n',

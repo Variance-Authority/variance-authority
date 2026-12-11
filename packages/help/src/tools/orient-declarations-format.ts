@@ -22,7 +22,7 @@
 import type { FileDeclaration, FileDeclarations, LineHeld, LineHolder } from '@variance-authority/sense';
 import { memberLines } from './container.js';
 import { linesOf, plural } from './format.js';
-import { holdsMembers, memberlessLanguageOf, membersNotReadIn } from './members.js';
+import { holdsMembers, memberlessLanguageOf, membersNotReadIn, READ_FROM } from './members.js';
 
 /** The lines part, or nothing when no line asked about is in a file the index holds. */
 export function formatLines(lines: readonly LineHeld[] | undefined): readonly string[] {
@@ -43,14 +43,14 @@ function heldBy(held: LineHeld): string {
     // The line of a file whose members the scan does not record may be in one, so it is not called the top level.
     return language === undefined
       ? 'at the top level of the module'
-      : `in none of the declarations the index records; members are read from JavaScript and TypeScript only, so it may be in a member of this ${language} file`;
+      : `in none of the declarations the index records; members are read from ${READ_FROM} only, so it may be in a member of this ${language} file`;
   }
   const outer = held.holders.slice(0, -innermost.length);
   const levels = [...new Set(outer.map((holder) => holder.depth))].map((depth) => outer.filter((holder) => holder.depth === depth).map(named).join(', '));
   // Side by side, one span is said once when they share it, and each its own when they do not.
   const shared = innermost.every((holder) => holder.line === innermost[0]!.line && holder.end === innermost[0]!.end);
   const inner = shared ? `${innermost.map(named).join(', ')} (${linesOf(innermost[0]!)})` : innermost.map((holder) => `${named(holder)} (${linesOf(holder)})`).join(', ');
-  const may = language !== undefined && innermost.some((holder) => holdsMembers(holder.kind)) ? '; members are read from JavaScript and TypeScript only, so it may also be in a member of it' : '';
+  const may = language !== undefined && innermost.some((holder) => holdsMembers(holder.kind)) ? `; members are read from ${READ_FROM} only, so it may also be in a member of it` : '';
   return `in ${[...levels, inner].join(' > ')}${may}`;
 }
 

@@ -291,9 +291,11 @@ member, with the member's `file:line`, after any other declaration of it, and
 `Tree.has` asks for the member `has` of `Tree` alone. `uses` names its declarations after any imports, the lines
 that use each one through a value whose type they write, and the declaration
 to ask its language's find-references about for the uses a type checker has
-to infer. Members are read from JavaScript and TypeScript files only, and
-when the workspace holds files of another language, both answers end by
-naming those languages, whose members their language server finds.
+to infer. Members are read from JavaScript, TypeScript and Java files, and the
+lines that use them from JavaScript and TypeScript only: a Java member's
+answer names its declaration for its language server's find-references. When
+the workspace holds files of another language, both answers end by naming
+those languages, whose members their language server finds.
 
 No graph database service is required. The workspace generation stores a
 compact graph with dependencies and dependents both materialized. The useful

@@ -107,12 +107,12 @@ export function languageOf(suffix: string): LanguageId | undefined {
 /**
  * Whether the scan records the members a file in this language declares.
  *
- * Only `module`. A member — a property, a method, a field — is read off the
- * `oxc` parse, and no tree-sitter reader records one, so a member question
- * answers for JavaScript and TypeScript and has to say so for the rest.
+ * `module` and `java`. A member — a property, a method, a field — is read off
+ * the `oxc` parse, or off a Java top-level type's body by `jvm_members.rs`; no
+ * other reader records one, so a member question has to say so for the rest.
  */
 export function readsMembers(id: LanguageId): boolean {
-  return id === 'module';
+  return id === 'module' || id === 'java';
 }
 
 /**

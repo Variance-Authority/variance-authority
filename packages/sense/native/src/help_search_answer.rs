@@ -262,12 +262,12 @@ fn held_line(held: &DeclaredName) -> String {
 fn member_stop(layers: &[Layer], files: Option<&[String]>) -> Option<String> {
     let extensions;
     let sources = if let Some(files) = files { files } else { extensions = indexed_extensions(layers); &extensions };
-    let mut languages = [(Language::Python, "Python"), (Language::Rust, "Rust"), (Language::Java, "Java"), (Language::Kotlin, "Kotlin"), (Language::Swift, "Swift")]
+    let mut languages = [(Language::Python, "Python"), (Language::Rust, "Rust"), (Language::Kotlin, "Kotlin"), (Language::Swift, "Swift")]
         .into_iter().filter(|(language, _)| sources.iter().any(|file| language_of(file) == Some(*language)))
         .map(|(_, name)| name).collect::<Vec<_>>();
     let last = languages.pop()?;
     let named = if languages.is_empty() { last.to_owned() } else { format!("{} and {last}", languages.join(", ")) };
-    Some(format!("Members are read from JavaScript and TypeScript files only, and this workspace's {named} files were not read for them: a member there is for their language server's workspace symbols to find."))
+    Some(format!("Members are read from JavaScript, TypeScript and Java files only, and this workspace's {named} files were not read for them: a member there is for their language server's workspace symbols to find."))
 }
 
 pub(crate) fn plural(count: usize, one: &str, many: &str) -> String {
