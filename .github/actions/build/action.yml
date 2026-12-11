@@ -63,16 +63,24 @@ runs:
         run-id: ${{ inputs.native-run }}
         github-token: ${{ github.token }}
 
+    # Another run's binary may be of another tree, and then this job compiles.
+    # This run's was built from the checkout this job stands on, except where
+    # `base` did not merge and the host's merge moved since: there it compiles
+    # too, and says so, since anywhere else it is a defect in the hand-off.
     - name: is the handed scanner current
       id: current
       if: steps.download.outcome == 'success' || steps.borrowed.outcome == 'success'
       continue-on-error: true
       shell: bash
+      env:
+        THIS_RUN: ${{ steps.download.outcome == 'success' }}
       run: |
         scanner=$(node packages/sense/native/build.mjs --compiles)
         cli=$(node packages/sense/native/build.mjs --cli --compiles)
         if [ "$scanner" = false ] && [ "$cli" = false ]; then
           echo "current=true" >> "$GITHUB_OUTPUT"
+        elif [ "$THIS_RUN" = true ]; then
+          echo "::warning::this run's native binary is not current for this checkout (scanner compiles: $scanner, CLI compiles: $cli), so this job compiles it"
         fi
 
     # Resolve the toolchain before either cache: `stable` can change without
