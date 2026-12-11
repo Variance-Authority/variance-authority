@@ -212,7 +212,15 @@ sits under root `a`, and Maven and Gradle layouts fall out of that instead of
 being assumed. Types in the same package are visible with no import at all, so
 every file depends on its own package as well; on a JVM codebase those are most
 of the real edges, and leaving them out would report a class and the class
-beside it as unrelated. Kotlin adds one difference: a top-level function may
+beside it as unrelated. When two source roots hold a file for the same name, the
+import lands where the build would compile it. A test root's copy is passed
+over while a copy the importer's build sees exists: a build sees a test root
+only from that root and from the tests of its own module, the directory whose
+`pom.xml`, `build.gradle` or `build.gradle.kts` sits nearest above the root,
+below the repository's top. Of
+the copies left, one in the importer's own source root comes first, then one in
+its own module, then a main copy before a test copy. Copies nothing tells apart
+are each an edge. Kotlin adds one difference: a top-level function may
 live in any file of its package, because Kotlin has no filename rule. To select
 Java tests from what they ran rather than from this graph, see [Java
 tests](jvm.md).
