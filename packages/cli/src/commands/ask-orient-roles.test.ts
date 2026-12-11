@@ -104,7 +104,7 @@ describe('variance ask orient --roles', () => {
     repository({ ...KIT, 'variance.config.json': JSON.stringify({ entrypoints: { 'packages/kit': ['scripts/*.ts'] } }) });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     expect((await run(['ask', 'orient', '--roles', '.'])).out).toMatchInlineSnapshot(`
-      "# 5 counted files under the checkout: 3 production, 1 test, 1 support, 0 loose end
+      "# 5 counted files under the checkout: 3 production, 1 test, 1 support, 0 loose ends
 
       Roots (manifest: its package.json; config: \`entrypoints\`; graph: what its own package never imports), by files reached here:
       - @t/kit (manifest): 2 from 1 start

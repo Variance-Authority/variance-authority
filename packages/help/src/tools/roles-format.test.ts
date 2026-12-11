@@ -20,6 +20,7 @@ const ANSWER: CodeRoles = {
   roots: [
     { name: '@t/kit', from: 'manifest', starts: 1, files: 3 },
     { name: 'apps/web: app/**/page.tsx', from: 'config', starts: 2, files: 1 },
+    { name: 'apps/web: app/**/page.jsx', from: 'config', starts: 0, files: 0 },
   ],
   loose: 2,
   looseEnds: [
@@ -35,13 +36,14 @@ describe('formatRoles', () => {
   it('counts the roles, names each root by who declared it, and says how a loose end is settled', () => {
     expect(formatRoles(ANSWER, '')).toBe(
       [
-        '# 9 counted files under the checkout: 4 production, 2 test, 1 support, 2 loose end',
+        '# 9 counted files under the checkout: 4 production, 2 test, 1 support, 2 loose ends',
         'packages/kit/src/util.ts: production, reached from @t/kit',
         'nowhere.ts: not counted by the code map',
         '',
         'Roots (manifest: its package.json; config: `entrypoints`; graph: what its own package never imports), by files reached here:',
         '- @t/kit (manifest): 3 from 1 start',
         '- apps/web: app/**/page.tsx (config): 1 from 2 starts',
+        '- apps/web: app/**/page.jsx (config): starts at no file: it matches none, or only tests',
         '',
         'Loose ends — no root or test reaches them; declare a root in `entrypoints` of the root config, or delete the file:',
         '- apps/web/scripts/old.ts (in apps/web/scripts; imported by apps/web/scripts/a.ts, apps/web/scripts/b.ts, apps/web/scripts/c.ts and 1 more)',
@@ -53,7 +55,7 @@ describe('formatRoles', () => {
   it('counts the roots past those shown, and says when the roles are from an earlier index', () => {
     const roots = Array.from({ length: ROOTS_SHOWN + 2 }, (_, at) => ({ name: `@t/p${at}`, from: 'graph' as const, starts: 1, files: 1 }));
     const said = formatRoles({ ...ANSWER, current: false, roots, loose: 0, looseEnds: [], asked: [] }, 'packages').split('\n');
-    expect(said[0]).toBe('# 9 counted files under packages: 4 production, 2 test, 1 support, 2 loose end');
+    expect(said[0]).toBe('# 9 counted files under packages: 4 production, 2 test, 1 support, 2 loose ends');
     expect(said).toContain('- 2 more roots');
     expect(said.at(-1)).toMatch(/earlier source index/u);
   });

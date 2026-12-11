@@ -16,6 +16,7 @@ use napi_derive::napi;
 use serde::{Deserialize, Serialize};
 
 use crate::orient_map_read::Named;
+use crate::orient_map_walk::{walk, BLOCK};
 
 /// The patterns `entrypoints` declares under one directory, as the root config
 /// spells them: relative to the directory, `*` within one segment, `**` any
@@ -219,30 +220,34 @@ fn rooted(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: &[bool], e
 /// starts at: the manifest's entries, else what `entrypoints` declares in it
 /// and the computed ones outside the directories it names. `entries` is each
 /// package's manifest entries, by position among `paths`; `named` says which
-/// files are tests by their path. Each root is walked once, so the cost is the
-/// sum of what each root reaches.
+/// files are tests by their path. The roots are walked together by
+/// [`walk`](crate::orient_map_walk::walk), and a declared or computed root
+/// stops at a test.
 pub(crate) fn roles(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: &[bool], entries: &[Vec<usize>], entrypoints: &[Entrypoint]) -> (Roles, Vec<Vec<usize>>) {
     let files = paths.len();
     let (mut roots, closure_roots) = rooted(paths, owner, out, named, entries, entrypoints);
+    let seeds: Vec<Vec<u32>> = roots
+        .iter_mut()
+        .map(|(root, starts, _)| {
+            let mut seeds: Vec<u32> = starts.iter().map(|&at| at as u32).collect();
+            seeds.sort_unstable();
+            seeds.dedup();
+            root.starts = seeds.len() as u32;
+            seeds
+        })
+        .collect();
+    // Per block, the bits of the roots that stop at a test.
+    let stops: Vec<u64> = roots
+        .chunks(BLOCK)
+        .map(|block| block.iter().enumerate().filter(|(_, (.., stops))| *stops).fold(0, |bits, (bit, _)| bits | 1 << bit))
+        .collect();
+    let blocks = walk(files, &seeds, |at| out[at].iter().copied(), |first, to| if named[to] { !stops[first / BLOCK] } else { u64::MAX }, |first, _, reached| (first, reached.to_vec()));
     let mut reach: Vec<Vec<u32>> = vec![Vec::new(); files];
-    let mut seen = vec![u32::MAX; files];
-    for (number, (root, starts, stops_at_tests)) in roots.iter_mut().enumerate() {
-        let number = number as u32;
-        let mut queue: Vec<usize> = Vec::new();
-        for &at in starts.iter() {
-            if seen[at] != number {
-                seen[at] = number;
-                queue.push(at);
-            }
-        }
-        root.starts = queue.len() as u32;
-        while let Some(at) = queue.pop() {
-            reach[at].push(number);
-            for &to in &out[at] {
-                if seen[to] != number && !(*stops_at_tests && named[to]) {
-                    seen[to] = number;
-                    queue.push(to);
-                }
+    for (first, reached) in blocks {
+        for (at, mut bits) in reached {
+            while bits != 0 {
+                reach[at as usize].push((first + bits.trailing_zeros() as usize) as u32);
+                bits &= bits - 1;
             }
         }
     }

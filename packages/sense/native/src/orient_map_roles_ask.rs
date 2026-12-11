@@ -101,8 +101,18 @@ pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<Strin
         }
     }
     let name = |root: usize| roles.roots[root].name(&state.shown);
+    let unmatched = |root: &crate::orient_map_roles::Root| {
+        root.from == crate::orient_map_roles::Origin::Config
+            && root.starts == 0
+            && root.declared.split_once(": ").is_some_and(|(directory, _)| {
+                prefix.as_ref().is_none_or(|prefix| directory == "." || under(directory) || directory == prefix || prefix.strip_prefix(directory).is_some_and(|rest| rest.starts_with('/')))
+            })
+    };
     let mut roots: Vec<OrientRoot> = (0..roles.roots.len())
-        .filter(|&root| reached[root] > 0)
+        // A declared pattern that starts at nothing, matching no file or only
+        // tests, is named where its directory meets the folder, so a mistyped
+        // declaration shows.
+        .filter(|&root| reached[root] > 0 || unmatched(&roles.roots[root]))
         .map(|root| OrientRoot { name: name(root), from: roles.roots[root].from.word().to_owned(), starts: roles.roots[root].starts, files: reached[root] })
         .collect();
     roots.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| crate::order::code_unit(&a.name, &b.name)));

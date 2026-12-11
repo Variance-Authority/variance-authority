@@ -1,7 +1,8 @@
 //! The files the code map read as shipped, kept beside it.
 //!
-//! The fold decides which counted files are on the tests' side (`tests` in
-//! `orient_map_read.rs`); every other counted file is one its package ships.
+//! The fold decides which counted files are on the tests' side, test or support
+//! (`roles` in `orient_map_roles.rs`); every other counted file is one its
+//! package ships.
 //! A relation rule about what a package offers seeds from these files, so the
 //! split is written down once, where it is made, and read back rather than
 //! decided a second time by a path pattern. It is a file of its own because

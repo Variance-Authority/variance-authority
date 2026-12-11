@@ -166,6 +166,7 @@ mod orient_map_signals;
 mod orient_map_state;
 mod orient_map_tables;
 mod orient_map_tree;
+mod orient_map_walk;
 mod package_flows;
 mod package_graph;
 mod package_owners;

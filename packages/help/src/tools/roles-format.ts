@@ -3,7 +3,8 @@
  *
  * Apart from the tool for the reason `code-map-format.ts` is: the wording is a
  * pure function of the answer. One line counts the four roles; the roots that
- * reach the directory follow, each with who declared it; then the loose ends,
+ * reach the directory follow, each with who declared it, and a declared
+ * pattern that starts at no file; then the loose ends,
  * each with its folder and the files that import it, and how to settle one.
  */
 
@@ -21,14 +22,14 @@ const IMPORTERS_SHOWN = 3;
 /** The answer as `variance ask orient --roles` prints it; `directory` is `''` for the whole checkout. */
 export function formatRoles(answer: CodeRoles, directory: string): string {
   const where = directory === '' ? 'the checkout' : directory;
-  const lines = [`# ${plural(answer.files, 'counted file')} under ${where}: ${answer.counts.map(({ role, files }) => `${files} ${role}`).join(', ')}`];
+  const lines = [`# ${plural(answer.files, 'counted file')} under ${where}: ${answer.counts.map(({ role, files }) => (role === 'loose end' ? plural(files, role) : `${files} ${role}`)).join(', ')}`];
   for (const asked of answer.asked) {
     const role = asked.role ?? 'not counted by the code map';
     lines.push(`${asked.path}: ${role}${asked.roots.length === 0 ? '' : `, reached from ${asked.roots.join(', ')}`}`);
   }
   if (answer.roots.length > 0) {
     lines.push('', 'Roots (manifest: its package.json; config: `entrypoints`; graph: what its own package never imports), by files reached here:');
-    lines.push(...answer.roots.slice(0, ROOTS_SHOWN).map((root) => `- ${root.name} (${root.from}): ${root.files} from ${plural(root.starts, 'start')}`));
+    lines.push(...answer.roots.slice(0, ROOTS_SHOWN).map((root) => `- ${root.name} (${root.from}): ${root.starts === 0 ? 'starts at no file: it matches none, or only tests' : `${root.files} from ${plural(root.starts, 'start')}`}`));
     if (answer.roots.length > ROOTS_SHOWN) lines.push(`- ${answer.roots.length - ROOTS_SHOWN} more roots`);
   }
   if (answer.loose > 0) {

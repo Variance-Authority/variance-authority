@@ -156,7 +156,9 @@ directories `entrypoints` names (`graph`). The answer counts the roles, names
 the roots that reach the folder, and lists up to 30 loose ends, each with its
 folder and the files that import it. Settle a loose end by declaring its root
 in `entrypoints`, such as `"site": ["app/**/page.tsx"]` for an application's
-pages, or by deleting it. With `--files`, each file's role and roots follow the
+pages, or by deleting it. Declaring a directory also stops its computed roots,
+so a dead file under it then shows as a loose end; a pattern that starts at no
+file, matching none or only tests, is named among the roots. With `--files`, each file's role and roots follow the
 counts. Roles are kept only for a checkout git lists.
 
 ## `journey-map`
