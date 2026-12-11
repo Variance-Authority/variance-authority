@@ -45,7 +45,7 @@ describe('formatRoles', () => {
         '',
         'Loose ends — no root or test reaches them; declare a root in `entrypoints` of the root config, or delete the file:',
         '- apps/web/scripts/old.ts (in apps/web/scripts; imported by apps/web/scripts/a.ts, apps/web/scripts/b.ts, apps/web/scripts/c.ts and 1 more)',
-        '1 more not shown; ask a folder above to narrow.',
+        '1 more not shown; ask a folder inside this one to narrow.',
       ].join('\n'),
     );
   });

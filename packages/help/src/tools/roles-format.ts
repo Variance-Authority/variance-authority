@@ -38,7 +38,7 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
       ...answer.looseEnds.map((end) => `- ${end.path} (in ${end.folder === '' ? 'the root' : end.folder}${importedBy(end.importers)})`),
     );
     const rest = answer.loose - answer.looseEnds.length;
-    if (rest > 0) lines.push(`${rest} more not shown; ask a folder above to narrow.`);
+    if (rest > 0) lines.push(`${rest} more not shown; ask a folder inside this one to narrow.`);
   }
   if (!answer.current) lines.push('', STALE_MAP);
   return lines.join('\n');

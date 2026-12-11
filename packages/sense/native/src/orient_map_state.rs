@@ -56,9 +56,9 @@ impl Graph {
     /// its manifest's entries, else what `entrypoints` declares in it and,
     /// outside the directories it names, the files its own code never imports.
     pub(crate) fn walk(&mut self) {
-        let roles = crate::orient_map_roles::roles(&self.paths, &self.owner, &self.out, &self.named, &self.entries, &self.entrypoints);
+        let (roles, closure_roots) = crate::orient_map_roles::roles(&self.paths, &self.owner, &self.out, &self.named, &self.entries, &self.entrypoints);
         let test: Vec<bool> = roles.role.iter().map(|role| matches!(role, Role::Test | Role::Support)).collect();
-        let roots: Vec<usize> = roles.closure_roots.iter().flatten().copied().collect();
+        let roots: Vec<usize> = closure_roots.into_iter().flatten().collect();
         self.roles = roles;
         let paths: Vec<&str> = self.paths.iter().map(String::as_str).collect();
         let catalogued = crate::orient_map_catalogued::catalogued(&paths, &self.out, &self.named, &test);
@@ -305,7 +305,7 @@ fn decode(from: &mut In) -> Option<State> {
     })?;
     let reach = from.list(read_numbers)?;
     let role = flags.iter().map(|flag| Role::ALL.get((flag >> 3 & 3) as usize).copied()).collect::<Option<Vec<Role>>>()?;
-    let roles = Roles { role, roots: rooted, reach, closure_roots: Vec::new() };
+    let roles = Roles { role, roots: rooted, reach };
     let closures = from.list(|from| Some(Closure { lines: from.u64()?, own: from.u64()?, files: from.u32()?, unsized_files: from.u32()? }))?;
     let pair = |from: &mut In| Some((from.u32()?, from.u32()?));
     let tables = from.list(|from| {

@@ -100,13 +100,12 @@ export function shippedFiles(root: string, index: string = sourceIndexPath(root)
   return entry('orientShipped')(index) ?? undefined;
 }
 
-/** What a roles question asks: the directory, files to name, and the page of loose ends. */
+/** What a roles question asks: the directory, files to name, and how many loose ends to list. */
 export interface RolesAsk {
   /** Repository-relative; every counted file when absent. */
   readonly from?: string;
   readonly files?: readonly string[];
   readonly limit: number;
-  readonly offset: number;
 }
 
 /**
@@ -116,7 +115,7 @@ export interface RolesAsk {
  * git does not list, whose map is never updated and so keeps no state.
  */
 export function codeRoles(root: string, ask: RolesAsk, index: string = sourceIndexPath(root)): NativeOrientRoles | undefined {
-  return entry('orientRoles')(index, ask.from ?? null, ask.files ?? null, ask.limit, ask.offset) ?? undefined;
+  return entry('orientRoles')(index, ask.from ?? null, ask.files ?? null, ask.limit) ?? undefined;
 }
 
 /**

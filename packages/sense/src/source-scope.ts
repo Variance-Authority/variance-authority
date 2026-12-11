@@ -28,6 +28,7 @@ import type { FileRecord } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { ParseKey, Parsed } from './cache.js';
 import { keyFor, parseWay } from './files.js';
+import { nativePaths } from './package-owner.js';
 import { directoryOf, type Entrypoints } from './test-selection/entrypoints.js';
 
 /** One part of the repository, as the files it is made of. */
@@ -135,22 +136,15 @@ export function matchesGlob(pattern: string, path: string): boolean {
   return globOf(pattern).test(path);
 }
 
-// `**` followed by a slash is any number of directories, `**` at the end is
-// anything, `*` a run within one segment and `?` one character. Nothing else is
-// special.
+const globs = new Map<string, RegExp>();
+
+// The pattern is spelled once, in the addon's `orient_map_roles.rs`, so the
+// code map and `coverage --from` read one declaration as one set of files.
 function globOf(pattern: string): RegExp {
-  let source = '';
-  for (let at = 0; at < pattern.length; at += 1) {
-    const char = pattern[at]!;
-    if (pattern.startsWith('**/', at)) {
-      source += '(?:[^/]*/)*';
-      at += 2;
-    } else if (pattern.startsWith('**', at) && at + 2 === pattern.length) {
-      source += '.*';
-      at += 1;
-    } else if (char === '*') source += '[^/]*';
-    else if (char === '?') source += '[^/]';
-    else source += char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  let glob = globs.get(pattern);
+  if (glob === undefined) {
+    glob = new RegExp(nativePaths().entrypointGlob(pattern), 'u');
+    globs.set(pattern, glob);
   }
-  return new RegExp(`^${source}$`, 'u');
+  return glob;
 }

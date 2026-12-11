@@ -33,6 +33,8 @@ export interface PathKinds {
 export interface NativePaths {
   pathKinds(packages: string[], extensions: string[]): PathKinds;
   testPathPatterns(): { readonly named: string; readonly withTheTests: string };
+  /** The regular expression an `entrypoints` pattern spells, anchored at both ends. */
+  entrypointGlob(pattern: string): string;
 }
 
 /** The addon's path rules, or a refusal that says why it cannot answer. */

@@ -81,12 +81,11 @@ pub struct OrientRoles {
 
 /// The roles kept beside the index at `index`, of the files under the
 /// directory `from` (every counted file when it is empty or absent): counted,
-/// with the roots that reach them and the loose ends from `offset`, `limit` of
-/// them. `files` are each answered with their role and roots. `undefined` when
+/// with the roots that reach them and the first `limit` loose ends. `files` are each answered with their role and roots. `undefined` when
 /// no map with roles is kept there.
 /// bound: the files the caller names, one root per package or declared pattern, and at most `limit` loose ends
 #[napi(catch_unwind)]
-pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<String>>, limit: u32, offset: u32) -> napi::Result<Option<OrientRoles>> {
+pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<String>>, limit: u32) -> napi::Result<Option<OrientRoles>> {
     let Some((current, state)) = crate::orient_map_state::kept(&index) else { return Ok(None) };
     let graph = &state.graph;
     let roles = &graph.roles;
@@ -108,13 +107,14 @@ pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<Strin
         .collect();
     roots.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| crate::order::code_unit(&a.name, &b.name)));
     let loose: Vec<usize> = inside.iter().copied().filter(|&at| roles.role[at] == Role::Loose).collect();
-    let shown: Vec<usize> = loose.iter().copied().skip(offset as usize).take(limit as usize).collect();
-    let importing = if shown.is_empty() { Vec::new() } else { importers(&graph.out) };
+    let shown: Vec<usize> = loose.iter().copied().take(limit as usize).collect();
+    let importing = if shown.is_empty() { Vec::new() } else { importers(&graph.out, &shown) };
     let loose_ends = shown
         .iter()
-        .map(|&at| {
+        .zip(&importing)
+        .map(|(&at, importing)| {
             let path = &graph.paths[at];
-            let mut by: Vec<String> = importing[at].iter().map(|&from| graph.paths[from as usize].clone()).collect();
+            let mut by: Vec<String> = importing.iter().map(|&from| graph.paths[from as usize].clone()).collect();
             by.sort_by(|a, b| crate::order::code_unit(a, b));
             OrientLooseEnd { path: path.clone(), folder: path.rsplit_once('/').map_or_else(String::new, |(folder, _)| folder.to_owned()), importers: by }
         })

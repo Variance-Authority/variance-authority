@@ -240,7 +240,7 @@ fn the_roles_read_back_with_the_roots_the_config_declares_and_a_changed_declarat
     for arguments in [&["init", "-q"][..], &["add", "-A"]] {
         assert!(std::process::Command::new("git").arg("-C").arg(&root).args(arguments).status().unwrap().success());
     }
-    let read = |files: &[&str]| crate::orient_map_roles_ask::orient_roles(index.clone(), Some("packages/tools".to_owned()), Some(files.iter().map(|file| (*file).to_owned()).collect()), 10, 0).unwrap().expect("roles, kept beside the map");
+    let read = |files: &[&str]| crate::orient_map_roles_ask::orient_roles(index.clone(), Some("packages/tools".to_owned()), Some(files.iter().map(|file| (*file).to_owned()).collect()), 10).unwrap().expect("roles, kept beside the map");
     prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().expect("an index");
     let answer = read(&["packages/tools/tools2/src/index.ts"]);
     assert!(answer.current);

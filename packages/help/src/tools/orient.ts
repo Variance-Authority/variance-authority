@@ -160,7 +160,7 @@ function journeysOf(root: string, asks: readonly JourneysAsk[]): Pick<OrientRead
 function rolesOf(root: string, folder: string, files: readonly string[]): string {
   const said = folder.trim().replace(/^\.\//u, '').replace(/\/+$/u, '');
   const from = said === '.' ? '' : said;
-  const answer = codeRoles(root, { from, files, limit: LOOSE_ENDS, offset: 0 });
+  const answer = codeRoles(root, { from, files, limit: LOOSE_ENDS });
   if (answer === undefined) {
     return `No roles are kept beside the source index of ${root}: \`variance index\` derives them in a checkout git lists.`;
   }
