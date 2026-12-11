@@ -18,14 +18,20 @@
 //!
 //! ## A package is implicit
 //!
-//! Types in the same package are visible with no import, so every file asks for
-//! its own package too: over a JVM codebase the majority of the real edges.
+//! Types in the same package are visible with no import. A Java file asks for
+//! each name its body uses where a type can stand, as `<package>.<Name>`, and
+//! the name lands as an import of it would: on the file named after it, which
+//! is where Java's filename rule puts a public type. A name that is no file,
+//! such as `String`, is silence, as any guess is. A Kotlin file asks for its
+//! whole package, `<package>.*`, since what it calls may live in any file.
 //!
 //! ## A Kotlin file need not be named after its class
 //!
 //! `import a.b.parse` may be a top-level function in any file of `a/b/`, so
 //! when the named file is not there, every Kotlin file in the package is the
-//! answer. Java has the rule, so Java stops at the file.
+//! answer. Java has the rule, so Java stops at the file. A Java file's own
+//! name that is no file reaches the Kotlin files of its package the same way,
+//! so a Kotlin class in a file of another name is still found from Java.
 //!
 //! ## Two roots may hold one name
 //!
