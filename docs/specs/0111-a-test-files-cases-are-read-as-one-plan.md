@@ -8,7 +8,7 @@ which combination none of them has, and how the file should be divided.
 **Built on:** the skill's *Hold a test against what its name says* and, in its
 `writing.md`, *Find the state machine the code does not declare* and *Show the
 test notices a break*; `covering`, `story`, `grow` and `proves` for the facts.
-**Waits for:** a trial the skill page passes. Issues #2273 and #2274 would supply more of the facts.
+**Waits for:** nothing. The page passed its [third trial](../context/test-plan-trial/third/result.md). Issues #2273 and #2274 would supply more of the facts.
 
 ## Purpose
 
@@ -144,11 +144,24 @@ holds six files with both versions of each plan. Measured there:
 - The first corrected models left cases out, and a review caught it. Rule 1 is
   the one an agent is likely to skip.
 
-[A trial with fresh agents](../context/test-plan-trial/result.md), on four files
-of three public projects, did not pass the rule set for it. Answers written with
-the skill page held more true gaps, 74 against 64, and one gap they called
-confirmed was false. Half of them said that other tests hold a behaviour without
-naming one. The page is not shipped.
+[Three trials with fresh agents](../context/test-plan-trial/third/result.md),
+each on four files of public projects, compared answers written with the page
+against answers written without it.
+
+- The [first](../context/test-plan-trial/result.md) and the
+  [second](../context/test-plan-trial/second/result.md) did not pass. Answers
+  left untested behaviours without a mark:
+  - a weak assertion named outside the list of misses;
+  - "never runs" taken for a mark;
+  - an empty cell of the plan's own table.
+- The [diagnosis](https://github.com/Variance-Authority/variance-authority/issues/2292#issuecomment-7608731338)
+  turned the page's list of misses into one ledger. Every untested behaviour is
+  a row with its evidence and one mark: confirmed, held elsewhere, or a question.
+- The third, on files no earlier trial used, passed all three conditions:
+  - every answer with the page was yes on A1 to A5;
+  - none called a false gap confirmed;
+  - among each answer's ten, they held 66 true gaps in scope and 0 false,
+    against 53 and 9 without it.
 
 Inferred, and not yet shown: that this holds in a project whose names are short,
 and that a file restructured this way is easier to keep. No trial kept a plan, so
@@ -199,5 +212,5 @@ machine in #2274 is evidence that corrects it.
 One reference in the `variance-testing` skill, linked from `SKILL.md`, with the
 form table, the five steps and the structure table. *Find the state machine the
 code does not declare* becomes its state-chart case rather than a second account
-of the same move. It needs no command and no recorded field. Its first version
-did not pass its trial, so it ships only after a revised one does.
+of the same move. It needs no command and no recorded field. Its first two
+versions did not pass their trials; the third, with the ledger, did.

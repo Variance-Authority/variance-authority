@@ -16,8 +16,8 @@ corrected models left cases out. The breaks had already run by then.
 One agent wrote the design, drew the models and chose the breaks. All six files
 are from one repository whose case names are long sentences. Read this as six
 worked examples, not as a rate.
-[A trial with fresh agents](../test-plan-trial/result.md) on other projects came
-later, and did not pass its rule.
+[Trials with fresh agents](../test-plan-trial/third/result.md) on other projects came
+later: the first two did not pass their rule, and the third, with the ledger, did.
 
 ## What the trials showed
 
