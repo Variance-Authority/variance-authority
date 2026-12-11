@@ -121,11 +121,30 @@ describe('the values of a function\'s parameters', () => {
   });
 
   it.each([
-    ['!==', ['0']], ['==', ['0']], ['!=', ['0']], ['<', ['neg']], ['<=', ['0', 'neg', 'null']], ['>=', ['neg', 'NaN', 'undefined']],
+    ['!==', ['0']], ['==', ['0']], ['!=', ['0']], ['<', ['neg', 'NaN']], ['<=', ['0', 'neg', 'NaN', 'null']], ['>=', ['neg', 'NaN', 'undefined']],
   ])('puts each class to the guard\'s own %s', (operator, classes) => {
     const GUARD: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator, literal: '0', line: 2 };
     const [n] = valuesOf(['n'], [GUARD], [{ case: 'a', notes: ['handed n=5'] }]);
     expect(n!.unhanded.map((one) => one.class)).toEqual(classes);
+  });
+
+  it('names NaN at an ordering compare of a number, though it goes where a handed number went', () => {
+    // remeda `drop`'s lazy path at f82742ba: `if (n <= 0)`, handed only numbers on both sides of 0.
+    const AT_MOST_ZERO: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '<=', literal: '0', line: 150 };
+    const [n] = valuesOf(['n'], [AT_MOST_ZERO], [
+      ...[1, 2, 3, 4].map((count) => ({ case: `num ${count}`, notes: [`handed n=${count}`] })),
+      { case: 'neg', notes: ['handed n=-1'] },
+    ]);
+    expect(n!.unhanded).toEqual([{ class: 'NaN', tier: 1, line: 150, guard: 'n <= 0', unordered: true }]);
+  });
+
+  it.each([
+    ['a length', { subject: 'length', literal: '0' }],
+    ['a string', { subject: 'value', literal: '"m"' }],
+  ])('names no NaN at an ordering compare of %s, though numbers were handed', (_, guard) => {
+    const GUARD = { name: 'n', test: 'compare', operator: '<=', line: 2, ...guard } as ParameterGuard;
+    const [n] = valuesOf(['n'], [GUARD], [{ case: 'a', notes: ['handed n=5'] }]);
+    expect(n!.unhanded.map((one) => one.class)).not.toContain('NaN');
   });
 
   it('names the nullish two where a `??` sends them and no handed value went', () => {
@@ -154,7 +173,10 @@ describe('the values of a function\'s parameters', () => {
   it('names a number past a relational literal where neither a sample nor the literal crosses it', () => {
     const ABOVE_FIVE: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '>', literal: '5', line: 2 };
     const [n] = valuesOf(['n'], [ABOVE_FIVE], [{ case: 'a', notes: ['handed n=0'] }]);
-    expect(n!.unhanded).toEqual([{ class: '6', tier: 1, line: 2, guard: 'n > 5' }]);
+    expect(n!.unhanded).toEqual([
+      { class: 'NaN', tier: 1, line: 2, guard: 'n > 5', unordered: true },
+      { class: '6', tier: 1, line: 2, guard: 'n > 5' },
+    ]);
   });
 
   it('names the length past a limit no handed string crossed, at the length guard\'s line', () => {

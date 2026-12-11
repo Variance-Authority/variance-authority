@@ -81,7 +81,9 @@ function movesText(moves: NonNullable<FunctionStates['moves']>, said: (outcomes:
 function grouped(unhanded: FunctionValues['params'][number]['unhanded'], verb: 'handed' | 'returned' | 'held'): ReadonlyMap<string, string[]> {
   const groups = new Map<string, string[]>();
   for (const one of unhanded) {
-    const said = one.tier === 1
+    const said = one.unordered === true
+      ? `not ${verb}, unordered at line ${one.line} (${one.guard})`
+      : one.tier === 1
       ? `not ${verb}, sent where no ${verb} value went at line ${one.line} (${one.guard})`
       : `not ${verb}, read as the ${verb} ${one.conflated} at line ${one.line} (${one.guard})`;
     (groups.get(said) ?? groups.set(said, []).get(said)!).push(one.class);
