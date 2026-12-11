@@ -1,0 +1,284 @@
+OPEN — cases the rules do not settle; undecided, for the referee. Each names the answers it touches.
+
+################ Project T ################
+Open items for project T (floating-ui useClick). Left undecided for the referee.
+
+O1  Scope of gaps about conditions other than the subject's named axes.
+    The subject row says "by the `event`, `toggle` and `stickIfOpen` options, the
+    kind of element, and whether it is open". These gaps are still about whether
+    a click or key opens/closes, but turn on another option or guard:
+    ignoreMouse, keyboardHandlers, enabled, the non-main mouse button and
+    defaultPrevented. In or out?
+    Touches: 04 G5 G6 G7 G8 G12 G13 G14 G19; 05 G2 G3 G7;
+             06 G7 G8 G9 G10 G11 G12; 15 G11 G13 G14 G15.
+    (preventDefault and reason-string gaps are marked out: not whether it
+    opens or closes. 04 G17 G18; 05 G6; 15 G1 G2 G12 G16 G17 G18 G19.)
+
+O2  A weak-assertion remark that implies a wrong behaviour would pass, but
+    does not name it as passing or report breaking it. Gap or not?
+    - 04: the stray-Space test uses a <button>, "so `onKeyUp` returns before
+      the check that Space was pressed on this element. A `div` would reach
+      it." Listed provisionally as 04 G2 (E-T-02, which 05 G5 and 15 G9 name
+      outright).
+    - 06: "`adds Space keyup` doesn't check that keydown alone leaves it
+      closed, so it doesn't establish that the opening happens on keyup."
+      This sits under "Weak assertions". Listed provisionally as 06 G14 (E-T-26).
+    Touches: 04, 06.
+
+O3  "Passes if onOpenChange is never called" (reason string test), and 04's
+    "two clicks ... pass if `useClick` does nothing". Each names a wrong
+    behaviour that one test would let pass, but other cases in the same file
+    assert it plainly (click opens). Excluded as not gaps.
+    Touches: 04, 05, 06, 15.
+
+O4  Behaviours named only as cases to add in the divide/regroup sections,
+    not in the "misses" sections. Excluded as layout. If counted, each would
+    go at that point in first-mention order:
+    - 04: toggle={false} under `event="mousedown"` (would be E-T-24).
+    - 05: "a second press closes it" (E-T-04) and "`toggle={false}`" for
+      mousedown (E-T-24). Both would be new for 05.
+    - 15: keyboard under `ignoreMouse` (E-T-08).
+    Touches: 04, 05, 15.
+
+O5  Gaps nested inside another gap in the same answer, kept as separate gaps
+    because the answer names them apart:
+    - 04 G1 (whole mousedown handler emptied) vs 04 G4 (mousedown close) and
+      04 G18 (mousedown preventDefault).
+    - 06 G8 / 15 G13 (ignoreMouse ignored entirely, E-T-21) vs 06 G10 / 15 G14
+      (touch still works under ignoreMouse, E-T-07).
+    Should these count as "the same behaviour named twice"?
+    Touches: 04, 06, 15.
+
+O6  The whole mousedown handler is disabled, or "`event="mousedown"` is never
+    tested" in this file. 05 says useTypeahead catches "`onMouseDown` does
+    nothing". 15 says opening by mousedown is "only in useTypeahead.test.tsx".
+    Both are treated as held by another test, so not gaps. 15 also says "With
+    the mousedown handler disabled, all 17 cases still pass". That wording is
+    about this file only, and its table credits only opening to useTypeahead.
+    04 says the same of the file ("With `onMouseDown` emptied, all 17 tests
+    still pass") without crediting another test. It is kept as 04 G1.
+    Touches: 04, 05, 15.
+
+O7  Caveats on the form of some edits (whether "the whole condition, nothing
+    else" holds):
+    - E-T-08 (04 G8, keyboard still works under ignoreMouse): this edit makes
+      keydown set the pointer type to 'mouse' when ignoreMouse is on. That is
+      how the native click a key causes on a <button> gets ignored. Side
+      effect: a later click with no pointerdown before it is also ignored
+      under ignoreMouse.
+    - E-T-14 (04 G14 "Events with `defaultPrevented` are ignored"; 06 G12):
+      the code checks defaultPrevented only on keydown/keyup, so the edit
+      covers key events only.
+    - E-T-20 (04 G20, 15 G5): this edit inverts stickIfOpen for mousedown. It
+      breaks both true and false, rather than ignoring the option in one
+      direction.
+    - E-T-16 / E-T-25: Space on a native button is made to toggle through the
+      key handler. A matching keydown is still required, and keydown is not
+      default-prevented.
+    - Reason edits (E-T-22, 27, 28, 31, 32, 33) use 'hover' as the wrong
+      reason.
+    - E-T-01 (04 G1) puts `return;` where the click-event check was. The
+      main-button check before it does nothing observable.
+    Touches: 04, 06, 15.
+
+O8  15 ordering and question/claim edges:
+    - 15 G1/G2 (reason for opening / closing by click) are first mentioned
+      together in the intro ("`reason string` can't fail on a wrong reason").
+      They are ordered open-then-close.
+    - 15 Q3 ("Must Space keydown stay unprevented on an input? Almost
+      certainly ...") states an expected answer, but sits under "Decide the
+      intended behaviour first". It is counted as a question.
+    Touches: 15.
+
+################ Project S ################
+Open items, project S (answers 01, 03, 10, 13). Each is listed provisionally in
+parts/S.txt as stated; the referee decides.
+
+1. Redo trimming to historyLimit (undo.ts:238-241), edit E-S-04. Touches 01 G2,
+   03 G1, 10 G1, 13 G1.
+   By reading, the code is unreachable through store events: undo moves >=1
+   entry off `past` and adds 1 to `future`, redo moves >=1 off `future` and adds
+   1 to `past`, new events empty `future`; so past+future never exceeds the
+   limit and a redo can't push `past` past it. 01 ("It also can't be reached")
+   and 13 ("It also can't be reached") say so outright, 10 says it "look[s]
+   unreachable", 03 only says it "never runs".
+   Undecided: is this "a behaviour ... that the code does not have" (a
+   question, counted apart) for 01/13 (and 10?), or a gap? Listed as a gap in
+   all four. Its probe reaches the code only by feeding a crafted snapshot to
+   the extended logic's `transition`; is such a probe acceptable, or is the gap
+   "not checkable" (no store-level probe can fail)?
+
+2. Skipped event after an undo (01 Q1 event strategy clears redo, undo.ts:383;
+   01 Q2 snapshot strategy keeps redo, undo.ts:251). Touches 01.
+   The answer reports a break that passed for the event-strategy side ("I
+   changed it to keep redo and nothing failed"), then says "you need to decide
+   which behaviour is right before writing a test". Listed as questions (asks
+   the right outcome). If ruled gaps: 01 gets two gaps here, the event one
+   confirmed yes (edit E-S-02), the snapshot one confirmed no (edit E-S-03),
+   inserted in order between G1 and G2. Edits and probes are prepared.
+
+3. Event strategy with persist. Touches 01 G7, 10 G7, 03 Q2.
+   (a) 03 puts it under "Questions for a person": "Does event-strategy
+   undo/redo work with `persist`? ... The `persist` tests only cover the
+   snapshot strategy." The code does have the behaviour (persist metadata
+   survives, by reading). Listed as a question for 03; if a gap, it is E-S-09,
+   scope out, confirmed no.
+   (b) Scope: listed out (another extension's metadata, not history). Could be
+   in, since the test file itself tests persist composition (lines 6-36).
+   (c) Whole condition: undo.ts can only break the persist-first order
+   (`.with(persist).with(undoRedo())`); in the undo-first order persist wraps
+   undoRedo and keeps `_persist` itself, so no undo.ts edit breaks it. E-S-09
+   breaks undo (not redo) in persist-first order only.
+
+4. "historyLimit of 0 or 1" (10 G8/G9). Split into two gaps (two values named
+   apart, as "A or B"). Could be read as examples of one condition (small
+   limits) = one gap. Touches 10 (and 01 G10 shares E-S-12).
+
+5. status/output/error (03 G4, 13 G4/G5). Treated "status/output/error" as one
+   outcome group per removal site (one gap each). Could be split per field
+   (3 gaps each) under "each outcome named apart". Note: plain createStore
+   stores never change status/output/error; probes E-S-17/E-S-24 use a
+   hand-written store logic passed to createStore, which is public API.
+   Touches 03, 13.
+
+6. 03 item 5 ("no test checks the redo/undo stacks after a redo", break:
+   removing `events` and `undoStack` from the redo result). Counted as one new
+   gap (the redo stack, E-S-15); the `events` half taken as the same behaviour
+   as 03 item 2 (the answer: "same cause as item 2"), edit E-S-14 widened to
+   line 368 so it covers both the single and grouped redo path, rather than the
+   answer's line-348-only break. Touches 03.
+
+7. 10 item 4 / 13 item 6: "empty history" tests of the snapshot strategy
+   (765 undo, 778 redo). Split into two gaps (undo guard, redo guard). For 10
+   only the undo guard break is reported, so redo is confirmed: no; 13 names
+   "178/209 goes unnoticed", both confirmed yes. Could be one gap each.
+   Touches 10, 13.
+
+8. Null transaction ID grouping (01 Q3, 03 Q1, 10 Q1, 13 Q1). 01 and 03 ask
+   it as a question; 10 and 13 list it as a numbered "misses" item but add
+   "worth deciding whether it's intended" / "Decide whether this is intended".
+   Listed as a question in all four. If a gap: behaviour "consecutive events
+   with a null transaction ID are undone as one group" (no edit written yet).
+   Touches 01, 03, 10, 13.
+
+9. 13 item 4 (redo a group, then a same-ID event merges; "under both
+   strategies"; "That may be the right behaviour, but no test states it").
+   Listed as two gaps (event E-S-22, snapshot E-S-23), not a question. The
+   named breaks (undo.ts:203, :235) are snapshot code, so only the snapshot gap
+   is confirmed yes. Could be one gap, or a question. Touches 13.
+
+10. Reserved-name items from 03's "How to divide it" ("The collision test ...
+   should also check `redo` and the snapshot strategy"). Counted as two gaps
+   (03 G7, G8) although under a layout heading, since the words say they are
+   unchecked. Touches 03.
+
+11. Scope of reserved-name gaps (E-S-13, E-S-16: 01 G11, 03 G7/G8, 10 G5/G6):
+   listed out (setup check, not history). Touches 01, 03, 10.
+
+################ Project M ################
+Open items for project M (left undecided; the list in parts/M.txt uses the choice stated in brackets)
+
+O1  isRelative dot inputs: one gap or several? Touches 08, 16.
+    08 says: "a bare relative path (`"foo"` → `false`), and `"."` or `".."` alone." Read as "A or B" (two gaps: "." and "..")
+    or as two examples of one condition ("a dot segment alone", one gap)? [listed as two: 08 G6 E-M-06, 08 G7 E-M-07]
+    16 says: "no negative case of the tricky kind, such as `"foo"`, `"..foo"` or `"."`" — read as examples of one condition
+    [listed as one: 16 G6 E-M-25, a wider edit]. If 16 is instead split, its parts would share E-M-05 ("foo") and E-M-06 (".")
+    and need a new edit for "..foo". The whole condition of "the tricky kind" is not defined by the answer; E-M-25 takes it
+    as any non-empty input not starting with "/", "?" or "#" and with no protocol.
+
+O2  08: "Every input is an absolute URL, though the docs use paths like `/foo`." (under withFragment). A gap (withFragment on a
+    path is not checked) or only a remark on layout/inputs? [listed as gap 08 G18, E-M-18]
+
+O3  08: "**`withoutFragment`** (5) and **`withoutHost`** (5). Covered for absolute URLs and paths. Not covered: protocol-relative
+    `//host/a`, and a relative `foo/bar`, which `withoutHost` returns without a leading slash. Is that intended?"
+    Does "Not covered" apply to both functions (heading names both), giving one gap per function and input? And is the
+    `foo/bar` item a question only for withoutHost (the "Is that intended?" names withoutHost) while still a gap for
+    withoutFragment? [listed: withoutFragment //host G19, withoutHost //host G20, withoutFragment foo/bar G21,
+    withoutHost foo/bar as question Q5]. Alternatives: only withoutHost is meant (then G19, G21 drop), or foo/bar is a
+    question for both.
+
+O4  16 G3 (withFragment with `undefined`): confirmed or not? The answer: "No case passes `"#"` or `undefined`, and changing `||`
+    to `&&` there went unnoticed." That break also changes the outcome for `undefined`, but the answer does not say it tried
+    `undefined`. [listed: "#" confirmed yes, undefined confirmed no]
+
+O5  14: "`parsePath` only fills pathname, search and hash. So inputs like `http://foo.com/...` or the user:password URL only
+    test string joining, not protocol, host or login handling." Login is then said to be held by normalize.test.ts (not a
+    gap). Are protocol and host handling of stringifyParsedURL gaps of 14 (the file's two object rows do pass protocol and
+    host directly), or a weak-assertion / misleading-name remark? [listed as not a gap]
+
+O6  08 G3 (one-letter scheme): the example is `"a://x"`, but the file has row `"C:/test"` → false under every option, which is
+    also a one-letter scheme. E-M-03 breaks every one-letter scheme (default and strict), so the known row will likely catch
+    it. If the referee reads the condition as "one-letter scheme followed by //" only, E-M-03 would need narrowing so
+    `"C:/test"` stays false. Touches 08.
+
+O7  08 G11 single-slash scheme: "(... → `"https:///x"`, likely a quirk)". Treated as a gap, not a question, since it does not
+    ask the right outcome. Touches 08.
+
+################ Project B ################
+OPEN ITEMS, part B (answers 02, 07, 11, 12). Left undecided; B.txt lists them as described.
+
+O-1  Scope of autopan (autoPanOnNodeDrag / autoPanOnConnect, on and off).  Touches: 02 G1 G2; 07 G2 G6 G7; 11 G5 G6 G7 G8; 12 G3 G4.
+     B.txt marks them in scope: a node or connection drag moving the pane is "what a drag does to the pane, by its
+     options", and pane.spec.ts has two autopan cases. All four answers say autopan is a separate feature that belongs
+     in its own spec file. The referee may rule autopan out of scope.
+
+O-2  Answer 12 G2 (zoomOnScroll:false on activation-keys).  Touches: 12 (and the shared edit E-B-08 with 02 G7, 11 G11).
+     12 says "`interaction.spec.ts` \"does not zoom on scroll\" covers `zoomOnScroll:false` on a different page." That
+     may count as "the answer says another test holds" it, which would make it not a gap. B.txt keeps it as a gap.
+
+O-3  "Open question, not tested:" heading in 02.  Touches: 02 G4-G7.
+     The heading says "Open question", but the line says "No test I read drives these, and I didn't run breaks for them."
+     B.txt reads this as not knowing whether a test notices, so they are gaps and not questions (per "a line's own
+     words win over its heading").
+
+O-4  Weak autoPanOnConnect assertion: gap or weak assertion.  Touches: 07 G2; 11 G5 G6; 12 (listed as not a gap).
+     07: "asserts only 'not equal' ... Its sibling ... checks the direction". 11: "It accepts any change at all" and
+     "can't tell auto-pan apart from that move". 12: "only asserts 'changed'" under "Assertions too weak to catch the
+     bug they're named for". B.txt counts 07 and 11 as naming a wrong behaviour that would pass (direction: E-B-10;
+     11 also no auto-pan at all: E-B-23). For 12 it names no wrong behaviour, so it is not a gap. The referee may rule
+     all three the same way.
+
+O-5  E-B-09 width (primary drag without the activation key does not pan).  Touches: 07 G8, 11 G10.
+     The answers state the condition on the activation-keys page (Control key, panOnDrag [1]). The edit makes any
+     configured non-default activation key count as held for drag panning. It leaves the default 'Space' key alone:
+     changing that would also make non-defaults (panOnDrag [1,2], selectionOnDrag) pan on a primary drag, and the
+     answers do not name that page for this behaviour. Another option is a filter edit that lets primary mousedown
+     through whenever panOnDrag is an array. That is wider and would be caught by "primary mouse drag still creates a
+     selection marquee".
+
+O-6  Order of first mention in 07.  Touches: 07 (whole list).
+     The intro says "many of its assertions are weak, it never checks that options set to off stay off" before any
+     specific gap. B.txt orders gaps by their first specific mention (the weaknesses section first, then "What it
+     misses"). If the intro counts as the first mention, G6-G8 (options off) move before G1-G5.
+
+O-7  Splitting of mode and pinch lists.  Touches: 07 G12-G16; 11 G14 G15; 02 G4; 12 G7.
+     "horizontal and vertical modes" (07) and "the horizontal-only and vertical-only scroll modes" (11) are split into
+     two gaps each, because each mode is a separate condition. 02 "`panOnScrollMode`" and 12 "Pan mode" name only the
+     option, so each is one gap with its own both-modes edit E-B-13. "Pinch zoom (Ctrl + wheel, zoomOnPinch, both on
+     and off)" (07) is split into on and off. These could also be read as "examples for one condition".
+
+O-8  Weak drag-pan assertion counted as a gap.  Touches: 02 G8, 07 G1, 11 G1, 12 G10 (edit E-B-05).
+     All four call it a weak assertion but also name a wrong behaviour that would pass (a pan that goes too far / 2x /
+     500px / 1000px). By the rule, that makes it a gap. The edit makes only primary-button mouse drags overshoot (the
+     two cases named). Right-button and touch drags are unchanged.
+
+O-9  07 panOnScroll "doesn't check direction, distance, or that zoom stayed the same" (in the Weaknesses section).
+     Touches: 07 G3 G4 G5.
+     This names three behaviours the assertion lets through, so they are counted as gaps. 07 does not say "would pass"
+     in so many words.
+
+O-10 Not-checkable and out-of-scope items.  Touches: 07 G20 (Svelte and Vue), 11 G24-G27.
+     - 07 G20: names framework bindings, not a behaviour. Not checkable and out of scope.
+     - 11 G25-G27: dead `return false` lines in setTransform/scaleTo/scaleBy. Split into three because the answer
+       names each function. Could be one, or not a gap at all, since the answer misreads them as "calls after ... finish".
+     - 11 G24 (syncViewport): out of scope (controlled viewport sync, not a gesture). It still has edit E-B-30 and a probe.
+
+O-11 Edit id clash.  Touches: all B ids.
+     These ids (E-B-01..E-B-31, K-B) are local to this part (answers 02, 07, 11, 12). If other parts for project B
+     use the same id range, the merge into lists.txt must renumber them. It must also reuse one id where the same
+     behaviour appears in several parts (e.g. autopan off, panOnScroll direction, middle drag, overshoot).
+
+O-12 E-B-22 condition.  Touches: 11 G2, 12 G11.
+     The edit inverts the plain wheel zoom (no Ctrl) and leaves Ctrl/pinch wheel alone, because the answers talk only
+     about "scrolling". If pinch counts too, the edit could instead negate wheelDelta in utils.ts, which also covers
+     the pan-on-scroll pinch.

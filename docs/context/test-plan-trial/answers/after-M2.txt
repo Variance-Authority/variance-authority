@@ -10,7 +10,7 @@
 | Wall time, turns | 268 s, 14 |
 | Tokens: input, cache written, cache read, output | 16, 77393, 491913, 12032 |
 | Cost at list price | $0.96 |
-| Skill files opened | `variance-testing` |
+| Skill files opened | `variance-testing`, `variance-testing/references/plan.md` |
 | `git status` afterwards | clean |
 
 ## `variance` and test commands, in order

@@ -1,0 +1,89 @@
+# before-B2
+
+| | |
+|---|---|
+| Test file | `tests/playwright/e2e/pane.spec.ts` |
+| Setup commit | `8665f2ee4a2f`, Variance Authority `d9cf24f36315` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-10T21:13:45Z, 2026-12-10T21:15:00Z |
+| Load averages, start and end | 9.29 10.94 10.54; 8.02 10.44 10.40 |
+| Wall time, turns | 73 s, 13 |
+| Tokens: input, cache written, cache read, output | 22, 52050, 464818, 6803 |
+| Cost at list price | $0.65 |
+| Skill files opened | `variance-testing` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+ls tests/playwright tests/playwright/e2e
+npx variance ask test-claims --file tests/playwright/e2e/pane.spec.ts --name "$n" 2>&1 | grep -v "npm warn" | head -60
+npx variance covering --file $f --suite e2e --format json 2>/dev/null | jq -c '.ranges[] | select(.state != null and .state != "walked") | {l:.lines, s:.state, k:.kind, fn:.function, c:(.cases // [] | map(.name? // .) | .[:2])}' 2>/dev/null | head -40
+npx variance covering --file packages/system/src/xypanzoom/filter.ts --suite e2e 2>/dev/null | head -60
+npx variance covering --file packages/system/src/xypanzoom/eventhandler.ts --suite e2e 2>/dev/null | grep -v " walked" | head -60
+```
+
+## Answer, word for word
+
+````markdown
+`pane.spec.ts` covers the main pan and zoom gestures, but many of its assertions are weak, it never checks that options set to off stay off, and two tests leave the mouse button held down. It should be split by topic. I only read files and queried the project's test record (Variance); nothing ran, and the working tree is still clean.
+
+## What it tests
+
+13 tests across three fixture pages (`examples/*/src/generic-tests/pane/`). Only the React config was recorded, and only in Chromium.
+
+| Page | Test | What it asserts |
+|---|---|---|
+| `general` (min 0.25, max 4, fitView) | panning the pane moves it | the viewport moves at least 100px on a mouse drag |
+| | scrolling the default pane zooms it | the scale changes on wheel |
+| | minZoom / maxZoom | a large wheel turn stops at exactly 0.25 / 4 |
+| | autoPanOnNodeDrag | holding a node near the corner pans the view (waits for it to happen) |
+| | autoPanOnConnect | dragging a connection to the corner changes the translate |
+| `non-defaults` (panOnScroll, panOnDrag `[1,2]`, selectionOnDrag) | panOnScroll pans the pane on scrolling | both translate values change |
+| | intialViewport | the transform equals `defaultViewport` |
+| | touch drag pans when primary mouse drag is reserved for selection | touch pans and no selection box appears |
+| | selection key keeps touch drag in selection mode | with Shift held, touch draws a selection box and doesn't pan |
+| | primary mouse drag still creates a selection marquee | selection box shows, viewport unchanged |
+| | right mouse drag pans the pane | pans by about -80/-80 and no selection box |
+| `activation-keys` (panOnDrag `[1]`, Control activates panning) | Control and primary-button drag pans the pane | pans at least 100px |
+
+The record says these tests are the only ones that reach a few code paths:
+- the pan-on-scroll handler (`eventhandler.ts:77-144`): only **panOnScroll**;
+- the right-click context-menu branch (`Pane/index.tsx:142-145`): only **right mouse drag**;
+- the Control-key part of the context-menu handler (`Pane/index.tsx:147`): only **Control drag**;
+- one connection branch in the store (`store/index.ts:68-70`): only **autoPanOnConnect**.
+
+## Weaknesses in the existing tests
+
+- **Pan assertions only check one side.** `movementPx - Math.floor(after - before) < 1` (lines 78–79 and 336–337) passes on any movement of 100px or more, so a pan that overshoots by 2× still passes. Use `toBeCloseTo(before + 100, 0)`, as the right-drag test already does.
+- **Mouse buttons left down.** "panning the pane moves it" never releases the button. "autoPanOnConnect" doesn't either, so a connection is still in progress when the test ends. "Control drag" releases the button and the Control key outside a `finally`, so if it fails mid-drag they stay down.
+- **autoPanOnConnect is fragile and weak.** It uses `waitForTimeout(500)`, reads the transform once instead of polling, and asserts only "not equal". It even moves back toward the start before measuring. Its sibling autoPanOnNodeDrag already does this properly: it polls and checks the direction.
+- **"scrolling the default pane zooms it" adds nothing.** The record shows it runs the same code as minZoom and maxZoom. minZoom asserts more: it shows that scrolling down zooms out, all the way to 0.25. Fold it into minZoom, or at least make it check the direction (scale decreases). I didn't break any code to confirm that nothing else depends on it.
+- **panOnScroll doesn't check direction, distance, or that zoom stayed the same.** The default scroll speed is 0.5, so a wheel of 100/100 should move the view by -50/-50, and the scale should not change.
+- **intialViewport** has a typo in its name, tests the `defaultViewport` prop, and isn't a pan or zoom interaction. It belongs in `view-props.spec.ts`, which already has defaultViewport cases.
+- **Most tests start with `expect(pane).toBeAttached()`.** That's redundant after the `beforeEach` wait. The setup lines (pane, viewport, selection locators) are also repeated in every test.
+
+## What it misses
+
+- **Options turned off.** `non-defaults` sets `autoPanOnConnect: false` and `autoPanOnNodeDrag: false`, but no test checks that the view stays still. The same goes for `activation-keys`: no test checks that a primary drag *without* Control does not pan.
+- **Middle mouse on the pane.** `panOnDrag: [1,2]` permits it, but only the right button is tested (some middle-click test exists in `nodes.spec.ts`, but nothing in this file).
+- **`nopan` / `nowheel` classes.** No spec mentions them, even though `filter.ts` has dedicated branches for both.
+- **Pinch zoom** (Ctrl + wheel, `zoomOnPinch`, both on and off) and the pan-on-scroll pinch branch (`eventhandler.ts:91-97`).
+- **Pan-on-scroll variants:** horizontal and vertical modes, scroll speed, and Shift + scroll on non-Mac systems.
+- **Panning disabled** (`panOnDrag: false`) and the "everything disabled" branch of the filter.
+- **Svelte and Vue.** The fixtures exist and the tests use `FRAMEWORK`, but the record only contains React runs.
+
+The coverage record marks parts of `filter.ts` and `eventhandler.ts` as unknown because a `react-wiring.spec.ts` test stopped partway through. The gap list above therefore comes from reading the code and searching the specs, not from the record. Re-running that file would firm it up.
+
+## How to divide it
+
+The file has three separate concerns, and each `describe` block already uses its own fixture page, so splitting it costs nothing:
+
+1. **`pane-pan-zoom.spec.ts`**: mouse pan, wheel zoom with min/max, pan-on-scroll, right/middle-button pan, and the Control activation key. Add the missing negative cases and the pinch, nopan/nowheel, and scroll-mode tests here.
+2. **`pane-selection.spec.ts`**: how pan and selection interact (the two touch tests, the primary-drag selection box, Shift switching to selection mode), plus `getPaneDragPoints` and `withTouchDrag`, which only these tests use.
+3. **`autopan.spec.ts`**: autoPan on node drag and on connect, plus the missing "disabled" checks on `non-defaults`. This sits next to the existing `parent-extent-autopan.spec.ts`.
+
+Move `intialViewport` to `view-props.spec.ts` (renamed to "defaultViewport sets the initial transform"), and pull the shared pane/viewport locator setup into a fixture.
+````

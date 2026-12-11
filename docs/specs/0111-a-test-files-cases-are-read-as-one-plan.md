@@ -8,7 +8,7 @@ which combination none of them has, and how the file should be divided.
 **Built on:** the skill's *Hold a test against what its name says* and, in its
 `writing.md`, *Find the state machine the code does not declare* and *Show the
 test notices a break*; `covering`, `story`, `grow` and `proves` for the facts.
-**Waits for:** nothing. Issues #2273 and #2274 would supply more of the facts.
+**Waits for:** a trial the skill page passes. Issues #2273 and #2274 would supply more of the facts.
 
 ## Purpose
 
@@ -144,11 +144,15 @@ holds six files with both versions of each plan. Measured there:
 - The first corrected models left cases out, and a review caught it. Rule 1 is
   the one an agent is likely to skip.
 
-Inferred, and not yet shown: that another agent reaches the same plans from the
-skill, that this holds in a project whose names are short, and that a file
-restructured this way is easier to keep. The steps that read the record were
-tried only under Vitest. No trial kept a plan, so the places to keep one and the
-staleness rule are untried.
+[A trial with fresh agents](../context/test-plan-trial/result.md), on four files
+of three public projects, did not pass the rule set for it. Answers written with
+the skill page held more true gaps, 74 against 64, and one gap they called
+confirmed was false. Half of them said that other tests hold a behaviour without
+naming one. The page is not shipped.
+
+Inferred, and not yet shown: that this holds in a project whose names are short,
+and that a file restructured this way is easier to keep. No trial kept a plan, so
+the places to keep one and the staleness rule are untried.
 
 ## Prior art
 
@@ -193,6 +197,7 @@ machine in #2274 is evidence that corrects it.
 ## First step
 
 One reference in the `variance-testing` skill, linked from `SKILL.md`, with the
-form table, the five steps and the structure table. *Find the state machine the code does not declare*
-becomes its state-chart case rather than a second account of the same move. It
-needs no command and no recorded field.
+form table, the five steps and the structure table. *Find the state machine the
+code does not declare* becomes its state-chart case rather than a second account
+of the same move. It needs no command and no recorded field. Its first version
+did not pass its trial, so it ships only after a revised one does.

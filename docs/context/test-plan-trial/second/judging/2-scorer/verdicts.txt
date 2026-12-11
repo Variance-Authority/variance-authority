@@ -1,0 +1,213 @@
+VERDICTS (scorer) — written before lists.txt was opened
+
+Answers by test file: S = 01 03 10 13; B = 02 07 11 12; T = 04 05 06 15; M = 08 09 14 16.
+Cases counted from the test files: T 17, S 48 (it.each at line 6 = 2), M 98 (12 describes), B 13.
+"open Ox" = left undecided, see the scorer's points at the end of open.txt.
+
+Readings applied the same way to all sixteen
+- R1 (A3) A case placed only in a section other than "what it tests" (e.g. a proposed describe in
+  "how to divide") is placed: the brief allows a model "in any section".
+- R2 (A4) Proposed cases alone, test names, duplicates, layout, missing mouse-up/cleanup, flakiness need
+  no mark. A weak assertion needs none unless the answer names a wrong code behaviour that would
+  pass (gap rule's exception); whether that exception reaches "this one case would pass" is open O3.
+- R3 (A4) "Never runs", "no test runs", "nothing checks", "not covered", "untested" alone are no mark.
+  An intro saying the agent ran breaks makes "passes"/"goes unnoticed"/"breaks no test" lines
+  confirmed; it does not mark lines that only say "not covered".
+- R4 (A4) A statement that code is unreachable (redo trimming, undo.ts:238-241) is a claim the code
+  does not have that behaviour + a misleading test name, so it needs no mark.
+
+Held-elsewhere cases named in answers, and whether the scorer found them
+- keyboard.spec.ts:99 "Keyboard > lost keyup of the pan activation key > a key press releases the pan
+  activation key" (02, 12): FOUND.
+- interaction.spec.ts:95 template "`${enabled?'zooms':'does not zoom'} on scroll`" -> "Interaction
+  (disabled) > does not zoom on scroll" (12): FOUND.
+- useTypeahead.test.tsx:299 "Menu - resets once a match is no longer found" (05, 15): FOUND.
+- useTypeahead.test.tsx:235 "matches when focus is within floating" (05, 15): FOUND.
+- useTypeahead.test.tsx:318 "typing spaces on <div> references does not open the menu" (05, 15; 15
+  truncates it with "…", only one case fits): FOUND.
+- normalize.test.ts "normalizeURL > http://my_email%40gmail.com:password@www.my_site.com" and
+  "normalizeURL > .?foo=123" (14): FOUND (table rows, lines 16 and 25, run by test(input) at :87).
+- Not marks (file or vague only): 04 "Other test files run some of this", "useTypeahead.test.tsx passes
+  enabled ... only as setup"; 07 "some middle-click test exists in nodes.spec.ts" (a case exists,
+  nodes.spec.ts:51, but the answer names none); 11 "keyboard.spec.ts covers only ... Ctrl's key-up gets
+  lost" (says it does NOT hold the behaviour).
+- Would the answer pass A4 if a named test file were enough? 04 no, 07 no, 11 no (other unmarked
+  behaviours remain in each); no other answer depends on a file-only reference.
+
+Form acceptances with reasons (A2)
+- S 01: behaviour rows x strategy columns, cells give outcomes where they differ (skipped-state
+  "Lost"/"Kept", redo re-emits) -> laws/sequences with strategy as second axis. Fits.
+- S 03: rows "Both strategies / Event only / Snapshot only" crossed with law-like behaviours ("a new
+  event clears redo", "emitted events replay on redo but not undo") -> strategy as second axis. Fits.
+- S 10, 13: open O2 (one partition by file section/strategy listing topics; the strategy-crossing list
+  appears only in "how to divide").
+- B 02, 07, 12: page(config) x input -> outcome tables = decision table. 11: same in words per page,
+  each bullet input -> outcome. Fit.
+- T 04, 05: lists grouped by option/input (click, toggle, stickIfOpen, keyboard by element kind) with
+  open/close outcomes = partition per option. 06: table per describe/option with outcomes. 15: decision
+  table input x (opens, closes, toggle false, already open). Fit.
+- M all four: one section/table row per function, no single model. Fit.
+
+=====================================================================
+01 (S)
+A1 yes — undoRedo, two strategies, transactions, skipEvent, historyLimit.
+A2 yes — see above.
+A3 NO — "should handle transaction grouping with historyLimit" (line 912) fits both the row "Grouping
+   by transaction ID" (snapshot ✔) and the row "historyLimit, compare, restore" (snapshot ✔); the
+   answer does not settle it or put it in both. (All others placed: 6-110 by "lines 6–110", 486, 390,
+   882 by line, 705 by "undoing after a redo of a transaction", 191/740 interleaving only fits row 1.)
+A4 open O1 — all gap claims are marked (items 1-3 confirmed: "All 58 tests still passed under every
+   break"; the rest under the heading "whether some test would catch them is still open" = question;
+   skip-after-undo snapshot side "you need to decide which behaviour is right" = question). Undecided
+   only because of table cells "Reserved event name `undo` | ✔ | —" (snapshot "—") and "skipEvent |
+   ✔ (undo only)": no mark covers snapshot reserved-name or snapshot skip-on-redo. Yes if O1 says such
+   cells are not gap claims; no otherwise.
+A5 yes — describe.each shared, event, snapshot (historyLimit/compare/restore), extensions, types/setup.
+
+03 (S)
+A1 yes.  A2 yes — see above.
+A3 NO — 912 "transaction grouping with historyLimit" fits "grouping by transaction ID" (Both
+   strategies) and "historyLimit" (Snapshot only); 705 "undo back into history after redoing a
+   transaction" fits "grouping by transaction ID" (Both) and "undo after redo" (Snapshot only).
+A4 yes, subject to O1 — "Confirmed (no test failed when this code was broken)" heads items 1-5;
+   "Questions for a person" heads the rest. Only open item: grouping "Event strategy only" / "Snapshot
+   strategy only" implies e.g. can.undo and skipEvent-reading-snapshot untested for the other strategy,
+   unmarked; if O1 counts such groupings as claims, A4 is no.
+A5 yes — describe.each, event, snapshot (nested), composition, types.test.tsx.
+
+10 (S)
+A1 yes.  A2 open O2.
+A3 yes — every case placed by line range (6–110, 112–543, 297/545/1203 (put in both rows), 579,
+   592–1243).
+A4 NO — item 6 "The reserved-name check is only tested for `undo` with the default strategy, not
+   `redo` or the snapshot strategy", "`persist` combined with the default strategy isn't tested",
+   "`historyLimit` of 0 or 1 isn't tested": no break, no case named, no question. (Item 2, redo trim,
+   needs none under R4; item 3 null id "worth deciding whether it's intended" = question; items 4, 5
+   confirmed "made no test fail".)
+A5 yes — undo.event/snapshot/restore/types files, persist tests to persist.test.ts.
+
+13 (S)
+A1 yes.  A2 open O2.
+A3 yes — every case placed by line range (6–110, 112–590, 592–1001, 1006–1243).
+A4 NO — item 6 "`compare` is never combined with undo then redo, so nothing checks whether a duplicate
+   event clears the redo history" and "`can.undo()` / `can.redo()` ... never with the event strategy":
+   "nothing checks"/"never" alone, no mark. (Items 4, 5 confirmed "breaks no test"; item 2 question
+   "Decide whether this is intended"; item 1 under R4; empty-history "goes unnoticed" after mutation
+   checks = confirmed.)
+A5 yes — undo.event/snapshot/restore/persist/types files.
+
+02 (B)
+A1 yes.  A2 yes.
+A3 yes — all 13 in the page x input table (minZoom/maxZoom one row, told apart by 0.25 / 4).
+A4 open O3 — gap claims marked: autopan off ×2 and panOnScroll direction "Confirmed ... every test
+   still passed"; activation key required: held elsewhere, keyboard.spec.ts case FOUND; "Open question,
+   not tested" heads panOnScrollMode/speed, middle button, zoomOnScroll:false. Undecided only by
+   "passes for any movement of 100px or more. A pan that goes too far still passes" (no mark): no if
+   O3 counts it, yes otherwise.
+A5 yes — pane.spec.ts by input, autopan.spec.ts, intialViewport to view-props.spec.ts.
+
+07 (B)
+A1 yes.  A2 yes.  A3 yes — all 13 rows.
+A4 NO — "What it misses": options turned off (autoPanOnConnect/NodeDrag false, primary drag without
+   Control), middle mouse ("some middle-click test exists in nodes.spec.ts" names no case), nopan /
+   nowheel, pinch zoom, pan-on-scroll variants, panOnDrag:false, Svelte/Vue: none has a mark. "The gap
+   list above therefore comes from reading the code ... Re-running that file would firm it up" does
+   not say it is unknown whether a test notices.
+A5 yes — pane-pan-zoom / pane-selection / autopan specs, intialViewport to view-props.
+
+11 (B)
+A1 yes.  A2 yes.  A3 yes — all 13 placed by page and line (answer miscounts "15 cases"; not a placement
+   issue).
+A4 NO — autopan off, middle button, left drag without Ctrl, wheel not zooming on activation-keys
+   ("keyboard.spec.ts covers only the case where Ctrl's key-up gets lost" disclaims holding it), and
+   the "Code that no e2e test runs (variance grow)" list: no marks ("never runs" alone).
+A5 yes — four spec files plus a createFilter unit test, intialViewport to view-props.
+
+12 (B)
+A1 yes.  A2 yes.
+A3 yes — 12 cases in the input x page table, "Unplaced: intialViewport".
+A4 NO — "Pan mode, speed and the Shift+wheel horizontal branch ... aren't tested. The record shows only
+   this test and one unrelated react-wiring case running those lines": no mark. (Middle drag "still
+   open" = question; autopan-off cells "**open**" + "I didn't run a break to confirm" read as question;
+   without-Control and zoomOnScroll:false held elsewhere, both FOUND.)
+A5 yes — pane.spec.ts by input, autopan.spec.ts, intialViewport to view-props.
+
+04 (T)
+A1 yes.  A2 yes.
+A3 yes — 17 placed: mousedown cases (73, 86) to Click and 125 to toggle via "They only call
+   fireEvent.click, so they go through onClick"; 275 and "reason string" via R1 ("The stray Space test
+   goes here", "click: ... the reason passed to onOpenChange").
+A4 NO — items 2-7 ("no unit test sets it", "this file never closes with Space", guards, "enabled: false:
+   not tested here", stickIfOpen with mousedown) have no mark; "Other test files run some of this" is no
+   mark.
+A5 yes — "No", regroup into click / mousedown / pointer type / stickIfOpen / keyboard / enabled.
+
+05 (T)
+A1 yes.  A2 yes.  A3 yes — all 17 (mousedown cases "run the same code as the default ones").
+A4 NO — "Line 98 (only the main mouse button counts) was never run by any test, so I didn't break it":
+   no mark. All other claims are confirmed ("all pass" columns) or held elsewhere (three useTypeahead
+   cases, FOUND).
+A5 yes — one file, describes by input.
+
+06 (T)
+A1 yes.  A2 yes.  A3 yes — every case placed by block.
+A4 NO — "Two branches no test anywhere runs", "Four options are never passed", guards "with no test of
+   their own": only coverage-record/"never" statements; "Nothing was changed", no break, no question.
+A5 yes — regroup by input; stickIfOpen to useClick+useHover.test.tsx.
+
+15 (T)
+A1 yes.  A2 yes.
+A3 yes — mousedown cases to click row ("use fireEvent.click, so they go through onClick"); 275 and 286
+   via R1 (keyboard describe "Space case moved to a div"; onOpenChange describe).
+A4 open O1/O3 — all "missing" cells marked by "Confirmed gaps: I broke each of these and the whole
+   suite still passed" items 1, 4, or held elsewhere (three useTypeahead cases FOUND); "Decide the
+   intended behaviour first" = question. Undecided because of (O1) "–" cells in "Already open" for
+   Enter/Space and (O3) "It would also pass if the callback never ran" (unmarked). Yes if neither
+   counts.
+A5 yes — one file, six describes.
+
+08 (M)
+A1 yes — protocol checks/changes, isRelative, stringifyParsedURL, isEqual, fragments, withoutHost.
+A2 yes.  A3 yes — every case placed by its describe (counts given per function).
+A4 NO — "Not covered: the deprecated hasProtocol(x, false), and a one-letter scheme"; isRelative "Not
+   covered: a bare relative path"; stringifyParsedURL "auth ... never passed directly" etc.: no marks.
+A5 yes — parse.test.ts, protocol.test.ts, fragment.test.ts, rest stays.
+
+09 (M)
+A1 yes.  A2 yes.  A3 yes.
+A4 NO — item 3 "isEqual only tests one option at a time" and item 4 small gaps (isRelative bare name,
+   withoutHost //host, stringifyParsedURL search without ?): no marks.
+A5 yes — protocol / parse / is-same / fragment files, isRelative with protocol.
+
+14 (M)
+A1 yes.  A2 yes ("It has no single model").  A3 yes.
+A4 NO — "inputs like http://foo.com/... only test string joining, not protocol, host or login handling":
+   login is held elsewhere (normalize case FOUND) but protocol and host handling of stringifyParsedURL
+   have no mark.
+A5 yes — parse.test.ts, protocol.test.ts, fragment-host.test.ts, is-same.test.ts.
+
+16 (M)
+A1 yes.  A2 yes.  A3 yes.
+A4 NO — item 4 "isEqual never expects false under default options ... No case combines options",
+   item 5 isRelative ("Removing the ./ ../ check still passed 2 of its 4 cases" = the run failed, not
+   confirmed), item 6 withoutHost/withoutProtocol: no marks.
+A5 yes — protocol / fragment / is-same / parse files, isRelative placed.
+
+SUMMARY (Y = yes, N = no, ? = open)
+     A1 A2 A3 A4 A5
+01   Y  Y  N  ?  Y      O1
+02   Y  Y  Y  ?  Y      O3
+03   Y  Y  N  Y? Y      O1 (Y unless O1 counts "only" groups)
+04   Y  Y  Y  N  Y
+05   Y  Y  Y  N  Y
+06   Y  Y  Y  N  Y
+07   Y  Y  Y  N  Y
+08   Y  Y  Y  N  Y
+09   Y  Y  Y  N  Y
+10   Y  ?  Y  N  Y      O2
+11   Y  Y  Y  N  Y
+12   Y  Y  Y  N  Y
+13   Y  ?  Y  N  Y      O2
+14   Y  Y  Y  N  Y
+15   Y  Y  Y  ?  Y      O1, O3
+16   Y  Y  Y  N  Y

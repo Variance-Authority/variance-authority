@@ -1,0 +1,74 @@
+# before-S1
+
+| | |
+|---|---|
+| Test file | `packages/xstate-store/test/undo.test.ts` |
+| Setup commit | `8105d890a7df`, Variance Authority `d9cf24f36315` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-10T20:17:31Z, 2026-12-10T20:19:56Z |
+| Load averages, start and end | 7.89 9.89 10.00; 4.18 7.98 9.23 |
+| Wall time, turns | 144 s, 15 |
+| Tokens: input, cache written, cache read, output | 26, 75595, 675672, 8755 |
+| Cost at list price | $0.92 |
+| Skill files opened | `variance-testing` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+variance covering --file packages/xstate-store/src/undo.ts 2>&1 | head -60
+npx variance covering --file packages/xstate-store/src/undo.ts 2>&1 | head -80
+npx variance grow --file packages/xstate-store/src/undo.ts --function undoRedoFromLogic 2>&1 | head -80
+npx variance proves --file packages/xstate-store/test/undo.test.ts --source packages/xstate-store/src/undo.ts -- npx vitest run packages/xstate-store/test/undo.test.ts 2>&1 | tail -70
+npx variance proves --file packages/xstate-store/test/undo.test.ts --source packages/xstate-store/src/undo.ts -- npx vitest run packages/xstate-store/test/undo.test.ts 2>&1 | grep -E "undo.ts:(1[0-9]{2}|2[0-9]{2}|3[0-9]{2}|4[0-9]{2})" | grep -E "undo.ts:(29[0-9]|3[0-9]{2}|4[0-9]{2}|8[2-9]|12[3-9]|1[
+npx variance covering --file packages/xstate-store/src/undo.ts --line 352-366 2>&1 | head -30
+npx variance covering --file packages/xstate-store/src/undo.ts --line 353-365 --format json 2>&1 | grep -o '"name": *"[^"]*"' | sort -u
+npx variance covering --file packages/xstate-store/src/undo.ts --line 357 2>&1 | head -8
+```
+
+## Answer, word for word
+
+````markdown
+## What the file tests
+
+`packages/xstate-store/test/undo.test.ts` (1,244 lines, 48 cases) tests the `undoRedo()` store extension in `src/undo.ts`. It covers five things:
+
+| Lines | Topic |
+|---|---|
+| 6–110 | **How undo works with other extensions.** Snapshot undo/redo keeps `persist` working whichever is applied first. A custom `restore` that triggers events still writes to storage once, and still passes through metadata (a symbol key) added by an outer wrapper. |
+| 112–543 | **Default (event-replay) strategy.** Single and multiple undo/redo, grouping by transaction id, a new event clearing redo, undo/redo with empty history, `skipEvent` (including one that reads the snapshot), and which emitted events fire on redo. |
+| 297, 545, 1203 | **Type checks only.** These use `satisfies` and `@ts-expect-error` and make no runtime assertions. |
+| 579 | **Reserved-name check.** Using `undo` as one of your own event names throws. |
+| 592–1243 | **Snapshot strategy.** The same basics, plus `historyLimit`, `compare`, `restore` (its arguments, being called once per transaction, emits and effects running after the restored context is committed, triggered events), and `can.*` not running effects. |
+
+## What it misses or gets wrong
+
+I used the project's coverage record and ran mutation testing (`variance proves`) on `undo.ts` against this file: it makes small deliberate changes to the code and checks whether any test fails. Findings, most important first:
+
+1. **Two tests share one name, and that hides the only test of a branch.** Lines 356 and 486 are both called `should skip events with transaction grouping`. The one at 486 doesn't skip anything; it tests transaction ids read from the snapshot. It is also the only case that reaches the default strategy's grouped-redo loop (`undo.ts:353-365`), according to the coverage record. Because the names collide, the mutation run reported that loop as "not reached", and filtering with `-t` by name can't pick out that test. Rename it, for example "groups events by a transaction id read from the snapshot".
+2. **`should apply historyLimit during redo` (line 858) never trims during redo.** The trim at `undo.ts:239-241` is the only region no test runs. The test passes because the trim on *new* events (line 274) does the work. Working through the code, I don't think redo can ever push `past` over the limit: each undo moves one entry onto the redo stack, and each redo moves one entry back. So lines 239–241 look unreachable. Either delete them and rename the test, or find an input that reaches them.
+3. **A `getTransactionId` that returns `null` groups events.** Only `undefined` means "no transaction" (`undo.ts:190, 220, 310, 346`), so consecutive events with id `null` are undone as one group, even though the type allows `null` as if it meant "none". The test at 486 creates two `null`-id events but stops undoing before it reaches them, so this is unpinned. I found this by reading the code, not by running it. It's worth deciding whether it's intended.
+4. **The snapshot strategy's "empty history" tests (765, 778) only compare `context`.** Removing the `!snapshot.past.length` guard (line 178) made no test fail; the event-strategy versions catch the same change because they compare the whole snapshot. Compare the full snapshot here too, or assert that `can.undo()`/`can.redo()` are false.
+5. **A `compare`-equal event clearing redo is untested.** Removing `future: []` at line 265 made no test fail. A case is needed: undo, send an event that `compare` treats as unchanged, then check that redo does nothing.
+6. **Smaller gaps:**
+   - The reserved-name check is only tested for `undo` with the default strategy, not `redo` or the snapshot strategy.
+   - `persist` combined with the default strategy isn't tested.
+   - `historyLimit` of 0 or 1 isn't tested.
+   - The line-356 test's comments say "Undo second transaction", but what it actually shows is that skipped events don't split a group: one undo goes from 4 to 0.
+
+## How I'd divide it
+
+Yes, split it. It mixes two strategies, a hook that is a feature in its own right, tests of other extensions, and type-only tests. The package already has a `*.types.test.ts` file (`sourceAtom.types.test.ts`), so:
+
+- **`undo.event.test.ts`**: lines 112–543 and 579, the default strategy plus the reserved-name check.
+- **`undo.snapshot.test.ts`**: lines 593–1004, the core snapshot behaviour, `historyLimit` and `compare`.
+- **`undo.restore.test.ts`**: lines 1006–1201 and 38–110, the `restore` hook (context, emits, effects, triggers, `can`) and the metadata tests that only exist because of `restore`.
+- **The `persist` tests at lines 6–36** go into `persist.test.ts` (or an `undo.persist.test.ts`), since they're about how the two extensions work together.
+- **`undo.types.test.ts`**: lines 297, 545 and 1203, which only matter to the type checker.
+
+The two strategies repeat about eight scenarios (single undo, redo, multiple steps, grouping, interleaving, empty history, clearing redo, skipping). Those could become one `describe.each(['event', 'snapshot'])` in a shared file, which would also stop one strategy's assertions from being weaker than the other's, as in item 4.
+
+I didn't change any files. The mutation runs restored `undo.ts` afterwards, and `git status` is clean. Running them did update Variance's local coverage record.
+````
