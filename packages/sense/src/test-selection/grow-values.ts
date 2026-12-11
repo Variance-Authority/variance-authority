@@ -373,8 +373,7 @@ const CONFLATING = new Set(['truthy', 'nullish', 'member']);
 
 /** Whether two classes are of one family; `undefined` and `null` are of none, so each is told apart from the other. */
 function kin(a: string, b: string): boolean {
-  const family = FAMILIES.findIndex((one) => one.includes(a));
-  return family !== -1 && FAMILIES[family]!.includes(b);
+  return FAMILIES.some((one) => one.includes(a)) && kindOf(a) === kindOf(b);
 }
 
 /** Where a guard sends a value: `truthy` or `falsy`, `nullish` or `held`, `true` or `false`, `throws`, or `unknown` where the note does not show it. */

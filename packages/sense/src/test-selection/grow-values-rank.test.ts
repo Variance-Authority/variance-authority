@@ -39,6 +39,14 @@ describe('the order of a function\'s values', () => {
     ]))).toEqual(['p: null', 'b@7:24: undefined', 'b@6:24: null']);
   });
 
+  it('counts a local of no binding alone, whatever its name', () => {
+    expect(order(ranked([
+      { name: 'p', handed: handed('str', 'true'), unhanded: [row('null', 1, 2)] },
+      { name: 'x', site: 'x@3:1', local: true, handed: handed('true'), unhanded: [row('null', 1, 3)] },
+      { name: 'x', site: 'x@5:1', local: true, handed: handed('Map', 'null'), unhanded: [row('undefined', 1, 5)] },
+    ]))).toEqual(['p: null', 'x@5:1: undefined', 'x@3:1: null']);
+  });
+
   it('keeps an entry of no class before the entry it came before, and parts an entry where another\'s class ranks between two of its own', () => {
     expect(order(ranked([
       { name: 'o', handed: handed('Object'), unhanded: [] },
