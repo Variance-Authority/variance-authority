@@ -253,6 +253,7 @@ impl From<Made> for OrientMapMade {
 /// index resolved under. `entrypoints` is what the root config declares, where
 /// the roots no manifest offers start (`orient_map_roles.rs`). `undefined`
 /// when there is no index.
+/// bound: the directories the root config's `entrypoints` declares
 #[napi(ts_return_type = "Promise<OrientMapPrepared | null>")]
 pub fn prepare_orient_map(
     root: String,
@@ -302,6 +303,7 @@ impl GitTree {
     /// while this tree stays JavaScript's. `workspaces` is whether the root
     /// declares workspaces. `tsconfig` is the config the scan
     /// resolved under; `entrypoints` what the root config declares.
+    /// bound: the directories the root config's `entrypoints` declares
     #[napi(ts_return_type = "Promise<OrientMapPrepared | null>")]
     pub fn prepare_orient_map(
         &self,

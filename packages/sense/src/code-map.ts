@@ -14,13 +14,12 @@ import { native, nativeRefusal } from './addon.js';
 import { openWorkspace } from './checkout-texts.js';
 import type {
   NativeDeclaredRoleCheck,
-  NativeOrientEntrypoint,
   NativeOrientLayers,
   NativeOrientMapAnswer,
   NativeOrientMapPrepared,
-  NativeOrientRoles,
   NativeOrientShipped,
 } from './native-orient.js';
+import type { NativeOrientEntrypoint, NativeOrientRoles } from './native-orient-roles.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredEntrypoints } from './test-selection/entrypoints.js';

@@ -84,6 +84,7 @@ pub struct OrientRoles {
 /// with the roots that reach them and the loose ends from `offset`, `limit` of
 /// them. `files` are each answered with their role and roots. `undefined` when
 /// no map with roles is kept there.
+/// bound: the files the caller names, one root per package or declared pattern, and at most `limit` loose ends
 #[napi(catch_unwind)]
 pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<String>>, limit: u32, offset: u32) -> napi::Result<Option<OrientRoles>> {
     let Some((current, state)) = crate::orient_map_state::kept(&index) else { return Ok(None) };

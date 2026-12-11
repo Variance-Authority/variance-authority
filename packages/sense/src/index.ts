@@ -206,10 +206,8 @@ export {
   type NativeDeclaredRoleCheck as DeclaredRoleCheck,
   type NativeDeclaredRoleFinding as DeclaredRoleFinding,
   type NativeOrientShipped as ShippedFiles,
-  type NativeOrientRole as CodeRole,
-  type NativeOrientRoles as CodeRoles,
-  type NativeOrientRoot as CodeRoot,
 } from './native-orient.js';
+export type { NativeOrientRole as CodeRole, NativeOrientRoles as CodeRoles, NativeOrientRoot as CodeRoot } from './native-orient-roles.js';
 export { loadedUnprobed, modulePath } from './module-path.js';
 export { checkoutListing, checkoutPath, commonDirectory, existedAt, existingAt, filesNamed, type CheckoutListing, type CheckoutPath } from './checkout-path.js';
 export { passedAt, type PassedAt } from './passed-at.js';

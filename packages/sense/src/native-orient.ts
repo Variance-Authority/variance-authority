@@ -9,6 +9,8 @@
  * numbers are made.
  */
 
+import type { NativeOrientEntrypoint, NativeOrientRoles } from './native-orient-roles.js';
+
 /**
  * One name another package takes. Its share is of every use the package
  * exporting it gets from outside, so it says what part of that package the
@@ -196,44 +198,6 @@ export interface NativeOrientShipped {
   readonly catalogued?: readonly string[];
 }
 
-/** The patterns the root config's `entrypoints` declares under one directory, as the fold reads them. */
-export interface NativeOrientEntrypoint {
-  readonly directory: string;
-  readonly patterns: readonly string[];
-}
-
-/** A root the roles walk from: `OrientRoot` in the addon. */
-export interface NativeOrientRoot {
-  /** The package's name, or `directory: pattern` for one `entrypoints` declares. */
-  readonly name: string;
-  /** Who declared it, or `graph` for one computed from what its package never imports. */
-  readonly from: 'manifest' | 'config' | 'graph';
-  /** The files it starts at. */
-  readonly starts: number;
-  /** The files asked about that it reaches, itself included. */
-  readonly files: number;
-}
-
-/** What each counted file is for, read from the code map's state: `orient_roles` in the addon. */
-export interface NativeOrientRoles {
-  /** Whether the roles were derived from the index as it stands now. */
-  readonly current: boolean;
-  /** The counted files under the directory asked. */
-  readonly files: number;
-  readonly counts: readonly { readonly role: NativeOrientRole; readonly files: number }[];
-  /** The roots that reach a file under the directory asked, most files first. */
-  readonly roots: readonly NativeOrientRoot[];
-  /** Every loose end under the directory asked. */
-  readonly loose: number;
-  /** The loose ends of the page asked, in code-unit order of path. */
-  readonly looseEnds: readonly { readonly path: string; readonly folder: string; readonly importers: readonly string[] }[];
-  /** Each file asked about; `role` absent for one the map does not count. */
-  readonly asked: readonly { readonly path: string; readonly role?: NativeOrientRole | null; readonly roots: readonly string[] }[];
-}
-
-/** What a counted file is for. */
-export type NativeOrientRole = 'production' | 'test' | 'support' | 'loose end';
-
 /** A role a doc declares that the graph contradicts: `check_declared_roles` in the addon. */
 export interface NativeDeclaredRoleFinding {
   /**
@@ -396,14 +360,8 @@ export interface NativeOrientMaps {
    * keeps it off the map. `tsconfig` is the one the scan that built the index resolved under;
    * `entrypoints` what the root config declares, where the roots no manifest offers start.
    */
-  prepareOrientMap?(
-    root: string,
-    index: string,
-    scanned: boolean | null | undefined,
-    workspaces: boolean,
-    tsconfig?: string | false,
-    entrypoints?: readonly NativeOrientEntrypoint[],
-  ): Promise<NativeOrientMapPrepared | null>;
+  prepareOrientMap?(root: string, index: string, scanned: boolean | null | undefined, workspaces: boolean,
+    tsconfig?: string | false, entrypoints?: readonly NativeOrientEntrypoint[]): Promise<NativeOrientMapPrepared | null>;
   /** One page of the code map kept beside the index at `index`, the top one without `area`; `null` when none is kept, or one of a format this reader does not know. */
   orientMapPage?(index: string, area?: string | null): NativeOrientMapAnswer | null;
   orientLayers?(index: string): NativeOrientLayers | null;
