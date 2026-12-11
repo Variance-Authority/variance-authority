@@ -650,7 +650,7 @@ second, if the app can. A render React started and then dropped counts as a
 render. Moves are read only where the story says which component instance was
 rendered, which needs `@variance-authority/react/story` in the suite's setup
 files, a `document`, and React's development build. They are not read for a class
-component, one whose parameter default calls a function, or any other function:
+component, one bound to no name, or any other function:
 the answer says `unread`, which is not "no case made it". A move is `unread` too
 where a case may have made it in what its story does not show: the story dropped
 or cut short what it recorded, the component was mounted in an earlier case, or it

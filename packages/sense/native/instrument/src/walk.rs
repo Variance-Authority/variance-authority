@@ -122,6 +122,8 @@ pub struct Walker {
     path: String,
     owner: u32,
     hint: Option<String>,
+    /// The name a variable declaration binds the function or arrow it starts with to, by where that function starts.
+    bound: Option<(u32, String)>,
     /// The crossing declaration the statement being walked is, when control can skip its text.
     declared: Option<hoisted::Declared>,
     /// The slot a `switch` hands the case it walks next: every case is its block.
@@ -146,6 +148,7 @@ impl Walker {
             path: String::new(),
             owner: 0,
             hint: None,
+            bound: None,
             declared: None,
             cased: None,
             returning: HashMap::new(),
@@ -287,6 +290,9 @@ impl Walker {
     /// takes its name, so every other function keeps the address it would have.
     fn entered(&mut self, span: Span, own: Option<String>, params: &FormalParameters, body: Body, arrow: bool, generator: bool) {
         let hint = self.hint.take();
+        let bound = self.bound.take_if(|(start, _)| *start == span.start).map(|(_, name)| name);
+        // The binding a call reaches the function by, unless its body declares the name again.
+        let reached = own.clone().or(bound).filter(|name| !redeclares(&body, name));
         self.named(own.or(hint));
         let end = match body {
             // A TypeScript overload signature or an `abstract` method has no body at all.
@@ -331,9 +337,7 @@ impl Walker {
         };
         let plan = params::plan(params, &marked, arrow);
         let handed = hands.and_then(|region| {
-            let names = capture::parameters(params);
-            let ran = !names.is_empty() && params::runs(params);
-            capture::call(region, &names, &guarded::paths(params, block, expression), marks && plan.is_none(), ran)
+            capture::call(region, &capture::parameters(params), &guarded::paths(params, block, expression), marks && plan.is_none(), reached.as_deref())
         });
         self.at("", entry, |w| {
             for (at, text) in plan.iter().flat_map(|plan| &plan.before) {
@@ -438,6 +442,9 @@ impl<'a> Visit<'a> for Walker {
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
         self.visit_binding_pattern(&it.id);
         if let Some(init) = &it.init {
+            if let (BindingPattern::BindingIdentifier(id), Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)) = (&it.id, init) {
+                self.bound = Some((init.span().start, id.name.to_string()));
+            }
             self.hint_for(init, |_| match &it.id {
                 BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
                 _ => None,
@@ -495,4 +502,16 @@ impl<'a> Visit<'a> for Walker {
     fn visit_ts_type_alias_declaration(&mut self, _: &TSTypeAliasDeclaration<'a>) {}
     fn visit_ts_interface_declaration(&mut self, _: &TSInterfaceDeclaration<'a>) {}
     fn visit_ts_this_parameter(&mut self, _: &TSThisParameter<'a>) {}
+}
+
+/// Whether a function's body declares `name` at its top: read at the body's start, the name would be that declaration's,
+/// and a `let`, `const` or `class` one would throw in its dead zone.
+fn redeclares(body: &Body, name: &str) -> bool {
+    let Body::Block(body) = body else { return false };
+    body.statements.iter().any(|statement| match statement {
+        Statement::VariableDeclaration(it) => it.declarations.iter().any(|it| it.id.get_binding_identifiers().iter().any(|id| id.name == name)),
+        Statement::FunctionDeclaration(it) => it.id.as_ref().is_some_and(|id| id.name == name),
+        Statement::ClassDeclaration(it) => it.id.as_ref().is_some_and(|id| id.name == name),
+        _ => false,
+    })
 }
