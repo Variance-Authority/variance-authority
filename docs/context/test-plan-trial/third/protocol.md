@@ -23,7 +23,7 @@ Two arms, the same except for the skill text:
   second trial's page with its marks moved into one ledger of untested
   behaviours: `plan.md`, and the `SKILL.md` and `writing.md` of the second
   trial's arm, which this commit does not change. The two skill folders differ
-  nowhere else, and [their difference](skill.diff.txt) is kept here.
+  nowhere else, and [their difference](https://github.com/Variance-Authority/variance-authority/blob/355ca6b2d6387e6b84bac6d8bc5692a91ac72115/docs/context/test-plan-trial/third/skill.diff.txt) is kept here.
 
 The page was revised before any file below was opened, takes no example from
 them, and does not change during the trial. Its author chose the files, which is a

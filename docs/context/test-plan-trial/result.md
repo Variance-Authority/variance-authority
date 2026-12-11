@@ -38,7 +38,7 @@ longer list is shuffled with Python's `random.Random(run).shuffle(list)`, where
 `run` is a name such as `before-T1`, and its first ten are taken.
 Two gaps before and three after were out of scope, all true.
 
-Each edit, corrected ones included, fails a [small test of its own](probes.txt)
+Each edit, corrected ones included, fails a [small test of its own](https://github.com/Variance-Authority/variance-authority/blob/355ca6b2d6387e6b84bac6d8bc5692a91ac72115/docs/context/test-plan-trial/probes.txt)
 that passes on the unedited source, so none of them changes nothing.
 
 The same count under each reading the amendments left open:
@@ -100,9 +100,9 @@ a section and a changed description in `SKILL.md`, and a section moved out of
 `writing.md`. Every
 **after** run opened the page.
 
-The [answers](https://github.com/Variance-Authority/variance-authority/tree/355ca6b2d6387e6b84bac6d8bc5692a91ac72115/docs/context/test-plan-trial/answers), the [gaps and edits](breaks.txt) as written before any
-edit ran, the [corrections and every result](results.txt), and the scorer's
-[verdicts](verdicts.txt).
+The [answers](https://github.com/Variance-Authority/variance-authority/tree/355ca6b2d6387e6b84bac6d8bc5692a91ac72115/docs/context/test-plan-trial/answers), the [gaps and edits](https://github.com/Variance-Authority/variance-authority/blob/355ca6b2d6387e6b84bac6d8bc5692a91ac72115/docs/context/test-plan-trial/breaks.txt) as written before any
+edit ran, the [corrections and every result](https://github.com/Variance-Authority/variance-authority/blob/355ca6b2d6387e6b84bac6d8bc5692a91ac72115/docs/context/test-plan-trial/results.txt), and the scorer's
+[verdicts](https://github.com/Variance-Authority/variance-authority/blob/355ca6b2d6387e6b84bac6d8bc5692a91ac72115/docs/context/test-plan-trial/verdicts.txt).
 
 ## The full records
 

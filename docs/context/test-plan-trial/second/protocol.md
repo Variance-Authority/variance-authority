@@ -20,7 +20,7 @@ Two arms, the same except for the skill text:
   which is that commit of `main` with the plan added: the page `plan.md`, a
   section and a changed description in `SKILL.md`, and the section that moves out
   of `writing.md`. The two skill folders differ nowhere else, and
-  [their difference](skill.diff.txt) is kept here.
+  [their difference](https://github.com/Variance-Authority/variance-authority/blob/355ca6b2d6387e6b84bac6d8bc5692a91ac72115/docs/context/test-plan-trial/second/skill.diff.txt) is kept here.
 
 The page was committed before any file below was opened, takes no example from
 them, and does not change during the trial. Its author chose the files, which is a

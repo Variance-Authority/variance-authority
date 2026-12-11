@@ -202,7 +202,7 @@ what counts as one gap. For both arms:
 
 ## Amendment 5, 10 December 2026, after the **after** runs, before any gap was checked
 
-All eight **after** runs are valid and kept in `answers/`. [`breaks.txt`](breaks.txt)
+All eight **after** runs are valid and kept in `answers/`. [`breaks.txt`](https://github.com/Variance-Authority/variance-authority/blob/355ca6b2d6387e6b84bac6d8bc5692a91ac72115/docs/context/test-plan-trial/breaks.txt)
 lists the gaps of all sixteen answers and the edit that breaks each behaviour.
 
 - Each edit is run once, whichever runs name its gap.
