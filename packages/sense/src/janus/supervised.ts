@@ -32,49 +32,56 @@ function sent(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
-/** Each running process's parent, read now. */
-function parents(): Map<number, number> {
-  const listed = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).stdout ?? '';
-  const parent = new Map<number, number>();
-  for (const line of listed.split('\n')) {
-    const [own, of] = line.trim().split(/\s+/).map(Number);
-    if (own !== undefined && of !== undefined && !Number.isNaN(own) && !Number.isNaN(of)) parent.set(own, of);
+/** A running process: its parent, its group, and when it started, which tells it apart from a later one given the same number. */
+interface Listed {
+  readonly of: number;
+  readonly group: number;
+  readonly since: string;
+}
+
+/** Every running process, read now. */
+function listed(): Map<number, Listed> {
+  const out = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,pgid=,lstart='], { encoding: 'utf8' }).stdout ?? '';
+  const all = new Map<number, Listed>();
+  for (const line of out.split('\n')) {
+    const [, own, of, group, since] = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*\S)/.exec(line) ?? [];
+    if (own !== undefined && of !== undefined && group !== undefined && since !== undefined) all.set(Number(own), { of: Number(of), group: Number(group), since });
   }
-  return parent;
+  return all;
 }
 
 /**
- * Send `signal` to the child's whole group, and to every process descended from it: a test runner's workers outlive a signal to the runner alone, and a server that leads a group of its own, as Playwright starts one, outlives a signal to the group.
- * A process is handed to another parent once its own ends, so the descendants found are kept in `known` and read before a signal can end the processes that link them to the run. One kept is signalled only while it still runs under a process of the run's or was handed to the first process, so a number reused by another program is left alone.
+ * Send `signal` to the child's whole group, and kill every process descended from it outside the group: a test runner's workers outlive a signal to the runner alone, and a server that leads a group of its own, as Playwright starts one, outlives a signal to the group.
+ * One asked to stop is left to the program, which stops its own server as it ends; only a kill reaches a descendant outside the group, as the program can then stop nothing.
+ * A process is handed to another parent once its own ends, so the descendants found are kept in `known` with when each started, read before a signal can end the processes that link them to the run. One kept is signalled only while a process of its number still runs that started when it did, so a number reused by another program is left alone.
  * Once the program has ended, nothing new can be found from it, so with nothing kept the processes are not read.
  */
-function signalled(child: ChildProcess, signal: NodeJS.Signals, known: Set<number>, ended = false): void {
+function signalled(child: ChildProcess, signal: NodeJS.Signals, known: Map<number, string>): void {
   if (child.pid === undefined) {
     child.kill(signal);
     return;
   }
+  const ended = child.exitCode !== null || child.signalCode !== null;
+  let outside: number[] = [];
   if (!ended || known.size > 0) {
-    const parent = parents();
+    const all = listed();
     const ours = new Set([child.pid]);
-    // A kept one still running under a process of the run's, or handed to the first process, is still the run's.
-    for (const each of known) {
-      const of = parent.get(each);
-      if (of !== undefined && (of === 1 || of === child.pid || known.has(of))) ours.add(each);
-    }
+    for (const [each, since] of known) if (all.get(each)?.since === since) ours.add(each);
     // Grow from the program and the kept ones still running, by parent, until nothing new is reached.
     for (let grew = true; grew; ) {
       grew = false;
-      for (const [own, of] of parent) {
+      for (const [own, { of }] of all) {
         if (ours.has(own) || !ours.has(of)) continue;
         ours.add(own);
         grew = true;
       }
     }
     known.clear();
-    for (const each of ours) if (each !== child.pid) known.add(each);
+    for (const each of ours) if (each !== child.pid) known.set(each, all.get(each)!.since);
+    outside = [...known.keys()].filter((each) => all.get(each)!.group !== child.pid);
   }
   sent(-child.pid, signal);
-  for (const each of known) sent(each, signal);
+  if (signal === 'SIGKILL') for (const each of outside) sent(each, signal);
 }
 
 /**
@@ -89,7 +96,7 @@ export function supervised(program: string, args: readonly string[], cwd: string
       return;
     }
     const child = spawn(program, args, { cwd, stdio, detached: true, env });
-    const known = new Set<number>();
+    const known = new Map<number, string>();
     const timers: NodeJS.Timeout[] = [];
     // A detached group does not hear the terminal's signals, so this process kills it before it ends on one, and if it exits first: nothing it started outlives it.
     const forwarded = (signal: NodeJS.Signals): void => {
@@ -131,7 +138,7 @@ export function supervised(program: string, args: readonly string[], cwd: string
     child.on('close', (code, signal) => {
       settled();
       // What the run started and left behind goes with it: once the program has ended, only the descendants found while it ran still lead back to it.
-      signalled(child, 'SIGKILL', known, true);
+      signalled(child, 'SIGKILL', known);
       resolve(code ?? 128 + (signal === null ? 0 : constants.signals[signal]));
     });
   });

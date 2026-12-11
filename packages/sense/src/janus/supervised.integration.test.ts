@@ -16,6 +16,19 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
+/** Whether `pid` still runs a while after a kill could have reached it: one killed lingers until its new parent reaps it. */
+async function alive(pid: number): Promise<boolean> {
+  for (let tries = 0; tries < 20; tries += 1) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+    await new Promise((settle) => setTimeout(settle, 50));
+  }
+  return true;
+}
+
 describe('supervised', () => {
   it('stops a program at once when its signal aborted before it started, and says so once', async () => {
     let stopped = 0;
@@ -45,11 +58,14 @@ describe('supervised', () => {
     expect([await running, stopped]).toEqual([0, 1]);
   });
 
-  it('stops a process the program started in a group of its own, when the program is killed past its grace', async () => {
+  it.each([
+    ['when the program is killed past its grace', `process.on('SIGTERM', () => {});`],
+    ['when the program ends as it is asked to stop, leaving the server up', ''],
+  ])('stops a process the program started in a group of its own, %s', async (_, hearing) => {
     const started = join(root, 'started');
-    // A web server that a runner starts as the leader of its own group, and a runner that does not stop when asked.
+    // A web server that a runner starts as the leader of its own group, and does not stop when asked.
     const server = `process.on('SIGTERM', () => {}); require('node:fs').writeFileSync(${JSON.stringify(started)}, String(process.pid)); setTimeout(() => {}, 60_000);`;
-    const program = `process.on('SIGTERM', () => {}); require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(server)}], { detached: true, stdio: 'ignore' }); setTimeout(() => {}, 60_000);`;
+    const program = `${hearing} require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(server)}], { detached: true, stdio: 'ignore' }); setTimeout(() => {}, 60_000);`;
     const heard = new Promise<void>((settle) => {
       const watcher = watch(root, () => {
         if (!existsSync(started) || readFileSync(started, 'utf8') === '') return;
@@ -63,15 +79,7 @@ describe('supervised', () => {
     controller.abort();
     await running;
     const pid = Number(readFileSync(started, 'utf8'));
-    const alive = (): boolean => {
-      try {
-        process.kill(pid, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    const left = alive();
+    const left = await alive(pid);
     if (left) process.kill(pid, 'SIGKILL');
 
     expect(left).toBe(false);
@@ -82,7 +90,7 @@ describe('supervised', () => {
     try {
       await supervised(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], root, process.env, 'ignore', { after: 60_000, stopped: () => {}, signal: AbortSignal.abort() });
 
-      expect(server.exitCode === null && server.signalCode === null).toBe(true);
+      expect(await alive(server.pid!)).toBe(true);
     } finally {
       server.kill('SIGKILL');
     }
