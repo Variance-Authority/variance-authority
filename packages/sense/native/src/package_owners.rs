@@ -3,7 +3,9 @@
 //!
 //! The rule is `ownership` in `packages/package/src/manifest.ts`: the nearest
 //! directory above a file whose `package.json` has a string `name`, and no
-//! package when nothing above it is named, the root included. That function
+//! package when nothing above it is named, the root included. The map reads
+//! a Maven `pom.xml` as a manifest too, named by its own `artifactId`, where
+//! no `package.json` beside it names the directory first. That function
 //! asks the file system per directory, which is right for a caller holding a
 //! handful of files. The package graph holds every file in the repository, and
 //! git has already said where every manifest is, so the manifests are read
@@ -116,9 +118,18 @@ pub(crate) fn parent(path: &str) -> &str {
     path.rfind('/').map_or("", |at| &path[..at])
 }
 
+/// The file names a package is declared in, in the order a directory's
+/// package is read from them: the first that names one names it.
+pub(crate) const MANIFESTS: [&str; 2] = ["package.json", "pom.xml"];
+
+/// Each path a manifest of `directory` would be at, in [`MANIFESTS`] order.
+pub(crate) fn manifests_in(directory: &str) -> impl Iterator<Item = String> + '_ {
+    MANIFESTS.into_iter().map(move |name| if directory.is_empty() { name.to_owned() } else { format!("{directory}/{name}") })
+}
+
 /// Read each eligible tracked manifest once, in parallel. Each projection receives its results in
-/// package-directory order, including the root directory first. A manifest a
-/// sparse checkout leaves out of the disk is its committed blob.
+/// package-directory order, including the root directory first, and a directory's in [`MANIFESTS`]
+/// order. A manifest a sparse checkout leaves out of the disk is its committed blob.
 pub(crate) fn read_manifests<T: Send>(root: &std::path::Path, paths: &[String], project: impl Fn(&str, &[u8]) -> Option<T> + Sync) -> Vec<T> {
     let manifests: Vec<_> = paths.iter().map(String::as_str).filter(|path| is_manifest(path)).collect();
     #[cfg(test)]
@@ -127,15 +138,23 @@ pub(crate) fn read_manifests<T: Send>(root: &std::path::Path, paths: &[String], 
     let mut rows: Vec<_> = manifests.into_par_iter().filter_map(|path| {
         let bytes = left_out.bytes(&root.join(path)).ok()?;
         let row = project(path, &bytes)?;
-        Some((parent(path), row))
+        Some((parent(path), rank(path), row))
     }).collect();
-    rows.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0));
-    rows.into_iter().map(|(_, row)| row).collect()
+    rows.sort_unstable_by(|a, b| crate::order::code_unit(a.0, b.0).then(a.1.cmp(&b.1)));
+    rows.into_iter().map(|(_, _, row)| row).collect()
+}
+
+/// Where a manifest's file name stands in [`MANIFESTS`].
+fn rank(path: &str) -> usize {
+    MANIFESTS.iter().position(|name| path.rsplit('/').next() == Some(name)).unwrap_or(MANIFESTS.len())
 }
 
 /// The package the manifest at `manifest` names, read from its `bytes`;
 /// `None` when it names none.
 pub(crate) fn package(manifest: &str, bytes: &[u8]) -> Option<Package> {
+    if manifest.rsplit('/').next() == Some("pom.xml") {
+        return module(manifest, bytes);
+    }
     let (name, parsed) = Manifest::named(bytes)?;
     let offers = offered(&parsed);
     let depends = [&parsed.dependencies, &parsed.peer_dependencies, &parsed.optional_dependencies]
@@ -144,13 +163,33 @@ pub(crate) fn package(manifest: &str, bytes: &[u8]) -> Option<Package> {
     Some(Package { directory: parent(manifest).to_owned(), name, depends, develops, offers })
 }
 
-/// Every path in `paths` given its package, reading each tracked
-/// `package.json` under `root` once. A manifest under a directory the index
+/// A Maven module, named by the `artifactId` its `<project>` states itself:
+/// a parent's, a dependency's or a plugin's is another module's name, and
+/// one a property fills in is the build's to resolve. It declares no npm
+/// dependency and offers no runtime an entry.
+fn module(manifest: &str, bytes: &[u8]) -> Option<Package> {
+    let document = roxmltree::Document::parse(std::str::from_utf8(bytes).ok()?).ok()?;
+    let maven = |node: &roxmltree::Node, tag: &str| node.has_tag_name((MAVEN, tag)) || node.has_tag_name(tag);
+    let project = Some(document.root_element()).filter(|project| maven(project, "project"))?;
+    let name = project.children().find(|node| maven(node, "artifactId"))?.text()?.trim();
+    if name.is_empty() || name.contains("${") {
+        return None;
+    }
+    Some(Package { directory: parent(manifest).to_owned(), name: name.to_owned(), depends: Vec::new(), develops: Vec::new(), offers: Vec::new() })
+}
+
+/// The namespace a `pom.xml` declares its elements in, when it declares one.
+const MAVEN: &str = "http://maven.apache.org/POM/4.0.0";
+
+/// Every path in `paths` given its package, reading each tracked manifest
+/// under `root` once. A directory holding two is named by the first that
+/// names a package, in [`MANIFESTS`] order. A manifest under a directory the index
 /// scan declines even where git lists it (`crate::path::excluded_when_listed`)
 /// is a copy or an output, not a package, and names nothing.
 pub(crate) fn owners<'a>(root: &str, paths: &'a [String]) -> Owners<'a> {
     // An unreadable or unnamed manifest defers to the nearest named parent.
-    let named = read_manifests(std::path::Path::new(root), paths, package);
+    let mut named = read_manifests(std::path::Path::new(root), paths, package);
+    named.dedup_by(|later, first| later.directory == first.directory);
     let by_directory: HashMap<&str, u32> =
         named.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
 
@@ -218,13 +257,13 @@ pub(crate) mod looked {
     }
 }
 
-/// Whether `path` is a `package.json` that may name a package, by its path
-/// alone: what is read to learn its name.
+/// Whether `path` is a manifest that may name a package, by its path alone:
+/// what is read to learn its name.
 pub(crate) fn is_manifest(path: &str) -> bool {
-    path.rsplit('/').next() == Some("package.json") && is_package(path)
+    rank(path) < MANIFESTS.len() && is_package(path)
 }
 
-/// Whether a `package.json` at `path` may name a package: no directory above
+/// Whether a manifest at `path` may name a package: no directory above
 /// it is one the index scan declines.
 pub(crate) fn is_package(path: &str) -> bool {
     !parent(path).split('/').any(crate::path::excluded_when_listed)

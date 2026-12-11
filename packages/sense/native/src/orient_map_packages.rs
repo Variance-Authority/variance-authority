@@ -45,16 +45,22 @@ pub(super) struct Repackaged {
     pub(super) offering: Vec<String>,
 }
 
-/// Read each moved manifest, `(path, listed now)`, again; renumber the
-/// packages when one came, went, or names or offers other than it did.
+/// Read the package of each directory a manifest moved in, `(path, listed
+/// now)`, again; renumber the packages when one came, went, or names or
+/// offers other than it did.
 pub(super) fn redeclare(state: &mut State, root: &str, layers: &[Layer], snapshot: &Listed, changed: &[(String, bool)]) -> Result<Redeclared, Refused> {
     let position: HashMap<String, usize> = state.manifests.iter().enumerate().map(|(at, package)| (package.directory.clone(), at)).collect();
     let mut kept: Vec<Option<Package>> = std::mem::take(&mut state.manifests).into_iter().map(Some).collect();
     let (mut came, mut directories, mut names) = (Vec::new(), Vec::new(), HashSet::new());
     let (mut declared, mut offering) = (false, Vec::new());
-    for (path, listed) in changed {
-        let directory = parent(path);
-        let read = if *listed { crate::package_owners::package(path, &std::fs::read(Path::new(root).join(path)).map_err(|_| Refused::Unread)?) } else { None };
+    let mut asked = HashSet::new();
+    for directory in changed.iter().map(|(path, _)| parent(path)).filter(|directory| asked.insert(*directory)) {
+        // The directory's package, from the first manifest git lists there that names one.
+        let mut read = None;
+        for manifest in crate::package_owners::manifests_in(directory).filter(|manifest| snapshot.lists(manifest)) {
+            read = crate::package_owners::package(&manifest, &std::fs::read(Path::new(root).join(&manifest)).map_err(|_| Refused::Unread)?);
+            if read.is_some() { break }
+        }
         match (position.get(directory), read) {
             (None, None) => {}
             (None, Some(read)) => {
