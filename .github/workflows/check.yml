@@ -379,6 +379,20 @@ jobs:
           COMMIT: ${{ steps.read.outputs.commit }}
         run: node packages/cli/dist/bin.js carry merge "$COMMIT" --on-conflict stay --format github >> "$GITHUB_OUTPUT"
 
+      # The merge itself, handed beside the read, so the jobs below check it
+      # out rather than build a CLI to make it again. Only the merge commit and
+      # what it alone holds travel: its two parents, the record's commit and
+      # the head, are in every job's clone. A head the record's commit already
+      # holds leaves the checkout on that commit, which needs no bundle.
+      - name: hand the merge on
+        if: steps.merge.outputs.merged == 'true'
+        shell: bash
+        env:
+          COMMIT: ${{ steps.read.outputs.commit }}
+        run: |
+          [ "$(git rev-parse HEAD)" != "$(git rev-parse "$COMMIT^{commit}")" ] || exit 0
+          git bundle create "$RUNNER_TEMP/base/merge.bundle" HEAD ^HEAD^1 ^HEAD^2
+
       - name: hand the read on
         id: hand
         uses: actions/upload-artifact@v7
@@ -533,22 +547,30 @@ jobs:
         shell: bash
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      # The head merged with the commit the mainline's record was made at, as
-      # `base` merged it, so the selection measures the pull request's change
-      # alone. The CLI that merges is the host's merge's, as `base` ran it,
-      # built alone, since the install and the build below read the merge.
-      - name: a CLI to merge with
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: corepack enable && yarn install --immutable && yarn tsc --build packages/cli
+      # The mainline's records as `base` read them, and the merge it made. A
+      # download that fails fails the job: going on would ask the line on its
+      # own, the read `base` is there to replace.
+      - uses: actions/download-artifact@v8
+        with:
+          name: variance-base
+          path: ${{ runner.temp }}/base
 
-      - name: merge the head with the record's commit
-        if: github.event_name == 'pull_request'
+      # The head merged with the commit the mainline's record was made at, the
+      # commit `base` made, so the selection measures the pull request's change
+      # alone. A head that conflicts with it stays on the host's merge, as in
+      # `base`. Before the install and the build, which read the merge.
+      # `unbundle` rather than `fetch`: a clone without trees lacks the
+      # parents' subtrees the merge keeps, which `fetch`'s connectivity check
+      # refuses, where the checkout fetches them from the remote.
+      - name: check out the merge base made
+        if: needs.base.outputs.baseline != ''
         shell: bash
         env:
-          COMMIT: ${{ needs.base.outputs.baseline }}
-          EXPECT: ${{ needs.base.outputs.checkout }}
-        run: node packages/cli/dist/bin.js carry merge "$COMMIT" --expect "$EXPECT"
+          CHECKOUT: ${{ needs.base.outputs.checkout }}
+        run: |
+          bundle=$RUNNER_TEMP/base/merge.bundle
+          [ -f "$bundle" ] && git bundle unbundle "$bundle" >/dev/null
+          git checkout -q --detach "$CHECKOUT"
 
       - name: install
         shell: bash
@@ -565,14 +587,6 @@ jobs:
       # cases all skipped never ran at this commit.
       - uses: ./.github/actions/case-subjects
         if: matrix.suite == 'chromium'
-
-      # The mainline's records as `base` read them. A download that fails
-      # fails the job: going on would ask the line on its own, the read `base`
-      # is there to replace.
-      - uses: actions/download-artifact@v8
-        with:
-          name: variance-base
-          path: ${{ runner.temp }}/base
 
       # Lays each suite's read, a record or a miss, as read now. Finding
       # none of what `base` wrote, it stops the job.
@@ -724,20 +738,22 @@ jobs:
         with:
           node-version: 24
 
-      # The checkout the suite jobs ran, made by the same CLI, for the reasons
-      # written at the same steps in `suite`.
-      - name: a CLI to merge with
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: corepack enable && yarn install --immutable && yarn tsc --build packages/cli
+      # The mainline's records as `base` read them, and the checkout the suite
+      # jobs ran, for the reasons written at the same steps in `suite`.
+      - uses: actions/download-artifact@v8
+        with:
+          name: variance-base
+          path: ${{ runner.temp }}/base
 
-      - name: merge the head with the record's commit
-        if: github.event_name == 'pull_request'
+      - name: check out the merge base made
+        if: needs.base.outputs.baseline != ''
         shell: bash
         env:
-          COMMIT: ${{ needs.base.outputs.baseline }}
-          EXPECT: ${{ needs.base.outputs.checkout }}
-        run: node packages/cli/dist/bin.js carry merge "$COMMIT" --expect "$EXPECT"
+          CHECKOUT: ${{ needs.base.outputs.checkout }}
+        run: |
+          bundle=$RUNNER_TEMP/base/merge.bundle
+          [ -f "$bundle" ] && git bundle unbundle "$bundle" >/dev/null
+          git checkout -q --detach "$CHECKOUT"
 
       - name: install
         shell: bash
@@ -768,13 +784,6 @@ jobs:
         with:
           pattern: variance-shard-*
           path: ${{ runner.temp }}/ran
-
-      # The mainline's records as `base` read them, for the reason written at
-      # the same steps in `suite`.
-      - uses: actions/download-artifact@v8
-        with:
-          name: variance-base
-          path: ${{ runner.temp }}/base
 
       - name: take the base
         shell: bash
