@@ -20,11 +20,13 @@ pub(super) struct Scope {
     pub(super) name: String,
     pub(super) counts: HashMap<String, u32>,
     pub(super) anon: u32,
+    /// The region a function's own `return` and `throw` hand their value back under: `walk_capture.rs`' `result`.
+    pub(super) result: Option<u32>,
 }
 
 impl Scope {
     pub(super) fn new(name: String) -> Self {
-        Self { name, counts: HashMap::new(), anon: 0 }
+        Self { name, counts: HashMap::new(), anon: 0, result: None }
     }
 }
 

@@ -23,6 +23,11 @@
 interface Handed {
   /** Each name with its value: the bindings `values` holds, then each path below one that can be read. */
   said(names: readonly string[], values: readonly unknown[]): string[];
+  /**
+   * What a function's `return` gave, when it is a primitive, or its `throw` threw: an object thrown is its kind and,
+   * read as `kindOf` reads, its own `message`, `RangeError 'no *'`, and never a ref, which only one run's numbering holds.
+   */
+  gave(value: unknown, threw: boolean): string | undefined;
   /** `#3.2 ` where `own`, the function a call handed itself as, is the component the framework is rendering, and nothing for any other. */
   rendering(own: unknown): string;
   /** Ask the namers in `scope`'s kind array, as it holds them then, what each object is, and its frameworks whose call it is. */
@@ -133,6 +138,14 @@ function createHanded(): Handed {
         if (held !== absent) said.push(`${path}=${shown(held.value)}`);
       }
       return said;
+    },
+    gave(value, threw) {
+      if (!object(value)) return typeof value === 'symbol' ? undefined : shown(value);
+      if (!threw) return undefined;
+      const kind = kindOf(value);
+      if (kind === 'proxy') return kind;
+      const message = Object.getOwnPropertyDescriptor(value, 'message')?.value;
+      return typeof message === 'string' ? `${kind} ${shown(message)}` : kind;
     },
     rendering(own) {
       const asked = namers?.[INSTANCE];

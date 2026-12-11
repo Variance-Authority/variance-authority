@@ -220,11 +220,11 @@ describe('what a case says on the way', () => {
     tap.note('x'.repeat(300));
 
     const { notes, taped } = tap.read();
-    // Between them, what `cart` and `price` were handed, each after its own entry.
-    expect(notes.map(([at, key]) => [at, key])).toEqual([[0, 'case'], [1, 'case'], [2, 'case'], [taped, 'case']]);
-    expect(notes.map(([, , text]) => text).slice(0, 3)).toEqual(['before anything ran', 'handed n=1', 'handed n=1']);
-    expect(notes[3]![2]).toHaveLength(240);
-    expect(notes[3]![2].endsWith('…')).toBe(true);
+    // Between them, what `cart` and `price` were handed, each after its own entry, and what `price` gave back.
+    expect(notes.map(([at, key]) => [at, key])).toEqual([[0, 'case'], [1, 'case'], [2, 'case'], [5, 'case'], [taped, 'case']]);
+    expect(notes.map(([, , text]) => text).slice(0, 4)).toEqual(['before anything ran', 'handed n=1', 'handed n=1', 'gave price=2']);
+    expect(notes[4]![2]).toHaveLength(240);
+    expect(notes[4]![2].endsWith('…')).toBe(true);
   });
 
   it('opens what a test line did with the line, the last of the cuts that did nothing', () => {
@@ -248,7 +248,7 @@ describe('what a case says on the way', () => {
     const { lines, notes } = tap.read();
     const said = notes.findIndex(([, , text]) => text === 'said');
     expect(lines).toEqual([[0, 'case', 3, 0], [3, 'case', 5, said], [3, 'case', 6, said + 1]]);
-    expect(notes.filter(([, , text]) => !text.startsWith('handed')).map(([, , text]) => text)).toEqual(['said', 'test line 7']);
+    expect(notes.filter(([, , text]) => !/^(handed|gave) /.test(text)).map(([, , text]) => text)).toEqual(['said', 'test line 7']);
 
     tap.reset();
     expect(tap.read().lines).toEqual([]);
@@ -276,11 +276,11 @@ describe('what a case says on the way', () => {
         .concat(`unnoted ${unnoted}`);
     };
 
-    expect(told(storyTap.TAPE_LIMIT)).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=1', 'line 9', 'unnoted 0']);
-    expect(told(0)).toEqual(['handed v=1, cb=ref3 function', 'handed v=1', 'line 9', 'unnoted 1']);
+    expect(told(storyTap.TAPE_LIMIT)).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=1', 'gave g=1', 'line 9', 'gave f=1', 'unnoted 0']);
+    expect(told(0)).toEqual(['handed v=1, cb=ref3 function', 'handed v=1', 'gave g=1', 'line 9', 'gave f=1', 'unnoted 1']);
     // A second call whose entry was the last the tape kept is placed; one it had no room for stays off the first call's step.
-    expect(told(4, 'f(1, (v) => v); f(2, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=2, cb=ref4 function', 'returned got=2', 'unnoted 0']);
-    expect(told(3, 'f(1, (v) => v); f(2, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=2, cb=ref4 function', 'unnoted 1']);
+    expect(told(4, 'f(1, (v) => v); f(2, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'gave f=1', 'handed v=2, cb=ref4 function', 'returned got=2', 'unnoted 0']);
+    expect(told(3, 'f(1, (v) => v); f(2, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'gave f=1', 'handed v=2, cb=ref4 function', 'unnoted 1']);
   });
 
   it('places what is reported late after the last turn that began before it happened', async () => {
@@ -311,7 +311,7 @@ describe('what a case says on the way', () => {
       ...lines.map(([, , line, said]) => [said, 0, `line ${line}`] as const),
       ...notes.map(([, , text], index) => [index, 1, text] as const),
     ].sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , text]) => text);
-    expect(told).toEqual(['line 3', 'handed n=0', 'handed n=0', 'painted between the lines', 'line 4', 'handed n=1', 'handed n=1', 'painted after all of it']);
+    expect(told).toEqual(['line 3', 'handed n=0', 'handed n=0', 'gave price=0', 'painted between the lines', 'line 4', 'handed n=1', 'handed n=1', 'gave price=2', 'painted after all of it']);
   });
 
   it('places what is reported late under the line it happened in, when no visit came between two lines', () => {

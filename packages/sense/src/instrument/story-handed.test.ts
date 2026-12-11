@@ -52,6 +52,7 @@ describe('what a function was handed, and what a module holds', () => {
       `holds cart=ref1 Object, label='${'x'.repeat(39)}…', Till=ref2 class Till, total=ref3 function total, lines=ref4 function lines, checkout=ref5 function checkout`,
       'handed n=2',
       'handed c=ref1 Object, tax=2, rest=ref6 Array(2), c.items=ref7 Array(1000)',
+      'gave total=1004',
     ]);
     // A generator's body is left as it was: what it was handed is not asked for.
     expect(run('out')).toEqual([1004, 1]);
@@ -188,7 +189,7 @@ describe('what a function was handed, and what a module holds', () => {
     tap.reset();
     runInContext('List(1)', context);
 
-    expect(tap.read().notes.map(([, , text]) => text)).toEqual([`handed #1.${storyTap.NOTE_LIMIT + 6} a=1`]);
+    expect(tap.read().notes.map(([, , text]) => text)).toEqual([`handed #1.${storyTap.NOTE_LIMIT + 6} a=1`, 'gave List=1']);
   });
 
   it('keeps its own questions out of the story where the framework that answers them is instrumented too, as a linked package is', () => {
@@ -229,7 +230,10 @@ describe('what a function was handed, and what a module holds', () => {
 
     run(`total(cart, { tax: 'a\\nb' })`);
 
-    expect(tap!.read().notes.at(-1)![2]).toBe("handed c=ref1 Object, tax='a\\nb', rest=ref6 Array(0), c.items=ref7 Array(1000)");
+    expect(tap!.read().notes.slice(-2).map(([, , text]) => text)).toEqual([
+      "handed c=ref1 Object, tax='a\\nb', rest=ref6 Array(0), c.items=ref7 Array(1000)",
+      "gave total='1000a\\nb0'",
+    ]);
   });
 
   it('names a proxy without running its traps, so no trap is taped, says what it was handed, or is present', () => {
@@ -360,5 +364,45 @@ function second(key) { return key[1] === 'a' }`;
 
     expect(run('out')).toEqual([1004, 1]);
     expect(run('__vaL')).toBeUndefined();
+  });
+});
+
+describe('what a named function gave back', () => {
+  const GAVE = `
+class Router { add(path) { if (path === '*') throw new RangeError('no ' + path); if (path === '!') throw path; return path.length } }
+function pick(n) { if (n > 2) return { n }; return n % 2 === 0 ? 'even' : null }
+function many(n) { return n }
+const once = (function () { return 1 })();
+function run() {
+  const r = new Router(), out = [r.add('ab'), r.add('ab')];
+  for (const path of ['*', '!']) try { r.add(path) } catch (error) { out.push(String(error)) }
+  out.push(pick(1), pick(2), pick(3).n);
+  for (let i = 0; i < 12; i += 1) out.push(many(i));
+  return out.length;
+}
+`;
+
+  it('says each primitive it returned once a case and what its throw threw, counts the values past the cap, and changes nothing it returns', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const context = createContext({ __VA__: tap.root });
+    runInContext(instrument(GAVE, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+    tap.reset();
+
+    expect(runInContext('run()', context)).toBe(19);
+
+    const { notes, unnoted } = tap.read();
+    expect(notes.map(([, , text]) => text).filter((text) => /^(gave|threw) /.test(text))).toEqual([
+      'gave Router/add=2',
+      "threw Router/add=RangeError 'no *'",
+      "threw Router/add='!'",
+      'gave pick=null',
+      "gave pick='even'",
+      ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => `gave many=${n}`),
+      'gave run=19',
+    ]);
+    // An object returned is not said, nor anything a function with no name gave.
+    expect(unnoted).toBe(4);
   });
 });

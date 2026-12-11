@@ -124,6 +124,28 @@ pub fn returned(region: u32, name: &str) -> String {
     out
 }
 
+impl super::Walker {
+    /// A named function's own `return` or `throw` (`mark` `<` or `!`), its value handed back through the tap:
+    /// `return (__vaL||__vaT)(1,"<add",value)`. The tap answers with `value`, and with no story the header's
+    /// `__vaT` does, so the value is computed once either way. A bare `return` hands nothing.
+    pub(super) fn result(&mut self, argument: Option<&Expression>, mark: char) {
+        use oxc_ast_visit::Visit;
+        use oxc_span::GetSpan;
+        let Some(argument) = argument else { return };
+        let scope = self.scopes.last().expect("the module scope is never popped");
+        let Some(region) = scope.result else { return self.visit_expression(argument) };
+        // A sequence would be read as more arguments.
+        let sequence = matches!(argument, Expression::SequenceExpression(_));
+        let mut open = format!("(__vaL||__vaT)({region},");
+        json_string(&mut open, &format!("{mark}{}", scope.name));
+        open.push_str(if sequence { ",(" } else { "," });
+        let span = argument.span();
+        self.push(span.start, format_args!("{open}"));
+        self.visit_expression(argument);
+        self.push(span.end, format_args!("{}", if sequence { "))" } else { ")" }));
+    }
+}
+
 /// Whether a declaration's names include what TypeScript erases: a `declare`,
 /// an overload, an `enum`, a namespace, an import alias.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -194,13 +216,13 @@ mod tests {
     #[test]
     fn a_function_hands_its_bound_parameters_after_its_probe() {
         let out = code("function f(a, b, ...e) { return a }\n", "f.js");
-        assert!(out.contains("{__va(1);__vaL&&__vaL(1,\"^a,b,e\",f,a,b,e); return a }"), "{out}");
+        assert!(out.contains("{__va(1);__vaL&&__vaL(1,\"^a,b,e\",f,a,b,e); return (__vaL||__vaT)(1,\"<f\",a) }"), "{out}");
     }
 
     #[test]
     fn a_function_whose_probe_moved_in_front_of_its_parameters_hands_them_in_its_body() {
         let out = code("function f(a, { b, c: [d] }, ...e) { return b }\n", "f.js");
-        assert!(out.contains("{__vaL&&__vaL(1,\"^a,b,d,e\",f,a,b,d,e); return b }"), "{out}");
+        assert!(out.contains("{__vaL&&__vaL(1,\"^a,b,d,e\",f,a,b,d,e); return (__vaL||__vaT)(1,\"<f\",b) }"), "{out}");
         let out = code("const g = (a, { b }) => a + b;\n", "f.js");
         assert!(out.contains("=> (__vaL&&__vaL(1,\"^a,b\",g,a,b),a + b)"), "{out}");
     }
@@ -214,8 +236,8 @@ mod tests {
     #[test]
     fn a_function_hands_its_parameters_after_its_directives() {
         let out = code("function f(a) { \"use strict\"; return a }\nfunction g(b) { 'use strict'\n return b }\n", "f.js");
-        assert!(out.contains("\"use strict\";;__vaL&&__vaL(1,\"^a\",f,a); return a }"), "{out}");
-        assert!(out.contains("'use strict';__vaL&&__vaL(2,\"^b\",g,b);\n return b }"), "{out}");
+        assert!(out.contains("\"use strict\";;__vaL&&__vaL(1,\"^a\",f,a); return (__vaL||__vaT)(1,\"<f\",a) }"), "{out}");
+        assert!(out.contains("'use strict';__vaL&&__vaL(2,\"^b\",g,b);\n return (__vaL||__vaT)(2,\"<g\",b) }"), "{out}");
     }
 
     #[test]
@@ -295,6 +317,23 @@ mod tests {
         let source = "import y from 'y';\nconst { a } = y, b = 1;\nexport function F() {}\nexport default class C {}\nclass D {}\ndeclare const z: number;\nenum E { A }\nexport type T = 1;\nfunction o(x: string): void;\nfunction o(x) {}\n";
         let out = code(source, "f.ts");
         assert!(out.ends_with(";__vaL&&__vaL(0,\"a,b,F,C,D,o\",a,b,F,C,D,o);__vaE();\n"), "{out}");
+    }
+
+    #[test]
+    fn a_named_function_hands_back_what_its_own_return_and_throw_give() {
+        let source = "class Router { add(p) { if (!p) throw new Error(p); return p.length } }\nfunction f(a) { return a, 1 }\nfunction g(a) { return async () => { return await a } }\n";
+        let out = code(source, "f.js");
+        // The tap answers with the value it was handed; with no story `__vaT` does, so the value is computed once.
+        assert!(out.contains("throw (__vaL||__vaT)(1,\"!Router/add\",new Error(p));"), "{out}");
+        assert!(out.contains("return (__vaL||__vaT)(1,\"<Router/add\",p.length) }"), "{out}");
+        assert!(out.contains("return (__vaL||__vaT)(5,\"<f\",(a, 1)) }"), "{out}");
+        // A nested function's return is its own, and one with no name hands nothing back.
+        assert!(out.contains("return (__vaL||__vaT)(6,\"<g\",async () =>"), "{out}");
+        assert!(!out.contains("anon#0"), "{out}");
+        // A function with no name, a generator and a bare `return` hand nothing back.
+        for source in ["(function () { return 1 })();\n", "function* f() { return 1 }\n", "function f() { return }\n"] {
+            assert!(!code(source, "f.js").contains("__vaT)("), "{source}");
+        }
     }
 
     #[test]

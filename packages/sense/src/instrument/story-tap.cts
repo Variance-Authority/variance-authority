@@ -203,7 +203,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   // How many notes each kind put on the tape: what a region was handed, the
   // browser reported of its frames, or changed on the page, never crowds out
   // what the code said.
-  let kept = { spoken: 0, handed: 0, framed: 0, paged: 0 };
+  let kept = { spoken: 0, handed: 0, framed: 0, paged: 0, gave: 0 };
   // Whether one more note of a kind fits its share, counted there if it does and as unnoted if not.
   const room = (kind: keyof typeof kept): boolean => (kept[kind] < NOTE_LIMIT ? ((kept[kind] += 1), true) : ((unnoted += 1), false));
   // Every test line, and how many notes there were at the last one: a line
@@ -263,18 +263,37 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   // engine still hears it: a probe marks its module logged before it writes.
   let asking = false;
 
-  // What a row's regions hand over: the names the walk wrote, and their values.
+  // What a row's regions hand over: the names the walk wrote, and their values. A `return` or a `throw` (`<`, `!`)
+  // is answered with its value, which the code goes on with.
   const handing =
     (module: ModuleId) =>
-    (region: number, names: string, ...values: unknown[]): void => {
-      if (asking) return;
+    (region: number, names: string, ...values: unknown[]): unknown => {
+      if (asking) return values[0];
       asking = true;
       try {
-        hand(module, region, names, values);
+        const mark = names.charCodeAt(0);
+        if (mark === 60 || mark === 33) gave(module, region, names, values[0]);
+        else hand(module, region, names, values);
       } finally {
         asking = false;
       }
+      return values[0];
     };
+
+  // Each value a function gave back in a case, once, up to eight a function; the rest are counted.
+  // TODO: a live head's parts keep no case's values apart, so it says none.
+  let given = new Map<string, Set<string>>();
+  const gave = (module: ModuleId, region: number, names: string, value: unknown): void => {
+    const said = parts === undefined ? handed.gave(value, names[0] === '!') : undefined;
+    if (said === undefined) return;
+    inner.s?.();
+    const key = `${engine.current().key}\0${module}\0${region}`;
+    const seen = given.get(key) ?? given.set(key, new Set()).get(key)!;
+    if (seen.has(said)) return;
+    if (seen.size >= 8) return void (unnoted += 1);
+    seen.add(said);
+    if (room('gave')) put(`${names[0] === '!' ? 'threw' : 'gave'} ${names.slice(1)}=${said}`);
+  };
 
   const hand = (module: ModuleId, region: number, names: string, values: readonly unknown[]): void => {
     // `^` hands the function itself first: asked before the room is, so a render the tape has no room for is still counted.
@@ -448,7 +467,8 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       steps = new Map();
       lines = [];
       unnoted = 0;
-      kept = { spoken: 0, handed: 0, framed: 0, paged: 0 };
+      kept = { spoken: 0, handed: 0, framed: 0, paged: 0, gave: 0 };
+      given = new Map();
       taped = 0;
       visits = 0;
       at = [];

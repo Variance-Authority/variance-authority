@@ -310,6 +310,8 @@ impl Walker {
         };
         // One number says the probe and what is handed over are one function's.
         let hands = self.hands(entry).filter(|_| !generator);
+        let scope = self.scope();
+        scope.result = hands.filter(|_| !scope.name.rsplit('/').next().is_some_and(|own| own.starts_with("anon#")));
         let returns = hands.map_or_else(Vec::new, |_| guarded::returns(params, block));
         let marks = !returns.is_empty();
         for (end, name) in returns {
@@ -393,6 +395,14 @@ impl<'a> Visit<'a> for Walker {
         self.push(it.span.start, format_args!("{open}"));
         walk::walk_await_expression(self, it);
         self.push(it.span.end, format_args!("{close}"));
+    }
+
+    fn visit_return_statement(&mut self, it: &ReturnStatement<'a>) {
+        self.result(it.argument.as_ref(), '<');
+    }
+
+    fn visit_throw_statement(&mut self, it: &ThrowStatement<'a>) {
+        self.result(Some(&it.argument), '!');
     }
 
     fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
