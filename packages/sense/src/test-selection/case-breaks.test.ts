@@ -127,3 +127,20 @@ describe('what a seam runs between attempts', () => {
     expect(board.owner!()).toBeUndefined();
   });
 });
+
+describe('askerIn', () => {
+  it('asks the switch under a name no binding of the source hides', () => {
+    const source = 'function f(__varianceAuthorityBreak) { return BREAK; }';
+    const { declared, asking } = seam.askerIn(source);
+    const key = Symbol.for(seam.SWITCH);
+    const global = globalThis as Record<symbol, unknown>;
+    global[key] = (id: number) => id === 3;
+    try {
+      const f = new Function(`${source.replace('BREAK', asking(3))}\n${declared}\nreturn f;`)() as (own: () => boolean) => boolean;
+
+      expect(f(() => false)).toBe(true);
+    } finally {
+      delete global[key];
+    }
+  });
+});
