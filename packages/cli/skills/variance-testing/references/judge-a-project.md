@@ -39,11 +39,11 @@ declares, not from the record: a package no suite runs, a plugin folder with no
 tests and source in another language are rows too, marked not judged. A project
 with one package takes its top source folders as rows. `one kind alone` counts
 what a single layer runs, and `recorded by no suite` the folders none does.
-The `own` columns count what the package's own tests ran, and `consumers only`
-what only other packages' tests ran. Only the `nothing` column (`not in band`
-under a band) is code no test called into, and it holds code that ran only while its module loaded: plain
-`variance coverage --from <package>` prints that apart, as `ran only at load`
-and `nothing ran`, and only `nothing ran` is reported as never run.
+An `own` share counts every file in the package's folder that a suite loaded,
+generated and helper files among them, so what it leaves is not yet untested
+behaviour. `nothing` (`not in band` under a band) is what no test ran, files no
+suite loaded included. Name the files a share leaves before you report any of it
+as never run.
 
 **Go on when** no package and no layer is missing from the table. A region no
 case ran is a finding as it stands; the next questions are about what ran.
@@ -91,7 +91,7 @@ settles whether any of them notices it. Read the canary first, as
 |---|---|
 | A whole region's break `failed` | The test needs that code to run. It does not say the test checks the result |
 | A fine break `proven` | A check read what the break changed |
-| `survived` | The test passed with the code broken: a candidate |
+| `survived` | The test passed with the code broken: a candidate, when no test the command ran failed on it |
 | `noticed by code` | Code stopped the test, in the source or on a line of the test, and no check rejected the value: neither strong nor weak |
 | `not broken`, `hung`, `not judged`, `not reached` | Not asked. Never count it as strong or as weak |
 
@@ -112,8 +112,7 @@ the row.
 **A candidate counts when** you have read the region, the break changes
 something a caller can see, the break ran under every test file of its layer
 that `covering --line --suite` names for the line, not only the nearest, and
-every one of them passed,
-and you can name the test file and the case that ran it and passed. A test that
+every one of them passed, and you can name the test file and the case that ran it and passed. A test that
 reads as if it checks nothing, such as an `expect` with no `await`, is a
 candidate only after that run: a rejected promise can still fail the run.
 
@@ -155,7 +154,7 @@ wiring, flow and what the user sees.
 
 - **The table** of question 2, with each package and layer marked judged,
   sampled or not judged, and why.
-- **How the places were chosen.**
+- **How the places were chosen**: each place with the row that chose it and its number.
 - **Weak tests**, by package and layer. Each one is a test file and a case, what
   it runs, what it does not notice, and the proof: the break, with the line
   before and after, or the missing input, with the line that treats it
