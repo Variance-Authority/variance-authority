@@ -7,7 +7,7 @@
  * call whose return a guard tests, with what it returned, read the same way;
  * then the states its calls reached by those guards, and those none reached,
  * and the moves a mounted component made between the reached ones, and those
- * none made.
+ * none made. Over an area with no change named, only what none handed.
  */
 
 import { plural } from '@variance-authority/help/tools';
@@ -48,6 +48,37 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
       for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`      ${said}: ${classes.join(', ')}`);
     }
     if (one.states !== undefined) lines.push(...statesText(one.states));
+  }
+  return lines;
+}
+
+/**
+ * The area's functions, in file and line order: no more than `limit` of those with a class none handed, each with
+ * only those classes, then a count of the rest, and of those no story reached with the test files that record them.
+ */
+export function areaValuesText(values: readonly FunctionValues[], limit: number): readonly string[] {
+  const read = values.filter((one) => one.stories > 0);
+  const missed = read.filter((one) => one.params.some((param) => param.unhanded.length > 0));
+  const unread = values.filter((one) => one.stories === 0 && one.generator !== true);
+  const lines: string[] = [];
+  if (read.length > 0) {
+    lines.push(`Values: ${missed.length} of ${plural(read.length, 'function')} ${missed.length === 1 ? 'was' : 'were'} not handed a value a guard tells apart.`);
+    for (const one of missed.slice(0, limit)) {
+      lines.push(`  ${one.file}:${one.startLine} ${one.name}, ${plural(one.stories, 'story', 'stories')}`);
+      for (const param of one.params) {
+        const verb = param.returned === undefined ? 'handed' : 'returned';
+        const name = param.returned === undefined ? param.name : `${param.name} = ${param.returned}`;
+        for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`    ${name}: ${said}: ${classes.join(', ')}`);
+      }
+    }
+    if (missed.length > limit) lines.push(`  and ${missed.length - limit} more not handed one; --limit widens it, and --format json lists every one`);
+    const told = read.length - missed.length;
+    if (told > 0) lines.push(`  and ${plural(told, 'more function')} whose guards tell apart nothing no case handed.`);
+  }
+  if (unread.length > 0) {
+    const files = [...new Set(unread.flatMap((one) => one.record ?? []))].sort();
+    const run = files.length === 0 ? 'no case of the record ran them' : `run ${files.join(', ')} with ${STORY_VARIABLE}=1 to record them`;
+    lines.push(`${read.length > 0 ? '  ' : 'Values: '}${plural(unread.length, 'function')} unread, as no story says what they were handed: ${run}.`);
   }
   return lines;
 }

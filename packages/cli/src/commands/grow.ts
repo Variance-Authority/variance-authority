@@ -10,8 +10,8 @@
  * snapshot proves it,
  * `areaOf` decides what each region licenses, `growRefusal` whether the
  * area licenses nothing, `citedTests` says where each cited test is
- * declared, and under `--function` `valuesRead` says what each function's
- * cases handed it. This file reads the arguments and calls them, and `grow --closes`
+ * declared, and `valuesRead` says what each function's cases handed it:
+ * those `--function` names, or with no change named every one. This file reads the arguments and calls them, and `grow --closes`
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
@@ -30,8 +30,10 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   readonly tests: readonly GrowTest[];
   /** Suites whose records could not be read, and why. */
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
-  /** Under `--function`: each function named, with what its cases' stories say it was handed and what none handed that a guard tells apart. */
+  /** Under `--function`, each function named, and with no change named, each function of the area, most unhanded classes first: with what its cases' stories say it was handed and what none handed that a guard tells apart. */
   readonly values?: readonly FunctionValues[];
+  /** Whether `values` holds every function of the area, as no change was named. */
+  readonly every?: true;
 }
 
 /** The area as every record the question names reads it, what `areaOf` was asked, and what it says. */
@@ -71,9 +73,11 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
 export async function grow(request: ParsedGrow): Promise<Grow> {
   const { read, refused, said, now, cuts } = await readArea(request);
   const { unnamed: _, tests, ...rest } = said;
-  const values = request.functions.length === 0 ? undefined : valuesRead(request.root, now, cuts, request.limit, {
+  // A change named reads what it touched; an area alone reads every function of it.
+  const every = request.functions.length === 0 && request.since === undefined;
+  const values = !every && request.functions.length === 0 ? undefined : valuesRead(request.root, now, cuts, request.limit, {
     entries: listStories(request.root),
     route: (path) => readRoute(request.root, path),
-  });
-  return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }) };
+  }, every);
+  return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(every ? { every: true as const } : {}) };
 }

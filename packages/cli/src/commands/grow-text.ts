@@ -11,19 +11,20 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { plural } from '@variance-authority/help/tools';
 import { GROW_KINDS, growCounts, type GrowArea, type GrowCounts, type GrowReading, type GrowRegion, type Unobserved } from '@variance-authority/sense/test-selection';
+import { DEEP_TESTS } from '../deep-tests.js';
 import { OperatorError } from '../exit.js';
 import { addedSince, testFile, unloadedFile } from './covering-unloaded.js';
 import type { Grow } from './grow.js';
 import type { GrowRecord } from './grow-readings.js';
-import { valuesText } from './grow-values-text.js';
+import { areaValuesText, valuesText } from './grow-values-text.js';
 
 /** Say the answer as asked. */
-export function formatGrow(answer: Grow, format: 'text' | 'json'): string {
+export function formatGrow(answer: Grow, format: 'text' | 'json', limit = DEEP_TESTS): string {
   if (format === 'json') return `${JSON.stringify({ ...answer, counts: growCounts(answer) }, undefined, 2)}\n`;
-  return `${growText(answer).join('\n')}\n`;
+  return `${growText(answer, limit).join('\n')}\n`;
 }
 
-function growText(answer: Grow): readonly string[] {
+function growText(answer: Grow, limit: number): readonly string[] {
   const lines = [`Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Lines are as recorded.`];
   const known = answer.unguarded.filter((region) => region.kind !== 'unknown' && region.move !== 'expose');
   const holes = answer.unguarded.filter((region) => region.kind !== 'unknown' && region.move === 'expose');
@@ -84,7 +85,9 @@ function growText(answer: Grow): readonly string[] {
     lines.push('', 'Tests:');
     for (const test of tests) lines.push(`  ${test.ref} ${test.file}${test.line === undefined ? '' : `:${test.line}`} ${test.name}`, `    ${test.story}`);
   }
-  if (answer.values !== undefined && answer.values.length > 0) lines.push('', ...valuesText(answer.values));
+  if (answer.values !== undefined && answer.values.length > 0) {
+    lines.push('', ...(answer.every === true ? areaValuesText(answer.values, limit) : valuesText(answer.values)));
+  }
   if (answer.unrecorded.length > 0) {
     // Bounded by the files asked, so every one is named.
     lines.push('', `${plural(answer.unrecorded.length, 'asked file')} no record holds: ${answer.unrecorded.join(', ')}`);

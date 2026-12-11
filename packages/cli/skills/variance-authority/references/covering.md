@@ -659,6 +659,23 @@ called itself in the render.
 `--format json` keeps all of this in `values`, and the states in each
 function's `states`, with the moves in `states.moves`.
 
+With neither `--function` nor `--since`, no change is named, and the
+"Values" section covers every function of the asked files instead, for a
+look at a whole area before any change:
+
+```bash
+variance grow --file src/checkout/total.ts,src/checkout/tax.ts
+```
+
+The functions come in file and line order, and under each only the classes
+none handed are listed. No more functions are listed than `--limit`; the
+rest are counted, as are the functions whose guards tell apart nothing no
+case handed, and the functions no story reached, with the test files to
+record them from. `--format json` keeps every function and says
+`"every": true`. The order says nothing of where a bug is likelier: ranking by
+how many classes none handed put fewer known fixes near the top than ranking
+by length did, on a public project's recorded fixes.
+
 `grow` runs no test: run `covering` or the suite after you write one.
 
 ### Does the test close the region?

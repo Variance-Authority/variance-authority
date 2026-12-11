@@ -64,9 +64,9 @@ export interface StoriesHeld {
 }
 
 /**
- * Each touched function of `now`, `areaOf`'s answer, with what its cases' stories say it was handed, and
- * no more than `limit` of the states its guards allow that no call reached. Only the routes of a function's cases are
- * read, each once.
+ * Each touched function of `now`, `areaOf`'s answer, or under `every` each function of the area, with what its cases'
+ * stories say it was handed, in file and line order, and no more than `limit` of the states its guards allow that
+ * no call reached. Only the routes of a function's cases are read, each once.
  */
 export function valuesRead(
   root: string,
@@ -74,9 +74,10 @@ export function valuesRead(
   cuts: ReadonlyMap<string, RecordOfRows | undefined>,
   limit: number,
   held: StoriesHeld,
+  every = false,
 ): readonly FunctionValues[] {
   // Every row by its id, guarded or not: a region to read says no id of its own.
-  const functions = [...now.regions].filter(([, row]) => row.role === 'touched' && row.region === 'function')
+  const functions = [...now.regions].filter(([, row]) => (every || row.role === 'touched') && row.region === 'function')
     .sort(([, a], [, b]) => codeUnitOrder(a.file, b.file) || a.startLine - b.startLine);
   const files = new Set(functions.map(([, row]) => row.file));
   // Only a module's text is read for guards, and only a module's calls are told by a story's `handed` notes.
