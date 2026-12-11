@@ -42,6 +42,7 @@ export { areaOf, GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowAre
 export { regionEffects } from './region-effects.js';
 export { valuesRead, type CaseName, type FunctionStates, type FunctionValues, type StoriesHeld } from './grow-values-read.js';
 export { framesOf } from './grow-rows.js';
+export { scopeAnswer, type ScopeAnswer, type ScopeFunction } from './grow-scope.js';
 export {
   enteredBy, growCallers, growCloses,
   type CaseEnds, type CaseOver, type ClaimedCase, type GrowBase, type GrowCallers, type GrowClaim, type GrowRejection, type GrowUnbased, type GrowUnplaced, type GrowVerdict,
@@ -76,10 +77,7 @@ export { absentText, commitLines, formatCoveringChange, lostText, noneStood, sto
 export { limitAcross } from './execution-set-columns.js';
 export { EXECUTION_FORMAT, decodeExecutionIndex, encodeExecutionIndex, isEncodedExecutionIndex } from './execution-format.js';
 export { combineRecords } from './record-combine.js';
-export {
-  type NativeCombinedRecord as CombinedRecord,
-  type NativeCombinedShard as CombinedShard,
-} from '../native-record.js';
+export { type NativeCombinedRecord as CombinedRecord, type NativeCombinedShard as CombinedShard } from '../native-record.js';
 export { finalizeJestJourneys, pendingJourneyDirectory, stitchJourneyArtifacts, type JourneyArtifactResult } from './jest-journey-artifact.js';
 export { aroundText, shareOf } from './case-times.js';
 export { encodeAsSetExecutionIndex, journeyGaps, openSetColumns, type JourneyGaps } from './execution-set-format.js';
@@ -238,7 +236,7 @@ export { recordPython, type PythonRun } from './python-recording.js';
 export { serveBase } from '../janus/serve-base.js';
 export type { ExtremeRefusal, ExtremeRegion } from '../janus/extreme.js';
 export { protectionOf, type Protection, type ProtectionAsk } from '../janus/protection.js';
-export { keptStrength, scopeAnswer, type KeptStrength, type ScopeAnswer, type ScopeFunction } from './grow-scope.js';
+export { keptStrength, type KeptStrength } from '../janus/kept.js';
 export { EXTREME, type ExtremePolicy, type Stop } from '../janus/extreme-policy.js';
 export { askPerStand, readingFrom, standChange, standDiff, standsAt, wholeEntry, withoutFiles, type Git, type Stand, type StandAnswer, type StandQuestion, type StandReading } from './stands.js';
 export { assumedOf, lastRunsOf, testPlaces, type CasesLastRan, type TestPlace } from './test-places.js';
