@@ -73,10 +73,10 @@ const values = async (root: string) => {
   return (JSON.parse(out) as { values: unknown }).values;
 };
 
-/** Each class's fast-check arbitrary, as the answer spells it. */
+/** Each class's fast-check arbitrary, as the answer spells it: `0` is the value `n > 0` compares with, so its constant. */
 const ARBITRARY: Readonly<Record<string, string>> = {
-  0: 'fc.constantFrom(0, -0)', neg: 'fc.double({ max: -Number.MIN_VALUE, noNaN: true })', num: 'fc.double({ min: Number.MIN_VALUE, noNaN: true })',
-  NaN: 'fc.constant(Number.NaN)', "''": "fc.constant('')", str: "fc.string({ unit: 'binary', minLength: 1 })", undefined: 'fc.constant(undefined)', null: 'fc.constant(null)',
+  0: 'fc.constant(0)', neg: 'fc.double({ max: -Number.MIN_VALUE, noNaN: true })', num: 'fc.double({ min: Number.MIN_VALUE, noNaN: true })',
+  NaN: 'fc.constant(Number.NaN)', "''": "fc.constant('')", str: 'fc.string({ unit: fc.integer({ min: 0, max: 0xffff }).map((code) => String.fromCharCode(code)), minLength: 1 })', undefined: 'fc.constant(undefined)', null: 'fc.constant(null)',
 };
 
 describe('variance grow --function, on what its cases handed', () => {
@@ -118,7 +118,7 @@ describe('variance grow --function, on what its cases handed', () => {
       'Values: what each case\'s story says the function was handed and its guarded calls returned, and what none did that a guard tells apart.',
       '  packages/a/src/charge.ts:1 charge, 2 stories',
       '    n: handed num ×2',
-      '      not handed, sent where no handed value went at line 2 (n > 0): 0 = fc.constantFrom(0, -0); neg = fc.double({ max: -Number.MIN_VALUE, noNaN: true }); NaN = fc.constant(Number.NaN); undefined = fc.constant(undefined); null = fc.constant(null)',
+      '      not handed, sent where no handed value went at line 2 (n > 0): 0 = fc.constant(0); neg = fc.double({ max: -Number.MIN_VALUE, noNaN: true }); NaN = fc.constant(Number.NaN); undefined = fc.constant(undefined); null = fc.constant(null)',
       '    s: handed str ×2',
       '      not handed, sent where no handed value went at line 3 (s as a condition): \'\' = fc.constant(\'\'); undefined = fc.constant(undefined); null = fc.constant(null)',
       '    note: handed str ×2',

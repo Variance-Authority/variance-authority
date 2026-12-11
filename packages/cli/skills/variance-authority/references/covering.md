@@ -623,7 +623,8 @@ generates it and no other, as source to paste into a property:
   number, `Infinity` included;
 - `NaN`, `''`, `true`, `false`, `0n`, `undefined`, `null`: a `fc.constant`
   of the value;
-- `str`: `fc.string({ unit: 'binary', minLength: 1 })`, any code point;
+- `str`: `fc.string({ unit: fc.integer({ min: 0, max: 0xffff }).map((code) => String.fromCharCode(code)), minLength: 1 })`,
+  any string of UTF-16 code units, lone surrogates included;
 - `Array(0)`, `Array(1)`, `Array(n)`: `fc.array(fc.anything(), …)` of length
   zero, a new array each run, of one, and of two or more;
 - `bigint`: `fc.bigInt()` without `0n`, between `-(2n ** 255n)` and
@@ -631,7 +632,8 @@ generates it and no other, as source to paste into a property:
 - `function`, `symbol`, `Object`, `Date`, `Map` and `Set`: a generator of that
   kind;
 - a compared value: its `fc.constant`, also where the value is named by its
-  class, as `num = fc.constant(7)` beside `n === 7`;
+  class, as `num = fc.constant(7)` beside `n === 7`, and where it is the
+  class's own sample, as `0 = fc.constant(0)` beside `n > 0`;
 - `length 101`: a string, or an array, of exactly that length, a string's
   counted in UTF-16 code units as `.length` counts them.
 

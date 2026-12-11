@@ -308,7 +308,11 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
   const handed = new Set(observed.map((one) => one.class));
   const out: Candidate[] = [];
   const add = (kind: string, value: unknown, compared = false): void => {
-    if (!handed.has(kind) && !out.some((one) => one.class === kind)) out.push({ class: kind, value, ...(compared ? { compared } : {}) });
+    if (handed.has(kind)) return;
+    const at = out.findIndex((one) => one.class === kind);
+    if (at === -1) out.push({ class: kind, value, ...(compared ? { compared } : {}) });
+    // A sample that is the compared value stands for it, and so goes as that value: its constant, not its class.
+    else if (compared && Object.is(out[at]!.value, value)) out[at] = { ...out[at]!, compared };
   };
   for (const family of FAMILIES) if (family.some((kind) => handed.has(kind))) for (const kind of family) add(kind, SAMPLE.get(kind));
   for (const guard of guards) {

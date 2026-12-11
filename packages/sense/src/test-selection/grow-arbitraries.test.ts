@@ -45,6 +45,12 @@ describe('arbitraryOf', () => {
     fc.assert(fc.property(generator(length), (value) => (value as string).length === 3), { numRuns: 500, seed: 1 });
   });
 
+  it('generates every string, one holding a lone surrogate among them', () => {
+    const lone = (source: string) => fc.sample(generator(source), { numRuns: 500, seed: 1 }).some((value) => !(value as string).isWellFormed());
+    expect(lone(arbitraryOf({ class: 'str', value: undefined })!)).toBe(true);
+    expect(lone(arbitraryOf({ class: 'length 3', value: 'aaa', partly: 'length' })!)).toBe(true);
+  });
+
   it('gives no arbitrary for a kind fast-check has no exact one of', () => {
     expect(arbitraryOf({ class: 'Request', value: {} })).toBeUndefined();
     expect(arbitraryOf({ class: 'class', value: Function.prototype })).toBeUndefined();
@@ -57,7 +63,7 @@ describe('a parameter\'s values with their arbitraries', () => {
     const given = n!;
     expect(given.handed).toEqual([{ class: 'num', cases: 1, arbitrary: 'fc.double({ min: Number.MIN_VALUE, noNaN: true })' }]);
     expect(given.unhanded.slice(0, 2)).toMatchObject([
-      { class: '0', arbitrary: 'fc.constantFrom(0, -0)' },
+      { class: '0', arbitrary: 'fc.constant(0)' },
       { class: 'neg', arbitrary: 'fc.double({ max: -Number.MIN_VALUE, noNaN: true })' },
     ]);
   });
@@ -82,6 +88,11 @@ describe('a parameter\'s values with their arbitraries', () => {
   it('gives a compared value its own constant where no case handed its class, so it goes the guard\'s way', () => {
     const [n] = valuesOf(['n'], [{ name: 'n', subject: 'value', test: 'compare', operator: '===', literal: '7', line: 2 }], [{ case: 'a', notes: ["handed n='a'"] }]);
     expect(n!.unhanded).toContainEqual(expect.objectContaining({ class: 'num', guard: 'n === 7', arbitrary: 'fc.constant(7)' }));
+  });
+
+  it('gives a compared value its own constant where a family sample already holds that value', () => {
+    const [n] = valuesOf(['n'], [{ name: 'n', subject: 'value', test: 'compare', operator: '===', literal: '1', line: 2 }], [{ case: 'a', notes: ['handed n=0'] }]);
+    expect(n!.unhanded).toContainEqual(expect.objectContaining({ class: 'num', guard: 'n === 1', arbitrary: 'fc.constant(1)' }));
   });
 
   it('gives a compared number as a number where the cases handed bigints too', () => {
