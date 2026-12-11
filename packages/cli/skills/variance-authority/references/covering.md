@@ -621,15 +621,15 @@ generates it and no other, as source to paste into a property:
   number, `-Infinity` included;
 - `num`: `fc.double({ min: Number.MIN_VALUE, noNaN: true })`, every positive
   number, `Infinity` included;
-- `NaN`, `''`, `Array(0)`, `true`, `false`, `0n`, `undefined`, `null`: a
-  `fc.constant` of the value;
+- `NaN`, `''`, `true`, `false`, `0n`, `undefined`, `null`: a `fc.constant`
+  of the value;
 - `str`: `fc.string({ minLength: 1 })`;
-- `Array(1)`, `Array(n)`: `fc.array(fc.anything(), …)` of length one, and of
-  two or more;
+- `Array(0)`, `Array(1)`, `Array(n)`: `fc.array(fc.anything(), …)` of length
+  zero, a new array each run, of one, and of two or more;
 - `bigint`: every bigint but `0n`;
 - `function`, `symbol`, `Object`, `Date`, `Map` and `Set`: a generator of that
   kind;
-- a compared value: its `fc.constant`;
+- a compared value: its `fc.constant`, which `str` or `num` also generates;
 - `length 101`: a string, or an array, of exactly that length.
 
 Any other kind of object, a class among them, has no arbitrary, and is named

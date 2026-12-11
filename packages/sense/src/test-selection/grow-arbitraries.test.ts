@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import storyHanded from '../instrument/story-handed.cjs';
-import { arbitraryOf, withArbitraries } from './grow-arbitraries.js';
+import { arbitraryOf } from './grow-arbitraries.js';
 import { classOf, valuesOf, type ParameterGuard } from './grow-values.js';
 
 /** The arbitrary's source text, run against fast-check as an agent's test would. */
@@ -46,7 +46,7 @@ describe('arbitraryOf', () => {
 describe('a parameter\'s values with their arbitraries', () => {
   it('gives each class handed and each none handed its arbitrary', () => {
     const [n] = valuesOf(['n'], [{ name: 'n', subject: 'value', test: 'compare', operator: '>', literal: '0', line: 2 }], [{ case: 'a', notes: ['handed n=5'] }]);
-    const given = withArbitraries(n!);
+    const given = n!;
     expect(given.handed).toEqual([{ class: 'num', cases: 1, arbitrary: 'fc.double({ min: Number.MIN_VALUE, noNaN: true })' }]);
     expect(given.unhanded.slice(0, 2)).toMatchObject([
       { class: '0', arbitrary: 'fc.constantFrom(0, -0)' },
@@ -60,7 +60,7 @@ describe('a parameter\'s values with their arbitraries', () => {
       { name: 's', subject: 'value', test: 'compare', operator: '===', literal: '"auto"', line: 4 },
     ];
     const [s] = valuesOf(['s'], guards, [{ case: 'a', notes: ["handed s='ab'"] }]);
-    expect(withArbitraries(s!).unhanded).toEqual(expect.arrayContaining([
+    expect(s!.unhanded).toEqual(expect.arrayContaining([
       expect.objectContaining({ class: 'length 101', arbitrary: 'fc.string({ minLength: 101, maxLength: 101 })' }),
       expect.objectContaining({ class: "'auto'", arbitrary: 'fc.constant("auto")' }),
     ]));
@@ -68,6 +68,12 @@ describe('a parameter\'s values with their arbitraries', () => {
 
   it('leaves a kind with no exact arbitrary without one', () => {
     const [r] = valuesOf(['r'], [{ name: 'r', subject: 'value', test: 'nullish', line: 2 }], [{ case: 'a', notes: ['handed r=ref1 Request'] }]);
-    expect(withArbitraries(r!).handed).toEqual([{ class: 'Request', cases: 1 }]);
+    expect(r!.handed).toEqual([{ class: 'Request', cases: 1 }]);
+  });
+
+  it('gives a compared number as a number where the cases handed bigints too', () => {
+    const notes = [{ case: 'a', notes: ['handed n=5'] }, { case: 'b', notes: ['handed n=3n'] }];
+    const [n] = valuesOf(['n'], [{ name: 'n', subject: 'value', test: 'compare', operator: '===', literal: '7', line: 2 }], notes);
+    expect(n!.unhanded).toContainEqual(expect.objectContaining({ class: '7', arbitrary: 'fc.constant(7)' }));
   });
 });

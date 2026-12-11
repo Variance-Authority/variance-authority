@@ -443,7 +443,7 @@ describe('variance grow --function, on what its cases handed', () => {
     // An awaited call is read as the value it settles to.
     expect(await values(await charged(text('await split(value)')))).toMatchObject([{ params: [{ name: 'value' }, { ...returned, returned: 'split(value)' }] }]);
     const { out } = await grow(await charged(text('split(value)')), '--file', CHARGE, '--function', 'charge');
-    expect(out).toContain(['    parts = split(value): returned Array(1) ×1, Array(n) ×1', '      not returned, sent where no returned value went at line 3 (parts.length === 0): Array(0) = fc.constant([]); undefined = fc.constant(undefined); null = fc.constant(null)'].join('\n'));
+    expect(out).toContain(['    parts = split(value): returned Array(1) ×1, Array(n) ×1', '      not returned, sent where no returned value went at line 3 (parts.length === 0): Array(0) = fc.array(fc.anything(), { maxLength: 0 }); undefined = fc.constant(undefined); null = fc.constant(null)'].join('\n'));
   });
 
   it('says a value a call returned was not noted, when no story noted it', async () => {

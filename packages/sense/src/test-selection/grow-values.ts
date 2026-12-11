@@ -10,6 +10,7 @@
 import { constants } from 'node:buffer';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { unrendered } from '../story/rendered.js';
+import { arbitraryOf, classArbitrary } from './grow-arbitraries.js';
 
 /** One function of a module's text, as the addon reads it: its parameters and the guards it makes of them. */
 export interface FunctionGuards {
@@ -246,13 +247,16 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
   ];
 }
 
+/** An arbitrary as a class's field: absent where there is none. */
+const given = (arbitrary: string | undefined): { readonly arbitrary?: string } => (arbitrary === undefined ? {} : { arbitrary });
+
 function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>, guards: readonly ParameterGuard[], unnoted: number): ParameterValues {
   const byClass = new Map<string, Set<string>>();
   for (const [value, cases] of shown) {
     const into = byClass.get(classOf(value)) ?? byClass.set(classOf(value), new Set()).get(classOf(value))!;
     for (const one of cases) into.add(one);
   }
-  const handed = [...byClass].map(([kind, cases]) => ({ class: kind, cases: cases.size }))
+  const handed = [...byClass].map(([kind, cases]) => ({ class: kind, cases: cases.size, ...given(classArbitrary(kind)) }))
     .sort((a, b) => b.cases - a.cases || codeUnitOrder(a.class, b.class));
   // A case whose note could not read the path may have held any class there, so none is named as not handed; with
   // nothing handed there is nothing to tell a class apart from.
@@ -264,7 +268,7 @@ function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>
     // A class offered for its length is told apart at a guard that asks for that length.
     const asks = (guard: ParameterGuard): boolean => guard.subject === 'length' && literalsOf(guard).includes(lengthOf(candidate, candidate));
     const ranked = rank(candidate, candidate.partly === 'length' ? ordered.filter(asks) : ordered, put.handed);
-    return ranked === undefined ? [] : [ranked];
+    return ranked === undefined ? [] : [{ ...ranked, ...given(arbitraryOf(candidate)) }];
   });
   return { name, handed, unhanded: [...unhanded.filter((one) => one.tier === 1), ...unhanded.filter((one) => one.tier === 2)] };
 }
