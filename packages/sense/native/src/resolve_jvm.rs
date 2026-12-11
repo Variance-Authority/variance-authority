@@ -167,13 +167,15 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<
 }
 
 /// The copies of one name the importer would compile against. A build puts a
-/// test root on its own module's test classpath only, so a test copy is
-/// visible from its own root, and from a test file of its own module; a main
-/// copy is visible from everywhere. Among the visible, the copy in the
-/// importer's own root comes first, then one in its own module, then a main
-/// copy before a test copy. Copies nothing tells apart are all the answer, in
-/// root order. With no copy visible, the importer compiles against a jar, and
-/// the answer is none, as for any name outside the workspace.
+/// test root on its own module's test classpath, so a test copy is visible
+/// from its own root, and from a test file of its own module; a main copy is
+/// visible from everywhere. Among the visible, the copy in the importer's own
+/// root comes first, then one in its own module, then a main copy before a test
+/// copy. Copies nothing tells apart are all the answer, in root order. Main
+/// code never compiles against a test root, so when no main copy exists it
+/// gets the name from a jar, and the answer is none, as for any name outside
+/// the workspace. A test file may see another module's test root through a
+/// dependency no layout shows, so it keeps its best copy, visible or not.
 fn nearest(index: &Index, from: &str, copies: Vec<(&str, String)>) -> Vec<String> {
     let own = from.rfind('/').and_then(|cut| index.root_of.get(&from[..cut])).map_or("", String::as_str);
     let own_module = module(index, own);
@@ -181,10 +183,11 @@ fn nearest(index: &Index, from: &str, copies: Vec<(&str, String)>) -> Vec<String
     let rank = |root: &str| {
         let same_module = own_module.is_some() && module(index, root) == own_module;
         let main = !tested(index, root);
-        (main || root == own || (importer_tests && same_module)).then_some((root == own, same_module, main))
+        (main || root == own || (importer_tests && same_module), root == own, same_module, main)
     };
-    let best = copies.iter().filter_map(|(root, _)| rank(root)).max();
-    copies.into_iter().filter(|(root, _)| best.is_some() && rank(root) == best).map(|(_, path)| path).collect()
+    let seen: Vec<_> = copies.into_iter().filter(|(root, _)| importer_tests || !tested(index, root)).collect();
+    let best = seen.iter().map(|(root, _)| rank(root)).max();
+    seen.into_iter().filter(|(root, _)| Some(rank(root)) == best).map(|(_, path)| path).collect()
 }
 
 /// The deepest directory at or above `directory` that a build file makes a

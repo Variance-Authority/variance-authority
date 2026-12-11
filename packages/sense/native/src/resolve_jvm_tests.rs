@@ -119,6 +119,31 @@ fn lands_a_main_import_on_nothing_when_every_copy_is_another_modules_test() {
     assert!(landed_in(&files, "app/src/main/java/com/acme/app/Controller.java", "org.vendor.web.Route").is_empty());
 }
 
+/// A build file at the top is no module, so no module tells these test roots
+/// apart: an unknown module is not another one.
+#[test]
+fn lands_a_test_import_on_the_only_copy_in_another_test_root_no_module_tells_apart() {
+    let files = [
+        ("pom.xml", ""),
+        ("src/test/kotlin/x/FooTest.kt", "package x\nimport y.Helper\nclass FooTest\n"),
+        ("src/test/java/y/Helper.java", "package y;\nclass Helper {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "src/test/kotlin/x/FooTest.kt", "y.Helper"), ["src/test/java/y/Helper.java"]);
+}
+
+/// A Maven `test-jar` puts another module's test root on a test classpath,
+/// and nothing in the layout says so.
+#[test]
+fn lands_a_test_import_on_the_only_copy_in_another_modules_test_root() {
+    let files = [
+        ("a/pom.xml", ""),
+        ("b/pom.xml", ""),
+        ("a/src/test/java/q/Fixture.java", "package q;\npublic class Fixture {}\n"),
+        ("b/src/test/java/p/UserTest.java", "package p;\nimport q.Fixture;\nclass UserTest {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "b/src/test/java/p/UserTest.java", "q.Fixture"), ["a/src/test/java/q/Fixture.java"]);
+}
+
 #[test]
 fn lands_on_every_copy_that_nothing_tells_apart() {
     let files = [
