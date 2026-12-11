@@ -630,8 +630,9 @@ out, so a parameter no guard reads lists only its handed classes.
 
 The candidates of a function are listed in one order. First come those of a
 value the stories saw in more kinds: nullish, boolean, number, string, array,
-bigint, or any other kind by its name, such as `function` or `Object`. A local's kinds are counted over every place a guard reads it, and a
-call's at its own place. A value seen in several kinds comes from something the
+bigint, or any other kind by its name, such as `function` or `Object`. A local's kinds are counted over every place a guard reads it, two locals that
+share a name apart, and a call's at its own place. In the JSON, a local's entry
+carries `binding`, where it is declared, such as `base@2:7`. A value seen in several kinds comes from something the
 function does not control, such as a lookup, a store or a caller's data. Then
 those a guard sends where no handed value went come before those read as a
 handed class, and then they come by line. A parameter or value whose candidates

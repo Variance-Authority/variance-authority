@@ -13,11 +13,11 @@ import { kindOf, type ParameterValues, type UnhandedClass } from './grow-values.
 /**
  * The entries of a function's values in rank order: each run of one entry's classes, so an entry whose classes
  * another's part is listed once a run. An entry that lists no class stays before the entry `valuesOf` put after it,
- * at that entry's first run, or at the end. The subject of an entry is its parameter or path, its local by name, all
- * of its guard sites together, or its call by its site.
+ * at that entry's first run, or at the end. The subject of an entry is its parameter or path, its local by where it
+ * is declared, all of its guard sites together, or its call by its site.
  */
 export function ranked(values: readonly ParameterValues[]): readonly ParameterValues[] {
-  const subject = (one: ParameterValues): string => (one.site === undefined ? `\0${one.name}` : one.local === true ? `\0\0${one.name}` : one.site);
+  const subject = (one: ParameterValues): string => (one.site === undefined ? `\0${one.name}` : one.local === true ? `\0\0${one.binding ?? one.name}` : one.site);
   const kinds = new Map<string, Set<string>>();
   for (const one of values) {
     const seen = kinds.get(subject(one)) ?? kinds.set(subject(one), new Set()).get(subject(one))!;

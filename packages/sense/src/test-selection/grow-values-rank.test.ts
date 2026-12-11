@@ -24,11 +24,19 @@ describe('the order of a function\'s values', () => {
   it('counts a local\'s guard sites together, and each call by its own site', () => {
     expect(order(ranked([
       { name: 'p', handed: handed('true', 'Object'), unhanded: [row('null', 1, 2)] },
-      { name: 'x', site: 'x@3:1', local: true, handed: handed('true'), unhanded: [row('undefined', 1, 3)] },
-      { name: 'x', site: 'x@5:1', local: true, handed: handed('Map', 'null'), unhanded: [row('undefined', 2, 5)] },
+      { name: 'x', site: 'x@3:1', local: true, binding: 'x@2:7', handed: handed('true'), unhanded: [row('undefined', 1, 3)] },
+      { name: 'x', site: 'x@5:1', local: true, binding: 'x@2:7', handed: handed('Map', 'null'), unhanded: [row('undefined', 2, 5)] },
       { name: 'f()', site: 'f@4:1', handed: handed('Map'), unhanded: [row('null', 1, 4)] },
       { name: 'f()', site: 'f@6:1', handed: handed('Map', "''"), unhanded: [row('null', 1, 6)] },
     ]))).toEqual(['x@3:1: undefined', 'x@5:1: undefined', 'p: null', 'f@6:1: null', 'f@4:1: null']);
+  });
+
+  it('counts two locals that share a name apart', () => {
+    expect(order(ranked([
+      { name: 'p', handed: handed('str', 'true'), unhanded: [row('null', 1, 2)] },
+      { name: 'b', site: 'b@6:24', local: true, binding: 'b@6:11', handed: handed('true'), unhanded: [row('null', 1, 6)] },
+      { name: 'b', site: 'b@7:24', local: true, binding: 'b@7:11', handed: handed('Map', 'null'), unhanded: [row('undefined', 1, 7)] },
+    ]))).toEqual(['p: null', 'b@7:24: undefined', 'b@6:24: null']);
   });
 
   it('keeps an entry of no class before the entry it came before, and parts an entry where another\'s class ranks between two of its own', () => {

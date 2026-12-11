@@ -47,6 +47,8 @@ export interface ParameterGuard {
   readonly site?: string | null;
   /** For a value no parameter holds, whether it is a local's rather than what a call returned. */
   readonly local?: boolean | null;
+  /** For a local, where it is declared, as the resolver binds it: `base@3:7`. One local's guards share it. */
+  readonly binding?: string | null;
 }
 
 /** A class some case handed a parameter, and how many cases did. */
@@ -86,6 +88,8 @@ export interface ParameterValues {
   readonly site?: string;
   /** For a value no parameter holds, whether it is a local's rather than what a call returned. */
   readonly local?: boolean;
+  /** For a local, where it is declared: `base@3:7`. Its sites share it, and two locals sharing a name do not. */
+  readonly binding?: string;
 }
 
 /** What one case's stories say a function was handed: every `handed` note at its stops, and every `returned` note of a value a guard of it read. */
@@ -208,10 +212,10 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
   return [
     ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), unnoted.get(name)?.size ?? 0)),
     // Each value no parameter holds after what was handed, in the order its guards first read it.
-    ...[...sites].map(([site, { name, returned, local }]) => ({
+    ...[...sites].map(([site, { name, returned, local, binding }]) => ({
       ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), 0),
       site,
-      ...(local == null ? {} : { local }), ...(returned == null ? {} : { returned }),
+      ...(local == null ? {} : { local }), ...(returned == null ? {} : { returned }), ...(binding == null ? {} : { binding }),
     })),
   ];
 }

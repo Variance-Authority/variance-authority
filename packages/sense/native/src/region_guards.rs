@@ -91,6 +91,9 @@ pub struct ParameterGuard {
     pub site: Option<String>,
     /// For a value no parameter holds, whether it is a local's rather than what a call returned.
     pub local: Option<bool>,
+    /// For a local, where it is declared, as the resolver binds it: `base@3:7`, its name, line and column. One local's
+    /// guards share it, and two locals sharing a name do not.
+    pub binding: Option<String>,
 }
 
 /// Each function of `source`, with its parameters and the guards it makes of
@@ -161,6 +164,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
             returned: None,
             site: None,
             local: None,
+            binding: None,
         };
         if !out[at].guards.contains(&guard) {
             out[at].guards.push(guard);
@@ -189,6 +193,10 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
             returned,
             site: Some(format!("{}@{}:{}", read.key, lines.at(read.start), lines.column(source, read.start))),
             local: Some(read.local.is_some()),
+            binding: read.local.map(|symbol| {
+                let declared = scoping.symbol_span(symbol).start;
+                format!("{}@{}:{}", scoping.symbol_name(symbol), lines.at(declared), lines.column(source, declared))
+            }),
         };
         if !out[at].guards.contains(&guard) {
             out[at].guards.push(guard);
