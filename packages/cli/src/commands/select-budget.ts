@@ -305,11 +305,11 @@ function guided(selection: SuiteReading, candidates: readonly Candidate[], ceili
     added += 1;
     for (const region of best.adds) gap.delete(region);
   }
-  // A test the record never saw whole names no region, which says nothing of what it enters: the near ones run as the hops would have run them.
+  // A test the record never saw whole may enter more than it names: the near ones run as the hops would have run them.
   const incomplete = new Set(selection.reading.incomplete ?? []);
   let unread = 0;
   for (const { candidate } of wider) {
-    if (chosen.has(candidate) || !incomplete.has(candidate.test) || via.has(candidate.test) || candidate.hops > 2 || spent + candidate.price > ceiling) continue;
+    if (chosen.has(candidate) || !incomplete.has(candidate.test) || candidate.hops > 2 || spent + candidate.price > ceiling) continue;
     order.push(candidate);
     chosen.add(candidate);
     spent += candidate.price;

@@ -314,6 +314,23 @@ describe('the edit loop under a budget', () => {
       expect(cut.notes).toContain('own tests entered 1 of 3 changed regions the selected tests entered; 2 other test files enter 2 more');
     });
 
+    it('runs a test within two imports the record never saw whole, though the region it names the own tests entered', () => {
+      // NEAR entered `f`, which OWN entered too; the record never saw NEAR whole, so what else it enters is unknown.
+      const partial: readonly SelectionCause[] = [
+        { test: OWN, via: [region(CHANGED, 'f', 1)] },
+        { test: NEAR, via: [region(CHANGED, 'f', 1)] },
+      ];
+      const input: SelectInput = {
+        at: '/cache/coverage.bin',
+        commit: 'c0ffee',
+        ground: { kind: 'read', narrowing: { whole: tests, entered: [OWN, NEAR], incomplete: [NEAR], unread: [], stale: [], because: partial }, distances: distances.filter((distance) => distance.test === OWN || distance.test === NEAR) },
+      };
+      const cut = withinBudget(suiteOf(input, leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
+
+      expect(ran(cut)).toEqual([NEAR, OWN].sort());
+      expect(cut.notes).toContain('1 test file within two imports the record never saw whole runs as well');
+    });
+
     it('orders by hops as before when a distance was asked', () => {
       const cut = withinBudget(suiteOf(reading(GAPS), leg(0, 2)), timed, { seconds: 2, asked: true }, home);
 
