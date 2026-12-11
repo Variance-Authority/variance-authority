@@ -87,7 +87,9 @@ minutes. `proves` breaks only the regions a test of the asked file entered, so
 ask it once for each test file of the layer `covering` names for the place: a
 break survives only where it survived every ask that tried it, and the place is
 judged only where each of its regions was tried. Read the canary first, as
-[the steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken) say.
+[the steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken) say. It breaks the code under any runner whose files Node reads, and
+under Rstest and a `vite build`, whose bundlers read source themselves, through
+the recording that hands them the broken text.
 
 | Row | What it says |
 |---|---|
