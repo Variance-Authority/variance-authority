@@ -2,7 +2,9 @@
 
 Scored by `report.mjs` from the runs `run.mjs` kept. Arms are named as in
 `PROTOCOL.md`: A is today's record and `compareReadings`, B a call tree with
-shallow values, C the same with a digest of contents.
+shallow values, C the same with a digest of contents. B is scored from its own
+shallow recordings (`STORY_SHALLOW=1 node report.mjs`), C from the deep ones, and
+a repeat is counted only where it could be compared.
 
 **The rule says yes.** Excalidraw fails it, so its replacement, Actual, was
 measured as the protocol says, and passes: B parts planted cases A misses in
@@ -15,11 +17,11 @@ runner but Vitest.
 
 | | B | C |
 |---|---|---|
-| Same side twice, cases compared | 9448 | 9448 |
-| parted with no repeat | 74 | 90 |
-| head-side cases with a repeat | 4698 | 4698 |
-| parted after one repeat | 2 | 2 |
-| cannot tell: two cases share the name | 52 | 52 |
+| Same side twice, cases compared | 11996 | 11996 |
+| parted with no repeat | 146 | 192 |
+| head-side cases with a repeat | 5958 | 5958 |
+| parted after one repeat | 8 | 7 |
+| cannot tell: two cases share the name | 80 | 80 |
 | Planted cases green on both sides | 660 | 660 |
 | parted | 618 | 618 |
 | first call is the planted function | 406 | 390 |
@@ -28,8 +30,9 @@ runner but Vitest.
 | Cases red on the base under the commit's tests | 29 | 29 |
 | parted | 25 | 29 |
 
-- **The two that stay after a repeat** are a logged duration (`0ms`, `1ms`) and
-  a branch a test takes at random.
+- **The eight that stay after a repeat** (0.13%) were not classified again
+  after the recount; under the earlier count the two that stayed were a logged
+  duration (`0ms`, `1ms`) and a branch a test takes at random.
 - **The 42 missed** are one plant: an anonymous callback inside
   `PatternRouter.add`. The edit touches it, so it has no counterpart and is
   read as its caller, and its string ends in a `RegExp`, whose source neither
@@ -69,8 +72,8 @@ In `3df015d5a` janus said no process read `pattern-router/router.ts` at the
 base's text under the chosen tests, so its base runs are not shown to be the
 base's. They are in the counts above.
 
-Under the rule B passes in Hono: it parts 38 planted cases A misses, 2 of
-the 4,698 same-side cases that had a repeat (0.04%) part after it, and C finds no more.
+Under the rule B passes in Hono: it parts 38 planted cases A misses, 8 of
+the 5,958 same-side cases that had a repeat (0.13%) part after it, and C finds no more.
 
 Size of C's story, compressed: 121 bytes a case at the median, 807 at the 90th
 percentile, 240,925 at most; 19, 183 and 44,068 calls.
@@ -89,18 +92,21 @@ references corrected (as it is: 956 and 2,828).
 | | A | B | C |
 |---|---|---|---|
 | Same side twice, cases compared | 1790 | 3842 | 3842 |
-| parted with no repeat | 935 | 2444 | 2716 |
+| parted with no repeat | 935 | 2457 | 2716 |
 | head-side cases with a repeat | | 1921 | 1921 |
-| parted after one repeat | | 100 | 109 |
+| parted after one repeat | | 591 | 109 |
 | Planted cases green on both sides | 57 | 57 | 57 |
 | parted | 57 | 57 | 57 |
-| first call is the planted function | | 23 | 23 |
+| first call is the planted function | | 27 | 23 |
 | Cases with no plant of their own | 5306 | 5306 | 5306 |
-| parted | 2746 | 1141 | 1142 |
+| parted | 2746 | 766 | 1142 |
 
 - **The rule's first test fails here.** Of the 1,921 head-side cases that
-  had a repeat, 5.2% of B's and 5.7% of C's still part after it, over the 1% the protocol
-  allows.
+  had a repeat, 31% of B's and 5.7% of C's still part after it, over the 1% the protocol
+  allows. 542 of B's 591 part first at `getDateTime`, a clock read to the minute:
+  whether it parts depends on the minute turning between two readings, not on the
+  arm: 48 of C's 109 part there too. Without that function B leaves 49 (2.6%)
+  and C 61 (3.2%), still over 1%.
 - **A finds every planted case too**, so B and C find nothing A misses. The
   rule's second test fails here as well. A is no sound answer either: it
   parts 52% of its same-side cases and 2,746 of 5,306 untouched ones.
@@ -144,17 +150,17 @@ and the harness turns that cache off for Actual.
 | | A | B | C |
 |---|---|---|---|
 | Same side twice, cases compared | 2424 | 4504 | 4504 |
-| parted with no repeat | 96 | 131 | 131 |
-| head-side cases with a repeat | | 2221 | 2221 |
+| parted with no repeat | 96 | 134 | 131 |
+| head-side cases with a repeat | | 2223 | 2221 |
 | parted after one repeat | | 4 | 4 |
-| cannot tell: the story was cut | | 59 | 59 |
+| cannot tell: the story was cut | | 56 | 59 |
 | Planted cases green on both sides | 9 | 9 | 9 |
 | parted | 3 | 9 | 9 |
 | first call is the planted function | | 8 | 8 |
 | Cases with no plant of their own | 7146 | 7146 | 7146 |
 | parted | 206 | 2 | 2 |
 
-- **Both tests pass.** 4 of 2,221 cases (0.18%) part on the same side after
+- **Both tests pass.** 4 of 2,223 cases (0.18%) part on the same side after
   one repeat, and B parts the 6 planted cases A misses; in each, A's answer
   left a file out. C parts nothing B does not.
 - Nine planted cases is a small sample: a plant in most `loot-core` files is
@@ -216,7 +222,7 @@ checkout against one of the other side. `overlap.mjs` prints it by plant.
 |---|---|---|---|
 | planted, parted | 585 of 660 | 580 of 660 | 618 of 660 |
 | no plant hit, parted | 231 of 8,170 | 17 of 8,170 | 9 of 8,170 |
-| same side, parted | 4 of 3,637 | 4 of 3,637 | 2 of 4,698, after one repeat |
+| same side, parted | 4 of 3,637 | 4 of 3,637 | 8 of 5,958, after one repeat |
 
 - B parts every planted case the corrected A parts, and 38 more.
 - **The 38** all first part at a returned number or string in the planted file:
