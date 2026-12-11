@@ -163,7 +163,7 @@ fn a_region_without_an_origin_is_fired_by_the_code_enclosing_it_in_front_of_it()
     let points: Vec<_> = (0..32).map(|column| (0, column, 0, column)).collect();
     let placed = place(authored, authored, "a.js", &map(&points), 0, "a.js@00", false, false).expect("it parses");
     assert!(placed.cut.code.contains(".T();__va(2);"), "{}", placed.cut.code);
-    assert!(placed.cut.code.contains("function f() {__va(1); return 1 }"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function f() {__va(1); return (__vaL||__vaT)(1,\"<f\",1) }"), "{}", placed.cut.code);
     assert!(placed.cut.code.contains("function g() {void 0; return 2 }"), "{}", placed.cut.code);
 }
 
@@ -175,7 +175,7 @@ fn a_region_with_only_a_sibling_in_front_of_it_is_module_code() {
     let points: Vec<_> = (20..32).map(|column| (0, column, 0, column)).collect();
     let placed = place(authored, authored, "a.js", &map(&points), 0, "a.js@00", false, false).expect("it parses");
     assert!(placed.cut.code.contains(".T();__va(2);"), "{}", placed.cut.code);
-    assert!(placed.cut.code.contains("function f() {__va(1); return 1 }"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function f() {__va(1); return (__vaL||__vaT)(1,\"<f\",1) }"), "{}", placed.cut.code);
 }
 
 #[test]
@@ -188,7 +188,7 @@ fn a_position_past_the_end_of_its_line_names_nothing_on_the_line_below() {
     let transformed = authored.replacen("import { fn } from './lib.js';", written, 1);
     let placed = place(authored, &transformed, "a.js", &identity(&transformed), 0, "a.js@00", false, false).expect("it parses");
     assert!(!placed.cut.code.contains(".T();__va(1);"), "{}", placed.cut.code);
-    assert!(placed.cut.code.contains("function helper() {__va(1); return 1 }"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function helper() {__va(1); return (__vaL||__vaT)(1,\"<helper\",1) }"), "{}", placed.cut.code);
 }
 
 #[test]
@@ -270,7 +270,7 @@ fn an_import_a_compiler_wrote_fires_nothing_from_the_code_it_names() {
     points.extend((0..32).map(|column| (1, column, 0, column)));
     let placed = place(authored, transformed, "a.js", &map(&points), 0, "a.js@00", false, false).expect("it parses");
     assert!(!placed.cut.code.contains(".T();__va(1);"), "{}", placed.cut.code);
-    assert!(placed.cut.code.contains("function f() {__va(1); return 1 }"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function f() {__va(1); return (__vaL||__vaT)(1,\"<f\",1) }"), "{}", placed.cut.code);
 }
 
 #[test]

@@ -101,11 +101,12 @@ describe('React Compiler ahead of the probes', () => {
     // `else` of its own. The cache check that builds the callback maps to the
     // callback, but a cache hit skips it, so the callback is also charged
     // where the author's branch opens: over-selection, never a miss.
-    const then = badge.slice(badge.indexOf('if (count > 9) {'), badge.indexOf('return t2;'));
+    const then = badge.slice(badge.indexOf('if (count > 9) {'), badge.indexOf('return (__vaL || __vaT)(1, "<Badge", t2);'));
+    // The component's own `return` hands its value to the story: `<Badge` names it.
     expect(then).toMatch(/^if \(count > 9\) \{\s+__va\(1\), __va\(2\), __va\(3\);/);
     expect(then).not.toContain('__va(4)');
     expect(badge).toMatch(/=> \(__va\(3\), console\.log\(label\)\)/);
-    expect(badge).toMatch(/return t2;\s+\} else (?:\{\s+)?__va\(4\);/);
+    expect(badge).toMatch(/return \(__vaL \|\| __vaT\)\(1, "<Badge", t2\);\s+\} else (?:\{\s+)?__va\(4\);/);
     expect(badge.slice(badge.indexOf('__va(4)'))).toMatch(/__va\(5\);\s+const text = open \?/);
     // The compiler maps the component's closing brace to the end of its last
     // statement, in the region after the branch, and that brace is the

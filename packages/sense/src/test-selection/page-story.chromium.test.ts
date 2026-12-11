@@ -56,10 +56,10 @@ describe.each([
     const alpha = named('in a page > takes the alpha path')!;
     expect(alpha.story).toMatchObject({ file: resolve(fixture, spec), stopped: false });
     // The two statements of the test, in the order the page ran them, what the
-    // first printed, and the value the second handed the product.
+    // first printed, the value the second handed the product, and what it gave back.
     expect(alpha.story.lines.map(([, line]) => line)).toEqual([6, 7]);
-    expect(alpha.story.notes.map(([, text]) => text)).toEqual(['console.log deciding alpha', "handed value='alpha'"]);
-    expect(named('in a page > takes the gamma path')!.story.notes.map(([, text]) => text)).toEqual(["handed value='gamma'"]);
+    expect(alpha.story.notes.map(([, text]) => text)).toEqual(['console.log deciding alpha', "handed value='alpha'", "gave decide='A'"]);
+    expect(named('in a page > takes the gamma path')!.story.notes.map(([, text]) => text)).toEqual(["handed value='gamma'", "gave decide='G'"]);
 
     // Read as `variance story` reads it: every region named by its coordinate in the record beside it.
     const turn = (path: string) => {
