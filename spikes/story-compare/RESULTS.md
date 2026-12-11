@@ -4,9 +4,11 @@ Scored by `report.mjs` from the runs `run.mjs` kept. Arms are named as in
 `PROTOCOL.md`: A is today's record and `compareReadings`, B a call tree with
 shallow values, C the same with a digest of contents.
 
-**Incomplete.** Hono is scored for B and C. Arm A is not scored on either
-project, and Excalidraw has one change of eight run. The decision rule cannot
-be applied yet.
+**Incomplete.** Both projects are scored for B and C, and Excalidraw for A's
+planted cases too. Hono's four further refactors are not run, and no
+Excalidraw refactor could be compared (below). Under the decision rule neither
+B nor C passes in Excalidraw, so the replacement of that kind is measured
+before anyone says no.
 
 ## Hono
 
@@ -67,6 +69,47 @@ base's. They are in the counts above.
 
 Size of C's story, compressed: 121 bytes a case at the median, 807 at the 90th
 percentile, 240,925 at most; 19, 183 and 44,068 calls.
+
+## Excalidraw
+
+Run on 2026-12-10 and 11 at load averages 1.7 to 20, beside each time in the
+kept runs. Today's arm (A) first failed to load in this Vitest, which bundles
+the config; `harness/vitest.config.mjs` now imports the plugin by URL, and the
+48 runs were made again.
+
+| | A | B | C |
+|---|---|---|---|
+| Same side twice, cases compared | 1790 | 3842 | 3842 |
+| parted with no repeat | 935 | 2444 | 2716 |
+| parted after one repeat | | 100 | 109 |
+| Planted cases green on both sides | 57 | 57 | 57 |
+| parted | 57 | 57 | 57 |
+| first call is the planted function | | 23 | 23 |
+| Cases with no plant of their own | 5306 | 5306 | 5306 |
+| parted | 2746 | 1141 | 1142 |
+
+- **The rule's first test fails here.** After one repeat 2.6% of B's cases
+  and 2.8% of C's still part on the same side, over the 1% the protocol
+  allows.
+- **A finds every planted case too**, so B and C find nothing A misses. The
+  rule's second test fails here as well.
+- The cases parted with no plant of their own are not classified: a plant in
+  an element file is reached by most of the app's tests, so many of them may
+  be real.
+- One case of `actionClipboard` failed once on the unchanged head, at load
+  12.8: the suite is not steady under load.
+
+Real changes, with the tests at the parent's text: B parts 4 to 164 cases a
+change, with 1 to 10 distinct first calls. They are not classified.
+
+Refactors: janus refused all seven (`Not the base's run`): the test files
+picked import none of the served files, so nothing read them at the base.
+That refusal is right, and it leaves the refactors unmeasured.
+
+Time: a served run (janus, no story) costs 1 to 2% over a plain run of the
+same files; a recorded run costs 2.6 times a plain one (34 s against 13 s).
+Size of C's story: 10,047 calls a case at the median, 18,323 at the 90th
+percentile, 148,366 at most; 46 KB, 90 KB and 1.3 MB.
 
 ## Deviations
 
