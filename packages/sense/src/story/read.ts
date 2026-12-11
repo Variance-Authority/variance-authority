@@ -197,11 +197,9 @@ export function regionsOfStory(
 }
 
 /**
- * How a route is drawn. `said` draws the stops something was said at, unfolded, each with what was said there in
- * the order it was, then one stop for each other place visited: what a folded stop says is what every pass said, in
- * pass order, so a reader of what each place said reads the same, at the cost of the notes and one pass over the
- * visits rather than a stop for every visit and the fold. No arm is drawn, no stop is timed, `untaken` is empty, and
- * `files` and `unresolved` are empty.
+ * How a route is drawn. `said` draws, unfolded, the stops something was said at, then each other place visited once:
+ * what each place said, files, `unresolved` and `untaken` are the full drawing's, but no stop counts its entries,
+ * draws its arms or is timed. It costs the notes and one pass over the visits, not a stop per visit and the fold.
  */
 interface RouteDrawing {
   readonly said?: true;
@@ -264,6 +262,26 @@ export function drawRoute(
   const taken = new Set<number>();
   // Each declaration stopped at, by key, with the row its regions are in.
   const placed = new Map<string, { place: Place; row: number }>();
+  // Where a visit's index sits, and what visiting it took: its file seen, its region taken, its declaration placed.
+  const rowOf = (index: number): number => {
+    let row = bases.length - 1;
+    while (bases[row]! > index) row -= 1;
+    return row;
+  };
+  const visit = (index: number, row: number, evaluating: boolean): Place | undefined => {
+    taken.add(index);
+    const file = shown[row]!;
+    seen.add(file);
+    if (evaluating) return undefined;
+    const own = regions[row];
+    if (own === undefined) {
+      unresolved.add(file);
+      return { file, name: '', kind: 'module', at: file };
+    }
+    const place = declarations[row]!.places[index - bases[row]!]!;
+    if (!placed.has(place.at)) placed.set(place.at, { place, row });
+    return place;
+  };
 
   const stopsOf = (visits: Int32Array, notes: readonly (readonly [number, string])[], opening: string[]): { readonly stops: readonly Stop[]; readonly firsts: readonly number[] } => {
     const stops: Stop[] = [];
@@ -287,12 +305,10 @@ export function drawRoute(
       hear(visited);
       visited += 1;
       const index = entry & 0x7fffffff;
-      taken.add(index);
-      let row = bases.length - 1;
-      while (bases[row]! > index) row -= 1;
+      const row = rowOf(index);
       const file = shown[row]!;
-      seen.add(file);
-      if (entry & stories.EVALUATING) {
+      const place = visit(index, row, (entry & stories.EVALUATING) !== 0);
+      if (place === undefined) {
         const loading = stops.at(-1);
         if (loading !== undefined && 'loaded' in loading && last === '\0loaded') {
           if (!loading.loaded.includes(file)) (loading.loaded as string[]).push(file);
@@ -304,19 +320,9 @@ export function drawRoute(
         last = '\0loaded';
         continue;
       }
-      const own = regions[row];
-      let place: Place;
-      let region: Region | undefined;
       const ordinal = index - bases[row]!;
-      if (own === undefined) {
-        unresolved.add(file);
-        place = { file, name: '', kind: 'module', at: file };
-      } else {
-        region = own[ordinal]!;
-        place = declarations[row]!.places[ordinal]!;
-      }
+      const region = regions[row]?.[ordinal];
       const key = place.at;
-      if (region !== undefined && !placed.has(key)) placed.set(key, { place, row });
       if (key !== last || open === undefined) {
         open = { place, entered: 0, arms: [] };
         paths = new Map();
@@ -347,14 +353,12 @@ export function drawRoute(
   const opening = { before: [] as string[], route: [] as string[] };
   const pages = new Set((story.parts ?? []).flatMap(([, , , document]) => (document === 0 ? [] : [document]))).size;
   const documents = pages > 1 ? pages : undefined;
-  const drawn = drawing.said === true
-    ? (visits: Int32Array, notes: readonly (readonly [number, string])[], opening: string[]) => saidStops(visits, notes, opening, { rows: story.rows, bases, shown, regions, declarations })
-    : stopsOf;
-  const fold = (tokens: readonly Stop[]): Step<Stop>[] => (drawing.said === true ? tokens.map((token) => ({ token })) : foldSteps(tokens, keyOf, added));
+  const said = drawing.said === true;
+  const drawn: typeof stopsOf = said ? (visits, notes, opening) => saidStops(visits, notes, opening, total, rowOf, visit, (row) => shown[row]!) : stopsOf;
+  const fold = (tokens: readonly Stop[]): Step<Stop>[] => (said ? tokens.map((token) => ({ token })) : foldSteps(tokens, keyOf, added));
   const before = fold(drawn(story.before, heard(story.beforeNotes, story.beforeLines), opening.before).stops);
   const { stops, firsts } = drawn(story.visits, heard(story.notes, story.lines, documents === undefined ? [] : story.parts), opening.route);
-  const route = fold(timeStops(stops, firsts, story));
-
+  const route = fold(said ? stops : timeStops(stops, firsts, story));
   const extent = extentOf(story);
 
   const untaken: Untaken[] = [];

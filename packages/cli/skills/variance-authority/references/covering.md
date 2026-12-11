@@ -672,9 +672,7 @@ none handed are listed. No more functions are listed than `--limit`; the
 rest are counted, as are the functions whose guards tell apart nothing no
 case handed, and the functions no story reached, with the test files to
 record them from. `--format json` keeps every function and says
-`"every": true`. The order says nothing of where a bug is likelier: ranking by
-how many classes none handed put fewer known fixes near the top than ranking
-by length did, on a public project's recorded fixes.
+`"every": true`. The order says nothing of where a bug is likelier.
 
 `grow` runs no test: run `covering` or the suite after you write one.
 

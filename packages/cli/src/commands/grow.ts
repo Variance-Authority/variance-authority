@@ -76,7 +76,8 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
   // A function named reads it, and an area alone every function of it; a change alone reads no values.
   const values = now.changed && request.functions.length === 0 ? undefined : valuesRead(request.root, now, cuts, request.limit, {
     entries: listStories(request.root),
-    route: (path) => readRoute(request.root, path, { said: true }),
+    // An area reads only what each place said: a whole route per story costs minutes over thousands of functions.
+    route: (path) => readRoute(request.root, path, now.changed ? {} : { said: true }),
   });
   return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
 }
