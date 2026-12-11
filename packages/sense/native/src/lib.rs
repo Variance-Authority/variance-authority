@@ -158,6 +158,8 @@ mod orient_map_inputs;
 mod orient_map_layers;
 mod orient_map_pages;
 mod orient_map_read;
+mod orient_map_roles;
+mod orient_map_roles_ask;
 mod orient_map_rows;
 mod orient_map_shipped;
 mod orient_map_signals;

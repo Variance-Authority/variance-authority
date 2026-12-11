@@ -45,6 +45,21 @@ $ variance ask orient --area 1
 When there is no map, or the index changed after the map was built, the answer
 prints that and names `variance index`.
 
+### `orient --roles <folder>`
+
+Each counted file under the folder (`.` for all) has one role. **Production**
+is what a root reaches. **Test** is a test by its path that no root reaches.
+**Support** is what tests reach and no root does. A **loose end** is what
+neither reaches. A root is declared, never guessed from a framework: a package
+manifest's entries (`manifest`), a pattern in the root config's `entrypoints`
+(`config`), or, for a package that declares neither, the files its own code
+never imports (`graph`). The answer counts the roles, names the roots that
+reach the folder, and lists up to 30 loose ends, each with its folder and the
+files that import it. Settle a loose end by declaring its root in
+`entrypoints`, such as `"site": ["app/**/page.tsx"]` for an application's
+pages, or by deleting it. With `--files`, each file's role and roots follow
+the counts. Roles are kept only for a checkout git lists.
+
 With `--files` it finds nothing itself; use `search`,
 `symbol` or `grep` in the [workspace API](workspace-api.md) to find the files.
 When every path includes `:<line>`, the answer contains source text within

@@ -10,8 +10,9 @@
 import type { Tool } from '@variance-authority/mcp/tools';
 import { countOf, spellingOf } from '@variance-authority/mcp/tools';
 import { basename } from 'node:path';
-import { codeMapPage, journeysAround, orientAround, recordedCases, type JourneysAsk } from '@variance-authority/sense';
+import { codeMapPage, codeRoles, journeysAround, orientAround, recordedCases, type JourneysAsk } from '@variance-authority/sense';
 import { formatCodeMapPage, noCodeMap, unfoldedCodeMap } from './code-map-format.js';
+import { formatRoles } from './roles-format.js';
 import { packWithin } from './orient-budget.js';
 import { budgetAsks } from './orient-budget-read.js';
 import { formatOrientation, type OrientReading } from './orient-format.js';
@@ -24,6 +25,8 @@ const TITLES = 3;
 const DECLARED_LINES = 40;
 /** Whole-answer token budget for source at concrete lines, unless overridden. */
 const SOURCE_TOKENS = 2000;
+/** Loose ends listed by a roles answer; the rest are counted. */
+const LOOSE_ENDS = 30;
 
 /** The files as they were said, each once, in the order said. */
 export function filesOf(input: Readonly<Record<string, unknown>>): readonly string[] {
@@ -82,6 +85,10 @@ export const orient: Tool<unknown> = {
         anyOf: [{ type: 'integer', minimum: 1 }, { type: 'string', enum: ['none'] }],
         description: 'Source tokens: 2000 by default, none for uncut output. Line-only requests.',
       },
+      roles: {
+        type: 'string',
+        description: 'Folder (. for all): files as production, test, support or loose end, roots, loose ends; with files, theirs.',
+      },
     },
     additionalProperties: false,
   },
@@ -96,6 +103,12 @@ export const orient: Tool<unknown> = {
       throw new Error('`orient` reads what a checkout published, and this host named no checkout to read');
     }
     const declarations = input['declarations'] === true;
+    if (typeof input['roles'] === 'string') {
+      if (area !== undefined || declarations || input['budget'] !== undefined) {
+        throw new Error('`roles` reads what each file under a folder is for, and takes only `files`; ask `area`, `declarations` or `budget` apart.');
+      }
+      return rolesOf(root, input['roles'], files);
+    }
     if (said.length === 0) {
       if (input['budget'] !== undefined) throw new Error('`--budget` packs the text around lines given with `--files`, as `<path>:<line>`; a code-map page has no line to pack.');
       if (declarations) throw new Error('`--declarations` needs `--files`; a code-map page has no external dependency declarations.');
@@ -141,6 +154,17 @@ function journeysOf(root: string, asks: readonly JourneysAsk[]): Pick<OrientRead
   } catch (error) {
     return { journeysUnread: error instanceof Error ? error.message : String(error) };
   }
+}
+
+/** What each file under `folder` is for, or why no roles are kept. */
+function rolesOf(root: string, folder: string, files: readonly string[]): string {
+  const said = folder.trim().replace(/^\.\//u, '').replace(/\/+$/u, '');
+  const from = said === '.' ? '' : said;
+  const answer = codeRoles(root, { from, files, limit: LOOSE_ENDS, offset: 0 });
+  if (answer === undefined) {
+    return `No roles are kept beside the source index of ${root}: \`variance index\` derives them in a checkout git lists.`;
+  }
+  return formatRoles(answer, from);
 }
 
 /** One page of the code map, or why there is none to print. */

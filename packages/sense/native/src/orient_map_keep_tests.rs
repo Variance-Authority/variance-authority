@@ -49,7 +49,7 @@ fn in_git_an_unchanged_index_and_unchanged_manifests_keep_the_map_unfolded() {
     assert!(again.kept);
     assert_eq!(again.map.map(|map| (map.packages, map.areas)), Some((20, 4)));
     // With no scan to carry, git lists the checkout for the map, and says so.
-    let alone = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
+    let alone = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
     assert!(alone.relisted && !alone.walked && alone.kept);
     assert_eq!(inode(&map_path(&index)), folded);
     // A manifest git holds a new blob for is read again; a field the map does not read writes no page.
@@ -63,7 +63,7 @@ fn in_git_an_unchanged_index_and_unchanged_manifests_keep_the_map_unfolded() {
     assert_eq!(inode(&format!("{index}.map.state")), state, "the state stands under the stamp it was written with");
     // So does a new answer to whether the root declares workspaces, with nothing
     // git lists changed: the file that says so may be one git ignores.
-    prepare_orient_map(&root, &index, None, true, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
+    prepare_orient_map(&root, &index, None, true, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
     assert_ne!(inode(&map_path(&index)), refolded);
 }
 
@@ -152,7 +152,7 @@ fn a_package_is_taken_for_what_its_importers_take_and_not_what_an_export_type_pa
     let layers = [Layer::open(&segment).unwrap()];
     let paths: Vec<String> = ["package.json", "packages/a/package.json", a, "packages/b/package.json", b].iter().map(|path| (*path).to_owned()).collect();
 
-    let read = read(&root.to_string_lossy(), &layers, Some(&paths), &crate::orient_map_inputs::Notes::new(&root, false, None, crate::resolve::Tsconfig::Auto), HashSet::new);
+    let read = read(&root.to_string_lossy(), &layers, Some(&paths), &crate::orient_map_inputs::Notes::new(&root, false, None, crate::resolve::Tsconfig::Auto), HashSet::new, &[]);
 
     let at = read.packages.iter().position(|package| package.name == "@t/a").unwrap();
     assert_eq!(read.head[at], ["make"]);
@@ -180,7 +180,7 @@ fn a_package_held_whole_is_taken_for_the_names_read_off_it_and_not_off_its_defau
     let layers = [Layer::open(&segment).unwrap()];
     let paths: Vec<String> = ["package.json", "packages/a/package.json", a, "packages/b/package.json", b].iter().map(|path| (*path).to_owned()).collect();
 
-    let read = read(&root.to_string_lossy(), &layers, Some(&paths), &crate::orient_map_inputs::Notes::new(&root, false, None, crate::resolve::Tsconfig::Auto), HashSet::new);
+    let read = read(&root.to_string_lossy(), &layers, Some(&paths), &crate::orient_map_inputs::Notes::new(&root, false, None, crate::resolve::Tsconfig::Auto), HashSet::new, &[]);
 
     let at = read.packages.iter().position(|package| package.name == "@t/a").unwrap();
     assert_eq!(read.head[at], ["default", "make"]);

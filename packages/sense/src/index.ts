@@ -185,12 +185,14 @@ export {
 export { restrictedChains, type ChainViolation } from './restrictions-transitive.js';
 export {
   codeMapPage,
+  codeRoles,
   declaredRoles,
   packageLayers,
   prepareCodeMap,
   shippedFiles,
   type CodeMapRead,
   type PreparedCodeMap,
+  type RolesAsk,
 } from './code-map.js';
 export {
   type NativeOrientPackageLayer as PackageLayer,
@@ -204,6 +206,9 @@ export {
   type NativeDeclaredRoleCheck as DeclaredRoleCheck,
   type NativeDeclaredRoleFinding as DeclaredRoleFinding,
   type NativeOrientShipped as ShippedFiles,
+  type NativeOrientRole as CodeRole,
+  type NativeOrientRoles as CodeRoles,
+  type NativeOrientRoot as CodeRoot,
 } from './native-orient.js';
 export { loadedUnprobed, modulePath } from './module-path.js';
 export { checkoutListing, checkoutPath, commonDirectory, existedAt, existingAt, filesNamed, type CheckoutListing, type CheckoutPath } from './checkout-path.js';

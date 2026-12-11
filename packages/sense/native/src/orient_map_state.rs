@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use crate::bytes_codec::{In, Out};
 use crate::orient_map_closure::{closures, Closure, Nodes};
 use crate::orient_map_read::{Named, Read};
+use crate::orient_map_roles::{Entrypoint, Origin, Role, Root, Roles};
 use crate::orient_map_tables::{sums, Table};
 use crate::package_owners::Package;
 
@@ -39,7 +40,10 @@ pub(crate) struct Graph {
     pub(crate) leaves: Vec<String>,
     /// Each package's entries as its manifest offers them, by position.
     pub(crate) entries: Vec<Vec<usize>>,
-    /// Derived: the tests' side, where shipped code starts, what catalogs show.
+    /// The roots the root config's `entrypoints` declares (`orient_map_roles.rs`).
+    pub(crate) entrypoints: Vec<Entrypoint>,
+    /// Derived: each file's role, the tests' side, where shipped code starts, what catalogs show.
+    pub(crate) roles: Roles,
     pub(crate) test: Vec<bool>,
     pub(crate) roots: Vec<usize>,
     pub(crate) catalogued: Vec<usize>,
@@ -47,9 +51,15 @@ pub(crate) struct Graph {
 }
 
 impl Graph {
-    /// Walk the tests' side and the catalogs again, then the closures.
+    /// Walk the roles and the catalogs again, then the closures. The tests'
+    /// side is a test and its support; where a package's closure starts is
+    /// its manifest's entries, else what `entrypoints` declares in it and,
+    /// outside the directories it names, the files its own code never imports.
     pub(crate) fn walk(&mut self) {
-        let (test, roots) = crate::orient_map_read::tests(&self.owner, &self.out, &self.named, &self.entries);
+        let roles = crate::orient_map_roles::roles(&self.paths, &self.owner, &self.out, &self.named, &self.entries, &self.entrypoints);
+        let test: Vec<bool> = roles.role.iter().map(|role| matches!(role, Role::Test | Role::Support)).collect();
+        let roots: Vec<usize> = roles.closure_roots.iter().flatten().copied().collect();
+        self.roles = roles;
         let paths: Vec<&str> = self.paths.iter().map(String::as_str).collect();
         let catalogued = crate::orient_map_catalogued::catalogued(&paths, &self.out, &self.named, &test);
         self.catalogued = catalogued.iter().filter_map(|path| paths.binary_search_by(|probe| crate::order::code_unit(probe, path)).ok()).collect();
@@ -142,6 +152,19 @@ pub(crate) fn read(index: &str, stamp: &str) -> Option<State> {
     decode(&mut from)
 }
 
+/// The state the map's head names beside the index at `index`, and whether it
+/// answers for that index as it stands now; `None` when no head names one.
+pub(crate) fn kept(index: &str) -> Option<(bool, State)> {
+    use crate::orient_map_head::{answering, Payload};
+    let bytes = std::fs::read(state_path(index)).ok()?;
+    let mut from = In::new(&bytes);
+    let stamp = from.str()?;
+    let answers = answering(index, Payload::State, stamp);
+    (answers != stamp).then_some(())?;
+    let current = Some(answers) == crate::orient_map::manifest_digest(index);
+    Some((current, decode(&mut from)?))
+}
+
 /// The packages the state beside the index at `index` holds, when the map's
 /// head names that state and answers for the index there now: what a question
 /// takes a file's package from. They open the state, so only the bytes up to
@@ -229,7 +252,8 @@ fn encode(to: &mut Out, state: &State) {
     texts(to, &graph.paths);
     numbers(to, &graph.owner);
     to.list(&graph.lines, |to, lines| to.u32(lines.unwrap_or(UNSIZED)));
-    let flags: Vec<u32> = graph.parsed.iter().zip(&graph.named).zip(&graph.test).map(|((&parsed, &named), &test)| u32::from(parsed) | u32::from(named) << 1 | u32::from(test) << 2).collect();
+    let role = |at: usize| graph.roles.role.get(at).map_or(0, |role| *role as u32);
+    let flags: Vec<u32> = graph.parsed.iter().zip(&graph.named).zip(&graph.test).enumerate().map(|(at, ((&parsed, &named), &test))| u32::from(parsed) | u32::from(named) << 1 | u32::from(test) << 2 | role(at) << 3).collect();
     numbers(to, &flags);
     to.list(&graph.out, |to, out| positions(to, out));
     to.list(&graph.loads, |to, loads| numbers(to, loads));
@@ -237,6 +261,14 @@ fn encode(to: &mut Out, state: &State) {
     to.list(&graph.entries, |to, entries| positions(to, entries));
     positions(to, &graph.roots);
     positions(to, &graph.catalogued);
+    to.list(&graph.entrypoints, |to, entrypoint| { to.str(&entrypoint.directory); texts(to, &entrypoint.patterns); });
+    to.list(&graph.roles.roots, |to, root| {
+        to.u32(root.from as u32);
+        to.u32(root.package.unwrap_or(u32::MAX));
+        to.str(&root.declared);
+        to.u32(root.starts);
+    });
+    to.list(&graph.roles.reach, |to, reach| numbers(to, reach));
     to.list(&graph.closures, |to, closure| {
         to.u64(closure.lines);
         to.u64(closure.own);
@@ -266,6 +298,14 @@ fn decode(from: &mut In) -> Option<State> {
     let entries = from.list(read_positions)?;
     let roots = read_positions(from)?;
     let catalogued = read_positions(from)?;
+    let entrypoints = from.list(|from| Some(Entrypoint { directory: from.string()?, patterns: read_texts(from)? }))?;
+    let rooted = from.list(|from| {
+        let (origin, package, declared, starts) = (from.u32()?, from.u32()?, from.string()?, from.u32()?);
+        Some(Root { from: *Origin::ALL.get(origin as usize)?, package: (package != u32::MAX).then_some(package), declared, starts })
+    })?;
+    let reach = from.list(read_numbers)?;
+    let role = flags.iter().map(|flag| Role::ALL.get((flag >> 3 & 3) as usize).copied()).collect::<Option<Vec<Role>>>()?;
+    let roles = Roles { role, roots: rooted, reach, closure_roots: Vec::new() };
     let closures = from.list(|from| Some(Closure { lines: from.u64()?, own: from.u64()?, files: from.u32()?, unsized_files: from.u32()? }))?;
     let pair = |from: &mut In| Some((from.u32()?, from.u32()?));
     let tables = from.list(|from| {
@@ -286,6 +326,8 @@ fn decode(from: &mut In) -> Option<State> {
         loads,
         leaves,
         entries,
+        entrypoints,
+        roles,
         roots,
         catalogued,
         closures,

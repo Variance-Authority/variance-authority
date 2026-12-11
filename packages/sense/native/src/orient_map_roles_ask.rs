@@ -1,0 +1,138 @@
+//! The roles question: what each counted file is for, read from the state the
+//! code map keeps (`orient_map_roles.rs` derives them in the fold).
+//!
+//! The answer is counted in Rust and handed over a page at a time: the count
+//! of each role, the roots with the files each reaches, and the loose ends,
+//! each with its folder and the files that import it. Asked about files, it
+//! names each one's role and the roots that reach it.
+
+// compass: variance-authority.reach.relations
+
+use napi_derive::napi;
+
+use crate::orient_map_roles::{importers, Entrypoint, Role};
+
+/// The patterns the root config's `entrypoints` declares under one directory,
+/// relative to it: `*` within one segment, `**` any number of them.
+#[napi(object)]
+pub struct OrientEntrypoint {
+    pub directory: String,
+    pub patterns: Vec<String>,
+}
+
+/// The declared entrypoints as the fold reads them; none when the config declares none.
+pub(crate) fn declared(entrypoints: Option<Vec<OrientEntrypoint>>) -> Vec<Entrypoint> {
+    crate::orient_map_roles::sorted(entrypoints.unwrap_or_default().into_iter().map(|one| Entrypoint { directory: one.directory, patterns: one.patterns }).collect())
+}
+
+#[napi(object)]
+pub struct OrientRoleCount {
+    /// `production`, `test`, `support` or `loose end`.
+    pub role: String,
+    pub files: u32,
+}
+
+#[napi(object)]
+pub struct OrientRoot {
+    /// The package's name, or `directory: pattern` for one `entrypoints` declares.
+    pub name: String,
+    /// `manifest`, `config` or `graph`: who declared it, or that it was computed.
+    pub from: String,
+    /// The files it starts at.
+    pub starts: u32,
+    /// The files asked about that it reaches, itself included.
+    pub files: u32,
+}
+
+#[napi(object)]
+pub struct OrientLooseEnd {
+    pub path: String,
+    /// Its directory, `''` at the root.
+    pub folder: String,
+    /// The counted files that import it, in code-unit order.
+    pub importers: Vec<String>,
+}
+
+#[napi(object)]
+pub struct OrientFileRole {
+    pub path: String,
+    /// `undefined` for a file the map does not count.
+    pub role: Option<String>,
+    /// The roots that reach it, as `OrientRoot::name`.
+    pub roots: Vec<String>,
+}
+
+#[napi(object)]
+pub struct OrientRoles {
+    /// Whether the roles were derived from the index as it stands now.
+    pub current: bool,
+    /// The counted files under `from`.
+    pub files: u32,
+    pub counts: Vec<OrientRoleCount>,
+    /// The roots that reach a file under `from`, most files first.
+    pub roots: Vec<OrientRoot>,
+    /// Every loose end under `from`.
+    pub loose: u32,
+    /// The loose ends of the page asked, in code-unit order of path.
+    pub loose_ends: Vec<OrientLooseEnd>,
+    /// Each file asked about, as asked.
+    pub asked: Vec<OrientFileRole>,
+}
+
+/// The roles kept beside the index at `index`, of the files under the
+/// directory `from` (every counted file when it is empty or absent): counted,
+/// with the roots that reach them and the loose ends from `offset`, `limit` of
+/// them. `files` are each answered with their role and roots. `undefined` when
+/// no map with roles is kept there.
+#[napi(catch_unwind)]
+pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<String>>, limit: u32, offset: u32) -> napi::Result<Option<OrientRoles>> {
+    let Some((current, state)) = crate::orient_map_state::kept(&index) else { return Ok(None) };
+    let graph = &state.graph;
+    let roles = &graph.roles;
+    let prefix = from.map(|from| from.trim_matches('/').to_owned()).filter(|from| !from.is_empty() && from != ".");
+    let under = |path: &str| prefix.as_ref().is_none_or(|prefix| path.strip_prefix(prefix.as_str()).is_some_and(|rest| rest.starts_with('/')));
+    let inside: Vec<usize> = (0..graph.paths.len()).filter(|&at| under(&graph.paths[at])).collect();
+    let mut counts = [0u32; 4];
+    let mut reached = vec![0u32; roles.roots.len()];
+    for &at in &inside {
+        counts[roles.role[at] as usize] += 1;
+        for &root in &roles.reach[at] {
+            reached[root as usize] += 1;
+        }
+    }
+    let name = |root: usize| roles.roots[root].name(&state.shown);
+    let mut roots: Vec<OrientRoot> = (0..roles.roots.len())
+        .filter(|&root| reached[root] > 0)
+        .map(|root| OrientRoot { name: name(root), from: roles.roots[root].from.word().to_owned(), starts: roles.roots[root].starts, files: reached[root] })
+        .collect();
+    roots.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| crate::order::code_unit(&a.name, &b.name)));
+    let loose: Vec<usize> = inside.iter().copied().filter(|&at| roles.role[at] == Role::Loose).collect();
+    let shown: Vec<usize> = loose.iter().copied().skip(offset as usize).take(limit as usize).collect();
+    let importing = if shown.is_empty() { Vec::new() } else { importers(&graph.out) };
+    let loose_ends = shown
+        .iter()
+        .map(|&at| {
+            let path = &graph.paths[at];
+            let mut by: Vec<String> = importing[at].iter().map(|&from| graph.paths[from as usize].clone()).collect();
+            by.sort_by(|a, b| crate::order::code_unit(a, b));
+            OrientLooseEnd { path: path.clone(), folder: path.rsplit_once('/').map_or_else(String::new, |(folder, _)| folder.to_owned()), importers: by }
+        })
+        .collect();
+    let asked = files
+        .unwrap_or_default()
+        .into_iter()
+        .map(|path| match graph.paths.binary_search_by(|probe| crate::order::code_unit(probe, &path)) {
+            Ok(at) => OrientFileRole { role: Some(roles.role[at].word().to_owned()), roots: roles.reach[at].iter().map(|&root| name(root as usize)).collect(), path },
+            Err(_) => OrientFileRole { path, role: None, roots: Vec::new() },
+        })
+        .collect();
+    Ok(Some(OrientRoles {
+        current,
+        files: inside.len() as u32,
+        counts: Role::ALL.iter().map(|role| OrientRoleCount { role: role.word().to_owned(), files: counts[*role as usize] }).collect(),
+        roots,
+        loose: loose.len() as u32,
+        loose_ends,
+        asked,
+    }))
+}

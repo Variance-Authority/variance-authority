@@ -111,6 +111,8 @@ export interface ParsedAsk extends Crossing {
   readonly files?: readonly string[];
   /** `--area <id>`: the page of the code map `orient` prints, as its id (`4.1`). */
   readonly area?: string;
+  /** `--roles <folder>`: what each file under it is for, as `orient` reads the code map's roles (`.` for every file). */
+  readonly roles?: string;
   /** `--declarations`: every reached declaration entry in file orientation. */
   readonly declarations?: boolean;
   /** `--budget <tokens|none>`: override the default source-answer limit for `orient` line requests. */
@@ -204,6 +206,7 @@ export function parseAskArgs(flags: Flags, config: string): ParsedAsk {
     .map((value) => value.trim())
     .filter((value) => value !== '');
   const area = flags.values.get('--area');
+  const roles = flags.values.get('--roles');
   const name = flags.values.get('--name');
   const line = flags.values.get('--line');
   const pkg = flags.values.get('--package');
@@ -248,6 +251,7 @@ export function parseAskArgs(flags: Flags, config: string): ParsedAsk {
     ...(consumer !== undefined ? { consumer } : {}),
     ...(files.length > 0 ? { files } : {}),
     ...(area !== undefined ? { area } : {}),
+    ...(roles !== undefined ? { roles } : {}),
     ...(flags.present.has('--declarations') ? { declarations: true } : {}),
     ...(budget !== undefined ? { budget } : {}),
     ...(name !== undefined ? { name } : {}),
