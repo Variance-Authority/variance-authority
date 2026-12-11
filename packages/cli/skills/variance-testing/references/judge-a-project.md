@@ -41,8 +41,8 @@ with one package takes its top source folders as rows. `one kind alone` counts
 what a single layer runs, and `recorded by no suite` the folders none does.
 An `own` share is over every source file in the package's folder, generated
 and helper files and files no suite loaded among them, so what it leaves is not
-yet untested behaviour. `nothing` is what no test ran, files no suite loaded
-included; `not in band`, under a band, also holds what tests outside the band
+yet untested behaviour. `nothing` is what no case called into, files no suite
+loaded included and code that ran only while its module loaded; `not in band`, under a band, also holds what tests outside the band
 ran, so a never-run finding is read from the answer without a band. Name the
 files a share leaves before you report any of it as never run.
 
