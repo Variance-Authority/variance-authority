@@ -7,8 +7,9 @@
 //! A guard is one test of a parameter, of its `typeof` or `.length`, or of a
 //! path one level below it — a property such as `o.constructor` or an element
 //! such as `key[1]`, named by that path — as a condition reads it: its
-//! truthiness, a comparison with a literal, or `??` and `?.`; and of a path,
-//! a member read of it, which throws on `undefined` and `null`. A local
+//! truthiness, a comparison with a literal, or `??` and `?.`; of a length,
+//! an order against a bound no literal spells, `i < xs.length - 1`; and of a
+//! path, a member read of it, which throws on `undefined` and `null`. A local
 //! declared to hold a path and never written is that path: `const ctor =
 //! o.constructor` makes `ctor === undefined` a guard of `o.constructor`. A
 //! member read of a parameter itself is no guard.
@@ -82,6 +83,9 @@ pub struct ParameterGuard {
     pub operator: Option<String>,
     /// What a comparison compares with, as JSON: `0`, `"a"`, `null`.
     pub literal: Option<String>,
+    /// For a length ordered against what no literal spells, the comparison with the length on its left:
+    /// `second.length - 1 <= index`. Its bound varies by case, so only the empty length is told apart by it.
+    pub spelled: Option<String>,
     /// The guard's line, from 1.
     pub line: u32,
     /// For a local assigned once what a call returned: the call, as its text spells it, or its callee's with `(…)`.
@@ -160,6 +164,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
             test: found.test.to_owned(),
             operator: found.operator.map(str::to_owned),
             literal: found.literal,
+            spelled: found.spelled,
             line: lines.at(found.at),
             returned: None,
             site: None,
@@ -189,6 +194,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
             test: read.test.to_owned(),
             operator: read.operator.map(str::to_owned),
             literal: read.literal,
+            spelled: None,
             line: lines.at(read.at),
             returned,
             site: Some(format!("{}@{}:{}", read.key, lines.at(read.start), lines.column(source, read.start))),
@@ -249,6 +255,7 @@ struct Found {
     test: &'static str,
     operator: Option<&'static str>,
     literal: Option<String>,
+    spelled: Option<String>,
     at: u32,
 }
 
@@ -287,6 +294,38 @@ impl Guards<'_> {
         it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())
     }
 
+    /// A parameter's length, or it plus or minus a number, ordered against what no literal spells, as `index >=
+    /// second.length - 1`. An infinite number, which no literal spells either, is no bound that varies.
+    fn bounded(&mut self, object: &Expression, subject: Subject, operator: Option<&'static str>, with: &Expression, at: u32) {
+        let text = |expression: &Expression| {
+            let span = expression.span();
+            self.source.get(span.start as usize..span.end as usize).unwrap_or("").to_owned()
+        };
+        let Some(operator) = operator.filter(|operator| matches!(*operator, "<" | "<=" | ">" | ">=")) else { return };
+        if number(with) {
+            return;
+        }
+        let (array, operand) = match (subject, bare(object)) {
+            (Subject::Length, _) => (object, format!("{}.length", text(object))),
+            (Subject::Value, Expression::BinaryExpression(it)) if matches!(it.operator, BinaryOperator::Addition | BinaryOperator::Subtraction) && number(&it.right) => match bare(&it.left) {
+                Expression::StaticMemberExpression(member) if member.property.name == "length" => (&member.object, text(object)),
+                _ => return,
+            },
+            _ => return,
+        };
+        let Some(symbol) = self.param(array) else { return };
+        let spelled = Some(format!("{operand} {operator} {}", text(with)));
+        self.found.push(Found { symbol, subject: Subject::Length, test: "compare", operator: Some(operator), literal: None, spelled, at });
+    }
+}
+
+/// Whether an expression is a number as its text spells it, `1`, `-1` or `1e999`.
+fn number(expression: &Expression) -> bool {
+    match bare(expression) {
+        Expression::NumericLiteral(_) => true,
+        Expression::UnaryExpression(it) => it.operator == UnaryOperator::UnaryNegation && matches!(bare(&it.argument), Expression::NumericLiteral(_)),
+        _ => false,
+    }
 }
 
 /// A call as its text spells it, when that is one short line; else its callee's text with `(…)`.
@@ -307,7 +346,7 @@ impl<'a> Tests<'a> for Guards<'_> {
         let literal = match with {
             Some(with) => match spelled_literal(self.scoping, with) {
                 Some(literal) => Some(literal),
-                None => return,
+                None => return self.bounded(object, subject, operator, with, at),
             },
             None => None,
         };
@@ -326,7 +365,7 @@ impl<'a> Tests<'a> for Guards<'_> {
         if test == "member" && !matches!(subject, Subject::Path(_)) {
             return;
         }
-        self.found.push(Found { symbol, subject, test, operator, literal, at });
+        self.found.push(Found { symbol, subject, test, operator, literal, spelled: None, at });
     }
 
     fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, path: String) {

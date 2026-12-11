@@ -80,7 +80,8 @@ export function statesOf(
   handed: readonly HandedNotes[],
   limit = Infinity,
 ): ArgumentStates {
-  const ordered = [...guards].sort((a, b) => a.line - b.line);
+  // A guard whose bound varies by case sends no call a way the notes show, so it is no axis.
+  const ordered = guards.filter((guard) => guard.spelled == null).sort((a, b) => a.line - b.line);
   const axes = ordered.map((guard) => ({ line: guard.line, guard: guardText(guard) }));
   if (ordered.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
   const names = [...new Set(ordered.map((guard) => guard.name))];

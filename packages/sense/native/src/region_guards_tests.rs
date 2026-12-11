@@ -51,6 +51,25 @@ fn a_comparison_with_no_literal_or_an_infinite_one_and_a_written_parameter_are_n
 }
 
 #[test]
+fn a_length_ordered_against_a_computed_bound_is_a_guard_of_its_parameter_spelled_with_the_length_on_its_left() {
+    // remeda `zip`'s lazy path at 6d956a96: the arrow it returns orders `second`'s length against its own `index`.
+    let source = "export function lazy(second: number[]) {\n  return (value: number, index: number) => ({\n    done: index >= second.length - 1,\n    next: [value, second[index]],\n  });\n}\n";
+    let found: Vec<(String, Option<String>, Option<String>)> = guards_of(source, "f.ts").expect("it parses").into_iter()
+        .flat_map(|function| function.guards)
+        .map(|it| (format!("{} {} {} {} {}", it.name, it.subject, it.test, it.operator.unwrap_or_default(), it.line), it.literal, it.spelled))
+        .collect();
+    assert_eq!(found, [("second length compare <= 3".to_owned(), None, Some("second.length - 1 <= index".to_owned()))]);
+    // It is the outer function's: `second` is handed to it, not to the arrow.
+    assert_eq!(guards(source), ["lazy second length compare <= 3"]);
+}
+
+#[test]
+fn a_length_against_a_literal_with_an_offset_an_equality_or_an_infinity_is_no_computed_bound() {
+    let source = "export function f(xs: number[], ys: number[], n: number) {\n  if (xs.length - 1 > 0) return 1;\n  if (ys.length === n) return 2;\n  return xs.length > 1e999 || n < xs.length * 2;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
 fn every_function_is_named_with_its_parameters_and_a_generator_with_none() {
     let source = "export function f(a: number, { b }: { b: string }, ...c: number[]) { return a; }\nexport function* g(n: number) { if (n) yield n; }\nexport function h() { return 1; }\n";
     assert_eq!(parameters(source), ["f/entry/1 (a, b, c)", "g/entry/1 ()", "h/entry/1 ()"]);
