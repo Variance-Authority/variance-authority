@@ -39,15 +39,17 @@ declares, not from the record: a package no suite runs, a plugin folder with no
 tests and source in another language are rows too, marked not judged. A project
 with one package takes its top source folders as rows. `one kind alone` counts
 what a single layer runs, and `recorded by no suite` the folders none does.
+A package's `own` share is what its own tests ran, not what ran: code no test
+ran at all is `nothing ran`, and only that is reported as never run.
 
 **Go on when** no package and no layer is missing from the table. A region no
 case ran is a finding as it stands; the next questions are about what ran.
 
 ## 3. Which places to look at?
 
-Start from the outside, where a user or a caller comes in. For each package,
-take its outermost recorded layer: browser before component, component before
-integration, unit when it has nothing else.
+A place is chosen by a measured row of an answer, never by where a user or a
+caller comes in. For each package, ask its outermost recorded layer: browser
+before component, component before integration, unit when it has nothing else.
 
 ```bash
 variance coverage --suite e2e --from packages/cart --fan-in
@@ -60,13 +62,14 @@ it exports. Its `source:` line says when it found none and took every file; take
 the rows as they stand then. `most regions only one test file ran`
 lists the files that layer holds by a thread; take the top ones that carry the
 package's own behaviour. `covering` names the cases of every layer that ran
-them. Read the titles of the outermost layer's cases beside the list: a flow a
-user depends on is a place to look at however many tests run it.
+them. The titles of those cases say what a place is for; they do not choose it.
 
 Take a few places from each package before a second round in any.
 
-**Go on when** you can write the rule you chose by in one sentence. It goes in
-the report, and a sample is called a sample.
+**Go on when** every place carries the row that chose it and its number, such
+as `checkout.ts, 42 regions only one test file ran`. An entry point, a file
+name or a guess is not a measurement. The rule goes in the report, and a sample
+is called a sample.
 
 ## 4. Would a test notice its code broken?
 
@@ -101,8 +104,11 @@ source `proves` broke, is not judged: read the test's imports before you report
 the row.
 
 **A candidate counts when** you have read the region, the break changes
-something a caller can see, and you can name the test file and the case that ran
-it and passed.
+something a caller can see, the break ran under every test file `covering
+--line` names for the line, not only the nearest, and every one of them passed,
+and you can name the test file and the case that ran it and passed. A test that
+reads as if it checks nothing, such as an `expect` with no `await`, is a
+candidate only after that run: a rejected promise can still fail the run.
 
 ## 5. Which inputs did no test hand over?
 
@@ -149,8 +155,10 @@ wiring, flow and what the user sees.
   is half a finding: name the cases that ran it and passed.
 - **Code no test ran**, from question 2, where it carries the package's own
   behaviour: the file and lines, and the layers that could reach it.
-- **What is strong**, on the same evidence. A few caught breaks in a file say
-  that those were caught, not that the file is sound.
+- **What is strong**: only a place where `proves` judged every region and no
+  row survived, with the number of breaks it judged. Breaks made by hand are
+  reported as tried and caught, such as `12 of 12 caught`, never as strong.
+  Where `proves` tries no fine breaks, the place's strength is not judged.
 - **What to do first**: the gaps whose defect would cost a user most.
 
 Measuring ends with the report. Acting on it, writing a test for a gap or
