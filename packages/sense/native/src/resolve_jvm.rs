@@ -185,9 +185,9 @@ fn nearest(index: &Index, from: &str, copies: Vec<(&str, String)>) -> Vec<String
         let main = !tested(index, root);
         (main || root == own || (importer_tests && same_module), root == own, same_module, main)
     };
-    let seen: Vec<_> = copies.into_iter().filter(|(root, _)| importer_tests || !tested(index, root)).collect();
-    let best = seen.iter().map(|(root, _)| rank(root)).max();
-    seen.into_iter().filter(|(root, _)| Some(rank(root)) == best).map(|(_, path)| path).collect()
+    let ranked: Vec<_> = copies.into_iter().map(|(root, path)| (rank(root), path)).collect();
+    let best = ranked.iter().map(|(rank, _)| *rank).max().filter(|(visible, ..)| importer_tests || *visible);
+    ranked.into_iter().filter(|(rank, _)| Some(*rank) == best).map(|(_, path)| path).collect()
 }
 
 /// The deepest directory at or above `directory` that a build file makes a
