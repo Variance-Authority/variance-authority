@@ -164,11 +164,7 @@ if (entry !== undefined && isProgram(entry)) {
   // Before the command runs, in this process and in each one it relaunches: a
   // process past its memory limit stops itself, as `memory-ceiling.ts` says.
   const { guardMemory } = await import('@variance-authority/sense/memory-ceiling');
-  const refused = guardMemory(['variance', ...process.argv.slice(2)].join(' '));
-  if (refused !== undefined) {
-    process.stderr.write(`variance: ${refused}\n`);
-    process.exit(EXIT_OPERATOR);
-  }
+  guardMemory(['variance', ...process.argv.slice(2)].join(' '));
   process.exitCode = await main(process.argv.slice(2), {
     ...readerOf(process.stdout),
     err: (text) => process.stderr.write(text),

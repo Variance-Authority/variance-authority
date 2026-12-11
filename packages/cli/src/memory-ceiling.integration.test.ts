@@ -51,6 +51,20 @@ it('answers as before, and says nothing of memory, under its limit', () => {
   expect(status).toBe(0);
 });
 
+it('warns once past half its limit, naming the command, and answers as before', () => {
+  // What this program holds at its first look, read from the stop a 1 MiB limit makes.
+  const held = Number(/holding ([\d.]+) MiB/u.exec(run(process.execPath, [nodeEntry, 'version'], '1').stderr)?.[1]);
+  expect(held).toBeGreaterThan(0);
+  // The warning sits at 80% of that, and the stop at 160%, well above what `version` grows to.
+  const limit = String(Math.ceil(held * 1.6));
+  const { status, stdout, stderr } = run(process.execPath, [nodeEntry, 'version'], limit);
+
+  const warnings = stderr.match(/^variance version: holds [\d.]+ MiB of memory, past half its limit of \d+ MiB; it stops itself at the limit \(VARIANCE_AUTHORITY_MEMORY_LIMIT\)\. This is a defect in variance, not in your project\.$/gmu);
+  expect(warnings).toHaveLength(1);
+  expect(stdout).toMatch(/^\d+\.\d+\.\d+/u);
+  expect(status).toBe(0);
+});
+
 it('refuses a limit that is not a whole number of MiB, and runs nothing', () => {
   const { status, stdout, stderr } = run(process.execPath, [nodeEntry, 'version'], '20G');
 

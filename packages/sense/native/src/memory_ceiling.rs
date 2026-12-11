@@ -121,7 +121,7 @@ fn look(command: &str, limit: u64, warned: bool) -> bool {
 
 /// Straight to the descriptor: another thread may hold the standard library's
 /// lock on stderr for as long as it likes.
-#[cfg(unix)]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn write_stderr(line: &str) {
     let mut left = line.as_bytes();
     while !left.is_empty() {
@@ -134,20 +134,20 @@ fn write_stderr(line: &str) {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn write_stderr(line: &str) {
     eprint!("{line}");
 }
 
 /// Ends the process at once, from whichever thread looked: no destructor and no
 /// exit handler runs, since the threads they would wait on are the runaway.
-#[cfg(unix)]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn stop() -> ! {
     // SAFETY: `_exit` takes no pointer and returns nothing; it is async-signal-safe.
     unsafe { libc::_exit(STOPPED) }
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn stop() -> ! {
     std::process::exit(STOPPED)
 }
