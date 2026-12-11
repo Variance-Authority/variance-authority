@@ -249,3 +249,27 @@ fn reads_the_importers_own_root_from_its_package_line() {
     ];
     assert_eq!(landed_in(&files, "app/src/main/java/a/b/User.java", "q.Logger"), ["app/src/main/java/q/Logger.java"]);
 }
+
+/// A miss probes each root for the name's file, so the roots asked are those
+/// whose directory for the package holds a JVM file, never every root that
+/// holds the top-level name: forty modules under `com` add no probe.
+#[test]
+fn a_package_is_asked_only_of_the_roots_whose_directory_for_it_holds_a_jvm_file() {
+    let mut files: Vec<(String, String)> = vec![
+        ("app/src/main/java/com/acme/app/Service.java".to_owned(), "package com.acme.app;\nclass Service {}\n".to_owned()),
+        ("app/src/test/java/com/acme/app/ServiceTest.java".to_owned(), "package com.acme.app;\nclass ServiceTest {}\n".to_owned()),
+        // Declared one level up, so `com` is a root, and `""` holds `com/acme` too.
+        ("com/acme/Odd.java".to_owned(), "package acme;\nclass Odd {}\n".to_owned()),
+        ("a/Top.java".to_owned(), "package a;\nclass Top {}\n".to_owned()),
+    ];
+    files.extend((0..40).map(|at| (format!("m{at}/src/main/java/com/acme/m{at}/Other.java"), format!("package com.acme.m{at};\nclass Other {{}}\n"))));
+    let known: HashMap<String, u32> = files.iter().map(|(path, _)| path.clone()).zip(0..).collect();
+    let parsing = |paths: &[&str]| paths.iter().map(|_| None).collect();
+    let texting = |path: &str| files.iter().find(|(file, _)| file == path).map(|(_, text)| text.clone());
+    let world = World::new(Some(&known), None).reading(&parsing, &texting);
+    let index = super::index(&world);
+    assert_eq!(index.holding_package("com/acme/app").collect::<Vec<_>>(), ["app/src/main/java", "app/src/test/java"]);
+    assert_eq!(index.holding_package("com/acme").collect::<Vec<_>>(), [""]);
+    assert_eq!(index.holding_package("acme").collect::<Vec<_>>(), ["com"]);
+    assert_eq!(index.holding_package("com").count(), 0);
+}

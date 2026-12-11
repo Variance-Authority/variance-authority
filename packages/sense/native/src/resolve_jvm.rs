@@ -110,6 +110,18 @@ pub(crate) struct Index {
     root_of: HashMap<String, String>,
     /// The directories a build file makes a module.
     modules: HashSet<String>,
+    /// For each package directory, written below a root, the roots in whose
+    /// directory for it a JVM file sits, in root order. Every lookup in a root
+    /// asks a directory for a file, so these are the only roots worth asking.
+    packages: HashMap<String, Vec<u32>>,
+}
+
+impl Index {
+    /// The roots whose directory for `package`, written below a root, holds a
+    /// JVM file, in root order: the empty package is each root's own directory.
+    pub(crate) fn holding_package<'s>(&'s self, package: &str) -> impl Iterator<Item = &'s str> + 's {
+        self.packages.get(package).map_or(&[][..], Vec::as_slice).iter().map(|&root| self.roots.order[root as usize].as_str())
+    }
 }
 
 pub(crate) fn index(world: &World) -> Index {
@@ -120,37 +132,53 @@ pub(crate) fn index(world: &World) -> Index {
         .filter_map(|path| MODULE_FILES.iter().find_map(|file| path.strip_suffix(file)?.strip_suffix('/')))
         .map(str::to_owned)
         .collect();
-    Index { roots: SourceRoots::of(order, world.below("").iter().copied(), &JVM_FILES), root_of, modules }
+    let roots = SourceRoots::of(order, world.below("").iter().copied(), &JVM_FILES);
+    let packages = packages(&roots.order, root_of.keys());
+    Index { roots, root_of, modules, packages }
+}
+
+/// Each directory of JVM files, written below every root at or above it.
+fn packages<'d>(order: &[String], directories: impl Iterator<Item = &'d String>) -> HashMap<String, Vec<u32>> {
+    let at: HashMap<&str, u32> = order.iter().map(String::as_str).zip(0..).collect();
+    let mut packages: HashMap<String, Vec<u32>> = HashMap::new();
+    for directory in directories {
+        let starts = std::iter::once(0).chain(directory.match_indices('/').map(|(slash, _)| slash + 1)).chain((!directory.is_empty()).then_some(directory.len() + 1));
+        for start in starts {
+            let root = if start == 0 { "" } else { &directory[..start - 1] };
+            if let Some(&index) = at.get(root) {
+                packages.entry(directory.get(start..).unwrap_or("").to_owned()).or_default().push(index);
+            }
+        }
+    }
+    for roots in packages.values_mut() {
+        roots.sort_unstable();
+        roots.dedup();
+    }
+    packages
 }
 
 /// Every file a JVM import could mean: a whole package, the file the longest
 /// prefix names, or, for a Kotlin name that is no file, every Kotlin file of its package.
-/// A file appearing at a name that is no file yet can change the answer, so the
-/// name's own file goes to `tried` in each root whose package directory already
-/// holds JVM files, and nowhere else: a miss costs the package's copies, never
-/// the world's root count.
+/// Only a root whose directory for a package holds a JVM file is asked for a
+/// file there, so a lookup costs the package's copies, never the world's root
+/// count. A file appearing at a name that is no file yet can change the answer,
+/// so the name's own file goes to `tried` in each of those roots.
 pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<String>) -> Vec<String> {
     let index = world.jvm_index();
-    let roots = &index.roots;
-    let top = request.split('.').next().unwrap_or("");
     if let Some(package) = request.strip_suffix(WHOLE_PACKAGE) {
         let directory = package.replace('.', "/");
-        tried.extend(roots.holding(top).map(|root| at(root, &directory)).filter(|held| index.root_of.contains_key(held)));
-        return sources_in(world, roots.holding(top), &directory).filter(|path| *path != from).map(str::to_owned).collect();
+        tried.extend(index.holding_package(&directory).map(|root| at(root, &directory)));
+        return sources_in(world, index.holding_package(&directory), &directory).filter(|path| *path != from).map(str::to_owned).collect();
     }
     let segments: Vec<&str> = request.split('.').collect();
-    // The longest prefix that is a file: `a.b.C.Inner` is the file `a/b/C`.
+    let named = segments.join("/");
     let package = segments[..segments.len() - 1].join("/");
-    for root in roots.holding(top) {
-        let held = if package.is_empty() { root.to_owned() } else { at(root, &package) };
-        if index.root_of.contains_key(&held) {
-            tried.push(at(root, &format!("{}{}", segments.join("/"), JVM_FILES[0])));
-        }
-    }
+    tried.extend(index.holding_package(&package).map(|root| at(root, &format!("{named}{}", JVM_FILES[0]))));
+    // The longest prefix that is a file: `a.b.C.Inner` is the file `a/b/C`.
     for depth in (1..=segments.len()).rev() {
         let relative = segments[..depth].join("/");
         let mut copies: Vec<(&str, String)> = Vec::new();
-        for root in roots.holding(top) {
+        for root in index.holding_package(&segments[..depth - 1].join("/")) {
             // One file per root: Java's filename rule makes the `.java` the class.
             let found = JVM_FILES.iter().map(|extension| at(root, &format!("{relative}{extension}"))).find(|path| world.has(path));
             if let Some(path) = found.filter(|path| path != from) {
@@ -164,7 +192,7 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<
     // Kotlin's exception: the name was never a filename. Its package is.
     if segments.len() > 1 {
         let directory = segments[..segments.len() - 1].join("/");
-        let kotlin: Vec<&str> = sources_in(world, roots.holding(top), &directory).filter(|path| path.ends_with(".kt")).collect();
+        let kotlin: Vec<&str> = sources_in(world, index.holding_package(&directory), &directory).filter(|path| path.ends_with(".kt")).collect();
         if !kotlin.is_empty() {
             return kotlin.into_iter().filter(|path| *path != from).map(str::to_owned).collect();
         }
