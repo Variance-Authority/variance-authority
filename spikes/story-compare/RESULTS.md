@@ -67,6 +67,9 @@ In `3df015d5a` janus said no process read `pattern-router/router.ts` at the
 base's text under the chosen tests, so its base runs are not shown to be the
 base's. They are in the counts above.
 
+Under the rule B passes in Hono: it parts 38 planted cases A misses, 2 of
+9,448 same-side cases (0.02%) part after one repeat, and C finds no more.
+
 Size of C's story, compressed: 121 bytes a case at the median, 807 at the 90th
 percentile, 240,925 at most; 19, 183 and 44,068 calls.
 
@@ -76,6 +79,10 @@ Run on 2026-12-10 and 11 at load averages 1.7 to 20, beside each time in the
 kept runs. Today's arm (A) first failed to load in this Vitest, which bundles
 the config; `harness/vitest.config.mjs` now imports the plugin by URL, and the
 48 runs were made again.
+
+A is scored on the planted runs' same-side pair, B and C on the real changes'
+repeats, so their first rows count different cases. A's figures are with
+references corrected (as it is: 956 and 2,828).
 
 | | A | B | C |
 |---|---|---|---|
@@ -92,7 +99,10 @@ the config; `harness/vitest.config.mjs` now imports the plugin by URL, and the
   and 2.8% of C's still part on the same side, over the 1% the protocol
   allows.
 - **A finds every planted case too**, so B and C find nothing A misses. The
-  rule's second test fails here as well.
+  rule's second test fails here as well. A is no sound answer either: it
+  parts 52% of its same-side cases and 2,746 of 5,306 untouched ones.
+- All 28 cases the commits' own tests turned red on the base are parted by
+  both B and C.
 - The cases parted with no plant of their own are not classified: a plant in
   an element file is reached by most of the app's tests, so many of them may
   be real.
@@ -100,14 +110,21 @@ the config; `harness/vitest.config.mjs` now imports the plugin by URL, and the
   12.8: the suite is not steady under load.
 
 Real changes, with the tests at the parent's text: B parts 4 to 164 cases a
-change, with 1 to 10 distinct first calls. They are not classified.
+change, with 1 to 10 distinct first calls. They are not classified. In
+`597a2c8fc` janus did not show the base runs were the base's; they are in
+those counts.
 
-Refactors: janus refused all seven (`Not the base's run`): the test files
+Refactors: 1,500 commits held seven, not the eight the protocol asks for.
+janus refused all seven (`Not the base's run`): the test files
 picked import none of the served files, so nothing read them at the base.
 That refusal is right, and it leaves the refactors unmeasured.
 
-Time: a served run (janus, no story) costs 1 to 2% over a plain run of the
-same files; a recorded run costs 2.6 times a plain one (34 s against 13 s).
+Time, on the real changes' runs of about 13 s: a served run (janus, no story)
+costs 1.6% over a plain run at the median (from -22% to +3.7%, the -22% a
+plain run at load 6.7); on the refactors' runs of about 1.7 s it costs 17 to
+33%, about 0.2 to 0.6 s that looks fixed. A recorded run costs 2.6 times a
+plain one at the median (34 s against 13 s). `02fbf77de` ran at loads 16.7 to
+20, above the 16 cores; without it the figures are 1.5% and 2.62 times.
 Size of C's story: 10,047 calls a case at the median, 18,323 at the 90th
 percentile, 148,366 at most; 46 KB, 90 KB and 1.3 MB.
 
@@ -128,8 +145,8 @@ percentile, 148,366 at most; 46 KB, 90 KB and 1.3 MB.
    figure says anything about A. It runs again with the file in `node_modules`.
 4. **Test files that import a change are found by a walk of import
    statements**, since `vitest related` lists no files.
-5. **Times are not clean.** Other sessions ran on the machine, with a load
-   average of 8 to 23. Plain and recorded runs will be timed again.
+5. **Hono's times are not clean.** Other sessions ran on the machine, with a
+   load average of 8 to 23. Hono's plain and recorded runs will be timed again.
 
 ## Found on the way
 
