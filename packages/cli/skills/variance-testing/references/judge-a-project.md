@@ -166,10 +166,11 @@ wiring, flow and what the user sees.
   is half a finding: name the cases that ran it and passed.
 - **Code no test ran**, from question 2, where it carries the package's own
   behaviour: the file and lines, and the layers that could reach it.
-- **What is strong**: only a place where `proves` judged every region, every
-  fine break reads `proven` and none `survived`, no ask says a break was `not
-  tried`, with the number of `proven` rows. A whole region's `failed` and `noticed by code` count for neither.
-  Where `proves` tries no fine breaks, the place's strength is not judged, and
+- **What is strong**: only a place where `proves` tried fine breaks in every
+  region, every one reads `proven` and none `survived`, and no ask says a break
+  was `not tried`, with the number of `proven` rows. A whole region's `failed`
+  and `noticed by code` count for neither. Where a region has no fine break,
+  the place's strength is not judged, and
   breaks made by hand go beside that verdict as tried and caught, such as
   `12 of 12 caught`.
 - **What to do first**: the gaps whose defect would cost a user most.
