@@ -138,6 +138,7 @@ mod publication_seed;
 mod louvain;
 mod mainline_kept;
 mod members;
+pub mod memory_ceiling;
 mod mocks;
 mod module_moved;
 mod module_readers;

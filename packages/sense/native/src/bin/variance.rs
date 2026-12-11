@@ -5,6 +5,13 @@ use std::process::{self, Command};
 
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    // Before anything is answered or handed on: this process is the index
+    // worker too, and Node, once handed the command, starts its own.
+    let command = std::iter::once("variance".into()).chain(args.iter().map(|arg| arg.to_string_lossy())).collect::<Vec<_>>().join(" ");
+    if let Err(refused) = sense_native::memory_ceiling::guard(&command) {
+        eprintln!("variance: {refused}");
+        process::exit(2);
+    }
     if let Some((status, error)) = sense_native::cli::index_answer(
         &args,
         |note| {
