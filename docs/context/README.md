@@ -10,6 +10,7 @@ the whole history.
 context/
   journal/   NNNN-slug.md   append-only. What was attempted, what happened, what it cost.
   adr/       NNNN-slug.md   decisions that constrain code. Superseded, never deleted.
+  test-plan-trial/          three plan trials: protocols, briefs and results; the full records sit at a pinned commit.
   spec/      X.Y.Z-tag.md   the original brief the project started from. Read-only.
 ```
 
