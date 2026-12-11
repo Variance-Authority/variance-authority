@@ -31,13 +31,16 @@ export interface ParameterGuard {
   readonly name: string;
   /** What is tested: the value, its `typeof`, or its `.length`. */
   readonly subject: 'value' | 'typeof' | 'length' | (string & {});
-  /** As a condition, against `undefined` and `null` (`??`, `?.`), against a literal, or by a member read of a path, which throws on either nullish one. */
-  readonly test: 'truthy' | 'nullish' | 'compare' | 'member' | (string & {});
+  /**
+   * As a condition, against `undefined` and `null` (`??`, `?.`), against a literal, by a member read of a path, which
+   * throws on either nullish one, or, as `bound`, a length ordered against what no literal spells, which varies by case.
+   */
+  readonly test: 'truthy' | 'nullish' | 'compare' | 'member' | 'bound' | (string & {});
   /** A comparison's; a truthiness or nullish test has none. */
   readonly operator?: Operator | null;
   /** For a comparison: the literal compared with, as JSON, or `undefined`. */
   readonly literal?: string | null;
-  /** For a length ordered against a bound no literal spells, the comparison with the length on its left: `second.length - 1 <= index`. */
+  /** For a `bound` test, the comparison as its text reads, with the length on its left: `second.length - 1 <= index`. */
   readonly spelled?: string | null;
   readonly line: number;
   /** For a local assigned once what a call returned, the call: `split(value)`. Its name is the local's. */
@@ -359,20 +362,22 @@ function sparse(length: number): readonly unknown[] {
 }
 
 /**
- * Where a guard first tells an unhanded class apart: tier 1 where it sends it where no handed value went, where it
- * orders a number and the class is `NaN`, or where it orders a length against a bound that varies and the class is empty; tier 2,
+ * Where a guard first tells an unhanded class apart: tier 1 where it sends it where no handed value went, or where it
+ * orders a number and the class is `NaN`, and else where it orders a length against a bound that varies and the class is empty; tier 2,
  * for a falsy one, where a truthiness, nullish or member guard sends it where a handed falsy value of another family, or the
  * other nullish one, went. None where no guard does: nothing in the code says it matters.
  */
 function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed: readonly Candidate[]): UnhandedClass | undefined {
   for (const guard of guards) {
-    if (emptyAtBound(guard, candidate)) return { class: candidate.class, tier: 1, line: guard.line, guard: guardText(guard), empty: true };
     const went = new Set(observed.map((one) => outcome(guard, one)));
     // A guard the notes do not show a handed value's way through tells nothing apart from it.
     if (went.has('unknown')) continue;
     const apart = !went.has(outcome(guard, candidate));
     if (apart || ordersNaN(guard, candidate)) return { class: candidate.class, tier: 1, line: guard.line, guard: guardText(guard), ...(apart ? {} : { unordered: true as const }) };
   }
+  // Only where no guard that sends it somewhere tells it apart: one that does says more of it than that it is empty.
+  const bound = guards.find((guard) => emptyAtBound(guard, candidate));
+  if (bound !== undefined) return { class: candidate.class, tier: 1, line: bound.line, guard: guardText(bound), empty: true };
   if (candidate.value) return undefined;
   for (const guard of guards) {
     if (guard.subject !== 'value' || !CONFLATING.has(guard.test)) continue;
@@ -393,7 +398,7 @@ function ordersNaN(guard: ParameterGuard, { value }: Candidate): boolean {
 
 /** Whether a guard orders a length against a bound no literal spells and the candidate is an empty string or array. */
 function emptyAtBound(guard: ParameterGuard, { value }: Candidate): boolean {
-  return guard.spelled != null && guard.subject === 'length' && (value === '' || (Array.isArray(value) && value.length === 0));
+  return guard.test === 'bound' && (value === '' || (Array.isArray(value) && value.length === 0));
 }
 
 /** The tests that can send a falsy value the way of one of another family, which tier 2 ranks by. */
@@ -407,7 +412,7 @@ function kin(a: string, b: string): boolean {
 /** Where a guard sends a value: `truthy` or `falsy`, `nullish` or `held`, `true` or `false`, `throws`, or `unknown` where the note does not show it. */
 export function outcome(guard: ParameterGuard, { value, partly }: Candidate): string {
   // A bound no literal spells varies by case, so where it sends a value is not known.
-  if (guard.spelled != null) return 'unknown';
+  if (guard.test === 'bound') return 'unknown';
   let subject: unknown = value;
   if (guard.subject === 'typeof') subject = typeof value;
   else if (guard.subject === 'length') {
@@ -455,9 +460,9 @@ function compared(a: unknown, operator: Operator, b: unknown): boolean {
 
 /** A guard as its line reads it, near enough. */
 export function guardText(guard: ParameterGuard): string {
-  if (guard.spelled != null) return guard.spelled;
   const subject = guard.subject === 'typeof' ? `typeof ${guard.name}` : guard.subject === 'length' ? `${guard.name}.length` : guard.name;
   if (guard.test === 'compare') return `${subject} ${guard.operator ?? ''} ${guard.literal ?? ''}`.trim();
+  if (guard.test === 'bound') return guard.spelled ?? subject;
   if (guard.test === 'nullish') return `${subject} ?? …`;
   if (guard.test === 'member') return `a member of ${subject}`;
   return `${subject} as a condition`;

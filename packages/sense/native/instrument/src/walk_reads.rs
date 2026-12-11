@@ -13,8 +13,8 @@
 //! tests the local; one of the object an assignment, a `delete` or an update
 //! writes is none, and so is one a `new` or a decorator reads, which nothing may
 //! stand in for. A comparison is kept only with what [`spelled_literal`] spells, or, for a
-//! local's length, as a [`Bound`]: an order against what no literal spells, which tests no
-//! other local's guard by, so its member reads are kept. A local
+//! local's length, as a `bound` test: an order against what no literal spells, [`Bound`], which
+//! tells only the empty length apart, so the local's member reads are kept. A local
 //! declared to hold a parameter's path is that path, never passed through. A
 //! generator's guards are none, and nothing in a function whose text leaves the
 //! realm is: [`passes`].
@@ -47,6 +47,7 @@ pub struct Noted {
     /// For a call, its span and its callee's.
     pub call: Option<((u32, u32), (u32, u32))>,
     pub subject: Subject,
+    /// As [`Tests::tested`] is told it, or `bound` for a length ordered against what no literal spells: [`bounded`].
     pub test: &'static str,
     pub operator: Option<&'static str>,
     /// What a comparison compares with, as [`spelled_literal`] spells it.
@@ -75,7 +76,7 @@ pub fn noted<'a>(scoping: &Scoping, params: &FormalParameters<'a>, body: Option<
     let out: Vec<Noted> = out.into_iter().filter(|it| it.local.is_none_or(|local| declared.contains(&local) && !holding.contains(&local))).collect();
     // A local another guard tests is read there; its member reads add nothing to it. An order against a bound that
     // varies tells only the empty length apart, so the nullish two are still the member reads' to tell.
-    let tested: HashSet<SymbolId> = out.iter().filter(|it| it.test != "member" && it.bound.is_none()).filter_map(|it| it.local).collect();
+    let tested: HashSet<SymbolId> = out.iter().filter(|it| it.test != "member" && it.test != "bound").filter_map(|it| it.local).collect();
     let mut out: Vec<Noted> = out.into_iter().filter(|it| it.test != "member" || it.local.is_none_or(|local| !tested.contains(&local))).collect();
     out.sort_by_key(|it| it.start);
     out
@@ -126,12 +127,12 @@ impl<'a> Tests<'a> for Reads<'_> {
         }
         let literal = with.map(|with| spelled_literal(self.scoping, with));
         // Of what no literal spells, only a local's length ordered against it is kept, as the local's.
-        let (object, subject, bound) = match (&literal, with) {
+        let (object, subject, test, bound) = match (&literal, with) {
             (Some(None), Some(with)) => match bounded(object, &subject, operator, with) {
-                Some((array, bound)) if matches!(bare(array), Expression::Identifier(_)) => (array, Subject::Length, Some(bound)),
+                Some((array, bound)) if matches!(bare(array), Expression::Identifier(_)) => (array, Subject::Length, "bound", Some(bound)),
                 _ => return,
             },
-            _ => (object, subject, None),
+            _ => (object, subject, test, None),
         };
         let span = bare(object).span();
         let constructed = || self.constructed.iter().any(|(start, end)| *start <= span.start && span.end <= *end);
@@ -254,7 +255,7 @@ impl Bound {
 
 /// The value whose length a test orders against what no literal spells, with the order: `object` and `subject` as
 /// [`Tests::tested`] is told them, `with` what [`spelled_literal`] spells nothing of. The length may be read plus or
-/// minus a number, `second.length - 1`. An infinite number, which no literal spells either, is no bound that varies.
+/// minus a number, `second.length - 1`. An infinity, which no literal spells either, is no bound that varies: [`numeric`].
 pub fn bounded<'e, 'a>(object: &'e Expression<'a>, subject: &Subject, operator: Option<&'static str>, with: &Expression<'a>) -> Option<(&'e Expression<'a>, Bound)> {
     let operator = operator.filter(|operator| matches!(*operator, "<" | "<=" | ">" | ">="))?;
     if numeric(with) {
@@ -272,11 +273,16 @@ pub fn bounded<'e, 'a>(object: &'e Expression<'a>, subject: &Subject, operator: 
     Some((array, Bound { array: span(array), offset, operator, with: span(with) }))
 }
 
-/// Whether an expression is a number as its text spells it, `1`, `-1` or `1e999`.
+/// Whether an expression is a number its text fixes, `1`, `-1`, `1e999`, or an infinity by name: `Infinity` and
+/// `Number.POSITIVE_INFINITY`, negated or not. A program that binds either name of its own is not asked about.
 fn numeric(expression: &Expression) -> bool {
     match bare(expression) {
         Expression::NumericLiteral(_) => true,
-        Expression::UnaryExpression(it) => it.operator == UnaryOperator::UnaryNegation && matches!(bare(&it.argument), Expression::NumericLiteral(_)),
+        Expression::Identifier(it) => it.name == "Infinity",
+        Expression::StaticMemberExpression(it) => {
+            matches!(bare(&it.object), Expression::Identifier(object) if object.name == "Number") && matches!(it.property.name.as_str(), "POSITIVE_INFINITY" | "NEGATIVE_INFINITY")
+        }
+        Expression::UnaryExpression(it) => it.operator == UnaryOperator::UnaryNegation && numeric(&it.argument),
         _ => false,
     }
 }

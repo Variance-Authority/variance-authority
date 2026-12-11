@@ -58,14 +58,17 @@ fn a_length_ordered_against_a_computed_bound_is_a_guard_of_its_parameter_spelled
         .flat_map(|function| function.guards)
         .map(|it| (format!("{} {} {} {} {}", it.name, it.subject, it.test, it.operator.unwrap_or_default(), it.line), it.literal, it.spelled))
         .collect();
-    assert_eq!(found, [("second length compare <= 3".to_owned(), None, Some("second.length - 1 <= index".to_owned()))]);
+    assert_eq!(found, [("second length bound <= 3".to_owned(), None, Some("second.length - 1 <= index".to_owned()))]);
     // It is the outer function's: `second` is handed to it, not to the arrow.
-    assert_eq!(guards(source), ["lazy second length compare <= 3"]);
+    assert_eq!(guards(source), ["lazy second length bound <= 3"]);
 }
 
 #[test]
 fn a_length_against_a_literal_with_an_offset_an_equality_or_an_infinity_is_no_computed_bound() {
     let source = "export function f(xs: number[], ys: number[], n: number) {\n  if (xs.length - 1 > 0) return 1;\n  if (ys.length === n) return 2;\n  return xs.length > 1e999 || n < xs.length * 2;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+    // An infinity named rather than spelled as a number is as constant: no length is past it, whatever the case.
+    let source = "export function f(xs: number[]) {\n  return xs.length < Infinity || xs.length > -Infinity || xs.length - 1 < Number.POSITIVE_INFINITY || Number.NEGATIVE_INFINITY < xs.length;\n}\n";
     assert_eq!(guards(source), Vec::<String>::new());
 }
 
@@ -285,9 +288,9 @@ fn a_local_s_length_ordered_against_a_computed_bound_is_a_guard_of_it_beside_its
         .map(|it| (format!("{} {} {} {} {}", it.name, it.subject, it.test, it.operator.unwrap_or_default(), it.line), it.site, it.spelled))
         .collect();
     assert_eq!(found, [
-        ("rows length compare >= 5".to_owned(), Some("rows@5:7".to_owned()), Some("rows.length - 1 >= maxLines".to_owned())),
+        ("rows length bound >= 5".to_owned(), Some("rows@5:7".to_owned()), Some("rows.length - 1 >= maxLines".to_owned())),
         ("rows value member  5".to_owned(), Some("rows@5:7".to_owned()), None),
-        ("lines length compare > 6".to_owned(), Some("lines@6:10".to_owned()), Some("lines.length > maxLines".to_owned())),
+        ("lines length bound > 6".to_owned(), Some("lines@6:10".to_owned()), Some("lines.length > maxLines".to_owned())),
         ("lines value member  6".to_owned(), Some("lines@6:10".to_owned()), None),
         // An infinite bound is none that varies: only its member read is a guard.
         ("lines value member  6".to_owned(), Some("lines@6:37".to_owned()), None),
@@ -299,4 +302,15 @@ fn a_local_s_length_ordered_against_a_computed_bound_is_a_guard_of_it_beside_its
     let mut passed = wrapped(source);
     passed.sort();
     assert_eq!(passed, read);
+}
+
+#[test]
+fn a_local_s_length_ordered_against_a_computed_bound_is_read_where_its_member_read_already_is() {
+    // A loop's test runs once an iteration: the order passes no subject through that the `.length` read does not.
+    let source = "export function f(x: number) {\n  const rows = load(x);\n  for (let i = 0; i < rows.length; i++) out.push(rows[i]);\n}\n";
+    let sites: Vec<String> = guards_of(source, "f.ts").expect("it parses").into_iter().flat_map(|function| function.guards)
+        .map(|it| format!("{} {} {}", it.test, it.site.unwrap_or_default(), it.spelled.unwrap_or_default()).trim_end().to_owned())
+        .collect();
+    assert_eq!(sites, ["bound rows@3:23 rows.length > i", "member rows@3:23", "member rows@3:50"]);
+    assert_eq!(wrapped(source), ["rows@3:23", "rows@3:50"]);
 }

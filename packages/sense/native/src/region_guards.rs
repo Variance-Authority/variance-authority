@@ -77,14 +77,14 @@ pub struct ParameterGuard {
     pub name: String,
     /// What is tested: `value`, its `typeof`, or its `length`.
     pub subject: String,
-    /// `truthy`, `compare`, `nullish` (`??`, `?.`), or `member`: a member read of a path, which throws on a nullish one.
+    /// `truthy`, `compare`, `nullish` (`??`, `?.`), `member`: a member read of a path, which throws on a nullish one, or
+    /// `bound`: a length ordered against what no literal spells, which tells only the empty length apart.
     pub test: String,
     /// A comparison's operator, with the subject on its left: `===`, `<`, ….
     pub operator: Option<String>,
     /// What a comparison compares with, as JSON: `0`, `"a"`, `null`.
     pub literal: Option<String>,
-    /// For a length ordered against what no literal spells, the comparison with the length on its left:
-    /// `second.length - 1 <= index`. Its bound varies by case, so only the empty length is told apart by it.
+    /// For a `bound` test, the comparison as its text reads, with the length on its left: `second.length - 1 <= index`.
     pub spelled: Option<String>,
     /// The guard's line, from 1.
     pub line: u32,
@@ -299,7 +299,7 @@ impl Guards<'_> {
         let Some((array, bound)) = bounded(object, &subject, operator, with) else { return };
         let Some(symbol) = self.param(array) else { return };
         let spelled = Some(bound.spelled(self.source));
-        self.found.push(Found { symbol, subject: Subject::Length, test: "compare", operator: Some(bound.operator), literal: None, spelled, at });
+        self.found.push(Found { symbol, subject: Subject::Length, test: "bound", operator: Some(bound.operator), literal: None, spelled, at });
     }
 }
 

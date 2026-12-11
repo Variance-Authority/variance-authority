@@ -81,7 +81,7 @@ export function statesOf(
   limit = Infinity,
 ): ArgumentStates {
   // A guard whose bound varies by case sends no call a way the notes show, so it is no axis.
-  const ordered = guards.filter((guard) => guard.spelled == null).sort((a, b) => a.line - b.line);
+  const ordered = guards.filter((guard) => guard.test !== 'bound').sort((a, b) => a.line - b.line);
   const axes = ordered.map((guard) => ({ line: guard.line, guard: guardText(guard) }));
   if (ordered.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
   const names = [...new Set(ordered.map((guard) => guard.name))];

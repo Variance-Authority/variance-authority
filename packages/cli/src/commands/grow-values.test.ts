@@ -83,6 +83,7 @@ describe('variance grow --function, on what its cases handed', () => {
     told.stories = new Map([[CHARGES, ['handed second=ref1 Array(3)']], [USES, ['handed second=ref2 Array(2)']]]);
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain(['    second: handed Array(n) ×2', '      not handed, empty at line 3 (second.length - 1 <= index): Array(0)'].join('\n'));
+    expect(await values(root)).toMatchObject([{ params: [{ name: 'second', unhanded: [{ class: 'Array(0)', tier: 1, line: 3, guard: 'second.length - 1 <= index', empty: true }] }] }]);
     // Its bound varies by case, so it sends no call a way the notes show: it is no axis of a state.
     expect(out).not.toContain('states, by');
   });

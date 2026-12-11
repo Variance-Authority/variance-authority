@@ -96,7 +96,7 @@ describe('the values of a function\'s parameters', () => {
   });
 
   // remeda `zip`'s lazy path at 6d956a96: `done: index >= second.length - 1`, its bound the arrow's own `index`.
-  const BOUNDED: ParameterGuard = { name: 'xs', subject: 'length', test: 'compare', operator: '<=', literal: null, spelled: 'xs.length - 1 <= index', line: 85 };
+  const BOUNDED: ParameterGuard = { name: 'xs', subject: 'length', test: 'bound', operator: '<=', literal: null, spelled: 'xs.length - 1 <= index', line: 85 };
 
   it.each([
     ['an array', ['handed xs=ref1 Array(3)', 'handed xs=ref2 Array(2)'], 'Array(0)'],
@@ -109,10 +109,12 @@ describe('the values of a function\'s parameters', () => {
   it.each([
     ['an empty one was handed', [BOUNDED], ['handed xs=ref1 Array(0)', 'handed xs=ref2 Array(2)'], []],
     ['no array or string was handed', [BOUNDED], ['handed xs=ref1 Object'], []],
-    ['the bound varies but the value is no length', [{ ...BOUNDED, subject: 'value' }], ['handed xs=ref1 Array(2)'], []],
     // The literal guard names it first, and once.
-    ['a literal bound names it first', [{ ...BOUNDED, literal: '0', spelled: null, operator: '===', line: 2 } as ParameterGuard, BOUNDED], ['handed xs=ref1 Array(2)'],
+    ['a literal bound names it first', [{ ...BOUNDED, test: 'compare', literal: '0', spelled: null, operator: '===', line: 2 } as ParameterGuard, BOUNDED], ['handed xs=ref1 Array(2)'],
       [{ class: 'Array(0)', tier: 1, line: 2, guard: 'xs.length === 0' }]],
+    // The literal guard's row keeps its line, though the bound reads the length first.
+    ['a literal bound names it below the bound', [{ ...BOUNDED, line: 2 }, { ...BOUNDED, test: 'compare', literal: '0', spelled: null, operator: '===', line: 5 } as ParameterGuard], ['handed xs=ref1 Array(2)'],
+      [{ class: 'Array(0)', tier: 1, line: 5, guard: 'xs.length === 0' }]],
   ])('names no other empty length where %s', (_, guards, notes, unhanded) => {
     const [xs] = valuesOf(['xs'], guards, notes.map((note, at) => ({ case: `c${at}`, notes: [note] })));
     expect(xs!.unhanded.filter((one) => one.class === 'Array(0)' || one.class === "''" || one.empty === true)).toEqual(unhanded);

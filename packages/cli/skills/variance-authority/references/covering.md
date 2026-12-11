@@ -629,7 +629,10 @@ goes the way a handed number went: it fails the comparison and its opposite
 both. The empty string or array, at a comparison that orders a length
 against a bound no literal spells, such as `index >= second.length - 1` in a
 function nested in the one `second` is handed to, is listed as empty at that
-line, on the outer function: whatever the bound, no length is below it. A
+line, on the outer function: whatever the bound, no length is below it. An
+infinity, `Infinity` or `Number.POSITIVE_INFINITY`, is no such bound, and a
+guard that compares the length with a literal and lists the empty one keeps
+it at its own line. A
 local's length counts too, as `lines.length > maxLines` lists `Array(0)` for
 `lines`, returned or held, beside the nullish two its member read there tells
 apart. The guard is shown with the length on its left. A falsy candidate that a condition or `??` sends where a
