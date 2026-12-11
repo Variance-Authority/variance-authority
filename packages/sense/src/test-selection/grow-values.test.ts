@@ -138,6 +138,13 @@ describe('the values of a function\'s parameters', () => {
     expect(n!.unhanded).toEqual([{ class: 'NaN', tier: 1, line: 150, guard: 'n <= 0', unordered: true }]);
   });
 
+  it('names NaN at a later guard that sends it where no handed number went, before an earlier one it is only unordered at', () => {
+    const AT_MOST_ZERO: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '<=', literal: '0', line: 2 };
+    const AT_LEAST_ZERO: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '>=', literal: '0', line: 3 };
+    const [n] = valuesOf(['n'], [AT_MOST_ZERO, AT_LEAST_ZERO], [{ case: 'a', notes: ['handed n=5'] }]);
+    expect(n!.unhanded.find((one) => one.class === 'NaN')).toEqual({ class: 'NaN', tier: 1, line: 3, guard: 'n >= 0' });
+  });
+
   it.each([
     ['a length', { subject: 'length', literal: '0' }],
     ['a string', { subject: 'value', literal: '"m"' }],
