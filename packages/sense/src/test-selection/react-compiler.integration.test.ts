@@ -106,7 +106,7 @@ describe('React Compiler ahead of the probes', () => {
     expect(then).toMatch(/^if \(count > 9\) \{\s+__va\(1\), __va\(2\), __va\(3\);/);
     expect(then).not.toContain('__va(4)');
     expect(badge).toMatch(/=> \(__va\(3\), console\.log\(label\)\)/);
-    expect(badge).toMatch(/return \(__vaL \|\| __vaT\)\(1, \"<Badge\", t2\);\s+\} else (?:\{\s+)?__va\(4\);/);
+    expect(badge).toMatch(/return \(__vaL \|\| __vaT\)\(1, "<Badge", t2\);\s+\} else (?:\{\s+)?__va\(4\);/);
     expect(badge.slice(badge.indexOf('__va(4)'))).toMatch(/__va\(5\);\s+const text = open \?/);
     // The compiler maps the component's closing brace to the end of its last
     // statement, in the region after the branch, and that brace is the
