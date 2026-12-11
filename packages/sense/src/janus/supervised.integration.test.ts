@@ -16,10 +16,13 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-/** Whether `pid` still runs: one killed lingers as a zombie until its parent reaps it, and that one runs nothing. */
+/** Whether `pid` still runs: one killed lingers as a zombie until its parent reaps it, and that one runs nothing, and a kill lands only when the process is next scheduled, so it is read a few times before it counts as running. */
 function alive(pid: number): boolean {
-  const state = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
-  return state !== '' && !state.startsWith('Z');
+  for (let reads = 0; reads < 20; reads += 1) {
+    const state = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
+    if (state === '' || state.startsWith('Z')) return false;
+  }
+  return true;
 }
 
 describe('supervised', () => {
