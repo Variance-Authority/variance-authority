@@ -2,6 +2,7 @@
 //! test or source, and the trees of `HEAD` that hold source.
 
 use super::*;
+use crate::path::is_test_path;
 use crate::git_fixture;
 
 fn kinds() -> PathKinds {

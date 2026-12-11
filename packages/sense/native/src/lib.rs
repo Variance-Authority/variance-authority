@@ -100,6 +100,7 @@ mod journey_compose;
 mod journey_forks;
 mod journey_format;
 mod journey_graph;
+mod journey_groups;
 mod journal_files;
 mod journal_scan;
 mod journey_journal;

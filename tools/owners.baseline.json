@@ -431,6 +431,11 @@
   },
   {
     "idiom": "timer",
+    "at": "packages/sense/src/test-selection/case-breaks.cts",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
     "at": "packages/sense/src/test-selection/index-lock.ts",
     "count": 1
   },
@@ -517,11 +522,6 @@
   {
     "idiom": "atomic-write",
     "at": "packages/sense/src/test-selection/stage.ts",
-    "count": 1
-  },
-  {
-    "idiom": "timer",
-    "at": "packages/sense/src/test-selection/vitest-case-breaks.cts",
     "count": 1
   },
   {

@@ -81,6 +81,18 @@ load no record saw and no graph follows, so a test they reach has no standing
 record: dropping it can skip a test the checkout's own change breaks. The cost
 is the mainline's reach since the record, and it ends when M's record publishes.
 
+**A checkout that changed only Markdown no test reads is the exception.** When
+every file changed from M to the working tree, untracked ones included, is
+Markdown that the record holds nothing about, no edge of the working tree's graph
+reaches, no recorded test declares as a precondition and no suite names in
+`before`, the tree runs as M does. The tests M's commits reach are left to the
+mainline, and the answer counts them. One file that fails any of these, or that
+the checkout deleted or renamed, and the selection is as above; so is a checkout
+that changed nothing, which is the mainline's own job. What this does not guard:
+the mainline's commits past the record make a test read, through `fs` or a
+computed load, the Markdown the checkout changes. No record holds that read yet,
+so the test runs at the mainline's next record, not on the branch.
+
 ## Consequences
 
 The valve is cheap where it matters and expensive only where it should be. Every

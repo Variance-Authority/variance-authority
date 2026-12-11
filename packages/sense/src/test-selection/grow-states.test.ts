@@ -88,13 +88,52 @@ describe('the states a function\'s calls reached, and those its guards allow tha
   });
 
   it('names a way a handed value took by that value where its class goes both ways, not by a class the case already holds', () => {
-    // A length guard is put no number across its literal, so `Array(n)` goes both ways.
+    // Both lengths the guard could be put were handed, so neither is offered, and `Array(n)` goes both ways.
     const LONG: ParameterGuard = { name: 'xs', subject: 'length', test: 'compare', operator: '>', literal: '2', line: 2 };
     const states = statesOf([], [LONG, NOT_S], [
       { case: 'A', notes: ["handed xs=ref1 Array(2), s='a'"] },
       { case: 'B', notes: ["handed xs=ref1 Array(3), s=''"] },
     ]);
     expect(states.missing.find((state) => state.outcomes.join() === 'true,truthy')).toEqual({ outcomes: ['true', 'truthy'], like: 'A', but: [{ name: 'xs', value: 'ref1 Array(3)' }] });
+  });
+
+  it('names the state past a length limit no call crossed by a length past it', () => {
+    const LIMIT: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '100', line: 2 };
+    const states = statesOf(['s'], [LIMIT], [{ case: 'a', notes: ["handed s='abc'"] }]);
+    expect(states.missing).toContainEqual({ outcomes: ['true'], like: 'a', but: [{ name: 's', value: 'length 101' }] });
+  });
+
+  it.each([
+    // Most strings of a length equal no one literal, so the literal names the state that equals it.
+    ['===', '1', '===', '"a"', "'abc'", 'true,true', ["'a'"]],
+    ['===', '1', '===', '"a"', "'abc'", 'true,false', ['length 1']],
+    ['===', '3', '!==', '"aaa"', "'a'", 'true,false', ["'aaa'"]],
+    ['>', '3', '===', '"json"', "'x'", 'true,false', ['length 4']],
+    // A string's order is in its letters, which a length does not say.
+    ['>', '5', '>', '"b"', "'c'", 'true,false', []],
+  ])('where length %s %s and the value %s %s are asked and %s was handed, names the state %s by %j', (sized, length, operator, literal, shown, outcomes, values) => {
+    const guards = [
+      { name: 's', subject: 'length', test: 'compare', operator: sized, literal: length, line: 2 },
+      { name: 's', subject: 'value', test: 'compare', operator, literal, line: 3 },
+    ] as ParameterGuard[];
+    const states = statesOf(['s'], guards, [{ case: 'a', notes: [`handed s=${shown}`] }]);
+    expect(states.missing.filter((state) => state.outcomes.join() === outcomes).flatMap((state) => state.but.map((one) => one.value))).toEqual(values);
+  });
+
+  it('names the array a length guard asks for where the cases handed a string and an array', () => {
+    const guards: ParameterGuard[] = [
+      { name: 's', subject: 'typeof', test: 'compare', operator: '===', literal: '"string"', line: 2 },
+      { name: 's', subject: 'length', test: 'compare', operator: '===', literal: '2', line: 3 },
+    ];
+    const states = statesOf(['s'], guards, [{ case: 'a', notes: ["handed s='a'"] }, { case: 'b', notes: ['handed s=ref1 Array(1)'] }]);
+    const named = (outcomes: string): string[] => states.missing.filter((state) => state.outcomes.join() === outcomes).flatMap((state) => state.but.map((one) => one.value));
+    expect([named('true,true'), named('false,true')]).toEqual([['length 2'], ['Array(n)']]);
+  });
+
+  it('names no state by a length where a story cut a handed string short', () => {
+    const LIMIT: ParameterGuard = { name: 's', subject: 'length', test: 'compare', operator: '>', literal: '100', line: 2 };
+    const states = statesOf(['s'], [LIMIT], [{ case: 'a', notes: ["handed s='abc'"] }, { case: 'b', notes: [`handed s='${'a'.repeat(39)}…'`] }]);
+    expect(states.missing.flatMap((state) => state.but).filter((one) => one.value.startsWith('length'))).toEqual([]);
   });
 
   it('stops at its limit nearest first, and counts every state none reached without listing them', () => {

@@ -140,6 +140,11 @@ not refused: the answer is `preconditionOf`, every test file that loaded it, and
 no case. Those are the files `variance select` selects on a change to it, whole.
 `--line` and `--function` get the same answer, since no line of it was measured.
 
+A test file has no recorded line either: the record holds its cases. It is
+refused with their number and the question to ask instead, `variance ask
+test-composition --file <test file>`, and as `test` under `--format json`. Only
+the suites that hold its cases say so; one that never loaded it is left out.
+
 ## Nothing recorded is refused, not empty
 
 An empty list reads as *no test covers this line*, so a missing index is
@@ -579,6 +584,11 @@ The candidates no case handed are:
 - the rest of each handed class's family;
 - the literals the function compares a parameter with, and the number just
   across a number that `<`, `<=`, `>` or `>=` compares it with;
+- the same for a number its `.length` is compared with, named by the length, such
+  as `length 101` for `name.length > 100`: a string or an array, as the cases
+  handed, and a string where they handed both. No length is named where a story
+  cut a handed string short, where a handed value has that length, or where a
+  class of the family says as much, such as `Array(n)` for `items.length > 1`;
 - `undefined` and `null`.
 
 Each candidate is put to the function's guards on its parameters:

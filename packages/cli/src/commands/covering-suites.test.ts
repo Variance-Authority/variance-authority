@@ -175,6 +175,34 @@ describe('a line asked of a repository that declares suites', () => {
     expect(answer.out).not.toContain('Not loaded by');
   });
 
+  const TEST_FILE = '`src/pay.test.ts` is a test file: the record holds its 1 case, not its lines, so no region of it can be said. '
+    + 'To ask what its tests ran: `variance ask test-composition --file src/pay.test.ts`.';
+
+  it.each([[], ['--format', 'refs']])('says a test file is one, from the suite holding its cases, and nothing from a suite that never loaded it %s %s', async (...format) => {
+    const answer = await ask(['covering', '--file', 'src/pay.test.ts', '--root', root, ...format]);
+
+    expect(answer.out).toContain(`unit (unit): ${TEST_FILE}\n`);
+    expect(answer.out).not.toContain('never loaded');
+    expect(answer.out).not.toContain('stories');
+  });
+
+  it('refuses a test file as `test` under `--format json`, and no suite as `unloaded`', async () => {
+    const answer = await ask(['covering', '--file', 'src/pay.test.ts', '--root', root, '--format', 'json']);
+
+    const said = JSON.parse(answer.out) as { suites: Record<string, unknown>[] };
+    expect(said.suites.map((one) => [one['suite'], one['refused']])).toEqual([['unit', 'test'], ['checkout', 'unrecorded']]);
+    expect(said.suites[0]!['reason']).toBe(TEST_FILE);
+  });
+
+  it('refuses a test file under `--suite`, with the cases narrowed by a precondition or not', async () => {
+    for (const narrowed of [[], ['--where', 'plan=free']]) {
+      const answer = await ask(['covering', '--file', 'src/pay.test.ts', '--suite', 'unit', '--root', root, '--format', 'json', ...narrowed]);
+      expect(answer.code).toBe(2);
+      expect(JSON.parse(answer.out)).toEqual({ refused: 'test' });
+      expect(answer.err).toContain(TEST_FILE);
+    }
+  });
+
   it('reads one suite alone under `--suite`, in the shape a repository with one record answers', async () => {
     const answer = await ask(['covering', '--file', 'src/pay.ts', '--line', '12', '--suite', 'unit', '--root', root, '--format', 'json']);
 

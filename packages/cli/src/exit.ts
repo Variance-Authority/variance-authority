@@ -96,23 +96,15 @@ export class OperatorError extends Error {
 }
 
 /**
- * The refusals a program branches on. `unrecorded`: the project has no
- * recording to ask, so asking again changes nothing until a run writes one —
- * an editor stops asking instead of starting a process per keystroke.
- * `unloaded`: the record holds no row for the file because the run never loaded
- * it, which is a statement about the suite, not about the file's tests.
- * `undiffed`: a base's regions are paired with the current ones only through
- * the diff from the commit the base was recorded at, and that diff cannot be
- * read here: the base names a commit this clone lacks or cannot diff from, or
- * a base asked for by name — `--against`, `--cases last` — names no commit, or
- * `covering --since` names a ref that reads as no diff. A review that would
- * report its other evidence fails on this one instead of leaving it out. A review of the runs at one commit whose retired layer names
- * no commit is not refused: that is the record's own state, and the review
- * carries the same sentence as `motion.undiffed`, comparing nothing.
- * `older`: the record holds no row for the file because the commit it was made
- * at did not hold the file: a record older than the file.
+ * The refusals a program branches on:
+ * - `unrecorded`: no recording to ask until a run writes one, so an editor stops asking.
+ * - `unloaded`: the run never loaded the file, which says nothing of the file's tests.
+ * - `undiffed`: the diff from the commit a base was recorded at, or from the ref
+ *   asked for, cannot be read here, so a review fails instead of leaving it out.
+ * - `older`: the record was made at a commit that did not hold the file.
+ * - `test`: a test file, recorded by its cases, so it has no line to ask about.
  */
-export type RefusalKind = 'unrecorded' | 'unloaded' | 'undiffed' | 'older';
+export type RefusalKind = 'unrecorded' | 'unloaded' | 'undiffed' | 'older' | 'test';
 
 /**
  * Whether an error is a statement about the operator's configuration.

@@ -14,21 +14,25 @@ condition, operator and value of a function's own code is broken on its own
 too, a fine break: a condition negated, `&&` and `||` swapped, a comparison at
 its edge, a number bumped, a call statement or an object's property removed.
 `--name <name>` asks one test of the file, and `--source <path>` breaks only the
-regions of one source file; the two compose. Under Vitest the breaks share a few
+regions of one source file; the two compose. Under Vitest and Jest the breaks share a few
 runs: the file is served with each break behind a switch of its own, its tests
 are split across as many runs as go at once, and each test that entered a
 break is repeated in its run once per break its attempt with nothing broken
-reached, with that switch on alone, then once more with nothing broken. A break
+reached, with that switch on alone, and once more with nothing broken after
+each group of those and after the last. A break
 those runs cannot judge gets a run of its own, fewest other tests first, up to
 20 breaks: one reached as its module loads, in a hook outside any test or in a
 process the test starts, one
-whose test failed or was skipped with nothing broken or ended its last attempt
-otherwise than its first, one its test did not reach with the switch on, every
-break entered by a test running `concurrent`, expected to fail, or repeated or
+whose test failed or was skipped with nothing broken, one whose group
+has an attempt with nothing broken on either side that ended otherwise than
+the first, one its test did not reach with the switch on, every
+break entered by a test running `concurrent`, running twice under one full
+name, expected to fail, or repeated or
 retried by the project, and every break under a runner without that seam. A
 shared run that goes quiet under a break, or exits under it on its own as a worker
 out of memory does, leaves that break to a run of its own, and the breaks it
-had not reached go to another shared run; one stopped at its whole deadline
+had tried since its last attempt with nothing broken, or had not reached, go to
+another shared run; one stopped at its whole deadline
 does neither. A fine break those runs judged some of its tests in answers with
 those, and counts each other judged test as not judged; one they judged no
 test of says so. One they could not judge at all gets a run of its own after
@@ -79,8 +83,8 @@ A function with no fine break has no row that can read proven.
 
 A fine break changes one condition, operator, value, call or property and
 leaves the rest of the region working, so only its row counts the tests that
-proved it. Only Vitest tries fine breaks:
-under Jest, Rstest and Playwright no row reads proven. Every region is broken,
+proved it. Vitest tries fine breaks, and so does Jest with jest-circus, its default runner:
+under Rstest and Playwright no row reads proven. Every region is broken,
 however its tests check: a test that judges by throwing, with no `expect`
 called, is judged by what each break makes it do, like any other.
 
@@ -89,15 +93,19 @@ passed with the region broken: its assertions read nothing that region does, or
 accept what its break gives as well, as `not.toBe(2)` accepts `undefined`, or
 the break changes nothing the test can see, as when the code is equivalent to
 its break. The run cannot tell those apart, so read the region before you write
-the assertion. `Proven` is a test that failed on its own side, whatever its
-error is called: in the asked test file, in a helper the record does not
-probe, or in a library alone, as a property runner that throws a plain `Error`
-when its check fails. A check read what the break changed. `Noticed by code` is
-a test that failed in a file the record probes, as the source crashing on what
-the break gave, the asked file or one it hands its result to: the break was
-felt, but no check names it. A helper the record probes reads so too, since
-the record cannot tell it from source. `Failed
-with no error named` is a test that failed under a fine break where its runner
+the assertion. `Proven` is a test whose check rejected what the break changed:
+it failed on its own side, in the asked test file, in a helper the record does
+not probe, or in a library alone, as a property runner that throws a plain
+`Error` when its check fails. A crash that a library wraps in its own `Error`
+reads so too. `Noticed by code` is a test that code stopped
+before a check did: the break was felt, but no check names it. Either a line
+could not run on what the break gave, wherever it is, and the
+language threw a `TypeError`, `SyntaxError`, `ReferenceError` or `RangeError`;
+or the test failed in a file the record probes, the asked file or one it hands
+its result to. A matcher or a helper that throws a `TypeError` itself reads so
+too, and so does a helper the record probes, which it cannot tell from source.
+When the row names a line of the test that only uses the value, check the value
+before that line. `Failed with no error named` is a test that failed under a fine break where its runner
 named no error, as a process exit: nothing says what stopped it. After each
 count the row says how those tests stopped, where its run's record says:
 `at <path:line>` is the nearest line of the checkout the failure stopped at;
@@ -105,7 +113,13 @@ count the row says how those tests stopped, where its run's record says:
 apart from a failure, Playwright among them; under the others a limit reads as
 the line its error names. `Not reached` is a
 test that passed the break without its run entering the region: that run did
-not exercise it, so the pass says nothing about the test's assertions. `Not
+not exercise it, so the pass says nothing about the test's assertions. Tests of
+one full name in a file, and one test that two projects run, answer as one test:
+it failed when any of them did, and it survived only when each is known to have
+passed. Jest's report does not say which of them it failed, so one that ran to
+its end reads `not judged` there, and with nothing broken it counts as passing
+only when the whole command exits 0; give each test its own name, or ask with a
+command that runs one project. `Not
 judged` is a run that left no record of how the test ended, or a pass that
 entered the function in the run of its own of a fine break the shared runs
 left unjudged, which never shows the break reached. `Hung` is a break
