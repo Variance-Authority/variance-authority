@@ -62,7 +62,7 @@ type FilePatterns = string | RegExp | ReadonlyArray<string | RegExp>;
 /** The subset of a Playwright configuration this reads and rewrites. */
 export interface PlaywrightSelectionConfig {
   readonly use?: object;
-  readonly reporter?: string | ReadonlyArray<string | readonly [string, unknown?]>;
+  readonly reporter?: string | ReadonlyArray<readonly [string, unknown?]>;
   readonly projects?: ReadonlyArray<{ readonly name?: string; readonly use?: object; readonly testIgnore?: FilePatterns }>;
   readonly testIgnore?: FilePatterns;
   readonly globalSetup?: string | readonly string[];
@@ -88,7 +88,7 @@ export interface TestSelection extends ExecutionRecording {
  * reporter that folds what the workers staged, and, given a since commit, run
  * only the files the selection keeps (`selectingFiles`). Everything the
  * configuration had stays: its reporters in their order, Playwright's default
- * named when it had none, and its `babelPlugins` ahead of the cadence cut
+ * (`dot` on CI, `list` elsewhere) named when it had none, and its `babelPlugins` ahead of the cadence cut
  * (`cutSpecs`).
  *
  * The application still needs `testSelectionProbes()` from
@@ -101,10 +101,15 @@ export function withTestSelection<Config extends object = PlaywrightSelectionCon
 ): Config {
   const { selection, ...recording } = options;
   refuseShard(config.shard as PlaywrightShard | null | undefined);
-  // Playwright reads an array `reporter` as tuples and refuses a bare name in one.
-  const reporters = (config.reporter === undefined ? ['list'] : typeof config.reporter === 'string' ? [config.reporter] : config.reporter).map(
-    (reporter) => (typeof reporter === 'string' ? ([reporter] as const) : reporter),
-  );
+  // Playwright reads an array `reporter` as tuples and refuses a bare name in one, so the
+  // entries the wrapper writes are tuples; an array the configuration holds is Playwright's to judge.
+  const reporters: ReadonlyArray<readonly [string, unknown?]> =
+    config.reporter === undefined
+      ? // Playwright's `defaultReporter`: `process.env.CI ? 'dot' : 'list'`.
+        [[process.env['CI'] ? 'dot' : 'list']]
+      : typeof config.reporter === 'string'
+        ? [[config.reporter]]
+        : config.reporter;
   const compile = config['@playwright/test'] as { readonly babelPlugins?: readonly unknown[] } | undefined;
   const build = config['build'] as { readonly external?: readonly string[] } | undefined;
   const drop = selectingFiles(config, recording, selection);
