@@ -21,21 +21,17 @@
 //! Types in the same package are visible with no import. A Java file asks for
 //! each name its body uses where a type can stand, as `<package>.<Name>`, and
 //! the name lands as an import of it would: on the file named after it, which
-//! is where Java's filename rule puts a public type, or on a Kotlin file that
-//! declares it. A name that is neither, such as `String`, is silence, as any
-//! guess is. A Kotlin file asks for its whole package, `<package>.*`, since
-//! what it calls may live in any file.
+//! is where Java's filename rule puts a public type. A name that is no file,
+//! such as `String`, is silence, as any guess is. A Kotlin file asks for its
+//! whole package, `<package>.*`, since what it calls may live in any file.
 //!
 //! ## A Kotlin file need not be named after its class
 //!
 //! `import a.b.parse` may be a top-level function in any file of `a/b/`, so
 //! when the named file is not there, every Kotlin file in the package is the
-//! answer for a Kotlin importer. A Java importer cannot name a top-level
-//! function, which Java sees as a member of a class named after its file, so
-//! its name lands only on the Kotlin files whose top-level types declare it,
-//! or whose file class it is: `HelpersKt` for `helpers.kt`. A
-//! Kotlin file whose declarations are unknown, because it could not be parsed,
-//! may declare any name, so it stays in the answer.
+//! answer. Java has the rule, so Java stops at the file. A Java file's own
+//! name that is no file reaches the Kotlin files of its package the same way,
+//! so a Kotlin class in a file of another name is still found from Java.
 //!
 //! ## Two roots may hold one name
 //!
@@ -114,15 +110,7 @@ pub(crate) struct Index {
     root_of: HashMap<String, String>,
     /// The directories a build file makes a module.
     modules: HashSet<String>,
-    /// The top-level types each Kotlin file declares, by path; a file whose
-    /// declarations are unknown has no entry.
-    kotlin_types: HashMap<String, HashSet<String>>,
 }
-
-/// The declaration kinds a Java file can name from Kotlin. A top-level
-/// function or property is a member of the file's class to Java, which
-/// [`file_class`] names, and a `typealias` is not seen at all.
-const KOTLIN_TYPES: [&str; 4] = ["class", "interface", "enum", "object"];
 
 pub(crate) fn index(world: &World) -> Index {
     let (order, root_of) = roots(world);
@@ -132,32 +120,11 @@ pub(crate) fn index(world: &World) -> Index {
         .filter_map(|path| MODULE_FILES.iter().find_map(|file| path.strip_suffix(file)?.strip_suffix('/')))
         .map(str::to_owned)
         .collect();
-    let kotlin: Vec<&str> = world.below("").par_iter().copied().filter(|path| path.ends_with(".kt")).collect();
-    let kotlin_types = kotlin
-        .iter()
-        .zip(world.parsed(&kotlin))
-        .filter_map(|(path, read)| {
-            let read = read.filter(|read| read.harvested)?;
-            let types = read.symbols.iter().filter(|symbol| KOTLIN_TYPES.contains(&symbol.kind)).map(|symbol| symbol.name.clone());
-            Some(((*path).to_owned(), types.chain(file_class(path)).collect()))
-        })
-        .collect();
-    Index { roots: SourceRoots::of(order, world.below("").iter().copied(), &JVM_FILES), root_of, modules, kotlin_types }
-}
-
-/// The class Kotlin compiles a file's top-level functions and properties into,
-/// as Java names it: `helpers.kt` is `HelpersKt`. A `@file:JvmName` renames it,
-/// and is not read.
-fn file_class(path: &str) -> Option<String> {
-    let stem = path.rsplit('/').next()?.strip_suffix(".kt")?;
-    let mut letters = stem.chars();
-    let first = letters.next()?;
-    Some(format!("{}{}Kt", first.to_uppercase(), letters.as_str()))
+    Index { roots: SourceRoots::of(order, world.below("").iter().copied(), &JVM_FILES), root_of, modules }
 }
 
 /// Every file a JVM import could mean: a whole package, the file the longest
-/// prefix names, or, for a name that is no file, the Kotlin files of its
-/// package: every one for a Kotlin importer, those declaring the name for Java.
+/// prefix names, or, for a Kotlin name that is no file, every Kotlin file of its package.
 pub(crate) fn resolve(world: &World, from: &str, request: &str) -> Vec<String> {
     let index = world.jvm_index();
     let roots = &index.roots;
@@ -185,9 +152,7 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str) -> Vec<String> {
     // Kotlin's exception: the name was never a filename. Its package is.
     if segments.len() > 1 {
         let directory = segments[..segments.len() - 1].join("/");
-        let name = segments[segments.len() - 1];
-        let declares = |path: &&str| !from.ends_with(".java") || index.kotlin_types.get(*path).is_none_or(|types| types.contains(name));
-        let kotlin: Vec<&str> = sources_in(world, roots.holding(top), &directory).filter(|path| path.ends_with(".kt")).filter(declares).collect();
+        let kotlin: Vec<&str> = sources_in(world, roots.holding(top), &directory).filter(|path| path.ends_with(".kt")).collect();
         if !kotlin.is_empty() {
             return kotlin.into_iter().filter(|path| *path != from).map(str::to_owned).collect();
         }

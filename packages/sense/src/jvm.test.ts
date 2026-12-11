@@ -45,6 +45,12 @@ describe('what a JVM file asks for', () => {
     expect(java.requests.map((request) => request.value)).toEqual(['a.b.Config', 'a.b.Object', 'a.b.Point']);
   });
 
+  it('reads the annotation a package-info file puts on its package', () => {
+    const java = readJava(['@Owned', 'package a.b;', ''].join('\n'));
+
+    expect(java.requests.map((request) => request.value)).toEqual(['a.b.Owned']);
+  });
+
   it('asks a Kotlin file for its whole package, since a top-level function may live in any file of it', () => {
     const kotlin = readKotlin('package a.b\n\nclass Thing\n');
 

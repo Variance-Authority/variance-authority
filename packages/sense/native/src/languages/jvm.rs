@@ -187,7 +187,12 @@ fn named_types(root: Node, source: &str, imported: &HashSet<String>) -> Vec<(Str
     // costs a walk down from the root to find.
     preorder(root, |node| {
         match node.kind() {
-            "package_declaration" | "import_declaration" => return false,
+            // A package name is no type, but an annotation on it names one.
+            "package_declaration" => {
+                used.extend(named_children(node).into_iter().filter(|child| matches!(child.kind(), "marker_annotation" | "annotation")).filter_map(|annotation| leftmost(annotation.child_by_field_name("name"))));
+                return false;
+            }
+            "import_declaration" => return false,
             "method_invocation" | "field_access" => used.extend(identifier(node.child_by_field_name("object"))),
             "marker_annotation" | "annotation" => used.extend(leftmost(node.child_by_field_name("name"))),
             // The grammar spells a record pattern's type as a name, not a type.

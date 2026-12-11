@@ -21,7 +21,8 @@ use crate::tree::{basename, stem_key};
 /// file, and witnesses those stems; where a manifest there sends the lookup
 /// further, the resolver's own tries arrive as `candidates`. Other languages read a directory whole — a
 /// Java package, a Swift target — and keep the directory, as a request naming
-/// the repository root does.
+/// the repository root does. A Java file keeps its own directory too, since it
+/// asks its package for each name it uses.
 pub fn witnesses_of<'a>(
     file: &str,
     language: Language,
@@ -36,6 +37,11 @@ pub fn witnesses_of<'a>(
         if stems && !at.is_empty() { stem_key(&parent(at), basename(at)) } else { parent(at) }
     };
     let mut found = BTreeSet::new();
+    // A Java file asks its own package for each name it uses, so a file added
+    // there may answer one that matched nothing, though no edge landed there.
+    if language == Language::Java {
+        found.insert(Ordered(directory.clone()));
+    }
     let mut candidate = |path: &str| {
         let Some(at) = within(path) else { return };
         let at = at.as_str();
