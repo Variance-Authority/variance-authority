@@ -349,18 +349,9 @@ export function countOf(
 }
 
 /**
- * The file graph, read only when the record marks load time on the region the
- * question landed on — or on any block of the module when the question named
- * no region — on a block or a crossing, or when a recorded case stopped and a
- * hole has to be told from a region nobody walked.
- *
- * The case index credits no case with that: a module evaluates once per realm,
- * for whichever case imported it first. The coverage rows at `from` name the
- * test files whose run loaded it, which is how a browser spec that reached it
- * through a page is named; the graph names every case whose file imports the
- * module, and rules out one that mocked it. A question about a region only a
- * case called into never pays for either. Every covering answer, fresh or
- * stale, whole file or one line, decides here.
+ * The loaders of a module, read only when the record marks load time on the region asked about (or any, asked
+ * about none), or a case stopped: the case index credits no case with a load. The coverage rows at `from` name the
+ * test files whose run loaded it; the graph names every importer and rules out one that mocked it.
  */
 export async function loadersOf(
   index: ExecutionIndex,

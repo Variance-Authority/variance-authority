@@ -305,20 +305,9 @@ function sameTests(left: readonly CoveringTest[], right: readonly CoveringTest[]
 }
 
 /**
- * The cases whose files loaded this module: those the record says loaded it
- * ({@link CoveringOptions.loadedBy}), and those whose files import it by the
- * file graph.
- *
- * `affectedBy` is the graph's owner: it walks the edges the scan read and
- * leaves out a file whose mocks cut every trail, which is the reading the
- * file-grain selector gives the same module. The graph adds nothing when it
- * does not hold the module, because then it cannot say who imports it. The
- * record names a file the graph cannot: a page-side module a browser spec
- * reached through the page, not an import. The graph names one the record
- * does not: a file whose realm another file had already loaded the module in.
- * Absent when neither names a recorded case: the flag is only ever set inside
- * a case's run, so somebody loaded the module, and an empty list would say
- * nobody did.
+ * The cases whose files loaded this module: the record's `loadedBy`, which names a spec that reached it through a
+ * page, and the importers `affectedBy` walks, which name a file whose realm another had already loaded it in.
+ * Absent when neither names a recorded case: the flag is set only inside a case's run, so somebody loaded it.
  */
 export function loadersOf(
   index: ExecutionIndex,
