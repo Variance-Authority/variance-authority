@@ -1640,7 +1640,7 @@ parts each package's coverage over its own regions (the figures are
 illustrative):
 
 ```text
-coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests
+coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests; `own` counts every file in the package's folder a suite loaded
                  regions  coverage  own ≤1 hop  own further  consumers only  nothing  unit   e2e    by
   packages/cli   9,790    81.9%     38.2%       43.7%        0.0%            18.1%    72.4%  41.0%
   packages/help  2,327    88.9%     21.4%       57.7%        9.8%            11.1%    79.1%  12.3%  packages/cli 229
@@ -1650,6 +1650,12 @@ run only by other packages' tests
     tools/            210  packages/cli 210
       uses-of.ts      32   packages/cli 32
       uses.ts         28   packages/cli 28
+run by no test
+  packages/cli/src/   1,772
+    generated/        1,204
+      parser.js       1,204
+    commands/         568
+  packages/help/src/  258
 ```
 
 Every share is over the package's own regions, test files left out, and the
@@ -1678,6 +1684,11 @@ left out. A package here is a row of the table, and a file belongs to the
 deepest one that holds it, so a suite kept at the repository root belongs to
 `.` and everything it runs elsewhere is another package's. `--format json`
 lists every file under `ownership`.
+
+The second tree walks the same way down to what no test ran, in the packages
+some test did. *Own* counts every file in the package's folder that a suite
+loaded, generated code and helpers among them, so a low share can be one file:
+the tree names it first, and the reader decides whether it needs a test.
 
 Owning a region is not the same as testing it closely. A package's own
 integration test can reach a helper four imports down, and an import chain can

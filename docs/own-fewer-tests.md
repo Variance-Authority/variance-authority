@@ -374,7 +374,7 @@ kind of suite gets a column of what the package's own tests of that kind ran.
 The figures are illustrative:
 
 ```text
-coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests
+coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests; `own` counts every file in the package's folder a suite loaded
                  regions  coverage  own ≤1 hop  own further  consumers only  nothing  unit   e2e    by
   packages/cli   9,790    81.9%     38.2%       43.7%        0.0%            18.1%    72.4%  41.0%
   packages/help  2,327    88.9%     21.4%       57.7%        9.8%            11.1%    79.1%  12.3%  packages/cli 229
@@ -384,6 +384,12 @@ run only by other packages' tests
     tools/            210  packages/cli 210
       uses-of.ts      32   packages/cli 32
       uses.ts         28   packages/cli 28
+run by no test
+  packages/cli/src/   1,772
+    generated/        1,204
+      parser.js       1,204
+    commands/         568
+  packages/help/src/  258
 ```
 
 A region is the package's own when one of its own tests ran it, whoever else
@@ -392,7 +398,9 @@ other packages' tests ran down to their files, largest first, so the first file
 it names is the first place to ask whether the package needs a test of its own.
 A package is a workspace the root `package.json` names, and a file belongs to
 the deepest one that holds it. A suite you keep at the repository root belongs
-to `.`, so everything it runs in a package counts as another package's.
+to `.`, so everything it runs in a package counts as another package's. The
+second tree walks each package down to what no test ran, so a share left by one
+loaded file, such as generated code, reads as that file.
 
 Owning a region is not testing it closely: a package's own flow test can reach a
 helper four imports down. `--at-distance` counts each region by the nearest test

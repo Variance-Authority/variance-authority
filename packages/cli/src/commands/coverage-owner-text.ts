@@ -7,9 +7,11 @@
  * imports it, and nothing in its own coverage says so. One row per package
  * parts its regions four ways that add up: its own tests ran them from within
  * one import hop, its own tests ran them only from further, only its consumers'
- * tests ran them, or nothing did; then each kind of suite's own tests. The tree
- * under it walks a package down to the files only other packages' tests reach,
- * largest first, so the place a test belongs is the first line read.
+ * tests ran them, or nothing did; then each kind of suite's own tests. Two trees
+ * under it walk a package down to its files, largest first: the regions only
+ * other packages' tests reach, so the place a test belongs is the first line
+ * read, and the regions nothing ran, so a share left by one loaded file, such as
+ * generated glue, is read as that file and not as untested behaviour.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -26,29 +28,31 @@ const NAMED_TESTERS = 3;
 
 type Entries = NonNullable<Coverage['entries']>;
 
-/** A package, a directory or a file, with the regions only other packages' tests ran under it. */
+/** A package, a directory or a file, with the regions it counts under it and who ran them. */
 interface Node {
   name: string;
-  others: number;
+  count: number;
   readonly by: Map<string, number>;
   readonly children: Map<string, Node>;
 }
 
-/** One row per package, then the tree of what only other packages' tests ran. */
+/** One row per package, then the trees of what only other packages' tests ran and what nothing ran. */
 export function ownershipLines(entries: Entries, ownership: readonly OwnedFile[], banded = false): readonly string[] {
   const report = packageReport(entries, ownership, banded);
   if (report === undefined) return [];
   const { packages, shown, header, cells, before, idle } = report;
   const lines = [
-    `coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, ${banded ? 'what no test in the band ran' : 'what nothing ran'}, and each kind of suite's own tests`,
+    `coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, ${banded ? 'what no test in the band ran' : 'what nothing ran'}, and each kind of suite's own tests; \`own\` counts every file in the package's folder a suite loaded`,
     ...table([['', ...header, 'by'], ...shown.map((row) => [`  ${row.from}`, ...cells(row), testers(row.by)])]),
   ];
   if (before > 0) lines.push(`  ${beforeSentence(before)}`);
   if (idle.length > 0) lines.push(`  no test ran: ${idle.join(', ')}`);
-  const { rows, more } = trees(packages, ownership);
-  if (rows.length === 0) return lines;
-  lines.push("run only by other packages' tests", ...table(rows));
-  if (more > 0) lines.push(`  and ${grouped(more)} more packages; --format json lists every file`);
+  for (const [title, by] of TREES) {
+    const { rows, more } = trees(packages, ownership, by);
+    if (rows.length === 0) continue;
+    lines.push(title, ...table(rows));
+    if (more > 0) lines.push(`  and ${grouped(more)} more packages; --format json lists every file`);
+  }
   return lines;
 }
 
@@ -80,9 +84,10 @@ export function ownershipMarkdown(entries: Entries, ownership: readonly OwnedFil
   ];
   if (report.before > 0) lines.push('', `${beforeSentence(report.before)[0]!.toUpperCase()}${beforeSentence(report.before).slice(1)}.`);
   if (report.idle.length > 0) lines.push('', `No test ran: ${report.idle.map((name) => `\`${name}\``).join(', ')}.`);
-  const { rows, more } = trees(report.packages, ownership);
-  if (rows.length > 0) {
-    lines.push('', '```', "run only by other packages' tests", ...table(rows));
+  for (const [title, by] of TREES) {
+    const { rows, more } = trees(report.packages, ownership, by);
+    if (rows.length === 0) continue;
+    lines.push('', '```', title, ...table(rows));
     if (more > 0) lines.push(`  and ${grouped(more)} more packages`);
     lines.push('```');
   }
@@ -232,29 +237,42 @@ function columns(ownership: readonly OwnedFile[], banded: boolean): { header: re
   };
 }
 
-/** The rows of the packages with the most regions only others' tests ran, each walked down to its files. */
-function trees(packages: readonly PackageRow[], ownership: readonly OwnedFile[]): { rows: readonly (readonly string[])[]; more: number } {
-  const roots = packages.filter((row) => row.others > 0).map((row) => tree(row.from, ownership)).sort(larger);
+/** What a tree counts in a file, and the packages whose tests ran it. */
+type Measure = (file: OwnedFile) => { count: number; by: Readonly<Record<string, number>> };
+
+/**
+ * The two trees: what only other packages' tests ran, by whom, and what no test
+ * ran in a package some test did, whose whole is the `nothing` column's.
+ */
+const TREES: readonly (readonly [string, Measure])[] = [
+  ["run only by other packages' tests", (file) => ({ count: file.others, by: file.by })],
+  ['run by no test', (file) => ({ count: file.regions - file.run, by: {} })],
+];
+
+/** The rows of the packages with the most regions the measure counts, each walked down to its files. */
+function trees(packages: readonly PackageRow[], ownership: readonly OwnedFile[], measure: Measure): { rows: readonly (readonly string[])[]; more: number } {
+  const roots = packages.filter((row) => row.run > 0).map((row) => tree(row.from, ownership, measure)).filter((root) => root.count > 0).sort(larger);
   const rows: (readonly string[])[] = [];
   for (const root of roots.slice(0, NAMED_PACKAGES)) walk(root, 1, rows);
   return { rows, more: Math.max(0, roots.length - NAMED_PACKAGES) };
 }
 
-/** The package's files only other packages' tests reached, nested by directory. */
-function tree(from: string, ownership: readonly OwnedFile[]): Node {
+/** The package's files the measure counts regions in, nested by directory. */
+function tree(from: string, ownership: readonly OwnedFile[], measure: Measure): Node {
   const root = node(`${from}/`);
   for (const file of ownership) {
-    if (file.owner !== from || file.others === 0) continue;
+    const { count, by } = measure(file);
+    if (file.owner !== from || count === 0) continue;
     const parts = (from === '.' ? file.file : file.file.slice(from.length + 1)).split('/');
     let at = root;
-    add(at.by, file.by);
-    at.others += file.others;
+    add(at.by, by);
+    at.count += count;
     parts.forEach((part, depth) => {
       const name = depth === parts.length - 1 ? part : `${part}/`;
       let child = at.children.get(name);
       if (child === undefined) at.children.set(name, (child = node(name)));
-      child.others += file.others;
-      add(child.by, file.by);
+      child.count += count;
+      add(child.by, by);
       at = child;
     });
   }
@@ -268,12 +286,12 @@ function walk(at: Node, depth: number, rows: (readonly string[])[]): void {
     if (!only!.name.endsWith('/')) break;
     at = { ...only!, name: `${at.name}${only!.name}` };
   }
-  rows.push([`${'  '.repeat(depth)}${at.name}`, grouped(at.others), testers(at.by)]);
+  rows.push([`${'  '.repeat(depth)}${at.name}`, grouped(at.count), testers(at.by)]);
   const children = [...at.children.values()].sort(larger);
   for (const child of children.slice(0, NAMED_CHILDREN)) walk(child, depth + 1, rows);
   if (children.length > NAMED_CHILDREN) {
     const rest = children.slice(NAMED_CHILDREN);
-    rows.push([`${'  '.repeat(depth + 1)}and ${grouped(rest.length)} more`, grouped(rest.reduce((sum, child) => sum + child.others, 0)), '']);
+    rows.push([`${'  '.repeat(depth + 1)}and ${grouped(rest.length)} more`, grouped(rest.reduce((sum, child) => sum + child.count, 0)), '']);
   }
 }
 
@@ -286,7 +304,7 @@ function testers(by: ReadonlyMap<string, number>, name: (owner: string) => strin
 }
 
 function node(name: string): Node {
-  return { name, others: 0, by: new Map(), children: new Map() };
+  return { name, count: 0, by: new Map(), children: new Map() };
 }
 
 function add<Key extends string>(into: Map<Key, number>, counts: Readonly<Partial<Record<Key, number>>>): void {
@@ -294,5 +312,5 @@ function add<Key extends string>(into: Map<Key, number>, counts: Readonly<Partia
 }
 
 function larger(left: Node, right: Node): number {
-  return right.others - left.others || codeUnitOrder(left.name, right.name);
+  return right.count - left.count || codeUnitOrder(left.name, right.name);
 }

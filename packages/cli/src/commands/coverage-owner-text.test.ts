@@ -37,6 +37,27 @@ describe('the ownership report at size', () => {
     expect(ownershipMarkdown(listed, files)).toContain('No test ran: `libs/idle`, `plugins/macro`.');
   });
 
+  it('walks each package down to the files nothing ran, the largest first', () => {
+    const files: OwnedFile[] = [
+      { file: 'packages/wasm/lib/glue.js', owner: 'packages/wasm', regions: 1810, run: 773, own: 773, others: 0, by: {} },
+      { file: 'packages/wasm/src/mesh.ts', owner: 'packages/wasm', regions: 1117, run: 944, own: 944, others: 0, by: {} },
+    ];
+
+    const lines = ownershipLines(entries('packages/wasm'), files);
+    const at = lines.indexOf('run by no test');
+
+    expect(lines[0]).toContain("`own` counts every file in the package's folder a suite loaded");
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at + 1]).toMatch(/^ {2}packages\/wasm\/\s+1,210$/u);
+    expect(lines.slice(at + 2, at + 6)).toEqual([
+      expect.stringMatching(/^ {4}lib\/\s+1,037$/u),
+      expect.stringMatching(/^ {6}glue\.js\s+1,037$/u),
+      expect.stringMatching(/^ {4}src\/\s+173$/u),
+      expect.stringMatching(/^ {6}mesh\.ts\s+173$/u),
+    ]);
+    expect(ownershipMarkdown(entries('packages/wasm'), files)).toContain('run by no test');
+  });
+
   it('names three packages that ran a region and counts the rest', () => {
     const by = { 'apps/a': 4, 'apps/b': 3, 'apps/c': 2, 'apps/d': 1 };
 
