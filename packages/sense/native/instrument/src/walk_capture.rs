@@ -172,6 +172,17 @@ pub fn bound(pattern: &BindingPattern, names: &mut Vec<String>) {
     names.extend(pattern.get_binding_identifiers().into_iter().map(|id| id.name.to_string()));
 }
 
+/// Whether a function's body declares `name` at its top: read at the body's start, the name would be that declaration's,
+/// and a `let`, `const` or `class` one would throw in its dead zone.
+pub fn redeclares(body: &FunctionBody, name: &str) -> bool {
+    body.statements.iter().any(|statement| match statement {
+        Statement::VariableDeclaration(it) => it.declarations.iter().any(|it| it.id.get_binding_identifiers().iter().any(|id| id.name == name)),
+        Statement::FunctionDeclaration(it) => it.id.as_ref().is_some_and(|id| id.name == name),
+        Statement::ClassDeclaration(it) => it.id.as_ref().is_some_and(|id| id.name == name),
+        _ => false,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use crate::cut::cut;

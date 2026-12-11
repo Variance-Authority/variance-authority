@@ -10,7 +10,8 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_syntax::number::ToJsString;
 
-use super::{Scope, Walker};
+use super::{Body, Scope, Walker};
+use oxc_span::GetSpan;
 
 impl Walker {
     /// `if#0`, `if#1`, `for#0` — numbered within the path that contains them.
@@ -37,6 +38,19 @@ impl Walker {
         });
         let name = if outer.name.is_empty() { own } else { format!("{}/{own}", outer.name) };
         self.scopes.push(Scope::new(name));
+    }
+
+    /// Keep the name a declaration binds a function or arrow to, for that function's entry: `reached`.
+    pub(super) fn bind(&mut self, id: &BindingPattern, init: &Expression) {
+        if let (BindingPattern::BindingIdentifier(id), Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)) = (id, init) {
+            self.bound = Some((init.span().start, id.name.to_string()));
+        }
+    }
+
+    /// The binding a call reaches the function starting at `start` by, unless its body declares that name again.
+    pub(super) fn reached(&mut self, start: u32, own: Option<String>, body: &Body) -> Option<String> {
+        let bound = self.bound.take_if(|(at, _)| *at == start).map(|(_, name)| name);
+        own.or(bound).filter(|name| !matches!(body, Body::Block(block) if super::capture::redeclares(block, name)))
     }
 
     /// Hand `name` to the child about to be visited, when that child can take one.

@@ -290,9 +290,7 @@ impl Walker {
     /// takes its name, so every other function keeps the address it would have.
     fn entered(&mut self, span: Span, own: Option<String>, params: &FormalParameters, body: Body, arrow: bool, generator: bool) {
         let hint = self.hint.take();
-        let bound = self.bound.take_if(|(start, _)| *start == span.start).map(|(_, name)| name);
-        // The binding a call reaches the function by, unless its body declares the name again.
-        let reached = own.clone().or(bound).filter(|name| !redeclares(&body, name));
+        let reached = self.reached(span.start, own.clone(), &body);
         self.named(own.or(hint));
         let end = match body {
             // A TypeScript overload signature or an `abstract` method has no body at all.
@@ -322,8 +320,7 @@ impl Walker {
             Body::None => (None, None),
         };
         // One number says the probe and what is handed over are one function's.
-        let fired = self.hands(entry);
-        let hands = fired.filter(|_| !generator);
+        let hands = self.hands(entry).filter(|_| !generator);
         let returns = hands.map_or_else(Vec::new, |_| guarded::returns(params, block));
         let marks = !returns.is_empty();
         for (end, name) in returns {
@@ -442,9 +439,7 @@ impl<'a> Visit<'a> for Walker {
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
         self.visit_binding_pattern(&it.id);
         if let Some(init) = &it.init {
-            if let (BindingPattern::BindingIdentifier(id), Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)) = (&it.id, init) {
-                self.bound = Some((init.span().start, id.name.to_string()));
-            }
+            self.bind(&it.id, init);
             self.hint_for(init, |_| match &it.id {
                 BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
                 _ => None,
@@ -502,16 +497,4 @@ impl<'a> Visit<'a> for Walker {
     fn visit_ts_type_alias_declaration(&mut self, _: &TSTypeAliasDeclaration<'a>) {}
     fn visit_ts_interface_declaration(&mut self, _: &TSInterfaceDeclaration<'a>) {}
     fn visit_ts_this_parameter(&mut self, _: &TSThisParameter<'a>) {}
-}
-
-/// Whether a function's body declares `name` at its top: read at the body's start, the name would be that declaration's,
-/// and a `let`, `const` or `class` one would throw in its dead zone.
-fn redeclares(body: &Body, name: &str) -> bool {
-    let Body::Block(body) = body else { return false };
-    body.statements.iter().any(|statement| match statement {
-        Statement::VariableDeclaration(it) => it.declarations.iter().any(|it| it.id.get_binding_identifiers().iter().any(|id| id.name == name)),
-        Statement::FunctionDeclaration(it) => it.id.as_ref().is_some_and(|id| id.name == name),
-        Statement::ClassDeclaration(it) => it.id.as_ref().is_some_and(|id| id.name == name),
-        _ => false,
-    })
 }
