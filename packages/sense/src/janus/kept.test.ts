@@ -153,13 +153,19 @@ describe('what kept verdicts leave an ask to run', () => {
 
 describe('kept strength', () => {
   /** Keep verdicts of `t` on two breaks of `used` and one of `idle`, by the key `protectionOf` keeps a break by: its file and its region's key first. */
-  async function kept(): Promise<string> {
-    const cut = sourceCut(SOURCE, join(ask.root, 'src/m.mjs'), 'presence')!;
+  async function kept(source = SOURCE): Promise<string> {
+    writeFileSync(join(ask.root, 'src/m.mjs'), source);
+    const cut = sourceCut(source, join(ask.root, 'src/m.mjs'), 'presence')!;
     const regions = cut.rows.filter((row) => row.kind === 'module' || row.name === 'used').map((row) => ({ key: regionKey(row), digest: row.digest! }));
     const reads = { preconditions: [{ name: 'test/m.check.mjs', digest: digestString(CHECK) }], modules: [{ module: 'src/m.mjs', digests: [cut.sourceDigest], mode: 'presence' as const, regions }] };
     const used = regionKey({ kind: 'function', name: 'used', path: 'entry', source: true });
     const idle = regionKey({ kind: 'function', name: 'idle', path: 'entry', source: true });
-    const key = (region: string, operator: string) => JSON.stringify(['src/m.mjs', region, 'd', 't', operator]);
+    // The region's own digest and the digest of its whole text, as `protectionOf` keys a break.
+    const key = (region: string, operator: string) => {
+      const row = cut.rows.find((one) => one.source && regionKey(one) === region)!;
+      const block = cut.blocks.find((one) => one.ordinal === row.ordinal)!;
+      return JSON.stringify(['src/m.mjs', region, row.digest, digestString(source.slice(block.start, block.end)), operator]);
+    };
     await keepVerdicts(ask, {
       deadline: 1000,
       tests: new Map([['t', { reads, cases: 1 }]]),
@@ -181,6 +187,14 @@ describe('kept strength', () => {
   it('counts nothing once a region the judged test entered changed', async () => {
     await kept();
     writeFileSync(join(ask.root, 'src/m.mjs'), SOURCE.replace('n * RATE', 'n + RATE'));
+    expect(await keptStrength(ask.root, new Set(['src/m.mjs']))).toEqual(new Map());
+  });
+
+  it('counts nothing of a region whose whole text changed in a function inside it the judged test did not enter', async () => {
+    const nested = 'export function used(n) {\n  const inner = () => {\n    return 1;\n  };\n  return n * 2;\n}\nexport function idle() {\n  return 0;\n}\n';
+    const used = await kept(nested);
+    expect(await keptStrength(ask.root, new Set(['src/m.mjs']))).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 2, survived: 1 }]])]]));
+    writeFileSync(join(ask.root, 'src/m.mjs'), nested.replace('return 1;', 'return 3;'));
     expect(await keptStrength(ask.root, new Set(['src/m.mjs']))).toEqual(new Map());
   });
 });

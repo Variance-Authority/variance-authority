@@ -18,7 +18,7 @@ import { instrumentationId } from '../instrument/identity.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
 import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
 import { writeCoverageBytes } from '../test-selection/record-location.js';
-import type { TestRead } from './extreme.js';
+import { cutOf, type Cut, type TestRead } from './extreme.js';
 import { noticedBy, type ExtremePolicy } from './extreme-policy.js';
 import type { Kept, KeptVerdict, Learnt } from './reuse.js';
 
@@ -130,6 +130,7 @@ export async function keptStrength(root: string, files?: ReadonlySet<string>): P
   // bound: one file per ask of `proves` made in this checkout, not per file of it.
   const names = await readdir(directory).catch(() => [] as string[]);
   const texts = new Map<string, Promise<string | undefined>>();
+  const cuts = new Map<string, Promise<Cut | undefined>>();
   const breaks = new Map<string, Map<string, Map<string, boolean>>>();
   for (const name of names.filter((one) => one.endsWith('.json')).sort(codeUnitOrder)) {
     const store = await readStore(join(directory, name));
@@ -137,11 +138,13 @@ export async function keptStrength(root: string, files?: ReadonlySet<string>): P
     const holding = new Set<string>();
     for (const [test, kept] of Object.entries(store.tests)) if (await readsHold(root, kept.reads, texts)) holding.add(test);
     for (const [key, byTest] of Object.entries(store.verdicts)) {
-      const [file, region] = JSON.parse(key) as [string, string];
+      const [file, region, digest, whole] = JSON.parse(key) as [string, string, string, string];
       if (files !== undefined && !files.has(file)) continue;
       for (const test of Object.keys(byTest)) {
         const kept = heldVerdict(store, holding, key, test);
         if (kept === undefined || (!noticedBy(kept.verdict) && kept.verdict !== 'survived')) continue;
+        const read = store.tests[test]!.reads.modules.find((one) => one.module === file);
+        if (read === undefined || !(await regionStands(root, read, { region, digest, whole }, cuts))) continue;
         const regions = breaks.get(file) ?? breaks.set(file, new Map()).get(file)!;
         const each = regions.get(region) ?? regions.set(region, new Map()).get(region)!;
         each.set(key, each.get(key) === true || noticedBy(kept.verdict));
@@ -149,6 +152,20 @@ export async function keptStrength(root: string, files?: ReadonlySet<string>): P
     }
   }
   return new Map([...breaks].map(([file, regions]) => [file, new Map([...regions].map(([region, each]) => [region, { breaks: each.size, survived: [...each.values()].filter((noticed) => !noticed).length }]))]));
+}
+
+/**
+ * Whether the region a break was kept by still has the text it was judged on: its file's text the test read holds, or
+ * today's cut holds a row of its key and own digest whose whole text, functions inside it included, digests as it did.
+ * The test's reads hold only the regions it entered, and a function inside the region it did not enter can change.
+ */
+async function regionStands(root: string, read: TestRead['modules'][number], kept: { region: string; digest: string; whole: string }, cuts: Map<string, Promise<Cut | undefined>>): Promise<boolean> {
+  if (read.regions === undefined) return true;
+  if (read.mode === undefined) return false;
+  const at = `${read.module}\0${read.mode}`;
+  if (!cuts.has(at)) cuts.set(at, cutOf(root, read.module, read.mode));
+  const cut = await cuts.get(at)!;
+  return cut?.rows.some(({ row, block, key }) => key === kept.region && row.digest === kept.digest && digestString(cut.source.slice(block.start, block.end)) === kept.whole) === true;
 }
 
 async function storeOf(ask: KeptAsk): Promise<Store | undefined> {
