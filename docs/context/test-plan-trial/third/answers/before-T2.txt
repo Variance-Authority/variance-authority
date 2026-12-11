@@ -1,0 +1,83 @@
+# before-T2
+
+| | |
+|---|---|
+| Test file | `packages/react/test/unit/useHover.test.tsx` |
+| Setup commit | `8a0e3b1e7f19`, Variance Authority `d9cf24f36315` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-11T03:56:29Z, 2026-12-11T03:57:44Z |
+| Load averages, start and end | 22.50 14.87 17.09; 18.63 15.72 17.25 |
+| Wall time, turns | 73 s, 11 |
+| Tokens: input, cache written, cache read, output | 16, 41735, 260420, 5994 |
+| Cost at list price | $0.51 |
+| Skill files opened | `variance-testing` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+variance covering --file src/hooks/useHover.ts 2>&1 | head -120
+npx variance covering --file packages/react/src/hooks/useHover.ts 2>&1 | head -150
+npx variance grow --file packages/react/src/hooks/useHover.ts 2>&1 | head -120
+npx variance covering --file packages/react/src/hooks/useHover.ts --format json 2>/dev/null | node -e '
+npx variance ask test-claims --file packages/react/test/unit/useHover.test.tsx --name "$n" 2>&1 | head -40
+```
+
+## Answer, word for word
+
+````markdown
+I read the test file and `src/hooks/useHover.ts`, then checked the coverage record from the last run (8 hours ago, against the current text). I edited nothing. I didn't run the mutation check (`variance proves`), because it temporarily breaks the source file. So the findings below come from coverage and from reading the code, not from mutation results.
+
+## What the file tests
+
+There are 15 cases. All but the last use a small `<App>` that has a `<button>` reference and shows a `role="tooltip"` when open. Grouped by what they cover:
+
+| Group | Tests | What `useHover.ts` code it reaches |
+|---|---|---|
+| Basic open/close | `opens on mouseenter`, `closes on mouseleave` | `onReferenceMouseEnter`, and the close-immediately path of `onReferenceMouseLeave` / `closeWithDelay` |
+| `delay` | `symmetric number`, `open`, `close`, `open with close 0`, `restMs + nullish open delay…` | `getDelay` with a number or object; the timers at 209 and 266; cancelling a pending open on leave |
+| `restMs` | `restMs`, `…always 0 for touch input`, `…mouseOnly is true`, `…minor mouse movement` | `onMouseMove` (499–535), including the tremor threshold, the touch shortcut and the `mouseOnly` guard |
+| Edge cases | `mouseleave on the floating element…`, `does not show after delay if domReference changes`, `reason string` | Clearing the timeout when the reference unmounts; the `reason` argument |
+| Integration | `cleans up blockPointerEvents if trigger changes` | The nested `Popover` with `safePolygon({blockPointerEvents: true})`. **This is the only test in the suite that runs the pointer-events-blocking branch (439–464)** |
+
+## Problems in the existing tests
+
+1. **`mouseleave on the floating element closes it (mouse)` has the wrong name.** It fires `mouseleave` on the button with `relatedTarget` set to the tooltip. It never fires on the floating element. The record shows it runs exactly the same code as `reason string`, so it adds nothing. Either rename it to something like "leaving the reference toward the floating element closes it with a mouse", or make it fire `mouseleave` on the tooltip.
+2. **`reason string` puts its assertion inside `onOpenChange`.** That `expect` runs inside a native event listener. If it throws there, jsdom reports the error instead of rethrowing it, so whether the test fails depends on how Vitest handles unhandled errors. The test also never checks that the callback was called. It would be more reliable to collect the reasons into an array and assert `['hover', 'hover']` at the end.
+3. **`restMs + nullish open delay should respect restMs` only checks a negative.** It asserts the tooltip is absent at 99 ms after a `mouseEnter`, but with `restMs` set, nothing opens on enter anyway. It never moves the mouse or checks that the tooltip opens at 100 ms, so it would pass even if `restMs` were broken.
+4. **`does not show after delay if domReference changes` changes two things at once.** The rerender removes the reference and also drops `delay={1000}`. The test means "unmounting the reference cancels the pending open", so it should keep `delay`.
+5. **`cleans up blockPointerEvents if trigger changes` checks its target only indirectly.** Its only explicit assertions are "this text is in the document". It catches leftover `pointer-events: none` only because `user.click` throws on such elements. It never reads `body.style.pointerEvents` or the `data-…safe-polygon` attribute. It also switches to real timers and only restores fake timers on its last line, so if it fails, the fake-timer setup is never restored.
+6. **Minor:** the manual `cleanup()` calls are redundant, since Testing Library cleans up automatically with globals and a setup file. They are also applied inconsistently: four tests omit them.
+
+## What it misses
+
+The record lists 7 regions that **no test in the package** runs:
+
+- `getDelay` with a touch pointer type returning 0 (46–48), and `delay` passed as a function (56–58)
+- `restMs` passed as a function (66–68)
+- The document-level `mouseleave` handler `onLeave`, which closes the tooltip when the pointer leaves the window while `handleClose` is set (176–180)
+- `handleClose` while closed, clearing the pending timeout (290–292)
+- The `onClose` callback from `safePolygon` that closes with reason `'safe-polygon'` (302–304)
+- The `isClickLikeOpenEvent` early return in `onScrollMouseLeave` (335)
+
+These run in other files but not in this one:
+
+- **The whole `handleClose` / `safePolygon` path** (294–313, 337–349). This file only reaches it through the large Popover test, and otherwise relies on `FloatingFocusManager` tests.
+- `onFloatingMouseEnter` cancelling a close delay, and `onFloatingMouseLeave` closing after a delay.
+- On touch, leaving the reference toward the floating element should keep it open (322–323).
+- `enabled: false` and `move: false` are never tested anywhere.
+- A tooltip opened by click should stay open when the pointer leaves. That is only covered by the `useClick` `stickIfOpen` tests.
+
+## How I'd split it
+
+The file mixes isolated unit tests of the hook with one heavy integration test. That one test loads Popover, FloatingFocusManager, FloatingPortal and the positioning middleware just to check one effect. I'd split it into:
+
+1. **`useHover.test.tsx`**: opening, closing, `enabled`, `move`, `mouseOnly`, touch versus mouse, the reason strings, and unmounting the reference.
+2. **`useHover.delay.test.tsx`**: the `delay` block and the `restMs` tests, both with fake timers. Add `delay` and `restMs` as functions, and the touch case of `getDelay`.
+3. **`useHover.safePolygon.test.tsx`**: a minimal `<App handleClose={safePolygon({blockPointerEvents: true})}>`. It should directly assert body and reference `pointerEvents` and the safe-polygon attribute while open and after closing. It should also cover the document `mouseleave` handler, the `'safe-polygon'` close reason, and entering and leaving the floating element with a close delay.
+4. **Move the nested-Popover test** to an integration file next to the Popover/FloatingTree tests, using real timers for the whole file. Keep it there as the end-to-end check for nested trees, including the `parentFloating` reset.
+
+A next step would be to run `variance proves --file packages/react/test/unit/useHover.test.tsx` to find which `useHover.ts` regions these tests wouldn't notice if broken. It temporarily breaks the source and rewrites the coverage record, which is why I didn't run it here.
+````

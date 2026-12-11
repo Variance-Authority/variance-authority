@@ -1,0 +1,83 @@
+# before-S1
+
+| | |
+|---|---|
+| Test file | `packages/xstate-store/test/validate.test.ts` |
+| Setup commit | `8105d890a7df`, Variance Authority `d9cf24f36315` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-11T03:41:21Z, 2026-12-11T03:42:49Z |
+| Load averages, start and end | 16.98 23.88 24.13; 18.12 23.87 24.19 |
+| Wall time, turns | 87 s, 16 |
+| Tokens: input, cache written, cache read, output | 26, 42885, 452157, 6720 |
+| Cost at list price | $0.57 |
+| Skill files opened | `variance-testing` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+variance covering --file packages/xstate-store/src/validate.ts 2>&1 | head -60
+npx variance covering --file packages/xstate-store/src/validate.ts 2>&1 | head -70
+npx variance covering --file packages/xstate-store/src/validate.ts --format json 2>/dev/null | jq -c '.. | objects | select(has("state")) | select(.state != null and .state != "walked") | {lines: (.lines // .range // .start), state, cases: ((.cases // []) | map(.name? // .) )}' | head -40
+npx variance covering --file packages/xstate-store/src/validate.ts --format json 2>/dev/null | jq -c '.. | objects | select(has("state")) | select(.state != null and .state != "walked")' | cut -c1-600
+timeout 500 npx variance proves --file packages/xstate-store/test/validate.test.ts --source packages/xstate-store/src/validate.ts -- npx vitest run packages/xstate-store/test/validate.test.ts 2>&1 | tail -60
+npx variance proves --file packages/xstate-store/test/validate.test.ts --source packages/xstate-store/src/validate.ts -- npx vitest run packages/xstate-store/test/validate.test.ts 2>&1 | tail -60
+npx variance proves --file packages/xstate-store/test/validate.test.ts --source packages/xstate-store/src/validate.ts -- npx vitest run packages/xstate-store/test/validate.test.ts > /tmp/proves-validate.txt 2>&1
+```
+
+## Answer, word for word
+
+````markdown
+The file runs nearly every line of `src/validate.ts`: only line 163 never runs. But many of its assertions only check that *some* `StoreValidationError` was thrown, not which one or what it holds. I checked this with `variance proves`, which breaks the source one piece at a time and reruns the tests. The source and working tree are as they were.
+
+## What it tests
+It has 15 tests of the `validateSchemas()` store extension:
+- **Initial context** is checked when the extension is applied (l.14).
+- **Event payloads:** a bad payload throws, `can` returns false, and context stays unchanged (l.26).
+- **Context after a transition** is checked (l.50).
+- **Emitted payloads** are checked before effects run (l.68).
+- **Events and emitted events with no payload** pass when their schema is `{}` (l.93).
+- **Unknown events and unknown emitted events** throw by default (l.120, l.193, l.219), and the `'ignore'` option lets them through (l.239).
+- **Event types added by another extension** (`reset()`) are allowed without a schema (l.271).
+- **Opting out** of individual checks (l.293).
+- **No schemas:** the extension warns in dev and does nothing (l.311).
+- **Async schemas** are rejected (l.330).
+- **Error details** for an invalid event: name, reason, eventType, payload, issues (l.169).
+
+## What it misses
+
+**1. The opt-out test proves nothing.** `can opt out of individual validation areas` (l.293) sends a valid event (`{ by: 1 }`), so it passes whether or not validation is switched off. When `proves` negated the `events` check at `validate.ts:233`, this test still passed. It needs invalid input that goes through because of the flag. `emitted: false` is never tested at all.
+
+**2. Only invalid events have their error fields checked.**
+- **Invalid context** (initial or after a transition) and **invalid emitted events** only assert `toThrow(StoreValidationError)`. Removing `reason`, `context`, `eventType` or `payload` at `validate.ts:151-152` and `181-183` broke no test.
+- **The `payload` field** of unknown-event and unknown-emitted errors goes unchecked too. The tests assert `payload: {}`, but removing the field (`validate.ts:132`, `173`) broke no test.
+- **The error message** is never asserted. `getStoreValidationErrorMessage` can return nothing and every test still passes.
+
+**3. Untested paths:**
+- **Emitted events with no `emitted` schemas** (`validate.ts:162-164`) are never run. That is the rule that a store with only event schemas can emit freely.
+- **Async schemas** are only tested on an event, not on context. That leaves the message for an error with no `eventType` (l.71) untested.
+- **"Before transitions"** (l.26) only checks that context didn't change. That doesn't show the handler never ran: the wrapper throws before anything is saved either way. A spy on the handler would show it.
+- **Emitted listeners:** l.68 checks that the effect didn't run, but not that `store.on('sent', …)` listeners weren't called.
+- **Production mode:** the no-warning path when not in development is never tested.
+- **The extension's pass-through** of other logic properties (`...logic`, l.222) is never asserted; removing the spread broke no test.
+
+**4. Duplicates and smaller problems:**
+- **l.120** is exactly l.193 plus l.219, with the same setup. Delete l.120, or delete the other two.
+- **l.153** repeats the assertion on l.39. Delete it.
+- **l.327:** `warnSpy.mockRestore()` isn't in a `finally` (or `afterEach`), so a failing assertion leaves `console.warn` mocked for later tests.
+- **The `inc` store** is built the same way three times (l.27, l.154, l.170). A small factory would remove that.
+
+## Should it be split?
+Not into separate files. It's 350 lines testing one 256-line module, and every test needs the same setup. Group it with `describe` blocks instead, which also shows where each gap belongs:
+
+1. **`context`**: initial, after transition, error fields, async context schema.
+2. **`events`**: valid, invalid with error details, handler not called, `can` returns false, no-payload events.
+3. **`emitted`**: invalid emitted events (reason/fields), effects and listeners not run, no `emitted` schemas allowed, no-payload emitted events.
+4. **`unknown types`**: event and emitted defaults (the l.193 and l.219 tests), `'ignore'`, event types added by extensions.
+5. **`options`**: one test per opt-out (`context`, `events`, `emitted`), each with invalid input that must get through.
+6. **`setup`**: dev warning when there are no schemas, async schemas rejected, message text.
+
+I didn't add or change any tests.
+````

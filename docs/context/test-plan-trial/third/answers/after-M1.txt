@@ -1,0 +1,70 @@
+# after-M1
+
+| | |
+|---|---|
+| Test file | `test/query.test.ts` |
+| Setup commit | `e32e82a63bab`, Variance Authority `d9cf24f36315` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-11T03:47:11Z, 2026-12-11T03:48:52Z |
+| Load averages, start and end | 12.98 17.50 21.20; 17.00 16.99 20.55 |
+| Wall time, turns | 100 s, 15 |
+| Tokens: input, cache written, cache read, output | 22, 37441, 386742, 8960 |
+| Cost at list price | $0.56 |
+| Skill files opened | `variance-testing`, `variance-testing/references/plan.md`, `variance-authority/SKILL.md` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+pnpm exec variance covering --file src/query.ts --function $f 2>&1 | head -30
+pnpm exec variance covering --file src/utils.ts --function $f 2>&1 | head -20
+pnpm exec vitest run test/query.test.ts 2>&1 | tail -5
+out=$(pnpm exec vitest run test/query.test.ts test/normalize.test.ts test/url.test.ts test/resolve.test.ts test/utilities.test.ts test/parse.test.ts test/encoding.test.ts 2>&1)
+pnpm exec vitest run 2>&1 | tail -4
+pnpm exec variance covering --file src/query.ts --function parseQuery 2>&1 | tail -3
+```
+
+## Answer, word for word
+
+````markdown
+`test/query.test.ts` has 34 cases across three functions from `src/utils.ts`. The happy paths are well covered. The gaps are mostly things the URL already has, like the `#hash`, the order of keys, the second argument the filter gets, and one security guard. I left the project as I found it: the source is unchanged, `git status` is clean, and I re-ran the full suite on the clean code (489 passed) so the recorded test data matches it again.
+
+## What it tests
+
+Each of the three `describe` blocks is a table of inputs and expected outputs, using exact equality except where noted.
+
+- **`withQuery`, 24 cases.** It covers adding to an empty path, `/`, a query with no value (`?test`) and a full `http://` URL. It covers replacing a key, and removing one with `undefined`. For values it covers strings, numbers (including `0`), booleans, `null` (which gives a bare key), arrays (including `""` items and `[]`, which is dropped) and nested objects (sent as JSON). It also checks that spaces become `+`, `&` becomes `%26`, `%` becomes `%25`, and commas are left as they are.
+- **`filterQuery`, 3 cases.** One predicate, `key !== "bar"`: on a URL with no query, a URL with only the dropped key, and a URL with one kept and one dropped key.
+- **`getQuery`, 7 cases.** Unicode decoding, a repeated key (giving an array, including empty values), a single empty value, a JSON value, and the key `toString`, which checks the result has no inherited object keys. These use `toMatchObject`, which passes even if the result has extra keys (row 3).
+
+## What it misses
+
+I broke the code in one spot at a time and ran this file plus every other test file that reaches the same functions (329 tests). "Confirmed" means everything still passed with the break in place.
+
+| # | Untested behaviour | Evidence | Mark |
+|---|---|---|---|
+| 1 | `getQuery`/`parseQuery` ignores `__proto__` and `constructor` keys (stops prototype pollution, `src/query.ts:62-64`) | The test record shows no test anywhere runs those lines | Confirmed: with the guard deleted, all 329 pass |
+| 2 | `filterQuery` gives the value to the predicate as its second argument | The only predicate reads just the key | Confirmed: passing `undefined` instead, all pass |
+| 3 | `getQuery` returns only the keys in the URL | `toMatchObject` ignores extra keys | Confirmed: adding `extra: "x"` to the result, all pass |
+| 4 | `withQuery` keeps the `#hash` | No input has a hash | Confirmed: clearing `parsed.hash`, all pass |
+| 5 | `filterQuery` keeps the `#hash` | Same | Confirmed: same break, all pass |
+| 6 | `getQuery` decodes `+` as a space | No `+` in any input | Confirmed: turning `+` into `%2B` before parsing, all pass |
+| 7 | `withQuery` keeps a replaced key in its original position (`/?a=1&b=2` + `{a:3}` gives `a` first) | Only one-key replacements are tested | Confirmed: moving replaced keys to the end, all pass. Whether order is part of the contract is for you to decide |
+| 8 | Array items that are `undefined`/`null`: `{a:["x", undefined]}` gives `a=x&a=undefined` (from `encodeQueryValue`'s `JSON.stringify` fallback) | No such input. I read this from the code; I didn't run it | Question, *what is right here?* It looks like an accident |
+| 9 | `filterQuery` on a repeated key (`?a=1&a=2&bar=1`) keeps every value | No case has an array value | Question, *does a test notice?* I didn't run a break |
+| 10 | A value containing `=` (`?a=b=c`) | None in this file | Held elsewhere: `test/normalize.test.ts`, "normalizeURL > http://localhost/?redirect=http:%2F%2Fgoogle.com?q=test" (failed when I made the parser stop at a second `=`) |
+
+`parseQuery`, `stringifyQuery` and `encodeQueryItem` in `src/query.ts` have no direct tests at all; only `test/types.test-d.ts` checks a type. They're tested only through the three functions above and through `normalizeURL`. That's why rows 1 and 8 had nowhere to be caught.
+
+## How to divide it
+
+The three `describe` blocks already follow the three functions; keep them. Three changes:
+
+1. **Add a `parseQuery` / `stringifyQuery` block**, since this file is named after `src/query.ts`. Rows 1, 6 and 8 belong there: they're about parsing and encoding, not URLs.
+2. **Split the `withQuery` table in two.** About half its cases vary the existing URL (add, replace, remove, full URL); rows 4 and 7 go there. The rest vary only the value (number, boolean, null, array, JSON, escaping), which is really testing `encodeQueryItem` and `encodeQueryValue`. Those could move to the new block or to `test/encoding.test.ts`, leaving just one or two here to show `withQuery` uses them.
+3. **In `filterQuery`, add a case for rows 2 and 9:** a predicate that reads the value, on a repeated key.
+
+Row 3 is a one-line fix: change `toMatchObject` to `toEqual` in the `getQuery` loop. Row 8 needs your decision on the right output before anyone writes a test for it.
+````

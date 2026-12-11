@@ -1,0 +1,80 @@
+# before-B1
+
+| | |
+|---|---|
+| Test file | `tests/playwright/e2e/minimap.spec.ts` |
+| Setup commit | `8665f2ee4a2f`, Variance Authority `d9cf24f36315` |
+| Agent | Claude Code 2.1.337, `claude-opus-5-5`, Node v26.13.1 |
+| Started, ended | 2026-12-11T03:49:04Z, 2026-12-11T03:50:03Z |
+| Load averages, start and end | 15.30 16.63 20.38; 11.55 15.19 19.57 |
+| Wall time, turns | 58 s, 13 |
+| Tokens: input, cache written, cache read, output | 20, 41145, 322065, 5513 |
+| Cost at list price | $0.50 |
+| Skill files opened | `variance-testing` |
+| `git status` afterwards | clean |
+
+## `variance` and test commands, in order
+
+Lines as the agent wrote them; one inside a loop or a script ran many times.
+
+```text
+$V covering --file packages/react/src/additional-components/MiniMap/MiniMap.tsx --suite e2e 2>&1 | head -80
+do $V covering --file $f --suite e2e 2>&1 | grep -v '^    ' | head -30
+$V ask test-claims --file tests/playwright/e2e/minimap.spec.ts --name "$n" 2>&1 | head -45
+```
+
+## Answer, word for word
+
+````markdown
+The spec checks that the MiniMap renders, follows node drags and viewport changes, and takes its size from props. It doesn't cover any of the MiniMap's interactive features or most of its props, and several of its assertions are too loose to catch a wrong result. I read the spec, the fixtures and the React/system MiniMap source, and checked them against the recorded React e2e run. I didn't run or edit anything, and `git status` is still clean.
+
+## What it tests
+
+It has 7 cases in two `describe` blocks. They run against React, Svelte and Vue through the shared `FRAMEWORK` constant.
+
+**`MiniMap`**, using the `minimap` fixture (nodes `a` and `b`, plus one hidden node, viewport at 0,0 zoom 1):
+1. **Renders the minimap with a viewport mask:** the minimap is visible and the mask exists.
+2. **Renders one minimap node per visible node:** 2 flow nodes and 2 minimap nodes; the hidden one appears in neither. The record confirms this case runs the hidden-node check (`MiniMapNodes.tsx:86-88`).
+3. **Moves the minimap node when a node is dragged:** `x`/`y` go from 100/100 to 200/150. This is the only exact geometric assertion in the file.
+4. **Updates the mask when the pane is dragged**, and
+5. **Updates the mask when the pane is zoomed:** each only checks that the mask's `d` attribute changed.
+
+**`MiniMap size`**, with its own fixtures:
+6. **Uses the width and height props:** the SVG is 240×180 and `viewBox` has 4 numbers that aren't NaN.
+7. **Supports string width and height in the style prop:** the same checks, but taking the `parsePixelValue` route. It's skipped on Svelte, which also has no fixture for it. These two cases do cover different branches (the `??` on `MiniMap.tsx:123-124`).
+
+## Weak assertions
+
+- **Test 1 adds nothing.** The record shows it runs exactly the same code as test 2, and three larger tests in the file contain it. Its two assertions should move into test 2 and the case should go.
+- **Tests 4 and 5 only check "something changed".** A pan in the wrong direction, an inverted zoom or a badly scaled mask would all pass. With a known start viewport (0,0, zoom 1), the viewport rectangle inside `d` can be asserted exactly, e.g. after zooming in it should be smaller and still contain the cursor point.
+- **The `viewBox` checks in tests 6 and 7 are close to empty.** Four non-NaN numbers would pass even if the bounds were computed wrongly. They should check the aspect ratio (240:180) and that the viewBox contains both nodes' bounds.
+- **Test 2 counts nodes but doesn't check the bounds.** The hidden node sits at x=700, but nothing checks that the `viewBox` leaves it out. That's the second half of the hidden-node logic (`MiniMap.tsx:47-60`).
+- **Test 3 picks the node with `.first()`.** That relies on DOM order rather than node id `a`.
+- **Each size test also asserts the node count**, which has nothing to do with its name.
+
+## What it misses
+
+The recorded run marks these as never run by any test:
+
+- **Interactive minimap.** `pannable`, `zoomable`, `inversePan` and `zoomStep` are untested: the zoom and pan handlers in `packages/system/src/xyminimap/index.ts:43-104` never run. The `InteractiveMinimap` example exists, but no e2e test uses it.
+- **`onClick` and `onNodeClick`.** `MiniMap.tsx:172-175` and `179-185`, and the click handler at `MiniMapNode.tsx:40`, never run.
+- **Never driven by any fixture:**
+  - `nodeColor`, `nodeStrokeColor` and `nodeClassName`, both as strings and as functions (`getAttrFunction`).
+  - A custom `nodeComponent`.
+  - `bgColor`, `maskColor` and `maskStrokeColor`/`maskStrokeWidth` (the CSS variables).
+  - `position`, `ariaLabel` (the `<title>`), `offsetScale`, and nodes with zero size.
+  - The case where every node is hidden (`MiniMap.tsx:60`).
+- **Svelte and Vue have no coverage record.** Only `playwright.react.config.ts` is wrapped for recording, so everything above is measured on React only.
+
+## How to divide it
+
+Split it by fixture and concern. Each file then loads one route, and failures point to the right place:
+
+- **`minimap-render.spec.ts`:** test 2 with test 1's assertions merged in, plus the `viewBox` bounds check that leaves out the hidden node. Add an all-hidden case.
+- **`minimap-sync.spec.ts`:** tests 3, 4 and 5, with the mask tests rewritten to assert the exact viewport rectangle.
+- **`minimap-size.spec.ts`:** tests 6 and 7, with aspect-ratio and bounds checks instead of the NaN checks. Svelte stays skipped, or gets the missing fixture.
+- **`minimap-interactive.spec.ts`** (new): pan, zoom, `inversePan`, `zoomStep`, `onClick` (check the flow coordinates it reports) and `onNodeClick` (check the node it reports).
+- **`minimap-styling.spec.ts`** (new): the colour, class and mask props in both string and function form, a custom `nodeComponent`, `position` and `ariaLabel`.
+
+The two new files would cover nearly everything in the gaps list. The first three are mostly reorganising the existing tests and tightening their assertions.
+````
