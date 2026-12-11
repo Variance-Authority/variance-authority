@@ -10,6 +10,9 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { KeptStrength } from '../janus/kept.js';
+
+/** Read with the answer: what kept `proves` verdicts say of each file's regions. */
+export { keptStrength, type KeptStrength } from '../janus/kept.js';
 import { regionKey } from './coverage-rows.js';
 import type { GrowAreaOf, GrowKind, GrowPackage } from './grow-area.js';
 import type { FunctionValues } from './grow-values-read.js';
