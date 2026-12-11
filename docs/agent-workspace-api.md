@@ -306,7 +306,7 @@ title, however the test was registered. A title holds a word as a name does: a
 word of it is that word, starts with it, or shares its stem. The list is each
 suite's last run: a case added since is missing and one removed since is still
 listed, until a run of that suite writes its record. When the workspace also holds Python, Rust, Kotlin or Swift
-files, `ask symbol` ends with a sentence that names those languages, whether or
+files, or Java files, whose nested types are not read, `ask symbol` ends with a sentence that names those languages, whether or
 not it found a member, and `ask search` says it when nothing answered, and each
 sends you to their language server's workspace symbols. The graph does not record that one
 function called another at runtime; open the named file or use a language

@@ -126,6 +126,15 @@ describe('the declarations part of an orientation', () => {
     ]);
   });
 
+  it('says a stylesheet line outside every declaration is at the top level, as a stylesheet declares no member', () => {
+    expect(
+      formatDeclarations([
+        { file: 'src/theme.css', read: true, declarations: [{ name: 'card', kind: 'class', line: 3, exported: true, members: [] }], more: 0, moreMembers: 0, bound: 0, exportsKept: true },
+      ])[2],
+    ).toBe('  src/theme.css');
+    expect(formatLines([{ file: 'src/theme.css', line: 1, read: true, changed: false, holders: [] }]).slice(2)).toEqual(['  src/theme.css:1  at the top level of the module']);
+  });
+
   it('is left out when no file asked about is in the index, or no index is published', () => {
     expect(formatDeclarations([])).toEqual([]);
     expect(formatDeclarations(undefined)).toEqual([]);

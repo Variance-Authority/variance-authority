@@ -354,7 +354,7 @@ pub(crate) fn container_absence(keys: &Keys<'_>, owners: &Ownership, layers: &[L
     let checker = if languages.len() > 1 { "each declaration's own language server's" }
         else if languages.is_empty() || languages.contains(&Some(Language::Module)) { "TypeScript's language service's" }
         else { "its language server's" };
-    said.push(format!("An inherited member is a type checker's answer, and none runs here; the source index reads no enum, namespace or object literal body: {checker} go-to-definition on `{name}` where a line writes it names the declaration."));
+    said.push(format!("An inherited member is a type checker's answer, and none runs here; the source index reads no TypeScript enum, no namespace and no object literal body: {checker} go-to-definition on `{name}` where a line writes it names the declaration."));
     Some(Some(said.join(" ")))
 }
 

@@ -26,7 +26,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Use } from '@variance-authority/package/help';
-import { LANGUAGES, type LanguageId, languageOf, memberDeclarationsOf, readsMembers } from '@variance-authority/sense';
+import { LANGUAGES, type LanguageId, languageOf, memberDeclarationsOf, membersReadOf } from '@variance-authority/sense';
 import type { Spelling } from '@variance-authority/mcp/tools';
 
 /** The declarations of a member by one name. */
@@ -194,11 +194,14 @@ const unread = (languages: readonly string[]): string => {
 /** What the scan records members of, as a sentence names it. */
 export const READ_FROM = 'JavaScript and TypeScript files and Java top-level types';
 
-/** How much of `file`'s members the scan records: all of them, those of its top-level types alone, or none. */
+/**
+ * How much of `file`'s members the scan records: all of them, those of its
+ * top-level types alone, or none. A stylesheet, and a file in no language the
+ * scan reads, declares no member, so none of its is missing.
+ */
 export function membersReadIn(file: string): 'all' | 'top' | 'none' {
   const language = languageOf(file);
-  if (language === undefined || !readsMembers(language)) return 'none';
-  return language === 'java' ? 'top' : 'all';
+  return language === undefined || language === 'style' ? 'all' : membersReadOf(language);
 }
 
 /** The kinds the index stores for a declaration that may hold members: a type, a class or a module. */

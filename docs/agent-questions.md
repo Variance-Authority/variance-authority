@@ -74,7 +74,8 @@ in a bundler's configuration resolves to no file.
 [The source scan's limits](source.md#limits) say what each
 leaves out.
 
-When the workspace also holds Python, Rust, Kotlin or Swift files,
+When the workspace also holds Python, Rust, Kotlin or Swift files, or Java
+files, whose nested types are not read,
 an answer of `symbol` or `uses` that looked for members ends with a sentence
 that names those languages, whether or not it found one: a member of theirs
 is found by their language server's workspace symbols, then its

@@ -67,8 +67,9 @@ from it:
   the module` means no declaration the index records encloses the line, such as
   a blank line between two functions; a function written inside a top-level
   block, such as an `if`, is not recorded. Members are read from JavaScript,
-  TypeScript and Java only, so in another language a line in a class or a type, or in no
-  declaration, may be in a member, and the answer says so. `the index holds no
+  TypeScript and Java top-level types only, so in another language a line in a class or a
+  type, or in no declaration, may be in a member, a line in a Java type may be in a member of
+  a type nested in it, and the answer says so. `the index holds no
   parse of its declarations` means the line may be in any declaration. A file
   changed since `variance index` parsed it is not answered from that parse, as
   its lines may have moved; `variance index` updates it.

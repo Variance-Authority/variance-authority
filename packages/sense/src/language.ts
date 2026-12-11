@@ -105,14 +105,21 @@ export function languageOf(suffix: string): LanguageId | undefined {
 }
 
 /**
- * Whether the scan records the members a file in this language declares.
+ * How much of what a file in this language declares the scan records as
+ * members: all of it, the members of its top-level types alone, or none.
  *
- * `module` and `java`. A member — a property, a method, a field — is read off
- * the `oxc` parse, or off a Java top-level type's body by `jvm_members.rs`; no
- * other reader records one, so a member question has to say so for the rest.
+ * A member — a property, a method, a field — is read off the `oxc` parse for
+ * `module`, and off a Java top-level type's body by `jvm_members.rs`, which
+ * leaves a nested type's members out; no other reader records one, so a member
+ * question has to say so for the rest.
  */
+export function membersReadOf(id: LanguageId): 'all' | 'top' | 'none' {
+  return id === 'module' ? 'all' : id === 'java' ? 'top' : 'none';
+}
+
+/** Whether the scan records any member a file in this language declares, as {@link membersReadOf} says. */
 export function readsMembers(id: LanguageId): boolean {
-  return id === 'module' || id === 'java';
+  return membersReadOf(id) !== 'none';
 }
 
 /**

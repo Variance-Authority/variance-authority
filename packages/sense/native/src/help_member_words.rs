@@ -53,7 +53,9 @@ pub(crate) fn search_stop(layers: &[Layer], files: Option<&[String]>) -> Option<
 /// and place, its line and doc, and where the lines that use it are found.
 pub(crate) fn said(site: &MemberSite, name: &str, surface: Surface<'_>) -> String {
     let container = if site.on == A_TYPE_LITERAL || site.on == A_CLASS { site.on.clone() } else { format!("`{}`", site.on) };
-    let declared = [site.text.as_deref(), site.doc.as_deref()].into_iter().flatten().map(|said| format!("{said}\n")).collect::<String>();
+    // Laid out as a top-level declaration is: its line, its doc, then a blank line before what follows.
+    let said = [site.text.as_deref(), site.doc.as_deref()].into_iter().flatten().collect::<Vec<_>>();
+    let declared = if said.is_empty() { String::new() } else { format!("{}\n\n", said.join("\n")) };
     let uses = if uses_read(&site.at) {
         format!("`{}` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.", surface.tool("uses"))
     } else {

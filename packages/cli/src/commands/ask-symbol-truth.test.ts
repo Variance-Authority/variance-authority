@@ -289,7 +289,7 @@ describe('variance ask symbol says what is true of a name', () => {
       expect(out).not.toContain('as a member');
       expect(out).not.toContain('a member of `Tree`');
       expect(out).toContain('`Forest` is declared at packages/lib/src/forest.ts:3, and no interface, type alias or class body read here declares `chainsTo` on `Forest`.');
-      expect(out).toContain("An inherited member is a type checker's answer, and none runs here; the source index reads no enum, namespace or object literal body:");
+      expect(out).toContain("An inherited member is a type checker's answer, and none runs here; the source index reads no TypeScript enum, no namespace and no object literal body:");
       expect(out).not.toContain('merged');
       expect(out).not.toContain('declares `Forest.chainsTo`');
       expect(out).toContain("TypeScript's language service's go-to-definition on `Forest.chainsTo`");
@@ -322,6 +322,13 @@ describe('variance ask symbol says what is true of a name', () => {
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain('a member of `Options`, declared at packages/lib/src/options.ts:5');
     expect(out).not.toContain('No file');
+  });
+
+  it('prints a TypeScript member\'s declared line and doc, as it does a Java member\'s', async () => {
+    checkout({ 'packages/lib/src/ledger.ts': 'export class Ledger {\n  /** Closes the ledger for the day. */\n  close(day: string): void {}\n}\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const { out } = await run(['ask', 'symbol', '--name', 'close']);
+    expect(out).toContain('a member of `Ledger`, declared at packages/lib/src/ledger.ts:3\nclose(day: string): void {}\nCloses the ledger for the day.\n\n`variance ask uses` names the lines');
   });
 
   it('never says nothing declares a container a namespace import binds', async () => {
