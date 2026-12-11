@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { caseBody, forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions } from './journeys.js';
+import { caseBody, forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions, testGroups } from './journeys.js';
 import { updateSourceIndex } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { withCaseSections } from './test-selection/case-record.js';
@@ -266,6 +266,12 @@ describe('journeys read as masks', () => {
     expect(testCompositions(root, 'test/api.test.ts')[0]?.composition.notRecorded).toBe(
       'test/api.test.ts declares 3 recorded tests; name one of them:\n  finds\n  finds again\n  misses',
     );
+
+    // Without a name the same file is grouped: `finds` and `finds again` entered the same regions.
+    const [{ groups } = { groups: undefined }] = testGroups(root, join(root, 'test/api.test.ts'));
+    expect([groups?.tests, groups?.grouped, groups?.groups.map((group) => group.names)]).toEqual([3, 2, [['finds', 'finds again'], ['misses']]]);
+    expect(testGroups(root, 'test')[0]?.groups.files).toEqual([{ file: 'test/api.test.ts', tests: 3, groups: 2, largest: 2 }]);
+    expect(testGroups(root, '../elsewhere')[0]?.groups.notRecorded).toMatch(/outside the checkout/u);
 
     const map = journeyMap(root, 'src/api.ts');
     expect([map?.suite, map?.entered, map?.kept, map?.structure, map?.spine, map?.branches]).toEqual([3, 3, 3, 0, [], []]);

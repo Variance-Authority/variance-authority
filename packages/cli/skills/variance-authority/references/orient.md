@@ -12,6 +12,7 @@ the answer. Run them from the checkout you are asking about.
 | files from a stack trace, a ticket, your editor or a search | `orient --files <path>[:<line>][,...]` |
 | one file, and the words of a task | `journey-map --file <path> --query <words>` |
 | one test, and the question of what only it runs | `test-composition --file <test> --name <words>` |
+| a test file or a folder, and the question of which tests run the same code | `test-composition --file <path>` |
 | one test, and the question of whether it does what its name says | `test-claims --file <test> --name <words>` |
 | one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
 | a history, and the question of how far its commits reached | `containment`, with `--after <date>` for another window than the last two weeks |
@@ -163,6 +164,17 @@ inferred from what each test ran: a piece runs the same code, which does not
 establish that it checks the same thing, so a test with neither may still check
 something its pieces do not. It reads execution: a mocked module is entered by
 nobody, so a test that mocks its pieces lists none.
+
+With no `--name`, a file of several tests is answered as groups: the tests of
+one group ran exactly the same regions. What more than half of the file's tests
+ran, those that ran no recorded code aside, is told once, as the shared part, and each group by what it runs beyond it
+and what of it the group does not run. A group shares code. Its tests may
+differ in input or in what they assert, and the answer compares neither, so
+read them before you make a group one parameterised test, and never delete a
+test because it is in one. A folder is answered by file, the file with the
+largest group first, with the next question to ask when a file has a group of
+several. A title the file repeats is numbered, `adds#1`. Long lists are cut and
+what is left out is counted; `--name` reads one test of the file.
 
 ## `test-claims`
 

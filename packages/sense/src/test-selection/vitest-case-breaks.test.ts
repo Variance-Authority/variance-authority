@@ -398,6 +398,48 @@ describe('caseBreaks', () => {
     expect(hooks.vacant()).toBe(true);
   });
 
+  it('closes every eighth break attempt with a clean one, and tries no later break once one of those fails, or the case fails after it ended', async () => {
+    const ids = Array.from({ length: 10 }, (_, id) => id);
+    const kinds = async (after: 'nothing' | 'fails' | 'late') => {
+      const test: Task = { type: 'test', name: 'one' };
+      const hooks = await planned({ one: ids }, [test]);
+      const fail = (message: string): void => void (test.result = { state: 'fail', errors: [...(test.result?.errors ?? []), { message }] });
+      for (let repeats = 0; repeats <= test.repeats!; repeats += 1) {
+        hooks.begin(test, { retry: 0, repeats });
+        if (!hooks.vacant()) ids.forEach(on);
+        test.result ??= { state: 'pass' };
+        if (repeats === 9 && after === 'fails') fail('closed otherwise');
+        hooks.end(test, { repeats });
+        if (repeats === 9 && after === 'late') fail('torn down');
+      }
+      hooks.finished(test);
+      const said = (await lines()) as { control?: true; break?: number; begun?: true; late?: true; hit?: unknown }[];
+      for (const name of await readdir(dir)) if (name.endsWith('.jsonl')) await rm(join(dir, name));
+      return said.flatMap((line) => (line.late === true ? ['late'] : line.control === true ? ['closed'] : line.begun === true ? [line.break] : line.hit === undefined ? [] : ['clean']));
+    };
+
+    const first = ['clean', ...ids.slice(0, 8), 'closed'];
+    expect(await kinds('nothing')).toEqual([...first, 8, 9, 'closed']);
+    expect(await kinds('fails')).toEqual([...first, 'late']);
+    expect(await kinds('late')).toEqual([...first, 'late']);
+  });
+
+  it('closes a case of many breaks sixteen times, however many it has', async () => {
+    const ids = Array.from({ length: 320 }, (_, id) => id);
+    const test: Task = { type: 'test', name: 'one' };
+    const hooks = await planned({ one: ids }, [test]);
+    for (let repeats = 0; repeats <= test.repeats!; repeats += 1) {
+      hooks.begin(test, { retry: 0, repeats });
+      if (!hooks.vacant()) ids.forEach(on);
+      test.result ??= { state: 'pass' };
+      hooks.end(test, { repeats });
+    }
+
+    const said = (await lines()) as { control?: true; repeat: number; break?: number; reached?: boolean }[];
+    expect(said.filter((line) => line.control === true).map((line) => line.repeat)).toEqual(Array.from({ length: 16 }, (_, at) => (at + 1) * 21));
+    expect(said.filter((line) => line.reached !== undefined)).toHaveLength(320);
+  });
+
   it('says a case failed late when it fails after its closing attempt ended, as in the teardown of a hook around it, and nothing when it does not', async () => {
     const ended = async (late: boolean): Promise<unknown[]> => {
       const test: Task = { type: 'test', name: 'one' };

@@ -22,7 +22,7 @@ import { OperatorError } from '../exit.js';
 import type { CoveringAt, CoveringQuestion } from '../covering-args.js';
 import { readExecutionFor } from './execution-input.js';
 import { identities, nearbyWitnesses } from './covering-reach.js';
-import { addedSince, unloadedFile, unreadCommit, unreadPreconditions } from './covering-unloaded.js';
+import { addedSince, testFile, unloadedFile, unreadCommit, unreadPreconditions } from './covering-unloaded.js';
 import { heldAsPrecondition } from './held-as-precondition.js';
 import { listedIn } from './covering-where.js';
 import { staleAnswer } from './covering-stale.js';
@@ -71,9 +71,12 @@ export async function ask(
   }
 
   const file = request.file;
-  const { index, files, before } = await readIndex(from, new Map([[file, []]]));
+  const { index, files, before, recorded } = await readIndex(from, new Map([[file, []]]));
   const module = index.modules.find((candidate) => candidate.file === file);
   if (module === undefined) {
+    // A test file is recorded by its cases, read before `--cases`, `--where` and `--read` narrowed them.
+    const declared = new Set(recorded.filter((test) => test.file === file).map((test) => test.name)).size;
+    if (declared > 0) throw testFile(file, declared);
     const { text } = held;
     const holding = heldAsPrecondition(from, [file], text === undefined ? undefined : new Map([[file, text]]));
     const loaded = holding?.of.get(file);
@@ -179,11 +182,11 @@ export interface AskedText {
   readonly entered: (tests: readonly ExecutionTest[]) => void;
 }
 
-/** {@link readIndex}, and under `--where` the index before it narrowed the cases. */
+/** {@link readIndex}, every case the record holds, and under `--where` the index before it narrowed the cases. */
 export type IndexReader = (
   from: string,
   changed: ReadonlyMap<string, readonly LineRange[]>,
-) => Promise<{ readonly index: ExecutionIndex; readonly files: readonly string[]; readonly before?: ExecutionIndex }>;
+) => Promise<{ readonly index: ExecutionIndex; readonly files: readonly string[]; readonly recorded: readonly ExecutionTest[]; readonly before?: ExecutionIndex }>;
 
 /**
  * The index, read for the files a question is about.

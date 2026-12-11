@@ -206,7 +206,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       }
     }
     // A function's own code, each piece broken alone: tried only where the shared runs repeat cases.
-    // TODO: only Vitest repeats a case in place (`vitest-case-breaks.cts`); Jest and Rstest have no such seam, so no fine break is tried under them.
+    // TODO: Vitest and Jest repeat a case in place (`vitest-case-breaks.cts`, `jest-case-breaks.cts`); Rstest and Playwright have no such seam, so no fine break is tried under them.
     const fine = region.kind === 'function' ? fineSites(cut.path, cut.source, located.block, cut.rows.map(({ block }) => block).filter(({ kind }) => kind === 'function')).filter(({ operator }) => policy.fine.includes(operator)) : [];
     for (const site of fine) {
       const row = { each, operator: site.operator, region: { ...placed, line: site.line, end: site.line }, site };
@@ -294,7 +294,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     repeating.idle(deadline);
     for (const id of reuse.fromKept) answered.set(plans[id]!.row, said(plans[id]!.row, ...keptOf(id)));
     reused = reuse.fromKept.length;
-    const inRun = await repeating.judged(judged);
+    // The seam of one project can decline a test the other's repeats, so the shared runs do not answer for a name the command runs more than one test of.
+    const inRun = await repeating.judged(judged, new Set([...judged].filter((each) => unbroken.cases.get(each)! > 1)));
     const unsaidIn = repeating.unsaid();
     const [alone, seamed] = [repeating.alone(), repeating.seamed()];
     // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test.
@@ -358,7 +359,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       else {
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
           if (served.late) return [testName, { verdict: 'hung' }];
-          const end = judgedBy(root, file, test, cache, { module: each.region.file, key: identity.key, apart: at.apart });
+          const end = judgedBy(root, file, test, cache, unbroken.cases.get(testName), { module: each.region.file, key: identity.key, apart: at.apart });
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, so only a fine break the shared runs left unjudged is unseen.
           const verdict = judging.verdict({ ...end, unseen: !own(item), fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
@@ -425,17 +426,19 @@ async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: str
     if (runs.some(({ served }) => served === undefined)) return { refused: `\`${command[0]}\` could not be started: no such command` };
     if (runs.some(({ served }) => served!.late)) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
     const exit = runs.find(({ served }) => served!.exit !== 0)?.served!.exit ?? runs[0]!.served!.exit;
-    const left = tests.map((test) => policy.leftOut(runs.map(({ cache }) => judgedBy(root, file, test, cache).stopped), exit));
+    const ends = tests.map((test) => runs.map(({ served, cache }) => ({ ...judgedBy(root, file, test, cache), exit: served!.exit })));
+    const left = ends.map((each) => policy.leftOut(each, exit));
+    const cases = new Map(tests.map((test, at) => [test.name, Math.max(1, ...ends[at]!.map((end) => end.cases ?? 0))]));
     if (left.every((why) => why !== undefined)) {
       const why = tests.map((test, at) => `${test.name}: ${left[at]}`).join('; ');
       return { refused: `no test of ${file} ends with nothing broken in a record the command leaves (exit ${exit}), so no break can be judged: ${why}. Run the tests with a command that records them, such as the runner under \`variance\`, and alone to see why one stops` };
     }
     // What each test read, from the first run whose record says.
     const learnt = new Map(tests.map((test, at) => {
-      const reads = runs.reduce<TestRead | undefined>((found, { cache }) => found ?? readBy(root, file, test, cache), undefined);
-      return [test.name, { reads, ...(left[at] === undefined ? {} : { left: left[at] }) }] as const;
+      const reads = runs.reduce<TestRead | undefined>((found, { cache }) => found ?? readBy(root, file, test, cache, cases.get(test.name)! > 1), undefined);
+      return [test.name, { reads, cases: cases.get(test.name)!, ...(left[at] === undefined ? {} : { left: left[at] }) }] as const;
     }));
-    return { deadline: caseBreaks.deadlineAfter(policy.deadline, elapsed), left, learnt };
+    return { deadline: caseBreaks.deadlineAfter(policy.deadline, elapsed), left, cases, learnt };
   } finally {
     await Promise.all(runs.map(({ cache }) => rm(cache, { recursive: true, force: true })));
   }

@@ -140,6 +140,11 @@ not refused: the answer is `preconditionOf`, every test file that loaded it, and
 no case. Those are the files `variance select` selects on a change to it, whole.
 `--line` and `--function` get the same answer, since no line of it was measured.
 
+A test file has no recorded line either: the record holds its cases. It is
+refused with their number and the question to ask instead, `variance ask
+test-composition --file <test file>`, and as `test` under `--format json`. Only
+the suites that hold its cases say so; one that never loaded it is left out.
+
 ## Nothing recorded is refused, not empty
 
 An empty list reads as *no test covers this line*, so a missing index is

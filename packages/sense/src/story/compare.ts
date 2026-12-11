@@ -114,6 +114,8 @@ export interface Comparison {
   readonly unsteady: { readonly places: number; readonly said: number; readonly order: number };
   /** Files left out of the comparison, in code-unit order: each ran at a text whose regions the record cannot name, beside another text. */
   readonly leftOut: readonly string[];
+  /** Readings missing part of their run: visits or lines past what the tape keeps, or a page gone before it was read. */
+  readonly incomplete: number;
   /** Whether a side holds one reading, so no difference can be told from a run that just went another way. */
   readonly single: boolean;
 }
@@ -195,6 +197,7 @@ export function compareLoaded(root: string, sides: readonly LoadedSide[]): Compa
     })),
     unsteady: { places: places.unsteady.length, said: said.unsteady.length, order: order.unsteady },
     leftOut: [...unmatched].sort(codeUnitOrder),
+    incomplete: sides.flatMap((side) => side.readings).filter(({ story }) => story.untaped > 0 || story.unnoted > 0 || story.lost === true).length,
     single: reads.some((side) => side.length < 2),
   };
 }
@@ -255,8 +258,9 @@ function summary(side: LoadedSide): SideSummary {
 
 // A ref a story gives an object is the order its run first met it, so one more
 // object early in a run renumbers every ref after it. Across runs a handed
-// value is its kind, and a ref says only that it is an object.
-const REF = /(?<=^(?:handed|holds|returned) (?:.*, )?[\p{ID_Continue}$]+=)ref\d+(?!\d)/gu;
+// value is its kind, and a ref says only that it is an object. It is held by a
+// name, or one level below one: `app`, `app.routes`, `args[0]`.
+const REF = /(?<=^(?:handed|holds|returned) (?:.*, )?[\p{ID_Continue}$]+(?:\.[\p{ID_Continue}$]+|\[\d+\])?=)ref\d+(?!\d)/gu;
 
 /** What a line said means in another run: a handed object's ref without its number, and no instance or render. */
 export function acrossRuns(said: string): string {

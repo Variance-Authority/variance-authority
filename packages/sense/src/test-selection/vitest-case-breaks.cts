@@ -2,23 +2,17 @@
 /**
  * Vitest's seam for a case repeated once per break: each planned case runs
  * clean, then once per break its clean attempt reached with that break's switch
- * on alone, then clean again, through the case's own `repeats`, and each
- * attempt ends in one line on the switchboard. A test the plan names no break
+ * on alone, and clean again after every group of those and after the last,
+ * through the case's own `repeats`, and each attempt ends in one line on the
+ * switchboard. A test the plan names no break
  * for is skipped. CommonJS for the reason `case-owner.cts` is: the Vitest
  * runner module requires it.
  */
 
-import async = require('node:async_hooks');
-import fs = require('node:fs');
-import perf = require('node:perf_hooks');
-import timers = require('node:timers');
 import seam = require('./case-breaks.cjs');
 
-// Taken as this module loads, before a test can fake the clock: an attempt's deadline is real time.
-const now = perf.performance.now.bind(perf.performance);
-const clock = { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout };
-
 type Board = NonNullable<ReturnType<typeof seam.switchboard>>;
+type PlannedCase = Parameters<typeof seam.attemptAfter>[0];
 
 /** The timers Vitest keeps from before a test can fake the clock, and sets its limit on each test function with. */
 interface RunnerTimers {
@@ -60,29 +54,14 @@ interface Task {
   readonly result?: { state?: string; pending?: boolean; note?: string; errors?: { name?: unknown; message?: unknown; stack?: unknown }[] | undefined };
 }
 
-/** One planned case in this worker: its breaks in plan order, what its clean attempt hit, and how far it got. */
-interface Planned {
-  readonly name: string;
-  readonly breaks: readonly number[];
-  hit?: ReadonlySet<number>;
-  cleanFailed?: boolean;
-  /** Milliseconds the clean attempt's test function ran, which a break attempt's deadline is scaled from. */
-  took?: number;
+/** One planned case in this worker, and what Vitest still owes it. */
+interface Planned extends PlannedCase {
   /** A break attempt stopped here, until it settles: the runner's own limit on it fails whichever attempt of the test runs when it fires, or when the stopped attempt settles past it. */
   stopped?: PromiseLike<unknown>;
   /** The line saying the next break attempt began, written once that attempt starts after `stopped` settles: a run waiting out the limit has not begun it. */
   held?: { readonly name: string; readonly repeat: number; readonly break: number; readonly begun: true };
-  tried: number;
-  /** Whether a break attempt ran, and so a closing clean attempt is owed, and whether it has run. */
-  broken: boolean;
-  controlled: boolean;
-  /** How many errors the case held as its closing attempt ended. */
+  /** How many errors the case held as its last closing attempt ended, until what came after it is read. */
   closedWith?: number;
-}
-
-/** Whether a test function's result is a promise to wait on. */
-function thenable(value: unknown): value is PromiseLike<unknown> {
-  return typeof (value as { then?: unknown } | null)?.then === 'function';
 }
 
 /** How many times the runner retries a failed attempt of `task`, read as Vitest reads it. */
@@ -106,20 +85,7 @@ function caseBreaks(env: NodeJS.ProcessEnv = process.env): Hooks | undefined {
 function hooksOf(board: Board) {
   const { plan, write } = board;
   const planned = new WeakMap<object, Planned>();
-  // A break attempt's code keeps its attempt through every wait, so what it still runs once stopped stays under its own break, not the one open then. Code an attempt that ended on its own left behind is charged as before, to the attempt open when it runs, where the closing attempt's hits can see it.
-  const owner = new async.AsyncLocalStorage<NonNullable<Board['attempt']>>();
-  board.owner = () => {
-    const started = owner.getStore();
-    return started?.kind === 'break' && started.hung === true ? started : undefined;
-  };
-  // The native call, as `physical` makes when `proves` names the file: only it corrects case.
-  const real = (file: string | undefined): string | undefined => {
-    try {
-      return file === undefined ? undefined : fs.realpathSync.native(file);
-    } catch {
-      return undefined;
-    }
-  };
+  const owner = seam.ownersOf(board);
   // A held attempt says it has begun once its hold is over, or at the latest as it ends.
   const release = (own: Planned): void => {
     if (own.held !== undefined) write(own.held);
@@ -128,6 +94,14 @@ function hooksOf(board: Board) {
   // The limit of the attempt whose test function is being called now, which the runner sets as the call starts.
   let calling: Limit | undefined;
   const errorsOf = (test: Task): number => test.result?.errors?.length ?? 0;
+  // A case that failed after its closing attempt ended did not close as it opened.
+  const closed = (test: Task, own: Planned): void => {
+    if (own.closedWith !== undefined && (test.result?.state === 'fail' || errorsOf(test) > own.closedWith)) {
+      own.cleanFailed = true;
+      write({ name: own.name, late: true });
+    }
+    delete own.closedWith;
+  };
   const skippedIn = (result: Task['result']): boolean => result?.state === 'skip' || result?.pending === true;
   return {
     /**
@@ -157,7 +131,7 @@ function hooksOf(board: Board) {
       };
     },
     /**
-     * Give each planned case a repeat per break and one to close on, and say
+     * Give each planned case a repeat per break and one to close each group on, and say
      * how many there are. A concurrent case is declined, and so is one in a
      * concurrent suite, which runs beside its siblings, since one switch
      * cannot tell two cases apart; so are a case expected to fail and one the
@@ -169,7 +143,7 @@ function hooksOf(board: Board) {
     collected(files: readonly Task[], testName: (task: Task) => string): { readonly file: Task; readonly unplanned: ReadonlySet<string> }[] {
       const shut: { file: Task; unplanned: Set<string> }[] = [];
       for (const file of files) {
-        if (real(file.filepath) !== plan.file) continue;
+        if (!seam.asks(plan, file.filepath)) continue;
         const unplanned = new Set<string>();
         let count = 0;
         const visit = (task: Task, beside: boolean): void => {
@@ -181,8 +155,8 @@ function hooksOf(board: Board) {
             unplanned.add(name);
             return;
           }
-          task.repeats = breaks.length + 1;
-          planned.set(task, { name, breaks, tried: 0, broken: false, controlled: false });
+          task.repeats = seam.repeatsOf(breaks.length);
+          planned.set(task, { name, breaks, tried: 0, open: 0 });
           count += 1;
         };
         visit(file, false);
@@ -191,7 +165,7 @@ function hooksOf(board: Board) {
       }
       return shut;
     },
-    /** Open an attempt: the first clean, each later one with the next break the clean attempt reached, then clean once more. */
+    /** Open an attempt: the first clean, each later one with the next break the clean attempt reached, and clean again once a group of them ran or none is left. */
     begin(test: Task, { retry, repeats }: { retry: number; repeats: number }): void {
       const own = planned.get(test);
       if (own === undefined || retry > 0) {
@@ -202,22 +176,13 @@ function hooksOf(board: Board) {
         board.attempt = { kind: 'clean', hit: new Set(), errors: errorsOf(test) };
         return;
       }
-      while (own.cleanFailed !== true && own.tried < own.breaks.length) {
-        const id = own.breaks[own.tried++]!;
-        if (own.hit?.has(id) !== true) continue;
-        const begun = { name: own.name, repeat: repeats, break: id, begun: true } as const;
-        if (own.stopped === undefined) write(begun);
-        else own.held = begun;
-        own.broken = true;
-        board.attempt = { kind: 'break', id, reached: false, errors: errorsOf(test) };
-        return;
-      }
-      if (own.broken && !own.controlled) {
-        own.controlled = true;
-        board.attempt = { kind: 'control', hit: new Set(), errors: errorsOf(test) };
-        return;
-      }
-      board.attempt = { kind: 'vacant' };
+      closed(test, own);
+      const next = seam.attemptAfter(own, errorsOf(test));
+      board.attempt = next;
+      if (next.kind !== 'break') return;
+      const begun = { name: own.name, repeat: repeats, break: next.id, begun: true } as const;
+      if (own.stopped === undefined) write(begun);
+      else own.held = begun;
     },
     /** Whether the attempt open now runs nothing: the clean attempt failed, or no break or closing attempt is left. */
     vacant(): boolean {
@@ -245,10 +210,10 @@ function hooksOf(board: Board) {
       const attempt = board.attempt;
       if (own === undefined || attempt === undefined) return run();
       if (attempt.kind === 'clean') {
-        const started = now();
-        const timed = (): void => void (own.took = now() - started);
+        const started = seam.now();
+        const timed = (): void => void (own.took = seam.now() - started);
         const ran = run();
-        if (!thenable(ran)) timed();
+        if (!seam.thenable(ran)) timed();
         else ran.then(timed, timed);
         return ran;
       }
@@ -262,12 +227,10 @@ function hooksOf(board: Board) {
       } finally {
         calling = undefined;
       }
-      if (own.took === undefined) return ran;
-      if (!thenable(ran)) return ran;
-      const after = seam.deadlineAfter(plan.deadline, own.took);
+      const took = own.took;
+      if (took === undefined || !seam.thenable(ran)) return ran;
       return new Promise((resolve, reject) => {
-        const timer = clock.setTimeout(() => {
-          attempt.hung = true;
+        const callOff = seam.stopHung(plan.deadline, took, attempt, (error, after) => {
           // Ended now, the runner's limit on the stopped attempt aborts the test's signal, shared by every attempt, before the next one starts: firing later, it would fail the attempt running then. An attempt that would have settled before its limit now leaves the signal aborted too.
           if (limit.ms > 0 && limit.ms < Number.POSITIVE_INFINITY && test.context?.signal?.aborted !== true) {
             const waits = limit.end === undefined && limit.ms > after;
@@ -283,15 +246,15 @@ function hooksOf(board: Board) {
             // The limit started with the attempt: until it fires the run writes nothing, and says so, so a run waiting it out is not read as quiet.
             if (waits) write({ name: own.name, waits: limit.ms - after });
           }
-          reject(new Error(`variance proves: the test was still running ${after} ms into its attempt under a break, past the deadline its attempt with nothing broken gives, so it was stopped as hung`));
-        }, after);
+          reject(error);
+        });
         ran.then(
           (value) => {
-            clock.clearTimeout(timer);
+            callOff();
             resolve(value);
           },
           (error: unknown) => {
-            clock.clearTimeout(timer);
+            callOff();
             reject(error);
           },
         );
@@ -305,37 +268,12 @@ function hooksOf(board: Board) {
       if (own === undefined || ended === undefined) return;
       release(own);
       const result = test.result;
-      if (ended.kind === 'clean' || ended.kind === 'control') {
-        const failed = result?.state === 'fail' || errorsOf(test) > ended.errors;
-        // A skip ends the case: the runner runs no later attempt of it.
-        const skipped = skippedIn(result);
-        if (ended.kind === 'clean') {
-          own.hit = ended.hit;
-          own.cleanFailed = failed || skipped;
-        } else own.closedWith = errorsOf(test);
-        write({ name: own.name, repeat: repeats, ...(ended.kind === 'control' ? { control: true } : {}), hit: [...ended.hit], failed, ...(skipped ? { skipped } : {}) });
-        return;
-      }
+      if (ended.kind === 'vacant' || ended.kind === 'other' || (ended.kind === 'break' && result === undefined)) return;
+      // A skip ends the case: the runner runs no later attempt of it.
+      const line = seam.lineOfEnd(own, ended, repeats, { failed: result?.state === 'fail' || errorsOf(test) > ended.errors, skipped: skippedIn(result), thrown: result?.errors?.[ended.errors] });
+      if (line !== undefined) write(line);
+      if (ended.kind === 'control') own.closedWith = errorsOf(test);
       if (ended.kind !== 'break' || result === undefined) return;
-      const failed = result.state === 'fail' || errorsOf(test) > ended.errors;
-      const skipped = skippedIn(result);
-      const first = result.errors?.[ended.errors];
-      const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
-      const error = text(first?.name);
-      const message = text(first?.message);
-      const stack = text(first?.stack);
-      write({
-        name: own.name,
-        repeat: repeats,
-        break: ended.id,
-        reached: ended.reached,
-        failed,
-        ...(skipped ? { skipped } : {}),
-        ...(ended.hung === true ? { hung: ended.hung } : {}),
-        ...(error === undefined ? {} : { error }),
-        ...(message === undefined ? {} : { message }),
-        ...(stack === undefined ? {} : { stack }),
-      });
       // A skip under a break is the break's too, so the next attempt runs.
       result.errors?.splice(ended.errors);
       if (result.errors?.length === 0) result.errors = undefined;
@@ -355,8 +293,7 @@ function hooksOf(board: Board) {
      */
     finished(test: Task): void {
       const own = planned.get(test);
-      if (own?.closedWith === undefined) return;
-      if (test.result?.state === 'fail' || errorsOf(test) > own.closedWith) write({ name: own.name, late: true });
+      if (own !== undefined) closed(test, own);
     },
   };
 }

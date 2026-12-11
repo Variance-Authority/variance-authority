@@ -11,8 +11,12 @@ import type { FineOperator } from './fine-break.js';
 
 /** What a run's own record says of the asked test after a break. */
 export interface RunEnd {
-  /** Whether the test stopped, undefined when the record does not say. */
+  /** Whether the test failed, as its runner said, or stopped, where the record keeps only how its body ended; undefined when the record does not say. */
   readonly stopped: boolean | undefined;
+  /** Whether the test's body was cut short, whatever its runner made of that: a test expected to fail passes with it. Undefined when the record does not say. */
+  readonly threw?: boolean | undefined;
+  /** How many cases that run had of the test's name, where one the record gives no attempt, though it kept them, counts as two: it may stand for two projects' copies, and nothing says when it is one. */
+  readonly cases?: number;
   /** Whether the test entered the broken region in that run. */
   readonly entered: boolean;
   /** The test's last attempt in that run, as the runner reported it; absent when the record kept none. */
@@ -37,11 +41,12 @@ export type Stop = 'timedOut' | { readonly at: string };
 
 /**
  * What the test did under a break that ran and was judged. A stop under a fine
- * break is read from where the error its runner names was thrown, never from
- * the error's name: `proven` when on the test's side — the asked test file, a
- * helper the record does not probe, or a library alone, with no frame in the
- * checkout — `noticed` when in a file the record probes, the code crashing on
- * what the break gave, and `failed` when its runner names no error. Every stop
+ * break is `noticed` when its error has a name the language itself throws, a
+ * line that could not run on what the break gave. Any other is read from where
+ * it was thrown, since a check may throw an error of any name: `proven` when on
+ * the test's side — the asked test file, a helper the record does not probe, or
+ * a library alone, with no frame in the checkout — `noticed` when in a file the
+ * record probes, and `failed` when its runner names no error. Every stop
  * under the break of a whole region is `failed`: the test needs the region to
  * run, and nothing says it checks what the region works out.
  */
@@ -63,12 +68,15 @@ export interface ExtremePolicy {
   /** How the test stopped, for a run end whose verdict is `proven`, `noticed` or `failed`; undefined when its record does not say. */
   readonly stop: (end: RunEnd) => Stop | undefined;
   /**
-   * Why a test's breaks cannot be judged, given whether it stopped in each run
-   * with nothing broken, run at once as wide as the breaks; undefined when they
-   * can be.
+   * Why a test's breaks cannot be judged, given how it ended in each run
+   * with nothing broken, run at once as wide as the breaks, and how each of
+   * those runs exited; undefined when they can be.
    */
-  readonly leftOut: (stopped: readonly (boolean | undefined)[], exit: number) => string | undefined;
+  readonly leftOut: (ends: readonly (Pick<RunEnd, 'stopped' | 'threw'> & { readonly exit: number })[], exit: number) => string | undefined;
 }
+
+/** The names taken for a line that could not run on the values it got: a read of `undefined`, a text that does not parse. */
+const ENGINE_ERRORS: ReadonlySet<string> = new Set(['TypeError', 'SyntaxError', 'ReferenceError', 'RangeError']);
 
 /** The policy `variance proves` asks with: the four kinds of region whose break skips code, each broken every way its kind allows, every fine break of a function's own code, five times the unbroken run's time to answer, three times a test's own clean attempt where tests share a run, and the run's own record for a verdict. */
 export const EXTREME: ExtremePolicy = {
@@ -91,6 +99,8 @@ export const EXTREME: ExtremePolicy = {
     if (stopped === undefined) return 'unjudged';
     if (!stopped) return !entered ? 'notReached' : unseen === true ? 'unjudged' : 'survived';
     if (fine !== true || last?.error === undefined) return 'failed';
+    // A matcher that refuses its input with a `TypeError` reads so too: the name cannot tell the two apart.
+    if (ENGINE_ERRORS.has(last.error)) return 'noticed';
     // A suite that judges by a plain throw, as a property runner does, gives no assertion's name: where the throw stands tells a check from a crash.
     const at = last.frame?.slice(0, last.frame.lastIndexOf(':'));
     if (at === undefined || at === asked) return 'proven';
@@ -103,7 +113,9 @@ export const EXTREME: ExtremePolicy = {
     if (last.ended === 'timedOut') return 'timedOut';
     return last.frame === undefined ? undefined : { at: last.frame };
   },
-  leftOut: (stopped, exit) => {
+  leftOut: (ends, exit) => {
+    // The one place an exit code is read: with nothing broken, a body that ended in a run that exited 0 is a pass, also where the report cannot say which test of a name it was.
+    const stopped = ends.map((end) => end.stopped ?? (end.threw === false && end.exit === 0 ? false : undefined));
     if (stopped.some((each) => each === undefined)) return 'the command leaves no record of how it ended';
     const stops = stopped.filter(Boolean).length;
     if (stops === 0) return undefined;

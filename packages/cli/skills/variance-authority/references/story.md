@@ -128,12 +128,16 @@ level — with `~2` on the second declaration of one name, `handle~2/if#0/then`.
 Match places across readings by `at`; line numbers move with every edit. A
 file the story cannot place has its path alone as `at`.
 
-The answer fits a page. It is drawn at the finest level that fits in 5,000
-characters — every step, then steps with other workspace packages passed
-through, then declarations, files, packages — and the header names the level
-and how long the next one down would be. A short test comes back step by step,
-with a key for the marks and each step's branches and loops drawn as the code
-nests them:
+The whole answer, its header and key included, is under 5,000 characters. It is
+drawn at the finest level that fits — every step, then steps with other
+workspace packages passed through, then declarations, files, packages — and the
+header names the level and how long the answer would be one level down. What
+was said before the first step gives way first, counted as `» and 12 more
+lines`. When even the coarsest level does not fit, it is cut, and ends in `…
+and 40 more files`. `--whole` prints every step and the lines cut before the
+first one, at any length. `--format json` is drawn at the same level and is
+never cut. A short test comes back step by step, with a key for the marks and
+each step's branches and loops drawn as the code nests them:
 
 ```text
   1  Cart/removeItem  cart.ts:13-23
@@ -263,8 +267,54 @@ compare  src/checkout.test.ts > saves the total it charges
 - *nothing separates the sides* means the difference is in a value no line
   prints, or in code that is not instrumented. Add a `console.log` of the value
   you suspect in the code under test, not in the test, record both sides again,
-  and compare again. *in the files compared* after it means a file was left
-  out, and that file may still hold the difference.
+  and compare again.
+- *cannot tell* means nothing separates the sides in what was compared, and a
+  file was left out or a story is incomplete. The difference may be there.
+
+### Every case of a run
+
+Labels with no `--name` compare every case that has a reading under each.
+`--file` and `--project` narrow it. To see what a change does under tests that
+stay green, record the test files as they are, then with the changed files
+served at their base text by `variance janus`:
+
+```bash
+VARIANCE_AUTHORITY_STORY=head yarn vitest run src/pay.test.ts
+VARIANCE_AUTHORITY_STORY=base variance janus --since origin/main --file src/pay.ts -- yarn vitest run src/pay.test.ts
+variance story --compare head,base
+```
+
+```text
+compare  4 cases with a reading under head and base
+  2 parted, nothing separates 1, cannot tell 1
+  one reading on a side in 4 cases: what differs there may be a run that went another way, not the side
+
+  cannot tell, because nothing separates the sides in what was compared:
+    1 case left out src/pay.ts, run at a text whose regions the record cannot name
+
+  2 cases, none threw
+    only under head: said » handed rate=2, total=10
+    only under base: said » handed rate=1, total=10
+    variance story --file src/pay.test.ts --name charges --compare head,base
+```
+
+- An entry is the cases whose first listed difference is the same. Its last
+  line opens one of them, with everything that separates its sides.
+- *none threw* means no assertion reacted to the difference in those cases.
+  Whether one should have is yours to judge. *the end of 1 not seen* means the
+  recorder did not see how that case ended, so it may have thrown.
+- *cannot tell* is not *nothing separates*: a file was left out, or the story is
+  incomplete, and the difference may be there.
+- *an incomplete story* under an entry means a side lost part of its run, so what
+  it lacks may have run. Read that case before you act on the entry.
+- After you edit the code, record under a new label. A label keeps its earlier
+  readings, and what differs among them is left out.
+- *no reading under* counts cases one label ran and the other did not. They are
+  not compared.
+- With *one reading on a side*, record both labels again before you act on an
+  entry: a time or a random value parts every case that is handed one.
+- A runner whose build reads files below Node, such as Rstest, is not served by
+  `janus`, so it has no base side to record this way.
 
 The step before another is where the test came from, not always its caller.
 The recording keeps which code ran, not calls and returns, so no step names a
