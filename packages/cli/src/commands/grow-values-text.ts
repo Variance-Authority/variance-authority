@@ -7,9 +7,9 @@
  * the fast-check arbitrary that generates it where there is one; then each
  * call whose return a guard tests, with what it returned, read the same way;
  * then the states its calls reached by those guards, and those none reached,
- * and the moves a mounted component made between the reached ones, and those
- * none made. Over an area with no change named, only what none handed, with
- * its arbitraries.
+ * and the moves a mounted component, or an object handed to plain calls, made
+ * between the reached ones, and those none made. Over an area with no change
+ * named, only what none handed, with its arbitraries.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -110,14 +110,14 @@ function statesText({ axes, reached, missing, unreached, moves }: FunctionStates
 
 /** The moves made, each with its cases, then those no case made, then the calls no move is read of. */
 function movesText(moves: NonNullable<FunctionStates['moves']>, said: (outcomes: FunctionStates['reached'][number]['outcomes']) => string): readonly string[] {
-  if (!('made' in moves)) return ['      moves between them unread: no two of them are shown for a known component instance'];
+  if (!('made' in moves)) return ['      moves between them unread: no two of them are shown for a known component instance or object'];
   const { made, missing, unmade, undecided, unread } = moves;
   return [
     ...made.map((move) => `      moved from ${said(move.from)} to ${said(move.to)}: ${move.cases.map((one) => one.name).join(', ')}`),
     ...missing.map((move) => `      no case moved from ${said(move.from)} to ${said(move.to)}`),
     ...(unmade > missing.length ? [`      and ${plural(unmade - missing.length, 'more move', 'more moves')} no case made; --limit widens it`] : []),
     ...(undecided === 0 ? [] : [`      ${plural(undecided, 'more move', 'more moves')} unread: the stories do not show whether a case made ${undecided === 1 ? 'it' : 'them'}`]),
-    ...(unread === 0 ? [] : [`      moves of ${plural(unread, 'call', 'calls')} unread: no component instance is known for ${unread === 1 ? 'it' : 'them'}`]),
+    ...(unread === 0 ? [] : [`      moves of ${plural(unread, 'call', 'calls')} unread: no component instance, nor object a guard reads below, is known for ${unread === 1 ? 'it' : 'them'}`]),
   ];
 }
 

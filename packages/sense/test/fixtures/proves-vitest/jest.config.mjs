@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const suite = declaredSuites(resolve(root, '../../../../..'))?.[0]?.name;
 
 // The same sources and cases under Jest: those that need nothing only Vitest has, `describe.concurrent` and `aroundEach` among it.
-const cases = ['awaited', 'fine', 'handed', 'helped', 'judged', 'kept', 'leak', 'loop', 'pace', 'pair', 'quiet', 'thrown', 'used', 'wait'];
+const cases = ['awaited', 'fine', 'handed', 'helped', 'judged', 'kept', 'late', 'leak', 'loop', 'pace', 'pair', 'quiet', 'thrown', 'used', 'wait'];
 
 export default withTestSelection({
   rootDir: root,
