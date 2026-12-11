@@ -47,7 +47,7 @@ interface Task {
   readonly context?: { readonly signal?: { readonly aborted?: boolean } };
   /** As the project sets it: a count, or an object whose `count` is one. */
   readonly retry?: number | { readonly count?: number };
-  /** The async assertions of the test not yet settled, one list for every attempt: the runner waits for each of them once a test function ends. */
+  /** The async assertions of the test not yet settled, one list for every attempt: the runner waits for each of them once a test function ends, and adds to it whatever code records one. */
   promises?: unknown[] | undefined;
   /** A file task's own path. */
   readonly filepath?: string;
@@ -94,6 +94,19 @@ function hooksOf(board: Board) {
   // The limit of the attempt whose test function is being called now, which the runner sets as the call starts.
   let calling: Limit | undefined;
   const errorsOf = (test: Task): number => test.result?.errors?.length ?? 0;
+  // A list of a test's async assertions that keeps none an attempt no longer open records: a stopped attempt's code runs on under its own attempt, and what it asserts once it wakes is no later attempt's to fail on. Its rejection is taken here.
+  const openOnly = (): unknown[] => {
+    const list: unknown[] = [];
+    Object.defineProperty(list, 'push', {
+      value: (...promises: unknown[]): number => {
+        const by = owner.getStore();
+        if (by === undefined || by === board.attempt) return Array.prototype.push.apply(list, promises);
+        void Promise.allSettled(promises);
+        return list.length;
+      },
+    });
+    return list;
+  };
   // A case that failed after its closing attempt ended did not close as it opened.
   const closed = (test: Task, own: Planned): void => {
     if (own.closedWith !== undefined && (test.result?.state === 'fail' || errorsOf(test) > own.closedWith)) {
@@ -281,9 +294,9 @@ function hooksOf(board: Board) {
       delete result.pending;
       delete result.note;
       // An assertion the attempt was stopped in may never settle, and the runner would wait for it at the end of every later attempt. Dropped here, not as the next attempt begins: an `aroundEach` hook has started that attempt's own by then.
-      // One that rejects later is nobody's to handle by then, so its rejection is taken here.
+      // One that rejects later is nobody's to handle by then, so its rejection is taken here, and so is that of one its code asserts once it wakes, which the runner would otherwise wait for as the attempt open then ends.
       void Promise.allSettled(test.promises ?? []);
-      test.promises = undefined;
+      test.promises = openOnly();
     },
     /**
      * Once every attempt of the case has run with the hooks around each: say
