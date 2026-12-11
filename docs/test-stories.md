@@ -712,7 +712,10 @@ it gave the value: `gave total=12` when it returned a primitive, and `threw
 parse=RangeError 'no *'` when it threw, an object thrown shown as its kind and
 its own `message`. A returned object has no such line. Each value is written
 once a test for each function, up to eight a function, and the rest are
-counted as unnoted.
+counted as unnoted. A function passed to another is named by where it is
+written: one handed to `map` inside `f` gives `gave f/map.arg0=2`. An `async`
+function that returns a promise, `return p`, gives no line, and `return await
+p` gives the value `p` settled to.
 
 When you [compare readings](#compare-readings-of-one-test), a handed line is
 compared as a printed one is: a value handed on every reading of one side and
@@ -723,7 +726,9 @@ out in the same way.
 
 The calls that hand the values over are in the instrumented code on every run,
 but they do nothing unless the run records a story: on any other run each is
-one read of a variable and a branch not taken. A function's value is
+one read of a variable and a branch not taken. A `return` or a `throw` is the
+exception: its value passes through one call that hands it straight back. A
+function's value is
 shown only where its own `return` or `throw` statement gives it: not for an
 arrow whose body is an expression, a bare `return`, a function that ends
 without one, an anonymous function or a generator.

@@ -11,6 +11,12 @@
 //! branch not taken; measured over 1,521 modules from `node_modules`, it adds
 //! 0.7 ns to a function entry once optimized and 4.8 ns cold.
 //!
+//! A named function's own `return` and `throw` are the exception: their value
+//! passes through a call on every run, `(__vaL||__vaT)(region,"<f",value)`,
+//! answered by the header's `__vaT` with the value itself where no story
+//! listens. Hono's whole suite with no story ran in 9.7 s three times with the
+//! call, against 9.8 to 9.9 s without it.
+//!
 //! The call stands in the body, after the region's probe, because that is the
 //! first point every parameter has bound: a probe moved in front of the
 //! parameters by `walk_params.rs` fires before they are. A generator's body is
