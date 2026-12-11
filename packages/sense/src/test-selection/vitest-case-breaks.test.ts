@@ -176,7 +176,7 @@ describe('caseBreaks', () => {
     test.promises = own;
     hooks.begin(test, { retry: 0, repeats: 2 });
 
-    expect(left).toBeUndefined();
+    expect(left).toEqual([]);
     expect(test.promises).toBe(own);
   });
 
@@ -354,6 +354,46 @@ describe('caseBreaks', () => {
     hooks.end(test, { repeats: 2 });
 
     expect([late, (await lines()).at(-1)]).toEqual([[true, false], expect.objectContaining({ break: 1, reached: false })]);
+  });
+
+  it('keeps out of the attempt open now an assertion a stopped attempt records once it wakes, and keeps that attempt\'s own', async () => {
+    const test: Task = { type: 'test', name: 'one' };
+    const hooks = await planned({ one: [0, 1] }, [test], { factor: 1, floor: 20 });
+    hooks.begin(test, { retry: 0, repeats: 0 });
+    await hooks.within(test, async () => [on(0), on(1)]);
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 0 });
+
+    // As Vitest records an async assertion on the test, one list for every attempt.
+    const record = (promise: Promise<unknown>): void => void (test.promises ??= []).push(promise);
+    let wake = (): void => undefined;
+    const woke = new Promise<void>((resolve) => void (wake = resolve));
+    const late = Promise.reject(new Error('late'));
+    late.catch(() => undefined);
+    hooks.begin(test, { retry: 0, repeats: 1 });
+    const stopped = await Promise.resolve(
+      hooks.within(test, () => {
+        on(0);
+        return woke.then(() => {
+          record(late);
+          return new Promise(() => undefined);
+        });
+      }),
+    ).catch((error: Error) => error.message);
+    test.result = { state: 'fail', errors: [{ message: stopped }] };
+    hooks.end(test, { repeats: 1 });
+
+    const own = Promise.resolve();
+    let waited: unknown[] = [];
+    hooks.begin(test, { retry: 0, repeats: 2 });
+    await hooks.within(test, async () => {
+      record(own);
+      wake();
+      await woke;
+      waited = [...(test.promises ?? [])];
+    });
+
+    expect(waited).toEqual([own]);
   });
 
   it('charges the code an attempt that ended on its own left running to the attempt open when it runs', async () => {
