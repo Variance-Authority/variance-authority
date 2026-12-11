@@ -297,6 +297,19 @@ mod tests {
     }
 
     #[test]
+    fn a_call_only_a_bare_condition_tests_passes_through_nothing_and_one_whose_value_is_picked_or_compared_does() {
+        let out = code("function f(v) {\n  if (!isObjectish(v) || has(v)) return v ? ok(v) : 0;\n  while (more(v)) {}\n  const a = first(v) || [];\n  return a && size(v) > 1 && (keys(v).length || 0);\n}\n", "f.js");
+        // A predicate's truth is all a condition reads of it: `if`, `!`, `?:`, `while` and the operands of a condition's `||`.
+        for name in ["isObjectish", "has", "ok", "more"] {
+            assert!(!out.contains(&format!("={name}@")), "{name}: {out}");
+        }
+        // `||` and `&&` used for their value hand the call's value on; a comparison and `.length` read more than its truth.
+        assert!(out.contains("__vaP(1,\"=first@4\",first(v)) || []"), "{out}");
+        assert!(out.contains("__vaP(1,\"=size@5\",size(v)) > 1"), "{out}");
+        assert!(out.contains("__vaP(1,\"=keys@5\",keys(v)).length"), "{out}");
+    }
+
+    #[test]
     fn a_function_bound_to_a_name_hands_itself_first_so_the_tap_knows_whose_call_it_is() {
         for (source, handed) in [
             ("function List(a) { return a }\n", "__vaL(1,\"^a\",List,a)"),

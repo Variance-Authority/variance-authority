@@ -186,6 +186,12 @@ fn a_call_a_guard_tests_with_no_local_between_is_guarded_by_its_text_and_noted_b
 }
 
 #[test]
+fn a_call_only_a_bare_condition_tests_is_no_guard_and_one_whose_value_is_picked_or_compared_is() {
+    let source = "export function f(v: number[]) {\n  if (!isObjectish(v) || has(v)) return v ? 1 : 0;\n  while (more(v)) {}\n  const a = first(v) || [];\n  return a && size(v) > 1 && (keys(v).length || 0);\n}\n";
+    assert_eq!(sites(source), ["first(v) first@4", "a a@5", "size(v) size@5", "keys(v) keys@5"]);
+}
+
+#[test]
 fn a_local_written_again_is_guarded_where_it_is_read_and_a_member_read_of_it_is_a_guard() {
     let source = "export function f(start: object, keys: string[]) {\n  let base = start;\n  for (const key of keys) base = step(base, key);\n  base.x = 1;\n  return base.y;\n}\n";
     assert_eq!(guards(source), ["f base value member 5"]);

@@ -15,8 +15,10 @@
 //!
 //! A value no parameter holds is guarded too, where the guard reads it: a
 //! local the function declares, however often it is written, and a call tested
-//! with no local between, `read() ?? fallback`. The instrument passes it
-//! through the tap there, so a write before the guard changes nothing it is
+//! with no local between, `read() ?? fallback`, by more than a bare condition:
+//! `if (has(v))` and `!has(v)` read a predicate's truth, which the branch taken
+//! already says, where `first(v) || []` hands its value on. The instrument
+//! passes it through the tap there, so a write before the guard changes nothing it is
 //! said with, and the guard carries the key the tap notes it under, its site:
 //! the local's name, or the call's callee's, and the line. A member read of
 //! such a local is a guard of it unless another guard of the function tests
@@ -102,7 +104,7 @@ pub(crate) fn guards_of(source: &str, file: &str) -> Option<Vec<FunctionGuards>>
 
 fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
     let mut visit = Guards { source, scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), holding: HashSet::new(), locals: HashMap::new(), returned: HashMap::new(), targets: HashSet::new(), found: Vec::new(), reads: Vec::new() };
-    Sites(&mut visit).visit_program(program);
+    Sites::new(&mut visit).visit_program(program);
 
     let mut out: Vec<FunctionGuards> = Vec::new();
     let mut at_ordinal: HashMap<usize, usize> = HashMap::new();
@@ -262,7 +264,8 @@ impl Guards<'_> {
 
     /// A guard of a local or a call, as the instrument passes it through the tap: a member read of the object a write
     /// writes is the write's, and of a name, only a local's.
-    fn read(&mut self, object: &Expression, subject: Subject, test: &'static str, operator: Option<&'static str>, literal: Option<String>, at: u32) {
+    /// A guard of a subject no parameter holds; `picked` when a `||` or `&&` used for its value tests it.
+    fn read(&mut self, object: &Expression, subject: Subject, test: &'static str, operator: Option<&'static str>, literal: Option<String>, at: u32, picked: bool) {
         let span = bare(object).span();
         if test == "member" && self.targets.contains(&(span.start, span.end)) {
             return;
@@ -274,6 +277,8 @@ impl Guards<'_> {
                 let Some(local) = self.symbol(object) else { return };
                 Read { guard, local: Some(local), name: it.name.to_string(), key: it.name.to_string(), from: span.start }
             }
+            // A call a bare condition tests is a predicate's truth, which the branch it takes already says.
+            _ if test == "truthy" && guard.subject == Subject::Value && !picked => return,
             _ => {
                 let Some(call) = subject_call(object) else { return };
                 Read { guard, local: None, name: spelled(self.source, call), key: callee_name(call), from: span.start }
@@ -346,7 +351,7 @@ impl<'a> Tests<'a> for Guards<'_> {
                     let (symbol, path) = self.held[&symbol].clone();
                     (symbol, Subject::Path(path))
                 } else {
-                    self.read(object, subject, test, operator, literal, at);
+                    self.read(object, subject, test, operator, literal, at, false);
                     return;
                 }
             }
@@ -355,6 +360,12 @@ impl<'a> Tests<'a> for Guards<'_> {
             return;
         }
         self.found.push(Found { symbol, subject, test, operator, literal, at });
+    }
+
+    fn picks(&mut self, object: &Expression<'a>, at: u32) {
+        if !matches!(bare(object), Expression::Identifier(_)) {
+            self.read(object, Subject::Value, "truthy", None, None, at, true);
+        }
     }
 
     fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, path: String) {

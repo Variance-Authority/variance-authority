@@ -19,10 +19,13 @@
 //! a path is told to each reader, which reads a test of the local's value as one
 //! of the path.
 //!
-//! A value no parameter holds is read where a guard reads it ([`reads`]): a
+//! A value no parameter holds is read where a guard reads it (`walk_reads.rs`): a
 //! local the function declares, however often it is written, or a call, or an
-//! `await` of one. The walk wraps that subject in a pass-through the tap notes
-//! under the local's name or the callee's, and the guard's line, and the reader
+//! `await` of one, that more than a bare condition tests: a call `if`, `!`, `?:`
+//! or a condition's `||` reads is a predicate's truth, which the branch taken
+//! already says, where a `||` or `&&` used for its value hands it on. The walk
+//! wraps that subject in a pass-through the tap notes under the local's name or
+//! the callee's, and the guard's line, and the reader
 //! names the guard by the same key. A member read of such a local is a guard
 //! too, unless another guard of the function tests the same local, and one
 //! of the object an assignment, a `delete` or an update writes is none. A
@@ -185,6 +188,9 @@ pub trait Tests<'a> {
     fn holds(&mut self, _local: &BindingIdentifier<'a>, _object: &Expression<'a>, _path: String) {}
     /// A local a declaration statement, ending at `end`, assigns from `call`, as `const parts = split(value)`.
     fn returns(&mut self, _local: &BindingIdentifier<'a>, _call: &CallExpression<'a>, _end: u32) {}
+    /// A `||` or `&&` used for its value, not as a condition, picks `object` by its truth and may hand it on, as
+    /// `return first(v) || []` does: a test of more than the truth a condition reads.
+    fn picks(&mut self, _object: &Expression<'a>, _at: u32) {}
     /// A local a variable declaration binds, however destructured.
     fn declares(&mut self, _local: &BindingIdentifier<'a>) {}
     /// A function's parameter list, unless it is a generator's.
@@ -207,19 +213,28 @@ const MUTATING: [&str; 5] = ["push", "pop", "shift", "unshift", "splice"];
 const REORDERING: [&str; 4] = ["sort", "reverse", "fill", "copyWithin"];
 
 /// The walk that tells a [`Tests`] where each test is.
-pub struct Sites<'t, T>(pub &'t mut T);
+pub struct Sites<'t, T> {
+    tests: &'t mut T,
+    /// Each `||` and `&&` a condition reads, by span: its operands are conditions too, not values it hands on.
+    conditions: Vec<(u32, u32)>,
+}
 
-impl<'a, T: Tests<'a>> Sites<'_, T> {
+impl<'t, 'a, T: Tests<'a>> Sites<'t, T> {
+    pub fn new(tests: &'t mut T) -> Self {
+        Sites { tests, conditions: Vec::new() }
+    }
+
     fn condition(&mut self, expression: &Expression<'a>) {
         match bare(expression) {
             Expression::UnaryExpression(it) if it.operator == UnaryOperator::LogicalNot => self.condition(&it.argument),
             Expression::LogicalExpression(it) if it.operator != LogicalOperator::Coalesce => {
+                self.conditions.push((it.span.start, it.span.end));
                 self.condition(&it.left);
                 self.condition(&it.right);
             }
             other => {
                 let (object, subject) = subject_of(other);
-                self.0.tested(object, subject, "truthy", None, None, other.span().start);
+                self.tests.tested(object, subject, "truthy", None, None, other.span().start);
             }
         }
     }
@@ -229,7 +244,7 @@ impl<'a, T: Tests<'a>> Sites<'_, T> {
     fn member(&mut self, object: &Expression<'a>, at: u32) {
         let (object, subject) = subject_of(object);
         if matches!(subject, Subject::Path(_)) || (subject == Subject::Value && matches!(bare(object), Expression::Identifier(_))) {
-            self.0.tested(object, subject, "member", None, None, at);
+            self.tests.tested(object, subject, "member", None, None, at);
         }
     }
 
@@ -237,7 +252,7 @@ impl<'a, T: Tests<'a>> Sites<'_, T> {
     fn optional(&mut self, object: &Expression<'a>, at: u32) {
         let (object, subject) = subject_of(object);
         if subject != Subject::Typeof && subject != Subject::Length {
-            self.0.tested(object, subject, "nullish", None, None, at);
+            self.tests.tested(object, subject, "nullish", None, None, at);
         }
     }
 }
@@ -249,7 +264,7 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
             if let Statement::VariableDeclaration(declaration) = statement {
                 for declarator in &declaration.declarations {
                     if let (BindingPattern::BindingIdentifier(local), Some(call)) = (&declarator.id, declarator.init.as_ref().and_then(call_of)) {
-                        self.0.returns(local, call, declaration.span.end);
+                        self.tests.returns(local, call, declaration.span.end);
                     }
                 }
             }
@@ -260,30 +275,30 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
     fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
         if it.generator {
             if let Some(body) = &it.body {
-                self.0.generator(body.span.start);
+                self.tests.generator(body.span.start);
             }
         } else {
-            self.0.bind(&it.params);
+            self.tests.bind(&it.params);
         }
-        self.0.entered();
+        self.tests.entered();
         walk::walk_function(self, it, flags);
-        self.0.left();
+        self.tests.left();
     }
 
     fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
-        self.0.bind(&it.params);
-        self.0.entered();
+        self.tests.bind(&it.params);
+        self.tests.entered();
         walk::walk_arrow_function_expression(self, it);
-        self.0.left();
+        self.tests.left();
     }
 
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
         for local in it.id.get_binding_identifiers() {
-            self.0.declares(local);
+            self.tests.declares(local);
         }
         if let (BindingPattern::BindingIdentifier(local), Some(init)) = (&it.id, &it.init) {
             if let Some((object, path)) = path_of(init) {
-                self.0.holds(local, object, path);
+                self.tests.holds(local, object, path);
             }
         }
         walk::walk_variable_declarator(self, it);
@@ -322,7 +337,7 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
         }
         if it.operator == UnaryOperator::Delete {
             if let Some(member) = bare(&it.argument).as_member_expression() {
-                self.0.writes(member);
+                self.tests.writes(member);
             }
         }
         walk::walk_unary_expression(self, it);
@@ -331,9 +346,15 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
     fn visit_logical_expression(&mut self, it: &LogicalExpression<'a>) {
         if it.operator == LogicalOperator::Coalesce {
             let (object, subject) = subject_of(&it.left);
-            self.0.tested(object, subject, "nullish", None, None, it.left.span().start);
+            self.tests.tested(object, subject, "nullish", None, None, it.left.span().start);
         } else {
             self.condition(&it.left);
+            if !self.conditions.contains(&(it.span.start, it.span.end)) {
+                let (object, subject) = subject_of(&it.left);
+                if subject == Subject::Value {
+                    self.tests.picks(object, it.left.span().start);
+                }
+            }
         }
         walk::walk_logical_expression(self, it);
     }
@@ -341,16 +362,16 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
     fn visit_binary_expression(&mut self, it: &BinaryExpression<'a>) {
         if let Some((left, right)) = comparison(it.operator) {
             let (object, subject) = subject_of(&it.left);
-            self.0.tested(object, subject, "compare", Some(left), Some(&it.right), it.span.start);
+            self.tests.tested(object, subject, "compare", Some(left), Some(&it.right), it.span.start);
             let (object, subject) = subject_of(&it.right);
-            self.0.tested(object, subject, "compare", Some(right), Some(&it.left), it.span.start);
+            self.tests.tested(object, subject, "compare", Some(right), Some(&it.left), it.span.start);
         }
         walk::walk_binary_expression(self, it);
     }
 
     fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
         if let Some(member) = it.as_member_expression() {
-            self.0.writes(member);
+            self.tests.writes(member);
         }
         walk::walk_simple_assignment_target(self, it);
     }
@@ -361,7 +382,7 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
         }
         if let Some((object, method)) = method_of(&it.callee) {
             if MUTATING.contains(&method) || REORDERING.contains(&method) {
-                self.0.mutating_call(object, MUTATING.contains(&method));
+                self.tests.mutating_call(object, MUTATING.contains(&method));
             }
         }
         walk::walk_call_expression(self, it);
@@ -396,7 +417,7 @@ pub fn paths<'a>(params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>,
         return Vec::new();
     }
     let mut found = Paths { names, held: Vec::new(), out: Vec::new() };
-    let mut sites = Sites(&mut found);
+    let mut sites = Sites::new(&mut found);
     sites.visit_formal_parameters(params);
     if let Some(body) = body {
         sites.visit_function_body(body);
@@ -445,107 +466,6 @@ impl<'a> Tests<'a> for Paths {
                 self.held.push((local.name.to_string(), format!("{}{path}", name.name)));
             }
         }
-    }
-}
-
-/// The subjects of a function's own guards that no parameter holds, each to pass through the tap where the guard
-/// reads it: its span, and the name the tap notes it under — a local's own, or a call's [`callee_name`] — in the
-/// order the text reads them, each once. A local is one the function's own statements declare, by name, as the tap
-/// notes it, so a shadow names one more, which is a note nobody reads; one the parameters name is a parameter's. A
-/// guard of a nested function is that function's. A member read is kept only of a subject no other guard reads.
-pub fn reads<'a>(params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>, expression: Option<&Expression<'a>>) -> Vec<(u32, u32, String)> {
-    let mut found = Reads { depth: 0, params: crate::walk::capture::parameters(params), declared: Vec::new(), holding: Vec::new(), targets: Vec::new(), out: Vec::new() };
-    let mut sites = Sites(&mut found);
-    if let Some(body) = body {
-        sites.visit_function_body(body);
-    }
-    if let Some(expression) = expression {
-        sites.visit_expression(expression);
-    }
-    let Reads { mut out, declared, holding, .. } = found;
-    // Asked once the walk is done: a loop's test is read before its head declares, and a `var` may be declared below.
-    // A local declared to hold a parameter's path is that path, which the entry already hands.
-    out.retain(|(_, _, name, _, local)| !local || (declared.contains(name) && !holding.contains(name)));
-    // A local another guard tests is read there; its member reads add nothing to it.
-    let tested: Vec<&str> = out.iter().filter(|(.., member, local)| !member && *local).map(|(_, _, name, ..)| name.as_str()).collect();
-    let mut kept: Vec<(u32, u32, String)> = Vec::new();
-    for (start, end, name, member, local) in &out {
-        if *member && *local && tested.contains(&name.as_str()) {
-            continue;
-        }
-        if !kept.iter().any(|(at, to, _)| at == start && to == end) {
-            kept.push((*start, *end, name.clone()));
-        }
-    }
-    kept.sort_by_key(|(start, ..)| *start);
-    kept
-}
-
-struct Reads {
-    /// How many functions inside this one the walk stands in: a guard of a nested function is that one's.
-    depth: u32,
-    params: Vec<String>,
-    /// The locals the function's own statements declare.
-    declared: Vec<String>,
-    /// The locals declared to hold a path of a parameter.
-    holding: Vec<String>,
-    /// The objects of each member written, deleted or updated, by span: a read there is a write's.
-    targets: Vec<(u32, u32)>,
-    /// Each subject: its span, its name, whether a member read tests it, and whether it is a local.
-    out: Vec<(u32, u32, String, bool, bool)>,
-}
-
-impl<'a> Tests<'a> for Reads {
-    fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, _: Option<&'static str>, with: Option<&Expression<'a>>, _: u32) {
-        if self.depth > 0 || matches!(subject, Subject::Path(_)) || (test == "compare" && !with.is_some_and(literal)) {
-            return;
-        }
-        let member = test == "member";
-        let span = bare(object).span();
-        if member && self.targets.contains(&(span.start, span.end)) {
-            return;
-        }
-        match bare(object) {
-            Expression::Identifier(it) => {
-                let name = it.name.as_str();
-                if self.params.iter().any(|param| param == name) {
-                    return;
-                }
-                self.out.push((span.start, span.end, name.to_owned(), member, true));
-            }
-            _ => {
-                if let Some(call) = subject_call(object) {
-                    self.out.push((span.start, span.end, callee_name(call), member, false));
-                }
-            }
-        }
-    }
-
-    fn declares(&mut self, local: &BindingIdentifier<'a>) {
-        if self.depth == 0 {
-            self.declared.push(local.name.to_string());
-        }
-    }
-
-    fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, _: String) {
-        if let Expression::Identifier(it) = bare(object) {
-            if self.depth == 0 && self.params.iter().any(|param| param == it.name.as_str()) {
-                self.holding.push(local.name.to_string());
-            }
-        }
-    }
-
-    fn writes(&mut self, member: &MemberExpression<'a>) {
-        let span = bare(member.object()).span();
-        self.targets.push((span.start, span.end));
-    }
-
-    fn entered(&mut self) {
-        self.depth += 1;
-    }
-
-    fn left(&mut self) {
-        self.depth -= 1;
     }
 }
 

@@ -123,7 +123,7 @@ pub fn place(
     for ordinal in fires.regions.first().into_iter().flatten().filter(|it| **it != 0) {
         head.push_str(&format!("__va({ordinal});"));
     }
-    let walker = cut::walk_firing(program, false, entries, Some(fires), Some(authored_lines(transformed, authored, &segments)));
+    let walker = cut::walk_firing(program, false, entries, Some(fires), Some(authored_lines(transformed, authored, &segments)), Some(std::mem::take(&mut cut.sites)));
     let mut spliced = cut::splice(transformed, program, walker, true);
     spliced.code.insert_str(spliced.header_byte, &head);
     let mut edits = spliced.edits;

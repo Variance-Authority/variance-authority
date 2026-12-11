@@ -23,7 +23,7 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_span::{GetSpan, Span};
 
-use super::{capture, guarded, params, Body, Kind, Walker};
+use super::{capture, guarded, params, reads, Body, Kind, Walker};
 
 impl Walker {
     /// A function: a new name scope, a fresh path, and a region from its parameters to its end.
@@ -80,9 +80,11 @@ impl Walker {
         // Each value no parameter holds is noted where a guard reads it, on the step the entry marks.
         let mut marks = false;
         if let (Some(region), Some(lines)) = (hands, &self.lines) {
-            for (start, end, name) in guarded::reads(params, block, expression) {
-                if let Some(line) = lines(start) {
-                    self.passing.insert((start, end), (region, format!("{name}@{line}")));
+            for (start, end, name) in reads::reads(params, block, expression) {
+                let Some(site) = lines(start).map(|line| format!("{name}@{line}")) else { continue };
+                if self.authored.as_ref().is_none_or(|authored| authored.contains(&site)) {
+                    self.sites.insert(site.clone());
+                    self.passing.insert((start, end), (region, site));
                     marks = true;
                 }
             }

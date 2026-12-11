@@ -69,6 +69,8 @@ mod entry;
 pub mod guarded;
 #[path = "walk_hoisted.rs"]
 mod hoisted;
+#[path = "walk_reads.rs"]
+mod reads;
 #[path = "walk_names.rs"]
 mod names;
 #[path = "walk_params.rs"]
@@ -105,6 +107,12 @@ pub struct Walker {
     /// Each guard's subject that no parameter holds, by span, with the region it is noted under and its site, the
     /// name and the authored line: `walk_capture.rs`' `passing`.
     passing: HashMap<(u32, u32), (u32, String)>,
+    /// Every site a subject passes through for.
+    pub(crate) sites: std::collections::HashSet<String>,
+    /// The sites the authored text's own walk passes through, when this text is a transform of it: a subject a
+    /// compiler wrote, or one the authored text holds in a parameter, is at no guard the reader finds, so nothing
+    /// passes through for it.
+    pub authored: Option<std::collections::HashSet<String>>,
     /// The authored line an offset of this text stands on, from 1; nothing where a transformed text's map says none.
     pub lines: Option<Box<dyn Fn(u32) -> Option<u32>>>,
     /// The authored regions each region of this text fires, when the text is a
@@ -129,6 +137,8 @@ impl Walker {
             cased: None,
             passing: HashMap::new(),
             lines: None,
+            authored: None,
+            sites: std::collections::HashSet::new(),
             fires: None,
         }
     }

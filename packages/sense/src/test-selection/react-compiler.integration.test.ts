@@ -101,14 +101,16 @@ describe('React Compiler ahead of the probes', () => {
     // `else` of its own. The cache check that builds the callback maps to the
     // callback, but a cache hit skips it, so the callback is also charged
     // where the author's branch opens: over-selection, never a miss.
-    // A local a guard tests passes through the story's tap where the guard reads it: `=count@4`.
-    const then = badge.slice(badge.indexOf('if (__vaP(1, "=count@4", count) > 9) {'), badge.indexOf('return (__vaL || __vaT)(1, "<Badge", t2);'));
+    const then = badge.slice(badge.indexOf('if (count > 9) {'), badge.indexOf('return (__vaL || __vaT)(1, "<Badge", t2);'));
     // The component's own `return` hands its value to the story: `<Badge` names it.
-    expect(then).toMatch(/^if \(__vaP\(1, "=count@4", count\) > 9\) \{\s+__va\(1\), __va\(2\), __va\(3\);/);
+    expect(then).toMatch(/^if \(count > 9\) \{\s+__va\(1\), __va\(2\), __va\(3\);/);
     expect(then).not.toContain('__va(4)');
     expect(badge).toMatch(/=> \(__va\(3\), console\.log\(label\)\)/);
     expect(badge).toMatch(/return \(__vaL \|\| __vaT\)\(1, "<Badge", t2\);\s+\} else (?:\{\s+)?__va\(4\);/);
+    // A local the author's guard tests passes through the story's tap where the guard reads it: `=open@7`. The
+    // compiler's cache `$`, and `count`, which the author's code holds in a parameter, are at no authored guard.
     expect(badge.slice(badge.indexOf('__va(4)'))).toMatch(/__va\(5\);\s+const text = __vaP\(1, "=open@7", open\) \?/);
+    expect(badge).not.toMatch(/"=\$@|"=count@/);
     // The compiler maps the component's closing brace to the end of its last
     // statement, in the region after the branch, and that brace is the
     // component's own code: so that region also fires where the component

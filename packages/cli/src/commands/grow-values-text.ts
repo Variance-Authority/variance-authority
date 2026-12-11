@@ -40,14 +40,22 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
     if (one.incomplete !== undefined) {
       lines.push(`    ${plural(one.incomplete, 'story', 'stories')} kept only part of what was recorded: a class handed, a state reached or a move made in what ${one.incomplete === 1 ? 'it' : 'they'} dropped is not listed`);
     }
+    // A value its guards read alike on several lines is one row, with its lines, and the guards of each below it.
+    const rows = new Map<string, { name: string; said: string; sites: string[]; under: string[] }>();
     for (const param of one.params) {
       const handed = param.handed.map((kind) => `${kind.class} ×${kind.cases}`).join(', ');
       const unnoted = param.unnoted === undefined ? '' : `; ${plural(param.unnoted, 'case', 'cases')} noted ${/^[^.[]+/u.exec(param.name)![0]} and not ${param.name}, so no class is named as not handed`;
       // A local no call returned into once is said with what it held where the guard read it; a call, with what it returned.
       const verb = param.site === undefined ? 'handed' : param.returned === undefined && !param.name.includes('(') ? 'held' : 'returned';
       const name = param.returned === undefined ? param.name : `${param.name} = ${param.returned}`;
-      lines.push(`    ${name}: ${handed === '' ? `no story noted it${unnoted}` : `${verb} ${handed}${unnoted}`}`);
-      for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`      ${said}: ${classes.join(', ')}`);
+      const said = handed === '' ? `no story noted it${unnoted}` : `${verb} ${handed}${unnoted}`;
+      const key = param.site === undefined ? `${rows.size}` : `${name}\0${said}`;
+      const row = rows.get(key) ?? rows.set(key, { name, said, sites: [], under: [] }).get(key)!;
+      if (param.site !== undefined) row.sites.push(param.site.slice(param.site.lastIndexOf('@') + 1));
+      for (const [group, classes] of grouped(param.unhanded, verb)) row.under.push(`      ${group}: ${classes.join(', ')}`);
+    }
+    for (const { name, said, sites, under } of rows.values()) {
+      lines.push(`    ${name}${sites.length > 1 ? `, at lines ${sites.join(', ')}` : ''}: ${said}`, ...new Set(under));
     }
     if (one.states !== undefined) lines.push(...statesText(one.states));
   }

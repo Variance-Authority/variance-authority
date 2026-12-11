@@ -83,21 +83,19 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     }
   };
 
-  // The guard sites and classes each function's last entry passed through, by the step it marked: a site notes a class
-  // once an entry.
-  let passing = new Map<string, Set<string>>();
+  // The guard sites and classes the case passed through: a site notes a class once a case, on the step of the entry that
+  // first passed it. The values reader reads each case's classes, never which entry they came from.
+  let passing = new Set<string>();
   const passed = (module: ModuleId, region: number, site: string, value: unknown): void => {
-    const step = `${module}\0${region}`;
-    const seen = passing.get(step) ?? passing.set(step, new Set()).get(step)!;
     let key: string;
     try {
-      key = `${site}\0${kindOf(value)}`;
+      key = `${module}\0${region}\0${site}\0${kindOf(value)}`;
     } catch {
       // A revoked proxy answers no question: what the story could not say never reaches the code that said it.
       return;
     }
-    if (seen.has(key)) return;
-    seen.add(key);
+    if (passing.has(key)) return;
+    passing.add(key);
     hand(module, region, site, [value]);
   };
 
@@ -109,7 +107,6 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     if (own) names = names.slice(0, at) + names.slice(at + 1);
     // A function that hands what a call returned marks its entry's step first, whatever room is left.
     if (at === 1) {
-      passing.delete(`${module}\0${region}`);
       if (parts !== undefined) parts.mark(`${module}\0${region}`);
       else steps.set(`${module}\0${region}`, saying.step());
       names = names.slice(1);
@@ -144,13 +141,13 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     reset(): void {
       steps = new Map();
       given = new Map();
-      passing = new Map();
+      passing = new Set();
     },
   };
 }
 
 /**
- * The class a value passing a guard site is noted once an entry by, as the values reader tells classes apart: zero, a
+ * The class a value passing a guard site is noted once a case by, as the values reader tells classes apart: zero, a
  * negative, a positive or `NaN`; an empty string or another; an array by none, one or more elements; an object by its
  * constructor's name.
  */

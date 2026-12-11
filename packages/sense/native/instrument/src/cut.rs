@@ -32,6 +32,9 @@ pub struct Cut {
     pub digests: Vec<String>,
     /// Whether `code` is a module — it imports or exports — rather than a script.
     pub module: bool,
+    /// The guard sites, `name@line`, a subject no parameter holds passes through: a transform of the text passes
+    /// through these alone.
+    pub sites: std::collections::HashSet<String>,
 }
 
 /// Calls vitest hoists above everything, so a header must not land in front of them.
@@ -60,8 +63,9 @@ fn cut_in(allocator: &Allocator, source: &str, file: &str, entries: bool) -> Opt
         return None;
     }
     let program = &parsed.program;
-    let walker = walk(program, source_type.is_typescript(), entries);
+    let mut walker = walk(program, source_type.is_typescript(), entries);
     let digests = own_digests(source, &walker.blocks);
+    let sites = std::mem::take(&mut walker.sites);
     let spliced = splice(source, program, walker, false);
     Some(Cut {
         code: spliced.code,
@@ -71,6 +75,7 @@ fn cut_in(allocator: &Allocator, source: &str, file: &str, entries: bool) -> Opt
         blocks: spliced.blocks,
         digests,
         module: parsed.module_record.has_module_syntax,
+        sites,
     })
 }
 
@@ -206,20 +211,23 @@ impl Utf16 {
 
 /// The walk over a program another parse made, from its module region down.
 pub(crate) fn walk<'a>(program: &'a Program<'a>, typescript: bool, entries: bool) -> Walker {
-    walk_firing(program, typescript, entries, None, None)
+    walk_firing(program, typescript, entries, None, None, None)
 }
 
 /// The walk, with each region's probe firing the authored regions `fires` names, and each offset on the authored
-/// line `lines` says: the walked text's own lines when it says none.
+/// line `lines` says: the walked text's own lines when it says none; a guard's subject passes through only at a site
+/// of `authored`, when it names some.
 pub(crate) fn walk_firing<'a>(
     program: &'a Program<'a>,
     typescript: bool,
     entries: bool,
     fires: Option<crate::fires::Fires>,
     lines: Option<Box<dyn Fn(u32) -> Option<u32>>>,
+    authored: Option<std::collections::HashSet<String>>,
 ) -> Walker {
     let mut walker = Walker::new(entries, crate::crossing::crossing(program));
     walker.fires = fires;
+    walker.authored = authored;
     walker.lines = Some(lines.unwrap_or_else(|| own_lines(program.source_text)));
     let start = if typescript { typescript_start(program) } else { program.span.start };
     walker.open(Kind::Module, "module", start, program.span.end, None);

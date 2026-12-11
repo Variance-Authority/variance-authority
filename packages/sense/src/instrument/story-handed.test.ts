@@ -323,7 +323,7 @@ async function box(value) { const parts = split(value), kept = split(value); con
     ]);
   });
 
-  it('says each class a guard in a loop read once an entry, keeps a call\'s receiver, and changes nothing the guard reads', () => {
+  it('says each class a guard read once a case, keeps a call\'s receiver, and changes nothing the guard reads', () => {
     const source = `const o = { v: 7, get() { return this.v } };
 function walk(xs) { let at = null; for (const x of xs) { at = x; if (at) {} } return at }
 function read() { return o.get() ?? 0 }`;
@@ -337,8 +337,7 @@ function read() { return o.get() ?? 0 }`;
     expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('returned '))).toEqual([
       'returned at@2=1',
       'returned at@2=0',
-      // A second entry is a second call: what reached the guard is said again.
-      'returned at@2=5',
+      // A second entry reads a positive number again: the case has said that class, so it is not said twice.
       'returned get@3=7',
     ]);
   });

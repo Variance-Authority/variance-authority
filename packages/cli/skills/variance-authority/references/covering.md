@@ -610,8 +610,11 @@ unknown.
 
 A value no parameter holds that a guard tests is listed after the parameters,
 once for each line a guard reads it on, with the classes the `returned` notes
-say it was there. A call tested with no local between, `read() ?? fallback`,
-is listed as `read()`, with what it returned. A local the function declares is
+say it was there; lines that read the same classes share one row, `base, at
+lines 4, 5`, with each guard's classes below it. A call tested with no local between, `read() ?? fallback`,
+is listed as `read()`, with what it returned; one only a bare condition tests,
+`if (has(v))` or `!has(v)`, is not listed, since the branch it took says its
+truth. A local the function declares is
 listed by its name, with what it held where the guard read it, whatever wrote
 it before; one declared once from a call, `const parts = split(value)` or with
 `await`, and never written again, is listed as `parts = split(value)`, with
