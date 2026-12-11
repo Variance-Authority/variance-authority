@@ -82,32 +82,35 @@ fn a_walk_from_a_linked_root_lands_as_from_its_canonical_root() {
     assert!(walked.targets[0].candidates.contains(&"src/missing".to_owned()), "{:?}", walked.targets[0].candidates);
 }
 
-/// A Java name that lands nowhere was looked for in every root of its package:
-/// each place the resolver tried is a candidate, so a file added at any of them
-/// makes the importer's record be read again.
+/// A Java name that lands nowhere is a candidate in each root that already
+/// holds its package, so a file added there makes the importer's record be
+/// read again, and in no other root: a root count must not multiply a miss.
 #[cfg(feature = "grammars")]
 #[test]
-fn a_java_name_that_lands_nowhere_keeps_every_root_it_was_looked_for_in() {
-    let files = [
-        ("app/src/main/java/com/acme/app/Service.java", "package com.acme.app;\nclass Service {}\n"),
-        ("app/src/test/java/com/acme/app/ServiceTest.java", "package com.acme.app;\nclass ServiceTest { Helper helper; }\n"),
+fn a_java_name_that_lands_nowhere_is_witnessed_only_where_its_package_already_is() {
+    // Forty modules hold `com` but not `com.acme.app`: a miss in the app's
+    // package must not keep a path per root that could hold it.
+    let mut files: Vec<(String, String)> = vec![
+        ("app/src/main/java/com/acme/app/Service.java".to_owned(), "package com.acme.app;\nclass Service {}\n".to_owned()),
+        ("app/src/test/java/com/acme/app/ServiceTest.java".to_owned(), "package com.acme.app;\nclass ServiceTest { Helper helper; }\n".to_owned()),
     ];
+    files.extend((0..40).map(|at| (format!("m{at}/src/main/java/com/acme/m{at}/Other.java"), format!("package com.acme.m{at};\nclass Other {{}}\n"))));
     let root = std::env::temp_dir().join(format!("sense-walk-jvm-tried-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    for (file, text) in files {
+    for (file, text) in &files {
         std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
         std::fs::write(root.join(file), text).unwrap();
     }
-    let known: HashMap<String, u32> = files.iter().map(|(file, _)| (*file).to_owned()).zip(0..).collect();
+    let known: HashMap<String, u32> = files.iter().map(|(file, _)| file.clone()).zip(0..).collect();
+    let held = |path: &str| files.iter().find(|(file, _)| file == path).map(|(_, text)| text.as_str());
     let parsing = |paths: &[&str]| {
-        let held = |path: &str| files.iter().find(|(file, _)| *file == path).map(|(_, text)| *text);
         paths.iter().map(|path| held(path).map(|text| crate::read_any::read_file(path, text, &oxc_allocator::Allocator::default(), true))).collect()
     };
-    let texting = |path: &str| files.iter().find(|(file, _)| *file == path).map(|(_, text)| (*text).to_owned());
+    let texting = |path: &str| held(path).map(str::to_owned);
     let world = World::new(Some(&known), None).reading(&parsing, &texting);
     let options = GraphOptions {
         root: root.to_string_lossy().into_owned(),
-        seeds: vec![files[1].0.to_owned()],
+        seeds: vec![files[1].0.clone()],
         largest_file: None,
         readers: None,
         tsconfig: crate::resolve::Tsconfig::from_js(None),
@@ -116,9 +119,7 @@ fn a_java_name_that_lands_nowhere_keeps_every_root_it_was_looked_for_in() {
     };
     let walked = walk_beyond(options, &HashMap::new(), &[], Arc::new(Listing::default()), &world, &Neighbours::default(), &|_| true, &|_, _| None, &FromBlob::default(), &TreeObjects::default());
     let _ = std::fs::remove_dir_all(&root);
-    let tried = &walked.targets[0].candidates;
-    assert!(tried.contains(&"app/src/main/java/com/acme/app/Helper.java".to_owned()), "{tried:?}");
-    assert!(tried.contains(&"app/src/test/java/com/acme/app/Helper.java".to_owned()), "{tried:?}");
+    assert_eq!(walked.targets[0].candidates, ["app/src/main/java/com/acme/app/Helper.java", "app/src/test/java/com/acme/app/Helper.java"]);
 }
 
 /// A warm update walks round after round over one tree: the world it is

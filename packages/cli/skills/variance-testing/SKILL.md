@@ -1,6 +1,6 @@
 ---
 name: variance-testing
-description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge whether a test does what its name says, or how good a project's or a package's tests are. Not for visual review.
+description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge what a test file tests and misses, whether a test does what its name says, or how good a project's or a package's tests are. Not for visual review.
 ---
 
 # Testing with Variance Authority
@@ -159,9 +159,9 @@ The process holds these rules:
   reported; no decision reads it.
 
 What a test asserts, and how it reads, comes from the requirement, not the
-code: the rules and examples, the state machine the code does not declare, the
-invariants it keeps, and the rung a claim stands on are in
-[writing](references/writing.md).
+code: the rules and examples, the invariants the code keeps, and the rung a
+claim stands on are in [writing](references/writing.md); the states it moves
+through are a [state chart](references/plan.md#draw-a-state-chart).
 
 A change of behaviour then starts from the case you chose, before the code:
 
@@ -279,10 +279,10 @@ commit that added or deleted a module rolls back whole; the run names each, and
 whether a hidden one was looked up. Read each failure: the change broke
 the behaviour it pinned, or the rewrite was the change's point and belongs in the
 pull request's body. A run that names files it was served and never read did not
-run the base; run those tests by name. Under Rstest every run is one: it reads
-test files through Rspack, which janus does not serve yet. Jest 30 and Vite 8
-resolve imports in Rust, so under them a deleted module is named unread and an
-added one is not hidden.
+run the base; run those tests by name. Rstest reads files through Rspack, which
+gets the base text only from the recording's loader, so a run without
+`withTestSelection` is one. Jest 30 and Vite 8 resolve imports in Rust, so under
+them a deleted module is named unread and an added one is not hidden.
 
 ## The pull request's review: act on every mark
 
@@ -443,6 +443,13 @@ reads what the region produces or it does not. Break the region only when the
 reading leaves that open, and a `keep` that does not fail is `assert what it
 runs`.
 [orient](../variance-authority/references/orient.md#test-claims)
+
+## Read a test file's cases as one plan
+
+Asked what a test file tests, what it misses or how to divide it, follow
+[plan](references/plan.md): name the subject, choose the model that fits what
+the cases vary, place every case in it, and mark each open cell confirmed, held
+by a named case elsewhere, or a question.
 
 ## Judge a project's tests
 

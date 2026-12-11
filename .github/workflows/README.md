@@ -26,6 +26,8 @@ Four other files here, [`check.yml`](check.yml),
 [`release.yml`](release.yml), [`outer-loop.yml`](outer-loop.yml) and
 [`ci-image.yml`](ci-image.yml), are this repository's build, publish, end-to-end
 test and the image its containerized jobs run in.
+[`agent-label.yml`](agent-label.yml) takes `agent:debugging` off a pull request
+once its head's checks have passed and no agent has taken it up since.
 `outer-loop.yml` has [its own section](#the-outer-loop). On a pull request,
 `check.yml` uses the recording `main` saved to select the tests the change
 reached, in as many shards as `variance shards` counts, one when one job fits,

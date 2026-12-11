@@ -246,15 +246,30 @@ change over, run the same line with `VARIANCE_AUTHORITY_AT_DISTANCE=2-`.
 Every selected file runs in one of `0-1` and `2-`, by the same rules that place
 it in `0-2` or `3-` above.
 
-This repository's own agents run a narrower line after each edit, as
-`yarn test:loop`: their linter in front of it, and only the changed files' own
-tests, as many as 15 s of recorded test time holds. A test is a file's own when
-it sits in the file's package and enters it: along the edges it ran, it imports
-the file, and imports no other module that imports it directly; a barrel that
-only re-exports it does not count. A test whose own file, setup or
-configuration changed is its own as well. A test that imports `checkout.ts` and the
-`money.ts` formatter `checkout.ts` uses is `checkout.ts`'s own, and only an
-importer of `money.ts`. [What a selection
+This repository's own agents run another line after each edit, as
+`yarn test:loop`: their linter in front of it, and
+`VARIANCE_AUTHORITY_BUDGET=15` in place of the distance. The budget is seconds
+of recorded test time, and any line can set it. With no
+`VARIANCE_AUTHORITY_AT_DISTANCE` beside it, the run takes the changed files'
+own tests first. A test is a file's own when it sits in the file's package and,
+along the edges it ran, imports the file and no other module that imports the
+file directly; a barrel that only re-exports the file does not count. A test
+whose own file, setup or configuration changed is its own as well. A test that
+imports `checkout.ts` and the `money.ts` formatter `checkout.ts` uses is
+`checkout.ts`'s own, and only an importer of `money.ts`.
+
+The run then widens by classic coverage, one test file at a time, to the
+selected test that ran the most of the changed functions and blocks the own
+tests did not run; when two ran as many, one in the changed file's package goes
+first, then the one fewer imports away.
+It stops when every changed function and block some selected test ran has run,
+or when no file that still fits the budget runs any more of them, and it names
+what it left for CI.
+So a file whose own tests ran every change stops at them, and a file with no
+own test reaches its nearest test, however many imports away. A test within
+two imports that the record never saw run whole runs after them while the
+budget lasts: what it ran is unknown, not nothing. That a test ran a
+change says nothing about whether it checks it. [What a selection
 costs](#what-a-selection-costs) gives the times of the line alone.
 
 ## Run it on a pull request
