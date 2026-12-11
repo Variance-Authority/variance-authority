@@ -5,10 +5,13 @@ import { join } from 'node:path';
 const PROJECTS = {
   excalidraw: { pin: '02fbf77ded170d9405ca7c4b94f30c4652d8278a', source: /^(packages\/[^/]+|excalidraw-app)\// },
   hono: { pin: '4768f6665e5f5d3ed9c6dfe6ed80760669305fcc', source: /^src\// },
+  // The application's replacement (PROTOCOL.md); its source is loot-core, the one package run under Node.
+  actual: { pin: '10a8b3486f73d46021ffda6a24bd581c5e70a8d5', source: /^packages\/loot-core\/src\// },
 };
 const NOT_SOURCE = /\.d\.ts$|\.(test|spec|stories)\.tsx?$|(^|\/)(tests?|__tests__|__mocks__|fixtures)\//;
 const out = {};
-for (const [name, { pin, source }] of Object.entries(PROJECTS)) {
+const only = process.argv[3];
+for (const [name, { pin, source }] of Object.entries(PROJECTS).filter(([name]) => only === undefined || name === only)) {
   const git = (...args) => execFileSync('git', ['-C', join(process.argv[2], name), ...args], { encoding: 'utf8', maxBuffer: 1 << 28 });
   const picked = { real: [], refactor: [] };
   // PROTOCOL.md says 400; the refactors needed more, and the real changes are the same either way (RESULTS.md, Deviations).

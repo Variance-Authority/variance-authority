@@ -435,5 +435,150 @@
     "tests": []
    }
   ]
+ },
+ "actual": {
+  "pin": "10a8b3486f73d46021ffda6a24bd581c5e70a8d5",
+  "real": [
+   {
+    "sha": "4b866927048a3c709cb7960fc15f7874f356e130",
+    "title": "fix registering a local file with a server (#9895)",
+    "source": [
+     "packages/loot-core/src/server/sync/index.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/desktop-client/src/sync-events.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/main.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/sync/sync.property.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/sync/sync.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/sync-server/src/app-sync.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "2a58761f6c154f7fefc2b4d1a575edd0f84857f2",
+    "title": "feat: implement regex formulas (#9236)",
+    "source": [
+     "packages/loot-core/src/shared/formulas/customFunctions.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/rules/formula-action.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "a89df960fa623c0051badd27992f52bbfcf669a5",
+    "title": "fix db query types that did not match the selected columns (#9774)",
+    "source": [
+     "packages/loot-core/src/server/accounts/sync.ts",
+     "packages/loot-core/src/server/aql/schema/executors.ts",
+     "packages/loot-core/src/server/budget/actions.ts",
+     "packages/loot-core/src/server/budget/app.ts",
+     "packages/loot-core/src/server/db/index.ts",
+     "packages/loot-core/src/server/models.ts",
+     "packages/loot-core/src/server/tools/app.ts",
+     "packages/loot-core/src/server/transactions/merge.ts"
+    ],
+    "tests": []
+   },
+   {
+    "sha": "6aa9dba614c8ea1799b926acfddd2245189e49b7",
+    "title": "fix(api): await the batch update in deleteTransaction (#9602)",
+    "source": [
+     "packages/loot-core/src/server/api.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/api/methods.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/api.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "3b8bba71c3bfd1184074563e1dd56c4d867d97d4",
+    "title": "fix: budget a schedule template without an amount as 0 (#9613)",
+    "source": [
+     "packages/loot-core/src/server/budget/schedule-template.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/budget/schedule-template.db.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "c58dd37c59d6b51094bf14b6778df719d3e176cb",
+    "title": "feat(api): expose dashboard and widget management methods (#8981)",
+    "source": [
+     "packages/loot-core/src/server/dashboard/app.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/api/methods.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/dashboard/app.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "5897cfa65afec3d0252d7467e5b7a033fb66900b",
+    "title": "fix: reject invalid category group updates (#8856) (#9374)",
+    "source": [
+     "packages/loot-core/src/server/budget/app.ts"
+    ],
+    "tests": [
+     {
+      "status": "M",
+      "file": "packages/api/methods.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/budget/app.test.ts"
+     }
+    ]
+   },
+   {
+    "sha": "9e80790d6813de89304dad3a7452d7ee31dea816",
+    "title": "fix: api allow partial category updates without name (#8857) (#9258)",
+    "source": [
+     "packages/loot-core/src/server/budget/app.ts",
+     "packages/loot-core/src/server/db/index.ts"
+    ],
+    "tests": [
+     {
+      "status": "A",
+      "file": "packages/loot-core/src/server/budget/app.test.ts"
+     },
+     {
+      "status": "M",
+      "file": "packages/loot-core/src/server/db/index.test.ts"
+     }
+    ]
+   }
+  ],
+  "refactor": []
  }
 }

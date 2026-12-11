@@ -7,7 +7,7 @@ import { transform } from '../transform.mjs';
 const root = process.cwd();
 const project = process.env.STORY_PROJECT;
 const { STORY_MODE: mode, STORY_PLANT: plant, STORY_TABLES: tables } = process.env;
-const SOURCE = { hono: /^src\//, excalidraw: /^(packages\/[^/]+|excalidraw-app)\// }[project];
+const SOURCE = { hono: /^src\//, excalidraw: /^(packages\/[^/]+|excalidraw-app)\//, actual: /^packages\/loot-core\/src\// }[project];
 const NOT_SOURCE = /\.d\.ts$|\.(test|spec|stories)\.tsx?$|(^|\/)(tests?|__tests__|__mocks__|fixtures|node_modules|test-utils)\//;
 
 const plugin = {
@@ -39,6 +39,16 @@ const configs = {
     resolve: { conditions: ['excalidraw-source'] },
     test: { ...common, sequence: { hooks: 'parallel' }, setupFiles: [...setup, join(root, 'setupTests.ts')], environment: 'jsdom' },
   },
+  // Actual's own loot-core settings: its subpath imports, its grammar loader and its mocks.
+  ...(project === 'actual' ? {
+    actual: {
+      root: join(root, 'packages/loot-core'),
+      plugins: [plugin, (await import(join(root, 'packages/vite-plugin-peggy/index.js'))).peggyLoader()],
+      ssr: { resolve: { conditions: ['electron', 'module', 'node', 'development'] } },
+      resolve: { conditions: ['electron', 'module', 'browser', 'development'] },
+      test: { ...common, setupFiles: [...setup, join(root, 'packages/loot-core/src/mocks/setup.ts')], include: ['src/**/*.test.ts'], exclude: ['src/platform/client/browser-preload/worker-bridge.test.ts', 'src/platform/server/sqlite/index.test.ts', 'src/platform/server/sqlite/storage/*.test.ts', 'src/platform/client/browser-preload/storage-backend.test.ts', 'src/platform/server/fs/index.test.ts', 'src/platform/server/fs/fs.web.test.ts', '**/node_modules/**'] },
+    },
+  } : {}),
 };
 let config = configs[project];
 if (process.env.STORY_TODAY) {

@@ -55,6 +55,7 @@ function related(id, sources) {
     for (const [, spec] of text.matchAll(/(?:from\s*|import\s*\(?\s*|require\(\s*|mock\(\s*)["']([^"']+)["']/g)) {
       let target;
       if (spec.startsWith('.')) target = tryAt(join(file, '..', spec));
+      else if (project === 'actual' && spec.startsWith('#')) target = tryAt(join('packages/loot-core/src', spec.slice(1)));
       else if (spec.startsWith('@excalidraw/')) { const [, pkg, ...rest] = spec.split('/'); target = tryAt(join('packages', pkg, 'src', ...rest)) ?? tryAt(join('packages', pkg, ...rest)); }
       if (target) into.add(target);
     }
