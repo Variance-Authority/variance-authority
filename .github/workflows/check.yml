@@ -382,11 +382,14 @@ jobs:
       # The merge itself, handed beside the read, so the jobs below check it
       # out rather than build a CLI to make it again. Only the merge commit and
       # what it alone holds travel: its two parents, the record's commit and
-      # the head, are in every job's clone.
+      # the head, are in every job's clone. A head the record's commit already
+      # holds merges to that commit itself, which needs no bundle.
       - name: hand the merge on
         if: steps.merge.outputs.merged == 'true'
         shell: bash
-        run: git bundle create "$RUNNER_TEMP/base/merge.bundle" HEAD ^HEAD^1 ^HEAD^2
+        run: |
+          git rev-parse -q --verify HEAD^2 >/dev/null || exit 0
+          git bundle create "$RUNNER_TEMP/base/merge.bundle" HEAD ^HEAD^1 ^HEAD^2
 
       - name: hand the read on
         id: hand
@@ -554,12 +557,18 @@ jobs:
       # commit `base` made, so the selection measures the pull request's change
       # alone. A head that conflicts with it stays on the host's merge, as in
       # `base`. Before the install and the build, which read the merge.
+      # `unbundle` rather than `fetch`: a clone without trees lacks the
+      # parents' subtrees the merge keeps, which `fetch`'s connectivity check
+      # refuses, where the checkout fetches them from the remote.
       - name: check out the merge base made
         if: needs.base.outputs.baseline != ''
         shell: bash
         env:
           CHECKOUT: ${{ needs.base.outputs.checkout }}
-        run: git fetch -q "$RUNNER_TEMP/base/merge.bundle" && git checkout -q --detach "$CHECKOUT"
+        run: |
+          bundle=$RUNNER_TEMP/base/merge.bundle
+          [ -f "$bundle" ] && git bundle unbundle "$bundle" >/dev/null
+          git checkout -q --detach "$CHECKOUT"
 
       - name: install
         shell: bash
@@ -739,7 +748,10 @@ jobs:
         shell: bash
         env:
           CHECKOUT: ${{ needs.base.outputs.checkout }}
-        run: git fetch -q "$RUNNER_TEMP/base/merge.bundle" && git checkout -q --detach "$CHECKOUT"
+        run: |
+          bundle=$RUNNER_TEMP/base/merge.bundle
+          [ -f "$bundle" ] && git bundle unbundle "$bundle" >/dev/null
+          git checkout -q --detach "$CHECKOUT"
 
       - name: install
         shell: bash
