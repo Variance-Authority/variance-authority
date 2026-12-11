@@ -44,7 +44,7 @@ export function ownershipLines(entries: Entries, ownership: readonly OwnedFile[]
     ...table([['', ...header, 'by'], ...shown.map((row) => [`  ${row.from}`, ...cells(row), testers(row.by)])]),
   ];
   if (before > 0) lines.push(`  ${beforeSentence(before)}`);
-  if (idle > 0) lines.push(`  and ${grouped(idle)} package${idle === 1 ? '' : 's'} no test ran`);
+  if (idle.length > 0) lines.push(`  no test of their own ran: ${idle.join(', ')}`);
   const { rows, more } = trees(packages, ownership);
   if (rows.length === 0) return lines;
   lines.push("run only by other packages' tests", ...table(rows));
@@ -54,13 +54,13 @@ export function ownershipLines(entries: Entries, ownership: readonly OwnedFile[]
 
 /**
  * Every package counted, the rows the table shows, its columns, what ran before
- * reach and how many packages no test ran; absent when no package was counted.
+ * reach and every package no test ran, by name; absent when no package was counted.
  */
 function packageReport(entries: Entries, ownership: readonly OwnedFile[], banded: boolean) {
   const packages = counted(entries, ownership);
   if (packages.length === 0) return undefined;
   const ran = packages.filter((row) => row.run > 0);
-  return { packages, shown: withAll(ran, packages), ...columns(ownership, banded), before: beforeReach(packages), idle: packages.length - ran.length };
+  return { packages, shown: withAll(ran, packages), ...columns(ownership, banded), before: beforeReach(packages), idle: packages.filter((row) => row.run === 0).map((row) => row.from).sort(codeUnitOrder) };
 }
 
 /** The same table for a pull request, the tree behind a disclosure of its own. */
@@ -79,7 +79,7 @@ export function ownershipMarkdown(entries: Entries, ownership: readonly OwnedFil
       `| \`${row.from}\` | ${report.cells(row).join(' | ')} | ${testers(row.by, (name) => `\`${name}\``)} |`),
   ];
   if (report.before > 0) lines.push('', `${beforeSentence(report.before)[0]!.toUpperCase()}${beforeSentence(report.before).slice(1)}.`);
-  if (report.idle > 0) lines.push('', `And ${grouped(report.idle)} package${report.idle === 1 ? '' : 's'} no test ran.`);
+  if (report.idle.length > 0) lines.push('', `No test of their own ran: ${report.idle.map((name) => `\`${name}\``).join(', ')}.`);
   const { rows, more } = trees(report.packages, ownership);
   if (rows.length > 0) {
     lines.push('', '```', "run only by other packages' tests", ...table(rows));
