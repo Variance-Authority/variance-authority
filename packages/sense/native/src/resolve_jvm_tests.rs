@@ -261,6 +261,8 @@ fn a_package_is_asked_only_of_the_roots_whose_directory_for_it_holds_a_jvm_file(
         // Declared one level up, so `com` is a root, and `""` holds `com/acme` too.
         ("com/acme/Odd.java".to_owned(), "package acme;\nclass Odd {}\n".to_owned()),
         ("a/Top.java".to_owned(), "package a;\nclass Top {}\n".to_owned()),
+        // No package line, so its own directory is a root holding the empty package.
+        ("lib/Loose.java".to_owned(), "class Loose {}\n".to_owned()),
     ];
     files.extend((0..40).map(|at| (format!("m{at}/src/main/java/com/acme/m{at}/Other.java"), format!("package com.acme.m{at};\nclass Other {{}}\n"))));
     let known: HashMap<String, u32> = files.iter().map(|(path, _)| path.clone()).zip(0..).collect();
@@ -272,4 +274,29 @@ fn a_package_is_asked_only_of_the_roots_whose_directory_for_it_holds_a_jvm_file(
     assert_eq!(index.holding_package("com/acme").collect::<Vec<_>>(), [""]);
     assert_eq!(index.holding_package("acme").collect::<Vec<_>>(), ["com"]);
     assert_eq!(index.holding_package("com").count(), 0);
+    assert_eq!(index.holding_package("").collect::<Vec<_>>(), ["lib"]);
+}
+
+/// A nested name that matches no file is witnessed at each prefix a file
+/// could take, in the roots that hold that prefix's package: an `Outer.java`
+/// added beside the importer's package would be the file `a.b.Outer.Inner` means,
+/// and a package no root holds yet is witnessed in the importer's own root.
+#[test]
+fn a_nested_name_that_matches_no_file_is_witnessed_at_each_prefix_in_the_roots_holding_it() {
+    let world_files = [
+        ("src/main/java/a/b/Thing.java", "package a.b;\npublic class Thing {}\n"),
+        ("src/test/java/a/b/ThingTest.java", "package a.b;\nclass ThingTest {}\n"),
+    ];
+    let known: HashMap<String, u32> = world_files.iter().map(|(path, _)| (*path).to_owned()).zip(0..).collect();
+    let parsing = |paths: &[&str]| paths.iter().map(|_| None).collect();
+    let texting = |path: &str| world_files.iter().find(|(file, _)| *file == path).map(|(_, text)| (*text).to_owned());
+    let world = World::new(Some(&known), None).reading(&parsing, &texting);
+    let mut tried = Vec::new();
+    assert!(resolve(&world, "src/main/java/a/b/Thing.java", "a.b.Outer.Inner", &mut tried).is_empty());
+    // `a/b/Outer` holds no file, so the importer's own root witnesses the name itself.
+    assert_eq!(tried, ["src/main/java/a/b/Outer/Inner.java", "src/main/java/a/b/Outer.java", "src/test/java/a/b/Outer.java"]);
+    // A package no root holds yet is witnessed once, in the importer's own root.
+    let mut tried = Vec::new();
+    assert!(resolve(&world, "src/test/java/a/b/ThingTest.java", "a.c.Fresh", &mut tried).is_empty());
+    assert_eq!(tried, ["src/test/java/a/c/Fresh.java"]);
 }
