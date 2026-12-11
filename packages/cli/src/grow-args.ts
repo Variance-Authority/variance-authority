@@ -54,7 +54,7 @@ export function parseGrowArgs(flags: Flags): ParsedGrow {
   if (since === '') throw new OperatorError('`--since` takes a ref, such as `origin/main`.');
   const enteredBy = enteredOf(flags, root, isFolder);
   if (enteredBy !== undefined && (paths.length > 0 || since !== undefined || functions.length > 0 || flags.values.has('--closes') || flags.values.has('--test') || flags.values.has('--cites'))) {
-    throw new OperatorError('`--entered-by` lists the functions a test entered, with no file, folder or change named: `--file`, `--since`, `--function` and `--closes` with `--test` ask about a change.');
+    throw new OperatorError('`--entered-by` lists the functions a test entered, with no file, folder or change named: `--file`, `--since`, `--function` and `--closes` with `--test` and `--cites` ask about a change.');
   }
   if (paths.length === 0 && since === undefined && enteredBy === undefined) {
     throw new OperatorError('grow needs `--file <path>`, `--since <ref>` or `--entered-by <test file>`: the files a change is in, the diff that names them, or the test whose functions to list.');

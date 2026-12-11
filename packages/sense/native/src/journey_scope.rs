@@ -90,7 +90,7 @@ pub struct ScopeRead {
     pub unchosen: Option<String>,
     /// Under a test's case: the name of the case its name chose, which may hold the name asked rather than be it.
     pub chose: Option<String>,
-    /// Under a test: those of its cases that stopped before they finished, the first `limit`, as `<file>: <name>`.
+    /// Under a test: those of its cases that stopped before they finished, the first `limit`, by the id the record gives each.
     /// bound: the `limit` the caller asked for
     pub stopped: Vec<String>,
     /// How many of its cases stopped.
@@ -136,14 +136,6 @@ fn cases_of(journey: &Journey, file: &str, name: Option<&str>) -> Result<Result<
     })
 }
 
-/// A case as the records name it: its name, and how many cases of its file before it share that name, as `adds#1` is
-/// the second test titled `adds`; two records that hold one case name it alike.
-fn case_key(journey: &Journey, file: &str, case: u32) -> Result<(String, usize), String> {
-    let name = journey.test_name(case as usize)?;
-    let before = declared(journey, file)?.into_iter().filter(|&(at, held)| at < case && held == name).count();
-    Ok((name.to_owned(), before))
-}
-
 fn within(file: &str, scopes: &[String]) -> bool {
     scopes.iter().any(|scope| {
         let scope = scope.trim_end_matches('/');
@@ -162,8 +154,8 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     let mut by_lines: HashMap<(String, String, u32, u32), usize> = HashMap::new();
     let mut files: HashMap<String, File> = HashMap::new();
     let mut framed: HashSet<String> = HashSet::new();
-    // The test's cases read, each once though several records hold it.
-    let mut read_cases: HashSet<(String, usize)> = HashSet::new();
+    // The test's cases read by the id the record gives each, so a case several records hold is read once.
+    let mut read_cases: HashSet<String> = HashSet::new();
     let mut stopped: Vec<String> = Vec::new();
     // Why the test chose no case: the first record that declares its file says why.
     let mut unchosen: Option<String> = None;
@@ -178,13 +170,16 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
                 Ok(cases) => {
                     for case in cases {
                         own[case as usize] = true;
-                        let key = case_key(&journey, file, case)?;
-                        if ask.test_name.is_some() {
-                            chose.get_or_insert_with(|| key.0.clone());
+                        if ask.test_name.is_some() && chose.is_none() {
+                            chose = Some(journey.test_numbered_name(case as usize)?.to_owned());
                         }
-                        let stops = journey.test_settled(case as usize)? == Some(STOPPED);
-                        if read_cases.insert(key) && stops {
-                            stopped.push(format!("{file}: {}", journey.test_name(case as usize)?));
+                        let id = journey.test_id(case as usize)?;
+                        if read_cases.insert(id.to_owned()) && journey.test_settled(case as usize)? == Some(STOPPED) {
+                            // An id the record numbered says its project and number; an id of another shape says neither.
+                            stopped.push(match crate::case_id::numbered_name(id, file) {
+                                Some(_) => id.to_owned(),
+                                None => format!("{file} > {}", journey.test_name(case as usize)?),
+                            });
                         }
                     }
                 }

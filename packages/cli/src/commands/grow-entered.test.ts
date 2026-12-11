@@ -39,7 +39,7 @@ describe('variance grow --entered-by a test file, a case or a journey', () => {
     expect(out).toContain('Functions 2 cases of e2e/pay.spec.ts entered, longest first: 2 of 2.');
     // The journey is the test to judge what it entered, though `uses fee` ran `rate` too.
     expect(out).toContain('  variance proves --file e2e/pay.spec.ts --source packages/a/src/rate.ts -- <command>');
-    expect(out).toContain('Not read: 1 case stopped before it finished, so the record holds its run only up to there: e2e/pay.spec.ts: pays and refunds.');
+    expect(out).toContain('Not read: 1 case stopped before it finished, so the record holds its run only up to there: e2e/pay.spec.ts > pays and refunds.');
   });
 
   it('names the case a loose name chose', async () => {

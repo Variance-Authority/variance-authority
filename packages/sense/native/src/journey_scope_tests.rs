@@ -73,7 +73,7 @@ fn a_test_file_scope_lists_only_the_functions_its_cases_entered_and_names_a_case
     assert_eq!(rows, ["first", "both", "second"]);
     // `b.ts` ran its top-level code and `both` in `one`: one file of two with a function; `c.ts` only the journey ran.
     assert_eq!((read.total, read.cases, read.unrun, read.unrun_files), (3, Some(2), 0, 0));
-    assert_eq!((read.stopped_cases, read.stopped.as_slice()), (1, ["t.test.ts: two".to_owned()].as_slice()));
+    assert_eq!((read.stopped_cases, read.stopped.as_slice()), (1, ["t.test.ts > two".to_owned()].as_slice()));
     assert!(read.unchosen.is_none());
 }
 
@@ -122,6 +122,24 @@ fn a_record_that_does_not_declare_the_test_neither_answers_why_nor_counts_its_ca
     assert_eq!((loose.cases, loose.chose.as_deref()), (Some(1), Some("one")));
     // A case two records hold is one case.
     assert_eq!((whole.cases, whole.stopped_cases, whole.chose), (Some(2), 1, None));
+}
+
+#[test]
+fn a_journey_two_projects_ran_is_counted_by_the_record_s_case_id() {
+    let walk = |project: &str, settled| Test { id: format!("|{project}| e2e/w.spec.ts > walks"), project: Some(project.to_owned()), settled, ..case("e2e/w.spec.ts", "walks") };
+    let modules = [("src/a.ts", vec![("function", "walked", 1, 9, vec![0])])];
+    let both = record_with(&[walk("chromium", FINISHED), walk("firefox", crate::journey_journal::STOPPED)], &modules);
+    let firefox = record_with(&[walk("firefox", crate::journey_journal::STOPPED)], &modules);
+    let numbered = record_with(&[case("t.test.ts", "adds"), case("t.test.ts", "adds")].map(|one| one).iter().enumerate().map(|(at, one)| Test { id: format!("t.test.ts > adds{}", if at == 0 { String::new() } else { format!("#{at}") }), ..one.clone() }).collect::<Vec<_>>(), &modules);
+    let read = entered_by(vec![both.clone(), firefox.clone()], "e2e/w.spec.ts", None).unwrap();
+    let second = entered_by(vec![numbered.clone()], "t.test.ts", Some("adds#1")).unwrap();
+    for file in [both, firefox, numbered] {
+        std::fs::remove_file(file).unwrap();
+    }
+
+    assert_eq!((read.cases, read.stopped.as_slice()), (Some(2), ["|firefox| e2e/w.spec.ts > walks".to_owned()].as_slice()));
+    // The case a name chose is said as the record numbers it, so asking with it again chooses the same case.
+    assert_eq!(second.chose.as_deref(), Some("adds#1"));
 }
 
 #[test]
