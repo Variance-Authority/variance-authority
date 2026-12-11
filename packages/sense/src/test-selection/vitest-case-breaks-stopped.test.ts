@@ -269,6 +269,40 @@ describe('caseBreaks, once it stops an attempt', () => {
     expect(waited).toEqual([own]);
   });
 
+  it('leaves to the attempt open now an assertion recorded by code an attempt that ended on its own left running', async () => {
+    const test: Task = { type: 'test', name: 'one' };
+    const hooks = await planned({ one: [0, 1] }, [test], { factor: 1, floor: 2_000 });
+    hooks.begin(test, { retry: 0, repeats: 0 });
+    await hooks.within(test, async () => [on(0), on(1)]);
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 0 });
+
+    const record = (promise: Promise<unknown>): void => void (test.promises ??= []).push(promise);
+    let wake = (): void => undefined;
+    const woke = new Promise<void>((resolve) => void (wake = resolve));
+    const left = Promise.resolve('left');
+    hooks.begin(test, { retry: 0, repeats: 1 });
+    await hooks.within(test, async () => {
+      on(0);
+      void woke.then(() => record(left));
+    });
+    test.result = { state: 'pass' };
+    hooks.end(test, { repeats: 1 });
+
+    const own = Promise.resolve('own');
+    let waited: unknown[] = [];
+    hooks.begin(test, { retry: 0, repeats: 2 });
+    await hooks.within(test, async () => {
+      record(own);
+      wake();
+      await woke;
+      await Promise.resolve();
+      waited = [...(test.promises ?? [])];
+    });
+
+    expect(waited).toEqual([own, left]);
+  });
+
   it('charges the code an attempt that ended on its own left running to the attempt open when it runs', async () => {
     const test: Task = { type: 'test', name: 'one' };
     const hooks = await planned({ one: [0, 1] }, [test], { factor: 1, floor: 20 });

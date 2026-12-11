@@ -94,13 +94,12 @@ function hooksOf(board: Board) {
   // The limit of the attempt whose test function is being called now, which the runner sets as the call starts.
   let calling: Limit | undefined;
   const errorsOf = (test: Task): number => test.result?.errors?.length ?? 0;
-  // A list of a test's async assertions that keeps none an attempt no longer open records: a stopped attempt's code runs on under its own attempt, and what it asserts once it wakes is no later attempt's to fail on. Its rejection is taken here.
+  // A list of a test's async assertions that keeps none a stopped attempt's code records: that code runs on under its own attempt, and what it asserts once it wakes is no later attempt's to fail on. Its rejection is taken here. What an attempt that ended on its own left running records is the attempt open then's, as `ownersOf` charges it.
   const openOnly = (): unknown[] => {
     const list: unknown[] = [];
     Object.defineProperty(list, 'push', {
       value: (...promises: unknown[]): number => {
-        const by = owner.getStore();
-        if (by === undefined || by === board.attempt) return Array.prototype.push.apply(list, promises);
+        if (board.owner?.() === undefined) return Array.prototype.push.apply(list, promises);
         void Promise.allSettled(promises);
         return list.length;
       },
