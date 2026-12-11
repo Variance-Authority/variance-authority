@@ -29,6 +29,20 @@ export function unloadedFile(file: string, from: string, count?: number): Operat
 }
 
 /**
+ * Refuse `file`, a test file the record holds `cases` of: a test file is
+ * recorded as the owner of its cases, not as measured code, so it has no line
+ * to answer for, and the run did load it. The question that starts from a test
+ * is another one, and the refusal names it.
+ */
+export function testFile(file: string, cases: number): OperatorError {
+  return new OperatorError(
+    `\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said. ` +
+      `To ask what its tests ran: \`variance ask test-composition --file ${file}\`.`,
+    { kind: 'test' },
+  );
+}
+
+/**
  * Refuse `file`, which the record at `from` does not hold because the commit
  * it was made at, `commit`, did not hold the file. That is a record older than
  * the file, not a run that never loaded it, so it is `older`, not `unloaded`.

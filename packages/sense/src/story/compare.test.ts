@@ -456,3 +456,34 @@ describe('sides that are different cases', () => {
     expect(compareLoaded(ROOT, sides(reported)).orders).toHaveLength(1);
   });
 });
+
+describe('an object a handed line reaches by a path', () => {
+  const sides = (one: string, two: string) => [
+    { name: 'head', readings: [reading([1], [[1, one]])] },
+    { name: 'base', readings: [reading([1], [[1, two]])] },
+  ];
+
+  it.each([
+    ['handed app=ref12 Hono, app.routes=ref1700 Array(2)', 'handed app=ref13 Hono, app.routes=ref1701 Array(2)'],
+    ['handed args=ref8 Array(1), args[0]=ref9 Object', 'handed args=ref9 Array(1), args[0]=ref10 Object'],
+  ])('is the same object kind whatever number its run gave it: %s', (one, two) => {
+    expect(compareLoaded(ROOT, sides(one, two))).toMatchObject({ only: [], orders: [] });
+  });
+
+  it('still differs by its kind', () => {
+    expect(compareLoaded(ROOT, sides('handed app=ref1 Hono, app.routes=ref2 Array(2)', 'handed app=ref1 Hono, app.routes=ref2 Array(3)')).only).toEqual([
+      { sides: ['head'], places: [], said: ['handed app=ref Hono, app.routes=ref Array(2)'] },
+      { sides: ['base'], places: [], said: ['handed app=ref Hono, app.routes=ref Array(3)'] },
+    ]);
+  });
+});
+
+describe('a reading that is missing part of its run', () => {
+  it.each([['visits', { untaped: 3 }], ['lines said', { unnoted: 2 }], ['a page', { lost: true }]])('is counted when it lost %s', (_, lost) => {
+    const whole = reading([1]);
+    const cut: Loaded = { ...whole, story: { ...whole.story, ...lost } };
+
+    expect(compareLoaded(ROOT, [passed(whole, cut), threw(whole)]).incomplete).toBe(1);
+    expect(compareLoaded(ROOT, [passed(whole), threw(whole)]).incomplete).toBe(0);
+  });
+});

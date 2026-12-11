@@ -220,7 +220,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `carry` | prints the paths and cache keys a CI job restores before a run and saves after it, from the config |
 | `watch` | listens to a suite that is still running, so `ask` has something live to ask |
 | `distill` | combines one test's portable Eyes attention and Sense execution evidence into reduction opportunities |
-| `story` | draws the route one case took through the code: the files and declarations it went through, with the steps it reached each, then the part of the route you ask for, each loop drawn once; with `--compare` or several `--name`, lists what every recorded run on some sides did and no run on the others did |
+| `story` | draws the route one case took through the code: the files and declarations it went through, with the steps it reached each, then the part of the route you ask for, each loop drawn once; with `--compare` or several `--name`, lists what every recorded run on some sides did and no run on the others did; with two labels and no `--name`, compares every case of a run |
 | `serve` | exposes the last run's report, and the source questions `ask` answers, to an MCP client over stdio |
 | `ask` | the same questions `serve` answers, without an MCP client |
 
@@ -556,7 +556,9 @@ suite that never loaded the file costs one line at the end. A suite whose record
 was made before the file existed says so, with the commit it recorded at, since
 only its next run can answer. When no suite answers, each says why in full,
 with the record it read, since a wrong path is
-then the likely cause. The record names files from the repository root, so give
+then the likely cause. A test file is refused as one by each suite that holds
+its cases, with their number and the question to ask instead, and the suites
+that never loaded it are left out. The record names files from the repository root, so give
 `--file` that way, or as an absolute path; one outside the root is refused. A
 refusal names the path you asked and no other: `apps/shop/src/checkout/total.ts`
 is a different file from `src/checkout/total.ts`, and so is any other recorded
@@ -564,8 +566,8 @@ path of the same name.
 
 In JSON the answer is a `suites` list. Each entry is that suite's own answer
 with its `suite` and `kind`, or its `reason` with `refused` set to `unrecorded`,
-to `unloaded` for a file the suite never loaded, or to `older` for a file its
-record predates. A file the suite loaded without
+to `unloaded` for a file the suite never loaded, to `older` for a file its
+record predates, or to `test` for a test file. A file the suite loaded without
 instrumenting it is answered with `preconditionOf`, the test files that loaded
 it. Beside the list, `marks` cuts the file into runs of lines and gives each
 the one state the suites that ran it make together, with their names, so an

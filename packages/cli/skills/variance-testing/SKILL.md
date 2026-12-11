@@ -214,6 +214,7 @@ CI.
 | fails on some runs | nothing first: the record keeps the runs it read; when they name nothing, the same test until it has passed and thrown, twice each | `story --name <name> --compare outcome` |
 | passes alone, fails with its file, or the other way | under `VARIANCE_AUTHORITY_STORY=alone` with `-t`, then `=file` without, twice each | `story --name <name> --compare alone,file` |
 | behaves differently under a flag or a mock | each side under its own label, such as `=flag-on` | `story --name <name> --compare 1,flag-on` |
+| passes before and after a change, and you want what the change did under it | the test files under `=head`, then under `=base` through `variance janus --since <ref> --file <changed file> --`, twice each | `story --compare head,base` |
 
 A listed difference holds on every reading of one side and on none of the
 other: open the place it names. What differs between readings of one side is
@@ -446,8 +447,8 @@ runs`.
 ## Judge a project's tests
 
 Asked how good a project's tests are, with no change in hand, follow
-[judge a project](references/judge-a-project.md): coverage says where to look,
-`proves` and `grow`'s Values say how good a test is.
+[judge a project](references/judge-a-project.md): its questions go wide, every
+package and layer, before deep, and end in a report.
 
 ## See which regions a test would not notice broken
 
@@ -473,12 +474,13 @@ variance proves --file src/permissions.test.ts -- <command>...
    broken. A row that breaks a whole region, `returns nothing`, `skipped` or
    `always taken`, counts the tests that `failed`: they need the region to run,
    which is no proof that they check what it works out. Only a fine break, one
-   condition, operator, value, call or property changed, reads `proven`: a test that
-   failed on its own side, in the asked file, a helper the record does not
-   probe, or a library such as a property runner. `Noticed by code` is a test
-   that failed in a file the record probes, the source crashing: neither proof
-   nor a finding. Only Vitest tries fine breaks, so no row reads `proven`
-   under another runner.
+   condition, operator, value, call or property changed, reads `proven`: a test
+   whose check, in the asked file, a helper the record does not probe, or a
+   library such as a property runner, rejected what the break gave. `Noticed by
+   code` is a test that code stopped instead, a crash in the source or on a line
+   of the test: not proof. Where no test proves the row and it names a line of
+   the test, check the value before that line. Only Vitest and Jest try fine
+   breaks, so no row reads `proven` under another runner.
 4. Ask again while a line counts a `more break` as `not tried`. One ask gives at most
    20 breaks a run of their own; the next ask reuses the verdicts the earlier
    ones kept and tries the breaks after them.

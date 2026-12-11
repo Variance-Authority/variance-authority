@@ -19,6 +19,7 @@ import { relative, resolve } from 'node:path';
 import { checkoutListing, checkoutPath, existedAt, type CheckoutListing } from './checkout-path.js';
 import { native, nativeRefusal } from './addon.js';
 import type { NativeForksBetween, NativeJourneyEnd, NativeJourneyMap, NativeJourneyMapFile, NativePathsThrough, NativeJourneysAmong, NativeJourneysAnswer, NativeJourneysAsk, NativeJourneysCommit, NativeJourneysPrepared, NativeLinesThen, NativeTestComposition, NativeTestRan } from './native-journeys.js';
+import type { NativeTestGroups } from './native-test-groups.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredTsconfig } from './typescript.js';
@@ -28,7 +29,7 @@ import { askCoverageFile } from './test-selection/coverage-file.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
 import { declaredSuites } from './test-selection/suites.js';
 
-function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testsRan' | 'linesThen' | 'caseBody'>(name: Name) {
+function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testGroups' | 'testsRan' | 'linesThen' | 'caseBody'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -335,6 +336,25 @@ export function testCompositions(root: string, file: string, name?: string): rea
   );
 }
 
+/** One suite's tests of a file or a folder, grouped, or why the suite cannot group them. */
+export interface SuiteTestGroups {
+  readonly suite?: string;
+  readonly groups: NativeTestGroups;
+}
+
+/**
+ * The tests declared in `path`, a test file or a folder, grouped by the code
+ * they ran, asked of every declared suite that has a recording. Tests that
+ * entered exactly the same regions are one group, told by where it parts from
+ * what most of the file's tests entered; a folder is answered by file. Inputs
+ * and assertions are not compared. The lists are cut, and their totals are not.
+ */
+export function testGroups(root: string, path: string): readonly SuiteTestGroups[] {
+  return ofTest<NativeTestGroups>(root, path, (notRecorded) => ungrouped(path, notRecorded), (recording, asked) => entry('testGroups')(recording, asked)).map(
+    ({ answer, ...named }) => ({ ...named, groups: answer }),
+  );
+}
+
 /** What one suite's recording says one test ran, or why the suite cannot say. */
 export interface SuiteTestRan {
   readonly suite?: string;
@@ -430,6 +450,11 @@ function ofTest<T>(
 /** A composition with nothing in it, for a test the recording cannot hold. */
 function uncomposed(notRecorded: string): NativeTestComposition {
   return { notRecorded, suite: 0, structure: 0, alike: [], pieces: [], wholes: [], explained: 0, own: [], reached: [] };
+}
+
+/** Groups with nothing in them, for a path the recording cannot hold. */
+function ungrouped(path: string, notRecorded: string): NativeTestGroups {
+  return { notRecorded, path, cases: 0, tests: 0, idle: 0, folder: false, grouped: 0, groups: [], declared: 0, files: [] };
 }
 
 /** A map with nothing on it, for a path the recording cannot hold. */

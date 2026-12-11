@@ -134,6 +134,63 @@ change. Keep the smallest set of tests that can expose the risks you would act
 on, at the boundaries that own those risks, for as long as those decisions
 remain live.
 
+## Ask which tests run the same code
+
+Start from a folder when you do not know where the repeats are. The command
+reads the index from [the section above](#ask-which-tests-cover-a-line) and
+lists the folder's test files, the one with the most tests that ran the same
+code first:
+
+```bash
+variance ask test-composition --file src/cart
+```
+
+```text
+src/cart: 31 tests in 3 test files, the file with the largest group first. The tests of a group ran exactly the same regions; inputs and assertions were not compared.
+  src/cart/total.test.ts  9 tests, 4 groups, largest 5
+  src/cart/Cart.test.tsx  14 tests, 11 groups, largest 3
+  src/cart/flow.test.tsx  8 tests, 8 groups, largest 1
+
+Next: `variance ask test-composition --file src/cart/total.test.ts`
+```
+
+Asked about one file, it names the tests of each group. The code more than half
+of the file's tests ran is the shared part, listed once, and each group then
+shows only how it differs from that:
+
+```text
+src/cart/total.test.ts: 9 tests in 4 groups. The tests of a group ran exactly the same regions.
+Inputs and assertions were not compared: a group of several is a candidate for one parameterised test, not a set of duplicates.
+
+Shared part, run by more than half of the tests (2 regions):
+  src/cart/total.ts:8-31  function total
+
+5 tests, 2 regions each:
+  adds one item
+  adds three items
+  …
+runs the shared part and nothing else
+
+2 tests, 3 regions each:
+  applies a coupon
+  applies an expired coupon
+beyond the shared part (1 region):
+  src/cart/total.ts:40-52  function applyDiscount
+…
+```
+
+To settle a group, read its tests, then break a line they all ran and run the
+group:
+
+- **Every break fails all of them.** You found nothing that tells them apart.
+  Make them rows of one parameterised test.
+- **A break fails only some of them.** Their inputs or assertions catch
+  something the others miss. Keep those, as tests or as rows.
+- **A break fails none of them.** They run that line and do not check it. An
+  assertion is missing, whatever you do with the group.
+
+Merge one group at a time, and run the breaks again after each.
+
 ## Ask what one test is made of
 
 A flow test that checks out a cart also prices it, applies the coupon and

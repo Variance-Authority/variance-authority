@@ -108,7 +108,8 @@ describe('variance grow', () => {
     const { code, err } = await grow(root, '--file', 'packages/b/src/use.test.ts');
 
     expect(code).not.toBe(0);
-    expect(err).toContain('`packages/b/src/use.test.ts` is a test file: the record holds its 1 case, not its lines, so no region of it can be said.');
+    expect(err).toContain('`packages/b/src/use.test.ts` is a test file: the record holds its 1 case, not its lines, so no region of it can be said. '
+      + 'To ask what its tests ran: `variance ask test-composition --file packages/b/src/use.test.ts`.');
   });
 
   it('says it looked for unguarded regions when it found none', async () => {
