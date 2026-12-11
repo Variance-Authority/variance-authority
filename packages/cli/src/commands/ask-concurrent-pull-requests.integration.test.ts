@@ -1,8 +1,5 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-import { asked, commit, edit, gh, git, home, lines, primary, publish, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
+import { describe, expect, it } from 'vitest';
+import { asked, commit, edit, gh, git, lines, primary, publish, pullRequests, worktree, write } from './ask-concurrent.fixture.js';
 
 /** `variance ask concurrent` over the open pull requests a stub `gh` lists, beside the worktrees. */
 
@@ -172,7 +169,16 @@ describe('variance ask concurrent, with pull requests', () => {
 
     const out = await asked(mine);
     expect(out).toContain(`worktree ${theirs} (theirs)`);
-    expect(out).toContain('Open pull requests were not read: `gh pr list` failed');
+    expect(out).toContain('Open pull requests were not read: `gh pr list` failed (exit 1).');
+  });
+
+  it('names the pull requests as not read, and says `gh` failed, when `gh` refuses its login on a GitHub host', async () => {
+    const root = primary();
+    const mine = worktree(root, 'mine');
+    gh("case \"$*\" in \"auth token --hostname github.com\") echo gho_stub; exit 0 ;; esac; printf 'HTTP 401: Bad credentials (https://api.github.com/graphql)\\nTry authenticating with:  gh auth login\\n' >&2; exit 1");
+    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
+
+    expect(await asked(mine)).toContain('Open pull requests were not read: `gh pr list` failed (exit 1): HTTP 401: Bad credentials (https://api.github.com/graphql).');
   });
 
   it('reads the lines of a pull request whose head this clone holds and no worktree has checked out', async () => {
@@ -207,18 +213,6 @@ describe('variance ask concurrent, with pull requests', () => {
     edit(mine, 'src/a.ts', 7, 'export const line5 = 50;');
 
     expect(await asked(mine)).toContain('pull request #8 (elsewhere)\n  same lines: src/a.ts 7');
-  });
-
-  it('names the pull requests as not read when `gh` is not installed', async () => {
-    const root = primary();
-    const mine = worktree(root, 'mine');
-    const bin = join(home, 'git-only');
-    mkdirSync(bin);
-    symlinkSync(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(), join(bin, 'git'));
-    edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
-    vi.stubEnv('PATH', bin);
-
-    expect(await asked(mine)).toContain('Open pull requests were not read: `gh` is not installed.');
   });
 
   it("does not take a fork's pull request on this checkout's branch name for this change", async () => {

@@ -6,7 +6,7 @@ import { sourceIndexPath } from '@variance-authority/sense';
 import { taintFile as readTaintFile, type Taint } from '@variance-authority/sense/taint';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
-import { mainlineRef } from '../share-lines.js';
+import { mainlineRef, shareRemote } from '../share-lines.js';
 import { invocationOf } from './asking.js';
 import { selectMainline } from './mainline-selected.js';
 import type { AskRequest, SourceReadOptions, Sourced } from './ask.js';
@@ -161,6 +161,7 @@ export async function concurrentSource(root: string, input: Readonly<Record<stri
   const selected = await selectMainline(root);
   if ('unconfigured' in selected) throw new OperatorError(`No mainline to measure from: the share section does not parse: ${selected.unconfigured}`);
   if (selected.named === undefined) throw new OperatorError('No mainline to measure from: none is configured, the remote names no head branch, and no CI event names a default one. Set `share.mainlines`, or run `git remote set-head origin --auto`.');
-  const read = concurrentOf(root, mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name), plannedIn(input));
+  const share = selected.share === undefined ? undefined : { share: selected.share };
+  const read = concurrentOf(root, { ref: mainlineRef(share, selected.named.name), remote: shareRemote(share) }, plannedIn(input));
   return { answer: () => formatConcurrent(read, spellingOf(invocationOf({ root }))), at: undefined };
 }

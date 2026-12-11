@@ -234,7 +234,7 @@ there are no figures.
 
 Which other unmerged work touches the files you plan to change, or what the
 checkout's change touches: every other git worktree of the repository, committed and uncommitted, and every open
-pull request `gh` lists. Each change is its diff from its merge base with the
+pull request or merge request on the forge of the mainline's remote. Each change is its diff from its merge base with the
 mainline `covering --since` measures from — the share's, else the remote's head
 branch; the `docs_concurrent` tool, which cannot select one, always uses the
 remote's head branch and names it — with untracked files read as additions. A
@@ -262,11 +262,47 @@ variance ask concurrent --files <path>:<first>-<last>,<path>
 
 Sharing a line is where two changes meet, not a conflict, and sharing nothing
 is a finding within what was read. A pull request whose head this clone does not
-hold is compared by its files only, and says so; such a comparison also says
-when `gh` listed as many files as it gives, 100, or listed them against another
-branch than the mainline. Without a merge base, or with an index git cannot
-read, a worktree is named as not read. With no `gh`, or none signed
-in, the worktrees still answer and the pull requests are named as not read.
+hold, or a merge request GitLab gives no head for, is compared by its files
+only, and says so; such a comparison also says when the files may be cut —
+`gh` lists at most 100 for one pull request, and GitLab may list fewer paths
+than a merge request changes — or were listed against another branch than the
+mainline. Without a merge base, or with an index git cannot read, a worktree is
+named as not read.
+
+The forge is read through its own CLI, which holds the login; variance stores
+no token and adds no setting. Only the proposals of the remote the mainline
+tracks are read: the remote the share names, else `origin`, which
+`docs_concurrent` always uses. Its host is that of its fetch URL, or of its push
+URL when it fetches from this machine, without case and with an HTTPS port kept.
+`gh` is asked first. It owns the host when it stores a token for it, or when
+the host is its own (`GH_HOST` when set, else github.com) and it holds a token
+there, as `GH_TOKEN` gives one; it lists up to 200 open pull requests, and
+`GH_REPO` does not change the repository read. Otherwise `glab` owns the host
+when it names it as its own (`GITLAB_HOST` when set, as a host or a URL, else
+its configured host, else gitlab.com) or stores a token for that host itself —
+its config's root token never counts. It lists up to 100 open merge requests,
+named `!<n>`, in one GraphQL query that asks only for each one's number,
+branches, head and paths. `glab` reads the host it names as its own without a
+login, so a public project there is read anonymously.
+
+The credential sent follows which host it is. On the CLI's own host it lists
+with its environment, so a token there — `GH_TOKEN`, or `GITLAB_TOKEN` for the
+host `GITLAB_HOST` names — is sent even when it also stores a login, as the CLI
+itself prefers. On any other host, owned by a token it stores for that host, it
+lists with its token variables left out, so it sends that token and never one
+the environment holds for another host — `GH_ENTERPRISE_TOKEN` or
+`GITLAB_TOKEN` included.
+
+When the CLI that owns the host fails, the worktrees still answer and its
+proposals are named as not read, with its exit and the first line it wrote to
+stderr, or that it timed out after 30 s. When no CLI here reads the host — each
+is not installed or stores no login for it — the answer names the host and says
+its open proposals are not read, with each CLI's reason; nothing failed. When
+the mainline's remote fetches from and pushes to a repository on this machine —
+a path, a Windows drive path or a `file://` URL — no CLI is asked: there are no
+open proposals to read. When this clone has no remote by that name, or no host
+can be read from its URL, as with a remote helper's `<transport>::<address>`,
+no CLI is asked either, and the open proposals are named as not read.
 Nothing is written: no index is refreshed, and no pull request's title or body
 is read.
 
