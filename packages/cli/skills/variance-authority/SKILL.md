@@ -28,7 +28,7 @@ main questions; pick the one that fits what you hold, each is one command:
 | What a thing does | [the names that do it](references/workspace-search.md) | `variance ask search --query "retry payment" --from src/billing/` |
 | A name, or several | [where each is declared: `--name <name>[,...]`](references/workspace-symbol.md) | `variance ask symbol --name PaymentRetry,RetryPolicy` |
 | A name | [every file that imports it; `--from` sorts them, it does not narrow](references/workspace-uses.md) | `variance ask uses --name PaymentRetry` |
-| A member: a method or a property | [where it is declared and the lines that use it](references/workspace-uses.md), read from JavaScript, TypeScript and Java, and the lines that use it from JavaScript and TypeScript: for a member of a Python, Rust, Kotlin or Swift file, go to `rg` or that language's server at once | `variance ask uses --name Tree.has` |
+| A member: a method or a property | [where it is declared and the lines that use it](references/workspace-uses.md), read from JavaScript, TypeScript and Java top-level types, and the lines that use it from JavaScript and TypeScript: for a member of a Python, Rust, Kotlin or Swift file or of a Java nested type, go to `rg` or that language's server at once | `variance ask uses --name Tree.has` |
 | A name and one importing file | [the source lines that use its binding](references/workspace-uses.md) | `variance ask uses --name PaymentRetry --consumer src/billing/invoice.ts` |
 | A name and an area | [the files there that import it](references/workspace-discover.md) | `variance ask discover --imports src/billing/retry.ts#PaymentRetry --path '^src/checkout/'` |
 | A file | [what it reaches through its imports, nearest first; `--declares <regex>` keeps the ones declaring a name](references/workspace-discover.md) | `variance ask discover --from src/billing/invoice.ts --declares Retry` |
@@ -108,7 +108,7 @@ Take its next step before you read it as an answer:
 |---|---|
 | the package manager finds no `variance` to run, or offers to fetch one | run it from the folder whose `package.json` lists `@variance-authority/cli` |
 | `no readable workspace snapshot`, or a source index `written in format version <n>, and this release reads version <m>` | run `variance index`, then ask again; when the task forbids writing to the checkout, use `rg` or `git grep` instead |
-| no member answer for a method of a Python, Rust, Kotlin or Swift file | `rg`, or that language's server: members are read from JavaScript, TypeScript and Java only |
+| no member answer for a method of a Python, Rust, Kotlin or Swift file or of a Java nested type | `rg`, or that language's server: members are read from JavaScript and TypeScript files and Java top-level types only |
 | `stopped itself holding <n> MiB of memory`, or `holds <n> MiB of memory, past half its limit` | a defect in variance: report the command with its output. Raising `VARIANCE_AUTHORITY_MEMORY_LIMIT` (in MiB, 20 GiB by default) does not fix it |
 | `proves`: `<n> more break(s) not tried` | ask again: [variance-testing](../variance-testing/SKILL.md#see-which-regions-a-test-would-not-notice-broken) says how |
 

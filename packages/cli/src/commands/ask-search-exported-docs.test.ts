@@ -96,7 +96,7 @@ describe('search over the documentation of unpublished exports', () => {
     const method = await run(['ask', 'search', '--query', 'settles its balance']);
     expect(method.err).toBe('');
     expect(method.out).toMatch(new RegExp(`^Accounts\\.closeAndSettle \\[member\\] — .* · ${ACCOUNTS}:7$`, 'mu'));
-    expect(method.out).not.toContain('Members are read');
+    expect(method.out).toContain("this workspace's Java nested types were not read for them: a member there is for their language server's workspace symbols to find.");
 
     const field = await run(['ask', 'search', '--query', 'ledger the accounts write to']);
     expect(field.out).toMatch(new RegExp(`^Accounts\\.ledgerName \\[member\\] — .* · ${ACCOUNTS}:5$`, 'mu'));

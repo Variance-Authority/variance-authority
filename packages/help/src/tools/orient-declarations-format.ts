@@ -22,7 +22,7 @@
 import type { FileDeclaration, FileDeclarations, LineHeld, LineHolder } from '@variance-authority/sense';
 import { memberLines } from './container.js';
 import { linesOf, plural } from './format.js';
-import { holdsMembers, memberlessLanguageOf, membersNotReadIn, READ_FROM } from './members.js';
+import { holdsMembers, membersNotReadIn, membersReadIn, READ_FROM } from './members.js';
 
 /** The lines part, or nothing when no line asked about is in a file the index holds. */
 export function formatLines(lines: readonly LineHeld[] | undefined): readonly string[] {
@@ -37,20 +37,26 @@ function heldBy(held: LineHeld): string {
   if (!held.read) return 'the index holds no parse of its declarations';
   // A parse of other content numbers other lines, so it does not answer this one.
   if (held.changed) return 'changed since the index parsed it, so its lines are not answered from that parse; `variance index` updates it';
-  const language = memberlessLanguageOf(held.file);
+  const read = membersReadIn(held.file);
   const innermost = held.holders.filter((holder) => holder.depth === held.holders.at(-1)?.depth);
   if (innermost.length === 0) {
     // The line of a file whose members the scan does not record may be in one, so it is not called the top level.
-    return language === undefined
-      ? 'at the top level of the module'
-      : `in none of the declarations the index records; members are read from ${READ_FROM} only, so it may be in a member of this ${language} file`;
+    return read === 'none'
+      ? `in none of the declarations the index records; members are read from ${READ_FROM} only, so it may be in a member of this file`
+      : 'at the top level of the module';
   }
   const outer = held.holders.slice(0, -innermost.length);
   const levels = [...new Set(outer.map((holder) => holder.depth))].map((depth) => outer.filter((holder) => holder.depth === depth).map(named).join(', '));
   // Side by side, one span is said once when they share it, and each its own when they do not.
   const shared = innermost.every((holder) => holder.line === innermost[0]!.line && holder.end === innermost[0]!.end);
   const inner = shared ? `${innermost.map(named).join(', ')} (${linesOf(innermost[0]!)})` : innermost.map((holder) => `${named(holder)} (${linesOf(holder)})`).join(', ');
-  const may = language !== undefined && innermost.some((holder) => holdsMembers(holder.kind)) ? `; members are read from ${READ_FROM} only, so it may also be in a member of it` : '';
+  const holds = innermost.some((holder) => holdsMembers(holder.kind));
+  const may =
+    !holds || read === 'all'
+      ? ''
+      : read === 'top'
+        ? '; members of a type nested in another are not read, so it may also be in one of those'
+        : `; members are read from ${READ_FROM} only, so it may also be in a member of it`;
   return `in ${[...levels, inner].join(' > ')}${may}`;
 }
 

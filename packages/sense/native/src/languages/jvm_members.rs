@@ -4,11 +4,14 @@
 //! language.
 //!
 //! Only the direct children of a top-level type's body are read: a method, a
-//! constructor, each declarator of a field or an interface constant, and an
-//! enum constant, with the members an enum declares after its constants. A
+//! constructor, each declarator of a field or an interface constant, an enum
+//! constant, with the members an enum declares after its constants, and an
+//! annotation's element; a record's components are read beside them. A
 //! nested type's members are its own, and the column names a container by its
 //! name alone, so they are left out rather than given to the outer type.
 //! Kotlin shares the JVM reader, not this: its grammar names members otherwise.
+
+// compass: variance-authority.reach.source-scan
 
 use tree_sitter::{Node, Tree};
 
@@ -16,7 +19,7 @@ use super::{doc_above, end_line_of, line_of, named_children, text_of};
 use crate::help_members::MemberDeclaration;
 
 /// The top-level declarations whose body holds members.
-const CONTAINERS: [&str; 4] = ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration"];
+const CONTAINERS: [&str; 5] = ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"];
 
 /// Every member each top-level type of the file declares, in source order.
 /// A doc is spanned in bytes, as [`doc_above`] spans one.
@@ -25,6 +28,13 @@ pub fn members(tree: &Tree, source: &str) -> Vec<MemberDeclaration> {
     for container in named_children(tree.root_node()).into_iter().filter(|node| CONTAINERS.contains(&node.kind())) {
         let (Some(name), Some(body)) = (container.child_by_field_name("name"), container.child_by_field_name("body")) else { continue };
         let on = text_of(name, source);
+        // `record Entry(int amount)` declares `amount` in its header, before the body.
+        if let Some(components) = container.child_by_field_name("parameters") {
+            for component in named_children(components).into_iter().filter(|node| node.kind() == "formal_parameter") {
+                let Some(named) = component.child_by_field_name("name") else { continue };
+                declared.push(member(named, component, "property", on, None, source));
+            }
+        }
         read_body(body, on, source, &mut declared);
     }
     declared
@@ -40,7 +50,7 @@ fn read_body(body: Node, on: &str, source: &str, declared: &mut Vec<MemberDeclar
                 read_body(node, on, source, declared);
                 continue;
             }
-            "method_declaration" | "constructor_declaration" | "compact_constructor_declaration" => {
+            "method_declaration" | "constructor_declaration" | "compact_constructor_declaration" | "annotation_type_element_declaration" => {
                 node.child_by_field_name("name").map(|name| (name, "method")).into_iter().collect()
             }
             "enum_constant" => node.child_by_field_name("name").map(|name| (name, "property")).into_iter().collect(),
@@ -59,17 +69,14 @@ fn read_body(body: Node, on: &str, source: &str, declared: &mut Vec<MemberDeclar
         }
         let doc = doc_above(&children, at, source, |_| false);
         for (name, kind) in named {
-            declared.push(MemberDeclaration {
-                name: text_of(name, source).to_owned(),
-                kind,
-                line: line_of(name),
-                end_line: end_line_of(node),
-                on: on.to_owned(),
-                doc: doc.clone(),
-                line_text: None,
-            });
+            declared.push(member(name, node, kind, on, doc.clone(), source));
         }
     }
+}
+
+/// The member `name` names, declared by `node` on the container `on`.
+fn member(name: Node, node: Node, kind: &'static str, on: &str, doc: Option<crate::harvest::TextSpan>, source: &str) -> MemberDeclaration {
+    MemberDeclaration { name: text_of(name, source).to_owned(), kind, line: line_of(name), end_line: end_line_of(node), on: on.to_owned(), doc, line_text: None }
 }
 
 #[cfg(test)]
@@ -110,8 +117,15 @@ mod tests {
             "Phase.done method 5-5",
             "Ledger.LIMIT property 8-8",
             "Ledger.settle method 10-10 * Settles. ",
+            "Entry.amount property 12-12",
             "Entry.Entry method 13-13",
         ]);
+    }
+
+    #[test]
+    fn reads_an_annotations_elements_and_a_doc_above_the_annotations_of_a_method() {
+        let source = "@interface Audited {\n    /** Who. */\n    String by() default \"\";\n}\nclass Ledger {\n    /** Closes it. */\n    @Deprecated\n    void close() {}\n}\n";
+        assert_eq!(read(source), ["Audited.by method 3-3 * Who. ", "Ledger.close method 8-8 * Closes it. "]);
     }
 
     /// #2355 names a nested type's container first; until then its members are nobody's.

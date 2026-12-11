@@ -73,17 +73,17 @@ describe('a member answer says which languages its members were not read from', 
   });
 
   it('names every language the index holds whose members were not read, in one sentence', () => {
-    expect(stop(['Kotlin', 'Swift'])).toBe(
-      "Members are read from JavaScript, TypeScript and Java files only, and this workspace's Kotlin and Swift files were not read for them: " +
+    expect(stop(['Kotlin files', 'Swift files'])).toBe(
+      "Members are read from JavaScript and TypeScript files and Java top-level types only, and this workspace's Kotlin files and Swift files were not read for them: " +
         "if `size` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });
 
   it('says the member may be declared there too, beside the declarations it lists', () => {
-    expect(stop(['Rust'], declared('src/a.ts'))).toContain("this workspace's Rust files were not read for them: if `size` is a member there too,");
+    expect(stop(['Rust files'], declared('src/a.ts'))).toContain("this workspace's Rust files were not read for them: if `size` is a member there too,");
   });
 
   it('ends the member answer with it, after the line that names the checker', () => {
-    expect(routes({ ...named(declared('src/a.ts')), elsewhere: ['Python'] }, WIRE).at(-1)).toBe(stop(['Python'], declared('src/a.ts')));
+    expect(routes({ ...named(declared('src/a.ts')), elsewhere: ['Python files'] }, WIRE).at(-1)).toBe(stop(['Python files'], declared('src/a.ts')));
   });
 });

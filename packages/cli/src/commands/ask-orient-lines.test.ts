@@ -135,7 +135,7 @@ describe('variance ask orient at a line', () => {
       'Lines asked about, from the source index:',
       '  src/props.ts:1  in interface Props > property name, method onClick (line 1)',
       '  src/props.ts:2  in function a, function b (line 2)',
-      '  src/cart.py:3   in class Cart (lines 1–3); members are read from JavaScript, TypeScript and Java only, so it may also be in a member of it',
+      '  src/cart.py:3   in class Cart (lines 1–3); members are read from JavaScript and TypeScript files and Java top-level types only, so it may also be in a member of it',
       '  src/moved.ts:4  changed since the index parsed it, so its lines are not answered from that parse; `variance index` updates it',
       '',
     ]);

@@ -10,7 +10,8 @@ use crate::harvest::is_bound;
 use crate::help_declared::DeclaredName;
 use crate::help_members::{uses_read, MemberSite, A_CLASS, A_TYPE_LITERAL};
 use crate::help_surface::{Surface, Value};
-use crate::help_symbol_answer::{declaration_kind_order, kept_as, member_stop, unread_line};
+use crate::help_member_words::{member_stop, USES_READ_FROM};
+use crate::help_symbol_answer::{declaration_kind_order, kept_as, unread_line};
 use crate::help_symbol_published::joined_sites;
 use crate::help_usage::{importers, Asked};
 
@@ -143,7 +144,7 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[MemberSite]) -> Ve
     };
     // Only the module reader records use lines: a declaration elsewhere has none to list, and its own language server answers for it.
     let unread: Vec<_> = members.iter().filter(|site| !uses_read(&site.at)).map(|site| format!("`{}` at {}:{}", site.on, site.at, site.line)).collect();
-    let unread_line = format!("Lines that use a member are read from JavaScript and TypeScript files only, so none is listed for {}.", unread.join(", "));
+    let unread_line = format!("Lines that use a member are read from {USES_READ_FROM} only, so none is listed for {}.", unread.join(", "));
     if unread.len() == members.len() {
         lines.extend([String::new(), unread_line, format!("Ask the declaration's own language for them: its language server's find-references on {reference}.")]);
     } else {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDeclarations } from './orient-declarations-format.js';
+import { formatDeclarations, formatLines } from './orient-declarations-format.js';
 
 /**
  * The declarations part of `variance ask orient`, held without a repository:
@@ -93,8 +93,36 @@ describe('the declarations part of an orientation', () => {
     ).toEqual([
       '',
       'Declared at the top level, from the source index:',
-      '  src/Basket.kt  (the index reads members from JavaScript, TypeScript and Java only, so none of this Kotlin file is listed)',
+      "  src/Basket.kt  (the index reads members from JavaScript and TypeScript files and Java top-level types only, so none of this file's is listed)",
       '    4  exported class Basket',
+    ]);
+  });
+
+  it('says a Java file lists the members of its top-level types alone, and a line in a type may be in a nested type', () => {
+    expect(
+      formatDeclarations([
+        {
+          file: 'src/Ledger.java',
+          read: true,
+          declarations: [{ name: 'Ledger', kind: 'class', line: 2, exported: true, members: [{ name: 'close', kind: 'method', line: 4, exported: false }] }],
+          more: 0,
+          moreMembers: 0,
+          bound: 0,
+          exportsKept: true,
+        },
+      ])[2],
+    ).toBe('  src/Ledger.java  (the index reads no members of a type nested in another, so none of those is listed)');
+    const held = { read: true, changed: false };
+    expect(
+      formatLines([
+        { file: 'src/Ledger.java', line: 9, ...held, holders: [{ name: 'Ledger', kind: 'class', line: 2, end: 12, depth: 0 }] },
+        { file: 'src/Ledger.java', line: 4, ...held, holders: [{ name: 'Ledger', kind: 'class', line: 2, end: 12, depth: 0 }, { name: 'close', kind: 'method', line: 4, end: 6, depth: 1 }] },
+        { file: 'src/Ledger.java', line: 1, ...held, holders: [] },
+      ]).slice(2),
+    ).toEqual([
+      '  src/Ledger.java:9  in class Ledger (lines 2–12); members of a type nested in another are not read, so it may also be in one of those',
+      '  src/Ledger.java:4  in class Ledger > method close (lines 4–6)',
+      '  src/Ledger.java:1  at the top level of the module',
     ]);
   });
 

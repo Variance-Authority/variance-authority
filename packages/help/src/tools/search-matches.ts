@@ -203,7 +203,7 @@ export interface SearchAnswer {
   readonly aliases?: Matches<AliasMatch>;
   /** Recorded test cases whose names hold every word of the question. Absent when no checkout was named. */
   readonly tests?: RecordedTests;
-  /** Languages in the search scope whose members were not read; absent when none are present or no source index was read. */
+  /** What in the search scope was not read for members, as a sentence names it (`Rust files`, `Java nested types`); absent when nothing is or no source index was read. */
   readonly membersUnread?: readonly string[];
   /**
    * Present only when the exact sections are empty, which is when it runs: the

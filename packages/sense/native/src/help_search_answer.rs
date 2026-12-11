@@ -14,7 +14,7 @@ use crate::dependency_lexicon::{describing::code_words, query::search_dependenci
 use crate::help_aliases::aliases;
 use crate::help_declared::{declared, DeclaredName, Matching};
 use crate::help_grep_answer::{area_line, Scope};
-use crate::help_members::indexed_extensions;
+use crate::help_member_words::search_stop;
 use crate::help_origin::declaration_exported;
 use crate::help_search_cases;
 use crate::help_search_dependencies;
@@ -26,7 +26,6 @@ use crate::help_surface::{CLI, Value, typed};
 use crate::help_symbol_answer::{declaration_kind_order, unread_line};
 use crate::help_symbol_rows::Rows;
 use crate::index_chain::OpenedChain;
-use crate::read_any::{language_of, Language};
 use crate::text_cut::blank;
 
 const PUBLISHED_CAP: usize = 20;
@@ -159,7 +158,7 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut crate::help_store_file
             }));
     }
     if let Some(unread) = unread_line(&read.unread) { answer.extend([String::new(), unread]); }
-    if let Some(stop) = member_stop(layers, files.as_deref()) { answer.extend([String::new(), stop]); }
+    if let Some(stop) = search_stop(layers, files.as_deref()) { answer.extend([String::new(), stop]); }
     if !held.is_empty() {
         let count = held.len();
         section(&mut answer, format!("{count} {} held by a container or a function {place}:", if count == 1 { "name is" } else { "names are" }),
@@ -257,17 +256,6 @@ fn held_line(held: &DeclaredName) -> String {
         }
     };
     format!("{subject} — {} · {}:{}", owner(held), held.at, held.line)
-}
-
-fn member_stop(layers: &[Layer], files: Option<&[String]>) -> Option<String> {
-    let extensions;
-    let sources = if let Some(files) = files { files } else { extensions = indexed_extensions(layers); &extensions };
-    let mut languages = [(Language::Python, "Python"), (Language::Rust, "Rust"), (Language::Kotlin, "Kotlin"), (Language::Swift, "Swift")]
-        .into_iter().filter(|(language, _)| sources.iter().any(|file| language_of(file) == Some(*language)))
-        .map(|(_, name)| name).collect::<Vec<_>>();
-    let last = languages.pop()?;
-    let named = if languages.is_empty() { last.to_owned() } else { format!("{} and {last}", languages.join(", ")) };
-    Some(format!("Members are read from JavaScript, TypeScript and Java files only, and this workspace's {named} files were not read for them: a member there is for their language server's workspace symbols to find."))
 }
 
 pub(crate) fn plural(count: usize, one: &str, many: &str) -> String {

@@ -126,25 +126,25 @@ export function routes(members: Members, spell: Spelling): readonly string[] {
 }
 
 /**
- * What each language whose members the scan does not record is called in a
- * sentence. A stylesheet declares no members, so it has no name here.
+ * What each language whose members the scan does not record, or records only
+ * in part, is called in a sentence. A stylesheet declares no members, so it
+ * has no name here; Java's members are read from its top-level types alone.
  */
-const UNREAD_MEMBERS: Readonly<Record<Exclude<LanguageId, 'module' | 'style' | 'java'>, string>> = {
-  python: 'Python',
-  rust: 'Rust',
-  kotlin: 'Kotlin',
-  swift: 'Swift',
+const UNREAD_MEMBERS: Readonly<Record<Exclude<LanguageId, 'module' | 'style'>, string>> = {
+  python: 'Python files',
+  rust: 'Rust files',
+  java: 'Java nested types',
+  kotlin: 'Kotlin files',
+  swift: 'Swift files',
 };
 
 /**
- * The languages of files by these `extensions` whose members the scan does
- * not record, by name, in the order a reader is looked for.
+ * What of the files by these `extensions` the scan does not record members
+ * of, by name, in the order a reader is looked for.
  */
 function unreadMemberLanguages(extensions: readonly string[]): readonly string[] {
   const held = new Set(extensions.map(languageOf));
-  return LANGUAGES.filter((id): id is keyof typeof UNREAD_MEMBERS => held.has(id) && !readsMembers(id) && id in UNREAD_MEMBERS).map(
-    (id) => UNREAD_MEMBERS[id],
-  );
+  return LANGUAGES.filter((id): id is keyof typeof UNREAD_MEMBERS => held.has(id) && id in UNREAD_MEMBERS).map((id) => UNREAD_MEMBERS[id]);
 }
 
 /** The languages whose members were not read, within `files` when given; none when the source index does not read. */
@@ -160,8 +160,8 @@ export function membersUnreadOf(root: string, name: string, files?: ReadonlySet<
 
 /**
  * Where a reading of the member asked for stops, given the languages `elsewhere`
- * names: members are read from JavaScript, TypeScript and Java only, so a member of
- * those languages' files is their language server's to find, beside any
+ * names: members are read from JavaScript and TypeScript files and Java top-level
+ * types only, so a member of the rest is their language server's to find, beside any
  * declaration the answer lists. Nothing when there are none, or the
  * declarations were not read.
  */
@@ -188,15 +188,17 @@ export function unreadStop(languages: readonly string[]): string | undefined {
 
 const unread = (languages: readonly string[]): string => {
   const named = languages.length === 1 ? languages[0]! : `${languages.slice(0, -1).join(', ')} and ${languages.at(-1)!}`;
-  return `Members are read from ${READ_FROM} files only, and this workspace's ${named} files were not read for them`;
+  return `Members are read from ${READ_FROM} only, and this workspace's ${named} were not read for them`;
 };
 
-/** The languages whose members the scan records, as a sentence names them. */
-export const READ_FROM = 'JavaScript, TypeScript and Java';
+/** What the scan records members of, as a sentence names it. */
+export const READ_FROM = 'JavaScript and TypeScript files and Java top-level types';
 
-/** The name of `file`'s language when the scan records no members of it; absent when it does. */
-export function memberlessLanguageOf(file: string): string | undefined {
-  return unreadMemberLanguages([file])[0];
+/** How much of `file`'s members the scan records: all of them, those of its top-level types alone, or none. */
+export function membersReadIn(file: string): 'all' | 'top' | 'none' {
+  const language = languageOf(file);
+  if (language === undefined || !readsMembers(language)) return 'none';
+  return language === 'java' ? 'top' : 'all';
 }
 
 /** The kinds the index stores for a declaration that may hold members: a type, a class or a module. */
@@ -207,10 +209,13 @@ export function holdsMembers(kind: string): boolean {
   return HOLDERS.has(kind);
 }
 
-/** Why no member of `file` is listed when its language's members are not read; nothing when they are. */
+/** Why a member of `file` may be missing from its list, when the scan records none of its members or only some; nothing when it records all. */
 export function membersNotReadIn(file: string): string | undefined {
-  const language = memberlessLanguageOf(file);
-  return language === undefined ? undefined : `the index reads members from ${READ_FROM} only, so none of this ${language} file is listed`;
+  const read = membersReadIn(file);
+  if (read === 'all') return undefined;
+  return read === 'top'
+    ? 'the index reads no members of a type nested in another, so none of those is listed'
+    : `the index reads members from ${READ_FROM} only, so none of this file's is listed`;
 }
 
 /** `N places`, in words a sentence takes. */

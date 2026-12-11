@@ -29,7 +29,6 @@ use serde::Serialize;
 use crate::chain_lookup::{live_records, record};
 use crate::compact::Layer;
 use crate::harvest::{Harvest, TextSpan};
-use crate::help_surface::Surface;
 use crate::help_usage::{importers_from, kind_of};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::{Ownership, NO_OWNER};
@@ -96,21 +95,6 @@ pub struct MemberSite {
     /// container with no name, which no line can write, and for a file whose
     /// use lines are not read ([`uses_read`]).
     pub uses: Option<Vec<MemberUseSite>>,
-}
-
-impl MemberSite {
-    /// The declaration as `ask symbol` answers it: the member, its container
-    /// and place, its line and doc, and where the lines that use it are found.
-    pub(crate) fn said(&self, name: &str, surface: Surface<'_>) -> String {
-        let container = if self.on == A_TYPE_LITERAL || self.on == A_CLASS { self.on.clone() } else { format!("`{}`", self.on) };
-        let declared = [self.text.as_deref(), self.doc.as_deref()].into_iter().flatten().map(|said| format!("{said}\n")).collect::<String>();
-        let uses = if uses_read(&self.at) {
-            format!("`{}` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.", surface.tool("uses"))
-        } else {
-            format!("Lines that use a member are read from JavaScript and TypeScript files only: its language server's find-references on {}:{} names them.", self.at, self.line)
-        };
-        format!("{name}\na member of {container}, declared at {}:{}\n{declared}{uses}", self.at, self.line)
-    }
 }
 
 /// The declarations of a member by one name, and the distinct extensions of

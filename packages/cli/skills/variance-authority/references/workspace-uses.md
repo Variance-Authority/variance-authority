@@ -232,8 +232,9 @@ src/shapes/props.ts:2 ``. The first and third lines name TypeScript's
 language service for a declaration in JavaScript or TypeScript, the declaration's own
 language server for one in another language, and each declaration's own type
 checker when they are written in more than one. An answer with no member
-prints none. Members are read from JavaScript, TypeScript and Java only, so a
-member of a Python, Rust, Kotlin or Swift file is in no member answer. The lines
+prints none. Members are read from JavaScript and TypeScript files and Java top-level types only, so a
+member of a Python, Rust, Kotlin or Swift file or of a Java nested type is in no
+member answer. The lines
 that use a member are read from JavaScript and TypeScript only: for a
 declaration in a Java file, the answer says none is listed for it, and when
 every declaration is in one, two lines replace the three and name the

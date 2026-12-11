@@ -164,9 +164,9 @@ describe('variance ask uses over a member', () => {
     expect(code).toBe(EXIT_CLEAN);
     expect(err).toBe('');
     expect(out).toContain('`scan_things` is not published by this workspace');
-    expect(out).toContain('No file in this workspace declares `scan_things` at its top level, and no JavaScript, TypeScript or Java file declares it as a member.');
+    expect(out).toContain('No file in this workspace declares `scan_things` at its top level, and no member read from JavaScript and TypeScript files and Java top-level types has that name.');
     expect(out).toContain(
-      "Members are read from JavaScript, TypeScript and Java files only, and this workspace's Python files were not read for them: " +
+      "Members are read from JavaScript and TypeScript files and Java top-level types only, and this workspace's Python files were not read for them: " +
         "if `scan_things` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });
@@ -178,7 +178,7 @@ describe('variance ask uses over a member', () => {
     const { code, out } = await run(['ask', 'uses', '--name', 'resolveThings']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain(
-      `${STOP}\n${ROUTE}\nMembers are read from JavaScript, TypeScript and Java files only, and this workspace's Python files were not read for them: ` +
+      `${STOP}\n${ROUTE}\nMembers are read from JavaScript and TypeScript files and Java top-level types only, and this workspace's Python files were not read for them: ` +
         "if `resolveThings` is a member there too, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });

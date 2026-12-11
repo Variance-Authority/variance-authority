@@ -57,9 +57,9 @@ checker of the declaration's language, so the answer names the declaration's
 `file:line`, or with several declarations the one you
 pick from its list, for find-references in that
 language's tooling: TypeScript's language service for JavaScript and
-TypeScript. Members are read from JavaScript, TypeScript and Java files only,
-so a Python class's methods and a Rust struct's fields and `impl` methods are
-not, and the lines that use a member from JavaScript and TypeScript only;
+TypeScript. Members are read from JavaScript and TypeScript files and Java
+top-level types only, so a Python class's methods, a Rust struct's fields and
+`impl` methods and a Java nested type's members are not, and the lines that use a member from JavaScript and TypeScript only;
 top-level declarations are read in every language the index reads:
 JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. `symbol` answers a top-level
 declaration of the name first, in any of those languages, then each container
