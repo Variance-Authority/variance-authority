@@ -8,7 +8,7 @@ import { unrendered } from '../story/rendered.js';
 
 /** A note's next `name=`: a binding, or a path one level below it (`o.constructor`, `key[1]`). */
 const NAME = /^([\p{ID_Start}$_][\p{ID_Continue}$]*(?:\.[\p{ID_Start}$_][\p{ID_Continue}$]*|\[\d+\])?)=/u;
-/** The binding a path starts with. */
+/** The parameter or local a name or a path below it starts with: `o` of `o.constructor` and of `key[1]`. */
 export const BINDING = /^[^.[]+/u;
 
 /**

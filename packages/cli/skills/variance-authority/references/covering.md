@@ -680,8 +680,15 @@ path the call ran, and one by one, not by what encloses them. So a guard past
 an early return or a throw is read for a call that never reached it, in a state
 reached and in one listed as not reached, which no call may be able to reach.
 
+A guard on a path below a parameter, such as `store.status`, is an axis like
+one on the parameter: an object handed again may hold another state there.
+Below a parameter that holds `null` or `undefined` the call throws on reading a
+path, so no state is listed that holds a value there.
+
 For a function that reached two states or more, the moves between them follow. A
-move is two renders in a row of one mounted component, in different states:
+move is two renders in a row of one mounted component, or two calls in a row in
+one case handed one object at the first parameter a guard reads below, in
+different states, where one of that object's own paths changed:
 `moved from truthy, falsy to falsy, falsy: shows the orders once they load`. Two
 separate renders in one case are no move. Then each move between two states a
 component was in that no case made is listed, up to `--limit`, and the rest are
@@ -691,8 +698,13 @@ second, if the app can. A render React started and then dropped counts as a
 render. Moves are read only where the story says which component instance was
 rendered, which needs `@variance-authority/react/story` in the suite's setup
 files, a `document`, and React's development build. They are not read for a class
-component, one bound to no name, or any other function:
+component, one bound to no name, or a call handed no such object, nor where
+the case ran in two pages, which each number their objects from one, nor
+where a loop folded in the story holds the function at two steps, whose passes
+the story gathers by step and not in the order they ran:
 the answer says `unread`, which is not "no case made it". A move is `unread` too
+where a step changed none of the object's own paths, so another argument, such
+as a config handed beside it, may be what moved, and
 where a case may have made it in what its story does not show: the story dropped
 or cut short what it recorded, the component was mounted in an earlier case, or it
 called itself in the render.

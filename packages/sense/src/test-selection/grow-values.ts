@@ -96,6 +96,10 @@ export interface HandedNotes {
   readonly notes: readonly string[];
   /** The story dropped visits or notes, so the function may have been handed more. */
   readonly partial?: boolean;
+  /** The case ran in two or more pages, each numbering its objects from one, so a ref names no one object across its notes. */
+  readonly pages?: true;
+  /** A loop the story folded holds the function at two steps or more, so its notes stand by step, not in the order of its calls. */
+  readonly unordered?: true;
 }
 
 const FAMILIES: readonly (readonly string[])[] = [
@@ -131,9 +135,10 @@ const TYPE_CLASS: Readonly<Record<string, string>> = {
 };
 /** A `returned` note: the guard site, a name, a line and a column, and the value as shown. */
 const PASSED = /^returned ([^=,\s]+@\d+:\d+)=(.*)$/su;
-/** The classes of a value that holds no path a note could give. */
-// Below these the code throws, so no case can hold a value at a path there.
-const THROWS = new Set(['undefined', 'null']);
+/** An object as a note shows it: the tap's ref, the same wherever the object is handed, and its kind. */
+export const REFERENCE = /^(ref\d+) (.+)$/u;
+/** The classes of a value that holds no path a note could give: below these the code throws, so no case holds a value at a path there. */
+export const THROWS = new Set(['undefined', 'null']);
 
 /**
  * The class of a value as the tap shows it (`handed n=0, s='text', d=ref1 Object`): `0`, `neg`, `num`, `NaN`; `''`,
@@ -149,7 +154,7 @@ export function classOf(shown: string): string {
     const number = Number(shown);
     return number === 0 ? '0' : number < 0 ? 'neg' : 'num';
   }
-  const kind = /^ref\d+ (.+)$/.exec(shown)?.[1] ?? shown;
+  const kind = REFERENCE.exec(shown)?.[2] ?? shown;
   const length = /^Array\((\d+)\)$/.exec(kind)?.[1];
   if (length !== undefined) return length === '0' ? 'Array(0)' : length === '1' ? 'Array(1)' : 'Array(n)';
   if (kind.startsWith('function') || kind.startsWith('async ')) return 'function';
@@ -447,7 +452,7 @@ export function valueOf(shown: string): Omit<Candidate, 'class'> {
   }
   if (/^-?\d+n$/.test(shown)) return { value: BigInt(shown.slice(0, -1)) };
   // An array's length is shown, and a `.length` guard reads that length.
-  const length = /^ref\d+ Array\((\d+)\)$/.exec(shown)?.[1];
+  const length = /^Array\((\d+)\)$/.exec(REFERENCE.exec(shown)?.[2] ?? '')?.[1];
   if (length !== undefined) return { value: sparse(Math.min(Number(length), LONGEST_ARRAY)), partly: 'ref' };
   const kind = classOf(shown);
   if (FAMILIES[0]!.includes(kind) && shown !== 'NaN') return { value: Number(shown) };
