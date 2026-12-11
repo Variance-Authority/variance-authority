@@ -130,8 +130,9 @@ one that holds the furthest hop measured, or `3-` when nothing was measured. A
 test recorded incomplete that the change did not enter runs in the leg of its
 shortest import path to a changed file it loaded, or in `3-` when it ran none.
 So those two commands together run every selected file once, except a test new
-since the recording, which runs in both. `yarn verify:near` and
-`yarn verify:far` are those two legs.
+since the recording, which runs in both. CI runs those two legs;
+`yarn verify:far` is the second, and `yarn verify:near` runs instead what
+`yarn test:loop` selects: the own tests and the tests that enter what they left.
 [`docs/distance.md`](docs/distance.md) is the reference, and
 `yarn variance select --suite unit --at-distance 0-2` prints what a leg would
 run.

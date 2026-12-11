@@ -68,7 +68,10 @@ fn forward(args: &[OsString]) -> io::Result<()> {
     let companion = cli_dist()?.join("bin.js");
     let mut node = Command::new("node");
     node.arg(companion).args(args);
-    hand_off(node)
+    hand_off(node).map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => io::Error::new(error.kind(), "this command needs `node`, which was not found on PATH (or is not runnable); install Node or add it to PATH"),
+        _ => error,
+    })
 }
 
 fn cli_dist() -> io::Result<PathBuf> {

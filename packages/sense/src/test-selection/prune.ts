@@ -35,11 +35,11 @@
 
 // compass: variance-authority.retention
 
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { lstat, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pruneParseStore } from '../parse-store.js';
+import { processStarted } from '../process-table.js';
 import { checkoutKey, directoriesIn, listWorktrees, readCheckoutMarker, workDirectory } from './cache-layers.js';
 
 /** How long a dead run's scratch waits, in case its process id was reused. */
@@ -115,7 +115,7 @@ export function machineOwners(now: number = Date.now()): PruneOwners {
         // EPERM: the process is alive and belongs to somebody else.
         if ((error as NodeJS.ErrnoException).code !== 'EPERM') return false;
       }
-      const started = await startedAt(pid);
+      const started = await processStarted(pid);
       return started === undefined || started <= written;
     },
     exists: (path) => existsSync(path),
@@ -325,22 +325,6 @@ async function layer(
       }
     }
   }
-}
-
-/**
- * When `pid` started, as the process table says, or undefined when it cannot.
- *
- * `lstart` is a calendar date in both BSD and procps `ps`, truncated to the
- * second, so it is the earliest the process can have started and a directory
- * written in that second is kept.
- */
-function startedAt(pid: number): Promise<number | undefined> {
-  return new Promise((resolve) => {
-    execFile('ps', ['-o', 'lstart=', '-p', String(pid)], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout) => {
-      const started = error ? NaN : Date.parse(stdout.trim());
-      resolve(Number.isNaN(started) ? undefined : started);
-    });
-  });
 }
 
 /**

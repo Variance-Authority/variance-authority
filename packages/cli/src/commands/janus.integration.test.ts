@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -218,6 +218,58 @@ describe('`variance janus`: the base tests on the head code, in place', () => {
     if (tag !== undefined) git(root, 'tag', '-f', tag);
   };
   const sumTest = (sum: string) => `const { test } = require('node:test');\nconst assert = require('node:assert');\ntest('sum is two', () => assert.equal(require('./${sum}'), 2));\n`;
+
+  /** A script that runs `vite build` over `src/label.js`, with the probes' plugin when it is given `probes`, and writes its chunks to its first argument. */
+  const viteBuild = () => {
+    const required = createRequire(import.meta.url);
+    const selection = dirname(required.resolve('@variance-authority/sense/probes-loader'));
+    return [
+      `import { build } from ${JSON.stringify(required.resolve('vite'))};`,
+      `import { testSelectionProbes } from ${JSON.stringify(join(selection, 'probes.js'))};`,
+      "import { writeFileSync } from 'node:fs';",
+      'const [out, probes] = process.argv.slice(2);',
+      'const root = process.cwd();',
+      "const output = await build({ root, configFile: false, logLevel: 'silent', plugins: probes === 'probes' ? [testSelectionProbes({ root })] : [], build: { write: false, minify: false, rollupOptions: { input: 'src/label.js' } } });",
+      "writeFileSync(out, (Array.isArray(output) ? output : [output])[0].output.filter((file) => file.type === 'chunk').map((file) => file.code).join('\\n'));",
+      '',
+    ].join('\n');
+  };
+
+  it('serves `vite build`, whose bundler reads source below Node, through the probes\' plugin', async () => {
+    commit({ 'src/label.js': "console.log('base');\n", 'build.mjs': viteBuild() }, 'base');
+    commit({ 'src/label.js': "console.log('head');\n" });
+    const exit = await janusOn(['src/label.js'], process.execPath, 'build.mjs', out, 'probes');
+    expect(readFileSync(out, 'utf8')).toContain('console.log("base")');
+    expect(notes.join('')).toBe('');
+    expect(exit).toBe(0);
+  });
+
+  it('fails a `vite build` without the probes\' plugin as unread where the texts differ only on a comment, which no region sits on', async () => {
+    commit({ 'src/label.js': "// base\nconsole.log('same');\n", 'build.mjs': viteBuild() }, 'base');
+    commit({ 'src/label.js': "// head\nconsole.log('same');\n" });
+    const exit = await janusOn(['src/label.js'], process.execPath, 'build.mjs', out);
+    expect(notes.join('')).toContain('src/label.js');
+    expect(exit).toBe(1);
+  });
+
+  it('refuses a `vite build` that globbed for a file the head added, and names the file', async () => {
+    const glob = "for (const part of Object.values(import.meta.glob('./part-*.js', { eager: true }))) console.log(part.name);\n";
+    commit({ 'src/label.js': glob, 'src/part-kept.js': "export const name = 'kept';\n", 'build.mjs': viteBuild() }, 'base');
+    commit({ 'src/part-added.js': "export const name = 'added';\n" });
+    const exit = await janusOn(['src/part-added.js'], process.execPath, 'build.mjs', out, 'probes');
+    expect(existsSync(out)).toBe(false);
+    expect(notes.join('')).toContain('src/part-added.js');
+    expect(exit).toBe(1);
+  });
+
+  it('fails a `vite build` without the probes\' plugin, which compiled the file on disk, as unread', async () => {
+    commit({ 'src/label.js': "console.log('base');\n", 'build.mjs': viteBuild() }, 'base');
+    commit({ 'src/label.js': "console.log('head');\n" });
+    const exit = await janusOn(['src/label.js'], process.execPath, 'build.mjs', out);
+    expect(readFileSync(out, 'utf8')).toContain('console.log("head")');
+    expect(notes.join('')).toContain('src/label.js');
+    expect(exit).toBe(1);
+  });
 
   it('serves a file the head deleted at its base text, so the base importer that reads it runs', async () => {
     commit({ 'src/one.js': 'module.exports = 1;\n', 'src/sum.js': "module.exports = require('./one') + 1;\n", 'src/sum.test.js': sumTest('sum') }, 'base');

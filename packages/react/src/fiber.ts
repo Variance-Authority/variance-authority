@@ -40,6 +40,8 @@ export interface Fiber {
   readonly sibling: Fiber | null;
   readonly alternate: Fiber | null;
   readonly memoizedProps: Readonly<Record<string, unknown>> | null;
+  /** The props of the render under way: one object until the component is given others. */
+  readonly pendingProps?: unknown;
 
   /**
    * Per-tag state, and `unknown` because every tag means something different by
