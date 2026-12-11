@@ -9,6 +9,13 @@
  * follows one value from a provider to its consumer, and the word is what it
  * is, read without calling any of its code. What it holds is never shown.
  *
+ * A framework that renders components can say whose call it is: a function it
+ * puts at the realm's `Symbol.for('variance-authority.story.instance')`
+ * answers, while a component runs, its function, its instance's number and its
+ * render's. The component's own note then opens with both, `#3.2`. A reader
+ * follows one instance from render to render by them, and a number that is
+ * missing is a render the story did not keep.
+ *
  * A page is sent {@link createHanded} as source: it closes over nothing.
  */
 
@@ -16,7 +23,9 @@
 interface Handed {
   /** Each name with its value: the bindings `values` holds, then each path below one that can be read. */
   said(names: readonly string[], values: readonly unknown[]): string[];
-  /** Ask the namers in `scope`'s kind array, as it holds them then, what each object is. */
+  /** `#3.2 ` where `own`, the function a call handed itself as, is the component the framework is rendering, and nothing for any other. */
+  rendering(own: unknown): string;
+  /** Ask the namers in `scope`'s kind array, as it holds them then, what each object is, and its frameworks whose call it is. */
   nameIn(scope: object): void;
 }
 
@@ -26,7 +35,8 @@ function createHanded(): Handed {
   let refs = 0;
   const describe = Function.prototype.toString;
   const KIND = Symbol.for('variance-authority.story.kind');
-  let namers: { [KIND]?: unknown } | undefined;
+  const INSTANCE = Symbol.for('variance-authority.story.instance');
+  let namers: { [KIND]?: unknown; [INSTANCE]?: unknown } | undefined;
 
   // What the realm's frameworks call an object, from the first namer that answers: a framework that knows its own
   // objects better names them, as `@variance-authority/react/story` answers `react.memo` for a memo. One that throws
@@ -124,8 +134,20 @@ function createHanded(): Handed {
       }
       return said;
     },
+    rendering(own) {
+      const asked = namers?.[INSTANCE];
+      if (typeof asked !== 'function') return '';
+      try {
+        const now = asked() as { instance: number; render: number; component: unknown } | undefined;
+        // What the component calls is asked too, so only the function the framework names is marked.
+        return now === undefined || now.component !== own ? '' : `#${now.instance}.${now.render} `;
+      } catch {
+        // A framework that cannot tell is not the story's failure.
+        return '';
+      }
+    },
     nameIn(scope) {
-      namers = scope as { [KIND]?: unknown };
+      namers = scope as { [KIND]?: unknown; [INSTANCE]?: unknown };
     },
   };
 }

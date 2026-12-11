@@ -122,6 +122,8 @@ pub struct Walker {
     path: String,
     owner: u32,
     hint: Option<String>,
+    /// The name a variable declaration binds the function or arrow it starts with to, by where that function starts.
+    bound: Option<(u32, String)>,
     /// The crossing declaration the statement being walked is, when control can skip its text.
     declared: Option<hoisted::Declared>,
     /// The slot a `switch` hands the case it walks next: every case is its block.
@@ -130,8 +132,8 @@ pub struct Walker {
     /// function's region: `walk_capture.rs`' `returned`.
     returning: HashMap<u32, (u32, Vec<String>)>,
     /// The authored regions each region of this text fires, when the text is a
-    /// project's transform of the file the regions were cut from: `place.rs`.
-    pub fires: Option<Vec<Vec<u32>>>,
+    /// project's transform of the file the regions were cut from: `fires.rs`.
+    pub fires: Option<crate::fires::Fires>,
 }
 
 impl Walker {
@@ -146,6 +148,7 @@ impl Walker {
             path: String::new(),
             owner: 0,
             hint: None,
+            bound: None,
             declared: None,
             cased: None,
             returning: HashMap::new(),
@@ -287,6 +290,7 @@ impl Walker {
     /// takes its name, so every other function keeps the address it would have.
     fn entered(&mut self, span: Span, own: Option<String>, params: &FormalParameters, body: Body, arrow: bool, generator: bool) {
         let hint = self.hint.take();
+        let reached = self.reached(span.start, own.clone(), &body);
         self.named(own.or(hint));
         let end = match body {
             // A TypeScript overload signature or an `abstract` method has no body at all.
@@ -315,22 +319,23 @@ impl Walker {
             Body::Expression(expression) => (None, Some(expression)),
             Body::None => (None, None),
         };
-        // A function only the project's transform wrote is visited by no probe: it has no step to mark.
-        let visited = self.fires.as_ref().is_none_or(|fires| !fires[entry as usize].is_empty());
-        let returns = if generator || !visited { Vec::new() } else { guarded::returns(params, block) };
+        // One number says the probe and what is handed over are one function's.
+        let hands = self.hands(entry).filter(|_| !generator);
+        let returns = hands.map_or_else(Vec::new, |_| guarded::returns(params, block));
         let marks = !returns.is_empty();
         for (end, name) in returns {
-            self.returning.entry(end).or_insert_with(|| (entry, Vec::new())).1.push(name);
+            self.returning.entry(end).or_insert_with(|| (hands.unwrap_or(entry), Vec::new())).1.push(name);
         }
         // A probe moved in front of the parameters marks the step there, before a default's calls are taped.
         let probe = self.probe(entry);
-        let marked = if marks { format!("{probe},{}", capture::mark(entry)) } else { probe };
-        let plan = params::plan(params, &marked, arrow);
-        let handed = if generator {
-            None
-        } else {
-            capture::call(entry, &capture::parameters(params), &guarded::paths(params, block, expression), marks && plan.is_none())
+        let marked = match hands {
+            Some(region) if marks => format!("{probe},{}", capture::mark(region)),
+            _ => probe,
         };
+        let plan = params::plan(params, &marked, arrow);
+        let handed = hands.and_then(|region| {
+            capture::call(region, &capture::parameters(params), &guarded::paths(params, block, expression), marks && plan.is_none(), reached.as_deref())
+        });
         self.at("", entry, |w| {
             for (at, text) in plan.iter().flat_map(|plan| &plan.before) {
                 w.push(*at, format_args!("{text}"));
@@ -434,6 +439,7 @@ impl<'a> Visit<'a> for Walker {
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
         self.visit_binding_pattern(&it.id);
         if let Some(init) = &it.init {
+            self.bind(&it.id, init);
             self.hint_for(init, |_| match &it.id {
                 BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
                 _ => None,

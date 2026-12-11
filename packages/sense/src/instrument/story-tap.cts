@@ -231,7 +231,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   const handed = storyHanded.createHanded();
 
   // Where the last entry to each function that marks its entry stood on the tape, 0 when the tape did not keep it,
-  // by module and the region its text numbers: a transformed text's numbers can pass its row's count.
+  // by module and the function's own region.
   let steps = new Map<string, number>();
 
   // A note stands on the step of the visit taped before it; one given `step`, on the step marked under that key.
@@ -258,33 +258,53 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
     return line;
   };
 
+  // Whether the tap is asking a framework about a value or a call. Its answer may be instrumented code, as a linked
+  // package's is: that code runs for the tap and not for the case, and told, it would be asked about in turn, without end. The
+  // engine still hears it: a probe marks its module logged before it writes.
+  let asking = false;
+
   // What a row's regions hand over: the names the walk wrote, and their values.
   const handing =
     (module: ModuleId) =>
     (region: number, names: string, ...values: unknown[]): void => {
-      // A function that hands what a call returned marks its entry's step first, whatever room is left.
-      if (names.startsWith('@')) {
-        // Every visit is kept until the tape fills, so one was dropped exactly when the counts part.
-        if (parts !== undefined) parts.mark(`${module}\0${region}`);
-        else steps.set(`${module}\0${region}`, taped === visits ? taped : 0);
-        names = names.slice(1);
-        if (names === '') return;
-      }
-      // Past the limit nothing is read: a hot function pays for a count.
-      if (parts !== undefined) {
-        const into = parts.here();
-        if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;
-      } else if (!room('handed')) return;
+      if (asking) return;
+      asking = true;
       try {
-        // A name marked `=` is a local's a guard tests, handed after its declaration what a
-        // call returned into it, `returned parts=ref1 Array(3)`, on the step its function's entry marked.
-        if (names.startsWith('=')) put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, `${module}\0${region}`);
-        else if (region !== 0) put(`handed ${handed.said(names.split(','), values).join(', ')}`);
-        else held.set(module, put(`holds ${handed.said(names.split(','), values).join(', ')}`));
-      } catch {
-        // What the story could not say never reaches the code that said it.
+        hand(module, region, names, values);
+      } finally {
+        asking = false;
       }
     };
+
+  const hand = (module: ModuleId, region: number, names: string, values: readonly unknown[]): void => {
+    // `^` hands the function itself first: asked before the room is, so a render the tape has no room for is still counted.
+    const at = names.charCodeAt(0) === 64 ? 1 : 0;
+    const own = names[at] === '^';
+    const rendering = own ? handed.rendering(values[0]) : '';
+    if (own) names = names.slice(0, at) + names.slice(at + 1);
+    // A function that hands what a call returned marks its entry's step first, whatever room is left.
+    if (at === 1) {
+      // Every visit is kept until the tape fills, so one was dropped exactly when the counts part.
+      if (parts !== undefined) parts.mark(`${module}\0${region}`);
+      else steps.set(`${module}\0${region}`, taped === visits ? taped : 0);
+      names = names.slice(1);
+      if (names === '') return;
+    }
+    // Past the limit no value is read: a hot function pays for the count and the question above.
+    if (parts !== undefined) {
+      const into = parts.here();
+      if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;
+    } else if (!room('handed')) return;
+    try {
+      // A name marked `=` is a local's a guard tests, handed after its declaration what a
+      // call returned into it, `returned parts=ref1 Array(3)`, on the step its function's entry marked.
+      if (names.startsWith('=')) put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, `${module}\0${region}`);
+      else if (region !== 0) put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`);
+      else held.set(module, put(`holds ${handed.said(names.split(','), values).join(', ')}`));
+    } catch {
+      // What the story could not say never reaches the code that said it.
+    }
+  };
 
   const record = (entry: number): void => {
     if (parts !== undefined) return parts.tape(entry);
@@ -327,7 +347,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       // A row's base is a visit only from the module's own probe, which writes
       // it just after raising the depth. Any other is a probe logging its
       // module's root into a bucket that has not held it that way yet.
-      if (rooting || !known.has(entry & 0x7fffffff)) record(entry);
+      if (!asking && (rooting || !known.has(entry & 0x7fffffff))) record(entry);
       rooting = false;
       inner.g(entry);
     },

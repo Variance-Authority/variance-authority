@@ -23,16 +23,18 @@ describe('the ownership report at size', () => {
     expect(lines).toContainEqual(expect.stringMatching(/^ {4}and 2 more\s+3$/u));
   });
 
-  it('walks five packages and counts the rest, leaving a package no test ran out of the table', () => {
+  it('walks five packages and counts the rest, naming every package no test ran under the table', () => {
     const packages = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `libs/${name}`);
     const files = packages.map((owner) => owned(`${owner}/x.ts`, owner, 1));
+    const listed = entries(...packages, 'plugins/macro', 'libs/idle');
 
-    const lines = ownershipLines(entries(...packages, 'libs/idle'), files);
+    const lines = ownershipLines(listed, files);
 
-    expect(lines).toContain('  and 1 package no test ran');
+    expect(lines).toContain('  no test ran: libs/idle, plugins/macro');
+    expect(lines.join('\n')).not.toMatch(/packages? no test ran/u);
     expect(lines).toContain('  and 2 more packages; --format json lists every file');
-    expect(ownershipMarkdown(entries(...packages, 'libs/idle'), files)).toContain('  and 2 more packages');
-    expect(ownershipMarkdown(entries(...packages, 'libs/idle'), files)).toContain('And 1 package no test ran.');
+    expect(ownershipMarkdown(listed, files)).toContain('  and 2 more packages');
+    expect(ownershipMarkdown(listed, files)).toContain('No test ran: `libs/idle`, `plugins/macro`.');
   });
 
   it('names three packages that ran a region and counts the rest', () => {
