@@ -39,9 +39,9 @@ declares, not from the record: a package no suite runs, a plugin folder with no
 tests and source in another language are rows too, marked not judged. A project
 with one package takes its top source folders as rows. `one kind alone` counts
 what a single layer runs, and `recorded by no suite` the folders none does.
-`own` counts what the package's own tests ran, and `consumers only` what only
-other packages' tests ran. Only the `nothing` column is code no test called
-into, and it holds code that ran only while its module loaded: plain
+The `own` columns count what the package's own tests ran, and `consumers only`
+what only other packages' tests ran. Only the `nothing` column (`not in band`
+under a band) is code no test called into, and it holds code that ran only while its module loaded: plain
 `variance coverage --from <package>` prints that apart, as `ran only at load`
 and `nothing ran`, and only `nothing ran` is reported as never run.
 
@@ -136,9 +136,10 @@ treats it differently, and the cases that ran that line without it.
 ## 6. Does another layer hold it?
 
 Ask `variance covering --file <path> --line <n>` for the cases of every suite.
-Then put the same break under the nearest case of each other layer that ran the
-line, with `variance proves --file <that layer's test file> --source <path> --
-<its runner>`, or look for the same input there.
+Then put the same break under each other layer as question 4 does under its
+own: every test file `covering --line --suite <that layer>` names, in one
+`variance proves --file <one of them> --source <path> -- <the command that runs
+and records them all>`, or look for the same input there.
 
 | Answer | Write |
 |---|---|
