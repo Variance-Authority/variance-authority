@@ -149,6 +149,8 @@ function createHanded(): Handed {
     gave(value, threw) {
       if (!object(value)) return typeof value === 'symbol' ? undefined : shown(value);
       if (!threw) return undefined;
+      // Where no proxy can be told, as in a page, naming the object could run its traps: it is only an object.
+      if (isProxy === undefined) return 'object';
       const kind = kindOf(value);
       if (kind === 'proxy') return kind;
       let message: unknown;

@@ -419,17 +419,20 @@ function run() {
       Object.assign(process, { getBuiltinModule: ask });
     }
     const context = createContext({ __VA__: tap.root });
-    const source = `let trapped = 0;
-const revoked = Proxy.revocable({}, {});
+    // Only `fail` is instrumented: what a module holds and what a function was handed are other notes, read as before.
+    runInContext(instrument('let next;\nfunction fail() { throw next }', 'fixture.js')!.code, context, { filename: 'fixture.js' });
+    runInContext(
+      `const revoked = Proxy.revocable({}, {});
 revoked.revoke();
-const live = new Proxy(new Error('x'), { getOwnPropertyDescriptor(target, key) { trapped += 1; return Reflect.getOwnPropertyDescriptor(target, key) } });
-function fail(error) { throw error }
-function caught(error) { try { fail(error) } catch (thrown) { return thrown === error } }`;
-    runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+const trapsRun = [];
+const counted = (name) => (...args) => { trapsRun.push(name); return Reflect[name](...args) };
+var live = new Proxy(new Error('x'), Object.fromEntries(Object.getOwnPropertyNames(Reflect).map((name) => [name, counted(name)])));`,
+      context,
+    );
 
-    expect(runInContext('caught(revoked.proxy)', context)).toBe(true);
-    expect(runInContext('caught(live)', context)).toBe(true);
-    expect(runInContext('trapped', context)).toBe(0);
+    expect(runInContext('next = revoked.proxy; try { fail() } catch (thrown) { thrown === next }', context)).toBe(true);
+    expect(runInContext('next = live; try { fail() } catch (thrown) { thrown === next }', context)).toBe(true);
+    expect(runInContext('trapsRun', context)).toEqual([]);
   });
 });
 

@@ -710,7 +710,8 @@ lines out, so their steps read short.
 A named function's own `return` and `throw` get a line too, at the step where
 it gave the value: `gave total=12` when it returned a primitive, and `threw
 parse=RangeError 'no *'` when it threw, an object thrown shown as its kind and
-its own `message`. A returned object has no such line. Each value is written
+its own `message`. In a page, where reading an object could run its code, it
+is shown as `object`. A returned object has no such line. Each value is written
 once a test for each function, up to eight a function, and the rest are
 counted as unnoted. A function passed to another is named by where it is
 written: one handed to `map` inside `f` gives `gave f/map.arg0=2`. An `async`

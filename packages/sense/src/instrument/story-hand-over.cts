@@ -60,23 +60,22 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     };
 
   // Each value a function gave back in a case, once, up to {@link GAVE_LIMIT} a function; the rest are counted.
-  // TODO: a live head's parts keep no case's values apart, so it says none.
+  // TODO(#2408): a live tap — a journey's server, a page told by hand — keeps no case's values apart, so it says none.
   let given = new Map<string, Set<string>>();
   const gave = (module: ModuleId, region: number, names: string, value: unknown): void => {
-    let said: string | undefined;
     try {
-      said = parts === undefined ? handed.gave(value, names[0] === '!') : undefined;
+      const said = parts === undefined ? handed.gave(value, names[0] === '!') : undefined;
+      if (said === undefined) return;
+      engine.root.s?.();
+      const key = `${engine.current().key}\0${module}\0${region}`;
+      const seen = given.get(key) ?? given.set(key, new Set()).get(key)!;
+      if (seen.has(said)) return;
+      if (seen.size >= GAVE_LIMIT) return saying.unnote();
+      seen.add(said);
+      if (saying.room('gave')) saying.put(`${names[0] === '!' ? 'threw' : 'gave'} ${names.slice(1)}=${said}`);
     } catch {
       // What the story could not say never reaches the code that said it.
     }
-    if (said === undefined) return;
-    engine.root.s?.();
-    const key = `${engine.current().key}\0${module}\0${region}`;
-    const seen = given.get(key) ?? given.set(key, new Set()).get(key)!;
-    if (seen.has(said)) return;
-    if (seen.size >= GAVE_LIMIT) return saying.unnote();
-    seen.add(said);
-    if (saying.room('gave')) saying.put(`${names[0] === '!' ? 'threw' : 'gave'} ${names.slice(1)}=${said}`);
   };
 
   const hand = (module: ModuleId, region: number, names: string, values: readonly unknown[]): void => {
