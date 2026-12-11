@@ -66,13 +66,10 @@ fn skill_line() -> String {
 
 fn forward(args: &[OsString]) -> io::Result<()> {
     let companion = cli_dist()?.join("bin.js");
-    if !companion.is_file() {
-        return Err(io::Error::new(io::ErrorKind::NotFound, format!("{} is not there, so the command cannot be handed to Node", companion.display())));
-    }
     let mut node = Command::new("node");
     node.arg(companion).args(args);
     hand_off(node).map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => io::Error::new(error.kind(), "`node` is not on PATH, and this command needs it; install Node or add it to PATH"),
+        io::ErrorKind::NotFound => io::Error::new(error.kind(), "this command needs `node`, which was not found on PATH (or is not runnable); install Node or add it to PATH"),
         _ => error,
     })
 }
