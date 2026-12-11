@@ -12,6 +12,7 @@ context/
   adr/       NNNN-slug.md   decisions that constrain code. Superseded, never deleted.
   test-plan-trial/          three plan trials: protocols, briefs and results; the full records sit at a pinned commit.
   spec/      X.Y.Z-tag.md   the original brief the project started from. Read-only.
+  blind-run/ *.md           a frozen evaluation: its protocol, then runs appended.
 ```
 
 `spec/` is not [`docs/specs/`](../specs/README.md), and the two are not
