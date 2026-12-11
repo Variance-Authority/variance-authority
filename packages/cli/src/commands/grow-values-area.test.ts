@@ -118,6 +118,21 @@ describe('variance grow over an area, with no function named', () => {
     ].join('\n'));
   });
 
+  it('says on each function of a folder how many stories reached it and how many classes none handed, or that it is a generator', async () => {
+    const root = await checkout({
+      later: {
+        pay: PAY,
+        add: { [CHARGE]: `${AREA}export function* ids(): Generator<number> { yield 1; }\n` },
+        suites: { unit: { ...INDEX, modules: [...INDEX.modules, { file: CHARGE, blocks: [block('charge', 1, 5, [0, 1]), block('fee', 6, 9, [0, 1]), block('tax', 10, 10, [0, 1]), block('ids', 11, 11, [0, 1])] }] } },
+      },
+    });
+    storied();
+    const text = (await grow(root, '--file', 'packages/a/src', '--limit', '20')).out;
+    expect(text).toContain('  packages/a/src/charge.ts:1-5 charge, 5 lines: 1 own case, 1 case of other packages; 2 stories, 8 classes not handed; no verdict');
+    expect(text).toContain('  packages/a/src/charge.ts:10-10 tax, 1 line: 1 own case, 1 case of other packages; 2 stories, 0 classes not handed; no verdict');
+    expect(text).toContain('  packages/a/src/charge.ts:11-11 ids, 1 line: 1 own case, 1 case of other packages; a generator; no verdict');
+  });
+
   it('counts a function no story reached as unread, with the test files that record one', async () => {
     const root = await area();
     told.stories = new Map();
