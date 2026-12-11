@@ -66,13 +66,14 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     try {
       const said = parts === undefined ? handed.gave(value, names[0] === '!') : undefined;
       if (said === undefined) return;
+      const line = `${names[0] === '!' ? 'threw' : 'gave'} ${names.slice(1)}=${said}`;
       engine.root.s?.();
       const key = `${engine.current().key}\0${module}\0${region}`;
       const seen = given.get(key) ?? given.set(key, new Set()).get(key)!;
-      if (seen.has(said)) return;
+      if (seen.has(line)) return;
       if (seen.size >= GAVE_LIMIT) return saying.unnote();
-      seen.add(said);
-      if (saying.room('gave')) saying.put(`${names[0] === '!' ? 'threw' : 'gave'} ${names.slice(1)}=${said}`);
+      seen.add(line);
+      if (saying.room('gave')) saying.put(line);
     } catch {
       // What the story could not say never reaches the code that said it.
     }

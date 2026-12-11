@@ -372,12 +372,15 @@ describe('what a named function gave back', () => {
 class Router { add(path) { if (path === '*') throw new RangeError('no ' + path); if (path === '!') throw path; return path.length } }
 function pick(n) { if (n > 2) return { n }; return n % 2 === 0 ? 'even' : null }
 function many(n) { return n }
+function echo(v, threw) { if (threw) throw v; return v }
 const once = (function () { return 1 })();
 function run() {
   const r = new Router(), out = [r.add('ab'), r.add('ab')];
   for (const path of ['*', '!']) try { r.add(path) } catch (error) { out.push(String(error)) }
   out.push(pick(1), pick(2), pick(3).n);
   for (let i = 0; i < 12; i += 1) out.push(many(i));
+  echo(1);
+  try { echo(1, true) } catch {}
   return out.length;
 }
 `;
@@ -400,6 +403,9 @@ function run() {
       'gave pick=null',
       "gave pick='even'",
       ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => `gave many=${n}`),
+      // A value thrown is not one returned, though both spell `1`.
+      'gave echo=1',
+      'threw echo=1',
       'gave run=19',
     ]);
     // An object returned is not said, nor anything a function with no name gave.
