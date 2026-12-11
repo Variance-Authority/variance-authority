@@ -46,6 +46,9 @@ function hitsIn(text: string, functions: readonly number[]): number[] {
 /** How many times the last served text `hitsIn` ran read the switch off the global. */
 let reads = 0;
 
+/** The text the last pass served for the source. */
+let served = '';
+
 /**
  * Ask five breaks of the case `one`, whose run in each pass writes what `says`
  * gives for the breaks it was planned, and goes quiet after it when `stalls`, or
@@ -60,6 +63,7 @@ async function asked(says: (ids: readonly number[], pass: number, hits: (functio
   const run: RepeatRun = async (files, _deadline, { env, signal }) => {
     const { out, cases } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string; cases: Record<string, number[]> };
     planned.push(cases.one!);
+    served = Object.values(files)[0]!;
     const { lines, stalls, late = false } = says(cases.one!, planned.length, (functions) => hitsIn(Object.values(files)[0]!, functions));
     appendFileSync(join(out, '1.jsonl'), [{ planned: 1 }, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''));
     if (stalls === true) await new Promise((stopped) => signal.addEventListener('abort', stopped, { once: true }));
@@ -156,6 +160,13 @@ describe('a case closed by a clean attempt after each group of its breaks', () =
 });
 
 describe('the switch the served code asks', () => {
+  it('leaves the code as written in a process that has no switch', async () => {
+    await asked((ids) => ({ lines: [clean(ids), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(ids, true)] }));
+    expect([served === SOURCE, globalThis[Symbol.for(caseBreaks.SWITCH) as never]]).toEqual([false, undefined]);
+
+    expect(new Function(`${served.replaceAll('export ', '')};return [f0(), f1(), f2(), f3(), f4()];`)()).toEqual(ALL);
+  });
+
   it('is read off the global once for the module, however many times the code passes a break', async () => {
     let read = 0;
     await asked((ids, pass, hits) => {
