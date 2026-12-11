@@ -1,6 +1,7 @@
 // compass: variance-authority.reach
 import { describe, expect, it } from 'vitest';
-import { rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
+import { digestString } from '@variance-authority/core/format';
 import { join } from 'node:path';
 import { EXTREME, cacheRootFor, scopeAnswer, type GrowAreaOf } from '@variance-authority/sense/test-selection';
 import { formatScope } from './grow-scope-text.js';
@@ -60,12 +61,13 @@ describe('variance grow over a folder, a package or the project', () => {
 
   it('counts the breaks a kept `proves` verdict judged in a function, and those that survived, and asks no `proves` of its file', async () => {
     const root = await checkout();
-    // A test that read nothing the checkout could change holds its verdicts; `fee` is keyed as `protectionOf` keys a break.
+    // A test that read `pay.ts` whole holds its verdicts while the file's text does; `fee` is keyed as `protectionOf` keys a break.
     const fee = ['function', 'fee', 'entry', '1'].join('\0');
+    const pay = { module: 'packages/a/src/pay.ts', digests: [digestString(await readFile(join(root, 'packages/a/src/pay.ts'), 'utf8'))] };
     const key = (operator: string) => JSON.stringify(['packages/a/src/pay.ts', fee, 'd', 't', operator]);
     await keepVerdicts({ root, file: 'packages/b/src/use.test.ts', command: ['node'], cwd: root, policy: EXTREME }, {
       deadline: 1000,
-      tests: new Map([['uses fee', { reads: { preconditions: [], modules: [] }, cases: 1 }]]),
+      tests: new Map([['uses fee', { reads: { preconditions: [], modules: [pay] }, cases: 1 }]]),
       verdicts: [{ key: key('empty'), test: 'uses fee', verdict: 'noticed' }, { key: key('return'), test: 'uses fee', verdict: 'survived' }],
     });
     // The file's checkouts share one cache: the verdicts kept here are removed before the next test asks.
