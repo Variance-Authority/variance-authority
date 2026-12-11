@@ -48,8 +48,10 @@ still look for the class that is missing.
    not holding the cell.
 6. **Confirm what is left** with a break that applies only in that cell. In a
    table, guard it by every condition of the row: a break of the whole region
-   is caught by a case for any one of them. Run this file, then the tests
-   `covering` named. Read how each run ended, not only its list of cases: a run
+   is caught by a case for any one of them. Run this file, then every test
+   `covering` named, paging with the `--offset` it prints until none is left.
+   A test that loads the package's built output does not run a break in the
+   source: build it again first, or the row stays a question. Read how each run ended, not only its list of cases: a run
    can fail with every case passing, on an unhandled error or a crash. Copy the
    title of a case that fails; it holds the cell. Then restore the source and the record as
    [`proves`](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
@@ -77,7 +79,7 @@ a miss of its own. Each row has one mark:
 
 | Mark | When |
 |---|---|
-| Confirmed | With the break in, this file and every test `covering` names for the lines it changed ran, and each run succeeded as a whole. Give the break |
+| Confirmed | With the break in, this file and every test `covering` names for the lines it changed ran, and each run succeeded as a whole. Every suite answered `covering`: one it reports not loaded or older leaves the row a question. Give the break |
 | Held elsewhere | A case in another file fills it, read in step 5 or seen failing in step 6. Give the file and the case, for each row on its own. "Other tests" or a package's name is not a mark |
 | A question | Anything else. Say which: *what is right here?*, when no source states the outcome, or *does a test notice?*, when the break was not run, only some of those tests were, or you cannot name the case that holds it |
 
