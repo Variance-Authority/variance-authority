@@ -1,7 +1,7 @@
 // Runs the protocol, one command at a time, and keeps every run. Usage: node run.mjs <corpus> <out> <project> changes|planted
 // A run already kept is not run again, so a stopped matrix goes on where it stopped.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

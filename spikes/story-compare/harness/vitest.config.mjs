@@ -1,5 +1,5 @@
 // The project's own settings, with type tests and coverage off, and the recorder in front when STORY_MODE is set.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transform } from '../transform.mjs';

@@ -7,7 +7,7 @@ const [root,d]=process.argv.slice(2);
 const by=new Map();for(const e of listStories(root)){const k=`${e.file} > ${e.name}`;(by.get(k)??by.set(k,[]).get(k)).push(e)}
 console.log('cases',by.size,'with two "again" readings from one run',[...by.values()].filter(v=>v.filter(e=>e.label==='again').length>1).length);
 const harness=x=>/story-plant|__P|setup\.mjs|runtime\.mjs/.test(x);
-const read=(e,fix)=>{const s=stories.decodeStory(readFileSync(e.path));const clean=n=>n.filter(([,t])=>!/^handed v=/.test(t)).map(([a,t])=>[a,fix?t.replace(/=ref\d+(?!\d)/g,'=ref'):t]);const story={...s,notes:clean(s.notes),beforeNotes:clean(s.beforeNotes)};return{story,...regionsOfStory(e.path,s)}};
+const read=(e,fix)=>{const s=stories.decodeStory(readFileSync(e.path));const clean=n=>n.filter(([,t])=>!t.startsWith('handed v=')).map(([a,t])=>[a,fix?t.replace(/=ref\d+(?!\d)/g,'=ref'):t]);const story={...s,notes:clean(s.notes),beforeNotes:clean(s.beforeNotes)};return{story,...regionsOfStory(e.path,s)}};
 const head=load(d+'/head1/story'),files=new Set();
 for(const fix of [false,true])for(const label of ['again','plant0','plant2','plant3']){const o=label==='again'?undefined:load(`${d}/${label}/story`),c={};let cut=0,unnoted=0;const ex=[];
  for(const[k,v]of by){const h=v.filter(e=>e.label==='head'),b=v.filter(e=>e.label===label);if(!h.length||!b.length)continue;const p=o?.get(k);if(o&&!(head.get(k)?.state==='pass'&&p?.state==='pass'))continue;

@@ -88,5 +88,5 @@ for (const id of readdirSync(out).filter((f) => f.startsWith('plant-') && !f.end
 const q = (list, p) => [...list].sort((a, b) => a - b)[Math.floor((list.length - 1) * p)];
 told.size = Object.fromEntries(Object.entries(told.size).map(([k, l]) => [k, l.length ? { median: Math.round(q(l, 0.5)), p90: Math.round(q(l, 0.9)), max: Math.round(q(l, 1)) } : {}]));
 writeFileSync(join(outRoot, `${project}.json`), JSON.stringify(told, null, 1));
-const { partings, ...shown } = told;
+const { partings: _partings, ...shown } = told;
 console.log(JSON.stringify(shown, null, 1));
