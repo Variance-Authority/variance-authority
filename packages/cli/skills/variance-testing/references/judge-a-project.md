@@ -183,7 +183,9 @@ as an empty cell rather than as a sentence that reads complete.
   under the place as not judged otherwise.
 - **Code no test ran**, from question 2, where it carries the package's own
   behaviour: the file and lines, and the layers that could reach it. These are
-  the lines `covering` calls `unwalked`. A `loaded` range ran while its module
+  the files no suite loaded, from question 2, and the lines `covering` calls
+  `unwalked` in every suite that loaded the file; a suite with no record is
+  named as not asked. A `loaded` range ran while its module
   loaded and no case called into it: list it apart, with the layers that loaded
   it, never as unrun. A line `covering` holds only at file grain is reported as
   not judged, never as unrun.
