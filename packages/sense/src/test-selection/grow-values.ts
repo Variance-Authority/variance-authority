@@ -308,9 +308,15 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
 /** What a comparison asks for: its literal and, as a sample need not cross a relational one, the number just across it. */
 function literalsOf(guard: ParameterGuard): readonly unknown[] {
   if (guard.test !== 'compare' || guard.literal == null) return [];
+  const ordered = orderedAgainst(guard);
+  return ordered === undefined ? [literalOf(guard.literal)] : [ordered, ordered + ACROSS[guard.operator!]!];
+}
+
+/** The finite number an ordering guard, `<`, `<=`, `>` or `>=`, compares against; none for any other guard. */
+function orderedAgainst(guard: ParameterGuard): number | undefined {
+  if (guard.literal == null || ACROSS[guard.operator ?? ''] === undefined) return undefined;
   const literal = literalOf(guard.literal);
-  const step = typeof literal === 'number' && Number.isFinite(literal) ? ACROSS[guard.operator ?? ''] : undefined;
-  return step === undefined ? [literal] : [literal, (literal as number) + step];
+  return typeof literal === 'number' && Number.isFinite(literal) ? literal : undefined;
 }
 
 /**
@@ -373,12 +379,11 @@ function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed:
 }
 
 /**
- * Whether a guard orders a number against a numeric literal and the candidate is `NaN`, which fails the compare and its
+ * Whether a guard orders a number against a finite numeric literal and the candidate is `NaN`, which fails the compare and its
  * complement both: wherever it goes, it does not go there for the reason a handed number did.
  */
 function ordersNaN(guard: ParameterGuard, { value }: Candidate): boolean {
-  return Number.isNaN(value) && guard.subject === 'value' && ACROSS[guard.operator ?? ''] !== undefined
-    && guard.literal != null && typeof literalOf(guard.literal) === 'number';
+  return Number.isNaN(value) && guard.subject === 'value' && orderedAgainst(guard) !== undefined;
 }
 
 /** The tests that can send a falsy value the way of one of another family, which tier 2 ranks by. */

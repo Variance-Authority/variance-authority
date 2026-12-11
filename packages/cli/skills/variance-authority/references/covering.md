@@ -624,7 +624,7 @@ parameter's are.
 
 A candidate a guard sends where no handed value went is listed with that
 guard and its line. `NaN` at a comparison that orders a number against a
-number, such as `n <= 0`, is listed with that guard too, as unordered where it
+numeric literal, such as `n <= 0`, is listed with that guard too, as unordered where it
 goes the way a handed number went: it fails the comparison and its opposite
 both. A falsy candidate that a condition or `??` sends where a
 handed falsy value of another family went is listed as read as that handed
