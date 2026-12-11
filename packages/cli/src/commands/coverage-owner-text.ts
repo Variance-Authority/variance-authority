@@ -42,7 +42,7 @@ export function ownershipLines(entries: Entries, ownership: readonly OwnedFile[]
   if (report === undefined) return [];
   const { packages, shown, header, cells, before, idle } = report;
   const lines = [
-    `coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, ${banded ? 'what no test in the band ran' : 'what nothing ran'}, and each kind of suite's own tests; \`own\` counts every file in the package's folder a suite loaded`,
+    `coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, ${banded ? 'what no test in the band ran' : 'what nothing ran'}, and each kind of suite's own tests; \`own\` is a share of every source file in the package's folder, generated code, helpers and files no suite loaded among them`,
     ...table([['', ...header, 'by'], ...shown.map((row) => [`  ${row.from}`, ...cells(row), testers(row.by)])]),
   ];
   if (before > 0) lines.push(`  ${beforeSentence(before)}`);
@@ -52,9 +52,9 @@ export function ownershipLines(entries: Entries, ownership: readonly OwnedFile[]
     lines.push("run only by other packages' tests", ...table(rows));
     if (more > 0) lines.push(`  and ${grouped(more)} more packages; --format json lists every file`);
   }
-  const unrun = unrunFiles(packages, ownership);
+  const unrun = banded ? { rows: [], more: 0 } : unrunFiles(entries, packages, ownership);
   if (unrun.rows.length > 0) lines.push(UNRUN, ...table(unrun.rows));
-  if (unrun.more > 0) lines.push(`  and ${grouped(unrun.more)} more packages; --format json lists every file`);
+  if (unrun.more > 0) lines.push(`  and ${grouped(unrun.more)} more packages in this list; --format json lists every file`);
   return lines;
 }
 
@@ -92,10 +92,10 @@ export function ownershipMarkdown(entries: Entries, ownership: readonly OwnedFil
     if (more > 0) lines.push(`  and ${grouped(more)} more packages`);
     lines.push('```');
   }
-  const unrun = unrunFiles(report.packages, ownership);
+  const unrun = banded ? { rows: [], more: 0 } : unrunFiles(entries, report.packages, ownership);
   if (unrun.rows.length > 0) {
     lines.push('', '```', UNRUN, ...table(unrun.rows));
-    if (unrun.more > 0) lines.push(`  and ${grouped(unrun.more)} more packages`);
+    if (unrun.more > 0) lines.push(`  and ${grouped(unrun.more)} more packages in this list`);
     lines.push('```');
   }
   lines.push('', '</details>');
@@ -253,23 +253,27 @@ function trees(packages: readonly PackageRow[], ownership: readonly OwnedFile[])
 }
 
 /** The title of the list of files that hold what nothing ran. */
-const UNRUN = 'run by no test';
+const UNRUN = 'what nothing ran, by file';
 
 /**
- * The packages some test ran with the most regions no test ran, each with the
- * files that hold the most of them, largest first: the `nothing` column, named.
+ * The packages some test ran with the most of the `nothing` column, each with
+ * its figure and the files that hold the most regions no case called into,
+ * largest first, then what files no suite loaded hold. A file's count takes in
+ * a region that ran only before reach, which the column counts as ran.
  */
-function unrunFiles(packages: readonly PackageRow[], ownership: readonly OwnedFile[]): { rows: readonly (readonly string[])[]; more: number } {
+function unrunFiles(entries: Entries, packages: readonly PackageRow[], ownership: readonly OwnedFile[]): { rows: readonly (readonly string[])[]; more: number } {
   const unrun = (file: OwnedFile) => file.regions - file.run;
-  const roots = packages.filter((row) => row.run > 0).map((row) => {
-    const files = ownership.filter((file) => file.owner === row.from && unrun(file) > 0).sort((left, right) => unrun(right) - unrun(left) || codeUnitOrder(left.file, right.file));
-    return { from: row.from, files, count: files.reduce((sum, file) => sum + unrun(file), 0) };
-  }).filter((root) => root.count > 0).sort((left, right) => right.count - left.count || codeUnitOrder(left.from, right.from));
+  const unloaded = new Map(entries.flatMap((entry) => ('missed' in entry ? [] : [[entry.from, entry.own.unloaded.regions] as const])));
+  const roots = packages.filter((row) => row.run > 0 && row.regions > row.ran)
+    .sort((left, right) => right.regions - right.ran - (left.regions - left.ran) || codeUnitOrder(left.from, right.from));
   const rows: (readonly string[])[] = [];
-  for (const { from, files, count } of roots.slice(0, NAMED_PACKAGES)) {
-    rows.push([`  ${from}/`, grouped(count)]);
-    for (const file of files.slice(0, NAMED_CHILDREN)) rows.push([`    ${from === '.' ? file.file : file.file.slice(from.length + 1)}`, grouped(unrun(file))]);
+  for (const row of roots.slice(0, NAMED_PACKAGES)) {
+    const files = ownership.filter((file) => file.owner === row.from && unrun(file) > 0).sort((left, right) => unrun(right) - unrun(left) || codeUnitOrder(left.file, right.file));
+    rows.push([`  ${row.from}/`, grouped(row.regions - row.ran)]);
+    for (const file of files.slice(0, NAMED_CHILDREN)) rows.push([`    ${row.from === '.' ? file.file : file.file.slice(row.from.length + 1)}`, grouped(unrun(file))]);
     if (files.length > NAMED_CHILDREN) rows.push([`    and ${grouped(files.length - NAMED_CHILDREN)} more`, grouped(files.slice(NAMED_CHILDREN).reduce((sum, file) => sum + unrun(file), 0))]);
+    const notLoaded = unloaded.get(row.from) ?? 0;
+    if (notLoaded > 0) rows.push(['    in files no suite loaded', grouped(notLoaded)]);
   }
   return { rows, more: Math.max(0, roots.length - NAMED_PACKAGES) };
 }

@@ -43,17 +43,21 @@ describe('the ownership report at size', () => {
       { file: 'packages/wasm/src/mesh.ts', owner: 'packages/wasm', regions: 1117, run: 944, own: 944, others: 0, by: {} },
     ];
 
-    const lines = ownershipLines(entries('packages/wasm'), files);
-    const at = lines.indexOf('run by no test');
+    const own = { regions: 2927 + 40, ran: 1717, unloaded: { regions: 40 } } as CoverageSource;
+    const wasm = [{ from: 'packages/wasm', own, uses: SOURCE }];
+    const lines = ownershipLines(wasm, files);
+    const at = lines.indexOf('what nothing ran, by file');
 
-    expect(lines[0]).toContain("`own` counts every file in the package's folder a suite loaded");
+    expect(lines[0]).toContain("`own` is a share of every source file in the package's folder, generated code, helpers and files no suite loaded among them");
     expect(at).toBeGreaterThan(0);
-    expect(lines[at + 1]).toMatch(/^ {2}packages\/wasm\/\s+1,210$/u);
-    expect(lines.slice(at + 2, at + 4)).toEqual([
+    expect(lines[at + 1]).toMatch(/^ {2}packages\/wasm\/\s+1,250$/u);
+    expect(lines.slice(at + 2, at + 5)).toEqual([
       expect.stringMatching(/^ {4}lib\/glue\.js\s+1,037$/u),
       expect.stringMatching(/^ {4}src\/mesh\.ts\s+173$/u),
+      expect.stringMatching(/^ {4}in files no suite loaded\s+40$/u),
     ]);
-    expect(ownershipMarkdown(entries('packages/wasm'), files)).toContain('run by no test');
+    expect(ownershipMarkdown(wasm, files)).toContain('what nothing ran, by file');
+    expect(ownershipLines(wasm, files, true).join('\n')).not.toContain('what nothing ran, by file');
   });
 
   it('names three packages that ran a region and counts the rest', () => {
