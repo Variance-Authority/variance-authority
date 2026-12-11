@@ -78,13 +78,14 @@ is called a sample.
 
 ```bash
 variance covering --file src/cart.ts --line 42 --suite unit
-variance proves --file src/cart.test.ts --source src/cart.ts -- <the command that runs and records the test files covering named>
+variance proves --file src/cart.test.ts --source src/cart.ts -- <the command that runs and records that file>
 ```
 
 `--source` keeps the ask to the place you chose; a whole test file can take many
-minutes. The command is yours: one that runs every test file of the layer
-`covering` names for the place judges each break by all of them, so one ask
-settles whether any of them notices it. Read the canary first, as
+minutes. `proves` breaks only the regions a test of the asked file entered, so
+ask it once for each test file of the layer `covering` names for the place: a
+break survives only where it survived every ask that tried it, and the place is
+judged only where each of its regions was tried. Read the canary first, as
 [the steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken) say.
 
 | Row | What it says |
@@ -136,9 +137,9 @@ treats it differently, and the cases that ran that line without it.
 
 Ask `variance covering --file <path> --line <n>` for the cases of every suite.
 Then put the same break under each other layer as question 4 does under its
-own: every test file `covering --line --suite <that layer>` names, in one
-`variance proves --file <one of them> --source <path> -- <the command that runs
-and records them all>`, or look for the same input there.
+own: one `variance proves --file <test file> --source <path> -- <its runner>`
+for each test file `covering --line --suite <that layer>` names, or look for the
+same input there.
 
 | Answer | Write |
 |---|---|
