@@ -28,3 +28,5 @@ Every `before` answer also fails A4, and passes A1 to A3 and A5.
 The edits were not run. Condition (1) decides the trial whatever they show, and
 the owner's rule is to stop when the second trial fails. The gap lists, edits and
 small tests remain in `judging/`, so the runs can still be made.
+
+The small tests under `judging/*/probes/` are kept as `.txt`, so this repository's lint does not read a record. Drop the suffix to run one.
