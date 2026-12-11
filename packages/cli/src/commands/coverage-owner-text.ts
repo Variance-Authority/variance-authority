@@ -255,6 +255,11 @@ function trees(packages: readonly PackageRow[], ownership: readonly OwnedFile[])
 /** The title of the list of files that hold what nothing ran. */
 const UNRUN = 'what nothing ran, by file';
 
+/** A file's path under its package's folder; the root package keeps the whole path. */
+function inPackage(from: string, file: string): string {
+  return from === '.' ? file : file.slice(from.length + 1);
+}
+
 /**
  * The packages some test ran with the most of the `nothing` column, each with
  * its figure and the files that hold the most regions no case called into,
@@ -270,7 +275,7 @@ function unrunFiles(entries: Entries, packages: readonly PackageRow[], ownership
   for (const row of roots.slice(0, NAMED_PACKAGES)) {
     const files = ownership.filter((file) => file.owner === row.from && unrun(file) > 0).sort((left, right) => unrun(right) - unrun(left) || codeUnitOrder(left.file, right.file));
     rows.push([`  ${row.from}/`, grouped(row.regions - row.ran)]);
-    for (const file of files.slice(0, NAMED_CHILDREN)) rows.push([`    ${file.file.slice(row.from.length + 1)}`, grouped(unrun(file))]);
+    for (const file of files.slice(0, NAMED_CHILDREN)) rows.push([`    ${inPackage(row.from, file.file)}`, grouped(unrun(file))]);
     if (files.length > NAMED_CHILDREN) rows.push([`    and ${grouped(files.length - NAMED_CHILDREN)} more`, grouped(files.slice(NAMED_CHILDREN).reduce((sum, file) => sum + unrun(file), 0))]);
     const notLoaded = unloaded.get(row.from) ?? 0;
     if (notLoaded > 0) rows.push(['    in files no suite loaded', grouped(notLoaded)]);
@@ -283,7 +288,7 @@ function tree(from: string, ownership: readonly OwnedFile[]): Node {
   const root = node(`${from}/`);
   for (const file of ownership) {
     if (file.owner !== from || file.others === 0) continue;
-    const parts = (from === '.' ? file.file : file.file.slice(from.length + 1)).split('/');
+    const parts = inPackage(from, file.file).split('/');
     let at = root;
     add(at.by, file.by);
     at.others += file.others;
