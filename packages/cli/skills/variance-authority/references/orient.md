@@ -150,6 +150,24 @@ available and qualifies the missing continuation. `--budget=none` preserves
 these qualifications and the 64-binding traversal bound; it removes output
 cuts, not the scope of the source query.
 
+### `orient --roles <folder>`
+
+Each counted file under the folder (`.` for all) has one role. **Production**
+is what a root reaches. **Test** is a test by its path; a pattern in
+`entrypoints` that matches one leaves it a test. **Support** is what tests reach
+and no root does. A **loose end** is what neither reaches. A root is declared,
+never guessed from a framework: a package manifest's entries (`manifest`), a
+pattern in the root config's `entrypoints` (`config`), or, in a package whose
+manifest offers nothing, the files its own code never imports outside the
+directories `entrypoints` names (`graph`). The answer counts the roles, names
+the roots that reach the folder, and lists up to 30 loose ends, each with its
+folder and the files that import it. Settle a loose end by declaring its root
+in `entrypoints`, such as `"site": ["app/**/page.tsx"]` for an application's
+pages, or by deleting it. Declaring a directory also stops its computed roots,
+so a dead file under it then shows as a loose end; a pattern that starts at no
+file, matching none or only tests, is named among the roots. With `--files`, each file's role and roots follow the
+counts. Roles are kept only for a checkout git lists.
+
 ## `journey-map`
 
 The code around one file, from what the recorded tests ran: how many tests ran
