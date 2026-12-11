@@ -4,11 +4,12 @@ Scored by `report.mjs` from the runs `run.mjs` kept. Arms are named as in
 `PROTOCOL.md`: A is today's record and `compareReadings`, B a call tree with
 shallow values, C the same with a digest of contents.
 
-**Incomplete.** Both projects are scored for B and C, and Excalidraw for A's
-planted cases too. Hono's four further refactors are not run, and no
-Excalidraw refactor could be compared (below). Under the decision rule neither
-B nor C passes in Excalidraw, so the replacement of that kind is measured
-before anyone says no.
+**The rule says yes.** Excalidraw fails it, so its replacement, Actual, was
+measured as the protocol says, and passes: B parts planted cases A misses in
+Hono and in Actual, and under 1% of same-side cases part after one repeat in
+both. C finds no more than B, so B is the answer. Not measured: Hono's four
+further refactors, every refactor in Excalidraw and Actual (below), and any
+runner but Vitest.
 
 ## Hono
 
@@ -129,6 +130,49 @@ plain one at the median (34 s against 13 s). `02fbf77de` ran at loads 16.7 to
 20, above the 16 cores; without it the figures are 1.5% and 2.62 times.
 Size of C's story: 10,047 calls a case at the median, 18,323 at the 90th
 percentile, 148,366 at most; 46 KB, 90 KB and 1.3 MB.
+
+## Actual (the application's replacement)
+
+actualbudget/actual at `10a8b3486`, measured because Excalidraw fails the
+rule. Its source is `packages/loot-core/src/`, the one package whose tests run
+under Node; the web and desktop packages are not measured. Run on 2026-12-11,
+04:45 to 08:01 UTC, at load averages 1.9 to 43, beside each time in the kept
+runs. Vitest 5 keeps transforms on disk by a key that misses the recorder's
+mode, so a first pass read recorded code in its plain runs; it was discarded,
+and the harness turns that cache off for Actual.
+
+| | A | B | C |
+|---|---|---|---|
+| Same side twice, cases compared | 2424 | 4504 | 4504 |
+| parted with no repeat | 96 | 131 | 131 |
+| head-side cases with a repeat | | 2221 | 2221 |
+| parted after one repeat | | 4 | 4 |
+| cannot tell: the story was cut | | 59 | 59 |
+| Planted cases green on both sides | 9 | 9 | 9 |
+| parted | 3 | 9 | 9 |
+| first call is the planted function | | 8 | 8 |
+| Cases with no plant of their own | 7146 | 7146 | 7146 |
+| parted | 206 | 2 | 2 |
+
+- **Both tests pass.** 4 of 2,221 cases (0.18%) part on the same side after
+  one repeat, and B parts the 6 planted cases A misses; in each, A's answer
+  left a file out. C parts nothing B does not.
+- Nine planted cases is a small sample: a plant in most `loot-core` files is
+  reached by few of the tests picked for it.
+- 22 of the 23 cases the commits' own tests turned red on the base are parted
+  by B and C. The one left is in `c58dd37c5`, whose base run janus refused.
+- Real changes, with the tests at the parent's text: B parts 0 or 1 case a
+  change. janus refused the base runs of `a89df960f`, `c58dd37c5` and
+  `9e80790d6` (`Not the base's run`); their counts are of the head alone.
+- No refactor: 1,500 commits held none that touch only `loot-core` source.
+
+Time, on runs of about 7.5 s: a served run costs 2% over a plain run at the
+median (−15% to +231%, the +231% one run of 25 s at load 8.2). Recording B
+costs 1.8 times a plain run (1.5 to 2.6); recording C costs 14 times (13 to
+21), because one test file, `aql/schema/executors.test.ts`, records on one
+worker for about 100 s, and 3 or 4 of its cases fail only when
+recorded. Size of C's story: 106 calls a case at the median, 14,388 at the
+90th percentile, 1,804,121 at most; 1 KB, 57 KB and 4.9 MB.
 
 ## Deviations
 
