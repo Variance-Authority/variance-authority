@@ -160,6 +160,23 @@ describe('a case closed by a clean attempt after each group of its breaks', () =
 });
 
 describe('the switch the served code asks', () => {
+  it('finds a switch installed after the code first passed a break', async () => {
+    await asked((ids) => ({ lines: [clean(ids), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(ids, true)] }));
+    const key = Symbol.for(caseBreaks.SWITCH);
+    const global = globalThis as Record<symbol, unknown>;
+    const seen = new Set<number>();
+    const call = new Function(`${served.replaceAll('export ', '')};return () => f0();`)() as () => unknown;
+    call();
+    global[key] = (id: number) => void seen.add(id);
+    try {
+      call();
+    } finally {
+      delete global[key];
+    }
+
+    expect(seen.size).toBe(1);
+  });
+
   it('leaves the code as written in a process that has no switch', async () => {
     await asked((ids) => ({ lines: [clean(ids), ...ids.flatMap((id, at) => tried(id, at + 1)), clean(ids, true)] }));
     expect([served === SOURCE, globalThis[Symbol.for(caseBreaks.SWITCH) as never]]).toEqual([false, undefined]);

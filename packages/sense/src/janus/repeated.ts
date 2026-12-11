@@ -134,9 +134,6 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   };
 }
 
-/** The function a served module asks whether a break is on, which keeps the switch once it has read it. */
-const HELD = '__varianceAuthorityBreak';
-
 /** One pass of the runs over `breaks`, and which breaks and cases each run that went quiet or exited under a break was repeating. */
 function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Omit<Repeating, 'alone' | 'seamed' | 'unsaid'> & { seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
   const files = new Map<string, { source: string; ids: number[] }>();
@@ -148,11 +145,10 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
   const made = breaks.map(() => false);
   const fine = new Set(breaks.flatMap(({ span }, id) => ('switched' in span ? [id] : [])));
   const served: Record<string, string> = {};
-  const on = (id: number): string => `${HELD}(${id})`;
-  // Each module reads the switch off the global once it is there, not at every break it passes: in a loop the lookup cost ten times the test. Only a switch found is kept, so one installed after the module loaded is still read. The function is hoisted from the end, so no line moves, and a break starts with a name, so it never joins the line before it.
-  const held = `\nfunction ${HELD}(id) { return (${HELD}.on || (${HELD}.on = globalThis[Symbol.for(${JSON.stringify(caseBreaks.SWITCH)})]))?.(id); }`;
+  // The function that asks the switch is appended, so no line moves.
+  const held = `\n${caseBreaks.ASKER}`;
   for (const [path, { source, ids }] of files) {
-    const switched = switchedText(path, source, ids.map((id) => ({ span: breaks[id]!.span, operator: breaks[id]!.operator, on: on(id) })));
+    const switched = switchedText(path, source, ids.map((id) => ({ span: breaks[id]!.span, operator: breaks[id]!.operator, on: caseBreaks.asking(id) })));
     switched.made.forEach((each, at) => (made[ids[at]!] = each === true));
     if (switched.made.some((each) => each === true)) served[path] = `${switched.text}${held}`;
   }
