@@ -209,6 +209,11 @@ describe('the moves one component instance made between states', () => {
       .toMatchObject({ made: [], missing: [], undecided: 2, unread: 2 });
   });
 
+  it('are not called unmade where a case reached one end in a call of no known instance and the other in a render, for that call may be the render\'s instance too', () => {
+    expect(movesOf({ case: 'mixed', notes: [at('#1.1 ', true), at('', false)] }, { case: 'shows', notes: [at('#2.1 ', false)] }))
+      .toEqual({ made: [], missing: [], unmade: 0, undecided: 2, unread: 1 });
+  });
+
   it('are none inside one render, however often its component is called with the same props or calls itself', () => {
     expect(movesOf({ case: 'twice', notes: [at('#1.1 ', true), at('#1.1 ', true), at('#1.2 ', false), at('#1.2 ', false)] })).toMatchObject({ made: [{ from: LOADS, to: SHOWS }], undecided: 0 });
     expect(movesOf({ case: 'itself', notes: [at('#1.1 ', false), at('#1.1 ', true), at('#1.1 ', false)] })).toEqual({ unread: 3 });
@@ -216,7 +221,7 @@ describe('the moves one component instance made between states', () => {
 
   it('are unread for calls of no known instance, counted beside those that are read, and where no two states are shown whole', () => {
     expect(movesOf({ case: 'a', notes: [at('', true), at('', false)] })).toEqual({ unread: 2 });
-    expect(movesOf({ case: 'a', notes: [at('', true), at('#1.1 ', true), at('#1.2 ', false)] })).toMatchObject({ unmade: 1, unread: 1 });
+    expect(movesOf({ case: 'a', notes: [at('', true), at('#1.1 ', true), at('#1.2 ', false)] })).toMatchObject({ unmade: 0, undecided: 1, unread: 1 });
     // A state only such a call reached is none a component was in.
     expect(movesOf({ case: 'a', notes: [at('', false, 'ref1 Error'), at('#1.1 ', true), at('#1.2 ', false)] })).toMatchObject({ missing: [{ from: SHOWS, to: LOADS }], unmade: 1 });
     expect(movesOf({ case: 'a', notes: ['handed #1.1 loading=true, error=ref1…', 'handed #1.2 loading=false, error=ref1…'] })).toEqual({ unread: 2 });

@@ -68,9 +68,15 @@ export function movesOf(reached: readonly StateOutcomes[], stories: readonly Sta
   const any = reached[0]!.map(() => null);
   for (const story of read) {
     if (story.partial === true) doubt(any, any);
-    // Calls of no known instance may be one component's, in any order.
+    // Calls of no known instance may be one component's, in any order, and renders of an instance the case knows.
     const loose = [...new Map(story.calls.flatMap(({ rendered, outcomes }) => (rendered === undefined ? [[JSON.stringify(outcomes), outcomes] as const] : []))).values()];
-    for (const from of loose) for (const to of loose) if (from !== to) doubt(from, to);
+    const known = loose.length === 0 ? [] : [...new Map(story.instances.flat().map(([, outcomes]) => [JSON.stringify(outcomes), outcomes] as const)).values()];
+    for (const from of loose) {
+      for (const to of [...loose, ...known]) {
+        doubt(from, to);
+        doubt(to, from);
+      }
+    }
     for (const { from, to } of story.instances.flatMap(stepsOf)) {
       const key = pair(from, to);
       if (from.includes(null) || to.includes(null)) doubt(from, to);
