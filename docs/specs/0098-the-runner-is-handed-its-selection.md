@@ -201,7 +201,7 @@ follows. `test:since` is the runner calls for each suite, joined so the first re
 suite stops the rest, each with the variables set. `--dry-run` is `variance
 select`, which prints the selection for a person; the pre-verify reference's
 `read` lines are read from it. `--shard` and the matrix are the runner's own
-`--shard`. `verify:near` and `verify:far` set `VARIANCE_AUTHORITY_AT_DISTANCE`.
+`--shard`. `verify:far` sets `VARIANCE_AUTHORITY_AT_DISTANCE`; `verify:near` runs the budget's guided selection.
 
 **6. The argv formats are deprecated.** `--format vitest` and `--format jest`
 print a deprecation on stderr that names the variable, for one minor release,

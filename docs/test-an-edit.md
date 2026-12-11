@@ -260,7 +260,8 @@ imports `checkout.ts` and the `money.ts` formatter `checkout.ts` uses is
 
 The run then widens by classic coverage, one test file at a time, to the
 selected test that ran the most of the changed functions and blocks the own
-tests did not run; when two ran as many, the one fewer imports away goes first.
+tests did not run; when two ran as many, one in the changed file's package goes
+first, then the one fewer imports away.
 It stops when every changed function and block some selected test ran has run,
 or when no file that still fits the budget runs any more of them, and it names
 what it left for CI.

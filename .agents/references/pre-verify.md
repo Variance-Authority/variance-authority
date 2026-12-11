@@ -76,7 +76,7 @@ importing it with no other module it imports doing so too — measured from the 
 recorded test time. A change to a file is checked first by its own tests,
 shortest first. Then, while the changed regions the own tests entered leave some
 that other selected tests entered, the test entering the most of what is left
-runs next, ties to the nearer and the shorter: a file whose own tests entered
+runs next, ties to the changed file's package, then the nearer, then the shorter: a file whose own tests entered
 every changed region stops there, and a file with no own test reaches its
 nearest tests, however many hops out. A test kept by an import or a read with
 no region recorded stands for the changed file that reason names. A test that

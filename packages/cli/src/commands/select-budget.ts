@@ -6,8 +6,8 @@
  * With no distance asked, the loop widens by what the own tests left: a
  * changed file's own tests — those in its package that enter it — shortest
  * first, then, while changed regions other selected tests entered stay
- * unentered by them, the test entering the most of those, ties to the nearer
- * and the shorter. A file whose own tests entered every changed region stops
+ * unentered by them, the test entering the most of those, ties to its own
+ * package first, then the nearer, then the shorter. A file whose own tests entered every changed region stops
  * there; a file with no own test reaches its nearest tests, however far.
  * Classic coverage guides the order and proves nothing. With a distance asked,
  * the cut is a prefix ordered by containment: own tests, then importers in the
@@ -242,7 +242,7 @@ interface Guide {
  * The own tests, shortest first, as many as fit `ceiling`; then, while the
  * changed regions they entered leave some that other selected tests entered,
  * the test that fits what is left of the ceiling and enters the most of those
- * — ties to the nearer, then the shorter: classic coverage guides how far the
+ * — ties to the changed file's package first, then the nearer, then the shorter: classic coverage guides how far the
  * loop widens, so a file whose own tests entered every changed region stops
  * there, and a file with no own test reaches its nearest tests, however far.
  * A test kept by an import or a read stands for the changed file the reason
@@ -255,7 +255,7 @@ function guided(selection: SuiteReading, candidates: readonly Candidate[], ceili
   const via = new Map((causes ?? []).map((cause) => [cause.test, cause.via]));
   const key = (region: Extract<SelectionReason, { kind: 'region' }>) =>
     `${region.file}:${region.startLine}-${region.endLine} ${region.name} ${region.path}`;
-  const regioned = new Set((causes ?? []).flatMap((cause) => cause.via.flatMap((reason) => (reason.kind === 'region' ? [reason.file] : []))));
+  const regioned = new Set(candidates.flatMap((candidate) => (via.get(candidate.test) ?? []).flatMap((reason) => (reason.kind === 'region' ? [reason.file] : []))));
   const file = (changed: string | undefined): readonly string[] => (changed === undefined || regioned.has(changed) ? [] : [changed]);
   const entered = (test: string): ReadonlySet<string> =>
     new Set(
@@ -331,7 +331,8 @@ function tierOf(test: string, distance: TestDistance | undefined, home: (file: s
 
 /**
  * The selection `select` answers for `request`, cut to its budget: the
- * changed files' own tests, as many as fit, unless a leg was asked.
+ * changed files' own tests, then the tests entering the changed regions they
+ * left, as many as fit; an asked leg is cut by hops instead.
  */
 export async function budgetedSuite(
   request: SuiteRequest & { readonly budget: number },
