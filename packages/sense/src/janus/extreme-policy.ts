@@ -73,7 +73,7 @@ export interface ExtremePolicy {
    * those runs exited; undefined when they can be.
    */
   readonly leftOut: (ends: readonly (Pick<RunEnd, 'stopped' | 'threw'> & { readonly exit: number })[], exit: number) => string | undefined;
-  /** Whether a test stopped in some of those runs and not in the others: the runs at once may have collided. */
+  /** Whether a test ended clean in some of those runs and stopped, or left no record, in the others: the runs at once may have collided. */
   readonly collides: (ends: readonly (Pick<RunEnd, 'stopped' | 'threw'> & { readonly exit: number })[]) => boolean;
 }
 
@@ -124,10 +124,10 @@ export const EXTREME: ExtremePolicy = {
     // A test that stops in some copies alone collides with itself: a break it stops on would read as noticed.
     return `it stops in ${stops} of ${stopped.length} unbroken runs at once, so a break it stops on cannot be told from runs that collide: run the asked tests safe to run in parallel from one directory`;
   },
+  // A copy that left no record counts against one that ended clean: a server that could not take the port a copy beside it holds ends before any test does.
   collides: (ends) => {
-    const stopped = stoppedIn(ends);
-    const stops = stopped.filter(Boolean).length;
-    return stops > 0 && stops < stopped.length && !stopped.includes(undefined);
+    const clean = stoppedIn(ends).filter((each) => each === false).length;
+    return clean > 0 && clean < ends.length;
   },
 };
 

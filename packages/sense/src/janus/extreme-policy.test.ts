@@ -20,11 +20,12 @@ describe('EXTREME.leftOut', () => {
 });
 
 describe('EXTREME.collides', () => {
-  it('reads a collision only where a test stopped in some unbroken runs and ended clean in the others', () => {
+  it('reads a collision only where a test ended clean in some unbroken runs and stopped, or left no record, in the others', () => {
     const collides = (...stopped: (boolean | undefined)[]) => EXTREME.collides(stopped.map((each) => ({ stopped: each, exit: 1 })));
 
-    expect(collides(false, true, true, true)).toBe(true);
-    expect([collides(false, false), collides(true, true), collides(true), collides(false, true, undefined)]).toEqual([false, false, false, false]);
+    // A copy that could not start, as a server whose port a copy beside it holds, leaves no record of the test.
+    expect([collides(false, true, true, true), collides(false, undefined), collides(false, true, undefined)]).toEqual([true, true, true]);
+    expect([collides(false, false), collides(true, true), collides(true), collides(undefined, undefined), collides(true, undefined)]).toEqual([false, false, false, false, false]);
   });
 });
 

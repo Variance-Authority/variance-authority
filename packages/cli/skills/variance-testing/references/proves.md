@@ -45,8 +45,8 @@ of its own reads as a region's does. Under a runner without the seam a line unde
 fine breaks not tried. A run of its own serves every
 test that entered the region, and four such runs go at once, and the run with
 nothing broken goes as wide. Runs at once that collide, as a Playwright
-`webServer` on a fixed port or one build folder does, leave a test stopped in
-some of its copies. The run with nothing broken then goes once more, alone, and
+`webServer` on a fixed port or one build folder does, leave a test stopped, or
+with no record, in some of its copies. The run with nothing broken then goes once more, alone, and
 when that run keeps more tests, every run of the ask goes one at a time, and so
 does a later ask that reuses its answer: it costs time and asks nothing of the
 configuration. When it keeps no more, a test that stops in only some of its
