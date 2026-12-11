@@ -39,8 +39,11 @@ declares, not from the record: a package no suite runs, a plugin folder with no
 tests and source in another language are rows too, marked not judged. A project
 with one package takes its top source folders as rows. `one kind alone` counts
 what a single layer runs, and `recorded by no suite` the folders none does.
-A package's `own` share is what its own tests ran, not what ran: code no test
-ran at all is `nothing ran`, and only that is reported as never run.
+`own` counts what the package's own tests ran, and `consumers only` what only
+other packages' tests ran. Only the `nothing` column is code no test called
+into, and it holds code that ran only while its module loaded: plain
+`variance coverage --from <package>` prints that apart, as `ran only at load`
+and `nothing ran`, and only `nothing ran` is reported as never run.
 
 **Go on when** no package and no layer is missing from the table. A region no
 case ran is a finding as it stands; the next questions are about what ran.
@@ -74,11 +77,14 @@ is called a sample.
 ## 4. Would a test notice its code broken?
 
 ```bash
-variance proves --file src/cart.test.ts --source src/cart.ts -- <the command that runs and records that file>
+variance covering --file src/cart.ts --line 42 --suite unit
+variance proves --file src/cart.test.ts --source src/cart.ts -- <the command that runs and records the test files covering named>
 ```
 
 `--source` keeps the ask to the place you chose; a whole test file can take many
-minutes. Read the canary first, as
+minutes. The command is yours: one that runs every test file of the layer
+`covering` names for the place judges each break by all of them, so one ask
+settles whether any of them notices it. Read the canary first, as
 [the steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken) say.
 
 | Row | What it says |
@@ -104,8 +110,9 @@ source `proves` broke, is not judged: read the test's imports before you report
 the row.
 
 **A candidate counts when** you have read the region, the break changes
-something a caller can see, the break ran under every test file `covering
---line` names for the line, not only the nearest, and every one of them passed,
+something a caller can see, the break ran under every test file of its layer
+that `covering --line --suite` names for the line, not only the nearest, and
+every one of them passed,
 and you can name the test file and the case that ran it and passed. A test that
 reads as if it checks nothing, such as an `expect` with no `await`, is a
 candidate only after that run: a rejected promise can still fail the run.
@@ -155,10 +162,12 @@ wiring, flow and what the user sees.
   is half a finding: name the cases that ran it and passed.
 - **Code no test ran**, from question 2, where it carries the package's own
   behaviour: the file and lines, and the layers that could reach it.
-- **What is strong**: only a place where `proves` judged every region and no
-  row survived, with the number of breaks it judged. Breaks made by hand are
-  reported as tried and caught, such as `12 of 12 caught`, never as strong.
-  Where `proves` tries no fine breaks, the place's strength is not judged.
+- **What is strong**: only a place where `proves` judged every region, every
+  fine break reads `proven` and none `survived`, with the number of `proven`
+  rows. A whole region's `failed` and `noticed by code` count for neither.
+  Where `proves` tries no fine breaks, the place's strength is not judged, and
+  breaks made by hand go beside that verdict as tried and caught, such as
+  `12 of 12 caught`.
 - **What to do first**: the gaps whose defect would cost a user most.
 
 Measuring ends with the report. Acting on it, writing a test for a gap or
