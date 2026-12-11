@@ -36,14 +36,14 @@
 
 // compass: variance-authority.reach.source-scan
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use rayon::prelude::*;
 use regex::Regex;
 
 use crate::order::code_unit;
-use crate::path::is_test_path;
+use crate::path::{is_test_below, package_owner};
 use crate::source_roots::SourceRoots;
 use crate::world::World;
 
@@ -62,7 +62,7 @@ static PACKAGE: LazyLock<Regex> =
 
 /// Every source root in the tree, shortest first, so the outermost root is
 /// tried before a directory that is only a root because nothing in it said otherwise.
-fn roots(world: &World) -> Vec<String> {
+fn roots(world: &World) -> (Vec<String>, HashMap<String, String>) {
     let mut directories: Vec<&str> = Vec::new();
     let mut seen = HashSet::new();
     for path in world.below("") {
@@ -75,34 +75,53 @@ fn roots(world: &World) -> Vec<String> {
     }
     // Each directory's root is its own sample's to say, so they are read on
     // every core; the roots are sorted after, so no thread's order shows.
-    let mut roots: Vec<String> = directories
+    let rooted: Vec<(&str, String)> = directories
         .into_par_iter()
         .map(|directory| {
             let sample = world.under(directory).find(|path| is_jvm(path));
             let text = sample.and_then(|sample| world.text(sample));
             let declared = text.as_deref().and_then(|text| PACKAGE.captures(text)).and_then(|found| found.get(1));
             let suffix = declared.map(|name| name.as_str().replace('.', "/"));
-            match suffix {
+            let root = match suffix {
                 Some(suffix) if directory == suffix => String::new(),
                 Some(suffix) if directory.ends_with(&format!("/{suffix}")) => directory[..directory.len() - suffix.len() - 1].to_owned(),
                 _ => directory.to_owned(),
-            }
+            };
+            (directory, root)
         })
         .collect();
+    let mut roots: Vec<String> = rooted.iter().map(|(_, root)| root.clone()).collect();
     roots.sort_by(|left, right| left.len().cmp(&right.len()).then_with(|| code_unit(left, right)));
     roots.dedup();
-    roots
+    (roots, rooted.into_iter().map(|(directory, root)| (directory.to_owned(), root)).collect())
 }
 
-/// The source roots, with the top-level packages each holds.
-pub(crate) fn index(world: &World) -> SourceRoots {
-    SourceRoots::of(roots(world), world.below("").iter().copied(), &JVM_FILES)
+/// What a world's JVM imports are resolved against, derived once.
+pub(crate) struct Index {
+    /// The source roots, with the top-level packages each holds.
+    roots: SourceRoots,
+    /// The root each directory of JVM files declares itself under.
+    root_of: HashMap<String, String>,
+    /// The directories a build file makes a module.
+    modules: HashSet<String>,
+}
+
+pub(crate) fn index(world: &World) -> Index {
+    let (order, root_of) = roots(world);
+    let modules = world
+        .below("")
+        .iter()
+        .filter_map(|path| MODULE_FILES.iter().find_map(|file| path.strip_suffix(file)?.strip_suffix('/')))
+        .map(str::to_owned)
+        .collect();
+    Index { roots: SourceRoots::of(order, world.below("").iter().copied(), &JVM_FILES), root_of, modules }
 }
 
 /// Every file a JVM import could mean: a whole package, the file the longest
 /// prefix names, or, for a Kotlin name that is no file, every Kotlin file of its package.
 pub(crate) fn resolve(world: &World, from: &str, request: &str) -> Vec<String> {
-    let roots = world.jvm_index();
+    let index = world.jvm_index();
+    let roots = &index.roots;
     let top = request.split('.').next().unwrap_or("");
     if let Some(package) = request.strip_suffix(WHOLE_PACKAGE) {
         let directory = package.replace('.', "/");
@@ -121,7 +140,7 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str) -> Vec<String> {
             }
         }
         if !copies.is_empty() {
-            return nearest(world, &roots.order, from, copies);
+            return nearest(index, from, copies);
         }
     }
     // Kotlin's exception: the name was never a filename. Its package is.
@@ -142,55 +161,40 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str) -> Vec<String> {
 /// importer's own root comes first, then one in its own module, then a main
 /// copy before a test copy. Copies nothing tells apart are all the answer, in
 /// root order.
-fn nearest(world: &World, order: &[String], from: &str, copies: Vec<(&str, String)>) -> Vec<String> {
+fn nearest(index: &Index, from: &str, copies: Vec<(&str, String)>) -> Vec<String> {
     if copies.len() == 1 {
         return copies.into_iter().map(|(_, path)| path).collect();
     }
-    let own = own_root(order, from);
-    let own_module = module(world, own);
-    let importer_tests = tested(world, own);
+    let own = from.rfind('/').and_then(|cut| index.root_of.get(&from[..cut])).map_or("", String::as_str);
+    let own_module = module(index, own);
+    let importer_tests = tested(index, own);
     let rank = |root: &str| {
-        let same_module = own_module.is_some() && module(world, root) == own_module;
-        let main = !tested(world, root);
+        let same_module = own_module.is_some() && module(index, root) == own_module;
+        let main = !tested(index, root);
         (main || root == own || (importer_tests && same_module), root == own, same_module, main)
     };
     let best = copies.iter().map(|(root, _)| rank(root)).max();
     copies.into_iter().filter(|(root, _)| Some(rank(root)) == best).map(|(_, path)| path).collect()
 }
 
-/// The deepest directory at or above `root` that a build file makes a module.
-/// The repository root is never one: its build file is the parent of every
-/// module, and reading it as a module would make every root one module.
-fn module<'r>(world: &World, root: &'r str) -> Option<&'r str> {
-    std::iter::once(root)
-        .filter(|root| !root.is_empty())
-        .chain(root.match_indices('/').rev().map(|(slash, _)| &root[..slash]))
-        .find(|directory| MODULE_FILES.iter().any(|file| world.has(&at(directory, file))))
+/// The deepest directory at or above `directory` that a build file makes a
+/// module. The repository's top is never one: its build file is the parent of
+/// every module, and reading it as a module would make every root one module.
+fn module<'d>(index: &Index, directory: &'d str) -> Option<&'d str> {
+    // `package_owner` reads strictly above a file; a directory is its own candidate.
+    if !directory.is_empty() && index.modules.contains(directory) {
+        return Some(directory);
+    }
+    Some(package_owner(&index.modules, directory)).filter(|owner| *owner != ".")
 }
 
 /// Whether a directory holds tests, read below its module, so a module named
 /// `tests` is not its own test root. A module that sits in the tests of the
 /// module above it, such as a project under `src/test/resources`, holds tests too.
-fn tested(world: &World, directory: &str) -> bool {
-    let owner = module(world, directory);
-    let inside = match owner {
-        None => directory,
-        Some(owner) => directory.strip_prefix(owner).map_or(directory, |rest| rest.trim_start_matches('/')),
-    };
-    is_test_path(&format!("{inside}/"))
-        || owner.and_then(|owner| owner.rfind('/')).is_some_and(|slash| tested(world, &directory[..slash]))
-}
-
-/// The longest root above `from`, found by the order [`roots`] sorts in.
-fn own_root<'o>(order: &'o [String], from: &str) -> &'o str {
-    from.match_indices('/')
-        .rev()
-        .map(|(slash, _)| &from[..slash])
-        .chain(std::iter::once(""))
-        .find_map(|directory| {
-            order.binary_search_by(|root| root.len().cmp(&directory.len()).then_with(|| code_unit(root, directory))).ok()
-        })
-        .map_or("", |found| order[found].as_str())
+fn tested(index: &Index, directory: &str) -> bool {
+    let owner = module(index, directory);
+    is_test_below(owner.unwrap_or("."), &format!("{directory}/"))
+        || owner.and_then(|owner| owner.rfind('/')).is_some_and(|slash| tested(index, &directory[..slash]))
 }
 
 fn sources_in<'w, 'r>(world: &World<'w>, roots: impl Iterator<Item = &'r str>, directory: &str) -> std::vec::IntoIter<&'w str> {

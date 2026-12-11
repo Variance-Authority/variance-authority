@@ -36,7 +36,7 @@ pub(crate) struct World<'a> {
     python: OnceLock<crate::source_roots::SourceRoots>,
     rust: OnceLock<crate::resolve_rust::Index>,
     swift: OnceLock<crate::resolve_swift::Index>,
-    jvm: OnceLock<crate::source_roots::SourceRoots>,
+    jvm: OnceLock<crate::resolve_jvm::Index>,
 }
 
 impl<'a> World<'a> {
@@ -80,7 +80,7 @@ impl<'a> World<'a> {
 
     /// The JVM source roots, with the top-level packages each holds.
     /// Built on rayon, so `prewarm` builds it before any pool resolves through it.
-    pub(crate) fn jvm_index(&self) -> &crate::source_roots::SourceRoots {
+    pub(crate) fn jvm_index(&self) -> &crate::resolve_jvm::Index {
         self.jvm.get_or_init(|| crate::resolve_jvm::index(self))
     }
 

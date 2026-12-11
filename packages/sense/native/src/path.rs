@@ -72,6 +72,12 @@ pub(crate) fn package_owner<'a>(packages: &HashSet<String>, file: &'a str) -> &'
     "."
 }
 
+/// Whether `file` is a test as its owner reads it: the part below `owner`, so
+/// an owner whose own name is `tests` does not make every file of it one.
+pub(crate) fn is_test_below(owner: &str, file: &str) -> bool {
+    is_test_path(if owner == "." { file } else { &file[owner.len() + 1..] })
+}
+
 /// A file named as a test, in any language.
 const TEST_NAMED: &str = r"\.(test|spec|cy|e2e|stories|story)\.[cm]?[jt]sx?$|_test\.(go|py|[cm]?[jt]sx?)$|(^|/)test_[^/]+\.py$|_spec\.rb$|[a-z0-9]Tests?\.(java|kt)$";
 

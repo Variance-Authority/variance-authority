@@ -206,7 +206,7 @@ fn derives_the_same_roots_on_one_thread_as_on_many() {
         pool.install(|| super::roots(&World::new(Some(&known), None).reading(&parsing, &texting)))
     };
     let alone = built(1);
-    assert!(alone.contains(&"m00/src/main/java".to_owned()) && alone.contains(&"m63/odd".to_owned()));
+    assert!(alone.0.contains(&"m00/src/main/java".to_owned()) && alone.0.contains(&"m63/odd".to_owned()));
     for round in 0..16 {
         assert_eq!(built(8), alone, "round {round}");
     }
@@ -236,4 +236,16 @@ fn reads_a_project_under_a_modules_test_resources_as_tests() {
         ("app/src/main/java/p/User.java", "package p;\nimport q.Logger;\nclass User {}\n"),
     ];
     assert_eq!(landed_in(&files, "app/src/main/java/p/User.java", "q.Logger"), ["lib/src/main/java/q/Logger.java"]);
+}
+
+#[test]
+fn reads_the_importers_own_root_from_its_package_line() {
+    let files = [
+        ("app/pom.xml", ""),
+        ("app/src/main/java/a/Loose.java", "class Loose {}\n"),
+        ("app/src/main/java/a/b/User.java", "package a.b;\nimport q.Logger;\nclass User {}\n"),
+        ("app/src/main/java/q/Logger.java", "package q;\npublic class Logger {}\n"),
+        ("app/src/generated/java/q/Logger.java", "package q;\npublic class Logger {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "app/src/main/java/a/b/User.java", "q.Logger"), ["app/src/main/java/q/Logger.java"]);
 }
