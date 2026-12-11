@@ -1,4 +1,5 @@
 import { FiberTag, findFiber, isOwnerFrame, type Fiber } from './fiber.js';
+import type { DevToolsHook } from './hook.js';
 import { fiberComponentName } from './names.js';
 
 /**
@@ -196,6 +197,56 @@ function depthOf(fiber: Fiber): number {
   let node = fiber.return;
   for (; node !== null && depth < MAX_FIBER_DEPTH; depth += 1) node = node.return;
   return depth;
+}
+
+interface Mounted {
+  readonly id: number;
+  /** How many props it was seen rendering, and the last of them. */
+  renders: number;
+  props?: unknown;
+}
+
+const mounted = new WeakMap<Fiber, Mounted>();
+let lastId = 0;
+
+/** A mounted fiber's number, the same while it stays mounted: React swaps it with its alternate on every commit, so both carry one. */
+export function mountedOf(fiber: Fiber): Mounted {
+  const alternate = fiber.alternate ?? null;
+  const known = mounted.get(fiber) ?? (alternate === null ? undefined : mounted.get(alternate)) ?? { id: (lastId += 1), renders: 0 };
+  mounted.set(fiber, known);
+  if (alternate !== null) mounted.set(alternate, known);
+  return known;
+}
+
+/**
+ * The component React is rendering now, its instance's number, and which of its props these are: a call with the same
+ * props is the same render. `undefined` outside a render, for a class, and in production, whose renderer gives the hook
+ * no current fiber. What the component calls finds it too, so compare `component` before you take the caller for it.
+ */
+export function renderingInstance(
+  hook: Pick<DevToolsHook, 'renderers'> | undefined,
+): { readonly instance: number; readonly render: number; readonly component: object } | undefined {
+  for (const { getCurrentFiber, currentDispatcherRef: hooks } of hook?.renderers?.values() ?? []) {
+    const fiber = getCurrentFiber?.() ?? null;
+    if (fiber === null || (hooks?.current ?? hooks?.H ?? null) === null) continue;
+    const component = functionOf(fiber);
+    if (component === undefined) continue;
+    const instance = mountedOf(fiber);
+    if (instance.renders === 0 || instance.props !== fiber.pendingProps) {
+      instance.renders += 1;
+      instance.props = fiber.pendingProps;
+    }
+    return { instance: instance.id, render: instance.renders, component };
+  }
+  return undefined;
+}
+
+/** The function React calls to render `fiber`: a `forwardRef`'s is inside its type, and a simple `memo`'s is its type. */
+function functionOf(fiber: Fiber): object | undefined {
+  if (fiber.tag === FiberTag.ClassComponent) return undefined;
+  const type = fiber.type as { readonly render?: unknown } | null;
+  const called = fiber.tag === FiberTag.ForwardRef ? type?.render : type;
+  return typeof called === 'function' ? called : undefined;
 }
 
 const MAX_FIBER_DEPTH = 10_000;

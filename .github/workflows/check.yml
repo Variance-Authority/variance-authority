@@ -27,7 +27,7 @@ on:
   # together through the queue. A group runs `plan` and the `queue` jobs
   # alone: lint and the repository's rules in one, and in the others, a shard
   # each, as many as `plan` counts the group's change is worth, the
-  # tests within two imports of what it changes, `verify:near`'s wave. Every
+  # tests within two imports of what it changes. Every
   # pull request in it already ran its own whole selection, and the push to
   # `main` after it runs every file, so the queue asks only whether the group's
   # changes break each other's neighbours.
@@ -606,9 +606,8 @@ jobs:
       # Vitest runs the files whose recorded regions the change entered. When
       # the reading cannot be made, the shard runs whole and the run says why.
       #
-      # The selection runs in two waves, the legs `verify:near` and
-      # `verify:far` run on a laptop: the tests within two imports of the
-      # change, then the rest. A red near wave ends the step before the far
+      # The selection runs in two waves: the tests within two imports of the
+      # change, then the rest, the leg `verify:far` runs on a laptop. A red near wave ends the step before the far
       # wave spends minutes saying less. Every wave selects and places from the
       # record the steps above laid where the read sits, the one `plan` priced,
       # beneath whatever this shard has already run, and Vitest cuts the
@@ -1179,7 +1178,7 @@ jobs:
   queue:
     # A merge group's gate, and the only harness a group runs: lint and the
     # repository's rules in one job, and the tests within two imports of what
-    # the group changes, the wave `verify:near` runs on a laptop, in the others.
+    # the group changes, in the others.
     # The whole gate took thirteen minutes a group, three and a half of them
     # `base` building before any test started, and it answered again what each
     # pull request in the group had already answered on its own base.
