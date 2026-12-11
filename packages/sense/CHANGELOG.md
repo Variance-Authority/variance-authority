@@ -1,5 +1,57 @@
 # @variance-authority/sense
 
+## 0.38.0
+
+### Minor Changes
+
+- 9dafafb: `ask orient --files <path>:<line> --budget <tokens>` answers with the text around the line
+
+  With `--budget`, `orient --files` packs the text to read before an edit at each
+  line in place of the map: the declaration holding it, its observed callers and
+  callees, most cases first, then the case with the smallest recorded journey
+  through it, each as `<path>:<start>-<end>` and its lines, within the budget in
+  tokens estimated as characters over four. What does not fit is named with its
+  lines and the tokens it would cost; a declaration larger than the budget is cut
+  around the asked line, or named when that line alone is larger, and a file
+  changed since it was indexed or recorded, the case's test file included, gets
+  no text.
+  Sense's journeys give each call's last line, and `caseBody` reads the lines of
+  the `it` declaring a case. The mcp tools' `countOf` reads a whole-number input
+  under any name, as `limitOf` reads `limit`.
+- 65343d0: Include scoped same-file condition constants in budgeted orientation answers.
+  `variance ask orient --files <path>:<line>` returns source within 2,000 tokens
+  by default, following constant aliases and destructuring dependencies before
+  recorded neighbours. Use `--budget <tokens>` to override the limit or
+  `--budget=none` for uncut output. Unresolved values, stale source and traversal
+  limits stay qualified. File-only, mixed and explicit declaration requests
+  retain their structural maps.
+- 9378c8c: Read the lines that use an imported binding in one consumer with
+  `variance ask uses --name <name> --consumer <path>` or the `consumer`
+  argument to `docs_uses`. Add `--file` to select the declaring file when
+  several declarations share a name.
+
+### Patch Changes
+
+- b8b7a56: `variance index` uses less memory to cache import resolutions in checkouts with many source directories.
+- 7fb5643: Skip a redundant TypeScript project lookup when the dependency catalogue already has a fixed set of declaration export conditions.
+- 7163fca: Build the dependency catalogue faster for modules with many direct exports.
+- fcd376d: `variance index` reads each workspace manifest once when rebuilding the dependency lexicon’s owners and internal package names.
+- 862ac6a: Speed up `variance ask uses` on large workspaces by looking up one indexed parse at a time during re-export resolution.
+- 5d2ba1f: `variance index` skips Git attribute scans and sibling worktree discovery when the filesystem watch confirms the source index is current.
+- f49df23: `variance index` builds code maps faster by stopping relative runtime lookups below absent parent directories and overlapping independent preparation and cleanup work. Publishing dependency catalogues also avoids repeated filesystem checks for shared declaration files.
+- 40c7176: Runtime imports follow files and package manifests
+
+  In automatic mode a runtime import keeps its ordinary package or file target. With the native addon, an unresolved package can use custom export conditions from the checkout's root `tsconfig.json`, then a matching `paths` entry from that project if the package still has no target. The portable resolver stops at the ordinary package miss. Both settings can be inherited. If your harness gives a project's mappings priority, name it in `typescript.tsconfig` in the root `variance.config.json`.
+
+  A declaration alone supplies no runtime file edge. With the native addon, a declaration-valued package entry can still lead to an executable alternative. Type imports and requests written inside declarations keep their type relationships.
+
+  The next index refresh rebuilds older source records and dependency catalogues so their runtime targets use these rules. A warm scan notices when the source of a missing emitted entry appears. The dependency catalogue refreshes its providers when a project mapping changes, including mappings inherited from another configuration.
+
+  An inline type import or re-export keeps its declaration target even when the same statement loads a different runtime file. Published API names follow the target of the binding they re-export.
+- 454ae5b: `variance index` builds the dependency catalogue faster for packages that re-export many named declarations from the same module.
+- 0d830d6: Speed up cold indexing when many imports check for missing entries in the same linked workspace packages.
+- d1a5f77: `variance index` collects the strings in large source indexes across up to four workers.
+
 ## 0.37.0
 
 ### Minor Changes

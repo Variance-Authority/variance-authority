@@ -60,18 +60,6 @@
     "count": 1
   },
   {
-    "at": "packages/package/src/manifest.ts namedWithExtension",
-    "count": 1
-  },
-  {
-    "at": "packages/package/src/manifest.ts openedBy",
-    "count": 1
-  },
-  {
-    "at": "packages/package/src/members.ts members",
-    "count": 2
-  },
-  {
     "at": "packages/package/src/read-usage.ts walk",
     "count": 1
   },
@@ -384,7 +372,7 @@
     "count": 1
   },
   {
-    "at": "packages/sense/native/src/journey_compose.rs test_ran",
+    "at": "packages/sense/native/src/journey_compose.rs tests_ran",
     "count": 1
   },
   {
@@ -542,10 +530,6 @@
   {
     "at": "packages/sense/src/checkout-path.ts existingAt",
     "count": 1
-  },
-  {
-    "at": "packages/sense/src/parse-store.ts rewritesParsed",
-    "count": 2
   },
   {
     "at": "packages/sense/src/reuse.ts shapeOf",

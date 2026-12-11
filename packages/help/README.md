@@ -44,7 +44,7 @@ the test files the latest recorded run spent longest in. It reads JavaScript and
 It does not yet read framework file formats or bundler-only aliases: not a Vue
 or Svelte single-file component, not the files an Angular component names in
 `templateUrl` and `styleUrls`, and not an alias declared only in a bundler's
-configuration, where one declared as `paths` in a `tsconfig` resolves. [The
+configuration. [The
 source scan's limits](https://variance-authority.dev/docs/source#limits) say
 what each leaves out.
 The two verbs that answer for a *published* specifier read a `package.json`, so
@@ -94,7 +94,7 @@ variance-authority-help search viewport --from packages/app/
 
 The verbs each take the same arguments as the tool of the same name below:
 `packages`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`,
-`intersection`, `orient`, `slowest-tests`, `retried-tests`, `not-run`, `journey-map`, `test-composition`, `test-claims`, `containment`, `stack`, `gaps`. An entrypoint is
+`intersection`, `orient`, `slowest-tests`, `retried-tests`, `not-run`, `journey-map`, `test-composition`, `test-claims`, `containment`, `concurrent`, `stack`, `gaps`. An entrypoint is
 one import specifier a package's `exports` map opens — `@scope/pkg` and
 `@scope/pkg/deep` are two of them. Add `--root <dir>` when you are not standing
 in the repository you are asking about.
@@ -193,9 +193,10 @@ and the rows on a page are reordered by that label.
 | `retried-tests` / `docs_retried_tests` | optionally how many cases to list (`limit`) | the record it read, whose run, at which commit and how old; the cases the runner retried whose attempts ended differently, each with its limit and every attempt: how it ended as its runner said and, where the runner says them, how long it ran and, for one that did not pass, the frame inside the checkout and the message; how many retried cases ended the same way every attempt; a record that kept no attempts says so, which is not that no case was retried |
 | `not-run` / `docs_not_run` | nothing | the record it read, whose run, at which commit and how old; each check a case declared with the `variance:check` annotation that an attempt passed without executing as a step, with the file and line declaring the case, its project, and the attempt when it ran more than once; how many declared checks were entered; the scope the run covered. A run stopped before its runner ended it is incomplete and names no check; a record that kept no checks says so, which is not that every check ran |
 | `journey-map` / `docs_journey_map` | one file, optionally words of the task | how many recorded tests entered that file, the paths through each of its functions, then the code beyond it those tests entered, nearest first |
-| `test-composition` / `docs_test_composition` | a test file, optionally the test's name or a word of it | the smaller tests whose recorded regions sit inside this test's (its pieces), the larger tests holding it (its wholes), and the regions no piece entered: modules only it enters, and paths through a piece's modules only it takes. Regions more than half the suite entered are counted apart as structure. [Ask what one test is made of](https://variance-authority.dev/docs/own-fewer-tests#ask-what-one-test-is-made-of) |
+| `test-composition` / `docs_test_composition` | a test file, optionally the test's name or a word of it; or a folder | the smaller tests whose recorded regions sit inside this test's (its pieces), the larger tests holding it (its wholes), and the regions no piece entered: modules only it enters, and paths through a piece's modules only it takes. Regions more than half the suite entered are counted apart as structure. For a file of several tests with no name, its tests grouped by the regions they entered, with where each group parts from the rest; for a folder, each file's tests, groups and largest group. [Ask what one test is made of](https://variance-authority.dev/docs/own-fewer-tests#ask-what-one-test-is-made-of) |
 | `test-claims` / `docs_test_claims` | a test file, optionally the test's name or a word of it | the test's name and, when the run kept an Eyes journal, the steps and assertions of its last attempt; the functions it entered, structure counted apart; the tests that entered exactly its regions, its pieces and wholes, and the regions only it entered; and each branch of those functions it did not take, with the smallest other test that takes it. [Ask whether a test does what its name says](https://variance-authority.dev/docs/own-fewer-tests#ask-whether-a-test-does-what-its-name-says) |
 | `containment` / `docs_containment` | optionally the first day counted (`after`), two weeks ago when left out | from `git log` and the workspace list: the share of source-changing commits that touched one package, that edited a test in another package, among commits that did and did not edit their own tests, and that edited a test in a test-only tree, each as a count over its denominator, with what was left out counted by reason |
+| `concurrent` / `docs_concurrent` | optionally the files you plan to change (`files`), each `<path>[:<first>-<last>]`, in place of this checkout's diff | from `git worktree list`, `git diff` and `gh pr list`: every other worktree and open pull request whose change shares a file with the files named or this checkout's change, each once with the lines both changed or changed next to each other in this change's merge-base numbers and the other files both changed, and the count of changes that share nothing; with nothing named and nothing changed, that there is nothing to compare and how to name files |
 | `stack` / `docs_stack` | a file or folder | every third-party package that location can already use: its role, how the owning manifest declares it, its version, how many times the code imports it, and each agent skill it ships in `skills/<name>/SKILL.md`, with the file to read. [Use the packages your project already installed](https://variance-authority.dev/docs/tech-stack) |
 | `gaps` / `docs_gaps` | nothing | names other packages import that carry no documentation |
 
@@ -407,7 +408,7 @@ variance-authority-help .
 
 The tools are named `docs_packages`, `docs_entrypoint`, `docs_symbol`,
 `docs_uses`, `docs_search`, `docs_grep`, `docs_discover`, `docs_intersection`, `docs_orient`, `docs_slowest_tests`, `docs_retried_tests`, `docs_not_run`,
-`docs_journey_map`, `docs_test_composition`, `docs_test_claims`, `docs_containment`, `docs_stack` and `docs_gaps`, and they answer in the same
+`docs_journey_map`, `docs_test_composition`, `docs_test_claims`, `docs_containment`, `docs_concurrent`, `docs_stack` and `docs_gaps`, and they answer in the same
 words as the verbs above. `docs_orient` with no files needs the code map `variance
 index` makes, so install the CLI beside this package: [connect your
 agent](https://variance-authority.dev/agents/workspace-api#connect-your-agent)

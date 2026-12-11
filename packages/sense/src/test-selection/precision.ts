@@ -33,6 +33,7 @@ import { extname } from 'node:path';
 import { RUNTIME_EDGES, affectedBy, idOf, trailOf, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native } from '../addon.js';
+import { nearestOwning } from '../instrument/spliced.js';
 import { MODULE_EXTENSIONS } from '../read.js';
 import { kindId, NO_OWNER } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
@@ -94,16 +95,10 @@ export function declarationOf(coverage: TestCoverageView, block: number): readon
   const end = coverage.moduleBlocks.at(module + 1);
   const byOrdinal = new Map<number, number>();
   for (let one = first; one < end; one += 1) byOrdinal.set(coverage.blockOrdinal.at(one), one);
-  const nearest = (from: number): number => {
-    let at = from;
-    while (!DECLARATIONS.has(coverage.blockKind.at(at))) {
-      const owner = coverage.blockOwner.at(at);
-      const next = owner === NO_OWNER ? undefined : byOrdinal.get(owner);
-      if (next === undefined) return at;
-      at = next;
-    }
-    return at;
-  };
+  const nearest = (from: number): number => nearestOwning(from, (at) => DECLARATIONS.has(coverage.blockKind.at(at)), (at) => {
+    const owner = coverage.blockOwner.at(at);
+    return owner === NO_OWNER ? undefined : byOrdinal.get(owner);
+  });
   const declaration = nearest(block);
   const blocks: number[] = [];
   for (let one = first; one < end; one += 1) if (nearest(one) === declaration) blocks.push(one);

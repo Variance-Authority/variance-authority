@@ -19,13 +19,26 @@
 
 import { OperatorError } from '../exit.js';
 
-/** Refuse `file`, which the record at `from`, holding `count` files, does not hold. */
-export function unloadedFile(file: string, from: string, count: number): OperatorError {
+/** Refuse `file`, which the record at `from`, holding `count` files when that is known, does not hold. */
+export function unloadedFile(file: string, from: string, count?: number): OperatorError {
+  const holds = count === undefined ? '' : `, which holds ${count} file${count === 1 ? '' : 's'}, each named from the repository root`;
   return new OperatorError(
-    `\`${file}\` is not in the index at \`${from}\`, which holds ${count} file${
-      count === 1 ? '' : 's'
-    }, each named from the repository root. A file the run never loaded has no answer here, and that is a different statement from no test covering it.`,
+    `\`${file}\` is not in the index at \`${from}\`${holds}. A file the run never loaded has no answer here, and that is a different statement from no test covering it.`,
     { kind: 'unloaded' },
+  );
+}
+
+/**
+ * Refuse `file`, a test file the record holds `cases` of: a test file is
+ * recorded as the owner of its cases, not as measured code, so it has no line
+ * to answer for, and the run did load it. The question that starts from a test
+ * is another one, and the refusal names it.
+ */
+export function testFile(file: string, cases: number): OperatorError {
+  return new OperatorError(
+    `\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said. ` +
+      `To ask what its tests ran: \`variance ask test-composition --file ${file}\`.`,
+    { kind: 'test' },
   );
 }
 

@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { relative } from 'node:path';
-import type { Tree } from '@variance-authority/mcp/tools';
+import { spellingOf, type Tree } from '@variance-authority/mcp/tools';
+import { guardMemory } from '@variance-authority/sense/memory-ceiling';
 import { ask, askSearch, askSearchJson, inputFrom, invocationOf, toolNamed, verbs } from './ask.js';
 import { foundNothingAnswer, refusalFooter, snapshotLine } from './caught-up.js';
 import { readWorkspaceForAnswer } from './read.js';
 import { workspaceGeneration } from './snapshot.js';
 import { generationSourceIndex, readNamedTree } from './names-read.js';
 import { readSearchForAnswer } from './search-read.js';
+import { concurrent, concurrentOf, formatConcurrent, plannedIn } from './tools/concurrent.js';
 import { containment, containmentOf, formatContainment } from './tools/containment.js';
 import { discover } from './tools/discover.js';
 import { intersection, namesWanted, RECORDED } from './tools.js';
@@ -131,6 +133,10 @@ function withoutRoot(args: readonly string[]): readonly string[] {
 
 const [, , ...args] = process.argv;
 
+// Before anything answers: a process past its memory limit stops itself, as
+// `memory-ceiling.ts` says, and the server this starts lives as long as its client.
+guardMemory(['variance-authority-help', ...args].join(' '));
+
 if (args.includes('--help') || args.includes('-h')) {
   process.stdout.write(`${USAGE}\n`);
   process.exit(0);
@@ -182,6 +188,10 @@ if (asking(verb) && verb !== undefined) {
       if (tool === containment) {
         const figures = containmentOf(root, inputFrom(tool, ownArgs));
         return { answer: () => (format === 'json' ? JSON.stringify(figures, undefined, 2) : formatContainment(figures)), at: undefined };
+      }
+      if (tool === concurrent) {
+        const read = concurrentOf(root, undefined, plannedIn(inputFrom(tool, ownArgs)));
+        return { answer: () => formatConcurrent(read, spellingOf(invocationOf({ root }))), at: undefined };
       }
       if (tool === intersection && namesWanted(inputFrom(tool, ownArgs))) return crossNamed(root, reading, ownArgs);
       const help = await readWorkspaceForAnswer(root, reading);

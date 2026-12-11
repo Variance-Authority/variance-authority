@@ -30,9 +30,8 @@ use crate::chain_lookup::{live_records, record};
 use crate::compact::Layer;
 use crate::harvest::{Harvest, TextSpan};
 use crate::help_usage::{importers_from, kind_of};
-use crate::orient_map_read::beside;
 use crate::package_graph::{join_parses, Crossing};
-use crate::package_owners::{owners, NO_OWNER};
+use crate::package_owners::{Ownership, NO_OWNER};
 use crate::read::Lines;
 
 /// One member declaration of a parse: its name, what it is to its container,
@@ -57,7 +56,7 @@ pub struct MemberDeclaration {
     pub(crate) doc: Option<TextSpan>,
     /// The line it is declared on, as [`crate::span_text`] keeps it.
     #[serde(rename = "lineText", skip_serializing_if = "Option::is_none")]
-    pub(crate) line_text: Option<String>,
+    pub(crate) line_text: Option<std::sync::Arc<str>>,
 }
 
 /// Every member `program` declares, in source order.
@@ -117,13 +116,13 @@ pub struct MemberUseSite {
 /// Every declaration of a member named `name` on the chain, ordered by file
 /// in code units, then by line. A file whose parse the chain does not hold
 /// declares nothing.
-pub(crate) fn member_declarations(root: &str, layers: &[Layer], name: &str) -> Vec<MemberSite> {
-    let mut found = member_sites(root, layers, name);
-    used(root, layers, name, &mut found);
+pub(crate) fn member_declarations(owners: &Ownership, layers: &[Layer], name: &str) -> Vec<MemberSite> {
+    let mut found = member_sites(owners, layers, name);
+    used(owners, layers, name, &mut found);
     found
 }
 
-pub(crate) fn member_sites(root: &str, layers: &[Layer], name: &str) -> Vec<MemberSite> {
+pub(crate) fn member_sites(owners: &Ownership, layers: &[Layer], name: &str) -> Vec<MemberSite> {
     // The digests whose parse declares the name somewhere on the chain; the
     // file's newest parse is joined below and asked again.
     let mut declaring: HashSet<&str> = HashSet::new();
@@ -146,8 +145,6 @@ pub(crate) fn member_sites(root: &str, layers: &[Layer], name: &str) -> Vec<Memb
         .collect();
     crossings.sort_unstable_by(|a, b| crate::order::code_unit(a.file, b.file));
     join_parses(layers, &mut crossings);
-    let paths = beside(root, crossings.iter().map(|crossing| crossing.file));
-    let owners = owners(root, &paths);
     let mut found = Vec::new();
     for crossing in &crossings {
         let Some((layer, row)) = crossing.parse else { continue };
@@ -236,7 +233,7 @@ pub(crate) fn members_of_row<'a>(layer: &'a Layer, row: usize) -> Vec<(&'a str, 
 /// member-use rows of member `name` whose type is written as the container, in
 /// the declaring file, or as the name an import of it binds, in a file that
 /// imports it.
-fn used(root: &str, layers: &[Layer], name: &str, found: &mut [MemberSite]) {
+fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [MemberSite]) {
     // One origin per declaring file and container, which several declarations can share.
     let mut origins: Vec<(String, String)> = Vec::new();
     let mut of: Vec<Option<usize>> = Vec::new();
@@ -254,7 +251,7 @@ fn used(root: &str, layers: &[Layer], name: &str, found: &mut [MemberSite]) {
     for (origin, (at, on)) in origins.iter().enumerate() {
         written.entry(at.clone()).or_default().entry(on.clone()).or_default().insert(origin);
     }
-    for one in importers_from(root, layers, written.clone()).taken {
+    for one in importers_from(owners, layers, written.clone()).taken {
         // A name read off a namespace is `ns.Props`, which no member-use row writes.
         if one.taken.through.is_some() || one.local.is_empty() { continue; }
         written.entry(one.taken.at).or_default().entry(one.local).or_default().insert(one.origin);
@@ -266,8 +263,6 @@ fn used(root: &str, layers: &[Layer], name: &str, found: &mut [MemberSite]) {
         .collect();
     crossings.sort_unstable_by(|a, b| crate::order::code_unit(a.file, b.file));
     join_parses(layers, &mut crossings);
-    let paths = beside(root, crossings.iter().map(|crossing| crossing.file));
-    let owners = owners(root, &paths);
     let mut uses: Vec<Vec<MemberUseSite>> = vec![Vec::new(); origins.len()];
     for crossing in &crossings {
         let (Some((layer, row)), Some(names)) = (crossing.parse, written.get(crossing.file)) else { continue };

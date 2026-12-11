@@ -27,9 +27,12 @@ use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+
+use crate::index_chain::Reference;
 
 const MAGIC: &[u8] = b"VAIDXLSM";
 static TEMPORARY: AtomicU64 = AtomicU64::new(0);
@@ -55,6 +58,10 @@ struct Manifest<'a> {
     /// held still is never fooled by a writer republishing what it read, after
     /// another removed a segment it named.
     generation: u64,
+    /// An earlier manifest's source identity, only for a proven equivalent rewrite.
+    /// Ordinary writes omit it, so any other writer invalidates preserved identity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content: Option<String>,
 }
 
 /// The `generation` a manifest carries, or none: a legacy or malformed file.
@@ -94,60 +101,125 @@ pub(crate) enum Over<'a> {
     Nothing,
     /// These bytes, as `Chain::published` read them.
     Published(&'a [u8]),
+    /// A derived publication names the exact manifest by its full-byte SHA-256.
+    Digest(&'a str),
+}
+
+/// A writer's lock and the manifest it checked while holding it. Derived
+/// publishers keep the same guard through their metadata replacement.
+pub(crate) struct Locked {
+    _lock: File,
+    published: Option<Vec<u8>>,
+}
+
+impl Locked {
+    pub(crate) fn at(path: &str, over: Over) -> io::Result<Option<Self>> {
+        let lock = File::options().create(true).truncate(false).write(true).open(format!("{path}.lock"))?;
+        lock.lock()?;
+        let now = match fs::read(path) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+        let still = match over {
+            Over::Anything => true,
+            Over::Nothing => now.is_none(),
+            Over::Published(bytes) => now.as_deref() == Some(bytes),
+            Over::Digest(digest) => now.as_deref().is_some_and(|bytes| crate::help_store::graph_digest(bytes) == digest),
+        };
+        Ok(still.then_some(Self { _lock: lock, published: now }))
+    }
 }
 
 /// Write `segments`, then a manifest at `path` naming `kept` and them, in
 /// that order; then remove every one of `replaced` the manifest no longer
-/// names. A segment already under its digest is the same bytes, and is
-/// written again rather than trusted. A cold build's: whatever was at `path`
-/// is replaced.
-pub fn publish(path: &str, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment]) -> io::Result<()> {
-    written(path, Over::Anything, kept, segments, replaced, 0).map(drop)
+/// names. A segment already under its digest that holds the same bytes is
+/// kept: a reader may have it mapped, and Windows refuses a rename onto a
+/// mapped file; one that holds others, or whose time cannot be set as of now,
+/// is written again. A cold build's: whatever was at `path`
+/// is replaced. What each of `segments` was named: the digest it was read for
+/// once, which a caller naming a segment again takes from here.
+pub fn publish(path: &str, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment]) -> io::Result<Vec<LogSegment>> {
+    Ok(write(path, Over::Anything, kept, segments, replaced, 0, None)?.unwrap_or_default())
 }
 
 /// [`publish`] under the writer lock, when `path` still holds what `over`
 /// says, and `working` of the segments named the working layer. `false`, with
 /// nothing written, when another writer moved the chain after it was read.
 pub(crate) fn written(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
+    write(path, over, kept, segments, replaced, working, None).map(|added| added.is_some())
+}
+
+/// [`written`] of the same source facts as the index published as `other`, another checkout's this one
+/// stood on and read nothing past: the publications made from that one's facts are this one's too.
+pub(crate) fn written_as(path: &str, over: Over, other: &[u8], kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
+    write(path, over, kept, segments, replaced, working, crate::index_chain::content_identity(other)).map(|added| added.is_some())
+}
+
+/// A proven metadata-only rewrite or compaction. The exact expected manifest
+/// still guards the write; only derived publications retain their identity.
+pub(crate) fn written_same_content(path: &str, expected: &[u8], kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize) -> io::Result<bool> {
+    write(path, Over::Published(expected), kept, segments, replaced, working, crate::index_chain::content_identity(expected)).map(|added| added.is_some())
+}
+
+/// The segments written, named; `None`, with nothing written, when `over` no longer holds.
+fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize, content: Option<String>) -> io::Result<Option<Vec<LogSegment>>> {
     let directory = format!("{path}.segments");
     fs::create_dir_all(&directory)?;
-    let lock = File::options().create(true).truncate(false).write(true).open(format!("{path}.lock"))?;
-    lock.lock()?;
-    let now = match fs::read(path) {
-        Ok(bytes) => Some(bytes),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error),
+    let Some(held) = Locked::at(path, over)? else { return Ok(None) };
+    let mut scratch_files = Scratch(Vec::new());
+    // A segment is named by its digest: it is written under a scratch name on a
+    // thread of its own while it is hashed here, and renamed once named. Not the
+    // pool's: a worker waiting on it runs other jobs while this lock is held.
+    // A held segment has the length of a file here, and only a segment of such
+    // a length is hashed before it is written, so a held one is not written.
+    // A publish that adds no segment lists nothing.
+    let lengths: HashSet<u64> = if segments.is_empty() {
+        HashSet::new()
+    } else {
+        fs::read_dir(&directory)?.filter_map(|entry| entry.ok()?.metadata().ok()).map(|metadata| metadata.len()).collect()
     };
-    let still = match over {
-        Over::Anything => true,
-        Over::Nothing => now.is_none(),
-        Over::Published(bytes) => now.as_deref() == Some(bytes),
-    };
-    if !still {
-        return Ok(false);
-    }
-    let added: Vec<LogSegment> = segments
+    let digest = |bytes: &[u8]| crate::digest::of_sha256(Sha256::digest(bytes).as_slice());
+    let temporaries: Vec<String> = segments.iter().map(|_| scratch_files.name(&format!("{directory}/segment"))).collect();
+    let (added, wrote): (Vec<LogSegment>, Vec<Option<io::Result<()>>>) = segments
         .iter()
-        .map(|bytes| LogSegment {
-            digest: crate::digest::of_sha256(Sha256::digest(bytes).as_slice()),
-            length: bytes.len() as i64,
+        .zip(&temporaries)
+        .map(|(bytes, temporary)| {
+            let length = bytes.len() as i64;
+            if lengths.contains(&(bytes.len() as u64)) {
+                return (LogSegment { digest: digest(bytes), length }, None);
+            }
+            let (digest, wrote) = std::thread::scope(|scope| {
+                let wrote = scope.spawn(|| durable(temporary, bytes));
+                (digest(bytes), wrote.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+            });
+            (LogSegment { digest, length }, Some(wrote))
         })
-        .collect();
+        .unzip();
     let next: Vec<LogSegment> = kept.iter().chain(&added).cloned().collect();
     let manifest = serde_json::to_vec(&Manifest {
         format: "variance-authority-immutable-log",
         version: 1,
         segments: &next,
         working,
-        generation: now.as_deref().map_or(0, generation_of) + 1,
+        generation: held.published.as_deref().map_or(0, generation_of) + 1,
+        content,
     })
     .map_err(io::Error::other)?;
-    let mut scratch_files = Scratch(Vec::new());
-    for (reference, bytes) in added.iter().zip(segments) {
+    for (((reference, bytes), temporary), wrote) in added.iter().zip(segments).zip(&temporaries).zip(wrote) {
         let name = file_name(&directory, &reference.digest);
-        let temporary = scratch_files.name(&name);
-        durable(&temporary, bytes)?;
-        fs::rename(&temporary, &name)?;
+        let reference_of = Reference { digest: reference.digest.clone(), length: bytes.len() as u64 };
+        // Kept only when it holds these bytes: one of the same length may be damaged, and the update publishing it again heals it.
+        // And only when it is written as of now, as a renamed one is: a store prunes a segment by that time.
+        let held = crate::index_chain::segment::<crate::index_chain::Bytes>(&directory, &reference_of).is_some_and(|held| *held == **bytes);
+        if held && File::options().write(true).open(&name).and_then(|file| file.set_modified(SystemTime::now())).is_ok() {
+            continue;
+        }
+        match wrote {
+            Some(wrote) => wrote?,
+            None => durable(temporary, bytes)?,
+        }
+        fs::rename(temporary, &name)?;
     }
     if !added.is_empty() {
         synced_directory(&directory)?;
@@ -164,7 +236,64 @@ pub(crate) fn written(path: &str, over: Over, kept: &[LogSegment], segments: &[&
         // Published already: a segment left behind costs disk, never an answer.
         let _ = fs::remove_file(file_name(&directory, &reference.digest));
     }
-    Ok(true)
+    Ok(Some(added))
+}
+
+/// Past this many segments an append writes a store as one.
+pub(crate) const SEGMENTS: usize = 16;
+
+/// A store of keyed rows as a writer read it: the parse store
+/// (`parse_store.rs`) and the signatures beside it (`grep_signatures.rs`) add,
+/// compact and prune through it, so a row's age is read the same way in both.
+/// `published` is the manifest read, `None` when there was none, and
+/// `references` the segments it names.
+pub(crate) struct Store<'a> {
+    pub(crate) path: &'a str,
+    pub(crate) published: Option<&'a [u8]>,
+    pub(crate) references: &'a [Reference],
+}
+
+impl Store<'_> {
+    /// Add `segment` after every segment the store names. `false`, with
+    /// nothing written, when another writer published since it was read.
+    pub(crate) fn appended(&self, segment: &[u8]) -> io::Result<bool> {
+        written(self.path, self.over(), &self.named(), &[segment], &[], 0)
+    }
+
+    /// Write the store again as `whole` alone, dated as the oldest of the
+    /// segments it replaces: a row's age runs from when it was added, and a
+    /// rewrite that reset it would keep a busy store from ever passing a
+    /// prune's grace. A row added since reads as older than it is, which costs
+    /// at most a row dropped before what names it is published, and adding it
+    /// again.
+    pub(crate) fn rewritten(&self, whole: &[u8]) -> io::Result<bool> {
+        let oldest = self.references.iter().filter_map(|reference| self.written_at(reference)).min();
+        let added = write(self.path, self.over(), &[], &[whole], &self.named(), 0, None)?;
+        if let (Some([segment]), Some(oldest)) = (added.as_deref(), oldest) {
+            if let Ok(file) = File::options().write(true).open(file_name(&format!("{}.segments", self.path), &segment.digest)) {
+                let _ = file.set_modified(oldest);
+            }
+        }
+        Ok(added.is_some())
+    }
+
+    /// Whether the segment `reference` names was written less than `grace`
+    /// before `now`; one whose time cannot be read is taken as written now.
+    pub(crate) fn young(&self, reference: &Reference, grace: Duration, now: SystemTime) -> bool {
+        now.duration_since(self.written_at(reference).unwrap_or(now)).unwrap_or_default() < grace
+    }
+
+    fn written_at(&self, reference: &Reference) -> Option<SystemTime> {
+        fs::metadata(file_name(&format!("{}.segments", self.path), &reference.digest)).and_then(|meta| meta.modified()).ok()
+    }
+
+    fn over(&self) -> Over<'_> {
+        self.published.map_or(Over::Nothing, Over::Published)
+    }
+
+    fn named(&self) -> Vec<LogSegment> {
+        self.references.iter().map(|reference| LogSegment { digest: reference.digest.clone(), length: reference.length as i64 }).collect()
+    }
 }
 
 /// `bytes` written to `path` and on the disk before it is renamed anywhere: a

@@ -690,6 +690,17 @@ change changed, so its files come from your merge base. A file no record holds a
 reaches selects nothing, here as for a file your branch adds: a directory scan
 onto a file added after the record is seen once the merge base's record is read.
 
+A branch that changes only Markdown no test reads is the exception: it selects no
+test because of those commits, and `select` says how many test files it left to
+the mainline and between which commits. Every `.md` file you changed, untracked
+ones included, must be one that the record holds nothing about, no import
+reaches, no recorded test declares as a precondition and no suite names in
+`before`. One file that is not, or that you deleted or renamed, and the branch
+selects as above. `select` cannot see one case: the mainline's commits since the
+record make a test read, through `fs` or a path built at run time, the same
+Markdown you change. That test runs against your change after the merge, not on
+your branch.
+
 `review` diffs from the merge base of that
 commit and `HEAD`. It compares the cases, the tests each test file declares,
 with the ones the mainline published only when that merge base is the published
@@ -783,12 +794,21 @@ every checkout those minutes:
 
 - **A mainline's publish adds the index CI built** as one more entry beside the
   record, at the same commit.
-- **An update over an index a release in another format wrote fetches it** as
-  it starts, while it lists the checkout; the mainline's record never waits for
-  it. The update reads only the files that differ from CI's index. An index in
-  this release's format is never replaced. When another checkout on the
-  machine has an index in this release's format that opens, the update starts
-  from that one and drops the download without waiting for it.
+- **An update with no index, or over one a release in another format wrote,
+  fetches it** as it starts, while it lists the checkout; the mainline's record
+  never waits for it. The update reads only the files that differ from CI's
+  index. When another checkout on the machine has an index in this release's
+  format that opens, the update starts from that one and drops the download
+  without waiting for it. A download that stops part way places nothing, and
+  the next update asks again.
+- **`variance index` layers an index it fetched again once the merge base
+  moves.** It asks the share once for each merge base the checkout has with the
+  mainline, and not again while that base stays, so a CI that has not yet
+  published at it is not asked on every run. When the share holds an index at
+  or behind the new base, at a commit other than the one the index stands on,
+  the update downloads only the segments its own index does not hold, and
+  reads again only the files the checkout changed. Commands that only read the
+  index never ask, and an index no fetch was layered under is never replaced.
 - **The index is large, and stored once.** On Firefox, about 200,000 files, it
   is about 2 GB, or 0.7 GB compressed. It is published in pieces of 32 MiB, and
   the share stores each piece once by its content, however many commits name
@@ -972,7 +992,7 @@ curl -s -H "Authorization: Bearer $VARIANCE_SHARE_TOKEN" https://variance.exampl
 ```
 
 ```text
-{"service":"variance-authority-tribunal","api":7,"schema":21}
+{"service":"variance-authority-tribunal","api":11,"schema":23}
 ```
 
 `/version` answers any of the deployment's tokens and refuses any other with
@@ -1012,7 +1032,7 @@ variance ask concerns --build ci-42
 
 ```text
 https://variance.example.com: 1 concern seen in build ci-42, in the order they were raised.
-build ci-42, over every subject it showed: 1 open, 0 investigating, 0 resolved.
+build ci-42, over every subject it showed: 1 open, 0 investigating, 0 resolved, 0 noted.
 
   #7  open  cart/empty  ci-42  "The border is clipped"
       region 154,85 24x18 on Button

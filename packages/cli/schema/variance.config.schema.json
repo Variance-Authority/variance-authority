@@ -206,7 +206,7 @@
             { "type": "string", "minLength": 1 }
           ],
           "default": "auto",
-          "description": "The `tsconfig` whose `paths` and `customConditions` decide where an import lands in every scan. `\"auto\"` reads the nearest config that owns each file. A path from the repository root, such as `tsconfig.app.json`, reads that config and the projects it references. `false` reads no `tsconfig`: imports resolve through `package.json` alone, which suits a repository whose packages export the files they hold, or one with no TypeScript. `variance doctor` says when no `tsconfig` in the repository names `customConditions`, `paths` or `baseUrl`."
+          "description": "In auto mode, runtime imports follow files and package manifests. A package miss can use customConditions, then a matching paths entry from the checkout's root tsconfig.json. Both settings can come from extends. Type requests use the project that owns the importing file. A project path from the repository root applies its mappings and conditions, including referenced projects, to runtime and type imports. Set false to disable project mappings and custom conditions."
         }
       },
       "description": "How scans read TypeScript's configuration. Read only from the variance.config.json at the repository root."

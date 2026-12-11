@@ -21,6 +21,7 @@ use rayon::prelude::*;
 use crate::chain_lookup::{fold, At};
 use crate::commit_text::{absent, contents, Blob};
 use crate::compact::Layer;
+use crate::git_store::{LeftOutLazily, Unread};
 use crate::journeys_parse::{parse, Callee, Export, Parsed};
 use crate::package_graph::{join_parses, Crossing};
 use crate::resolve::{Resolvers, Tsconfig};
@@ -64,6 +65,11 @@ pub(crate) struct Graph {
     pub calls_from: Vec<Vec<Vec<u32>>>,
     /// Specifiers the index did not answer, which the graph resolved itself.
     pub fell_back: u32,
+    /// Files the checkout leaves out whose blob the walk could not read, each
+    /// skipped as a file the commit never held is.
+    pub unread: u32,
+    /// Why the first of them, in the walk's order, is not read.
+    pub first_unread: Option<String>,
 }
 
 pub(crate) fn code(path: &str) -> bool {
@@ -154,7 +160,7 @@ pub(crate) fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-/// The index's answer per file and specifier: `Some(target)` for a file of
+/// The index's runtime answer per file and specifier: `Some(target)` for a file of
 /// the checkout, `None` for a bare specifier it resolved to no path. A file
 /// whose parse does not line up with its record's targets has no answers.
 fn answers<'a>(layers: &'a [Layer<'a>], crossing: &Crossing<'a>) -> Option<HashMap<&'a str, Option<&'a str>>> {
@@ -173,6 +179,7 @@ fn answers<'a>(layers: &'a [Layer<'a>], crossing: &Crossing<'a>) -> Option<HashM
     }
     let mut answered = HashMap::new();
     for (request, to) in range.zip(targets) {
+        if !matches!(text.text(parses.request_kind.at(request)), "imports" | "reexports" | "dynamic") { continue; }
         let value = text.text(parses.request_value.at(request));
         match to {
             Some(to) => {
@@ -192,20 +199,8 @@ struct Read {
     parsed: Option<Parsed>,
     specs: Vec<(String, Option<String>)>,
     fell_back: u32,
-}
-
-/// `file` as the checkout holds it, for a file unchanged since the commit. A
-/// file the checkout does not hold is no text, and neither is one that is not
-/// UTF-8, which the scan declines too. A git-LFS pointer fails the read, as the
-/// scan fails it ([`crate::lfs::checked_out`]), never parsed as source; so does
-/// a file the system will not read, with its reason.
-pub(crate) fn on_disk(root: &str, file: &str) -> Result<Option<String>, String> {
-    match std::fs::read_to_string(Path::new(root).join(file)) {
-        Ok(text) if crate::lfs::pointer(text.as_bytes()) => Err(crate::lfs::checked_out(file)),
-        Ok(text) => Ok(Some(text)),
-        Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData) => Ok(None),
-        Err(error) => Err(format!("{file} does not read: {error}")),
-    }
+    /// Why a file the checkout leaves out is not read.
+    unread: Option<String>,
 }
 
 impl Graph {
@@ -240,8 +235,11 @@ impl Graph {
             targets: Vec::new(),
             calls_from: Vec::new(),
             fell_back: 0,
+            unread: 0,
+            first_unread: None,
         };
         let then = then?;
+        let left_out = LeftOutLazily::new(Path::new(root));
         let mut frontier: Vec<u32> = seeds.iter().map(|seed| graph.intern(seed)).collect();
         frontier.dedup();
         while !frontier.is_empty() {
@@ -251,11 +249,23 @@ impl Graph {
                     let file = graph.files[id as usize].as_str();
                     let text = match then.get(file) {
                         Some(then) => then.clone(),
-                        None if code(file) => on_disk(root, file)?,
+                        // Unchanged since the commit: the checkout's text, off
+                        // the disk or a left-out file's committed blob. One
+                        // that is not UTF-8 is no text, as the scan declines
+                        // it; a left-out file whose blob is not read is unread,
+                        // and the walk goes on without it; a file the disk
+                        // refuses, a git-LFS pointer among them, fails the build.
+                        None if code(file) => match left_out.file(file) {
+                            Ok(bytes) => bytes.and_then(|bytes| String::from_utf8(bytes).ok()),
+                            Err(Unread::LeftOut(why)) => {
+                                return Ok(Read { parsed: None, specs: Vec::new(), fell_back: 0, unread: Some(why) })
+                            }
+                            Err(Unread::Refused(why)) => return Err(why),
+                        },
                         None => None,
                     };
                     let Some(parsed) = text.filter(|_| code(file)).and_then(|text| parse(file, &text)) else {
-                        return Ok(Read { parsed: None, specs: Vec::new(), fell_back: 0 });
+                        return Ok(Read { parsed: None, specs: Vec::new(), fell_back: 0, unread: None });
                     };
                     let answered = by_file.get(file).and_then(|&at| answers(layers, &index[at]));
                     let mut written: Vec<&str> = parsed.imports.values().map(|import| import.spec.as_str()).collect();
@@ -280,12 +290,20 @@ impl Graph {
                             (spec.to_owned(), to)
                         })
                         .collect();
-                    Ok(Read { parsed: Some(parsed), specs, fell_back })
+                    Ok(Read { parsed: Some(parsed), specs, fell_back, unread: None })
                 })
+                .collect::<Vec<Result<Read, String>>>()
+                // The first file in the frontier's order that does not read,
+                // whichever thread met it first.
+                .into_iter()
                 .collect::<Result<_, String>>()?;
             let mut next = Vec::new();
             for (&id, read) in frontier.iter().zip(read) {
                 graph.fell_back += read.fell_back;
+                if let Some(why) = read.unread {
+                    graph.unread += 1;
+                    graph.first_unread.get_or_insert(why);
+                }
                 let mut specs = HashMap::new();
                 for (spec, to) in read.specs {
                     let to = to.map(|to| {

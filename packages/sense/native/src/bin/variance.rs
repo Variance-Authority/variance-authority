@@ -5,6 +5,13 @@ use std::process::{self, Command};
 
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    // Before anything is answered or handed on: this process is the index
+    // worker too, and Node, once handed the command, starts its own.
+    let command = std::iter::once("variance".into()).chain(args.iter().map(|arg| arg.to_string_lossy())).collect::<Vec<_>>().join(" ");
+    if let Err(refused) = sense_native::memory_ceiling::guard(&command) {
+        eprintln!("variance: {refused}");
+        process::exit(2);
+    }
     if let Some((status, error)) = sense_native::cli::index_answer(
         &args,
         |note| {
@@ -68,7 +75,10 @@ fn forward(args: &[OsString]) -> io::Result<()> {
     let companion = cli_dist()?.join("bin.js");
     let mut node = Command::new("node");
     node.arg(companion).args(args);
-    hand_off(node)
+    hand_off(node).map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => io::Error::new(error.kind(), "this command needs `node`, which was not found on PATH (or is not runnable); install Node or add it to PATH"),
+        _ => error,
+    })
 }
 
 fn cli_dist() -> io::Result<PathBuf> {

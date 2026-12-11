@@ -2,7 +2,7 @@ import { parseSync } from 'oxc-parser';
 import { describe, expect, it } from 'vitest';
 import { GOLDEN } from './__fixtures__/spliced-golden.js';
 import { instrument } from './index.js';
-import { spliced, type InstrumentMode } from './spliced.js';
+import { nearestOwning, spliced, type Block, type InstrumentMode } from './spliced.js';
 
 /**
  * The walk against its committed answers.
@@ -62,10 +62,11 @@ describe('the walk', () => {
     'answers %s (%s) as committed',
     (file, mode) => {
       const whole = spliced(FIXTURES[file]!, file, mode);
-      // Whether the text is a module says how a caller opens it, and is no part of the walk's identity.
+      // Whether the text is a module says how a caller opens it, and a branch's guard says where a break
+      // rewrites it: neither is part of the walk's identity.
       const answered = whole && (({ module: _, ...rest }) => rest)(whole);
 
-      expect(answered === undefined ? null : { ...answered, blocks: answered.blocks.map((block) => ({ ...block })) })
+      expect(answered === undefined ? null : { ...answered, blocks: answered.blocks.map(({ guard: _, ...block }) => block) })
         .toEqual(GOLDEN[`${file} (${mode})`]);
     },
   );
@@ -126,4 +127,22 @@ describe('the header', () => {
       });
     },
   );
+});
+
+describe('nearestOwning', () => {
+  const blocks = spliced('function outer(n) {\n  if (n) {\n    return () => { if (n > 1) return 2; };\n  }\n}\n', 'nested.js', 'presence')!.blocks;
+  const byOrdinal = new Map(blocks.map((block) => [block.ordinal, block]));
+  const owner = ({ owner: at }: Block): Block | undefined => (at === undefined ? undefined : byOrdinal.get(at));
+  const isFunction = ({ kind }: Block): boolean => kind === 'function';
+
+  it('climbs each owner from a region to the nearest that stops it, the region itself when it does, and the module root when none does', () => {
+    const inner = blocks.find(({ kind, name }) => kind !== 'function' && name.startsWith('outer/') && name !== 'outer')!;
+    const arrow = blocks.find(({ kind, name }) => kind === 'function' && name !== 'outer')!;
+    const branch = blocks.find(({ kind, name }) => kind !== 'function' && kind !== 'module' && name === 'outer')!;
+
+    expect(nearestOwning(inner, isFunction, owner)).toBe(arrow);
+    expect(nearestOwning(branch, isFunction, owner).name).toBe('outer');
+    expect(nearestOwning(arrow, isFunction, owner)).toBe(arrow);
+    expect(nearestOwning(branch, () => false, owner).kind).toBe('module');
+  });
 });

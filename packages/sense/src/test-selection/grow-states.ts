@@ -1,0 +1,196 @@
+// compass: variance-authority.reach
+/**
+ * A function's arguments as a state machine, read from its cases' stories:
+ * the states section of `variance grow --function`. A call's state is where
+ * each of the function's guards would send what it was handed, guards in line
+ * order; the states its calls reached are the existing ones. The possible ones
+ * are every combination of the ways each parameter's guards can go together, as
+ * a handed value or a class no case handed (`offered`) sends them; each one
+ * no call reached is a gap, named with the reached case it is fewest parameters
+ * from and what to hand that case to take it there. Which of the reached states
+ * one component instance moved between is `movesOf`'s. Nothing here reads a file.
+ */
+
+import { renderedOf } from '../story/rendered.js';
+import { movesOf, type StateCall, type StateCalls, type StateMoves } from './grow-moves.js';
+import { classOf, guardText, handedOf, offered, outcome, valueOf, type HandedCandidate, type HandedNotes, type ParameterGuard } from './grow-values.js';
+
+/** One guard a state is read by. */
+export interface StateAxis {
+  readonly line: number;
+  readonly guard: string;
+}
+
+/**
+ * Where each axis's guard would send a call, in the axes' order: `truthy` or `falsy`, `nullish` or `held`, `true` or
+ * `false`, `throws`; `null` where the call's note does not show what the guard reads.
+ */
+export type StateOutcomes = readonly (string | null)[];
+
+/** A state some call reached, and the cases whose calls did, in the order they were read. */
+export interface ReachedState {
+  readonly outcomes: StateOutcomes;
+  readonly cases: readonly string[];
+}
+
+/** A state the guards allow that no call reached: `like` the first case of the nearest reached state, `but` handed these. */
+export interface MissingState {
+  readonly outcomes: StateOutcomes;
+  readonly like: string;
+  /**
+   * The parameters to hand otherwise, in the axes' order, each with what sends its guards this state's way: a class
+   * that sends them no other way, else a value a case handed, as its note shows it.
+   */
+  readonly but: readonly { readonly name: string; readonly value: string }[];
+}
+
+export interface ArgumentStates {
+  /** The guards, by line. */
+  readonly axes: readonly StateAxis[];
+  /** In the order their first call was read. */
+  readonly reached: readonly ReachedState[];
+  /**
+   * No more than the limit, nearest a reached state first; at one distance, by the reached state they are near in
+   * reading order, then by the parameters that differ in guard order.
+   */
+  readonly missing: readonly MissingState[];
+  /** How many states the guards allow that no call reached, those `missing` leaves out counted. */
+  readonly unreached: number;
+  /** The moves between the reached states, where there are two or more. */
+  readonly moves?: StateMoves;
+}
+
+/** A way one parameter's guards go together, and what to hand to send them so. */
+interface Way {
+  readonly value: string;
+  readonly outcomes: StateOutcomes;
+}
+
+/**
+ * A function's calls as states of its guards: each call one `handed` note of a case, split by the function's
+ * `parameters`, read by every guard in line order. Gives the states reached, with their cases; up to `limit` of the states the guards allow that no call
+ * reached, nearest first, each with the reached case nearest it and what to hand each parameter that differs; and how
+ * many of those there are in all. They are found outward from the states reached and the search stops at the limit,
+ * so the limit bounds the work and not only the answer. No guard gives no states.
+ */
+export function statesOf(
+  parameters: readonly string[],
+  guards: readonly ParameterGuard[],
+  handed: readonly HandedNotes[],
+  limit = Infinity,
+): ArgumentStates {
+  const ordered = [...guards].sort((a, b) => a.line - b.line);
+  const axes = ordered.map((guard) => ({ line: guard.line, guard: guardText(guard) }));
+  if (ordered.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
+  const names = [...new Set(ordered.map((guard) => guard.name))];
+  const at = names.map((name) => ordered.flatMap((guard, index) => (guard.name === name ? [index] : [])));
+
+  const reached = new Map<string, { outcomes: StateOutcomes; cases: string[] }>();
+  const shown = new Map<string, Set<string>>();
+  const stories: StateCalls[] = [];
+  for (const { case: one, notes, partial } of handed) {
+    const calls: StateCall[] = [];
+    stories.push({ case: one, calls, ...(partial === true ? { partial } : {}) });
+    for (const note of notes) {
+      const call = handedOf(note, parameters);
+      const rendered = renderedOf(note);
+      if (call.size === 0) {
+        // A render whose note was cut before it shows a value still happened, in any state.
+        if (rendered !== undefined) calls.push({ rendered, outcomes: ordered.map(() => null) });
+        continue;
+      }
+      for (const [name, value] of call) (shown.get(name) ?? shown.set(name, new Set()).get(name)!).add(value);
+      const outcomes = ordered.map((guard) => {
+        const value = call.get(guard.name);
+        return value === undefined ? null : read(guard, { class: classOf(value), ...valueOf(value) });
+      });
+      calls.push({ rendered, outcomes });
+      const key = JSON.stringify(outcomes);
+      const state = reached.get(key) ?? reached.set(key, { outcomes, cases: [] }).get(key)!;
+      if (!state.cases.includes(one)) state.cases.push(one);
+    }
+  }
+  const states = [...reached.values()];
+  if (states.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
+  const moves = movesOf(states.map((state) => state.outcomes), stories, limit);
+  const found = { axes, reached: states, ...(moves === undefined ? {} : { moves }) };
+
+  const ways = names.map((name) => waysOf(ordered.filter((guard) => guard.name === name), [...(shown.get(name) ?? [])]));
+  const slice = (outcomes: StateOutcomes, k: number): string => JSON.stringify(at[k]!.map((axis) => outcomes[axis]));
+  // The way each reached state went for each parameter, or -1 where its note shows no whole way of it.
+  const went = states.map((state) => names.map((_, k) => ways[k]!.findIndex((way) => JSON.stringify(way.outcomes) === slice(state.outcomes, k))));
+  const possible = ways.reduce((count, own) => count * own.length, 1);
+  const unreached = possible - went.filter((own) => own.every((index) => index >= 0)).length;
+
+  const missing: MissingState[] = [];
+  const seen = new Set(reached.keys());
+  const wanted = Math.min(limit, unreached);
+  for (let far = 1; far <= names.length && missing.length < wanted; far++) {
+    for (const [s, state] of states.entries()) {
+      // A parameter whose way this state's note does not show is one the gap must hand.
+      const must = went[s]!.flatMap((index, k) => (index < 0 ? [k] : []));
+      for (const differ of choose(names.length, far)) {
+        if (!must.every((k) => differ.includes(k))) continue;
+        for (const picks of product(differ.map((k) => ways[k]!.filter((_, index) => index !== went[s]![k])))) {
+          const outcomes = [...state.outcomes];
+          differ.forEach((k, i) => at[k]!.forEach((axis, j) => { outcomes[axis] = picks[i]!.outcomes[j]!; }));
+          const key = JSON.stringify(outcomes);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          missing.push({ outcomes, like: state.cases[0]!, but: differ.map((k, i) => ({ name: names[k]!, value: picks[i]!.value })) });
+          if (missing.length >= wanted) return { ...found, missing, unreached };
+        }
+      }
+    }
+  }
+  return { ...found, missing, unreached };
+}
+
+/**
+ * One parameter's ways: what its handed values send its guards, then what each class no case handed does. A way is
+ * said by a class that sends the guards no other way, else by a value handed that sends them so, as its note shows
+ * it. A parameter no whole way is shown of has one way, which reads nothing.
+ */
+function waysOf(own: readonly ParameterGuard[], values: readonly string[]): readonly Way[] {
+  const put = offered(values, own);
+  const sent: readonly (Omit<HandedCandidate, 'shown'> & { readonly shown?: string })[] = [...put.handed, ...put.unhanded];
+  const found = new Map<string, { outcomes: StateOutcomes; sending: (typeof sent)[number][] }>();
+  const classes = new Map<string, Set<string>>();
+  for (const candidate of sent) {
+    const outcomes = own.map((guard) => read(guard, candidate));
+    // A way the note does not show the whole of says nothing of where the guards go.
+    if (outcomes.includes(null)) continue;
+    const key = JSON.stringify(outcomes);
+    (found.get(key) ?? found.set(key, { outcomes, sending: [] }).get(key)!).sending.push(candidate);
+    (classes.get(candidate.class) ?? classes.set(candidate.class, new Set()).get(candidate.class)!).add(key);
+  }
+  if (found.size === 0) return [{ value: '', outcomes: own.map(() => null) }];
+  return [...found.values()].map(({ outcomes, sending }) => {
+    const alone = sending.find((one) => classes.get(one.class)!.size === 1);
+    return { value: alone?.class ?? sending.find((one) => one.shown !== undefined)?.shown ?? sending[0]!.class, outcomes };
+  });
+}
+
+/** Where a guard sends a value, or `null` where the note does not show it. */
+function read(guard: ParameterGuard, candidate: Parameters<typeof outcome>[1]): string | null {
+  const went = outcome(guard, candidate);
+  return went === 'unknown' ? null : went;
+}
+
+/** Every choice of one way per parameter, the first parameter's ways varying slowest, one at a time. */
+function* product(ways: readonly (readonly Way[])[], from = 0): Generator<readonly Way[]> {
+  if (from === ways.length) {
+    yield [];
+    return;
+  }
+  for (const way of ways[from]!) for (const rest of product(ways, from + 1)) yield [way, ...rest];
+}
+
+/** Every `size` of the indexes below `count`, each ascending, in lexicographic order, one at a time. */
+function* choose(count: number, size: number, from = 0): Generator<readonly number[]> {
+  if (size === 0) {
+    yield [];
+    return;
+  }
+  for (let index = from; index <= count - size; index++) for (const rest of choose(count, size - 1, index + 1)) yield [index, ...rest];
+}

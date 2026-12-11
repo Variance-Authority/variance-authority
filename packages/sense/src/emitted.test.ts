@@ -143,7 +143,7 @@ function oracle(root: string): Record<Request, string> {
  * whether a bundler wrote it or not, so it lands nowhere either way.
  */
 const LANDED: Record<Request, string> = {
-  lib: SOURCE, sub: NESTED, gone: '', bare: '', split: SPLIT, shared: SHARED, typed: '', types: TYPED,
+  lib: SOURCE, sub: NESTED, gone: '', bare: '', split: SPLIT, shared: SHARED, typed: '', types: '',
 };
 
 describe('built output, read as the source it is built from', () => {
@@ -228,7 +228,10 @@ describe('a root reached through a link', () => {
     const linked = join(base, 'linked');
     await symlink(real, linked);
 
-    expect(native()!.scanBatch(realPath(real), ['src/a.ts']).targets).toEqual(['src/b.ts', 'generated/c.ts']);
-    expect(native()!.scanBatch(linked, ['src/a.ts']).targets).toEqual(['src/b.ts', 'generated/c.ts']);
+    for (const root of [realPath(real), linked]) {
+      expect(native()!.scanBatch(root, ['src/a.ts']).targets).toEqual(['src/b.ts', '']);
+      const project = join(root, 'tsconfig.json');
+      expect(native()!.scanBatch(root, ['src/a.ts'], undefined, undefined, undefined, project).targets).toEqual(['src/b.ts', 'generated/c.ts']);
+    }
   });
 });

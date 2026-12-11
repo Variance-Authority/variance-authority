@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { captureAfter, heldOriginal, type ComposedMap, placeModule } from './captured-modules.js';
 import { cleanId, defaultInclude, fileOrNone, mayTake, type ProbePlacement } from './instrumented-modules.js';
 import { repositoryRoot } from './repository-root.js';
+import { servedText } from './served-text.js';
 import { builtMap, handedTexts, namesItsMap } from './source-lines.js';
 import { type UnmappedNotes, refuseTransformsAfter, unmappedSteps, watchUnmapped } from './unmapped-transforms.js';
 import probeLists from '../instrument/probe-lists.cjs';
@@ -21,7 +22,7 @@ import preconditions from './case-preconditions.cjs';
 import { storiesAsked } from '../story/asked.js';
 import { PAGE_STORY, type PageStory } from '../story/page-story.js';
 import { CARRIED_SOURCE } from './carried.js';
-import { COLLECTOR_IMPORT, VIRTUAL_COLLECTOR } from './collector-import.js';
+import { COLLECTOR_IMPORT, servedCollectorImport, VIRTUAL_COLLECTOR } from './collector-import.js';
 import { EXECUTION_GLOBAL } from './execution-global.js';
 
 /** What one module reported: the ordinals it entered, deduplicated. */
@@ -134,9 +135,20 @@ export interface TestSelectionProbeOptions {
   readonly journeys?: boolean;
 }
 
+/** The part of a Vite config that says who loads its modules. */
+interface LoadedBy {
+  readonly command: string;
+  /** The path a dev server serves the app under. */
+  readonly base: string;
+  readonly consumer?: string;
+  readonly isBundled?: boolean;
+}
+
 /** The part of a Vite transform's context this reads. */
 export interface InstrumentingContext {
   readonly getCombinedSourcemap?: () => ComposedMap;
+  /** Whose modules these are, from Vite 6 on: a dev server's or a build's, for a browser or a server, and whether they are bundled before it loads them. */
+  readonly environment?: { readonly config?: LoadedBy };
 }
 
 /** The map a transform returns: Vite's `SourceMapInput`, one source. */
@@ -156,6 +168,7 @@ export interface InstrumentingPlugin {
   /** Watch every other plugin for a rewrite with no map: {@link watchUnmapped}. */
   readonly configResolved: (config: {
     readonly command: string;
+    readonly base: string;
     readonly plugins: readonly { readonly name: string; transform?: unknown; load?: unknown }[];
   }) => void;
   /**
@@ -238,6 +251,8 @@ export function testSelectionProbes(
 
   const name = 'variance-authority:test-selection-probes';
   let serving = false;
+  /** The config resolved last, read where a module's own context names no environment, as on Vite 5. */
+  let resolved: LoadedBy | undefined;
   /** The modules a dev server loaded probed, because their files name their own maps. */
   const first = new Set<string>();
   /**
@@ -262,6 +277,7 @@ export function testSelectionProbes(
     // A build hands each plugin its own context, so a step is noted by module there.
     configResolved: (config) => {
       serving = config.command === 'serve';
+      resolved = config;
       // Ahead of every transform, no map is read, so no step is watched for one.
       if (before) return;
       notes = watchUnmapped(config.plugins, name, serving ? 'context' : 'module');
@@ -279,7 +295,8 @@ export function testSelectionProbes(
     },
     resolveId: (id) => (id === VIRTUAL_COLLECTOR || id === RESOLVED_COLLECTOR ? RESOLVED_COLLECTOR : null),
     load: (id) => {
-      if (id !== RESOLVED_COLLECTOR) return serving && !before ? probedFirst(id) : null;
+      // A build reads the file below Node, so a text `variance janus` serves reaches it only here; a dev server reads it through Node.
+      if (id !== RESOLVED_COLLECTOR) return serving ? (before ? null : probedFirst(id)) : id === cleanId(id) ? servedText(id) ?? null : null;
       const collector = executionCollectorSource(options.mode);
       if (stories) return toldCollector(collector).then(served);
       return served(collector);
@@ -295,9 +312,12 @@ export function testSelectionProbes(
       }
       const text = held.get(specifier);
       held.delete(specifier);
-      if (first.delete(specifier)) return { code: `${code}${COLLECTOR_IMPORT}`, map: null };
       // Vite hands every transform its context; a caller that calls this by hand has none.
       const context = this as InstrumentingContext | undefined;
+      // Only a bundler resolves the bare specifier: a dev server's modules are loaded one by one, by a browser under `base` or by Vite's module runner, whose URLs leave it out.
+      const loadedBy = context?.environment?.config ?? resolved;
+      const collector = loadedBy?.command !== 'serve' || loadedBy.isBundled === true ? COLLECTOR_IMPORT : servedCollectorImport(loadedBy.consumer === 'server' ? '/' : loadedBy.base);
+      if (first.delete(specifier)) return { code: `${code}${collector}`, map: null };
       const combined = context?.getCombinedSourcemap;
       const map = typeof combined === 'function' ? () => combined.call(context) : undefined;
       const captured = captureAfter(root, source, code, include, options.mode, map, {
@@ -314,7 +334,7 @@ export function testSelectionProbes(
       // first probe is. The module's other imports evaluate first, and every
       // one of them that carries a probe imports the collector itself.
       return {
-        code: `${captured.code}${COLLECTOR_IMPORT}`,
+        code: `${captured.code}${collector}`,
         map: captured.mappings === undefined ? null : { version: 3, sources: [source], names: [], mappings: captured.mappings },
       };
     } },

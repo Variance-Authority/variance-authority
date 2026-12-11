@@ -30,8 +30,8 @@ pub struct GitTree {
     /// The package manifests and `tsconfig*.json` files in each directory, made
     /// the first time a scan asks where built output comes from.
     pub(crate) listing: OnceLock<Arc<emitted::Listing>>,
-    /// The parse stores the last scan named, read once for every frontier of it.
-    pub(crate) stores: std::sync::Mutex<Option<(Vec<String>, Arc<parse_store::Stores>)>>,
+    /// The parse stores last read over this tree: by the listing, a scan or an update.
+    pub(crate) stores: parse_store::TreeStores,
     /// The parses this tree's reads made from the blob each is kept under.
     pub(crate) from_blob: parse_origin::FromBlob,
     /// The object store this tree's scans read from, once they have read enough.
@@ -42,6 +42,8 @@ pub struct GitTree {
     /// How the tree was come by, when a change source other than git had a say.
     #[cfg(unix)]
     pub(crate) change: Option<held_listing::Change>,
+    /// The index the listing started opening, for the first update to take.
+    pub(crate) opening: source_update::open::Opening,
 }
 
 /// How many times an update reads the chain again after another writer published over the one it read.
@@ -74,24 +76,15 @@ impl GitTree {
     pub(crate) fn listing(&self) -> Arc<emitted::Listing> {
         let made = || {
             let (at, regular) = (Arc::clone(&self.at), Arc::clone(&self.regular));
-            Arc::new(emitted::Listing::of(at, regular, &self.unhashed))
+            Arc::new(emitted::Listing::of(at, regular, &self.unhashed).with_blobs(Arc::new(self.oids.clone())))
         };
         Arc::clone(self.listing.get_or_init(made))
     }
 
     /// The stores at `paths`, read the first time a scan names them: a scan
     /// asks once per frontier, and what it adds is published after it.
-    fn stores(&self, paths: Option<Vec<String>>) -> Option<Arc<parse_store::Stores>> {
-        let paths = paths.filter(|paths| !paths.is_empty())?;
-        let mut held = self.stores.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((named, stores)) = held.as_ref() {
-            if *named == paths {
-                return Some(Arc::clone(stores));
-            }
-        }
-        let stores = Arc::new(parse_store::Stores::read(&paths));
-        *held = Some((paths, Arc::clone(&stores)));
-        Some(stores)
+    fn stores(&self, paths: Option<Vec<String>>) -> Option<Arc<parse_store::OpenStores>> {
+        Some(self.stores.at(paths.filter(|paths| !paths.is_empty())?))
     }
 }
 
@@ -109,12 +102,13 @@ pub(crate) fn tree_from_snapshot(snapshot: git::Snapshot, seeds: Vec<String>) ->
         unhashed: snapshot.unhashed,
         seeds,
         listing: OnceLock::new(),
-        stores: std::sync::Mutex::new(None),
+        stores: parse_store::TreeStores::default(),
         from_blob: parse_origin::FromBlob::default(),
         store: acquire::TreeObjects::default(),
         disk: None,
         #[cfg(unix)]
         change: None,
+        opening: source_update::open::Opening::default(),
     }
 }
 
@@ -184,7 +178,7 @@ impl GitTree {
             .map(|file| self.at.get(file).map(|index| self.oids[*index as usize]))
             .collect();
         let stores = self.stores(stores);
-        let opened = parse_store::Opened::answering(stores.as_deref(), held.as_deref());
+        let opened = parse_store::Opened::answering(stores.as_deref().map(parse_store::OpenStores::stores), held.as_deref());
         let kept = |identity: &str, file: &str| opened.view(identity, &index::way(file))?.read();
         batch::scan_batch_with_oids(
             batch::ScanOptions {
@@ -213,7 +207,7 @@ impl GitTree {
     pub fn kept_parses(&self, stores: Vec<String>, files: Vec<String>, digests: Vec<String>) -> napi::bindgen_prelude::Buffer {
         let Some(stores) = self.stores(Some(stores)) else { return Vec::new().into() };
         let wanted = digests.into_iter().zip(&files).map(|(digest, file)| (digest, index::way(file)));
-        stores.open().segment(wanted).into()
+        stores.stores().open().segment(wanted).into()
     }
 
     /// Follow every module reachable from `seeds` in one native operation,
@@ -237,7 +231,7 @@ impl GitTree {
         held: Option<napi::bindgen_prelude::Buffer>,
     ) -> napi::Result<batch::ScanBatch> {
         let stores = self.stores(stores);
-        let opened = parse_store::Opened::answering(stores.as_deref(), held.as_deref());
+        let opened = parse_store::Opened::answering(stores.as_deref().map(parse_store::OpenStores::stores), held.as_deref());
         let kept = |identity: &str, file: &str| opened.view(identity, &index::way(file))?.read();
         batch::scan_graph_with_tree(
             batch::GraphOptions {
@@ -265,7 +259,7 @@ impl GitTree {
     pub fn index_graph(&self, mut options: graph_index::IndexGraphOptions) -> napi::Result<graph_index::IndexGraph> {
         let stores = self.stores(options.stores.take());
         let held = options.held.take();
-        let opened = parse_store::Opened::answering(stores.as_deref(), held.as_deref());
+        let opened = parse_store::Opened::answering(stores.as_deref().map(parse_store::OpenStores::stores), held.as_deref());
         graph_index::index_graph(options, &self.at, &self.oids, self.listing(), Some(&opened), &self.from_blob, &self.store)
     }
 
@@ -273,6 +267,16 @@ impl GitTree {
     /// side (`source_update.rs`).
     #[napi(catch_unwind)]
     pub fn update_index(&self, options: source_update::UpdateOptions) -> napi::Result<source_update::Updated> {
+        self.update_index_with_reuse(options, |_| {})
+    }
+
+    /// A carried generation needs no parse stores or sibling indexes. Discover them
+    /// once when this tree needs an update, before the first publication attempt.
+    pub(crate) fn update_index_with_reuse(
+        &self,
+        mut options: source_update::UpdateOptions,
+        discover: impl FnOnce(&mut source_update::UpdateOptions),
+    ) -> napi::Result<source_update::Updated> {
         // Open is timed from here: the carry reads the index, and a retry opens it again.
         let opening = std::cell::Cell::new(Some(crate::stages::start("open", &crate::stages::NONE)));
         let open = || opening.take().unwrap_or_else(|| crate::stages::start("open", &crate::stages::NONE));
@@ -284,6 +288,19 @@ impl GitTree {
                 return Ok(done);
             }
         };
+        discover(&mut options);
+        // The first attempt takes the index the listing opened; a retry, or the rebuild after a panic, opens
+        // its own. The stores it opened are held here, where every attempt and scan after reads them.
+        // An open that panicked has already found the chain it cannot stand on: the update starts from the rebuild.
+        let (mut handed, mut panicked) = match self.opening.take() {
+            Some(Ok(handed)) => (Some(handed), None),
+            Some(Err(message)) => (None, Some(message)),
+            None => (None, None),
+        };
+        if let Some((paths, stores)) = handed.as_mut().and_then(source_update::open::Handed::stores) {
+            self.stores.hold(paths, stores);
+        }
+        let handed = std::cell::Cell::new(handed);
         let disk = acquire::TreeObjects::disk();
         let store = if options.packs == Some(false) { &disk } else { &self.store };
         let tree = || source_update::Tree {
@@ -297,6 +314,7 @@ impl GitTree {
             world: self.disk.as_ref().map_or((&*self.at, &self.paths[..]), |(at, paths)| (&**at, &paths[..])),
             from_blob: &self.from_blob,
             store,
+            stores: &self.stores,
             #[cfg(unix)]
             carry: carry.clone(),
         };
@@ -304,21 +322,34 @@ impl GitTree {
         // the index is then rebuilt from the tree, as any other chain it cannot stand on is. The
         // rebuild reads nothing from the chain, so a panic it repeats is no damage and is the error;
         // the first panic's message is printed, since the rebuild alone cannot name it.
-        let once = |trusted: bool| match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| source_update::update(options.clone(), tree(), trusted, open()))) {
+        let rebuild = |message: String| {
+            self.stores.forget();
+            eprintln!("variance: an update standing on the source index panicked ({message}); rebuilding it from the tree");
+            source_update::update(options.clone(), tree(), false, open(), None)
+        };
+        let once = |trusted: bool| match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| source_update::update(options.clone(), tree(), trusted, open(), handed.take()))) {
             Ok(done) => done,
-            Err(panic) => {
-                let message = panic.downcast_ref::<&str>().map(|text| text.to_string()).or_else(|| panic.downcast_ref::<String>().cloned()).unwrap_or_default();
-                eprintln!("variance: an update standing on the source index panicked ({message}); rebuilding it from the tree");
-                source_update::update(options.clone(), tree(), false, open())
-            }
+            Err(panic) => rebuild(source_update::open::said(&*panic)),
         };
         // A writer that lost the race reads the chain the winner published and makes its delta
         // against that: each loss is another writer's publication, so a few attempts settle it,
         // and the last loss is reported as refused.
         let mut attempts = 1;
         loop {
-            let (updated, lost) = once(true)?;
+            let (updated, lost) = match panicked.take() {
+                Some(message) => rebuild(message)?,
+                None => once(true)?,
+            };
+            // What it parsed was added to the first store, which the stores held were read before;
+            // a writer that won the race may have added to it too.
+            if updated.parsed > 0 || lost {
+                self.stores.forget();
+            }
             if !lost || attempts == WRITER_ATTEMPTS {
+                // An index that stood on another's starts its publications from those beside it.
+                if let (Some(from), None) = (&updated.from, &updated.refused) {
+                    crate::publication_seed::seeded(from, &options.index, &options.root);
+                }
                 return Ok(updated);
             }
             attempts += 1;

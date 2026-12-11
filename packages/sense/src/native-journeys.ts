@@ -8,6 +8,8 @@
  * `native/src/journeys.rs` prepares and `native/src/journeys_read.rs` answers.
  */
 
+import type { NativeTestGroups } from './native-test-groups.js';
+
 /** What preparing the journeys walked and kept. */
 export interface NativeJourneysPrepared {
   /** The file was already stamped with this recording and this index. */
@@ -23,6 +25,8 @@ export interface NativeJourneysPrepared {
   readonly fellBack: number;
   /** The commit the recording ran at, when it names one. */
   readonly commit?: string | null;
+  /** What `variance index` says of the walk after the suite's label, worded by the addon. */
+  readonly line: string;
 }
 
 /** Where lines of a file stood at a commit, or why git could not say. */
@@ -448,10 +452,12 @@ export interface NativeJourneys {
   journeyMap?(recording: string, file: string, terms?: string[] | null, known?: NativeJourneyMapFile | null): NativeJourneyMap;
   /** What the test declared in `file`, chosen by `name` among several, is made of. */
   testComposition?(recording: string, file: string, name?: string | null): NativeTestComposition;
-  /** Which regions the test declared in `file`, chosen by `name` among several, entered, in every module it entered. */
-  testRan?(recording: string, file: string, name?: string | null): NativeTestRan;
+  /** The tests declared in `path`, a test file or a folder, grouped by the regions they entered. */
+  testGroups?(recording: string, path: string): NativeTestGroups;
+  /** Which regions each test declared in `file`, chosen by its name among several or the file's one test for `null`, entered, in every module it entered: one answer to a name, in order, read in one pass. */
+  testsRan?(recording: string, file: string, names: (string | null)[]): NativeTestRan[];
   /** Where each of `lines` of `file` stood at `commit`: `null` for a line written since. */
   linesThen?(root: string, commit: string, file: string, lines: number[]): NativeLinesThen;
-  /** The lines of the `it` declaring the case `name` in the test file `file`, as the checkout has it. */
-  caseBody?(root: string, file: string, name: string): { readonly line: number; readonly end: number } | null;
+  /** The lines of the `it` declaring the case `name` in the test file `file`, as the checkout has it, or why that file is not read. */
+  caseBody?(root: string, file: string, name: string): { readonly line?: number | null; readonly end?: number | null; readonly unread?: string | null } | null;
 }

@@ -12,10 +12,9 @@ use rayon::prelude::*;
 use super::{kind_of, taken, Namespace, NameUse};
 use crate::compact::Layer;
 use crate::help_origin::star_passes;
-use crate::orient_map_read::beside;
 use crate::chain_lookup::importers;
 use crate::package_graph::{join_parses, passed_on, Crossing};
-use crate::package_owners::{owners, NO_OWNER};
+use crate::package_owners::{Ownership, NO_OWNER};
 
 /// One use `importers_from` found, of the `origin` it was asked for, with the
 /// name the import binds in the file, empty for a member read.
@@ -101,7 +100,7 @@ fn deepest(layers: &[Layer]) -> usize {
 /// one on carries them along, so one walk answers them all. Each file is
 /// followed once per name and origin, and once more when a value path reaches
 /// it after a type-only one; a site reached both ways is a value use.
-pub(crate) fn importers_from(root: &str, layers: &[Layer], asked: HashMap<String, HashMap<String, HashSet<usize>>>) -> Walked {
+pub(crate) fn importers_from(owners: &Ownership, layers: &[Layer], asked: HashMap<String, HashMap<String, HashSet<usize>>>) -> Walked {
     let deepest = OnceLock::new();
     let mut wanted: Wanted = asked
         .into_iter()
@@ -121,7 +120,7 @@ pub(crate) fn importers_from(root: &str, layers: &[Layer], asked: HashMap<String
     let mut through = HashSet::new();
     let mut namespaces = HashSet::new();
     while !wanted.is_empty() {
-        let (uses, passed) = importers_of(root, layers, &wanted, &deepest);
+        let (uses, passed) = importers_of(owners, layers, &wanted, &deepest);
         for one in uses {
             let site = (one.origin, one.taken.at.clone(), one.taken.line, one.taken.name.clone(), one.taken.key.clone(), one.local.clone());
             match found.entry(site) {
@@ -164,7 +163,7 @@ pub(crate) fn importers_from(root: &str, layers: &[Layer], asked: HashMap<String
 ///
 /// The files importing a wanted file are read off the wanted files alone
 /// (`importers` in `chain_lookup.rs`), not off every record of the chain.
-fn importers_of(root: &str, layers: &[Layer], wanted: &Wanted, deepest: &OnceLock<usize>) -> (Vec<Taken>, Vec<Pass>) {
+fn importers_of(owners: &Ownership, layers: &[Layer], wanted: &Wanted, deepest: &OnceLock<usize>) -> (Vec<Taken>, Vec<Pass>) {
     let mut crossings: Vec<Crossing> = wanted
         .keys()
         .flat_map(|path| importers(layers, path))
@@ -176,8 +175,6 @@ fn importers_of(root: &str, layers: &[Layer], wanted: &Wanted, deepest: &OnceLoc
         super::read_record(crossing.file);
     }
     join_parses(layers, &mut crossings);
-    let paths = beside(root, crossings.iter().map(|crossing| crossing.file));
-    let owners = owners(root, &paths);
     let parts: Vec<(Vec<Taken>, Vec<Pass>)> = crossings
         .par_iter()
         .map(|crossing| {

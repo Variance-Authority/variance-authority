@@ -31,6 +31,7 @@ use crate::help_names_filter::{names_filter, ImportAsked, NamesFound};
 use crate::help_origin::{declaration_exported, export_line, ExportedDeclaration};
 use crate::help_usage::{importers, usage, Asked, DeepRequest, Importers, NameUse, NamedExport};
 use crate::index_chain::OpenedChain;
+use crate::package_owners::Ownership;
 use crate::source_tree::{tree, Mocking};
 
 /// What the chain says for a Help value, held on this side until it is published.
@@ -84,10 +85,10 @@ pub struct HelpPublish {
     pub generated_at: String,
     /// When the read behind the value began, before any of it was read.
     pub read_started_at: String,
-    /// The digest of the index manifest the reading was made from, which a
-    /// later refresh over the same manifest keeps the value by; absent when
-    /// the value holds what no manifest says, such as a caller's taints.
+    /// Full-byte digest of the source manifest this value describes.
     pub index_digest: Option<String>,
+    /// Writer-proven identity used only to reuse answers, never as freshness provenance.
+    pub source_identity: Option<String>,
     /// What `packagesDigest` states of the manifests the value was joined against.
     pub packages_digest: String,
     /// The directory every recorded path is relative to, under which READMEs are read.
@@ -97,14 +98,23 @@ pub struct HelpPublish {
     pub packages: Vec<PublishPackage>,
     /// The digest of the tree the caller publishes, when the reading drew none.
     pub graph_digest: Option<String>,
+    /// What reading the manifests saw on disk, kept beside the READMEs for a keep that reads no manifest.
+    pub observed: Option<Vec<crate::publication_inputs::Observed>>,
+    /// Where the store will be published: what changed since the rows standing there is encoded as a layer over
+    /// them when it is small beside them (`help_store::encode_over`).
+    pub over: Option<String>,
 }
 
-/// The store's bytes, and the tree's when the reading drew it, under its digest.
+/// The store's rows and its head, and the tree's bytes when the reading drew it, under its digest.
 #[napi(object)]
 pub struct HelpEncoded {
     pub store: Buffer,
+    pub head: Buffer,
     pub tree: Option<Buffer>,
     pub graph_digest: String,
+    /// When `store` is a layer rather than rows of its own: the digest of the rows standing at `over` it lies over,
+    /// which `help_store_files::layered` publishes it on.
+    pub base: Option<String>,
 }
 
 /// The reading of the chain at `index` for the openings in `entries`, by their
@@ -164,7 +174,7 @@ pub(crate) fn publish_index(index: &str, options: HelpPublish, entries: &[HelpEn
 /// would be alone.
 #[napi(catch_unwind)]
 pub fn importers_of(root: String, index: &OpenedIndex, asked: Vec<Vec<Asked>>) -> napi::Result<Option<Importers>> {
-    opened_chain(index, |layers| importers(&root, layers, &asked))
+    opened_chain(index, |layers| importers(&Ownership::indexed(&root, index.path(), layers), layers, &asked))
 }
 
 /// Every import on the chain at `index` that binds `local` to an export of
@@ -172,7 +182,7 @@ pub fn importers_of(root: String, index: &OpenedIndex, asked: Vec<Vec<Asked>>) -
 /// `None` when there is no index.
 #[napi(catch_unwind)]
 pub fn aliases_of(root: String, index: &OpenedIndex, local: String) -> napi::Result<Option<Vec<Alias>>> {
-    opened_chain(index, |layers| aliases(&root, layers, &local))
+    opened_chain(index, |layers| aliases(&Ownership::indexed(&root, index.path(), layers), layers, &local))
 }
 
 /// Every declaration of a member named `name` the chain at `index` records,
@@ -180,7 +190,7 @@ pub fn aliases_of(root: String, index: &OpenedIndex, local: String) -> napi::Res
 /// files the chain holds; `None` when there is no index.
 #[napi(catch_unwind)]
 pub fn member_declarations_of(root: String, index: &OpenedIndex, name: String) -> napi::Result<Option<MemberDeclarations>> {
-    opened_chain(index, |layers| MemberDeclarations { sites: member_declarations(&root, layers, &name), extensions: indexed_extensions(layers) })
+    opened_chain(index, |layers| MemberDeclarations { sites: member_declarations(&Ownership::indexed(&root, index.path(), layers), layers, &name), extensions: indexed_extensions(layers) })
 }
 
 /// Every member the interface, type alias or class named `on` declares in
@@ -219,7 +229,7 @@ pub fn export_line_of(index: &OpenedIndex, file: String, line: u32) -> napi::Res
 #[napi(catch_unwind)]
 pub fn declared_of(root: String, index: &OpenedIndex, query: String, containing: bool, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
     let matching = if containing { Matching::Containing } else { Matching::Exact };
-    opened_chain(index, |layers| declared(&root, layers, &query, matching, files.as_deref()))
+    opened_chain(index, |layers| declared(&Ownership::indexed(&root, index.path(), layers), layers, &query, matching, files.as_deref()))
 }
 
 /// The declarations no export binds whose name and doc hold any of `stems` —
@@ -230,7 +240,7 @@ pub fn declared_of(root: String, index: &OpenedIndex, query: String, containing:
 #[napi(catch_unwind)]
 pub fn declared_described_of(root: String, index: &OpenedIndex, query: String, stems: Vec<String>, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
     let matching = Matching::Described { stems, query };
-    opened_chain(index, |layers| declared(&root, layers, "", matching, files.as_deref()))
+    opened_chain(index, |layers| declared(&Ownership::indexed(&root, index.path(), layers), layers, "", matching, files.as_deref()))
 }
 
 /// The lines of every file the chain at `index` holds that answer each of
@@ -256,7 +266,7 @@ pub fn declared_terms_of(index: &OpenedIndex, files: Option<Vec<String>>) -> nap
 /// reaches among them. `None` when there is no index.
 #[napi(catch_unwind)]
 pub fn declared_loose_of(root: String, index: &OpenedIndex, groups: Vec<Vec<String>>, files: Option<Vec<String>>) -> napi::Result<Option<Declared>> {
-    opened_chain(index, |layers| declared(&root, layers, "", Matching::Terms { groups }, files.as_deref()))
+    opened_chain(index, |layers| declared(&Ownership::indexed(&root, index.path(), layers), layers, "", Matching::Terms { groups }, files.as_deref()))
 }
 
 /// The source index at a path, opened once for one question: every segment the
@@ -340,7 +350,7 @@ pub struct WalkedHelp {
     pub unreadable: Vec<String>,
 }
 
-/// The walk's whole store: its packages joined as the publish joins them,
+/// The walk's store rows: its packages joined as the publish joins them,
 /// mentions read, beside its imports and export list, with no generation.
 #[napi(catch_unwind)]
 pub fn join_walked_help(walked: WalkedHelp) -> napi::Result<Buffer> {
@@ -349,8 +359,8 @@ pub fn join_walked_help(walked: WalkedHelp) -> napi::Result<Buffer> {
     let packages = Joined::new(skeleton, &walked.names, &walked.uses, &mentions).map_err(napi::Error::from_reason)?;
     let deep = [&walked.deep, &walked.by_path, &walked.unfollowed].map(|held| held.iter().map(DeepRef::from).collect());
     let input = StoreRef { packages: &packages, deep, unreadable: &walked.unreadable };
-    let (store, _) = encode(&input, &walked.exported, None, None);
-    Ok(store.into())
+    let (rows, _, _) = encode(&input, &walked.exported, None, None, None, None);
+    Ok(rows.into())
 }
 
 fn skeleton_of(packages: &[PublishPackage]) -> Vec<Skeleton<'_>> {
@@ -365,13 +375,16 @@ fn skeleton_of(packages: &[PublishPackage]) -> Vec<Skeleton<'_>> {
 }
 
 impl Held {
-    fn publish(self, o: HelpPublish) -> napi::Result<HelpEncoded> {
+    fn publish(self, mut o: HelpPublish) -> napi::Result<HelpEncoded> {
+        // The rows standing where the store goes, read once: a small change is written as a layer over them.
+        let base = o.over.take().and_then(|at| crate::help_store_files::base_of(&at));
         let graph_digest = match (&self.tree, o.graph_digest) {
             (Some(tree), _) => graph_digest(tree),
             (None, Some(digest)) => digest,
             (None, None) => return Err(napi::Error::from_reason("a reading that drew no tree is encoded under the digest of the caller's")),
         };
         let names = self.names.as_ref().map_err(|refused| napi::Error::from_reason(refused.clone()))?;
+        let observed = o.observed.map(|seen| crate::publication_inputs::vouched(&[Path::new(&o.graph_root), Path::new(&o.readme_root)], seen)).unwrap_or_default();
         let meta = StoreMeta {
             root: o.root,
             graph_root: o.graph_root,
@@ -382,19 +395,29 @@ impl Held {
             packages_digest: Some(o.packages_digest),
         };
         let skeleton = skeleton_of(&o.packages);
-        let mentions = mentions(Path::new(&o.readme_root), names).map_err(napi::Error::from_reason)?;
+        let (mentions, mut inputs) = crate::help_join::mentions_with_inputs(Path::new(&o.readme_root), names).map_err(napi::Error::from_reason)?;
+        inputs.extend(observed);
         let packages = Joined::new(skeleton, names, &self.uses, &mentions).map_err(napi::Error::from_reason)?;
         let unreadable: Vec<String> = o.unreadable.iter().chain(&self.unreadable).cloned().collect();
         let deep = [&self.deep[0], &self.deep[1], &self.deep[2]].map(|held| held.iter().map(DeepRef::from).collect());
         let input = StoreRef { packages: &packages, deep, unreadable: &unreadable };
-        let (store, _) = encode(&input, &self.exported, Some(&meta), None);
+        let (store, head, base) = match base {
+            Some((digest, rows)) => {
+                let (store, head, layered) = crate::help_store::encode_over(&input, &self.exported, &meta, &inputs, o.source_identity.as_deref(), &rows);
+                (store, head, layered.then_some(digest))
+            }
+            None => {
+                let (store, head, _) = encode(&input, &self.exported, Some(&meta), None, Some(&inputs), o.source_identity.as_deref());
+                (store, head, None)
+            }
+        };
         drop(input);
         drop(packages);
         drop(mentions);
         let Held { exported, deep, tree, uses, names, .. } = self;
         // Freeing the reading's rows is as long as a tenth of the encode, and nothing waits on it.
         rayon::spawn(move || drop((exported, deep, uses, names)));
-        Ok(HelpEncoded { store: store.into(), tree: tree.map(Buffer::from), graph_digest })
+        Ok(HelpEncoded { store: store.into(), head: head.into(), tree: tree.map(Buffer::from), graph_digest, base })
     }
 }
 
@@ -439,11 +462,14 @@ mod tests {
         }
     }
 
+    // Windows refuses to remove a file that is mapped, so a compaction leaves it there (`log.rs`).
+    #[cfg(unix)]
     #[test]
-    fn a_segment_damaged_after_the_open_is_read_as_it_was() {
+    fn a_segment_removed_after_the_open_is_read_as_it_was() {
         let (directory, path, second) = published("after");
         let opened = open_index(path).unwrap();
-        std::fs::write(&second, b"").unwrap();
+        // A published segment is never written again; a compaction removes it (`log.rs`).
+        std::fs::remove_file(&second).unwrap();
         assert_eq!(configs(&opened), Some(vec!["v1:a".to_owned(), "v1:b".to_owned()]));
         std::fs::remove_dir_all(directory).unwrap();
     }

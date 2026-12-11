@@ -213,11 +213,11 @@ to the project.
   reasoning, and technical detail that earn their place.
 - Let detail serve the purpose. Its placement and prominence depend on what the
   reader came for.
-- Lead a story, a page or a skill row with the passing test as the subject: a
-  pass is a claim about the code nobody can read today. Explaining a failure
-  follows from it and is not the pitch. Lead front-door copy with the one problem,
-  asking the record instead of re-running, and let the question map carry the
-  breadth.
+- Lead each page with the question its reader needs to answer and the decision
+  that answer supports. Front-door copy follows the purpose in
+  [First principles](first-principles.md). Use the question map to make the
+  breadth navigable. Record reuse belongs on the paths where it answers the
+  reader's question.
 - Keep internal rationale internal. Public documentation does not link to
   `docs/context/`, name an ADR or journal entry, or depend on private project
   history. State any reasoning the reader needs in the public page itself.

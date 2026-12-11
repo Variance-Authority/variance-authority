@@ -22,6 +22,8 @@ const sense = vi.hoisted(() => ({
 vi.mock('@variance-authority/sense', async (actual) => ({ ...(await actual<object>()), ...sense }));
 
 const { budgetAsks } = await import('./orient-budget-read.js');
+const { packWithin } = await import('./orient-budget.js');
+const senseModule = await import('@variance-authority/sense');
 
 let root: string;
 
@@ -72,6 +74,39 @@ beforeEach(() => {
 });
 
 describe('the items packed around a line', () => {
+  it.each([new Error('condition reader unavailable'), 'condition reader unavailable'])('qualifies a failed condition continuation while retaining source (%s)', (failure) => {
+    const binding = vi.spyOn(senseModule, 'conditionDefinitions').mockImplementationOnce(() => { throw failure; });
+    try {
+      const asks = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, 'nothing is recorded');
+      const answer = packWithin(asks, 1000);
+      expect(answer).toContain('export function b()');
+      expect(answer).toContain('condition reader unavailable');
+      expect(binding).toHaveBeenCalledOnce();
+    } finally {
+      binding.mockRestore();
+    }
+  });
+
+  it('keeps the asked declaration ahead of unresolved condition qualifications', () => {
+    const body = 'export function b() {\n  if (first || second || third) return true;\n  return false;\n}';
+    write('src/b.ts', `import { first, second, third } from './flags';\n\n${body}\n`);
+    const asks = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, 'nothing is recorded');
+    const answer = packWithin(asks, 130);
+
+    expect(answer).toContain(body);
+    expect(Math.ceil((answer.length + 1) / 4)).toBeLessThanOrEqual(130);
+  });
+
+  it('carry the scoped constant that decides a condition without a recording', () => {
+    write('src/b.ts', "const matcher =\n  /hello/;\nexport function b(value: string) {\n  if (matcher.test(value)) return true;\n  return false;\n}\n");
+    const asks = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, 'nothing is recorded');
+    const answer = packWithin(asks, 1000);
+
+    expect(answer).toContain('const matcher =\n  /hello/;');
+    expect(answer).toContain('source initializer');
+    expect(Math.ceil((answer.length + 1) / 4)).toBeLessThanOrEqual(1000);
+  });
+
   it('give a line past the end of its file no text, and say how many lines the file has', () => {
     const held: readonly LineHeld[] = [{ file: 'src/b.ts', line: 40, read: true, changed: false, holders: [] }];
     const [ask] = budgetAsks(root, [{ said: 'src/b.ts:40', file: 'src/b.ts', line: 40 }], held, 'no suite has prepared journeys');
@@ -195,6 +230,15 @@ describe('the items packed around a line', () => {
     const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
 
     expect(ask?.notes).toEqual(['case `runs a` ran the line, and test/b.test.ts declares no `it` of that title, so its body sits in a shared suite or is built from data, and is not packed']);
+  });
+
+  it('name why a case body is not packed when the file that declares it does not read', () => {
+    sense.caseBody.mockReturnValue({ unread: 'test/b.test.ts is not held: the checkout leaves it out of the working tree, and git\'s objects hold no blob for it' });
+    const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, commit: 'abcdef0123456', files: [asked([], [])] } }];
+
+    const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
+
+    expect(ask?.notes).toEqual(['case `runs a` ran the line, and its body is not packed: test/b.test.ts is not held: the checkout leaves it out of the working tree, and git\'s objects hold no blob for it']);
   });
 
   it('give no neighbour or case text from a recording that names no commit', () => {

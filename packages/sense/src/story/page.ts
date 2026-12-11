@@ -19,6 +19,7 @@ import { navigationNote } from '@variance-authority/core/format';
 import storyFrames from '../instrument/story-frames.cjs';
 import probeCuts from '../instrument/probe-cuts.cjs';
 import storyListen from '../instrument/story-listen.cjs';
+import storyHanded from '../instrument/story-handed.cjs';
 import storyParts from '../instrument/story-parts.cjs';
 import storyTap from '../instrument/story-tap.cjs';
 import caseOwner from '../test-selection/case-owner.cjs';
@@ -43,7 +44,8 @@ export function storyPageSource(limit = storyTap.TAPE_LIMIT, part?: string): str
   return `(() => {
 const NOTE_LIMIT = ${storyTap.NOTE_LIMIT};
 const NOTE_LENGTH = ${storyTap.NOTE_LENGTH};
-${part === undefined ? '' : LIVE}const createTap = (${storyTap.createTap.toString()});
+const storyHanded = { createHanded: (${storyHanded.createHanded.toString()}) };
+${part === undefined ? PLACING : LIVE}const createTap = (${storyTap.createTap.toString()});
 const addedNodes = (${probeCuts.addedNodes.toString()});
 const watchPage = (${storyListen.watchPage.toString()});
 const watchFrames = (${storyFrames.watchFrames.toString()});
@@ -118,7 +120,12 @@ const PART_TEXT_BYTES = ${storyParts.PART_TEXT_BYTES};
 const utf8Length = (${storyParts.utf8Length.toString()});
 const encodedLength = (${storyParts.encodedLength.toString()});
 const storyBytes = { rowAt: (${storyBytes.rowAt.toString()}) };
-const storyParts = { createParts: (${storyParts.createParts.toString()}) };
+const placeOf = (${storyParts.placeOf.toString()});
+const storyParts = { createParts: (${storyParts.createParts.toString()}), placeOf };
+`;
+
+// What a tap reads of \`story-parts.cts\` when it makes no parts: where a late note stands.
+const PLACING = `const storyParts = { placeOf: (${storyParts.placeOf.toString()}) };
 `;
 
 // What a case prints is a note, as \`listen\` makes it in Node, and still

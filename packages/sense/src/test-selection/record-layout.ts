@@ -62,6 +62,8 @@ export interface RecordLayout {
     readonly loadedSets: number;
     /** Distinct readings kept per case, newest first. */
     readonly readings: number;
+    /** The most bytes of attempts-section text one case may take: a section that decodes past this times its cases is damage. */
+    readonly attemptText: number;
     readonly duration: string;
     readonly limit: string;
     readonly lines: string;

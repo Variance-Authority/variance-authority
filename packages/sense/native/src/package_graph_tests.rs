@@ -171,6 +171,22 @@ fn asking(name: &str, limits: Limits, files: &[&str]) -> super::Orientation {
 }
 
 #[test]
+fn each_reexport_request_passes_only_the_names_and_stars_resolved_through_it() {
+    let source = concat!(
+        "export type { Shared as Protocol } from '#dep';\n",
+        "export { Shared as Runtime, type Inline } from '#dep';\n",
+        "export * from '#dep'; export type * from '#dep';\n",
+    );
+    let read = crate::read::read_module("index.ts", source, &oxc_allocator::Allocator::default(), false);
+    let bytes = crate::index::parses_only(&[("git:000a\0.ts\0+", &read)]);
+    let layer = crate::compact::Layer::open(&bytes).unwrap();
+    let names = |request| super::passed_on(&layer, 0, request).unwrap().into_iter()
+        .map(|pass| (pass.imported, pass.exported, pass.type_only)).collect::<Vec<_>>();
+    assert_eq!(names(0), [("Shared", Some("Protocol"), true), ("Inline", Some("Inline"), true), ("*", None, true)]);
+    assert_eq!(names(1), [("Shared", Some("Runtime"), false), ("*", None, false)]);
+}
+
+#[test]
 fn a_published_chain_reads_back_as_shares_between_packages() {
     let answer = read("shares", Limits { rows: 5, names: 5 });
     let owners: Vec<Option<&str>> = answer.owners.iter().map(|owner| owner.package.as_deref()).collect();
@@ -225,7 +241,7 @@ fn a_segment_that_fails_its_digest_ends_the_chain_and_is_counted() {
     names.sort();
     let chain = read_chain(&index).unwrap().unwrap();
     // Whichever segment is second in the manifest is the one to spoil.
-    let second = names.iter().find(|name| std::fs::read(name).unwrap() == chain.segments[1]).unwrap();
+    let second = names.iter().find(|name| std::fs::read(name).unwrap() == chain.segments[1][..]).unwrap();
     std::fs::write(second, b"spoiled").unwrap();
     let chain = read_chain(&index).unwrap().unwrap();
     assert_eq!((chain.segments.len(), chain.dropped), (1, 1));

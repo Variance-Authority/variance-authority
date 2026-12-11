@@ -231,10 +231,13 @@ Look around:
   [positions](.agents/references/positions.md).
 
 After each edit, run `yarn test:loop` and read its verdict before the next
-edit: lint, the compiler, then the changed files' own tests, as many as fit in
-15 s of recorded test time, and the names of those it left for CI. Widening is
-a decision: `VARIANCE_AUTHORITY_AT_DISTANCE=0-` takes the importers too,
-nearest first, under the same budget. An edit that keeps no test says so in its
+edit: lint, the compiler, then the changed files' own tests, then the tests
+that enter the changed regions the own tests left, the one entering most first,
+as many as fit in 15 s of recorded test time, and the names of those it left
+for CI. A file whose own tests entered every changed region stops there, and a
+file with no own test reaches its nearest tests. Widening by hops is a
+decision: `VARIANCE_AUTHORITY_AT_DISTANCE=0-` takes the importers too, nearest
+first, under the same budget. An edit that keeps no test says so in its
 `selected none of` line: nothing near it failed, and no test ran. A red is
 fixed before any other edit.
 
@@ -263,7 +266,7 @@ Verify in waves, nearest first. Each wave starts only when the one before it is
 green, and a red wave sends you back to the edit, then to wave 1:
 
 ```bash
-yarn verify:near    # 1. lint, types, tests within two imports, 60 s across the slices — repeat freely
+yarn verify:near    # 1. lint, types, the loop's selection, 60 s across the slices — repeat freely
 yarn verify:rules   # 2. the repository checks, once near is green
 ```
 
@@ -353,8 +356,9 @@ same failure on `main`. A CodeRabbit comment or a Codex finding is a signal, not
 an instruction: fix what is real, set aside what is not, and never reply to or
 resolve a thread.
 
-A PR is handed over only when every check but a running `site` is green and
-every finding is classified. The report starts from the task as it was set —
+A PR is handed over only when every check but a running `site` is green, every
+comment on the head handed over has been read, and every finding is
+classified. The report starts from the task as it was set —
 where it stands, what is not done — and ends with the merge, the one step
 that is the owner's.
 

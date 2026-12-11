@@ -10,10 +10,9 @@ Without that walk, a changed file that declares no component could have affected
 anything, so it affects everything — which is every token file, every theme,
 every shared hook.
 
-The walk is cheap enough to run before every suite because the file graph is not
-rebuilt from scratch each time. It is read out of an **index**: a
-content-addressed cache of the checkout that the run opens, updates with what
-changed, and writes back. This page is the reference for that index — what a
+The **index** caches each file's outgoing dependencies. A run updates the
+records affected by a change and builds its relations graph from those records.
+This page is the reference for that index — what a
 change to your tree rebuilds, the three configurations that stop it reusing
 anything, what each structure stores and is keyed on, and what a lookup, insert
 and save cost.
@@ -99,13 +98,14 @@ are not selected at all, and the config is the cause.
 
 ### A `tsconfig` the scan cannot follow
 
-To bound what a new file could change, the scan uses the `paths` and `baseUrl`
-from the configuration that governs each importing file. The resolver selects
-that configuration and follows its `extends` chain; the same effective mappings
-supply the directories the record watches. A target that does not exist still
-contributes its candidate directory, so creating it invalidates the importer's
-record. Configurations that govern unrelated files contribute nothing to that
-record.
+A type request watches the directories its TypeScript project maps through
+`paths` and `baseUrl`, including mappings inherited through `extends`.
+Naming a project in `typescript.tsconfig` enables those watches for runtime
+requests. In automatic mode, a runtime request that reaches the root `paths`
+lookup watches the directories of its matching substitutions. A missing target
+still contributes its candidate
+directory, so creating it invalidates the importer's record. Configurations
+that govern unrelated files contribute nothing to that record.
 
 When the resolver cannot read the governing configuration or a required base,
 it has no alias candidates to retain for that file. An import that only the
@@ -123,8 +123,8 @@ records, in [the table above](#scale).
 
 ### A workspace dependency that resolves through `dist`
 
-`@scope/other` normally resolves through the `node_modules` symlink into that
-package's `dist`. When the package's `tsconfig` names both `outDir` and
+`@scope/other` normally resolves, through the workspace's member list, into
+that package's `dist`. When the package's `tsconfig` names both `outDir` and
 `rootDir` and emits code, the scan reads that target as the source file it is
 emitted from, whether or not `dist` exists. Otherwise the scan never descends
 into `dist`, so the edge is dropped — and a change in one package then reaches nothing in
@@ -138,7 +138,13 @@ is enough, per depended-on package:
   `outDir`, and sets neither `noEmit` nor `emitDeclarationOnly`;
 - a `source` export condition in its `package.json` pointing at `src`;
 - a `main` naming a `.ts` file;
-- importing a subpath that names a file in the package's `src` directly.
+- importing a subpath that names a file in the package's `src` directly;
+- a `paths` mapping to source in the project the harness uses, named in
+  [`typescript.tsconfig`](source.md#resolution).
+
+In automatic mode a matching root `paths` entry can supply the source file
+when the package lookup itself misses. A `dist` file Git does not list is not
+there, so the lookup misses whether or not the package was built.
 
 Failing that, seed the selection from a monorepo tool instead: `source.changes`
 takes `nx` or `turbo`, whose affected-project answer crosses the package
@@ -177,8 +183,8 @@ of immutable **segments** behind one manifest.
 | parse cache | content digest, and the parse settings the name selects | requests, exports, declared names, and why the request list may be short | in memory, persisted |
 | record cache | repository-relative path | one record | in memory, persisted |
 | config digest | none, one per generation | digest of the resolver options the caller chose | every segment; read from the newest |
-| directory map | repository-relative directory | digest of its entry names | every segment |
-| witness list | repository-relative path | the directories one record's specifiers could have been answered from | beside each record row |
+| directory map | repository-relative directory, and a directory with a stem | digest of its entry names, or of those sharing the stem | every segment |
+| witness list | repository-relative path | the names, and the directories read whole, one record's specifiers could have been answered from | beside each record row |
 | immutable log | segment position, oldest to newest | one encoded layer of both maps | the manifest plus its segment directory |
 | relations graph | node id, an integer | typed adjacency in both directions | in memory, per run |
 
@@ -268,7 +274,7 @@ differently.
 the digest the scan now has for that path, and the tree shape the record was
 built under must still answer for it. Opening the index empties the available
 record map when the configuration digest differs, deletes individual records
-whose witness directories changed, and returns a record only when its digest
+whose witnesses changed, and returns a record only when its digest
 matches.
 
 **The configuration digest.** A digest of one text: a version line, the
@@ -278,18 +284,27 @@ a configuration file is keyed like any other file, by its own record. Building i
 is O(1).
 
 **Directories.** The path set is bucketed into one entry-name set per directory
-and each sorted set digested, in O(n) over path segments. Comparing two such maps
-is the symmetric difference, O(k). On the 41,171-path tree, k is about 1,500. On
-Kibana's 125,804 paths, k, the number of directories, is 29,589.
+and each sorted set digested, in O(n) over path segments. Each directory's
+names are digested again by stem — a name lowercased up to its first `.` — so
+`button.ts`, `Button.tsx` and `button.module.css` share one key, and `card.ts`
+has its own. Comparing two such maps
+is the symmetric difference, O(k), where k counts both kinds of key: one per
+directory and one per stem in it.
 
-**Witnesses.** Each record lists the repository-relative directories that could
-have answered its specifiers: for `./x` from `D`, `D` and `D/x` when `D/x` is a
-directory; for a resolved edge, the directory the answer sits in; for a bare
-request, the substitutions the tracked `paths` and `baseUrl` patterns allow. They
+**Witnesses.** Each record lists what could have answered its specifiers: for
+`./x` from `D`, the stem `x` in `D`, a stylesheet's `_x` too, and the stems
+`index` and `package` in `D/x` when `D/x` is a directory, a stylesheet's
+`_index` too, and, when a `package.json` there sends the lookup further, each
+path the resolver tried; for a resolved edge, its own stem and the `package`
+stem where it sits, and, on a directory's main file, that directory's stems and
+its name in its parent; for an import using project mappings, the same for each
+substitution its `paths` and `baseUrl` allow. A file added beside `x.ts` under
+another stem moves none of them. A language whose resolver reads a directory
+whole — a Java package, a Swift target — witnesses the directory, as a request
+naming the repository root does. They
 are derived from the request rather than from the answer, because a request that
-resolves to nothing is the one that starts resolving when a file appears. This is
-the mechanism the first trap narrows: with no readable alias patterns, a bare
-request witnesses only the directory its answer sits in.
+resolves to nothing is the one that starts resolving when a file appears.
+An unreadable project can therefore leave a mapped target out of this list.
 
 **Lookup.** O(s) map reads through the layers and one digest comparison. The
 scan checks the record cache before it checks the parse cache, so an unchanged
@@ -428,13 +443,17 @@ a font or an image), `declared-in` (a component to the file that declares it),
 `depends-on` (a package to a package its install resolved beneath it), and
 `depends` (a module to a file it names in `/// <depends path="…" />`, which it
 reads without importing).
-A request is `type` only when its statement is written `import type` or
-`export type`; `import { type T } from './t'` is a value import, because under
-`verbatimModuleSyntax` it still loads `./t` and the `tsconfig` that decides is
-not in the file. A re-export is `type` only when every statement republishing
-from that specifier is written `export type`. Because a component points at the file that declares it,
-one walk against the arrows from a changed file reaches every importer and every
-component in one pass.
+
+Every request from a declaration file is `type`. In an implementation file,
+an import or re-export with an inline type name can produce two edges for the
+same specifier. The runtime edge points to the implementation. The `type`
+edge points to the target the importing file's TypeScript project selects.
+`import { type T } from './t'` keeps the runtime request even with no value
+bindings because `verbatimModuleSyntax` preserves the load. A statement
+written `import type` or `export type` produces only a `type` request.
+
+Because a component points at the file that declares it, one walk against the
+arrows from a changed file reaches every importer and every component in one pass.
 
 **Files with unrecorded edges.** A bitmask marks the nodes whose edges could not
 all be enumerated, with the reason recorded alongside. No walk reads it; it is

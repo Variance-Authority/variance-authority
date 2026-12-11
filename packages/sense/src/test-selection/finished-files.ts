@@ -26,9 +26,10 @@ import type { CoveragePrecondition, CoverageTest, FilePhases } from './index.js'
 import type { RunCrossings } from './run-crossings.js';
 import { reportedDuration, reportedPhases, summedPhases } from './reported-time.js';
 import type { ExecutedModule } from './probes.js';
-import { BROWSER_JOURNAL } from './worker-source.js';
+import { META_KEY } from './meta-key.js';
 import type { RunnerContext, RunnerProject } from './governing-config.js';
 import { taskCases, type FinishedCase, type VitestAttempt } from './case-durations.js';
+import type { Failure } from './attempts-record.js';
 
 export interface RunnerTask {
   readonly filepath?: string;
@@ -50,19 +51,23 @@ export interface RunnerTask {
   readonly collectDuration?: number;
 }
 
+/** A test case Vitest 3 and 4 report, structurally. */
+export interface ReportedTest {
+  result: () => { readonly state: string; readonly errors?: readonly Failure[] | undefined };
+  readonly id?: string;
+  readonly fullName?: string;
+  /** `retryCount` and `repeatCount` are how many times Vitest 3 and 4 ran the case again. */
+  diagnostic?: () => { readonly duration?: number; readonly retryCount?: number; readonly repeatCount?: number } | undefined;
+  /** Vitest 5: every attempt of the case, as `vitestAttempts` reads them. */
+  attempts?: () => Iterable<VitestAttempt>;
+  meta?: () => object;
+}
+
 /** Vitest 3 and 4's reported test module, structurally, so the build pins no runner version. */
 export interface ReportedModule {
   readonly moduleId: string;
   readonly children: {
-    allTests: () => Iterable<{
-      result: () => { readonly state: string };
-      readonly id?: string;
-      readonly fullName?: string;
-      diagnostic?: () => { readonly duration?: number } | undefined;
-      /** Vitest 4.1 and later: every attempt of the case, as `vitestAttempts` reads them. */
-      attempts?: () => Iterable<VitestAttempt>;
-      meta?: () => object;
-    }>;
+    allTests: () => Iterable<ReportedTest>;
     /** Vitest 3 and 4 only; a suite holds the errors its own hooks threw. */
     allSuites?: () => Iterable<{ errors?: () => { readonly length: number } }>;
   };
@@ -153,7 +158,7 @@ interface PageDrains {
  * that left no journal.
  */
 export function carriedJournal(testFile: string, meta: object | undefined): Pick<FinishedFile, 'journal'> {
-  const carried = (meta as Record<string, unknown> | undefined)?.[BROWSER_JOURNAL];
+  const carried = (meta as Record<string, unknown> | undefined)?.[META_KEY];
   if (typeof carried !== 'object' || carried === null) return {};
   const { loaded, ran } = carried as Partial<PageDrains>;
   if (!Array.isArray(loaded) || !Array.isArray(ran)) return {};

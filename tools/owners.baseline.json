@@ -281,11 +281,6 @@
   },
   {
     "idiom": "code-unit-order",
-    "at": "packages/package/src/members.ts",
-    "count": 1
-  },
-  {
-    "idiom": "code-unit-order",
     "at": "packages/package/src/read-usage.ts",
     "count": 1
   },
@@ -420,8 +415,23 @@
     "count": 1
   },
   {
+    "idiom": "timer",
+    "at": "packages/sense/src/janus/repeated.ts",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
+    "at": "packages/sense/src/janus/supervised.ts",
+    "count": 2
+  },
+  {
     "idiom": "digest",
     "at": "packages/sense/src/story/format.cts",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
+    "at": "packages/sense/src/test-selection/case-breaks.cts",
     "count": 1
   },
   {

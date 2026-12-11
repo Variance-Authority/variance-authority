@@ -15,12 +15,16 @@ const FILES: [(&str, &str); 5] = [
 ];
 
 fn landed(from: &str, request: &str) -> Vec<String> {
-    let held: HashMap<&str, &str> = FILES.iter().copied().collect();
-    let known: HashMap<String, u32> = FILES.iter().map(|(path, _)| (*path).to_owned()).zip(0..).collect();
+    landed_in(&FILES, from, request)
+}
+
+fn landed_in(files: &[(&str, &str)], from: &str, request: &str) -> Vec<String> {
+    let held: HashMap<&str, &str> = files.iter().copied().collect();
+    let known: HashMap<String, u32> = files.iter().map(|(path, _)| (*path).to_owned()).zip(0..).collect();
     let parsing = |paths: &[&str]| paths.iter().map(|_| None).collect();
     let texting = |path: &str| held.get(path).map(|text| (*text).to_owned());
     let world = World::new(Some(&known), None).reading(&parsing, &texting);
-    resolve(&world, from, request)
+    resolve(&world, from, request, &mut Vec::new())
 }
 
 #[test]
@@ -49,6 +53,128 @@ fn falls_back_to_the_package_when_a_kotlin_name_is_not_a_filename() {
 #[test]
 fn is_silent_about_the_platform_and_the_dependency_graph() {
     assert!(landed("src/main/java/a/b/Thing.java", "java.util.List").is_empty());
+}
+
+/// Two files declare `a.log.Logger`: a stub under a test root, shorter than the
+/// real class's main root, and the real class.
+const COPIES: [(&str, &str); 8] = [
+    ("stub/pom.xml", ""),
+    ("library/logging/pom.xml", ""),
+    ("tools/pom.xml", ""),
+    ("stub/src/test/java/a/log/Logger.java", "package a.log;\nclass Logger {}\n"),
+    ("library/logging/src/main/java/a/log/Logger.java", "package a.log;\npublic class Logger {}\n"),
+    ("app/src/main/java/a/app/Service.java", "package a.app;\nimport a.log.Logger;\nclass Service {}\n"),
+    ("stub/src/test/java/a/log/LoggerUser.java", "package a.log;\nclass LoggerUser {}\n"),
+    ("tools/src/test/java/a/tools/ToolTest.java", "package a.tools;\nimport a.log.Logger;\nclass ToolTest {}\n"),
+];
+
+#[test]
+fn lands_a_main_import_on_the_main_copy_of_a_name_a_test_root_declares_too() {
+    assert_eq!(landed_in(&COPIES, "app/src/main/java/a/app/Service.java", "a.log.Logger"), ["library/logging/src/main/java/a/log/Logger.java"]);
+}
+
+#[test]
+fn lands_an_import_on_the_copy_in_the_importers_own_source_root() {
+    assert_eq!(landed_in(&COPIES, "stub/src/test/java/a/log/LoggerUser.java", "a.log.Logger"), ["stub/src/test/java/a/log/Logger.java"]);
+}
+
+#[test]
+fn lands_a_test_import_on_the_main_copy_before_another_modules_test_copy() {
+    assert_eq!(landed_in(&COPIES, "tools/src/test/java/a/tools/ToolTest.java", "a.log.Logger"), ["library/logging/src/main/java/a/log/Logger.java"]);
+}
+
+#[test]
+fn lands_on_every_copy_that_nothing_tells_apart() {
+    let files = [
+        ("one/src/main/java/a/log/Logger.java", "package a.log;\nclass Logger {}\n"),
+        ("two/src/main/java/a/log/Logger.java", "package a.log;\nclass Logger {}\n"),
+        ("app/src/main/java/a/app/Service.java", "package a.app;\nclass Service {}\n"),
+    ];
+    assert_eq!(
+        landed_in(&files, "app/src/main/java/a/app/Service.java", "a.log.Logger"),
+        ["one/src/main/java/a/log/Logger.java", "two/src/main/java/a/log/Logger.java"]
+    );
+}
+
+#[test]
+fn lands_a_test_import_on_the_main_copy_before_a_test_copy_under_the_same_folder() {
+    let files = [
+        ("x/a/src/test/java/p/UserTest.java", "package p;\nimport q.Logger;\nclass UserTest {}\n"),
+        ("x/b/src/test/java/q/Logger.java", "package q;\nclass Logger {}\n"),
+        ("shared/src/main/java/q/Logger.java", "package q;\npublic class Logger {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "x/a/src/test/java/p/UserTest.java", "q.Logger"), ["shared/src/main/java/q/Logger.java"]);
+}
+
+#[test]
+fn lands_on_both_copies_in_other_modules_whatever_folder_they_share() {
+    let files = [
+        ("services/a/build.gradle", ""),
+        ("services/a/src/main/java/p/User.java", "package p;\nimport q.Logger;\nclass User {}\n"),
+        ("services/b/build.gradle", ""),
+        ("libs/log/build.gradle", ""),
+        ("services/b/src/main/java/q/Logger.java", "package q;\nclass Logger {}\n"),
+        ("libs/log/src/main/java/q/Logger.java", "package q;\npublic class Logger {}\n"),
+    ];
+    assert_eq!(
+        landed_in(&files, "services/a/src/main/java/p/User.java", "q.Logger"),
+        ["libs/log/src/main/java/q/Logger.java", "services/b/src/main/java/q/Logger.java"]
+    );
+}
+
+#[test]
+fn lands_an_import_on_the_copy_in_the_importers_own_module() {
+    let files = [
+        ("app/build.gradle", ""),
+        ("app/src/main/java/p/User.java", "package p;\nimport q.Logger;\nclass User {}\n"),
+        ("app/src/generated/java/q/Logger.java", "package q;\nclass Logger {}\n"),
+        ("lib/build.gradle", ""),
+        ("lib/src/main/java/q/Logger.java", "package q;\npublic class Logger {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "app/src/main/java/p/User.java", "q.Logger"), ["app/src/generated/java/q/Logger.java"]);
+}
+
+#[test]
+fn reads_a_module_named_tests_as_main_code() {
+    let files = [
+        ("stub/src/test/java/q/Logger.java", "package q;\nclass Logger {}\n"),
+        ("tests/pom.xml", ""),
+        ("tests/src/main/java/q/Logger.java", "package q;\npublic class Logger {}\n"),
+        ("app/src/main/java/p/User.java", "package p;\nimport q.Logger;\nclass User {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "app/src/main/java/p/User.java", "q.Logger"), ["tests/src/main/java/q/Logger.java"]);
+}
+
+#[test]
+fn lands_a_test_import_on_its_own_modules_other_test_root_before_a_main_copy_elsewhere() {
+    let files = [
+        ("m/build.gradle", ""),
+        ("m/src/test/java/p/UserTest.java", "package p;\nimport q.Fake;\nclass UserTest {}\n"),
+        ("m/src/test/kotlin/q/Fake.kt", "package q\nclass Fake\n"),
+        ("lib/src/main/java/q/Fake.java", "package q;\npublic class Fake {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "m/src/test/java/p/UserTest.java", "q.Fake"), ["m/src/test/kotlin/q/Fake.kt"]);
+}
+
+#[test]
+fn lands_a_test_import_on_its_modules_main_copy_before_its_test_copy() {
+    let files = [
+        ("m/build.gradle", ""),
+        ("m/src/test/java/p/UserTest.java", "package p;\nimport q.Logger;\nclass UserTest {}\n"),
+        ("m/src/main/java/q/Logger.java", "package q;\npublic class Logger {}\n"),
+        ("m/src/test/kotlin/q/Logger.kt", "package q;\nclass Logger\n"),
+    ];
+    assert_eq!(landed_in(&files, "m/src/test/java/p/UserTest.java", "q.Logger"), ["m/src/main/java/q/Logger.java"]);
+}
+
+#[test]
+fn lands_on_the_java_file_when_one_root_holds_a_kotlin_file_of_the_same_name() {
+    let files = [
+        ("src/main/java/a/Foo.java", "package a;\npublic class Foo {}\n"),
+        ("src/main/java/a/Foo.kt", "package a\nfun helper() {}\n"),
+        ("src/main/java/b/User.java", "package b;\nimport a.Foo;\nclass User {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "src/main/java/b/User.java", "a.Foo"), ["src/main/java/a/Foo.java"]);
 }
 
 /// Not a case of its own in `jvm.test.ts`: `packageOf`'s pattern, line-anchored and ASCII.
@@ -80,8 +206,94 @@ fn derives_the_same_roots_on_one_thread_as_on_many() {
         pool.install(|| super::roots(&World::new(Some(&known), None).reading(&parsing, &texting)))
     };
     let alone = built(1);
-    assert!(alone.contains(&"m00/src/main/java".to_owned()) && alone.contains(&"m63/odd".to_owned()));
+    assert!(alone.0.contains(&"m00/src/main/java".to_owned()) && alone.0.contains(&"m63/odd".to_owned()));
     for round in 0..16 {
         assert_eq!(built(8), alone, "round {round}");
     }
+}
+
+#[test]
+fn reads_no_module_from_a_build_file_at_the_top_of_the_repository() {
+    let files = [
+        ("pom.xml", ""),
+        ("a/src/test/java/p/UserTest.java", "package p;\nimport q.Logger;\nclass UserTest {}\n"),
+        ("b/src/test/java/q/Logger.java", "package q;\nclass Logger {}\n"),
+        ("c/pom.xml", ""),
+        ("c/src/main/java/q/Logger.java", "package q;\npublic class Logger {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "a/src/test/java/p/UserTest.java", "q.Logger"), ["c/src/main/java/q/Logger.java"]);
+}
+
+#[test]
+fn reads_a_project_under_a_modules_test_resources_as_tests() {
+    let files = [
+        ("plugin/pom.xml", ""),
+        ("plugin/src/test/resources/projects/demo/pom.xml", ""),
+        ("plugin/src/test/resources/projects/demo/src/main/java/q/Logger.java", "package q;\nclass Logger {}\n"),
+        ("lib/pom.xml", ""),
+        ("lib/src/main/java/q/Logger.java", "package q;\npublic class Logger {}\n"),
+        ("app/pom.xml", ""),
+        ("app/src/main/java/p/User.java", "package p;\nimport q.Logger;\nclass User {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "app/src/main/java/p/User.java", "q.Logger"), ["lib/src/main/java/q/Logger.java"]);
+}
+
+#[test]
+fn reads_the_importers_own_root_from_its_package_line() {
+    let files = [
+        ("app/pom.xml", ""),
+        ("app/src/main/java/a/Loose.java", "class Loose {}\n"),
+        ("app/src/main/java/a/b/User.java", "package a.b;\nimport q.Logger;\nclass User {}\n"),
+        ("app/src/main/java/q/Logger.java", "package q;\npublic class Logger {}\n"),
+        ("app/src/generated/java/q/Logger.java", "package q;\npublic class Logger {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "app/src/main/java/a/b/User.java", "q.Logger"), ["app/src/main/java/q/Logger.java"]);
+}
+
+/// A miss probes each root for the name's file, so the roots asked are those
+/// whose directory for the package holds a JVM file, never every root that
+/// holds the top-level name: forty modules under `com` add no probe.
+#[test]
+fn a_package_is_asked_only_of_the_roots_whose_directory_for_it_holds_a_jvm_file() {
+    let mut files: Vec<(String, String)> = vec![
+        ("app/src/main/java/com/acme/app/Service.java".to_owned(), "package com.acme.app;\nclass Service {}\n".to_owned()),
+        ("app/src/test/java/com/acme/app/ServiceTest.java".to_owned(), "package com.acme.app;\nclass ServiceTest {}\n".to_owned()),
+        // Declared one level up, so `com` is a root, and `""` holds `com/acme` too.
+        ("com/acme/Odd.java".to_owned(), "package acme;\nclass Odd {}\n".to_owned()),
+        ("a/Top.java".to_owned(), "package a;\nclass Top {}\n".to_owned()),
+        // No package line, so its own directory is a root holding the empty package.
+        ("lib/Loose.java".to_owned(), "class Loose {}\n".to_owned()),
+    ];
+    files.extend((0..40).map(|at| (format!("m{at}/src/main/java/com/acme/m{at}/Other.java"), format!("package com.acme.m{at};\nclass Other {{}}\n"))));
+    let known: HashMap<String, u32> = files.iter().map(|(path, _)| path.clone()).zip(0..).collect();
+    let parsing = |paths: &[&str]| paths.iter().map(|_| None).collect();
+    let texting = |path: &str| files.iter().find(|(file, _)| file == path).map(|(_, text)| text.clone());
+    let world = World::new(Some(&known), None).reading(&parsing, &texting);
+    let index = super::index(&world);
+    assert_eq!(index.holding_package("com/acme/app").collect::<Vec<_>>(), ["app/src/main/java", "app/src/test/java"]);
+    assert_eq!(index.holding_package("com/acme").collect::<Vec<_>>(), [""]);
+    assert_eq!(index.holding_package("acme").collect::<Vec<_>>(), ["com"]);
+    assert_eq!(index.holding_package("com").count(), 0);
+    assert_eq!(index.holding_package("").collect::<Vec<_>>(), ["lib"]);
+}
+
+/// A nested name that matches no file is witnessed at each prefix a file
+/// could take, in the roots that hold that prefix's package: an `Outer.java`
+/// added beside the importer's package would be the file `a.b.Outer.Inner` means.
+/// A root's own directory is never asked for a dotted name, since a type in
+/// the unnamed package cannot be imported.
+#[test]
+fn a_nested_name_that_matches_no_file_is_witnessed_at_each_prefix_in_the_roots_holding_it() {
+    let world_files = [
+        ("lib/Loose.java", "class Loose {}\n"),
+        ("src/main/java/a/b/Thing.java", "package a.b;\npublic class Thing {}\n"),
+        ("src/test/java/a/b/ThingTest.java", "package a.b;\nclass ThingTest {}\n"),
+    ];
+    let known: HashMap<String, u32> = world_files.iter().map(|(path, _)| (*path).to_owned()).zip(0..).collect();
+    let parsing = |paths: &[&str]| paths.iter().map(|_| None).collect();
+    let texting = |path: &str| world_files.iter().find(|(file, _)| *file == path).map(|(_, text)| (*text).to_owned());
+    let world = World::new(Some(&known), None).reading(&parsing, &texting);
+    let mut tried = Vec::new();
+    assert!(resolve(&world, "src/main/java/a/b/Thing.java", "a.b.Outer.Inner", &mut tried).is_empty());
+    assert_eq!(tried, ["src/main/java/a/b/Outer.java", "src/test/java/a/b/Outer.java"]);
 }

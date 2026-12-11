@@ -1,0 +1,167 @@
+use super::*;
+
+/// Each guard as `function param subject test operator literal line`.
+fn guards(source: &str) -> Vec<String> {
+    guards_of(source, "f.ts")
+        .expect("it parses")
+        .into_iter()
+        .flat_map(|function| {
+            let name = function.address.split('\0').next().unwrap_or_default().to_owned();
+            function.guards.into_iter().map(move |it| {
+                let operator = it.operator.unwrap_or_default();
+                let literal = it.literal.unwrap_or_default();
+                let returned = it.returned.map_or(String::new(), |call| format!("= {call}"));
+                format!("{name} {} {returned} {} {} {operator} {literal} {}", it.name, it.subject, it.test, it.line).split_whitespace().collect::<Vec<_>>().join(" ")
+            })
+        })
+        .collect()
+}
+
+/// Each function as its address, with `\0` shown as `/`, and its parameters.
+fn parameters(source: &str) -> Vec<String> {
+    guards_of(source, "f.ts")
+        .expect("it parses")
+        .into_iter()
+        .map(|function| format!("{} ({})", function.address.replace('\0', "/"), function.parameters.join(", ")))
+        .collect()
+}
+
+#[test]
+fn a_parameter_tested_for_truthiness_and_compared_with_a_literal_is_named_with_its_line() {
+    let source = "export function pay(n: number, s: string) {\n  if (n > 0) return s;\n  if (!s) return '';\n  return n === -1 ? 'x' : s;\n}\n";
+    assert_eq!(guards(source), ["pay n value compare > 0 2", "pay s value truthy 3", "pay n value compare === -1 4"]);
+}
+
+#[test]
+fn a_literal_on_the_left_is_read_from_the_parameter_s_side() {
+    let source = "export function f(n: number) { return 0 < n; }\n";
+    assert_eq!(guards(source), ["f n value compare > 0 1"]);
+}
+
+#[test]
+fn typeof_length_and_coalescing_are_each_a_guard_and_a_plain_member_read_is_none() {
+    let source = "export function f(a: unknown, b: string[], c?: { x: number }) {\n  if (typeof a === 'string') return b.length > 1;\n  return c?.x ?? b[0];\n}\n";
+    assert_eq!(guards(source), ["f a typeof compare === \"string\" 2", "f b length compare > 1 2", "f c value nullish 3"]);
+}
+
+#[test]
+fn a_comparison_with_no_literal_or_an_infinite_one_and_a_written_parameter_are_no_guard() {
+    let source = "export function f(a: number, b: number, n?: number) {\n  n = n ?? 0;\n  if (n > 0) return a;\n  if (a > 1e999) return b;\n  return a === b;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
+fn every_function_is_named_with_its_parameters_and_a_generator_with_none() {
+    let source = "export function f(a: number, { b }: { b: string }, ...c: number[]) { return a; }\nexport function* g(n: number) { if (n) yield n; }\nexport function h() { return 1; }\n";
+    assert_eq!(parameters(source), ["f/entry/1 (a, b, c)", "g/entry/1 ()", "h/entry/1 ()"]);
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_local_of_a_parameter_s_name_is_not_the_parameter() {
+    let source = "export function f(n: number) {\n  const g = () => { const n = 1; return n > 0; };\n  return g;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_destructured_parameter_is_guarded_by_its_binding_and_in_a_nested_function() {
+    let source = "export function f({ id }: { id?: string }) {\n  return () => (id ? id : null);\n}\n";
+    assert_eq!(guards(source), ["f id value truthy 2"]);
+}
+
+#[test]
+fn an_undefined_the_module_declares_is_no_literal() {
+    let source = "const undefined = 0;\nexport function f(n: number) { return n === undefined; }\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
+fn an_optional_call_of_a_parameter_is_a_nullish_guard() {
+    let source = "export function f(cb?: () => void) {\n  cb?.();\n}\n";
+    assert_eq!(guards(source), ["f cb value nullish 2"]);
+}
+
+#[test]
+fn a_member_write_or_a_mutating_call_drops_only_the_length_guards_of_its_parameter() {
+    let source = "export function f(xs: number[], ys: number[], zs: number[]) {\n  xs.push(1);\n  ys[0] = 2;\n  if (xs.length > 1 || zs.length > 1) return ys.length === 0;\n  return !xs;\n}\n";
+    assert_eq!(guards(source), ["f zs length compare > 1 4", "f xs value truthy 5"]);
+}
+
+#[test]
+fn a_fill_keeps_the_length_guard_of_what_it_fills() {
+    let source = "export function f(xs: number[]) {\n  xs.fill(0);\n  return xs.length === 0;\n}\n";
+    assert_eq!(guards(source), ["f xs length compare === 0 3"]);
+}
+
+#[test]
+fn a_generator_is_said_to_be_one() {
+    let source = "export function* g(n: number) { if (n) yield n; }\nexport function h(n: number) { return n; }\n";
+    let generators: Vec<bool> = guards_of(source, "f.ts").expect("it parses").into_iter().map(|function| function.generator).collect();
+    assert_eq!(generators, [true, false]);
+}
+
+#[test]
+fn a_property_or_an_element_a_guard_tests_is_named_by_its_path() {
+    let source = "export function f(o: object, key: unknown[]) {\n  if (o.constructor === undefined) return true;\n  return key[1] ? o.x : null;\n}\n";
+    assert_eq!(guards(source), ["f o.constructor value compare === undefined 2", "f key[1] value truthy 3"]);
+}
+
+#[test]
+fn a_member_of_a_path_tests_it_and_a_local_that_holds_a_path_is_the_path() {
+    let source = "export function f(o: object, s: { copy_?: object }, k: string) {\n  const ctor = o.constructor;\n  if (ctor === undefined) return ctor;\n  delete s.copy_[k];\n  return o[k] || ctor.prototype;\n}\n";
+    assert_eq!(guards(source), ["f o.constructor value compare === undefined 3", "f s.copy_ value member 4", "f o.constructor value member 5"]);
+}
+
+#[test]
+fn a_local_written_or_of_a_path_written_holds_no_path() {
+    let source = "export function f(o: { a?: object; b?: object }) {\n  let a = o.a;\n  a = {};\n  const b = o.b;\n  o.b = {};\n  return a.x || b.y;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_path_written_has_no_guard_and_an_element_has_none_once_its_array_s_length_changes() {
+    let source = "export function f(o: { a?: number; b?: number }, xs: number[]) {\n  o.a = 1;\n  xs.push(1);\n  return o.a || o.b || xs[0];\n}\n";
+    assert_eq!(guards(source), ["f o.b value truthy 4"]);
+}
+
+#[test]
+fn a_mutator_named_in_brackets_moves_the_elements_as_a_dotted_one_does() {
+    let source = "export function f(xs: number[]) {\n  xs['reverse']();\n  return xs[0] === 2 || xs.length > 1;\n}\n";
+    assert_eq!(guards(source), ["f xs length compare > 1 3"]);
+}
+
+#[test]
+fn a_reordered_array_keeps_its_length_guard_and_no_element_guard_and_a_computed_write_drops_every_path() {
+    let source = "export function f(xs: number[], o: { a?: number }, k: string) {\n  xs.sort();\n  o[k] = 1;\n  if (xs[0] || o.a) return 1;\n  return xs.length > 1;\n}\n";
+    assert_eq!(guards(source), ["f xs length compare > 1 5"]);
+}
+
+#[test]
+fn a_local_assigned_once_what_a_call_or_its_await_returned_is_guarded_by_the_call() {
+    let source = "export async function box(value: string) {\n  const parts = split(value);\n  if (parts.length === 0) return null;\n  const got = await load(\n    value,\n  );\n  return typeof got === 'string' ? parts[0] : null;\n}\n";
+    assert_eq!(guards(source), ["box parts = split(value) length compare === 0 3", "box got = load(…) typeof compare === \"string\" 7"]);
+}
+
+#[test]
+fn a_local_written_again_or_whose_name_the_function_binds_twice_or_read_below_is_no_guard() {
+    let source = "export function f(a: string) {\n  let n = count(a);\n  n += 1;\n  if (n) return 1;\n  const o = read(a);\n  if (o.k) return 2;\n  { const a = g(); if (a) return 3; }\n  { const b = g(); if (b) return 4; }\n  { const b = h(); if (b) return 5; }\n  for (const c = g(); c; ) return 6;\n  return 0;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_local_shares_its_name_with_one_written_again_and_is_no_guard() {
+    let source = "export function f(a: string) {\n  { let b = g(a); b = h(b); }\n  { const b = g(a); if (b) return 1; }\n  return 0;\n}\n";
+    assert_eq!(guards(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_local_a_call_returned_whose_length_a_method_changes_keeps_no_length_guard() {
+    let source = "export function f(a: string) {\n  const xs = list(a);\n  xs.push(1);\n  if (xs) return xs.length > 1;\n  return false;\n}\n";
+    assert_eq!(guards(source), ["f xs = list(a) value truthy 4"]);
+}
+
+#[test]
+fn a_local_an_optional_call_returned_is_guarded_by_the_call_however_long_its_letters() {
+    let source = "export async function f(a: string) {\n  const hit = await cache?.get(a);\n  if (hit) return 1;\n  const naïveté = ééééééééééééééééééé(a);\n  return naïveté ? 2 : 0;\n}\n";
+    assert_eq!(guards(source), ["f hit = cache?.get(a) value truthy 3", "f naïveté = ééééééééééééééééééé(a) value truthy 5"]);
+}

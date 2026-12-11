@@ -201,9 +201,6 @@
   "docs/performance.md lead": [
     29
   ],
-  "docs/polyglot.md lead": [
-    32
-  ],
   "docs/presentation-reference.md lead": [
     17
   ],
@@ -230,9 +227,6 @@
   ],
   "docs/source-index.md lead": [
     17
-  ],
-  "docs/source.md lead": [
-    19
   ],
   "docs/stabilization.md lead": [
     18
@@ -387,9 +381,6 @@
   ],
   "packages/cli/src/commands/accept-message.ts overview": [
     19
-  ],
-  "packages/cli/src/commands/accept.test.ts block": [
-    6
   ],
   "packages/cli/src/commands/accept.ts overview": [
     36
@@ -808,7 +799,6 @@
   ],
   "packages/cli/src/exit.ts docblock": [
     45,
-    15,
     14
   ],
   "packages/cli/src/exit.ts overview": [
@@ -1492,9 +1482,6 @@
   "packages/ioc/src/reset/state.ts docblock": [
     13
   ],
-  "packages/isolator/README.md lead": [
-    24
-  ],
   "packages/isolator/src/jest.ts overview": [
     21
   ],
@@ -1689,9 +1676,6 @@
   ],
   "packages/package/src/manifest.ts docblock": [
     12
-  ],
-  "packages/package/src/members.ts docblock": [
-    30
   ],
   "packages/package/src/use.ts overview": [
     23
@@ -2371,9 +2355,6 @@
   "packages/sense/src/conditions.ts overview": [
     19
   ],
-  "packages/sense/src/declaration-siblings.test.ts overview": [
-    16
-  ],
   "packages/sense/src/emitted.ts overview": [
     20
   ],
@@ -2404,7 +2385,7 @@
     23
   ],
   "packages/sense/src/instrument/story-tap.cts overview": [
-    65
+    61
   ],
   "packages/sense/src/journeys-share.measure.ts overview": [
     21
@@ -2434,7 +2415,7 @@
     14
   ],
   "packages/sense/src/read.ts overview": [
-    54
+    53
   ],
   "packages/sense/src/resolve.test.ts block": [
     8
@@ -2579,9 +2560,6 @@
   "packages/sense/src/test-selection/coverage-distance.ts overview": [
     16
   ],
-  "packages/sense/src/test-selection/coverage-file.ts docblock": [
-    13
-  ],
   "packages/sense/src/test-selection/coverage-rows.ts block": [
     10
   ],
@@ -2718,10 +2696,6 @@
   ],
   "packages/sense/src/test-selection/jest-reporter.ts block": [
     9
-  ],
-  "packages/sense/src/test-selection/jest-setup.cts docblock": [
-    18,
-    11
   ],
   "packages/sense/src/test-selection/jest-setup.cts overview": [
     28
@@ -2908,9 +2882,6 @@
   "packages/sense/src/test-selection/reverse.test.ts block": [
     8
   ],
-  "packages/sense/src/test-selection/reverse.ts docblock": [
-    12
-  ],
   "packages/sense/src/test-selection/route.ts overview": [
     19
   ],
@@ -3035,7 +3006,6 @@
   "packages/sense/src/test-selection/vitest.integration.test.ts block": [
     7,
     7,
-    6,
     6
   ],
   "packages/sense/src/test-selection/vitest.test.ts block": [
@@ -3501,9 +3471,6 @@
   "packages/tribunal/src/ui/declarations.tsx overview": [
     22
   ],
-  "packages/tribunal/src/ui/difference.ts docblock": [
-    12
-  ],
   "packages/tribunal/src/ui/difference.ts overview": [
     27
   ],
@@ -3593,7 +3560,7 @@
     14
   ],
   "packages/tribunal/src/ui/review.tsx overview": [
-    43
+    41
   ],
   "packages/tribunal/src/ui/root.tsx overview": [
     17

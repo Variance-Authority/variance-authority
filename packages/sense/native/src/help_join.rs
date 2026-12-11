@@ -16,7 +16,7 @@ use rayon::prelude::*;
 
 use crate::help_mention::{mention, Mention};
 use crate::help_names::PublishedName;
-use crate::help_readme::{nearest, readmes};
+use crate::help_readme::{nearest, readmes_with_inputs};
 use crate::help_store::{EntryRef, MentionRef, OpeningRef, PackageRef, Packages, UseRef};
 use crate::help_usage::NameUse;
 use crate::order::code_unit;
@@ -53,6 +53,10 @@ const RUN: usize = 1 << 14;
 /// `root` names them, looked up once per declaring file and name. `Err` names
 /// a README that is there and could not be read.
 pub(crate) fn mentions<'a>(root: &Path, names: &'a [Vec<PublishedName>]) -> Result<Mentions<'a>, String> {
+    mentions_with_inputs(root, names).map(|(held, _)| held)
+}
+
+pub(crate) fn mentions_with_inputs<'a>(root: &Path, names: &'a [Vec<PublishedName>]) -> Result<(Mentions<'a>, Vec<crate::publication_inputs::Input>), String> {
     let mut asked: Vec<(&str, &str)> = Vec::new();
     let mut seen: HashSet<(&str, &str)> = HashSet::new();
     for name in names.iter().flatten() {
@@ -62,18 +66,18 @@ pub(crate) fn mentions<'a>(root: &Path, names: &'a [Vec<PublishedName>]) -> Resu
             }
         }
     }
-    let held = readmes(root, asked.iter().map(|(at, _)| *at))?;
-    Ok(asked
+    let (held, inputs) = readmes_with_inputs(root, asked.iter().map(|(at, _)| *at))?;
+    Ok((asked
         .into_par_iter()
         .filter_map(|(at, name)| Some(((at, name), mention(nearest(&held, at)?, name)?)))
-        .collect())
+        .collect(), inputs))
 }
 
 /// Every package of `skeleton`, its openings' entries joined: `names` holds
 /// each opening's names, flat in the skeleton's order, and `uses` every use
-/// through an opened key. Entries are ordered by how many packages reach for
-/// them, then how often, then by name in code units. Joined a run of packages
-/// at a time, as the encoder asks.
+/// through an opened key. Who uses an entry and how often is not joined here:
+/// a reader counts it off the sites. Joined a run of packages at a time, as
+/// the encoder asks.
 pub(crate) struct Joined<'a> {
     skeleton: Vec<Skeleton<'a>>,
     names: &'a [Vec<PublishedName>],
@@ -159,7 +163,7 @@ impl Packages for Joined<'_> {
             let openings: Vec<OpeningRef> = flat
                 .par_iter()
                 .zip(self.names[first..opening].par_iter())
-                .map(|((owner, opening, at), names)| self.opening_of(owner.name, opening, names, *at, self.grouped.get(format!("{} {}", owner.name, opening.subpath).as_str())))
+                .map(|((owner, opening, at), names)| self.opening_of(opening, names, *at, self.grouped.get(format!("{} {}", owner.name, opening.subpath).as_str())))
                 .collect();
             let mut openings = openings.into_iter();
             let run: Vec<PackageRef> = owners
@@ -185,15 +189,13 @@ fn several(name: &PublishedName) -> String {
 impl<'a> Joined<'a> {
     fn opening_of<'s>(
         &'s self,
-        owner: &'s str,
         opening: &OpeningSkeleton<'s>,
         names: &'s [PublishedName],
         at: usize,
         by_name: Option<&HashMap<&'s str, Vec<&'s NameUse>>>,
     ) -> OpeningRef<'s> {
         let held = |name: &str| by_name.and_then(|by_name| by_name.get(name)).map_or(&[][..], Vec::as_slice);
-        let mut entries: Vec<EntryRef> = names.iter().zip(&self.kind_of[at..at + names.len()]).map(|(name, kind)| self.entry_of(owner, name, *kind, held(&name.name))).collect();
-        entries.sort_by(|a, b| b.used_by.len().cmp(&a.used_by.len()).then(b.uses.cmp(&a.uses)).then_with(|| code_unit(a.name, b.name)));
+        let entries: Vec<EntryRef> = names.iter().zip(&self.kind_of[at..at + names.len()]).map(|(name, kind)| self.entry_of(name, *kind, held(&name.name))).collect();
         OpeningRef {
             subpath: opening.subpath,
             source: opening.source,
@@ -204,10 +206,9 @@ impl<'a> Joined<'a> {
     }
 
     /// One name's entry: the first kind carries the place and the prose, and the
-    /// rest their word; a read off the module's `default` is no use, and a
-    /// package's own reads are counted in `uses` but not in `used_by`. `kind`
-    /// is the name's place in `kinds`, as `kind_of` holds it.
-    fn entry_of<'s>(&'s self, owner: &'s str, name: &'s PublishedName, kind: u32, held: &[&'s NameUse]) -> EntryRef<'s> {
+    /// rest their word; a read off the module's `default` is kept apart from
+    /// the sites. `kind` is the name's place in `kinds`, as `kind_of` holds it.
+    fn entry_of<'s>(&'s self, name: &'s PublishedName, kind: u32, held: &[&'s NameUse]) -> EntryRef<'s> {
         // `new` refused a name with no kinds.
         let first = &name.kinds[0];
         let kind = match kind {
@@ -216,8 +217,6 @@ impl<'a> Joined<'a> {
         };
         let defaulted = |held: &NameUse| held.through.is_some() && held.through_default;
         let (through_default, sites): (Vec<&NameUse>, Vec<&NameUse>) = held.iter().copied().partition(|held| defaulted(held));
-        let mut by: HashSet<&str> = HashSet::new();
-        let used_by = sites.iter().map(|site| site.by.as_str()).filter(|site| *site != owner && by.insert(site)).collect();
         let mention = match first.doc {
             Some(_) => None,
             None => self.mentions.get(&(first.at.as_str(), name.name.as_str())),
@@ -230,8 +229,6 @@ impl<'a> Joined<'a> {
             line: first.line,
             signature: first.signature.as_deref(),
             doc: first.doc.as_deref(),
-            used_by,
-            uses: sites.len() as u32,
             sites: sites.into_iter().map(UseRef::site).collect(),
             through_default: through_default.into_iter().map(UseRef::site).collect(),
             mention: mention.map(|held| MentionRef {

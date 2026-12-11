@@ -14,7 +14,13 @@ type Root = ReturnType<typeof createRoot>;
 const COMMIT = Symbol.for('variance-authority.story.page-commit');
 const OWNER = Symbol.for('variance-authority.story.page-owner');
 const NOTE = Symbol.for('variance-authority.story.note');
-const realm = globalThis as { [COMMIT]?: () => void; [OWNER]?: (node: Node) => string | undefined; [NOTE]?: (text: string) => void };
+const INSTANCE = Symbol.for('variance-authority.story.instance');
+const realm = globalThis as {
+  [COMMIT]?: () => void;
+  [OWNER]?: (node: Node) => string | undefined;
+  [NOTE]?: (text: string) => void;
+  [INSTANCE]?: () => { readonly instance: number; readonly render: number; readonly component: object } | undefined;
+};
 
 let container: HTMLDivElement;
 let root: Root;
@@ -68,6 +74,16 @@ describe('what React tells the story about the page', () => {
     expect(realm[OWNER]?.(container.querySelector('button')!)).toBe('Dialog');
     expect(realm[OWNER]?.(container.querySelector('main')!)).toBe('App');
     expect(realm[OWNER]?.(container)).toBeUndefined();
+  });
+
+  it('answers a call which instance is rendering, from the React that loaded after it, and nobody between renders', async () => {
+    const seen: ReturnType<NonNullable<(typeof realm)[typeof INSTANCE]>>[] = [];
+    const Row = (_: { n: number }): null => (seen.push(realm[INSTANCE]?.()), null);
+    for (const n of [1, 2]) await act(async () => root.render(h(Row, { n })));
+
+    expect(seen.map((one) => [one?.component, one?.render])).toEqual([[Row, 1], [Row, 2]]);
+    expect(seen[1]?.instance).toBe(seen[0]?.instance);
+    expect(realm[INSTANCE]?.()).toBeUndefined();
   });
 
   it('tells the story at the commit a boundary shows its fallback, through the channel the realm holds then', async () => {

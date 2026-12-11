@@ -112,7 +112,8 @@ impl<'l> Loads<'l> {
             self.unread_required += 1;
             return None;
         };
-        self.required.push(self.request(value, Kind::Imports, reference.span.start));
+        let kind = if it.import_kind.is_type() { Kind::Type } else { Kind::Imports };
+        self.required.push(self.request(value, kind, reference.span.start));
         Some(self.required.len() as u32 - 1)
     }
 

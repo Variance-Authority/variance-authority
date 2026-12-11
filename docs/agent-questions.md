@@ -25,7 +25,7 @@ A missing domain is unavailable, never an empty measurement.
 | current workspace source | What does this package publish, and what do other packages import from it? | `variance ask entrypoint --package <name>` | `docs_entrypoint` on the workspace API server |
 | current workspace source | Where is this symbol already used, and what shows how to call it? | `variance ask uses --name <name>` | `docs_uses` on the workspace API server |
 | current workspace source | What rests on this file or this name through imports, at any depth, and by which chain? | `variance ask discover --to <path>` or `--to <file>#<name>` | `docs_discover` on the workspace API server |
-| current workspace source | Which lines in the files this path reaches match this pattern, or, past 20 of them, which folders and files hold them, below the first 10? Where none does, which does the nearest folder around the path reach? | `variance ask grep --query <pattern> --from <path> [--limit <n>] [--offset <n>]` | `docs_grep` on the workspace API server |
+| current workspace source | Which lines in the files this path reaches match this pattern, or, past 20 of them, which folders and files hold them, below the first 10? Where none does, which does the nearest folder around the path reach? Where neither the path nor any folder around it holds a name as written, which lines hold it in another notation or a letter off? | `variance ask grep --query <pattern> --from <path> [--limit <n>] [--offset <n>]` | `docs_grep` on the workspace API server |
 | current workspace source | What is the name for the thing I can only describe, in the part of the repository I am working in? | `variance ask search --query <word> --from <path>` | `docs_search` on the workspace API server |
 | current workspace source | What are the parts of this repository, and which packages does each one put in front? | `variance ask orient [--area <id>]` | `docs_orient` with no `files` on the workspace API server |
 | current workspace source | What do these files declare and on which lines, which declarations is a line in, which packages are they in, what crosses their edges, which tests ran them, and what calls into them? | `variance ask orient --files <path>[:<line>][,...]` | `docs_orient` on the workspace API server |
@@ -69,8 +69,8 @@ Framework file formats and bundler-only aliases are not read yet: a Vue or
 Svelte single-file component is not indexed, so nothing it declares or imports
 is answered; the files an Angular component names in `templateUrl` and
 `styleUrls` are not linked to it; and an import through an alias declared only
-in a bundler's configuration resolves to no file, where one declared as `paths`
-in a `tsconfig` does. [The source scan's limits](source.md#limits) say what each
+in a bundler's configuration resolves to no file.
+[The source scan's limits](source.md#limits) say what each
 leaves out.
 
 When the workspace also holds Python, Rust, Java, Kotlin or Swift files,

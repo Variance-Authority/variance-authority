@@ -3,6 +3,7 @@
 //! whether it is a test.
 
 use std::collections::HashSet;
+use std::path::{Component, Path};
 use std::sync::LazyLock;
 
 use napi_derive::napi;
@@ -71,6 +72,12 @@ pub(crate) fn package_owner<'a>(packages: &HashSet<String>, file: &'a str) -> &'
     "."
 }
 
+/// Whether `file` is a test as its owner reads it: the part below `owner`, so
+/// an owner whose own name is `tests` does not make every file of it one.
+pub(crate) fn is_test_below(owner: &str, file: &str) -> bool {
+    is_test_path(if owner == "." { file } else { &file[owner.len() + 1..] })
+}
+
 /// A file named as a test, in any language.
 const TEST_NAMED: &str = r"\.(test|spec|cy|e2e|stories|story)\.[cm]?[jt]sx?$|_test\.(go|py|[cm]?[jt]sx?)$|(^|/)test_[^/]+\.py$|_spec\.rb$|[a-z0-9]Tests?\.(java|kt)$";
 
@@ -105,3 +112,16 @@ pub struct TestPathPatterns {
 pub fn test_path_patterns() -> TestPathPatterns {
     TestPathPatterns { named: TEST_NAMED.to_owned(), with_the_tests: WITH_THE_TESTS.to_owned() }
 }
+
+/// `path` as checkouts of one repository compare it: relative to the first of `roots` it lies under, absolute where it
+/// lies under none of them or in `.git`. Git's own files are the repository's, not the checkout's: a worktree's are its
+/// primary checkout's, so they keep the path they are at. Whether either side is resolved first is the caller's.
+pub(crate) fn checkout_spelling(path: &Path, roots: &[&Path]) -> String {
+    roots.iter().find_map(|root| path.strip_prefix(root).ok())
+        .filter(|under| under.components().next() != Some(Component::Normal(".git".as_ref())))
+        .unwrap_or(path).to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+#[path = "path_tests.rs"]
+mod tests;

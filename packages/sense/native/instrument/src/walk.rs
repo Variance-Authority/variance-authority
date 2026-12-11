@@ -74,10 +74,14 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 
+#[path = "walk_block.rs"]
+mod block;
 #[path = "walk_capture.rs"]
 pub mod capture;
 #[path = "walk_decisions.rs"]
 mod decisions;
+#[path = "walk_guarded.rs"]
+pub mod guarded;
 #[path = "walk_hoisted.rs"]
 mod hoisted;
 #[path = "walk_names.rs"]
@@ -85,44 +89,7 @@ mod names;
 #[path = "walk_params.rs"]
 mod params;
 
-/// What kind of region a block is, named for the construct that opens it.
-/// `kind_name` spells each as `BlockKind` in `spliced.ts` does.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    /// A module's top level.
-    Module = 0,
-    /// A function body, from its parameters.
-    Function = 1,
-    /// An `if`'s `then` or `else`, a missing `else` included.
-    Branch = 2,
-    /// The statements after an `if`, `switch`, loop or `try`.
-    Continuation = 3,
-    /// Where an `await` returns.
-    Resume = 4,
-    /// A loop body.
-    Loop = 5,
-    /// A `switch` clause, `default` included, a missing one written in.
-    Case = 6,
-    /// A `catch` clause or a `finally` block.
-    Handler = 7,
-}
-
-pub struct Block {
-    pub kind: Kind,
-    pub owner: Option<u32>,
-    pub name: String,
-    pub path: String,
-    pub start: u32,
-    pub end: u32,
-}
-
-/// One insertion: the offset, and the range of `Walker::texts` it inserts.
-#[derive(Clone, Copy)]
-pub struct Edit {
-    pub at: u32,
-    pub from: u32,
-    pub to: u32,
-}
+pub use block::{Block, Edit, Guard, Kind};
 
 /// What a function's region is laid over.
 #[derive(Clone, Copy)]
@@ -155,13 +122,18 @@ pub struct Walker {
     path: String,
     owner: u32,
     hint: Option<String>,
+    /// The name a variable declaration binds the function or arrow it starts with to, by where that function starts.
+    bound: Option<(u32, String)>,
     /// The crossing declaration the statement being walked is, when control can skip its text.
     declared: Option<hoisted::Declared>,
     /// The slot a `switch` hands the case it walks next: every case is its block.
     cased: Option<hoisted::Slot>,
+    /// The locals a function's guards test what a call returned into, by where their declaration ends, with the
+    /// function's region: `walk_capture.rs`' `returned`.
+    returning: HashMap<u32, (u32, Vec<String>)>,
     /// The authored regions each region of this text fires, when the text is a
-    /// project's transform of the file the regions were cut from: `place.rs`.
-    pub fires: Option<Vec<Vec<u32>>>,
+    /// project's transform of the file the regions were cut from: `fires.rs`.
+    pub fires: Option<crate::fires::Fires>,
 }
 
 impl Walker {
@@ -176,8 +148,10 @@ impl Walker {
             path: String::new(),
             owner: 0,
             hint: None,
+            bound: None,
             declared: None,
             cased: None,
+            returning: HashMap::new(),
             fires: None,
         }
     }
@@ -185,7 +159,7 @@ impl Walker {
     pub fn open(&mut self, kind: Kind, path: &str, start: u32, end: u32, owner: Option<u32>) -> u32 {
         let ordinal = self.blocks.len() as u32;
         let name = self.scope().name.clone();
-        self.blocks.push(Block { kind, owner, name, path: path.to_string(), start, end });
+        self.blocks.push(Block { kind, owner, name, path: path.to_string(), start, end, guard: None });
         ordinal
     }
 
@@ -227,6 +201,13 @@ impl Walker {
             }
             let decision = self.at(path, current, |w| w.statement(statement));
             self.declared = None;
+            if let (Statement::VariableDeclaration(_), Some((region, names))) = (statement, self.returning.remove(&statement.span().end)) {
+                for name in names {
+                    let call = capture::returned(region, &name);
+                    self.push(statement.span().end, format_args!(";{call}"));
+                }
+                self.push(statement.span().end, format_args!(";"));
+            }
             let (Some(label), Some(next)) = (decision, statements.get(index + 1)) else {
                 continue;
             };
@@ -282,13 +263,14 @@ impl Walker {
         }
     }
 
-    /// A statement that becomes a region: entered, visited inside it, closed.
-    fn region(&mut self, body: &Statement, kind: Kind, path: &str) {
+    /// A statement that becomes a region: entered, visited inside it, closed. Returns its ordinal.
+    fn region(&mut self, body: &Statement, kind: Kind, path: &str) -> u32 {
         let span = body.span();
         let block = matches!(body, Statement::BlockStatement(_));
         let (ordinal, closer) = self.enter((span.start, span.end), block, kind, path);
         self.at(path, ordinal, |w| w.statement(body));
         self.close(closer);
+        ordinal
     }
 
     /// A function: a new name scope, a fresh path, and a region from its parameters to its end.
@@ -308,6 +290,7 @@ impl Walker {
     /// takes its name, so every other function keeps the address it would have.
     fn entered(&mut self, span: Span, own: Option<String>, params: &FormalParameters, body: Body, arrow: bool, generator: bool) {
         let hint = self.hint.take();
+        let reached = self.reached(span.start, own.clone(), &body);
         self.named(own.or(hint));
         let end = match body {
             // A TypeScript overload signature or an `abstract` method has no body at all.
@@ -331,8 +314,28 @@ impl Walker {
         };
 
         let entry = self.at("", owner, |w| w.open(Kind::Function, "entry", params.span.start, end, Some(owner)));
-        let plan = params::plan(params, &self.probe(entry), arrow);
-        let handed = if generator { None } else { capture::call(entry, &capture::parameters(params)) };
+        let (block, expression) = match body {
+            Body::Block(body) => (Some(body), None),
+            Body::Expression(expression) => (None, Some(expression)),
+            Body::None => (None, None),
+        };
+        // One number says the probe and what is handed over are one function's.
+        let hands = self.hands(entry).filter(|_| !generator);
+        let returns = hands.map_or_else(Vec::new, |_| guarded::returns(params, block));
+        let marks = !returns.is_empty();
+        for (end, name) in returns {
+            self.returning.entry(end).or_insert_with(|| (hands.unwrap_or(entry), Vec::new())).1.push(name);
+        }
+        // A probe moved in front of the parameters marks the step there, before a default's calls are taped.
+        let probe = self.probe(entry);
+        let marked = match hands {
+            Some(region) if marks => format!("{probe},{}", capture::mark(region)),
+            _ => probe,
+        };
+        let plan = params::plan(params, &marked, arrow);
+        let handed = hands.and_then(|region| {
+            capture::call(region, &capture::parameters(params), &guarded::paths(params, block, expression), marks && plan.is_none(), reached.as_deref())
+        });
         self.at("", entry, |w| {
             for (at, text) in plan.iter().flat_map(|plan| &plan.before) {
                 w.push(*at, format_args!("{text}"));
@@ -436,6 +439,7 @@ impl<'a> Visit<'a> for Walker {
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
         self.visit_binding_pattern(&it.id);
         if let Some(init) = &it.init {
+            self.bind(&it.id, init);
             self.hint_for(init, |_| match &it.id {
                 BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
                 _ => None,

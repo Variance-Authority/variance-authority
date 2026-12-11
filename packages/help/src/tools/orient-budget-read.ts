@@ -1,7 +1,7 @@
 /**
  * What `docs_orient --budget` packs, gathered from the readings the map is
  * made of: the declaration holding each asked line, from the index's parse;
- * its observed callers and callees, with their lines and the cases that took
+ * the same-file constants its conditions bind; its observed callers and callees, with their lines and the cases that took
  * each call, from the prepared journeys; and the smallest recorded journey
  * through it, as the case to show. Only the text is read here, from the
  * checkout, and only for a file whose lines are the ones the reading counted:
@@ -11,9 +11,9 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { caseBody, linesThen, pathsThrough, type JourneysAround, type JourneysCall, type JourneysFile, type LineHeld } from '@variance-authority/sense';
+import { extname } from 'node:path';
+import { caseBody, type CheckoutText, conditionDefinitions, linesThen, pathsThrough, readTexts, type ConditionDefinitions, type JourneysAround, type JourneysCall, type JourneysFile, type LineHeld } from '@variance-authority/sense';
+import { MODULE_EXTENSIONS } from '@variance-authority/sense/read';
 import type { PackAsk, PackItem } from './orient-budget.js';
 
 /** An asked line. */
@@ -25,36 +25,56 @@ interface AskedLine {
 
 /** Each asked line's items, in the order to pack them. */
 export function budgetAsks(root: string, asks: readonly AskedLine[], held: readonly LineHeld[], journeys: readonly JourneysAround[] | string): readonly PackAsk[] {
-  const texts = new Map<string, readonly string[] | undefined>();
-  const textOf = (file: string): readonly string[] | undefined => {
-    if (!texts.has(file)) {
-      try {
-        texts.set(file, readFileSync(join(root, file), 'utf8').split('\n'));
-      } catch {
-        texts.set(file, undefined);
-      }
-    }
+  const texts = new Map<string, CheckoutText | undefined>();
+  const readOf = (file: string): CheckoutText | undefined => {
+    if (!texts.has(file)) texts.set(file, readTexts([file], root)[0]);
     return texts.get(file);
+  };
+  const textOf = (file: string): readonly string[] | undefined => {
+    const held = readOf(file);
+    return held !== undefined && 'text' in held ? held.text.split('\n') : undefined;
   };
   const read = (file: string, line: number, end: number, role: string): PackItem => {
     const text = textOf(file);
-    if (text === undefined) return { file, line, end, role, unread: 'it is not in the checkout' };
+    if (text === undefined) {
+      const held = readOf(file);
+      return { file, line, end, role, unread: held !== undefined && 'unread' in held ? held.unread : 'it is not in the checkout' };
+    }
     const lines = text.at(-1) === '' ? text.length - 1 : text.length;
     if (line > lines) return { file, line, end, role, unread: `the file has ${lines} ${lines === 1 ? 'line' : 'lines'}` };
     return { file, line, end, role, text: text.slice(line - 1, end) };
   };
   return asks.map((ask) => {
     const target = targetOf(ask, held.find((line) => line.file === ask.file && line.line === ask.line), read);
-    if (typeof journeys === 'string') return { said: ask.said, target, around: [], notes: [`no recorded neighbour or case is packed: ${journeys}`] };
+    let conditions: ConditionDefinitions | undefined;
+    if (target.text !== undefined && MODULE_EXTENSIONS.includes(extname(ask.file))) {
+      try {
+        conditions = conditionDefinitions(ask.file, textOf(ask.file)!.join('\n'), target.line, target.end);
+      } catch (error) {
+        conditions = { definitions: [], unresolved: [], more: 0, unread: error instanceof Error ? error.message : String(error) };
+      }
+    }
+    const dependencies = conditions?.definitions.map((one) => read(ask.file, one.line, one.end, `condition constant ${one.name}, source initializer`)) ?? [];
+    const qualifications = [
+      ...(conditions?.unread == null ? [] : [conditions.unread]),
+      ...(conditions?.unresolved.map((name) => `condition value ${name}: no same-file const initializer is read`) ?? []),
+      ...((conditions?.more ?? 0) === 0 ? [] : [`${conditions!.more} further condition bindings not followed; their dependencies are unknown`]),
+    ];
+    const finish = (row: PackAsk): PackAsk => ({
+      ...row,
+      ...(dependencies.length === 0 ? {} : { dependencies }),
+      ...(qualifications.length === 0 ? {} : { notes: [...qualifications, ...(row.notes ?? [])] }),
+    });
+    if (typeof journeys === 'string') return finish({ said: ask.said, target, around: [], notes: [`no recorded neighbour or case is packed: ${journeys}`] });
     const answered = journeys.flatMap(({ suite, answer }) =>
       answer.files.filter((file) => file.file === ask.file && file.line === ask.line).map((file) => ({ suite, commit: answer.commit ?? undefined, file })),
     );
     const focused = answered.filter(({ file }) => file.focus != null);
-    if (focused.length === 0) return { said: ask.said, target, around: [], notes: [`no recorded neighbour or case is packed: ${unrecorded(journeys, answered.map(({ file }) => file))}`] };
+    if (focused.length === 0) return finish({ said: ask.said, target, around: [], notes: [`no recorded neighbour or case is packed: ${unrecorded(journeys, answered.map(({ file }) => file))}`] });
     const neighbours = neighboursOf(root, focused, read);
     const { item, note } = caseOf(root, ask, focused, read);
     const notes = [unlisted(focused), note].filter((said) => said !== undefined);
-    return { said: ask.said, target, around: item === undefined ? neighbours : [...neighbours, item], ...(notes.length === 0 ? {} : { notes }) };
+    return finish({ said: ask.said, target, around: item === undefined ? neighbours : [...neighbours, item], ...(notes.length === 0 ? {} : { notes }) });
   });
 }
 
@@ -150,5 +170,6 @@ function caseOf(root: string, ask: AskedLine, focused: readonly Focused[], read:
   const body = caseBody(root, best.file, best.name);
   const role = `case \`${best.name}\`, which ran the line`;
   if (body === null) return { note: `case \`${best.name}\` ran the line, and ${best.file} declares no \`it\` of that title, so its body sits in a shared suite or is built from data, and is not packed` };
+  if ('unread' in body) return { note: `case \`${best.name}\` ran the line, and its body is not packed: ${body.unread}` };
   return { item: read(best.file, body.line, body.end, role) };
 }

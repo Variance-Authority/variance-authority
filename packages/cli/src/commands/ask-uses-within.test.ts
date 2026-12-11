@@ -79,6 +79,19 @@ describe('variance ask over the imports of a name within its own package', () =>
     expect(out).toContain('3: crate::order::order();');
   });
 
+  it('shows the line of a Rust consumer that calls a name it imports with `use` inside a closure', async () => {
+    const consumer = 'packages/kit/src/lib.rs';
+    checkout({
+      'packages/kit/Cargo.toml': '[package]\nname = "kit"\nversion = "0.1.0"\n',
+      [consumer]: 'mod order;\nuse crate::order::rank;\n\npub fn run() -> u32 {\n    let twice = |n: u32| rank(n) * 2;\n    twice(1)\n}\n',
+      'packages/kit/src/order.rs': 'pub fn rank(n: u32) -> u32 {\n    n\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const { out } = await run(['ask', 'uses', '--name', 'rank', '--file', 'packages/kit/src/order.rs', '--consumer', consumer]);
+    expect(out).toContain('5: let twice = |n: u32| rank(n) * 2;');
+    expect(out).not.toContain('has no indexed local use');
+  });
+
   it('answers `uses` for a published name with the imports within its own package as well as across one', async () => {
     // One of several names a list takes. A re-export passes the name on and is
     // no use; an import of what it passes on is, under the name it passes. A

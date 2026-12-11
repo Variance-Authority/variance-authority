@@ -104,7 +104,7 @@ pub(crate) fn splice(source: &str, program: &Program, mut walker: Walker, keep: 
         (None, None) => prologue,
     };
     let from = walker.texts.len() as u32;
-    if let Some(held) = capture::call(0, &capture::module(program)) {
+    if let Some(held) = capture::call(0, &capture::module(program), &[], false, None) {
         walker.texts.push(';');
         walker.texts.push_str(&held);
     }
@@ -160,10 +160,7 @@ pub(crate) fn splice(source: &str, program: &Program, mut walker: Walker, keep: 
     if !source.is_ascii() {
         let table = Utf16::new(source);
         header_at = table.at(header_at);
-        for block in &mut blocks {
-            block.start = table.at(block.start);
-            block.end = table.at(block.end);
-        }
+        blocks.iter_mut().for_each(|block| table.block(block));
     }
     Spliced { code, header_at: header_at + before, header_byte, header_source: prologue, blocks, edits }
 }
@@ -195,6 +192,16 @@ impl Utf16 {
         let passed = self.steps.partition_point(|&(end, _)| end <= offset);
         offset - if passed == 0 { 0 } else { self.steps[passed - 1].1 }
     }
+
+    /// Every offset a block holds, its guard's included, in code units.
+    pub fn block(&self, block: &mut Block) {
+        block.start = self.at(block.start);
+        block.end = self.at(block.end);
+        if let Some(guard) = &mut block.guard {
+            guard.start = self.at(guard.start);
+            guard.end = self.at(guard.end);
+        }
+    }
 }
 
 /// The walk over a program another parse made, from its module region down.
@@ -207,7 +214,7 @@ pub(crate) fn walk_firing<'a>(
     program: &'a Program<'a>,
     typescript: bool,
     entries: bool,
-    fires: Option<Vec<Vec<u32>>>,
+    fires: Option<crate::fires::Fires>,
 ) -> Walker {
     let mut walker = Walker::new(entries, crate::crossing::crossing(program));
     walker.fires = fires;

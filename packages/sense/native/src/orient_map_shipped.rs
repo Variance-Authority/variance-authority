@@ -19,42 +19,29 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
 struct Stored {
-    /// sha256 of the index manifest the list was read from.
+    /// sha256 of the index manifest the list was read from; it opens the
+    /// payload (`payload` in `orient_map_head.rs`), so it is written there.
+    #[serde(skip_serializing)]
     index: String,
     files: Vec<String>,
     catalogued: Option<Vec<String>>,
 }
 
-/// The index digest alone, read without the list.
-#[derive(Deserialize)]
-struct Kept {
-    index: String,
-    catalogued: Option<serde::de::IgnoredAny>,
-}
-
-fn shipped_path(index: &str) -> String {
+pub(crate) fn shipped_path(index: &str) -> String {
     format!("{index}.shipped")
 }
 
-/// Whether the list kept beside the index at `index` was read from the index
-/// whose manifest digest is `digest`.
+/// Whether the list kept beside the index at `index` was written under the
+/// manifest whose digest is `digest`, read from the list's first bytes alone.
 pub(crate) fn kept(index: &str, digest: &str) -> bool {
-    std::fs::read(shipped_path(index))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok())
-        .is_some_and(|kept| kept.index == digest && kept.catalogued.is_some())
+    crate::orient_map_head::opens(&shipped_path(index), None, digest)
 }
 
 /// Write `files` and `catalogued` beside the index at `index`, replacing what
 /// was there in one rename.
 pub(crate) fn write(index: &str, digest: &str, files: &[String], catalogued: &[String]) -> Result<(), String> {
-    let path = shipped_path(index);
-    let stored = Stored { index: digest.to_owned(), files: files.to_vec(), catalogued: Some(catalogued.to_vec()) };
-    let text = serde_json::to_vec(&stored).map_err(|error| error.to_string())?;
-    let written = format!("{path}.{}", std::process::id());
-    std::fs::write(&written, text)
-        .and_then(|()| std::fs::rename(&written, &path))
-        .map_err(|error| format!("{path} was not written: {error}"))
+    let stored = Stored { index: String::new(), files: files.to_vec(), catalogued: Some(catalogued.to_vec()) };
+    crate::journey_output::replace(&shipped_path(index), &crate::orient_map_head::payload(None, digest, &stored)?)
 }
 
 #[napi(object)]
@@ -80,6 +67,6 @@ pub fn orient_shipped(index: String) -> napi::Result<Option<OrientShipped>> {
     };
     let stored: Stored =
         serde_json::from_slice(&bytes).map_err(|error| napi::Error::from_reason(format!("{path} did not read: {error}")))?;
-    let current = stored.catalogued.is_some() && crate::orient_map::manifest_digest(&index).as_deref() == Some(stored.index.as_str());
+    let current = stored.catalogued.is_some() && crate::orient_map::manifest_digest(&index) == Some(crate::orient_map_head::answering(&index, crate::orient_map_head::Payload::Shipped, &stored.index));
     Ok(Some(OrientShipped { current, files: stored.files, catalogued: stored.catalogued }))
 }

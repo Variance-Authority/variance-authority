@@ -17,6 +17,7 @@ import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { instrumentationId } from '@variance-authority/sense/instrument';
+import { holdsCommit } from '@variance-authority/sense';
 import {
   cacheRootFor,
   declaredSuites,
@@ -32,7 +33,7 @@ import {
 import type { ParsedCarry } from '../carry-args.js';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
 import type { Env } from '../share-lines.js';
-import { BUNDLE, git, holds, keepCommits, succeeds, takeCommits, type KeptCommits } from './carry-bundle.js';
+import { BUNDLE, git, keepCommits, succeeds, takeCommits, type KeptCommits } from './carry-bundle.js';
 import { standOnHanded } from './mainline-base.js';
 import { readMissedMainline } from './mainline-missed.js';
 import { suiteBase } from './suite-base.js';
@@ -172,17 +173,17 @@ export async function takePushed(
       left.push({ suite, unlisted: true });
       continue;
     }
-    if (!bundleRead && named.some((commit) => !holds(root, commit))) {
+    if (!bundleRead && named.some((commit) => !holdsCommit(root, commit))) {
       // Once: what the bundle holds is in the clone after the first read.
       bundleRead = true;
       unbundled = takeCommits(root, dir);
     }
-    const absent = named.filter((commit) => !holds(root, commit));
+    const absent = named.filter((commit) => !holdsCommit(root, commit));
     // One commit the remote no longer has fails the whole fetch; each is asked after.
     if (absent.length > 0 && !succeeds(root, 'fetch', '--quiet', '--no-tags', ...depth, 'origin', ...absent)) {
       for (const commit of absent) succeeds(root, 'fetch', '--quiet', '--no-tags', ...depth, 'origin', commit);
     }
-    const missing = absent.filter((commit) => !holds(root, commit));
+    const missing = absent.filter((commit) => !holdsCommit(root, commit));
     if (missing.length > 0) {
       left.push({ suite, missing });
       continue;

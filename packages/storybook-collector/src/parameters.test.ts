@@ -35,11 +35,10 @@ describe('a story realized from its own parameters', () => {
   it('reads a story once per width, each its own subject', () => {
     const home = { ...planned('page--home'), name: 'Home' };
 
-    // Both widths name the story that declared them, so a shard never splits them.
     expect(realize(home, { parameters: { widths: [1280, 375, 375] } }, RUN)).toEqual({
       subjects: [
-        { ...home, subject: { ...home.subject, id: 'story:page--home@375' }, name: 'Home @375', declaredIn: 'story:page--home', viewport: { ...RUN, width: 375 } },
-        { ...home, subject: { ...home.subject, id: 'story:page--home@1280' }, name: 'Home @1280', declaredIn: 'story:page--home', viewport: RUN },
+        { ...home, subject: { ...home.subject, id: 'story:page--home@375' }, name: 'Home @375', viewport: { ...RUN, width: 375 } },
+        { ...home, subject: { ...home.subject, id: 'story:page--home@1280' }, name: 'Home @1280', viewport: RUN },
       ],
     });
   });

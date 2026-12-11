@@ -20,6 +20,7 @@ import {
 import { guardStore } from './guard.js';
 import { keep } from './objects.js';
 import { parseRow, type SidecarRow } from './sidecar-row.js';
+import { knowSubject } from './subjects.js';
 
 /**
  * Baselines in R2, attributed in D1.
@@ -191,51 +192,58 @@ export function createBucketStore(options: BucketStoreOptions): RasterStore {
           : await keep(db, bucket, project, bytesOf(raster.bytes), Date.parse(at));
       await guardStore(
         () =>
-          db
-            .prepare(
-              `INSERT INTO baselines
-                 (project, identity_digest, subject, label, identity, document_digest,
-                  width, height, missing_fonts, accessibility, components, finding_marks,
-                  snapshot, object_key, at, at_ms)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT (project, identity_digest, subject, label) DO UPDATE SET
-                 identity = excluded.identity,
-                 document_digest = excluded.document_digest,
-                 width = excluded.width,
-                 height = excluded.height,
-                 missing_fonts = excluded.missing_fonts,
-                 accessibility = excluded.accessibility,
-                 components = excluded.components,
-                 finding_marks = excluded.finding_marks,
-                 snapshot = excluded.snapshot,
-                 object_key = excluded.object_key,
-                 at = excluded.at,
-                 at_ms = excluded.at_ms`,
-            )
-            .bind(
-              project,
-              digest,
-              key.subject,
-              label,
-              JSON.stringify(raster.identity),
-              raster.documentDigest,
-              raster.width ?? null,
-              raster.height ?? null,
-              JSON.stringify(raster.missingFonts),
-              raster.accessibility === undefined ? null : JSON.stringify(raster.accessibility),
-              // What the document said about itself, stored beside the image it
-              // describes. A run reading this baseline back separates the
-              // component that caused a change from the ones it moved using
-              // exactly these, and a store that dropped them handed the run one
-              // document and left it ranking by area.
-              raster.components === undefined ? null : JSON.stringify(raster.components),
-              raster.findingMarks === undefined ? null : JSON.stringify(raster.findingMarks),
-              raster.snapshot ?? null,
-              objectKey,
-              at,
-              Date.parse(at),
-            )
-            .run(),
+          db.batch([
+            db
+              .prepare(
+                `INSERT INTO baselines
+                   (project, identity_digest, subject, label, identity, document_digest,
+                    width, height, missing_fonts, accessibility, components, finding_marks,
+                    snapshot, object_key, at, at_ms)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON CONFLICT (project, identity_digest, subject, label) DO UPDATE SET
+                   identity = excluded.identity,
+                   document_digest = excluded.document_digest,
+                   width = excluded.width,
+                   height = excluded.height,
+                   missing_fonts = excluded.missing_fonts,
+                   accessibility = excluded.accessibility,
+                   components = excluded.components,
+                   finding_marks = excluded.finding_marks,
+                   snapshot = excluded.snapshot,
+                   object_key = excluded.object_key,
+                   at = excluded.at,
+                   at_ms = excluded.at_ms`,
+              )
+              .bind(
+                project,
+                digest,
+                key.subject,
+                label,
+                JSON.stringify(raster.identity),
+                raster.documentDigest,
+                raster.width ?? null,
+                raster.height ?? null,
+                JSON.stringify(raster.missingFonts),
+                raster.accessibility === undefined ? null : JSON.stringify(raster.accessibility),
+                // What the document said about itself, stored beside the image it
+                // describes. A run reading this baseline back separates the
+                // component that caused a change from the ones it moved using
+                // exactly these, and a store that dropped them handed the run one
+                // document and left it ranking by area.
+                raster.components === undefined ? null : JSON.stringify(raster.components),
+                raster.findingMarks === undefined ? null : JSON.stringify(raster.findingMarks),
+                raster.snapshot ?? null,
+                objectKey,
+                at,
+                Date.parse(at),
+              ),
+            knowSubject(db, project, {
+              subject: key.subject,
+              origin: key,
+              components: raster.components?.map((hash) => hash.component),
+              atMs: Date.parse(at),
+            }),
+          ]),
         where,
       );
     },

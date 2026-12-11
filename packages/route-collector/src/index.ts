@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCallSiteResolver, overlaySourceIndex } from '@variance-authority/core/attribute';
-import { recipeToDrive, type Recipe } from '@variance-authority/core/format';
+import { recipeToDrive, withoutOrigin, type Recipe } from '@variance-authority/core/format';
 import { createDeclarationReader, fetchModules, widthsOf } from '@variance-authority/playwright';
 import { createRouteRecorder } from './execution.js';
 import { operatorError } from './operator.js';
@@ -266,7 +266,7 @@ export function routeCollector(
 
           return widthsOf(
             {
-              subjects: Object.keys(resolved).map((id) => plannedRoute(id)),
+              subjects: Object.entries(resolved).map(([id, url]) => plannedRoute(id, withoutOrigin(url, served?.baseUrl))),
               notObserved: [],
               warnings: [
                 `planned ${Object.keys(resolved).length} subject(s) from ${from}. ` +
@@ -287,7 +287,11 @@ export function routeCollector(
               'or `sitemap`, with `subjects.kind: "collector"`, to discover one',
           );
         }
-        return widthsOf({ ...plan, subjects: plan.subjects.map(rootNamed) }, options.widths, config.viewport);
+        const subjects = plan.subjects.map((planned) => {
+          const url = options.routes?.[planned.subject.id];
+          return rootNamed(url === undefined ? planned : { ...planned, address: url });
+        });
+        return widthsOf({ ...plan, subjects }, options.widths, config.viewport);
       },
 
       async collect(planned: PlannedSubject): Promise<Collected> {

@@ -4,9 +4,10 @@
 //! The package graph is folded into nested areas (`orient_map_tree.rs`), each
 //! area named and described (`orient_map_pages.rs`), and every page is written
 //! beside the index as one JSON document carrying the digest of the index
-//! manifest it was folded from. A question reads that document and nothing
-//! else, so its cost is one page whatever the size of the repository, and a
-//! map older than the index it describes says so rather than passing for
+//! manifest it was folded from; a small head beside it (`orient_map_head.rs`)
+//! names the index those pages answer for now. A question reads that document
+//! and the head, so its cost is one page whatever the size of the repository,
+//! and a map older than the index it describes says so rather than passing for
 //! current.
 
 // compass: variance-authority.reach.relations
@@ -16,32 +17,29 @@ use napi_derive::napi;
 
 use crate::off_thread::{off_thread, OffThread};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use crate::compact::Layer;
 use crate::index_chain::read_chain;
 use crate::GitTree;
 use crate::orient_map_pages::{layers, names, number, pages, Page, Row};
-use crate::orient_map_read::{read, Read};
-use crate::resolve::{Resolvers, Tsconfig};
+use crate::orient_map_read::Read;
+use crate::resolve::Tsconfig;
 use crate::emitted::{Emitted, Listing};
 use std::sync::Arc;
 use crate::orient_map_signals::signals;
 use crate::orient_map_tree::tree;
 
-const FORMAT: u32 = 7;
+pub(crate) const FORMAT: u32 = 12;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
-    format: u32,
-    /// sha256 of the index manifest the map was folded from.
+    /// Full-byte digest of the manifest these pages were folded under; the
+    /// head (`orient_map_head.rs`) says which index they answer for now. It
+    /// opens the payload after the format (`payload` in `orient_map_head.rs`),
+    /// so both are written there; `kept_bytes` reads the format.
+    #[serde(skip_serializing)]
     pub(crate) index: String,
-    /// sha256 over the path and blob id of every manifest and `.gitattributes`
-    /// git listed; absent when git listed nothing.
-    listed: Option<String>,
-    /// Whether the root declared workspaces when the map was folded.
-    workspaces: bool,
-    unmarked: bool,
+    pub(crate) unmarked: bool,
     /// What the fold made; absent when there was nothing to fold, and
     /// `unmade` says why.
     pub(crate) made: Option<Made>,
@@ -66,17 +64,6 @@ pub(crate) struct Placed {
     pub(crate) unsized_files: u32,
     /// Its manifest offers none of its files (`Read::undeclared`).
     pub(crate) undeclared: bool,
-}
-
-/// What a kept map is, read without its pages.
-#[derive(Deserialize)]
-struct Kept {
-    index: String,
-    listed: Option<String>,
-    workspaces: bool,
-    unmarked: bool,
-    made: Option<Made>,
-    unmade: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -104,8 +91,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn manifest_digest(index: &str) -> Option<String> {
-    let bytes = std::fs::read(index).ok()?;
-    Some(hex(&Sha256::digest(&bytes)))
+    Some(crate::help_store::graph_digest(&std::fs::read(index).ok()?))
 }
 
 /// The bytes kept at `path` when they are a map of this format.
@@ -134,23 +120,27 @@ impl<'a> From<&'a GitTree> for Listed<'a> {
     }
 }
 
+impl Listed<'_> {
+    /// Whether git lists `path` as a file.
+    fn lists(&self, path: &str) -> bool {
+        matches!(self.files.spelled(path), Some(crate::emitted::Entry::File | crate::emitted::Entry::Linked))
+    }
+}
+
 /// What the map is folded from beside the index, as git listed it: every
-/// manifest that may name a package and every `.gitattributes`, by blob id.
-/// `None` when git gave no blob id for one of them.
-fn listing(snapshot: &Listed) -> Option<String> {
-    let counts = |path: &str| {
-        crate::package_owners::is_manifest(path) || path.rsplit('/').next() == Some(".gitattributes")
-    };
-    if snapshot.unhashed.iter().any(|path| counts(path)) {
+/// manifest that may name a package and every `.gitattributes`, with its blob
+/// id, in git's order. `None` when git gave no blob id for one of them.
+fn listing(snapshot: &Listed) -> Option<Vec<(String, String)>> {
+    manifests(snapshot.paths, snapshot.oids, snapshot.unhashed)
+}
+
+/// [`listing`] of `tree`, without the files it carries for the fold.
+pub(crate) fn manifests(paths: &[String], oids: &[crate::git::Oid], unhashed: &[String]) -> Option<Vec<(String, String)>> {
+    let counts = |path: &str| crate::package_owners::is_manifest(path) || path.rsplit('/').next() == Some(".gitattributes");
+    if unhashed.iter().any(|path| counts(path)) {
         return None;
     }
-    let mut digest = Sha256::new();
-    for (path, oid) in snapshot.paths.iter().zip(snapshot.oids).filter(|(path, _)| counts(path)) {
-        digest.update(path.as_bytes());
-        digest.update([0]);
-        digest.update(oid);
-    }
-    Some(hex(&digest.finalize()))
+    Some(paths.iter().zip(oids).filter(|(path, _)| counts(path)).map(|(path, oid)| (path.clone(), hex(oid))).collect())
 }
 
 /// What preparing the map made of the checkout.
@@ -171,9 +161,67 @@ pub struct OrientMapPrepared {
     /// No scan's listing was carried to the map, so git listed the checkout
     /// again for it.
     pub relisted: bool,
-    /// The map kept beside the index was folded from this index and these
-    /// manifests, so it was kept as it is and nothing was read or folded.
+    /// Every file and input the kept map reads holds what its fold read, so
+    /// its answers were kept without folding; an index that moved only in
+    /// files that read as they did moved its head (`orient_map_head.rs`) alone.
     pub kept: bool,
+    /// When the map was updated from what moved (`orient_map_part.rs`), the
+    /// packages whose table was derived again; `undefined` when it was kept or
+    /// folded whole.
+    pub derived: Option<u32>,
+    /// When the map was updated, the pages that came out other than they were.
+    pub changed: Option<u32>,
+    /// When the map was updated, the files beside the index written again,
+    /// joined: of `map`, `shipped list`, `state`, `basis` and `head`, in that
+    /// order. The map is one file, so a page that changed rewrites it whole.
+    pub rewritten: Option<String>,
+    /// When an update from what moved was refused and the map folded whole,
+    /// why, as a clause: `a .gitattributes moved`.
+    pub refused: Option<String>,
+    /// The line `variance index` prints for this map, whoever prints it.
+    pub line: String,
+}
+
+/// The line `variance index` prints for a prepared map, or for none.
+pub(crate) fn said(prepared: Option<&OrientMapPrepared>) -> String {
+    let Some(prepared) = prepared else { return "code map: not prepared: there is no source index".to_owned() };
+    let (first, unread) = match &prepared.map {
+        Some(map) => (
+            format!(
+                "code map: {} packages in {} areas, {} deep, over {} dependency layers",
+                map.packages, map.areas, map.levels, map.layers
+            ),
+            (map.unread != 0).then(|| {
+                format!(
+                    "{} files could not be read against their parse, so the names they take are not on it",
+                    map.unread
+                )
+            }),
+        ),
+        None => (
+            format!("code map: none, because {}", prepared.unmade.as_deref().unwrap_or("there is no package to fold")),
+            None,
+        ),
+    };
+    let notes = [
+        (prepared.walked, "git could not list the checkout, so its files are the ones the index holds and its manifests the ones found beside them"),
+        (prepared.unmarked, "git could not say which files are generated or vendored, so none were set aside"),
+        (prepared.relisted, "no scan's listing of the checkout was carried, so git listed it again for the map"),
+        (prepared.kept, "kept, because what it reads of the index and the manifests is what it was folded from"),
+    ];
+    let updated = prepared.derived.map(|derived| {
+        let rewritten = prepared.rewritten.as_deref().unwrap_or_default();
+        format!("updated from what moved: packages derived again: {derived}, pages changed: {}, files rewritten: {rewritten}", prepared.changed.unwrap_or(0))
+    });
+    let refused = prepared.refused.as_ref().map(|why| format!("folded whole, because {why}"));
+    [first]
+        .into_iter()
+        .chain(unread)
+        .chain(notes.into_iter().filter(|(show, _)| *show).map(|(_, text)| text.to_owned()))
+        .chain(updated)
+        .chain(refused)
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 #[napi(object)]
@@ -260,71 +308,25 @@ impl GitTree {
     }
 }
 
-/// Fold the index at `index` into the code map and write it beside the index.
-/// When there is no package to fold, what is written beside the index is why,
-/// so a question is answered with the reason rather than with a map left from
-/// before. A kept map folded from this index and these manifests is kept as
-/// it is, so an index with nothing changed costs no fold.
+#[path = "orient_map_publish.rs"]
+mod publication;
+
+/// The map prepared, with the line that says what was done.
 fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
-    // The reason alone: the caller says what was not prepared.
-    let fail = napi::Error::from_reason;
-    let path = map_path(index);
-    let walked = snapshot.is_none();
-    let listed = snapshot.as_ref().and_then(listing);
-    // The key is the manifest's bytes, which name every segment, so the check
-    // reads the manifest alone: the segments are read only to fold.
-    if let (Some(_), Some(digest)) = (&listed, manifest_digest(index)) {
-        let kept = kept_bytes(&path).map_err(fail)?.and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok());
-        let kept = kept.filter(|kept| kept.index == digest && kept.listed == listed && kept.workspaces == workspaces && crate::orient_map_shipped::kept(index, &digest));
-        if let Some(kept) = kept {
-            return Ok(Some(OrientMapPrepared { map: kept.made.map(Into::into), unmade: kept.unmade, walked, unmarked: kept.unmarked, relisted, kept: true }));
-        }
+    let mut prepared = publication::prepare(root, index, snapshot, relisted, workspaces, tsconfig)?;
+    if let Some(prepared) = prepared.as_mut() {
+        prepared.line = said(Some(prepared));
     }
-    let Some(chain) = read_chain(index).map_err(fail)? else { return Ok(None) };
-    let digest = hex(&Sha256::digest(chain.published()));
-    // Git owns the file list and the generated and vendored marks. Outside a
-    // checkout git answers neither: the files are then the ones the index
-    // holds, nothing is marked, and the result says so.
-    let layers_read: Vec<Layer> = chain
-        .segments
-        .iter()
-        .enumerate()
-        .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
-        .collect::<Result<_, _>>()
-        .map_err(fail)?;
-    let emitted = Emitted::listed(&crate::resolve::checkout_root(std::path::Path::new(root)), snapshot.as_ref().map(|snapshot| Arc::clone(&snapshot.files)));
-    let resolvers = Resolvers::over(tsconfig, None, emitted);
-    let mut unmarked = false;
-    let read = std::thread::scope(|scope| {
-        let marks = scope.spawn(|| {
-            snapshot.as_ref().and_then(|_| {
-                crate::git::git(root, &["ls-files", "-z", ":(attr:linguist-generated)", ":(attr:linguist-vendored)"], None)
-            })
-        });
-        read(root, &layers_read, snapshot.as_ref().map(|snapshot| snapshot.paths), &resolvers, || {
-            let made = marks.join().ok().flatten();
-            unmarked = !walked && made.is_none();
-            made.unwrap_or_default()
-                .split(|&byte| byte == 0)
-                .filter(|path| !path.is_empty())
-                .map(|path| String::from_utf8_lossy(path).into_owned())
-                .collect()
-        })
-    });
-    let stored = match fold(&read, workspaces) {
-        Ok((made, pages, placed)) => Stored { format: FORMAT, index: digest, listed, workspaces, unmarked, made: Some(made), unmade: None, pages, placed },
-        Err(unmade) => {
-            Stored { format: FORMAT, index: digest, listed, workspaces, unmarked, made: None, unmade: Some(unmade.to_owned()), pages: Vec::new(), placed: Vec::new() }
-        }
-    };
-    let text = serde_json::to_vec(&stored).map_err(|error| fail(error.to_string()))?;
-    let written = format!("{path}.{}", std::process::id());
-    std::fs::write(&written, text)
-        .and_then(|()| std::fs::rename(&written, &path))
-        .map_err(|error| fail(format!("{path} was not written: {error}")))?;
-    crate::orient_map_shipped::write(index, &stored.index, &read.shipped, &read.catalogued).map_err(fail)?;
-    Ok(Some(OrientMapPrepared { map: stored.made.map(Into::into), unmade: stored.unmade, walked, unmarked, relisted, kept: false }))
+    Ok(prepared)
 }
+#[path = "orient_map_part.rs"]
+mod part;
+#[path = "orient_map_counted.rs"]
+mod counted;
+#[path = "orient_map_packages.rs"]
+mod packages;
+#[path = "orient_map_written.rs"]
+mod written;
 
 /// The map's pages and what they hold, or why there is nothing to fold.
 fn fold(read: &Read, workspaces: bool) -> Result<(Made, Vec<Page>, Vec<Placed>), &'static str> {
@@ -439,7 +441,7 @@ pub fn orient_map_page(index: String, area: Option<String>) -> napi::Result<Opti
     let Some(bytes) = kept_bytes(&path).map_err(napi::Error::from_reason)? else { return Ok(None) };
     let stored: Stored = serde_json::from_slice(&bytes)
         .map_err(|error| napi::Error::from_reason(format!("the code map at {path} did not read: {error}")))?;
-    let current = manifest_digest(&index).as_deref() == Some(stored.index.as_str());
+    let current = manifest_digest(&index) == Some(crate::orient_map_head::answering(&index, crate::orient_map_head::Payload::Pages, &stored.index));
     let wanted = area.unwrap_or_default();
     let share = |(name, files): (String, u32)| OrientMapShare { name, files };
     let page = stored.pages.into_iter().find(|page| page.id == wanted).map(|page| OrientMapPage {

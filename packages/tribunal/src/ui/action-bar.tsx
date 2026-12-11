@@ -93,6 +93,9 @@ export function ActionBar({
             >
               Investigate {i.hint}
             </button>
+            <button type="button" onClick={() => onSuspect('noted')} title="Leave a remark that asks for nothing">
+              Write a note
+            </button>
           </>
         )}
       </div>

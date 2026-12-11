@@ -148,7 +148,7 @@ mod tests {
     }
 
     fn landed(world: &World, from: &str, request: &str) -> Vec<String> {
-        world.resolve(crate::read_any::Language::Python, from, request, false)
+        world.resolve(crate::read_any::Language::Python, from, request, false, &mut Vec::new())
     }
 
     /// `python.test.ts`: takes a source root from every manifest, and from `src` under each.

@@ -146,7 +146,7 @@ function recordedTests(record: string | undefined): readonly string[] {
 }
 
 /** `HEAD`'s merge base with the mainline selected for this checkout, when one is. */
-async function mainlineFork(root: string): Promise<string | undefined> {
+export async function mainlineFork(root: string): Promise<string | undefined> {
   const chosen = await selectMainline(root);
   return 'unconfigured' in chosen ? undefined : chosen.named?.base;
 }

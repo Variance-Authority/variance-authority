@@ -26,6 +26,7 @@ import { resolve } from 'node:path';
 import type { InstrumentMode } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
 import { defaultInclude, type ProbePlacement } from './instrumented-modules.js';
+import { refuseAddedFound } from './served-text.js';
 import { AFTER_LOADER, SELECTION_LOADER, unprobedFiles } from './rstest-loaders.js';
 import { carriedJournal, statusesComplete } from './finished-files.js';
 import { pageTaping, writeCarriedStories } from './carried-stories.js';
@@ -407,7 +408,7 @@ export function withTestSelection(
               },
             ],
           };
-        },
+        }, refuseAddedFound,
       ],
     },
   };

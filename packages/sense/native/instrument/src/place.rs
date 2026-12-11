@@ -48,8 +48,9 @@ use oxc_span::GetSpan;
 
 use crate::cut::{self, Cut, Utf16};
 use crate::dialect::dialect;
+use crate::fires::Fires;
 use crate::header::header;
-use crate::walk::{Block, Kind, Walker};
+use crate::walk::{Block, Kind};
 
 /// One module's probes, placed on its transformed text.
 pub struct Placed {
@@ -93,10 +94,7 @@ pub fn place(
     let mut regions = std::mem::take(&mut walked.blocks);
     if !transformed.is_ascii() {
         let table = Utf16::new(transformed);
-        for block in &mut regions {
-            block.start = table.at(block.start);
-            block.end = table.at(block.end);
-        }
+        regions.iter_mut().for_each(|block| table.block(block));
     }
     let units: [Vec<u16>; 2] = [transformed.encode_utf16().collect(), authored.encode_utf16().collect()];
     let mut segments = segments(mappings, source, &starts(transformed), &starts(authored), &units);
@@ -117,12 +115,12 @@ pub fn place(
     let named = innermost(&cut.blocks, &segments.iter().map(|it| it.original).collect::<Vec<_>>());
     let mut kept = named.iter().map(|it| *it == Some(0));
     segments.retain(|segment| kept.next().unwrap_or(false) || !in_import(segment));
-    let fires = fired(&cut.blocks, &regions, &segments);
+    let fires = Fires::new(fired(&cut.blocks, &regions, &segments), &cut.blocks, &regions);
 
     // The module's own probe is the header's: an authored region the module's
     // code carries fires once the header has run.
     let mut head = header(module, cut.blocks.len());
-    for ordinal in fires.first().into_iter().flatten().filter(|it| **it != 0) {
+    for ordinal in fires.regions.first().into_iter().flatten().filter(|it| **it != 0) {
         head.push_str(&format!("__va({ordinal});"));
     }
     let walker = cut::walk_firing(program, false, entries, Some(fires));
@@ -457,34 +455,6 @@ fn fired(authored: &[Block], transformed: &[Block], segments: &[Segment]) -> Vec
         list.dedup();
     }
     fires
-}
-
-
-impl Walker {
-    /// The probe expression for a region: `__va(n)` for its own ordinal, or, on
-    /// a transformed text, one call for each authored region it fires — and
-    /// `void 0` for a region it fires none of, which only the project wrote.
-    pub(crate) fn probe(&self, ordinal: u32) -> String {
-        let Some(fires) = &self.fires else { return format!("__va({ordinal})") };
-        match fires[ordinal as usize].as_slice() {
-            [] => "void 0".to_string(),
-            fired => fired.iter().map(|it| format!("__va({it})")).collect::<Vec<_>>().join(","),
-        }
-    }
-
-    /// What wraps an `await`: `__vaR(` and `,n)` for its own ordinal, one
-    /// wrapper for each authored region it fires on a transformed text, and a
-    /// bare pair of parentheses for a resume only the project wrote.
-    pub(crate) fn resume(&self, ordinal: u32) -> (String, String) {
-        let fired = match &self.fires {
-            None => vec![ordinal],
-            Some(fires) => fires[ordinal as usize].clone(),
-        };
-        match fired.as_slice() {
-            [] => ("(".to_string(), ")".to_string()),
-            _ => ("__vaR(".repeat(fired.len()), fired.iter().map(|it| format!(",{it})")).collect()),
-        }
-    }
 }
 
 #[cfg(test)]

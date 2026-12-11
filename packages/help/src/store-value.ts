@@ -1,14 +1,13 @@
 import type { Deep, Documented, Help, Named } from '@variance-authority/package/help';
 import type { Sections } from './store-layout.js';
-import { decodersOf, lazily } from './store-decoders.js';
+import { lazily, type Decoders } from './store-decoders.js';
 
 /**
  * The Help value of one opened store, decoded a field at a time: a question
  * that reads only `packages` never decodes the export list.
  */
-export function helpOf(sections: Sections): Help {
+export function helpOf(sections: Sections, decoders: Decoders): Help {
   const { u32, string } = sections;
-  const decoders = decodersOf(sections);
   const packages = (): Documented[] => {
     const found: Documented[] = [];
     for (let row = 0; row < u32('pkg.name').length; row += 1) found.push(decoders.package(row));

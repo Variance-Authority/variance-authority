@@ -96,7 +96,7 @@ export function drawingText(drawing: Drawing, sections: boolean, width: number, 
 
 
 /** Lines said before a part's first step, or at one step, listed before the rest are counted. */
-const SAID = 5;
+export const SAID = 5;
 
 function packagesText(packages: readonly PackageVisits[], text: string[]): void {
   text.push('');
@@ -180,13 +180,13 @@ function linesText(
   });
 }
 
-/** What was said, one `»` line each: the first {@link SAID} printed and the first {@link SAID} handed, counted apart, then a count of the rest. */
-export function saidText(said: readonly string[], indent: string): string[] {
+/** What was said, one `»` line each: the first `listed` printed and the first `listed` handed, counted apart, then a count of the rest. */
+export function saidText(said: readonly string[], indent: string, listed = SAID): string[] {
   const seen = { printed: 0, handed: 0 };
-  const kind = (line: string) => (line.startsWith('handed ') || line.startsWith('holds ') ? 'handed' : 'printed');
+  const kind = (line: string) => (/^(?:handed|holds|returned) /u.test(line) ? 'handed' : 'printed');
   // Each change to the page is a line of its own, for `--page` to search; the step keeps its count.
   const told = said.filter((line) => !line.startsWith('dom '));
-  const shown = told.filter((line) => seen[kind(line)]++ < SAID).map((line) => `${indent}» ${line}`);
+  const shown = told.filter((line) => seen[kind(line)]++ < listed).map((line) => `${indent}» ${line}`);
   const rest = told.length - shown.length;
   return rest > 0 ? [...shown, `${indent}» and ${rest} more ${rest === 1 ? 'line' : 'lines'}`] : shown;
 }

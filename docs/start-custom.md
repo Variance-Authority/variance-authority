@@ -191,7 +191,9 @@ font identities, which the config section below explains.
 ### The argument
 
 `collect` is handed a **planned subject** — the state to render, plus what the
-plan declares about it:
+plan declares about it. The CLI fills in only `subject` for the ids in a config.
+A plan of your own can set every field, and `declaredIn`, `title`, `name` and
+`address` then also decide [where people find the picture](#where-the-plan-comes-from):
 
 | field | type | required | what it is |
 | --- | --- | --- | --- |
@@ -202,6 +204,7 @@ plan declares about it:
 | `tags` | `readonly string[]` | no | What the subject declares itself to be, when the artifact that planned it declared tags. Absent for a `list` plan. |
 | `declaredIn` | `string` | no | The file that declares this subject, relative to the repository root, when a plan can supply one. A `baselines.path` with `{dir}` or `{file}` files the image beside it. |
 | `title`, `name` | `string` | no | Where the subject sits in its file's own hierarchy and its name there — a story's title and name. `baselines.path` writes them as `{title}` and `{name}`; absent, both are read from the id. |
+| `address` | `string` | no | Where a route is served: a URL, or a path when the run serves the page itself. The report carries it without its credentials and query. |
 
 One subject id is one image. To observe the same state at two viewports or in
 dark mode, give it two ids.
@@ -281,7 +284,26 @@ receives a plan and returns one because two different things can produce it:
   does.
 - With `subjects.kind: "collector"`, `context.plan` is `undefined` and the plan
   is yours to build: crawl a sitemap, read a template directory, query an
-  inventory. Return `{ subjects: [{ subject: { id, kind: 'fixture' } }], notObserved: [], warnings: [] }`.
+  inventory. Say where each subject comes from as you plan it:
+
+  ```js
+  return {
+    subjects: [
+      {
+        subject: { id: 'receipt/empty', kind: 'fixture' },
+        declaredIn: 'templates/receipt.html',
+        title: 'Receipts',
+        name: 'Empty',
+      },
+    ],
+    notObserved: [],
+    warnings: [],
+  };
+  ```
+
+  Only `subject` is required. The others say where people find the picture: in
+  the catalog of [Tribunal](../packages/tribunal/README.md), the review service you
+  can host, this one is under `templates/receipt.html`, then `Receipts`. Without them it is listed by its id, under "No known origin".
 
 `notObserved` is for subjects you know about and are not observing; they appear
 in the report by name rather than vanishing. Each entry is

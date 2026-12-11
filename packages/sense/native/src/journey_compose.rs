@@ -239,28 +239,56 @@ pub struct TestRan {
     pub modules: Vec<RanModule>,
 }
 
-/// Which regions the test declared in `file` entered, and which it passed by,
-/// in every module it entered. `name` chooses as it does for `testComposition`.
+/// Which regions each test declared in `file` entered, and which it passed by,
+/// in every module it entered: one answer to a name, in the order asked, all
+/// read in one pass over the recording. A name chooses as it does for
+/// `testComposition`; `null` chooses the file's one test.
 #[napi(catch_unwind)]
-pub fn test_ran(recording: String, file: String, name: Option<String>) -> TestRan {
-    JourneyMasks::open(&recording).and_then(|mut masks| ran(&mut masks, &file, name.as_deref())).unwrap_or_else(|error| TestRan {
-        not_recorded: Some(format!("the recording did not read ({error})")),
-        suite: 0,
-        test: None,
-        modules: Vec::new(),
+pub fn tests_ran(recording: String, file: String, names: Vec<Option<String>>) -> Vec<TestRan> {
+    let asked: Vec<Option<&str>> = names.iter().map(Option::as_deref).collect();
+    JourneyMasks::open(&recording).and_then(|mut masks| ran_each(&mut masks, &file, &asked)).unwrap_or_else(|error| {
+        asked.iter().map(|_| unran(format!("the recording did not read ({error})"))).collect()
     })
 }
 
-pub(crate) fn ran(masks: &mut JourneyMasks, file: &str, name: Option<&str>) -> Result<TestRan, String> {
-    let asked = match chosen(masks, file, name)? {
-        Ok(case) => case,
-        Err(reason) => return Ok(TestRan { not_recorded: Some(reason), suite: 0, test: None, modules: Vec::new() }),
-    };
+/// An answer that says only why the recording cannot give one.
+fn unran(reason: String) -> TestRan {
+    TestRan { not_recorded: Some(reason), suite: 0, test: None, modules: Vec::new() }
+}
+
+pub(crate) fn ran_each(masks: &mut JourneyMasks, file: &str, names: &[Option<&str>]) -> Result<Vec<TestRan>, String> {
+    let mut choices = Vec::with_capacity(names.len());
+    for &name in names {
+        choices.push(chosen(masks, file, name)?);
+    }
+    // Names that choose no case are refused before the masks are read, as each is alone.
+    if choices.iter().all(Result::is_err) {
+        return Ok(choices.into_iter().filter_map(Result::err).map(unran).collect());
+    }
     let suite = masks.journey.tests();
-    let sizes = masks.sizes()?;
-    let mut only = vec![false; suite];
-    only[asked as usize] = true;
-    let entered: HashSet<u32> = masks.masks(&only)?.remove(&asked).unwrap_or_default().into_iter().collect();
+    let mut wanted = vec![false; suite];
+    for &case in choices.iter().flatten() {
+        wanted[case as usize] = true;
+    }
+    // A read that fails answers the names that chose a case; one that chose none keeps its refusal.
+    let read = masks.sizes().and_then(|sizes| masks.masks(&wanted).map(|journeys| (sizes, journeys)));
+    let mut answers = Vec::with_capacity(choices.len());
+    for choice in choices {
+        answers.push(match (choice, &read) {
+            // A region of this case that does not read refuses this name, not the others asked beside it.
+            (Ok(asked), Ok((sizes, journeys))) => ran(masks, asked, journeys.get(&asked).map(Vec::as_slice).unwrap_or_default(), sizes)
+                .unwrap_or_else(|error| unran(format!("the recording did not read ({error})"))),
+            (Ok(_), Err(error)) => unran(format!("the recording did not read ({error})")),
+            (Err(reason), _) => unran(reason),
+        });
+    }
+    Ok(answers)
+}
+
+/// What case `asked`, whose journey is the regions `journey`, entered and passed by.
+fn ran(masks: &mut JourneyMasks, asked: u32, journey: &[u32], sizes: &[u32]) -> Result<TestRan, String> {
+    let suite = masks.journey.tests();
+    let entered: HashSet<u32> = journey.iter().copied().collect();
     let mut touched: Vec<u32> = entered.iter().map(|&bit| masks.bits[bit as usize].module).collect::<HashSet<_>>().into_iter().collect();
     touched.sort_unstable();
     let mut modules = Vec::with_capacity(touched.len());
@@ -309,8 +337,8 @@ fn chosen(masks: &JourneyMasks, file: &str, name: Option<&str>) -> Result<Result
     }
     let matched: Vec<(u32, &str)> = match name {
         None => declared.clone(),
-        Some(name) => match declared.iter().find(|(_, held)| *held == name) {
-            Some(&exact) => vec![exact],
+        Some(name) => match exact(masks, &declared, name)? {
+            Some(exact) => vec![exact],
             None => {
                 let lower = name.to_lowercase();
                 declared.iter().copied().filter(|(_, held)| held.to_lowercase().contains(&lower)).collect()
@@ -334,6 +362,16 @@ fn chosen(masks: &JourneyMasks, file: &str, name: Option<&str>) -> Result<Result
     })
 }
 
+/// The first of `declared` called `name`: numbered, as `adds#1` is the second test titled `adds`, or bare.
+fn exact<'a>(masks: &JourneyMasks, declared: &[(u32, &'a str)], name: &str) -> Result<Option<(u32, &'a str)>, String> {
+    for &held in declared {
+        if masks.journey.test_numbered_name(held.0 as usize)? == name {
+            return Ok(Some(held));
+        }
+    }
+    Ok(declared.iter().copied().find(|(_, held)| *held == name))
+}
+
 /// Test names, one to a line, in code-unit order, the rest counted.
 fn listed(cases: &[(u32, &str)]) -> String {
     let mut names: Vec<&str> = cases.iter().map(|(_, name)| *name).collect();
@@ -347,4 +385,4 @@ fn listed(cases: &[(u32, &str)]) -> String {
 
 #[cfg(test)]
 #[path = "journey_compose_tests.rs"]
-mod tests;
+pub(crate) mod tests;

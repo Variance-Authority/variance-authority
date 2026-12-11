@@ -44,7 +44,9 @@ files, declarations, steps or every step, whichever is the finest that fits.
 ## Used by
 
 Nothing in this block. A **story** is read by a person or an agent about to
-change code a case goes through, and by nothing that selects or compares.
+change code a case goes through, and by `variance grow --function`, which reads
+the `handed` and `returned` notes at a function's stops across the cases that ran it. Nothing
+that selects tests reads one.
 
 ## Boundary
 
@@ -79,6 +81,8 @@ by guess.
 - `packages/react/src/story-suspense.ts` — the watch that tells the story each
   Suspense boundary that shows its fallback or unlocks, as it does, started on
   the realm's page by `@variance-authority/react/story`
+- `packages/react/src/identity.ts` — which component instance is rendering, as
+  the tap asks it through the same entry
 - `packages/sense/src/instrument/story-frames.cts` — what a browser reports of
   its frames, placed on the tap by the time it gives
 - `packages/sense/src/test-selection/journey-story.ts` — a live head's tap,

@@ -1,10 +1,8 @@
 /**
- * `docs_orient` — what the code around some files is. It starts from files
- * somebody already has, from a stack trace, a ticket, an editor or
- * `docs_search`, `docs_symbol` and `docs_grep`, and finds none itself; with no
- * files it prints the code map `variance index` prepares. Every reading is the
- * addon's, through `@variance-authority/sense`, from what an earlier `variance
- * index` and recorded run published; nothing here scans or runs anything.
+ * `docs_orient` reads known locations: declarations from the source index,
+ * same-file condition initializers from the checkout through Sense, and calls
+ * from recorded journeys. With no files it reads the prepared code map.
+ * Nothing executes the code being read.
  */
 
 // compass: variance-authority.report.agent-surface
@@ -24,6 +22,8 @@ const LIMITS = { rows: 5, names: 4 } as const;
 const TITLES = 3;
 /** Lines of top-level declarations and their members shown per file; the rest are counted. */
 const DECLARED_LINES = 40;
+/** Whole-answer token budget for source at concrete lines, unless overridden. */
+const SOURCE_TOKENS = 2000;
 
 /** The files as they were said, each once, in the order said. */
 export function filesOf(input: Readonly<Record<string, unknown>>): readonly string[] {
@@ -36,12 +36,20 @@ export function filesOf(input: Readonly<Record<string, unknown>>): readonly stri
   return [...new Set(files)];
 }
 
+/** Each file as said, split at a trailing `:<line>` or `:<first>-<last>` into the path and the lines it names. */
+export function placesOf(files: readonly string[]): readonly { readonly said: string; readonly file: string; readonly lines?: { readonly start: number; readonly end: number } }[] {
+  return files.map((said) => {
+    const at = /^(.+):(\d+)(?:-(\d+))?$/u.exec(said);
+    if (at === null) return { said, file: said };
+    const start = Number(at[2]);
+    return { said, file: at[1]!, lines: { start, end: at[3] === undefined ? start : Number(at[3]) } };
+  });
+}
+
 /** Each file as said, split at a trailing `:<line>` into the path and the line asked about. */
 export function asksOf(files: readonly string[]): readonly JourneysAsk[] {
-  return files.map((said) => {
-    const at = /^(.+):(\d+)$/u.exec(said);
-    return at === null ? { file: said } : { file: at[1]!, line: Number(at[2]) };
-  });
+  return placesOf(files).map(({ said, file, lines }) =>
+    lines === undefined || lines.start !== lines.end ? { file: said } : { file, line: lines.start });
 }
 
 /**
@@ -52,10 +60,7 @@ export function asksOf(files: readonly string[]): readonly JourneysAsk[] {
  */
 export const orient: Tool<unknown> = {
   name: 'docs_orient',
-  description:
-    'With no files, the code map: packages in areas and dependency layers; `area` opens one. With files you hold, for each: its package, ' +
-    'top-level declarations and members, what crosses its package\'s edges, external packages it requests, recorded tests that ran it, ' +
-    'its callers and callees as they ran, and narrower questions. It finds nothing itself. Reads what `variance index` and the latest run published.',
+  description: 'Read source and condition dependencies at known lines; otherwise read file structure or the code map. Uses the source index and latest recording.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -63,19 +68,19 @@ export const orient: Tool<unknown> = {
         type: 'array',
         items: { type: 'string' },
         description:
-          'Paths as git lists them, each with an optional `:<line>`: the declarations and the calls of the function it is in.',
+          'Git paths, optionally followed by :line.',
       },
       area: {
         type: 'string',
-        description: 'An area id, as the code map lists it (`4.1`).',
+        description: 'Code-map area id, such as 4.1.',
       },
       declarations: {
         type: 'boolean',
-        description: 'With files: every external dependency declaration, not the first three.',
+        description: 'Structural map with every external dependency declaration.',
       },
       budget: {
-        type: 'integer',
-        description: 'With `<path>:<line>` files: the text around each line, not the map, within this many tokens.',
+        anyOf: [{ type: 'integer', minimum: 1 }, { type: 'string', enum: ['none'] }],
+        description: 'Source tokens: 2000 by default, none for uncut output. Line-only requests.',
       },
     },
     additionalProperties: false,
@@ -102,12 +107,14 @@ export const orient: Tool<unknown> = {
           'ask with `files` alone, or with `area` alone.',
       );
     }
-    const budget = countOf(input, 'budget', 'tokens', spellingOf(invocation));
+    const budget = input['budget'] === 'none' ? null : countOf(input, 'budget', 'tokens', spellingOf(invocation)) ?? SOURCE_TOKENS;
     const lines = asks.flatMap((ask) => (ask.line == null ? [] : [{ file: ask.file, line: ask.line }]));
-    if (budget !== undefined) {
+    if (input['budget'] !== undefined) {
       const unlined = said.filter((_, at) => asks[at]!.line == null);
       if (unlined.length > 0) throw new Error(`\`--budget\` packs the text around a line, so each file is given as \`<path>:<line>\`, and ${unlined.map((file) => `\`${file}\``).join(', ')} names none`);
-      if (declarations) throw new Error('`--budget` answers with text instead of the map, and `--declarations` widens the map; ask with one of them.');
+      if (declarations) throw new Error('`--budget` limits source at lines; `--declarations` requests a structural map. Ask with one of them.');
+    }
+    if (lines.length === asks.length && !declarations) {
       const { lines: held } = orientAround(root, files, LIMITS, { rows: 0, names: 0 }, 0, lines);
       const journeys = journeysOf(root, asks);
       const asked = asks.map((ask, at) => ({ said: said[at]!, file: ask.file, line: ask.line! }));

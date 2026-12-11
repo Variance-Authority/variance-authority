@@ -11,6 +11,11 @@ use crate::journey_record::{Block, Module};
 /// `b`; one unit test runs `c`; the end-to-end case runs everything; three
 /// cases run setup alone.
 fn recorded() -> JourneyMasks {
+    recorded_in(|case| if case == 3 { "a.test.ts".to_owned() } else { format!("t{case}.test.ts") })
+}
+
+/// The cases of `recorded`, each declared in the file `file` names for it.
+fn recorded_in(file: impl Fn(usize) -> String) -> JourneyMasks {
     let names = ["a unit", "b uses a", "c unit", "a again", "end to end", "setup one", "setup two", "setup three"];
     let modules = [
         module("src/a.ts", vec![block("module", "", 1, 20), block("function", "a", 1, 10), block("branch", "a", 3, 4), block("branch", "a", 6, 7)]),
@@ -24,7 +29,7 @@ fn recorded() -> JourneyMasks {
         &[&[], &[2, 4]],
         &[&[], &[0, 1, 2, 3, 4, 5, 6, 7]],
     ];
-    masks_of(&names, |case| if case == 3 { "a.test.ts".to_owned() } else { format!("t{case}.test.ts") }, &modules, &entered)
+    masks_of(&names, file, &modules, &entered)
 }
 
 /// Ten cases over one module of fourteen functions, none of them structure: a
@@ -41,22 +46,26 @@ fn at_the_threshold() -> JourneyMasks {
     masks_of(&names, |case| format!("w{case}.test.ts"), &modules, &[&called])
 }
 
-fn block(kind: &str, name: &str, start: u32, end: u32) -> Block {
+pub(crate) fn block(kind: &str, name: &str, start: u32, end: u32) -> Block {
     Block { kind: kind.to_owned(), name: name.to_owned(), path: String::new(), start_line: start, end_line: end, source: true }
 }
 
-fn module(file: &str, blocks: Vec<Block>) -> Module {
+pub(crate) fn module(file: &str, blocks: Vec<Block>) -> Module {
     Module { id: file.to_owned(), file: file.to_owned(), owners: Some(owners_by_lines(&blocks)), blocks }
 }
 
 /// A recording of `names`, each case in the file `file` names, where
 /// `entered[m][b]` lists the cases that entered block `b` of module `m`.
-fn masks_of(names: &[&str], file: impl Fn(usize) -> String, modules: &[Module], entered: &[&[&[u32]]]) -> JourneyMasks {
+pub(crate) fn masks_of(names: &[&str], file: impl Fn(usize) -> String, modules: &[Module], entered: &[&[&[u32]]]) -> JourneyMasks {
     let tests: Vec<Test> = names
         .iter()
         .enumerate()
         .map(|(case, name)| Test { id: format!("t{case}"), file: file(case), name: (*name).to_owned(), project: None, runner: None, settled: FINISHED, heard: None })
         .collect();
+    masks_of_tests(&tests, modules, entered)
+}
+
+pub(crate) fn masks_of_tests(tests: &[Test], modules: &[Module], entered: &[&[&[u32]]]) -> JourneyMasks {
     let mut sets = SetPool::new(tests.len());
     let called: Vec<Vec<_>> = entered.iter().map(|blocks| blocks.iter().map(|members| sets.intern(members)).collect()).collect();
     let loaded: Vec<Vec<bool>> = modules.iter().map(|module| vec![false; module.blocks.len()]).collect();
@@ -65,7 +74,7 @@ fn masks_of(names: &[&str], file: impl Fn(usize) -> String, modules: &[Module], 
         .enumerate()
         .map(|(at, module)| EncodedModule { module, called: &called[at], loaded: &loaded[at], overwritten: &[] })
         .collect();
-    let bytes = encode(&tests, &CaseExtras::default(), &encoded, &mut sets, None).unwrap();
+    let bytes = encode(tests, &CaseExtras::default(), &encoded, &mut sets, None).unwrap();
     JourneyMasks::of(Journey::of("recorded", bytes).unwrap()).unwrap()
 }
 
@@ -180,7 +189,7 @@ fn regions(answer: &TestRan) -> Vec<(&str, &str, u32, u32, bool)> {
 #[test]
 fn a_test_ran_marks_each_region_of_the_modules_it_entered() {
     let mut masks = recorded();
-    let answer = ran(&mut masks, "t0.test.ts", None).unwrap();
+    let answer = ran_each(&mut masks, "t0.test.ts", &[None]).unwrap().remove(0);
     assert!(answer.not_recorded.is_none());
     assert_eq!((answer.test.as_ref().unwrap().case, answer.suite), (0, 8));
     // `b.ts` and `c.ts` it never entered, so they are left out; `a`'s second branch it passed by.
@@ -209,17 +218,48 @@ fn a_test_ran_says_how_many_other_tests_entered_each_region_and_the_smallest_of_
     let mut masks = recorded();
     // `a again` (3 regions) is smaller than `b uses a` (6) and the end-to-end case (7);
     // the branch `t0` passed by only `b uses a` and the end-to-end case take.
-    assert_eq!(taken(&ran(&mut masks, "t0.test.ts", None).unwrap()), vec![(1, 3, Some(3)), (3, 3, Some(3)), (6, 2, Some(1)), (1, 7, Some(5))]);
+    assert_eq!(taken(&ran_each(&mut masks, "t0.test.ts", &[None]).unwrap().remove(0)), vec![(1, 3, Some(3)), (3, 3, Some(3)), (6, 2, Some(1)), (1, 7, Some(5))]);
     let mut masks = at_the_threshold();
     // `f9` and `f10` only the whole enters; `f11` it passes by, and `nine tenths` takes it.
-    let rows = taken(&ran(&mut masks, "w0.test.ts", None).unwrap());
+    let rows = taken(&ran_each(&mut masks, "w0.test.ts", &[None]).unwrap().remove(0));
     assert_eq!(&rows[9..12], &[(10, 0, None), (11, 0, None), (12, 1, Some(1))]);
+}
+
+#[test]
+fn tests_ran_together_answer_each_name_as_it_is_answered_alone_in_the_order_asked() {
+    let mut masks = recorded_in(|_| "s.test.ts".to_owned());
+    let asked = [Some("b uses a"), Some("absent"), Some("a unit"), Some("b uses a")];
+    let together = ran_each(&mut masks, "s.test.ts", &asked).unwrap();
+    let alone: Vec<TestRan> = asked.iter().map(|&name| ran_each(&mut recorded_in(|_| "s.test.ts".to_owned()), "s.test.ts", &[name]).unwrap().remove(0)).collect();
+    let read = |answers: &[TestRan]| -> Vec<(Option<u32>, Option<String>, Vec<(String, String, u32, u32, bool)>, Vec<(u32, u32, Option<u32>)>)> {
+        answers
+            .iter()
+            .map(|answer| {
+                let held = regions(answer).into_iter().map(|(file, kind, line, end, entered)| (file.to_owned(), kind.to_owned(), line, end, entered)).collect();
+                (answer.test.as_ref().map(|case| case.case), answer.not_recorded.clone(), held, taken(answer))
+            })
+            .collect()
+    };
+    assert_eq!(read(&together), read(&alone));
+    assert_eq!(together.iter().map(|answer| answer.test.as_ref().map(|case| case.case)).collect::<Vec<_>>(), vec![Some(1), None, Some(0), Some(1)]);
+    assert!(together[1].not_recorded.as_deref().unwrap().starts_with("No recorded test in s.test.ts has absent in its name."));
+}
+
+#[test]
+fn tests_ran_together_give_a_read_failure_only_to_the_names_that_chose_a_case() {
+    let mut masks = recorded_in(|_| "s.test.ts".to_owned());
+    let damaged = masks.bits.iter().position(|bit| bit.shape != Shape::Module).unwrap();
+    masks.bits[damaged].called = u32::MAX;
+    let answers = ran_each(&mut masks, "s.test.ts", &[Some("absent"), Some("a unit")]).unwrap();
+    let reasons: Vec<&str> = answers.iter().map(|answer| answer.not_recorded.as_deref().unwrap()).collect();
+    assert!(reasons[0].starts_with("No recorded test in s.test.ts has absent in its name."), "{}", reasons[0]);
+    assert!(reasons[1].starts_with("the recording did not read ("), "{}", reasons[1]);
 }
 
 #[test]
 fn a_test_ran_refuses_a_test_the_recording_cannot_choose() {
     let mut masks = recorded();
-    assert_eq!(ran(&mut masks, "absent.test.ts", None).unwrap().not_recorded.unwrap(), "The recording holds no test declared in absent.test.ts.");
+    assert_eq!(ran_each(&mut masks, "absent.test.ts", &[None]).unwrap().remove(0).not_recorded.unwrap(), "The recording holds no test declared in absent.test.ts.");
 }
 
 #[test]
@@ -229,7 +269,7 @@ fn a_test_ran_says_which_modules_the_record_names_no_owners_for() {
     let modules = [module("src/m.ts", blocks()), Module { owners: None, ..module("src/n.ts", blocks()) }];
     let entered: [&[&[u32]]; 2] = [&[&[], &[0], &[]], &[&[], &[0], &[]]];
     let mut masks = masks_of(&["unit"], |_| "m0.test.ts".to_owned(), &modules, &entered);
-    let answer = ran(&mut masks, "m0.test.ts", None).unwrap();
+    let answer = ran_each(&mut masks, "m0.test.ts", &[None]).unwrap().remove(0);
     let named: Vec<(&str, bool)> = answer.modules.iter().map(|module| (module.file.as_str(), module.owners_named)).collect();
     assert_eq!(named, vec![("src/m.ts", true), ("src/n.ts", false)]);
 }
@@ -250,7 +290,7 @@ fn a_test_ran_marks_structure_whether_each_regions_function_was_entered_and_the_
     )];
     let entered: [&[&[u32]]; 1] = [&[&[], &[0], &[0], &[1], &[1], &[0, 1]]];
     let mut masks = masks_of(&["f unit", "g unit"], |case| format!("m{case}.test.ts"), &modules, &entered);
-    let answer = ran(&mut masks, "m0.test.ts", None).unwrap();
+    let answer = ran_each(&mut masks, "m0.test.ts", &[None]).unwrap().remove(0);
     assert_eq!(answer.test.as_ref().unwrap().id, "t0");
     let rows: Vec<(&str, u32, bool, Option<bool>)> =
         answer.modules[0].regions.iter().map(|region| (region.kind.as_str(), region.line, region.structure, region.function_entered)).collect();

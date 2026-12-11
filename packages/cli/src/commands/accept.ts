@@ -262,10 +262,13 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
       continue;
     }
 
+    const { kind, address } = observation.origin ?? {};
     await options.store.put(
       {
         subject: observation.subject,
         ...observation.baselineKey,
+        ...(kind === undefined ? {} : { kind }),
+        ...(address === undefined ? {} : { address }),
       },
       await keptRaster(raster),
     );

@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use super::cache::Layers;
 use crate::acquire::LARGEST_FILE;
 use crate::read_any::{language_of, Language, EXTENSIONS};
 use crate::resolve::Tsconfig;
@@ -33,19 +34,13 @@ pub(super) fn code_extensions() -> Vec<String> {
     EXTENSIONS.iter().filter(|ext| language_of(ext) != Some(Language::Style)).map(|ext| (*ext).to_owned()).collect()
 }
 
-#[derive(Default)]
-pub(super) struct Reuse {
-    pub(super) stores: Option<Vec<String>>,
-    pub(super) others: Vec<String>,
-}
-
 pub(super) fn refresh(
     tree: &GitTree,
     root: &str,
     index: &str,
     tsconfig: &Tsconfig,
     no_git: bool,
-    reuse: Reuse,
+    layers: Option<(&Layers, Option<Vec<String>>)>,
 ) -> Option<napi::Result<Updated>> {
     let (named, option) = match tsconfig {
         Tsconfig::Auto => ("auto".to_owned(), None),
@@ -57,12 +52,12 @@ pub(super) fn refresh(
     };
     // The cache shape's spelling is shared with reuse.ts.
     let shape =
-        format!("version 14\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
+        format!("version 17\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
     let mut digest = crate::digest::of_string(&shape);
     if tree.disk.is_some() {
         digest = crate::digest::of_string(&format!("not listed by git\n{digest}"));
     }
-    Some(tree.update_index(UpdateOptions {
+    let options = UpdateOptions {
         root: root.to_owned(),
         index: index.to_owned(),
         config: digest,
@@ -73,9 +68,18 @@ pub(super) fn refresh(
         builtins: include_str!("node_builtins.txt").lines().map(str::to_owned).collect(),
         code_extensions: code_extensions(),
         readable: EXTENSIONS.iter().map(|ext| (*ext).to_owned()).collect(),
-        stores: reuse.stores,
+        stores: None,
         packs: no_git.then_some(false),
-        others: (!reuse.others.is_empty()).then_some(reuse.others),
+        others: None,
         published: None,
+    };
+    Some(tree.update_index_with_reuse(options, |options| {
+        // The stores are the ones its listing opened, at the paths it settled; a checkout git does not list reads none.
+        if let Some((layers, stores)) = layers {
+            options.stores = stores.filter(|_| tree.disk.is_none());
+            let name = Path::new(index).file_name().and_then(|name| name.to_str()).unwrap_or("source-index.bin");
+            let others = layers.indexes_beside(Path::new(root), name);
+            options.others = (!others.is_empty()).then_some(others);
+        }
     }))
 }

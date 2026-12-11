@@ -40,7 +40,10 @@ fn a_declaration_stem_drops_the_whole_suffix() {
     assert_eq!(stem("context.d.ts"), "context");
     assert_eq!(stem("context.d.mts"), "context");
     assert_eq!(stem("context.ts"), "context");
-    assert_eq!(stem(".d.ts"), ".d");
+    assert_eq!(stem(".d.ts"), "");
+    assert_eq!(stem("context.d.css.ts"), "context");
+    assert_eq!(stem("context.d.css.mts"), "context.d.css");
+    assert_eq!(stem("context.d.variant.d.ts"), "context.d.variant");
     assert!(case_folded("./Context", Path::new("/src/context.d.ts")));
     assert!(!case_folded("./context", Path::new("/src/context.d.ts")));
 }

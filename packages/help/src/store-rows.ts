@@ -1,7 +1,7 @@
 import type { Deep, Documented, Entry, Named, Opening } from '@variance-authority/package/help';
 import { NONE } from '@variance-authority/core/segment';
-import type { Sections } from './store-layout.js';
-import { decodersOf } from './store-decoders.js';
+import { rowAt, type Sections } from './store-layout.js';
+import type { Decoders } from './store-decoders.js';
 
 /**
  * The rows of one opened store a question names, found by what the question
@@ -53,9 +53,8 @@ export interface StoreRows {
 }
 
 /** The rows of one opened store, each lookup reading the columns it compares and the rows it found. */
-export function rowsOf(sections: Sections): StoreRows {
+export function rowsOf(sections: Sections, decoders: Decoders): StoreRows {
   const { bytesOf, u32, string, slice } = sections;
-  const decoders = decodersOf(sections);
   const stringOff = u32('strings.off');
   const stringBlob = bytesOf('strings.blob');
   const files = u32('files');
@@ -65,9 +64,7 @@ export function rowsOf(sections: Sections): StoreRows {
   const pubName = u32('pub.name');
   const pubAt = u32('pub.at');
   const pubDeclared = u32('pub.declared');
-  const openEntryOff = u32('open.entryOff');
   const openSource = u32('open.source');
-  const pkgOpenOff = u32('pkg.openOff');
   const namesExpOff = u32('names.expOff');
   const namesExp = u32('names.exp');
   const expAt = u32('exp.at');
@@ -151,7 +148,12 @@ export function rowsOf(sections: Sections): StoreRows {
   const paths = new Map<number, readonly [Deep, PathGroup]>();
   const firstUse = deepNamesOff[0] ?? 0;
   const lastUse = deepNamesOff[deepNamesOff.length - 1] ?? firstUse;
-  const openingOwner = (row: number): number => pkgOpenOff.findIndex((end, at) => at > 0 && row < end) - 1;
+  const entryOff = u32('open.entryOff');
+  const openOff = u32('pkg.openOff');
+  /** The opening entry `row` is published through. */
+  const openingOf = (row: number): number => rowAt(entryOff, row);
+  /** The package opening `row` belongs to. */
+  const packageOf = (opening: number): number => rowAt(openOff, opening);
   return {
     publishedCandidates(name, declared) {
       const id = nameId(name);
@@ -172,8 +174,8 @@ export function rowsOf(sections: Sections): StoreRows {
       return [...found].sort((left, right) => left - right);
     },
     published(row) {
-      const opening = openEntryOff.findIndex((end, at) => at > 0 && row < end) - 1;
-      return [decoders.package(openingOwner(opening)), decoders.opening(opening), {
+      const opening = openingOf(row);
+      return [decoders.package(packageOf(opening)), decoders.opening(opening), {
         name: string(nameString[pubName[row] ?? NONE] ?? NONE),
         at: string(pubAt[row] ?? NONE),
         declared: string(pubDeclared[row] ?? NONE),
@@ -185,7 +187,7 @@ export function rowsOf(sections: Sections): StoreRows {
       const ids = new Set([...files].map(fileId).filter((id) => id !== undefined));
       const found: (readonly [Documented, Opening])[] = [];
       for (let row = 0; row < openSource.length; row += 1) {
-        if (ids.has(openSource[row] ?? NONE)) found.push([decoders.package(openingOwner(row)), decoders.opening(row)]);
+        if (ids.has(openSource[row] ?? NONE)) found.push([decoders.package(packageOf(row)), decoders.opening(row)]);
       }
       return found;
     },

@@ -7,12 +7,15 @@ ordinary run already records which line of the test first ran each piece of
 code and how long each line took, and `variance story --name`
 [explains a test from that](#explain-a-test-without-recording-a-story). Record
 a story when you need what happened next or how often it repeated, or to
-[compare runs](#why-does-this-test-fail-on-some-runs), or tests, that passed and failed.
+[compare runs](#why-does-this-test-fail-on-some-runs), or tests, that passed and
+failed. You can also [compare every test of a run at
+once](#what-did-a-change-do-under-tests-that-still-pass), before and after a change.
 
 ## Explain a test without recording a story
 
-Name a test no story was recorded for, and `variance story` explains it from
-the record every ordinary run keeps:
+With [Sense](../packages/sense) [set up for your runner](#record-one), name a
+test no story was recorded for, and `variance story` explains it from the record
+every ordinary run keeps:
 
 ```bash
 variance story --file src/cart.test.ts --name "cart > removes the last item"
@@ -271,7 +274,7 @@ This output shows three things, and each one names a place to open:
   printed `saving`, and on every run that failed, after it. That is the cause:
   `save` stores the total before `reprice` changes it.
 
-The comparison can also answer in three other ways:
+The comparison can also print these lines:
 
 - **A last line counts what it left out**, such as `left out, because they
   differ between readings of one side as well: 1 place, 4 lines said, 37 pairs
@@ -283,9 +286,15 @@ The comparison can also answer in three other ways:
   one order. The difference is in a value nothing prints, or in code that is not
   recorded, such as a dependency. Print the value you suspect with a
   `console.log` in the code under test, not in the test, and record again.
+- **`cannot tell`** means nothing separates the sides in what was compared, and
+  a file was left out or a story is incomplete. The difference may be there.
 - **With one reading in a group**, the comparison cannot distinguish what the
   group does from what that one run happened to do, and it prints that under its
   first line. Record the test again. The runs you made earlier still count.
+- **`left out of the comparison`** names each file the runs ran at a text
+  whose regions the record cannot name, beside another text of it, most often
+  one you edited between the runs. Nothing in that file is listed, because no
+  function or branch of that text can be matched to one of the other.
 
 What the browser said of its frames, the [paint, layout and long-frame
 notes](#what-the-browser-painted-held-and-moved), is left out of every
@@ -355,6 +364,10 @@ top, is the code its `beforeEach` called, and what its own `afterEach` called
 closes the story under the hook's line. Another test's hooks are in that
 test's story, not this one.
 
+Labels also work with no `--name`: [every test you recorded under
+both](#what-did-a-change-do-under-tests-that-still-pass) is compared at once.
+`outcome` and `last` compare one test.
+
 `--compare last` is always one reading against one, so use it to see what an
 edit changed, not to explain a test that fails on some runs.
 
@@ -415,6 +428,51 @@ holds on every reading.
 - **Two tests, or one test under two labels.** When each test sets the flag
   itself, compare the tests. When one test reads the flag from outside, such as
   an environment variable, record it under [two labels](#choose-the-sides).
+
+## What did a change do under tests that still pass?
+
+A green run shows that no assertion failed. It does not show what the code did
+differently. Record the tests of the change on both sides of it, then compare
+the two labels without naming a test. Name only the test files that cover the
+changed code: a recorded run of a whole suite is slow, and its stories are large.
+
+Say a change to `src/checkout.ts` hands `charge` the currency as `'eur'`, where
+it was `'EUR'`. Record the test file twice as it is, and twice with
+`src/checkout.ts` served at its old text by [Janus](janus.md):
+
+```bash
+VARIANCE_AUTHORITY_STORY=head yarn vitest run src/checkout.test.ts
+VARIANCE_AUTHORITY_STORY=base variance janus --since main --file src/checkout.ts -- yarn vitest run src/checkout.test.ts
+variance story --compare head,base
+```
+
+```text
+compare  4 cases with a reading under head and base
+  2 parted, nothing separates 1, cannot tell 1
+
+  cannot tell, because nothing separates the sides in what was compared:
+    1 case left out src/checkout.ts, run at a text whose regions the record cannot name
+
+  2 cases, none threw
+    only under head: said » handed currency='eur', total=5
+    only under base: said » handed currency='EUR', total=5
+    variance story --file src/checkout.test.ts --name 'charges one item' --compare head,base
+```
+
+- **An entry is one difference and the tests that begin with it.** Two tests
+  handed `charge` another currency, and neither threw, so no assertion reacted.
+  Whether one should have is your decision. The last line opens one of the tests.
+- **`nothing separates`** counts tests that ran the same code, in the same
+  order, with the same recorded values. A function that returned another value
+  on the same path can still be among them.
+- **`cannot tell`** counts tests where no difference was found and part of the
+  run was not compared, most often the changed file itself.
+
+After you edit the code again, record it under a new label. A label keeps its
+earlier runs, and what differs between runs of one label is left out.
+
+Janus needs a runner that reads source files through Node, so Rstest has no
+`base` side to record this way.
 
 ## Why the journey has no order
 
@@ -494,7 +552,9 @@ large.
 
 - **Not the whole suite, not a package, and not in CI.** A run records every
   test it runs, so a run given a directory, a pattern or nothing records all of
-  them. Name one test file, and a test name when you have one.
+  them. Name one test file, and a test name when you have one. To [compare a
+  change under passing tests](#what-did-a-change-do-under-tests-that-still-pass),
+  name the test files that cover the changed code.
 - **Not to find which tests run a line.** That question does not need the order.
   `variance covering` answers it from the journeys every run already keeps.
 - **Not a performance test or a benchmark.** A loop that runs many thousands of
@@ -621,28 +681,47 @@ Object`, `ref6 Array(3)`, `ref2 function ThemeProvider`, `ref3 react.memo`.
 A React context, memo or element is named by React's own word, such as
 `react.context`, when the suite's setup files include
 `@variance-authority/react/story` from [React](../packages/react); without it,
-each is an `Object`. A story never shows what an object holds, and it calls none of its getters to
-say what it is, though a `Proxy` still runs its traps. A string, a number or
+each is an `Object`. A story shows what an object holds only where a guard in
+the function tests it one level below a parameter, such as `o.size` or
+`key[1]`: `handed o=ref1 Object, o.size=2`. It reads that value as an own data
+property up the prototype chain, so no getter and no `Proxy` trap runs for it,
+and it leaves the path out where a getter or a proxy holds it, and in a browser
+page, where a proxy cannot be told apart. It runs no getter and no trap to say
+what an object is either: a `Proxy` is a `proxy`. A string, a number or
 any other primitive is written as it is, so a token a function is handed lands
 in the story file beside the rest. The ref is the object's identity for the
 whole run, so the same ref at two steps is the same object: here `Panel` read
-the very theme `ThemeProvider` was given. The examples elsewhere on this page leave these
+the very theme `ThemeProvider` was given.
+
+With the same setup file, in a suite that has a `document` and runs React's
+development build, a function component's line also says which mounted instance
+it is and which of its renders: `handed #3.2 loading=false` is instance 3, at the
+second props it was given. A call with the same props is the same render. Follow
+one instance by its number to see what it was handed from render to render. A
+component bound to no name, as an anonymous default export is, is left unmarked.
+
+A local that a call's result is
+declared into, `const parts = split(value)`, gets a line of its own on the
+step of the function's last entry when a guard in the function tests it, as it tests a parameter:
+`returned parts=ref3 Array(2)`. The examples elsewhere on this page leave these
 lines out, so their steps read short.
 
 When you [compare readings](#compare-readings-of-one-test), a handed line is
 compared as a printed one is: a value handed on every reading of one side and
 on no reading of the other is listed with its step. A ref is numbered in the
 order the run first met each object, so across readings it is compared without
-its number: `ref Object`, by kind.
+its number: `ref Object`, by kind. A component's instance and render are left
+out in the same way.
 
 The calls that hand the values over are in the instrumented code on every run,
 but they do nothing unless the run records a story: on any other run each is
-one read of a variable and a branch not taken. A generator is not shown, and
-neither is what a function returned.
+one read of a variable and a branch not taken. What a function returned is
+shown only for the locals above, and a generator not at all.
 
 ## What the code prints
 
-For any other value — one inside an object, or one no function was handed —
+For any other value — one inside an object that no guard tests, or one no
+function was handed —
 the lines the code prints are what give it, printed from the code under test,
 never from the test, and three sources write them under
 their step:

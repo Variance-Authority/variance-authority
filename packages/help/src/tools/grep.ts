@@ -3,7 +3,7 @@ import { START_POINT_SCHEMA, pageOf, pathsOf, saysStartPoint, spellingOf, startP
 import { testsRan } from '@variance-authority/sense';
 import { areaOf, startPointNeeded } from './area.js';
 import { formatGrepRan, grepRan } from './grep-ran.js';
-import { ripgrep, type Hit } from './ripgrep.js';
+import type { Hit } from './ripgrep.js';
 
 /**
  * `docs_grep` — ripgrep, over the files a start point reaches, or the files one
@@ -41,7 +41,7 @@ export const grep: Tool<unknown> = {
     properties: {
       query: {
         type: 'string',
-        description: 'A ripgrep regular expression, passed unchanged.',
+        description: 'A ripgrep regular expression, passed unchanged; without `test`, a name it misses is retried folded.',
       },
       from: START_POINT_SCHEMA.from,
       to: START_POINT_SCHEMA.to,
@@ -74,14 +74,9 @@ export const grep: Tool<unknown> = {
     const page = pageOf(input, SHOWN, spell);
     const test = testOf(input, invocation);
     if (test !== undefined) return formatGrepRan(test.query, grepRan(test.root, test.query, test.file, test.name), page, spell);
-    const tree = invocation?.tree;
-    const query = stringArg(input, 'query');
-    if (!saysStartPoint(input)) throw noStartPoint(invocation);
-    if (tree === undefined) throw ranNothing(areaOf(startPointArg(input, 'from'), startPointArg(input, 'to'), undefined).refused);
+    const { tree, asked } = scopedOf(input, invocation);
     return tree.scopedGrep({
-      query,
-      from: [...pathsOf(startPointArg(input, 'from'))],
-      to: [...pathsOf(startPointArg(input, 'to'))],
+      ...asked,
       // The page is said only where the caller said it: an answer past an unsaid one collapses.
       ...(input['limit'] === undefined ? {} : { limit: page.limit }),
       ...(input['offset'] === undefined ? {} : { offset: page.offset }),
@@ -94,7 +89,7 @@ export const grep: Tool<unknown> = {
     const { hits, errors } =
       test === undefined
         ? grepped(input, invocation)
-        : grepRan(test.root, test.query, test.file, test.name).answered.reduce<{ hits: Hit[]; errors: string[] }>(
+        : grepRan(test.root, test.query, test.file, test.name).answered.reduce<{ hits: Line[]; errors: string[] }>(
             (all, marked) => ({
               hits: [...all.hits, ...marked.taken, ...marked.passed.map(({ hit }) => hit), ...marked.written],
               errors: [...all.errors, ...marked.errors],
@@ -143,17 +138,23 @@ function testOf(input: Readonly<Record<string, unknown>>, invocation: ToolInvoca
   return { query: stringArg(input, 'query'), root, file, name };
 }
 
-/** The lines `query` matches in the area a start point reaches, or the refusal. */
-function grepped(input: Readonly<Record<string, unknown>>, invocation: ToolInvocation<unknown> | undefined) {
+/** A line a grep answer holds, by its file and number. */
+type Line = Pick<Hit, 'file' | 'line'>;
+
+/** The question `run` prints and `files` holds the lines of: the query and the start points, asked of the tree, or the refusal. */
+function scopedOf(input: Readonly<Record<string, unknown>>, invocation: ToolInvocation<unknown> | undefined) {
   const query = stringArg(input, 'query');
   if (!saysStartPoint(input)) throw noStartPoint(invocation);
+  const tree = invocation?.tree;
+  if (tree === undefined) throw ranNothing(areaOf(startPointArg(input, 'from'), startPointArg(input, 'to'), undefined).refused);
+  return { tree, asked: { query, from: [...pathsOf(startPointArg(input, 'from'))], to: [...pathsOf(startPointArg(input, 'to'))] } };
+}
 
-  const area = areaOf(startPointArg(input, 'from'), startPointArg(input, 'to'), invocation?.tree);
-  if (area.refused !== undefined || invocation?.tree === undefined) throw ranNothing(area.refused);
-  // The walk names files from the graph's root, which a nested workspace sits below.
-  const root = invocation.tree.graphRoot ?? invocation.tree.root;
-
-  return ripgrep(root, query, [...area.files]);
+/** The lines `run` prints from the area a start point reaches, as written or folded as it reads them, or the refusal. */
+function grepped(input: Readonly<Record<string, unknown>>, invocation: ToolInvocation<unknown> | undefined): { hits: Line[]; errors: string[] } {
+  const { tree, asked } = scopedOf(input, invocation);
+  const lines = tree.scopedGrepLines(asked);
+  return { hits: lines.file.map((file, at) => ({ file, line: lines.line[at]! })), errors: lines.errors };
 }
 
 function noStartPoint(invocation: ToolInvocation<unknown> | undefined): Error {

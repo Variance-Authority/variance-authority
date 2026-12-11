@@ -1,9 +1,7 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll } from 'vitest';
 import { encodeAsSetExecutionIndex, encodeExecutionIndex, repositoryLayers, testCoverageFile, writeTestCoverage, commitRunsFile } from '@variance-authority/sense/test-selection';
 import { updateSourceIndex } from '@variance-authority/sense';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
@@ -11,6 +9,7 @@ import { digestString } from '@variance-authority/core/format';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { hashObject } from './review-fixture.js';
+import { scopedCheckouts } from './scoped-checkouts.fixture.js';
 
 /**
  * A checkout whose `unit` record ran `src/pay.ts`, for the tests of how fresh
@@ -32,6 +31,10 @@ export const oneRun = (at: string, files: readonly string[], texts: Record<strin
   ({ latest: at, runs: 1, landings: [{ files, first: at, latest: at, runs: 1, texts }] });
 /** What a covering answer says of a test file the record could not place. */
 export const ASSUMED = 'The record does not say where the test file named here last ran, so where it ran is assumed, not observed.\n';
+/** What a stand at a commit this clone does not hold says of a file, in git's words with the fetch that brings it. */
+export const HELD_NOT = "commit ffffffffffff is not in this checkout's object store. Fetch it with `git fetch origin ffffffffffffffffffffffffffffffffffffffff`, or check out every commit: `fetch-depth: 0` with `filter: tree:0` on `actions/checkout`";
+/** How the reason git could not give `file` at a commit this clone does not hold begins. */
+export const UNREAD = (file: string): RegExp => new RegExp(`^git could not give the text of ${file.replaceAll('.', '\\.')} where that run stood: commit ffffffffffff is not in this checkout's object store`);
 
 /**
  * The index the record holds: `src/pay.test.ts` entered `pay`, and with `fee`,
@@ -107,25 +110,10 @@ export interface RecordFixture {
 
 /** {@link RecordFixture}, under a cache of its own that the file's tests share and that is removed after them. */
 export function recordFixture(): RecordFixture {
-  let cache: string;
-  let previous: string | undefined;
-  const made: string[] = [];
-
-  beforeAll(async () => {
-    cache = await mkdtemp(join(tmpdir(), 'variance-covering-record-cache-'));
-    previous = process.env['VARIANCE_AUTHORITY_CACHE'];
-    process.env['VARIANCE_AUTHORITY_CACHE'] = cache;
-  });
-
-  afterAll(async () => {
-    if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
-    else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;
-    await Promise.all([cache, ...made].map((dir) => rm(dir, { recursive: true, force: true })));
-  });
+  const scoped = scopedCheckouts('variance-covering-record');
 
   const checkout: RecordFixture['checkout'] = async (options = {}) => {
-    const at = await mkdtemp(join(tmpdir(), 'variance-covering-record-'));
-    made.push(at);
+    const { at, write } = await scoped();
     const date = (ms: number) => `@${String(Math.floor(ms / 1000))} +0000`;
     const git = (args: readonly string[], when?: number) =>
       execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
@@ -133,10 +121,6 @@ export function recordFixture(): RecordFixture {
         encoding: 'utf8',
         ...(when === undefined ? {} : { env: { ...process.env, GIT_COMMITTER_DATE: date(when), GIT_AUTHOR_DATE: date(when) } }),
       }).trim();
-    const write = async (file: string, text: string) => {
-      await mkdir(dirname(join(at, file)), { recursive: true });
-      await writeFile(join(at, file), text);
-    };
     git(['init', '--quiet', '--initial-branch', 'main']);
     await write('package.json', '{"name":"covering-record-fixture","private":true}\n');
     await write('variance.config.json', JSON.stringify({ suites: { unit: { kind: 'unit' } } }));

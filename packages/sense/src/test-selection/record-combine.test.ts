@@ -7,6 +7,7 @@ import { digestString } from '../digest.js';
 import { layCases } from './case-landing.js';
 import { lastCaseRunOf } from './case-last-run.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
+import { decompress } from './column-codec.js';
 import { encodeRecordedEyes } from './eyes-record.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
@@ -85,7 +86,8 @@ async function recordOf(name: string, files: readonly string[], overwritten: rea
 function readable(record: Buffer): Record<string, string> {
   return Object.fromEntries(Object.entries(caseSectionsOf(record)).map(([part, bytes]) => {
     const held = Buffer.from(bytes!);
-    return [part, part === 'last' || part === 'eyes' || part === 'attempts' ? held.toString() : held.toString('hex')];
+    if (part === 'attempts') return [part, Buffer.from(decompress(held)).toString()];
+    return [part, part === 'last' || part === 'eyes' ? held.toString() : held.toString('hex')];
   }));
 }
 

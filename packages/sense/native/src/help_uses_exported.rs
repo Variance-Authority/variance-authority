@@ -29,7 +29,7 @@ pub(super) type Declaration<'e, 'a> = (&'e str, Vec<&'e Unpublished<'a>>);
 /// file order, on a line with its import count; `file` answers for the declarations it
 /// declares, each in full. `Err` says why the answer did not read.
 pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<'_>], exported: &[Unpublished<'_>], package: &PackageScope<'_>, beside: Beside<'_>) -> Result<String, String> {
-    let &Asking { root, layers, name, file, .. } = asking;
+    let &Asking { owners, layers, name, file, .. } = asking;
     // The file named answers for the declaration it binds, or, a barrel, for those its exports reach in other files.
     let binds = file.filter(|file| exported.iter().any(|held| held.export.at == *file && held.export.bound.is_some()));
     let chosen: Vec<_> = match (file, binds) {
@@ -45,7 +45,7 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     if let Some(file) = binds { declarations.retain(|(at, _)| *at == file) }
     let exports: Vec<&Export<'_>> = declarations.iter().flat_map(|(_, held)| held.iter().map(|one| &one.export)).collect();
     let asked: Vec<_> = declarations.iter().map(|(_, held)| asked_of(held)).collect();
-    let mut read = importers_of_every(root, layers, &asked);
+    let mut read = importers_of_every(owners, layers, &asked);
     if read.groups.len() != declarations.len() { return Err(format!("the importers read of `{name}` are not one group per declaration of it")) }
     for group in &mut read.groups { group.uses.retain(|site| package.through(&site.key)); }
     let landed = landed(asking, paths, &exports);

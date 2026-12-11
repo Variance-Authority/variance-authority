@@ -18,6 +18,19 @@
 //! names are the parameters' bindings, however destructured; `arguments` and a
 //! TypeScript `this` parameter are not among them.
 //!
+//! A local a function's own declaration statement assigns from a call, when a
+//! guard tests it, is handed the same way after that statement, its name
+//! marked with `=`: what the call returned is a value the function decides
+//! on that no parameter holds. The guards that ask for it are
+//! `walk_guarded.rs`'. Such a function's call at entry is made even with no
+//! parameter, its names led by `@`, so the tap knows the step the note
+//! belongs on.
+//!
+//! A function bound to a name hands itself first, its names led by `^`:
+//! `__vaL&&__vaL(1,"^a",List,a)`. A framework tells the tap which function it
+//! is rendering, and only that tells the tap the call is the component's own,
+//! not a helper's or a default's it called first.
+//!
 //! At the end of a module the names are the bindings its own statements
 //! declare: variables, functions and classes, exported or not. An import is
 //! not one — a circular import can leave it in its dead zone when this module
@@ -63,18 +76,52 @@ pub fn module(program: &Program) -> Vec<String> {
 }
 
 /// The dormant call for `region`, or nothing when there is nothing to hand.
-pub fn call(region: u32, names: &[String]) -> Option<String> {
-    if names.is_empty() {
+///
+/// `paths` are named after the bindings and handed no value: the tap reads
+/// each from the binding it starts with, inside its own guard, so the call
+/// runs no getter the function would not. `marks` leads the names with `@`,
+/// for a function that hands what a call returned later: the tap keeps the
+/// step its entry stands on, which that note is placed on. `own` names the
+/// binding the function is reached by: handed first, its names led by `^`.
+pub fn call(region: u32, names: &[String], paths: &[String], marks: bool, own: Option<&str>) -> Option<String> {
+    if names.is_empty() && !marks {
         return None;
     }
     let mut out = format!("__vaL&&__vaL({region},");
-    json_string(&mut out, &names.join(","));
-    for name in names {
+    let mut said = if marks { String::from("@") } else { String::new() };
+    let own = own.filter(|_| !names.is_empty());
+    if own.is_some() {
+        said.push('^');
+    }
+    said.push_str(&names.join(","));
+    for path in paths {
+        said.push(',');
+        said.push_str(path);
+    }
+    json_string(&mut out, &said);
+    for name in own.into_iter().chain(names.iter().map(String::as_str)) {
         out.push(',');
         out.push_str(name);
     }
     out.push(')');
     Some(out)
+}
+
+/// The dormant call that marks `region`'s entry where a probe moved in front of its parameters stands:
+/// `__vaL&&__vaL(region,"@")`.
+pub fn mark(region: u32) -> String {
+    format!("__vaL&&__vaL({region},\"@\")")
+}
+
+/// The dormant call that hands what a call returned into `name`, said after the declaration that assigns it:
+/// `__vaL&&__vaL(region,"=parts",parts)`. The `=` tells the tap the name is a local's, not a parameter's.
+pub fn returned(region: u32, name: &str) -> String {
+    let mut out = format!("__vaL&&__vaL({region},");
+    json_string(&mut out, &format!("={name}"));
+    out.push(',');
+    out.push_str(name);
+    out.push(')');
+    out
 }
 
 /// Whether a declaration's names include what TypeScript erases: a `declare`,
@@ -125,6 +172,17 @@ pub fn bound(pattern: &BindingPattern, names: &mut Vec<String>) {
     names.extend(pattern.get_binding_identifiers().into_iter().map(|id| id.name.to_string()));
 }
 
+/// Whether a function's body declares `name` at its top: read at the body's start, the name would be that declaration's,
+/// and a `let`, `const` or `class` one would throw in its dead zone.
+pub fn redeclares(body: &FunctionBody, name: &str) -> bool {
+    body.statements.iter().any(|statement| match statement {
+        Statement::VariableDeclaration(it) => it.declarations.iter().any(|it| it.id.get_binding_identifiers().iter().any(|id| id.name == name)),
+        Statement::FunctionDeclaration(it) => it.id.as_ref().is_some_and(|id| id.name == name),
+        Statement::ClassDeclaration(it) => it.id.as_ref().is_some_and(|id| id.name == name),
+        _ => false,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use crate::cut::cut;
@@ -136,28 +194,93 @@ mod tests {
     #[test]
     fn a_function_hands_its_bound_parameters_after_its_probe() {
         let out = code("function f(a, b, ...e) { return a }\n", "f.js");
-        assert!(out.contains("{__va(1);__vaL&&__vaL(1,\"a,b,e\",a,b,e); return a }"), "{out}");
+        assert!(out.contains("{__va(1);__vaL&&__vaL(1,\"^a,b,e\",f,a,b,e); return a }"), "{out}");
     }
 
     #[test]
     fn a_function_whose_probe_moved_in_front_of_its_parameters_hands_them_in_its_body() {
         let out = code("function f(a, { b, c: [d] }, ...e) { return b }\n", "f.js");
-        assert!(out.contains("{__vaL&&__vaL(1,\"a,b,d,e\",a,b,d,e); return b }"), "{out}");
+        assert!(out.contains("{__vaL&&__vaL(1,\"^a,b,d,e\",f,a,b,d,e); return b }"), "{out}");
         let out = code("const g = (a, { b }) => a + b;\n", "f.js");
-        assert!(out.contains("=> (__vaL&&__vaL(1,\"a,b\",a,b),a + b)"), "{out}");
+        assert!(out.contains("=> (__vaL&&__vaL(1,\"^a,b\",g,a,b),a + b)"), "{out}");
     }
 
     #[test]
     fn an_expression_arrow_hands_its_parameters_inside_the_expression() {
         let out = code("const g = (n) => n * 2;\n", "f.js");
-        assert!(out.contains("(n) => (__va(1),__vaL&&__vaL(1,\"n\",n),n * 2)"), "{out}");
+        assert!(out.contains("(n) => (__va(1),__vaL&&__vaL(1,\"^n\",g,n),n * 2)"), "{out}");
     }
 
     #[test]
     fn a_function_hands_its_parameters_after_its_directives() {
         let out = code("function f(a) { \"use strict\"; return a }\nfunction g(b) { 'use strict'\n return b }\n", "f.js");
-        assert!(out.contains("\"use strict\";;__vaL&&__vaL(1,\"a\",a); return a }"), "{out}");
-        assert!(out.contains("'use strict';__vaL&&__vaL(2,\"b\",b);\n return b }"), "{out}");
+        assert!(out.contains("\"use strict\";;__vaL&&__vaL(1,\"^a\",f,a); return a }"), "{out}");
+        assert!(out.contains("'use strict';__vaL&&__vaL(2,\"^b\",g,b);\n return b }"), "{out}");
+    }
+
+    #[test]
+    fn a_function_names_the_paths_its_guards_test_and_hands_no_value_for_them() {
+        let out = code("function f(o, key, n) {\n  if (o.constructor === undefined) return key[1] ? n : o.x;\n  return o.y?.z ?? n.length;\n}\n", "f.js");
+        assert!(out.contains("__vaL&&__vaL(1,\"^o,key,n,o.constructor,key[1],o.y\",f,o,key,n);"), "{out}");
+    }
+
+    #[test]
+    fn a_path_whose_member_is_read_or_that_a_local_holds_is_named() {
+        let out = code("function f(o, s, k) {\n  const ctor = o.constructor;\n  delete s.copy_[k];\n  return ctor === undefined || o.a.b;\n}\n", "f.js");
+        assert!(out.contains("__vaL&&__vaL(1,\"^o,s,k,s.copy_,o.constructor,o.a\",f,o,s,k);"), "{out}");
+    }
+
+    #[test]
+    fn a_path_compared_with_no_literal_or_only_read_is_not_named() {
+        let out = code("function f(o, p) {\n  return o.a === p.b ? o.c : p.d;\n}\n", "f.js");
+        assert!(out.contains("__vaL&&__vaL(1,\"^o,p\",f,o,p);"), "{out}");
+    }
+
+    #[test]
+    fn a_local_a_guard_tests_what_a_call_returned_into_is_handed_after_its_declaration() {
+        let out = code("async function f(v) {\n  const parts = split(v), n = 1;\n  const got = await load(v)\n  if (parts.length === 0 || !got) return null;\n  const kept = keep(v);\n  return () => { const inner = g(); return inner ? kept : n };\n}\n", "f.js");
+        // The function marks its entry's step, and the call names its region: the tap puts the note on that step,
+        // not on the callee's it taped last, whatever region numbers a transformed text gives.
+        assert!(out.contains("__vaL&&__vaL(1,\"@^v\",f,v);"), "{out}");
+        assert!(out.contains("const parts = split(v), n = 1;;__vaL&&__vaL(1,\"=parts\",parts);\n"), "{out}");
+        assert!(out.contains("const got = __vaR(await load(v),2);__vaL&&__vaL(1,\"=got\",got);\n"), "{out}");
+        // A local no guard tests is not handed, and one of a nested function is that function's.
+        assert!(!out.contains("\"=kept\""), "{out}");
+        assert!(out.contains("{__va(6);__vaL&&__vaL(6,\"@\");"), "{out}");
+        assert!(out.contains("const inner = g();;__vaL&&__vaL(6,\"=inner\",inner);"), "{out}");
+    }
+
+    #[test]
+    fn a_function_bound_to_a_name_hands_itself_first_so_the_tap_knows_whose_call_it_is() {
+        for (source, handed) in [
+            ("function List(a) { return a }\n", "__vaL(1,\"^a\",List,a)"),
+            ("const List = (a) => a;\n", "__vaL(1,\"^a\",List,a)"),
+            ("const List = function (a) { return a };\n", "__vaL(1,\"^a\",List,a)"),
+            ("const Shown = function List(a) { return a };\n", "__vaL(1,\"^a\",List,a)"),
+            // Whatever its parameters run first, the function it hands is still itself.
+            ("function List(v = def()) { return v }\n", "__vaL(1,\"^v\",List,v)"),
+        ] {
+            let out = code(source, "f.js");
+            assert!(out.contains(handed), "{source}: {out}");
+        }
+        // No name, nothing handed, or a name the body declares again, which would be read in its dead zone.
+        for (source, handed) in [
+            ("export default function (a) { return a }\n", "__vaL(1,\"a\",a)"),
+            ("items.map((a) => a);\n", "__vaL(1,\"a\",a)"),
+            ("function List(a) { const List = a; return List }\n", "__vaL(1,\"a\",a)"),
+        ] {
+            let out = code(source, "f.js");
+            assert!(out.contains(handed), "{source}: {out}");
+        }
+        assert!(!code("function List() { return 1 }\n", "f.js").contains("__vaL(1,"));
+    }
+
+    #[test]
+    fn a_function_whose_probe_moves_in_front_of_its_parameters_marks_its_entry_there() {
+        let out = code("function f(v = def()) {\n  const got = load(v);\n  if (!got) return 0;\n  return 1;\n}\n", "f.js");
+        // Marked before the default calls `def`, so the note does not stand on `def`'s step; the handed call marks nothing.
+        assert!(out.contains("__va(1),__vaL&&__vaL(1,\"@\")"), "{out}");
+        assert!(out.contains("__vaL&&__vaL(1,\"^v\",f,v);"), "{out}");
     }
 
     #[test]

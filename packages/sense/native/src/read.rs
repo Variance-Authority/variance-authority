@@ -55,11 +55,19 @@ pub struct Read {
     pub(crate) own_uses: Vec<OwnUse>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unknown: Option<String>,
+    /// The checkout leaves the file out of the working tree and git's objects
+    /// hold no blob for it (`git_store::Committed::NotHeld`).
+    #[serde(rename = "notHeld", skip_serializing_if = "is_false")]
+    pub(crate) not_held: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) size: Option<Size>,
     /// The module's own doc comment, inside its marks, as [`Harvest`] reads it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) doc: Option<TextSpan>,
+    /// What `ask grep` rules the file out by (`grep_signatures.rs`), signed from the
+    /// bytes this read: kept beside the parse, never in it.
+    #[serde(skip)]
+    pub(crate) signature: Option<Vec<u32>>,
 }
 
 pub(crate) struct Lines(Vec<usize>);
@@ -94,13 +102,6 @@ struct ImportGroup {
     bindings: Vec<Binding>,
 }
 
-struct ReexportGroup {
-    value: String,
-    bindings: Vec<Binding>,
-    only_types: bool,
-    line: u32,
-}
-
 pub use variance_sense_instrument::native::dialect;
 
 /// One module's `Parsed` value, from OXC's native module record.
@@ -128,8 +129,8 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
     let roles = DeclaredRoles::new(&parsed.program, std::mem::take(&mut harvest.tagged));
     let mut requests = Vec::new();
     let mut imports: Vec<ImportGroup> = Vec::new();
-    // A request's kind is the statement's keyword and never its names, for the
-    // reason `read.ts` gives; the record keeps that keyword per statement.
+    // The statement keyword decides whether a runtime load is possible. Its
+    // inline type bindings can still need a separately resolved declaration.
     let mut typed: Vec<u32> = record
         .requested_modules
         .values()
@@ -175,17 +176,19 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         }
     }
     imports.sort_by_key(|group| group.at);
-    requests.extend(imports.into_iter().map(|group| Request {
-        value: group.value,
-        kind: if declared_type(group.at) {
-            Kind::Type
-        } else {
-            Kind::Imports
-        },
-        bindings: group.bindings,
-        line: lines.at(group.at),
-        republishes: false, guessed: false, item: false,
-    }));
+    let static_request = |value, kind, bindings, line, republishes| Request {
+        value, kind, bindings, line, republishes, guessed: false, item: false,
+    };
+    for mut group in imports {
+        let line = lines.at(group.at);
+        let erased = source_type.is_typescript_definition() || declared_type(group.at);
+        let inline = if erased { Vec::new() } else {
+            group.bindings.extract_if(.., |binding| binding.type_only).collect::<Vec<_>>()
+        };
+        let typed = (!inline.is_empty()).then(|| static_request(group.value.clone(), Kind::Type, inline, line, false));
+        requests.push(static_request(group.value, if erased { Kind::Type } else { Kind::Imports }, group.bindings, line, false));
+        requests.extend(typed);
+    }
 
     let mut entries: Vec<_> = record
         .local_export_entries
@@ -198,16 +201,25 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
     // A namespace a module imports and exports by its local name, `import * as
     // g from 'm'; export { g }`, is the module passed on as `export * as g from
     // 'm'`, and is recorded as that: the binding is the module record.
-    let namespaces: HashMap<&str, &str> = record
+    let namespaces: HashMap<_, _> = record
         .import_entries
         .iter()
         .filter(|entry| matches!(entry.import_name, ImportImportName::NamespaceObject))
-        .map(|entry| (entry.local_name.name.as_str(), entry.module_request.name.as_str()))
+        .map(|entry| (entry.local_name.name.as_str(), entry))
         .collect();
 
+    // For a local re-export of a named import, OXC keeps the import's type flag
+    // and the export specifier's span. The export can erase that binding too.
+    let mut local_exports = HashMap::new();
+    for statement in &parsed.program.body {
+        let Statement::ExportNamedDeclaration(export) = statement else { continue };
+        for specifier in &export.specifiers {
+            local_exports.insert(specifier.span.start, export.export_kind.is_type() || specifier.export_kind.is_type());
+        }
+    }
+
     let mut exports = Vec::with_capacity(entries.len());
-    let mut republished: Vec<ReexportGroup> = Vec::new();
-    let mut groups: HashMap<String, usize> = HashMap::new();
+    let mut groups = HashMap::new();
     for entry in entries {
         let line = lines.at(entry.statement_span.start);
         let mut from = entry
@@ -222,9 +234,12 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         // An anonymous `export default function () {}` binds the declaration
         // the harvest names `default`, so the export is bound like any other.
         let mut local = entry.local_name.name().map(|name| name.to_string()).or_else(|| (from.is_none() && exported.as_deref() == Some("default")).then(|| "default".to_owned()));
+        let local_export = local_exports.get(&entry.span.start);
+        let mut type_only = entry.is_type || local_export == Some(&true);
         if let ExportLocalName::Name(name) = &entry.local_name {
-            if let Some(module) = namespaces.get(name.name.as_str()) {
-                (from, imported, local) = (Some((*module).to_owned()), Some("*".to_owned()), None);
+            if let Some(namespace) = namespaces.get(name.name.as_str()) {
+                (from, imported, local) = (Some(namespace.module_request.name.to_string()), Some("*".to_owned()), None);
+                type_only |= namespace.is_type;
             }
         }
 
@@ -234,7 +249,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
             local,
             from: from.clone(),
             imported: imported.clone(),
-            type_only: entry.is_type,
+            type_only,
             line,
             signature: Some(harvest.span(entry.statement_span)),
             doc: harvest.doc(entry.statement_span.start),
@@ -244,27 +259,24 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         });
 
         let Some(value) = from else { continue };
-        let group = match groups.get(&value) {
-            Some(index) => *index,
-            None => {
-                let index = republished.len();
-                groups.insert(value.clone(), index);
-                republished.push(ReexportGroup {
-                    value,
-                    bindings: Vec::new(),
-                    only_types: true,
-                    line,
-                });
-                index
-            }
-        };
-        let held = &mut republished[group];
-        held.only_types &= declared_type(entry.statement_span.start);
+        let erased = source_type.is_typescript_definition()
+            || declared_type(entry.statement_span.start)
+            || (local_export.is_some() && type_only);
+        let mut group = |value: String, erased| *groups.entry((value, erased)).or_insert_with_key(|(value, _)| {
+            let index = requests.len();
+            requests.push(static_request(value.clone(), if erased { Kind::Type } else { Kind::Reexports }, Vec::new(), line, true));
+            index
+        });
+        if type_only && !erased {
+            // A direct `export { type T } from` can still load the module.
+            group(value.clone(), false);
+        }
+        let request = group(value, erased || type_only);
         if let (Some(local), Some(imported)) = (exported, imported) {
-            held.bindings.push(Binding {
+            requests[request].bindings.push(Binding {
                 imported,
                 local,
-                type_only: entry.is_type,
+                type_only,
                 line,
             });
         }
@@ -313,18 +325,6 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
             });
         }
     }
-    requests.extend(republished.into_iter().map(|group| Request {
-        value: group.value,
-        kind: if group.only_types {
-            Kind::Type
-        } else {
-            Kind::Reexports
-        },
-        bindings: group.bindings,
-        line: group.line,
-        republishes: true, guessed: false, item: false,
-    }));
-
     let mut reasons = Vec::new();
     // One scope tree serves every reader that resolves a name by scope.
     let built = SemanticBuilder::new().build(&parsed.program);
@@ -353,6 +353,9 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         reasons.push(format!("{count} parse error(s): {}", first.message));
     }
 
+    if source_type.is_typescript_definition() {
+        for request in &mut requests { request.kind = Kind::Type; }
+    }
     let clean = !parsed.fatal_error && parsed.diagnostics.is_empty();
     let size = size_of(source, &parsed.program, source_type.is_typescript(), clean);
     let member_declarations = member_declarations_in(&parsed.program, &lines, &harvest);
@@ -370,9 +373,11 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         member_uses: member_uses_in(&parsed.program, &lines),
         own_uses: own_uses_in(&parsed.program, scoping, &lines),
         unknown: (!reasons.is_empty()).then(|| reasons.join("; ")),
+        not_held: false,
         size: Some(size),
         doc: harvest.module_doc,
-    }.texted(&crate::span_text::Source::new(source, lines.starts()));
+        signature: None,
+    }.texted(&mut crate::span_text::Source::new(source, lines.starts()));
     drop(built);
     (read, parsed.program)
 }
