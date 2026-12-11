@@ -39,11 +39,12 @@ declares, not from the record: a package no suite runs, a plugin folder with no
 tests and source in another language are rows too, marked not judged. A project
 with one package takes its top source folders as rows. `one kind alone` counts
 what a single layer runs, and `recorded by no suite` the folders none does.
-An `own` share counts every file in the package's folder that a suite loaded,
-generated and helper files among them, so what it leaves is not yet untested
-behaviour. `nothing` (`not in band` under a band) is what no test ran, files no
-suite loaded included. Name the files a share leaves before you report any of it
-as never run.
+An `own` share is over every source file in the package's folder, generated
+and helper files and files no suite loaded among them, so what it leaves is not
+yet untested behaviour. `nothing` is what no test ran, files no suite loaded
+included; `not in band`, under a band, also holds what tests outside the band
+ran, so a never-run finding is read from the answer without a band. Name the
+files a share leaves before you report any of it as never run.
 
 **Go on when** no package and no layer is missing from the table. A region no
 case ran is a finding as it stands; the next questions are about what ran.
