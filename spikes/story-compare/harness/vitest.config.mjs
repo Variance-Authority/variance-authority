@@ -46,7 +46,8 @@ const configs = {
       plugins: [plugin, (await import(join(root, 'packages/vite-plugin-peggy/index.js'))).peggyLoader()],
       ssr: { resolve: { conditions: ['electron', 'module', 'node', 'development'] } },
       resolve: { conditions: ['electron', 'module', 'browser', 'development'] },
-      test: { ...common, setupFiles: [...setup, join(root, 'packages/loot-core/src/mocks/setup.ts')], include: ['src/**/*.test.ts'], exclude: ['src/platform/client/browser-preload/worker-bridge.test.ts', 'src/platform/server/sqlite/index.test.ts', 'src/platform/server/sqlite/storage/*.test.ts', 'src/platform/client/browser-preload/storage-backend.test.ts', 'src/platform/server/fs/index.test.ts', 'src/platform/server/fs/fs.web.test.ts', '**/node_modules/**'] },
+      // Vitest 5 keeps transforms on disk by a key that misses this plugin's mode, so a plain run would read recorded code.
+      test: { ...common, fsModuleCache: false, setupFiles: [...setup, join(root, 'packages/loot-core/src/mocks/setup.ts')], include: ['src/**/*.test.ts'], exclude: ['src/platform/client/browser-preload/worker-bridge.test.ts', 'src/platform/server/sqlite/index.test.ts', 'src/platform/server/sqlite/storage/*.test.ts', 'src/platform/client/browser-preload/storage-backend.test.ts', 'src/platform/server/fs/index.test.ts', 'src/platform/server/fs/fs.web.test.ts', '**/node_modules/**'] },
     },
   } : {}),
 };

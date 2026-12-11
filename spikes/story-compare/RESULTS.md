@@ -16,6 +16,7 @@ before anyone says no.
 |---|---|---|
 | Same side twice, cases compared | 9448 | 9448 |
 | parted with no repeat | 74 | 90 |
+| head-side cases with a repeat | 4698 | 4698 |
 | parted after one repeat | 2 | 2 |
 | cannot tell: two cases share the name | 52 | 52 |
 | Planted cases green on both sides | 660 | 660 |
@@ -68,7 +69,7 @@ base's text under the chosen tests, so its base runs are not shown to be the
 base's. They are in the counts above.
 
 Under the rule B passes in Hono: it parts 38 planted cases A misses, 2 of
-9,448 same-side cases (0.02%) part after one repeat, and C finds no more.
+the 4,698 same-side cases that had a repeat (0.04%) part after it, and C finds no more.
 
 Size of C's story, compressed: 121 bytes a case at the median, 807 at the 90th
 percentile, 240,925 at most; 19, 183 and 44,068 calls.
@@ -88,6 +89,7 @@ references corrected (as it is: 956 and 2,828).
 |---|---|---|---|
 | Same side twice, cases compared | 1790 | 3842 | 3842 |
 | parted with no repeat | 935 | 2444 | 2716 |
+| head-side cases with a repeat | | 1921 | 1921 |
 | parted after one repeat | | 100 | 109 |
 | Planted cases green on both sides | 57 | 57 | 57 |
 | parted | 57 | 57 | 57 |
@@ -95,8 +97,8 @@ references corrected (as it is: 956 and 2,828).
 | Cases with no plant of their own | 5306 | 5306 | 5306 |
 | parted | 2746 | 1141 | 1142 |
 
-- **The rule's first test fails here.** After one repeat 2.6% of B's cases
-  and 2.8% of C's still part on the same side, over the 1% the protocol
+- **The rule's first test fails here.** Of the 1,921 head-side cases that
+  had a repeat, 5.2% of B's and 5.7% of C's still part after it, over the 1% the protocol
   allows.
 - **A finds every planted case too**, so B and C find nothing A misses. The
   rule's second test fails here as well. A is no sound answer either: it
@@ -170,7 +172,7 @@ checkout against one of the other side. `overlap.mjs` prints it by plant.
 |---|---|---|---|
 | planted, parted | 585 of 660 | 580 of 660 | 618 of 660 |
 | no plant hit, parted | 231 of 8,170 | 17 of 8,170 | 9 of 8,170 |
-| same side, parted | 4 of 3,637 | 4 of 3,637 | 2 of 9,448, after one repeat |
+| same side, parted | 4 of 3,637 | 4 of 3,637 | 2 of 4,698, after one repeat |
 
 - B parts every planted case the corrected A parts, and 38 more.
 - **The 38** all first part at a returned number or string in the planted file:

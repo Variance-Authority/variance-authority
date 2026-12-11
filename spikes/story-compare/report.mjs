@@ -22,6 +22,8 @@ const twice = (a, b, again, third) => {
     const first = compareCase(one, b.get(key), [], pair, arms[arm]);
     if (first.answer === 'cannot tell') { bump(tally, `cannot tell: ${first.why}`); continue; }
     if (first.answer === 'parted') bump(tally, 'after 0 repeats');
+    // Only a case with a repeat can be counted after one; the base side has none.
+    if (runs.length > 0) bump(tally, 'cases with a repeat');
     if (runs.length > 0) { const once = compareCase(one, b.get(key), runs.slice(0, 1), pair, arms[arm]); if (once.answer === 'parted') { bump(tally, 'after 1 repeat'); if (arm === 'C') told.partings.push({ kind: 'false', case: key, ...once }); } }
     if (runs.length > 1 && compareCase(one, b.get(key), runs, pair, arms[arm]).answer === 'parted') bump(tally, 'after 2 repeats');
   }
