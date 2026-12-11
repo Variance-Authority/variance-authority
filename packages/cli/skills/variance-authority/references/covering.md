@@ -580,6 +580,17 @@ proves` command for a test file that ran it. A folder takes no `--since`,
 `--function` or `--closes`, and a folder that holds no file a recorded run
 loaded is refused as a folder, not as a file the run never loaded.
 
+`--entered-by <test file>` answers the same way about the functions a test's
+cases entered rather than those under a folder: every case of the file, or the
+one `--entered-by <test file>:<name>` names, chosen as `ask grep --test --name`
+chooses it. A journey is its spec file: `--entered-by e2e/checkout.spec.ts`.
+The header says how many cases it read, and `Not read:` names the cases that
+stopped before they finished, whose run the record holds only up to there. A
+test no record holds a case of is refused with the reason, and the names of the
+file's recorded cases when it names one they do not hold. `--entered-by` takes
+no `--file`, `--since`, `--function` or `--closes`; `--test` stays the case that
+closes a region under `--closes`.
+
 Under `--function`, a "Values" section follows the tests. It covers each
 touched function, and for each one it says what its cases were handed and
 which classes of value none handed that the function's own code tells apart.

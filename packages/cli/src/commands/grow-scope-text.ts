@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 /**
- * `variance grow` over a folder as text or JSON: one line per function,
+ * `variance grow` over a folder or a test as text or JSON: one line per function,
  * longest first, with its counts and no score, then how many were left out,
  * then what the answer has not read and the command that reads each. The JSON
  * holds the same rows, cut at the same limit, so neither form grows with the
@@ -19,9 +19,10 @@ export function formatScope(answer: Scoped, format: 'text' | 'json'): string {
 }
 
 function scopeText({ read, refused, scope }: Scoped): readonly string[] {
-  const { functions, total, unstoried, unproved } = scope;
+  const { functions, total, unstoried, unproved, cases } = scope;
   const lines = [`Read the record${read.length === 1 ? '' : 's'} of ${read.join(', ')}. Lines are as recorded.`, ''];
-  lines.push(`Functions under ${scope.under.join(', ')}, longest first: ${functions.length} of ${total}.`);
+  const where = 'under' in scope ? `under ${scope.under.join(', ')}` : `${plural(cases?.read ?? 0, 'case')} of ${scope.enteredBy} entered`;
+  lines.push(`Functions ${where}, longest first: ${functions.length} of ${total}.`);
   for (const one of functions) lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
   if (total > functions.length) lines.push(`${plural(total - functions.length, 'more function')}; --limit widens it.`);
   const stories: string[] = [];
@@ -39,6 +40,10 @@ function scopeText({ read, refused, scope }: Scoped): readonly string[] {
       if (unproved.files > unproved.judge.length) lines.push(`  and ${plural(unproved.files - unproved.judge.length, 'more file')}; --limit widens it.`);
     }
     if (unproved.unrun > 0) lines.push(`${unproved.files > 0 ? '  ' : 'Not read: '}${plural(unproved.unrun, 'file')} no case runs, so no \`proves\` can judge ${unproved.unrun === 1 ? 'it' : 'them'}.`);
+  }
+  if (cases !== undefined && cases.stoppedCases > 0) {
+    const more = cases.stoppedCases > cases.stopped.length ? ` and ${cases.stoppedCases - cases.stopped.length} more` : '';
+    lines.push('', `Not read: ${plural(cases.stoppedCases, 'case')} stopped before ${cases.stoppedCases === 1 ? 'it' : 'they'} finished, so the record holds ${cases.stoppedCases === 1 ? 'its run' : 'their runs'} only up to there: ${cases.stopped.join(', ')}${more}.`);
   }
   for (const one of refused) lines.push('', `Not read: ${one.suite}: ${one.reason}`);
   return lines;

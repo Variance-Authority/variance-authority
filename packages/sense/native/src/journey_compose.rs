@@ -22,6 +22,7 @@ use napi_derive::napi;
 
 use crate::journey_masks::{is_structural, JourneyMasks, Shape};
 use crate::journey_paths::{block, case_of, JourneyBlock, JourneyCase};
+use crate::journey_read::Journey;
 use crate::order;
 
 /// A piece holds at least this share of its own footprint inside the test; a
@@ -91,7 +92,7 @@ pub fn test_composition(recording: String, file: String, name: Option<String>) -
 }
 
 pub(crate) fn compose(masks: &mut JourneyMasks, file: &str, name: Option<&str>) -> Result<TestComposition, String> {
-    let asked = match chosen(masks, file, name)? {
+    let asked = match chosen(&masks.journey, file, name)? {
         Ok(case) => case,
         Err(reason) => return Ok(refused(reason)),
     };
@@ -259,7 +260,7 @@ fn unran(reason: String) -> TestRan {
 pub(crate) fn ran_each(masks: &mut JourneyMasks, file: &str, names: &[Option<&str>]) -> Result<Vec<TestRan>, String> {
     let mut choices = Vec::with_capacity(names.len());
     for &name in names {
-        choices.push(chosen(masks, file, name)?);
+        choices.push(chosen(&masks.journey, file, name)?);
     }
     // Names that choose no case are refused before the masks are read, as each is alone.
     if choices.iter().all(Result::is_err) {
@@ -324,20 +325,26 @@ fn ran(masks: &mut JourneyMasks, asked: u32, journey: &[u32], sizes: &[u32]) -> 
     Ok(TestRan { not_recorded: None, suite: suite as u32, test: Some(case_of(masks, asked, entered.len() as u32, None)?), modules })
 }
 
-/// The one case `file` and `name` choose, or why they choose none.
-fn chosen(masks: &JourneyMasks, file: &str, name: Option<&str>) -> Result<Result<u32, String>, String> {
-    let mut declared: Vec<(u32, &str)> = Vec::new();
-    for case in 0..masks.journey.tests() {
-        if masks.journey.test_file(case)? == file {
-            declared.push((case as u32, masks.journey.test_name(case)?));
+/// The cases the record declares in `file`, with their names, in record order.
+pub(crate) fn declared<'a>(journey: &'a Journey, file: &str) -> Result<Vec<(u32, &'a str)>, String> {
+    let mut declared = Vec::new();
+    for case in 0..journey.tests() {
+        if journey.test_file(case)? == file {
+            declared.push((case as u32, journey.test_name(case)?));
         }
     }
+    Ok(declared)
+}
+
+/// The one case `file` and `name` choose, or why they choose none.
+pub(crate) fn chosen(journey: &Journey, file: &str, name: Option<&str>) -> Result<Result<u32, String>, String> {
+    let declared = declared(journey, file)?;
     if declared.is_empty() {
         return Ok(Err(format!("The recording holds no test declared in {file}.")));
     }
     let matched: Vec<(u32, &str)> = match name {
         None => declared.clone(),
-        Some(name) => match exact(masks, &declared, name)? {
+        Some(name) => match exact(journey, &declared, name)? {
             Some(exact) => vec![exact],
             None => {
                 let lower = name.to_lowercase();
@@ -363,9 +370,9 @@ fn chosen(masks: &JourneyMasks, file: &str, name: Option<&str>) -> Result<Result
 }
 
 /// The first of `declared` called `name`: numbered, as `adds#1` is the second test titled `adds`, or bare.
-fn exact<'a>(masks: &JourneyMasks, declared: &[(u32, &'a str)], name: &str) -> Result<Option<(u32, &'a str)>, String> {
+fn exact<'a>(journey: &Journey, declared: &[(u32, &'a str)], name: &str) -> Result<Option<(u32, &'a str)>, String> {
     for &held in declared {
-        if masks.journey.test_numbered_name(held.0 as usize)? == name {
+        if journey.test_numbered_name(held.0 as usize)? == name {
             return Ok(Some(held));
         }
     }

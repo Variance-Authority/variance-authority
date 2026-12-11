@@ -1,7 +1,8 @@
 // compass: variance-authority.reach
 /**
- * `variance grow` over a folder, a package or the project: one row per
- * function of the area, longest first, with its counts for reach, inputs and
+ * `variance grow` over a folder, a package or the project, or over a test
+ * file, a case or a journey: one row per function of the area, or of what the
+ * test's cases entered, longest first, with its counts for reach, inputs and
  * strength and no score, cut at a limit, and what the answer has not read —
  * the functions no story reached, and the files no kept `proves` verdict
  * judged, each with the test file that would judge it. A decision: every
@@ -40,6 +41,8 @@ export interface ScopeAnswer {
   readonly unstoried: { readonly functions: number; readonly record: readonly string[]; readonly files: number; readonly unrun: number };
   /** Files no kept verdict judged, by their longest function: the first `limit`, each with a test file whose cases ran it, how many in all, and how many no case ran. */
   readonly unproved: { readonly files: number; readonly judge: readonly { readonly file: string; readonly test: string }[]; readonly unrun: number };
+  /** Under a test: how many of its cases the records hold, and those that stopped before they finished, the first `limit` and how many. */
+  readonly cases?: { readonly read: number; readonly stopped: readonly string[]; readonly stoppedCases: number };
 }
 
 /**
@@ -91,6 +94,7 @@ export function scopeAnswer(
     total: read.total,
     unstoried: { functions: read.unstoried, record: read.record, files: read.recordFiles, unrun: read.unrun },
     unproved: { files: read.unjudged, judge: read.judge, unrun: read.unrunFiles },
+    ...(read.cases == null ? {} : { cases: { read: read.cases, stopped: read.stopped, stoppedCases: read.stoppedCases } }),
   };
 }
 

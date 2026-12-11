@@ -83,6 +83,11 @@ counts the functions no story has read and the files no `proves` verdict has
 judged, with the command that would read each. `grow` runs nothing. A function's
 length is the size of the place, not a measurement of how well it is tested.
 
+To judge an experience rather than a package, give `grow` the test or journey
+that walks it: `variance grow --entered-by e2e/checkout.spec.ts` lists the
+functions its cases entered in the same rows, and `:<name>` after the file
+narrows it to one case.
+
 **Go on when** every place carries the row that chose it and its number, such
 as `checkout.ts, 42 regions only one test file ran`. An entry point, a file
 name or a guess is not a measurement. The rule goes in the report, and a sample

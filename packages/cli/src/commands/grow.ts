@@ -38,11 +38,12 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   readonly every?: true;
 }
 
-/** `grow` under a folder: its functions, longest first, and what was not read; the answer is said by them alone. */
+/** `grow` under a folder or a test: its functions, longest first, and what was not read; the answer is said by them alone. */
 export interface ScopedGrow {
   readonly read: readonly string[];
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
-  readonly scope: ScopeAnswer & { readonly under: readonly string[] };
+  /** `under` the folders asked, or `enteredBy` the test file or `<file>:<name>` case asked. */
+  readonly scope: ScopeAnswer & ({ readonly under: readonly string[] } | { readonly enteredBy: string });
 }
 
 /** The area as every record the question names reads it, what `areaOf` was asked, and what it says. */
@@ -80,7 +81,7 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
 
 /** Read the area from every record the question names, and say what each region licenses. */
 export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
-  if (request.scopes.length > 0) return scopeGrow(request);
+  if (request.scopes.length > 0 || request.enteredBy !== undefined) return scopeGrow(request);
   const { read, refused, said, now, cuts } = await readArea(request);
   const { unnamed: _, tests, ...rest } = said;
   // A function named reads it, and an area alone every function of it; a change alone reads no values.
@@ -93,8 +94,9 @@ export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
 }
 
 /**
- * A folder's functions: `readScope` walks every record under it where the record lies and returns the rows shown and
- * the counts, and only the files of those rows are read as an area, for each row's reach, values and strength.
+ * A folder's functions, or those a test's cases entered: `readScope` walks every record where it lies and returns the
+ * rows shown and the counts, and only the files of those rows are read as an area, for each row's reach, values and
+ * strength.
  */
 async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
   const { records, read, refused } = await scopeRecords(request);
@@ -103,6 +105,7 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
   const listed = await readScope({
     records: [...records],
     scopes: [...request.scopes],
+    ...(request.enteredBy === undefined ? {} : { testFile: request.enteredBy.file, ...(request.enteredBy.name === undefined ? {} : { testName: request.enteredBy.name }) }),
     rows: request.rows!,
     limit: request.limit,
     // bound: one row per story kept in the checkout, as `listStories` already lists them.
@@ -110,7 +113,9 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     // bound: the files a kept `proves` verdict judged, one store per ask of `proves`.
     judged: [...strength.keys()],
   });
-  if ('unread' in listed) throw new OperatorError(`\`${request.scopes.join('`, `')}\` was not read: ${listed.unread}.`);
+  const asked = request.enteredBy === undefined ? undefined : `${request.enteredBy.file}${request.enteredBy.name === undefined ? '' : `:${request.enteredBy.name}`}`;
+  if ('unread' in listed) throw new OperatorError(`\`${asked ?? request.scopes.join('`, `')}\` was not read: ${listed.unread}.`);
+  if (listed.unchosen != null) throw new OperatorError(`${listed.unchosen} Read: ${read.join(', ')}.`);
   const [empty] = listed.empty;
   if (empty !== undefined) {
     throw new OperatorError(`\`${empty}\` is a folder that holds no recorded source file: no run of ${read.join(', ')} loaded a file under it. Ask with a folder that holds source a suite ran.`);
@@ -121,6 +126,6 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     entries: stories,
     route: (path) => readRoute(request.root, path, { said: true }),
   });
-  const scope = { under: request.scopes, ...scopeAnswer(listed, area?.now, values, strength) };
+  const scope = { ...(asked === undefined ? { under: request.scopes } : { enteredBy: asked }), ...scopeAnswer(listed, area?.now, values, strength) };
   return { read, refused, scope };
 }

@@ -17,7 +17,11 @@ static RECORDS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new
 
 /// A record of two cases, `one` and `two`, of `test`.
 fn record_of(test: &str, modules: &[(&str, Vec<(&str, &str, u32, u32, Vec<u32>)>)]) -> String {
-    let tests = [case(test, "one"), case(test, "two")];
+    record_with(&[case(test, "one"), case(test, "two")], modules)
+}
+
+/// A record of `tests`, each region's cases numbered in their order.
+fn record_with(tests: &[Test], modules: &[(&str, Vec<(&str, &str, u32, u32, Vec<u32>)>)]) -> String {
     let mut sets = SetPool::new(tests.len());
     let held: Vec<(Module, Vec<u32>, Vec<bool>)> = modules
         .iter()
@@ -38,7 +42,80 @@ fn record_of(test: &str, modules: &[(&str, Vec<(&str, &str, u32, u32, Vec<u32>)>
 }
 
 fn ask(records: Vec<String>, scopes: &[&str], rows: u32) -> ScopeAsk {
-    ScopeAsk { records, scopes: scopes.iter().map(|one| (*one).to_owned()).collect(), rows, limit: 1, storied: vec!["t.test.ts\0one".to_owned()], judged: vec![] }
+    ScopeAsk { records, scopes: scopes.iter().map(|one| (*one).to_owned()).collect(), test_file: None, test_name: None, rows, limit: 1, storied: vec!["t.test.ts\0one".to_owned()], judged: vec![] }
+}
+
+/// What the cases of `file`, or its case `name`, entered.
+fn entered_by(records: Vec<String>, file: &str, name: Option<&str>) -> Result<ScopeRead, String> {
+    read(&ScopeAsk { test_file: Some(file.to_owned()), test_name: name.map(str::to_owned), limit: 10, ..ask(records, &[], 10) })
+}
+
+/// Three cases: `one` and `two` of `t.test.ts`, which stopped before it finished, and `walks` of the journey `e2e/walk.spec.ts`.
+fn three() -> String {
+    let stopped = Test { settled: crate::journey_journal::STOPPED, ..case("t.test.ts", "two") };
+    record_with(
+        &[case("t.test.ts", "one"), stopped, case("e2e/walk.spec.ts", "walks")],
+        &[
+            ("src/a.ts", vec![("function", "first", 1, 9, vec![0]), ("function", "second", 11, 13, vec![1]), ("function", "walked", 15, 30, vec![2]), ("function", "idle", 31, 40, vec![])]),
+            ("src/b.ts", vec![("module", "", 1, 1, vec![0, 1]), ("function", "both", 2, 5, vec![0, 2])]),
+            ("src/c.ts", vec![("function", "theirs", 1, 50, vec![2])]),
+        ],
+    )
+}
+
+#[test]
+fn a_test_file_scope_lists_only_the_functions_its_cases_entered_and_names_a_case_that_stopped() {
+    let file = three();
+    let read = entered_by(vec![file.clone()], "t.test.ts", None).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    let rows: Vec<&str> = read.rows.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(rows, ["first", "both", "second"]);
+    // `b.ts` ran its top-level code and `both` in `one`: one file of two with a function; `c.ts` only the journey ran.
+    assert_eq!((read.total, read.cases, read.unrun, read.unrun_files), (3, Some(2), 0, 0));
+    assert_eq!((read.stopped_cases, read.stopped.as_slice()), (1, ["t.test.ts: two".to_owned()].as_slice()));
+    assert!(read.unchosen.is_none());
+}
+
+#[test]
+fn a_case_or_a_journey_scope_lists_the_functions_that_one_entered() {
+    let file = three();
+    let one = entered_by(vec![file.clone()], "t.test.ts", Some("one")).unwrap();
+    let journey = entered_by(vec![file.clone()], "e2e/walk.spec.ts", None).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    assert_eq!(one.rows.iter().map(|row| row.name.as_str()).collect::<Vec<_>>(), ["first", "both"]);
+    assert_eq!((one.cases, one.stopped_cases), (Some(1), 0));
+    assert_eq!(journey.rows.iter().map(|row| row.name.as_str()).collect::<Vec<_>>(), ["theirs", "walked", "both"]);
+    // The test asked is the one to judge what it entered, though `t.test.ts` ran more cases of `b.ts`.
+    let judge: Vec<(&str, &str)> = journey.judge.iter().map(|one| (one.file.as_str(), one.test.as_str())).collect();
+    assert_eq!(judge, [("src/c.ts", "e2e/walk.spec.ts"), ("src/a.ts", "e2e/walk.spec.ts"), ("src/b.ts", "e2e/walk.spec.ts")]);
+    assert_eq!(journey.record, ["e2e/walk.spec.ts"]);
+}
+
+#[test]
+fn a_test_no_record_holds_a_run_of_is_named_with_the_reason() {
+    let file = three();
+    let unnamed = entered_by(vec![file.clone()], "t.test.ts", Some("three")).unwrap();
+    let undeclared = entered_by(vec![file.clone()], "u.test.ts", None).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    assert!(unnamed.unchosen.unwrap().starts_with("No recorded test in t.test.ts has three in its name."));
+    assert_eq!(undeclared.unchosen.as_deref(), Some("No record holds a test declared in u.test.ts."));
+    assert_eq!((undeclared.total, undeclared.cases), (0, Some(0)));
+}
+
+#[test]
+fn a_later_record_adds_the_functions_its_cases_of_the_test_entered_to_those_the_first_framed() {
+    let unit = record_of("t.test.ts", &[("src/a.ts", vec![("function", "kept", 1, 5, vec![0])])]);
+    let browser = record_with(&[case("e2e/walk.spec.ts", "walks")], &[("src/a.ts", vec![("function", "kept", 2, 9, vec![0])]), ("src/e.ts", vec![("function", "late", 1, 3, vec![0])])]);
+    let read = entered_by(vec![unit.clone(), browser.clone()], "e2e/walk.spec.ts", None).unwrap();
+    std::fs::remove_file(unit).unwrap();
+    std::fs::remove_file(browser).unwrap();
+
+    // The first record frames `a.ts`, so `kept` stands at its lines, though only the journey's record entered it for this scope.
+    assert_eq!(read.rows.iter().map(|row| (row.name.as_str(), row.start_line)).collect::<Vec<_>>(), [("kept", 1), ("late", 1)]);
+    assert_eq!(read.cases, Some(1));
 }
 
 #[test]
@@ -60,6 +137,7 @@ fn returns_the_longest_rows_and_counts_every_function_and_file_under_the_folder_
     assert_eq!((read.unjudged, read.unrun_files), (2, 1));
     assert_eq!(read.judge.iter().map(|one| (one.file.as_str(), one.test.as_str())).collect::<Vec<_>>(), [("src/a.ts", "t.test.ts")]);
     assert!(read.empty.is_empty());
+    assert_eq!(read.cases, None);
 }
 
 #[test]
