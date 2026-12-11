@@ -10,7 +10,8 @@
 
 use napi_derive::napi;
 
-use crate::orient_map_roles::{importers, Entrypoint, Role};
+use crate::entrypoints::Entrypoint;
+use crate::orient_map_roles::{importers, Role};
 
 /// The patterns the root config's `entrypoints` declares under one directory,
 /// relative to it: `*` within one segment, `**` any number of them.
@@ -22,7 +23,7 @@ pub struct OrientEntrypoint {
 
 /// The declared entrypoints as the fold reads them; none when the config declares none.
 pub(crate) fn declared(entrypoints: Option<Vec<OrientEntrypoint>>) -> Vec<Entrypoint> {
-    crate::orient_map_roles::sorted(entrypoints.unwrap_or_default().into_iter().map(|one| Entrypoint { directory: one.directory, patterns: one.patterns }).collect())
+    crate::entrypoints::sorted(entrypoints.unwrap_or_default().into_iter().map(|one| Entrypoint { directory: one.directory, patterns: one.patterns }).collect())
 }
 
 #[napi(object)]

@@ -30,29 +30,13 @@ pub(super) fn tsconfig(root: &Path, config: Option<&Value>) -> Option<Tsconfig> 
     }
 }
 
-/// The root config's `entrypoints`, as its reader in `test-selection/entrypoints.ts`
-/// accepts them: none when it declares none, `None` for a value that reader
-/// refuses, which it is left to say.
-pub(super) fn entrypoints(config: Option<&Value>) -> Option<Vec<crate::orient_map_roles::Entrypoint>> {
+/// The root config's `entrypoints`, read by the one reader: none when it
+/// declares none, `None` for a value it refuses, which the JavaScript path is
+/// left to word.
+pub(super) fn entrypoints(config: Option<&Value>) -> Option<Vec<crate::entrypoints::Entrypoint>> {
     let Some(raw) = config.and_then(|value| value.get("entrypoints")) else { return Some(Vec::new()) };
-    let object = raw.as_object().filter(|object| !object.is_empty())?;
-    let mut declared: Vec<crate::orient_map_roles::Entrypoint> = Vec::new();
-    for (directory, patterns) in object {
-        let patterns: Vec<String> = patterns.as_array().filter(|patterns| !patterns.is_empty())?.iter().map(|pattern| pattern.as_str().map(str::to_owned)).collect::<Option<_>>()?;
-        if patterns.iter().any(|pattern| pattern.is_empty() || pattern.starts_with('/') || pattern.split('/').any(|part| part == "..")) {
-            return None;
-        }
-        let parts: Vec<&str> = directory.split('/').filter(|part| !part.is_empty() && *part != ".").collect();
-        if directory.starts_with('/') || parts.contains(&"..") {
-            return None;
-        }
-        let directory = parts.join("/");
-        if declared.iter().any(|one| one.directory == directory) {
-            return None;
-        }
-        declared.push(crate::orient_map_roles::Entrypoint { directory, patterns });
-    }
-    Some(crate::orient_map_roles::sorted(declared))
+    let pairs = raw.as_object().map(|object| object.iter().map(|(key, value)| (key.as_str(), value)));
+    crate::entrypoints::read(pairs, || raw.to_string()).ok().map(crate::entrypoints::sorted)
 }
 
 pub(super) fn code_extensions() -> Vec<String> {
@@ -107,19 +91,4 @@ pub(super) fn refresh(
             options.others = (!others.is_empty()).then_some(others);
         }
     }))
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    #[test]
-    fn the_entrypoints_read_as_the_config_reader_reads_them_or_decline() {
-        let read = |config: serde_json::Value| super::entrypoints(Some(&config)).map(|declared| declared.into_iter().map(|one| (one.directory, one.patterns)).collect::<Vec<_>>());
-        assert_eq!(super::entrypoints(None).map(|declared| declared.len()), Some(0), "absent declares nothing");
-        assert_eq!(read(json!({ "entrypoints": { "./b/": ["x.ts"], "a": ["**"] } })), Some(vec![("a".to_owned(), vec!["**".to_owned()]), ("b".to_owned(), vec!["x.ts".to_owned()])]));
-        for invalid in [json!({}), json!({ "a": [] }), json!({ "a": ["../x"] }), json!({ "/a": ["x"] }), json!({ "a": ["x"], "./a": ["y"] })] {
-            assert_eq!(read(json!({ "entrypoints": invalid })), None, "an invalid setting declines to the JS reader");
-        }
-    }
 }

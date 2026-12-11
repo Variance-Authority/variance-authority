@@ -12,27 +12,9 @@
 
 // compass: variance-authority.reach.relations
 
-use napi_derive::napi;
-use serde::{Deserialize, Serialize};
-
+use crate::entrypoints::{starts, Entrypoint};
 use crate::orient_map_read::Named;
 use crate::orient_map_walk::{walk, BLOCK};
-
-/// The patterns `entrypoints` declares under one directory, as the root config
-/// spells them: relative to the directory, `*` within one segment, `**` any
-/// number of them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Entrypoint {
-    pub(crate) directory: String,
-    pub(crate) patterns: Vec<String>,
-}
-
-/// `declared` in code-unit order of directory, so two readers of one config
-/// note the same setting whatever order its keys were written in.
-pub(crate) fn sorted(mut declared: Vec<Entrypoint>) -> Vec<Entrypoint> {
-    declared.sort_unstable_by(|a, b| crate::order::code_unit(&a.directory, &b.directory));
-    declared
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
@@ -119,46 +101,6 @@ pub(crate) fn importers(out: &[Vec<usize>], files: &[usize]) -> Vec<Vec<u32>> {
     importers
 }
 
-/// The regular expression [`glob`] spells for `pattern`, for JavaScript to
-/// compile, so `coverage --from` and the code map read a declaration as one.
-#[napi]
-pub fn entrypoint_glob(pattern: String) -> String {
-    glob(&pattern)
-}
-
-/// The regular expression an `entrypoints` pattern spells, anchored at both
-/// ends: `**/` any number of directories, `**` at the end anything, `*` a run
-/// within one segment and `?` one character. Nothing else is special.
-pub(crate) fn glob(pattern: &str) -> String {
-    let mut source = String::from("^");
-    let mut at = 0;
-    while at < pattern.len() {
-        let rest = &pattern[at..];
-        if rest.starts_with("**/") {
-            source.push_str("(?:[^/]*/)*");
-            at += 3;
-        } else if rest == "**" {
-            source.push_str(".*");
-            at += 2;
-        } else {
-            let char = rest.chars().next().expect("not at the end");
-            match char {
-                '*' => source.push_str("[^/]*"),
-                '?' => source.push_str("[^/]"),
-                // Escaped only where a JavaScript regex with `u` allows it too.
-                _ if ".+^${}()|[]\\".contains(char) => {
-                    source.push('\\');
-                    source.push(char);
-                }
-                _ => source.push(char),
-            }
-            at += char.len_utf8();
-        }
-    }
-    source.push('$');
-    source
-}
-
 /// The roots, each with the files it starts at and whether its walk stops at a
 /// test, and the files `entrypoints` declares in each package.
 fn rooted(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: &[bool], entries: &[Vec<usize>], entrypoints: &[Entrypoint]) -> (Vec<(Root, Vec<usize>, bool)>, Vec<Vec<usize>>) {
@@ -175,11 +117,9 @@ fn rooted(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: &[bool], e
         for (at, path) in paths.iter().enumerate() {
             covered[at] |= path.starts_with(&prefix);
         }
-        for pattern in &entrypoint.patterns {
-            // The config's reader refuses a pattern that is not one; this one spells no other.
-            let Ok(matcher) = regex::Regex::new(&glob(pattern)) else { continue };
+        for (pattern, matched) in entrypoint.patterns.iter().zip(starts(&entrypoint.directory, &entrypoint.patterns, paths)) {
             // A test it matches stays a test: a declaration names where code starts, not what tests it.
-            let starts: Vec<usize> = (0..paths.len()).filter(|&at| !named[at] && paths[at].strip_prefix(&prefix).is_some_and(|inside| matcher.is_match(inside))).collect();
+            let starts: Vec<usize> = matched.into_iter().filter(|&at| !named[at]).collect();
             for &at in &starts {
                 declared[owner[at] as usize].push(at);
             }

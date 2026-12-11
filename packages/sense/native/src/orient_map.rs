@@ -23,7 +23,7 @@ use crate::index_chain::read_chain;
 use crate::GitTree;
 use crate::orient_map_pages::{layers, names, number, pages, Page, Row};
 use crate::orient_map_read::Read;
-use crate::orient_map_roles::Entrypoint;
+use crate::entrypoints::Entrypoint;
 use crate::orient_map_roles_ask::{declared, OrientEntrypoint};
 use crate::resolve::Tsconfig;
 use crate::emitted::{Emitted, Listing};

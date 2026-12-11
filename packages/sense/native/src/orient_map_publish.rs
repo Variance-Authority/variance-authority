@@ -12,7 +12,7 @@ use super::*;
 use super::written::Payloads;
 use crate::orient_map_head::{Basis, Head};
 use crate::orient_map_inputs::Notes;
-use crate::orient_map_roles::Entrypoint;
+use crate::entrypoints::Entrypoint;
 use crate::publication_inputs;
 
 /// Fold the index at `index` into the code map and write it beside the index.

@@ -181,7 +181,7 @@ fn run(
     index: &str,
     turn_path: &str,
     recordings: Vec<journeys::Record>,
-    (tsconfig, entrypoints): (Tsconfig, &[crate::orient_map_roles::Entrypoint]),
+    (tsconfig, entrypoints): (Tsconfig, &[crate::entrypoints::Entrypoint]),
     no_git: bool,
     mode: Mode,
     waiting: &mut impl FnMut(&str),

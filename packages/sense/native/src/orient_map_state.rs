@@ -17,7 +17,8 @@ use std::collections::HashMap;
 use crate::bytes_codec::{In, Out};
 use crate::orient_map_closure::{closures, Closure, Nodes};
 use crate::orient_map_read::{Named, Read};
-use crate::orient_map_roles::{Entrypoint, Origin, Role, Root, Roles};
+use crate::entrypoints::Entrypoint;
+use crate::orient_map_roles::{Origin, Role, Root, Roles};
 use crate::orient_map_tables::{sums, Table};
 use crate::package_owners::Package;
 

@@ -3,6 +3,7 @@
 //! reaches.
 
 use super::*;
+use crate::entrypoints::Entrypoint;
 use crate::orient_map_read::Named;
 
 const PATHS: &[(&str, u32, bool, &[usize])] = &[
@@ -94,19 +95,6 @@ fn a_declared_pattern_that_matches_no_file_is_a_root_that_reaches_nothing() {
     let unmatched = roles.roots.iter().find(|root| root.name(&packages()) == "apps/web: pages/**").expect("the pattern is a root");
     assert_eq!(unmatched.starts, 0);
     assert!(roles.reach.iter().all(|roots| !roots.contains(&(roles.roots.iter().position(|root| root == unmatched).unwrap() as u32))));
-}
-
-#[test]
-fn a_glob_spells_what_entrypoints_documents() {
-    let matches = |pattern: &str, path: &str| regex::Regex::new(&glob(pattern)).unwrap().is_match(path);
-    assert!(matches("app/**/page.tsx", "app/page.tsx"));
-    assert!(matches("app/**/page.tsx", "app/(docs)/a/b/page.tsx"));
-    assert!(!matches("app/*.tsx", "app/a/page.tsx"));
-    assert!(matches("app/**", "app/a/b.ts"));
-    assert!(matches("src/?.ts", "src/a.ts"));
-    assert!(!matches("src/a.ts", "src/aXts"), "a dot is a dot");
-    assert!(matches("src/page-agent-entry.ts", "src/page-agent-entry.ts"));
-    assert_eq!(entrypoint_glob("src/page-agent+(x).ts".to_owned()), r"^src/page-agent\+\(x\)\.ts$", "escaped only where JavaScript allows it");
 }
 
 #[test]

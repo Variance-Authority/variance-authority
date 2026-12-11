@@ -25,7 +25,7 @@ use crate::orient_map_tables::{bare, package_of, table, Context};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::{parent, Package};
 use crate::orient_map_inputs::{start, Start};
-use crate::orient_map_roles::Entrypoint;
+use crate::entrypoints::Entrypoint;
 
 /// One package: a manifest with a name. A second manifest declaring a name
 /// already taken keeps its place, not its name: `name (directory)`.

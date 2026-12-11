@@ -250,7 +250,7 @@ fn the_roles_read_back_with_the_roots_the_config_declares_and_a_changed_declarat
     assert_eq!(answer.asked[0].roots, ["@t/tools-2", "@t/tools-3", "@t/tools-4"]);
     assert!(answer.roots.iter().all(|root| root.from == "graph"));
     // Declared, the root is the config's, and a fold under the old setting is not kept.
-    let declared = [crate::orient_map_roles::Entrypoint { directory: "packages/tools/tools2".to_owned(), patterns: vec!["src/*.ts".to_owned(), "src/*.tsx".to_owned()] }];
+    let declared = [crate::entrypoints::Entrypoint { directory: "packages/tools/tools2".to_owned(), patterns: vec!["src/*.ts".to_owned(), "src/*.tsx".to_owned()] }];
     let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &declared).unwrap().expect("an index");
     assert!(!prepared.kept && prepared.map.is_some());
     let answer = read(&["packages/tools/tools2/src/index.ts", "packages/tools/nowhere.ts"]);

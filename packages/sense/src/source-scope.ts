@@ -59,16 +59,10 @@ export function sourceScope(records: readonly FileRecord[], from?: string, entry
   let seeds = under;
   let unmatched: string[] | undefined;
   if (patterns !== undefined) {
-    const at = dir === '' ? '' : `${dir}/`;
-    unmatched = [];
-    const matched = new Set<string>();
-    for (const pattern of patterns) {
-      const glob = globOf(pattern);
-      const hits = under.filter((file) => glob.test(file.slice(at.length)));
-      if (hits.length === 0) unmatched.push(pattern);
-      for (const hit of hits) matched.add(hit);
-    }
-    seeds = [...matched];
+    // Which files a pattern starts at is the addon's, as the code map reads it.
+    const starts = nativePaths().entrypointStarts(dir, patterns, under);
+    unmatched = patterns.filter((_, at) => starts[at]!.length === 0);
+    seeds = [...new Set(starts.flat())].map((at) => under[at]!);
   }
 
   const byFile = new Map(records.map((record) => [record.file, record]));
@@ -138,8 +132,7 @@ export function matchesGlob(pattern: string, path: string): boolean {
 
 const globs = new Map<string, RegExp>();
 
-// The pattern is spelled once, in the addon's `orient_map_roles.rs`, so the
-// code map and `coverage --from` read one declaration as one set of files.
+// The pattern is spelled once, in the addon's `entrypoints.rs`.
 function globOf(pattern: string): RegExp {
   let glob = globs.get(pattern);
   if (glob === undefined) {

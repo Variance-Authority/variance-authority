@@ -63,6 +63,7 @@ mod distill_own;
 mod distill_rank;
 mod distill_read;
 mod emitted;
+mod entrypoints;
 mod external_dependencies;
 mod generation;
 mod git;

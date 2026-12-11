@@ -35,6 +35,12 @@ export interface NativePaths {
   testPathPatterns(): { readonly named: string; readonly withTheTests: string };
   /** The regular expression an `entrypoints` pattern spells, anchored at both ends. */
   entrypointGlob(pattern: string): string;
+  /** The root config's `entrypoints`, given as JSON, read by the addon's one reader: the declaration in the order written, or the field it refuses and why. */
+  readEntrypoints(json: string): { readonly entrypoints?: readonly { readonly directory: string; readonly patterns: string[] }[]; readonly field?: string; readonly said?: string };
+  /** A path as `entrypoints` names a directory: repository-relative, `''` for the root; absent when it climbs out. */
+  entrypointDirectory(path: string): string | null | undefined;
+  /** Per pattern, the positions among `files` it starts at under `directory`, tests included. */
+  entrypointStarts(directory: string, patterns: readonly string[], files: readonly string[]): number[][];
 }
 
 /** The addon's path rules, or a refusal that says why it cannot answer. */
