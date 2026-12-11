@@ -25,11 +25,10 @@ describe('variance grow --function, on what its cases handed', () => {
       name: 'charge',
       startLine: 1,
       stories: 2,
-      // A parameter that lists no class comes before the classes, which come in rank order.
       params: [
-        { name: 'note', handed: [{ class: 'str', cases: 2 }], unhanded: [] },
         { name: 'n', handed: [{ class: 'num', cases: 2 }], unhanded: at(2, 'n > 0', '0', 'neg', 'NaN', 'undefined', 'null') },
         { name: 's', handed: [{ class: 'str', cases: 2 }], unhanded: at(3, 's as a condition', "''", 'undefined', 'null') },
+        { name: 'note', handed: [{ class: 'str', cases: 2 }], unhanded: [] },
       ],
       states: {
         axes: [{ line: 2, guard: 'n > 0' }, { line: 3, guard: 's as a condition' }],
@@ -48,11 +47,11 @@ describe('variance grow --function, on what its cases handed', () => {
     expect(out).toContain([
       'Values: what each case\'s story says the function was handed and its guarded calls returned, and what none did that a guard tells apart.',
       '  packages/a/src/charge.ts:1 charge, 2 stories',
-      '    note: handed str ×2',
       '    n: handed num ×2',
       '      not handed, sent where no handed value went at line 2 (n > 0): 0, neg, NaN, undefined, null',
       '    s: handed str ×2',
       '      not handed, sent where no handed value went at line 3 (s as a condition): \'\', undefined, null',
+      '    note: handed str ×2',
       '    states, by n > 0 (line 2), s as a condition (line 3):',
       '      reached true, truthy: charges, uses fee',
       '      not reached false, truthy: like charges, but n=0',

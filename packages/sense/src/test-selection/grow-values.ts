@@ -73,7 +73,10 @@ export interface ParameterValues {
   readonly name: string;
   /** Most cases first. */
   readonly handed: readonly HandedClass[];
-  /** The first tier first, then a handed class's family before a compared literal before `undefined` and `null`. */
+  /**
+   * As `valuesOf` hands them over: the first tier first, then a handed class's family before a compared literal before
+   * `undefined` and `null`. The values section shows them in `ranked`'s order instead.
+   */
   readonly unhanded: readonly UnhandedClass[];
   /** For a path some case's note read: the cases whose note gave its binding an object and the path nothing, when any did. */
   readonly unnoted?: number;
@@ -131,6 +134,15 @@ const PASSED = /^returned ([^=,\s]+@\d+:\d+)=(.*)$/su;
 const THROWS = new Set(['undefined', 'null']);
 
 /**
+ * The kind of a shown class, which the values section ranks by: its family, `undefined` and `null` as one, else the
+ * class itself (`Object`, `function`). Each kind is spelled by one class of it, such as `0` for every number.
+ */
+export function kindOf(kind: string): string {
+  const family = FAMILIES.find((one) => one.includes(kind)) ?? (NULLISH.includes(kind) ? NULLISH : undefined);
+  return family === undefined ? kind : family[0]!;
+}
+
+/**
  * The class of a value as the tap shows it (`handed n=0, s='text', d=ref1 Object`): `0`, `neg`, `num`, `NaN`; `''`,
  * `str`; `Array(0)`, `Array(1)`, `Array(n)`; `true`, `false`; `undefined`, `null`; an object's kind. The classes no
  * case handed are the rest of each handed class's family, the literals a guard compares with, and the nullish two.
@@ -155,7 +167,8 @@ export function classOf(shown: string): string {
 /**
  * Each parameter of a function, then each other name its cases' notes give a value, with what was handed and what
  * was not that a guard tells apart. A path one level below a parameter (`o.constructor`, `key[1]`) follows its
- * parameter, whether a note gave it a value or only a guard tests it.
+ * parameter, whether a note gave it a value or only a guard tests it. This is the order handed to `ranked`, which
+ * gives the order the values section shows.
  */
 export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): readonly ParameterValues[] {
   // A value no parameter holds is noted where a guard reads it, `returned base@4:9=ref1 Object`, under its site: one row

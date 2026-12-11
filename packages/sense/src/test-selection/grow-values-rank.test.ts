@@ -14,6 +14,13 @@ describe('the order of a function\'s values', () => {
     ]))).toEqual(['b: null', 'a: NaN']);
   });
 
+  it('counts `0n` and a bigint as one kind', () => {
+    expect(order(ranked([
+      { name: 'a', handed: handed('0n', 'bigint'), unhanded: [row('null', 1, 2)] },
+      { name: 'b', handed: handed('str', 'true'), unhanded: [row('null', 1, 3)] },
+    ]))).toEqual(['b: null', 'a: null']);
+  });
+
   it('counts a local\'s guard sites together, and each call by its own site', () => {
     expect(order(ranked([
       { name: 'p', handed: handed('true', 'Object'), unhanded: [row('null', 1, 2)] },
@@ -24,11 +31,20 @@ describe('the order of a function\'s values', () => {
     ]))).toEqual(['x@3:1: undefined', 'x@5:1: undefined', 'p: null', 'f@6:1: null', 'f@4:1: null']);
   });
 
-  it('lists an entry of no class first, then parts an entry where another\'s class ranks between two of its own', () => {
+  it('keeps an entry of no class before the entry it came before, and parts an entry where another\'s class ranks between two of its own', () => {
     expect(order(ranked([
+      { name: 'o', handed: handed('Object'), unhanded: [] },
       { name: 'a', handed: handed('num'), unhanded: [row('neg', 1, 8), row('0', 1, 2)] },
+      { name: 'n', handed: handed('str'), unhanded: [] },
       { name: 'b', handed: handed('str'), unhanded: [row("''", 1, 4)] },
-      { name: 'c', handed: handed('str'), unhanded: [] },
-    ]))).toEqual(['c: ', 'a: 0', 'b: \'\'', 'a: neg']);
+      { name: 'd', handed: handed('str'), unhanded: [] },
+    ]))).toEqual(['o: ', 'a: 0', 'n: ', 'b: \'\'', 'a: neg', 'd: ']);
+    // An entry ranked first brings only the entries of no class just before it.
+    expect(order(ranked([
+      { name: 'o', handed: handed('Object'), unhanded: [] },
+      { name: 'a', handed: handed('num'), unhanded: [row('0', 1, 9)] },
+      { name: 'n', handed: handed('str'), unhanded: [] },
+      { name: 'b', handed: handed('str'), unhanded: [row("''", 1, 4)] },
+    ]))).toEqual(['n: ', 'b: \'\'', 'o: ', 'a: 0']);
   });
 });

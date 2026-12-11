@@ -28,7 +28,11 @@ export interface FunctionValues {
   readonly startLine: number;
   /** How many cases' stories reached the function. */
   readonly stories: number;
-  /** Those that list no class not handed first, then each run of one's classes in `ranked`'s order: a value seen in more kinds first, then by tier and line. */
+  /**
+   * As shown: each run of one entry's classes not handed in `ranked`'s order, a value seen in more kinds first, then by
+   * tier and line; an entry whose classes another's part is listed once a run. An entry that lists none stays before the
+   * entry `valuesOf` put after it.
+   */
   readonly params: readonly ParameterValues[];
   /** When no story reached it: the test files of the cases the record says ran it, to run with the story variable. */
   readonly record?: readonly string[];
