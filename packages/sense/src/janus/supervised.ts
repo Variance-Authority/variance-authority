@@ -9,8 +9,9 @@
  * ended when it has not answered in time is this module's.
  */
 
-import { spawn, spawnSync, type ChildProcess, type StdioOptions } from 'node:child_process';
+import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
 import { constants } from 'node:os';
+import { processTable, type ProcessRow } from '../process-table.js';
 
 /** How long a program stopped at its deadline has to end before it is killed. */
 const GRACE = 5_000;
@@ -22,38 +23,19 @@ export interface Deadline {
   readonly signal?: AbortSignal;
 }
 
-/** Send `signal` to `pid`, negative for its whole group; one gone, or one this process may not signal (macOS answers so for a group of exited members alone), has nothing left to stop. */
+/** Send `signal` to `pid`, negative for its whole group; one gone, or one this process may not signal (macOS answers so for a group of exited members alone), has nothing left to stop, and the signals and numbers sent here are valid, so no other refusal can come. */
 function sent(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(pid, signal);
-  } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    if (code !== 'ESRCH' && code !== 'EPERM') throw error;
+  } catch {
+    // Nothing of the run's is left there to stop.
   }
-}
-
-/** A running process: its parent, its group, and when it started, which tells it apart from a later one given the same number. */
-export interface Listed {
-  readonly of: number;
-  readonly group: number;
-  readonly since: string;
-}
-
-/** Every running process, read now. */
-function listed(): Map<number, Listed> {
-  const out = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,pgid=,lstart='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).stdout ?? '';
-  const all = new Map<number, Listed>();
-  for (const line of out.split('\n')) {
-    const [, own, of, group, since] = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*\S)/.exec(line) ?? [];
-    if (own !== undefined && of !== undefined && group !== undefined && since !== undefined) all.set(Number(own), { of: Number(of), group: Number(group), since });
-  }
-  return all;
 }
 
 /**
  * Every process in `all` descended from `root`, when there is one, or from one `kept` whose number still runs a process that started when the kept one did, with when each started: a number reused by another program is not the kept one.
  */
-export function descendants(all: ReadonlyMap<number, Listed>, root: number | undefined, kept: ReadonlyMap<number, string>): Map<number, string> {
+export function descendants(all: ReadonlyMap<number, ProcessRow>, root: number | undefined, kept: ReadonlyMap<number, string>): Map<number, string> {
   const ours = new Set(root === undefined ? [] : [root]);
   for (const [each, since] of kept) if (all.get(each)?.since === since) ours.add(each);
   // Grow by parent until nothing new is reached.
@@ -83,7 +65,7 @@ function signalled(child: ChildProcess, signal: NodeJS.Signals, known: Map<numbe
   const ended = child.exitCode !== null || child.signalCode !== null;
   let outside: number[] = [];
   if (!ended || known.size > 0) {
-    const all = listed();
+    const all = processTable();
     // A read that failed says nothing: what was found before is kept for a later read, and none of it is killed unconfirmed. An ended program's number may be another's now.
     if (all.size > 0) {
       const found = descendants(all, ended ? undefined : child.pid, known);

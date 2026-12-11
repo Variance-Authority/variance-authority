@@ -3,6 +3,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { supervised } from './supervised.js';
 
@@ -74,6 +75,27 @@ describe('supervised', () => {
     await heard;
     controller.abort();
     await running;
+    const pid = Number(readFileSync(started, 'utf8'));
+    const left = alive(pid);
+    if (left) process.kill(pid, 'SIGKILL');
+
+    expect(left).toBe(false);
+  }, 15_000);
+
+  it('leaves nothing the run started, a server in a group of its own included, when the process supervising it exits while it runs', async () => {
+    const started = join(root, 'started');
+    const server = `process.on('SIGTERM', () => {}); require('node:fs').writeFileSync(${JSON.stringify(started)}, String(process.pid)); setTimeout(() => {}, 60_000);`;
+    const program = `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(server)}], { detached: true, stdio: 'ignore' }); setTimeout(() => {}, 60_000);`;
+    // The built module, as a process that runs it loads it: the supervising process exits once the server is up, with the run still going.
+    const built = pathToFileURL(join(import.meta.dirname, '../../dist/janus/supervised.js')).href;
+    const supervising = `
+      const { existsSync, readFileSync } = await import('node:fs');
+      const { supervised } = await import(${JSON.stringify(built)});
+      void supervised(process.execPath, ['-e', ${JSON.stringify(program)}], ${JSON.stringify(root)}, process.env, 'ignore', { after: 60_000, stopped: () => {} });
+      const up = setInterval(() => { if (existsSync(${JSON.stringify(started)}) && readFileSync(${JSON.stringify(started)}, 'utf8') !== '') { clearInterval(up); process.exit(0); } }, 20);
+    `;
+    const parent = spawn(process.execPath, ['--input-type=module', '-e', supervising], { stdio: 'ignore' });
+    expect(await new Promise((settle) => parent.on('close', settle))).toBe(0);
     const pid = Number(readFileSync(started, 'utf8'));
     const left = alive(pid);
     if (left) process.kill(pid, 'SIGKILL');

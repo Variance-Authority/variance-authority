@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { descendants, type Listed } from './supervised.js';
+import type { ProcessRow } from '../process-table.js';
+import { descendants } from './supervised.js';
 
-const at = (of: number, since: string, group = of): Listed => ({ of, group, since });
+const at = (of: number, since: string, group = of): ProcessRow => ({ of, group, since });
 
 describe('descendants', () => {
   it('finds every process under the program, whatever its group, and one kept that was handed to another parent with what it started', () => {
