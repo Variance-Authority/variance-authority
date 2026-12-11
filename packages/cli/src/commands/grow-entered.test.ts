@@ -56,4 +56,12 @@ describe('variance grow --entered-by a test file, a case or a journey', () => {
       expect([code, err.split('\n')[0]!.startsWith('`--entered-by` lists the functions a test entered')]).toEqual([2, true]);
     }
   });
+
+  it('refuses a folder, or a name with no test file, as the test', async () => {
+    const root = await checkout();
+    const folder = await grow(root, '--entered-by', 'packages/a');
+    expect([folder.code, folder.err]).toEqual([2, expect.stringContaining('`packages/a` is a folder: `--entered-by` takes a test file')]);
+    const bare = await grow(root, '--entered-by', ':charges');
+    expect([bare.code, bare.err]).toEqual([2, expect.stringContaining('`--entered-by` takes `<test file>` or `<test file>:<name>`, not `:charges`.')]);
+  });
 });
