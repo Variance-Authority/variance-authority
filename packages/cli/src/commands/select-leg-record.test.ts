@@ -224,6 +224,38 @@ describe('a leg read from a real record and a real graph', () => {
     expect(end.notes.filter((note: string) => placedIn.test(note))).toEqual([]);
   });
 
+  it('runs, under a budget with no distance asked, a test the record never saw whole within two imports of the change', async () => {
+    const { root, head } = checkout({
+      'src/spare.ts': SPARE,
+      'src/relay.ts': "import { untouched } from './spare';\nexport const relay = () => untouched();\n",
+      [PARTIAL]: "import { relay } from '../src/relay';\nrelay();\n",
+    });
+    const recorded = snapshot(head);
+    await writeTestCoverage(testCoverageFile(root), {
+      ...recorded,
+      tests: [...recorded.tests, { file: PARTIAL, complete: false, preconditions: [] }].map((test) => ({ ...test, duration: 1_000 })),
+      modules: [
+        ...recorded.modules,
+        spareModule(),
+        {
+          file: 'src/relay.ts',
+          sourceDigest: digestString("import { untouched } from './spare';\nexport const relay = () => untouched();\n"),
+          instrumented: true,
+          blocks: [{ source: true, testFiles: [PARTIAL], ordinal: 0, kind: 'module', digest: digestString('src/relay.ts'), name: 'src/relay.ts', path: 'module', startLine: 1, endLine: 2 }],
+        },
+      ],
+    });
+    writeFileSync(join(root, 'src/spare.ts'), SPARE.replace("return 'b';", "return 'y';"));
+    process.chdir(root);
+    await indexOutput({ cwd: root });
+
+    const guided = await selectSuite({ root, budget: 15 });
+
+    expect(guided.reading.distances).toContainEqual(expect.objectContaining({ test: PARTIAL, hops: 2 }));
+    expect(guided.skip).not.toContain(PARTIAL);
+    expect(guided.notes).toContain('1 test file within two imports the record never saw whole runs as well');
+  });
+
   // A file whose every case skipped, such as a browser file with no page built,
   // is recorded incomplete with only the modules it loaded. When an edit lands
   // in one of those, it runs at its hops.

@@ -79,7 +79,9 @@ that other selected tests entered, the test entering the most of what is left
 runs next, ties to the changed file's package, then the nearer, then the shorter: a file whose own tests entered
 every changed region stops there, and a file with no own test reaches its
 nearest tests, however many hops out. A test kept by an import or a read with
-no region recorded stands for the changed file that reason names. A test that
+no region recorded stands for the changed file that reason names, and a test
+within two imports the record never saw whole runs after them, since what it
+enters is unknown. A test that
 would pass the ceiling is passed over for the next that fits, and a note counts the changed regions
 the own tests entered, those the other tests add, and those the budget left. A file the record holds no time for counts
 at the slowest of its package. The seam prints `ran <n> of <m> selected, <t> of

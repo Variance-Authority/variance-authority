@@ -236,6 +236,8 @@ interface Guide {
   readonly adds: number;
   /** Regions some selected test entered that no taken test did: the ceiling left them. */
   readonly left: number;
+  /** Tests within two imports the record never saw whole, taken after the fill: what they enter is unknown, not nothing. */
+  readonly unread: number;
 }
 
 /**
@@ -303,17 +305,28 @@ function guided(selection: SuiteReading, candidates: readonly Candidate[], ceili
     added += 1;
     for (const region of best.adds) gap.delete(region);
   }
-  return { order, regions: all.size, ...(causes === undefined ? {} : { own }), added, adds: all.size - own - gap.size, left: gap.size };
+  // A test the record never saw whole names no region, which says nothing of what it enters: the near ones run as the hops would have run them.
+  const incomplete = new Set(selection.reading.incomplete ?? []);
+  let unread = 0;
+  for (const { candidate } of wider) {
+    if (chosen.has(candidate) || !incomplete.has(candidate.test) || via.has(candidate.test) || candidate.hops > 2 || spent + candidate.price > ceiling) continue;
+    order.push(candidate);
+    chosen.add(candidate);
+    spent += candidate.price;
+    unread += 1;
+  }
+  return { order, regions: all.size, ...(causes === undefined ? {} : { own }), added, adds: all.size - own - gap.size, left: gap.size, unread };
 }
 
 /** How many changed regions the own tests entered, how many the wider tests add, and how many the ceiling left unentered. */
 function guidedNote(guide: Guide): readonly string[] {
-  if (guide.own === undefined) return ['the selection names no test\'s changed regions, so the budget ran the own tests alone'];
-  if (guide.regions === 0) return [];
+  const unread = guide.unread === 0 ? [] : [`${many(guide.unread, 'test file')} within two imports the record never saw whole ${guide.unread === 1 ? 'runs' : 'run'} as well`];
+  if (guide.own === undefined) return ['the selection names no test\'s changed regions, so the budget ran the own tests alone', ...unread];
+  if (guide.regions === 0) return unread;
   const line = `own tests entered ${guide.own} of ${guide.regions} changed regions the selected tests entered`;
   const more = guide.added === 0 ? '' : `; ${many(guide.added, 'other test file')} ${guide.added === 1 ? 'enters' : 'enter'} ${guide.adds} more`;
   const left = guide.left === 0 ? '' : `${guide.added === 0 ? ';' : ','} and the budget leaves ${guide.left} unentered`;
-  return [`${line}${more}${left}`];
+  return [`${line}${more}${left}`, ...unread];
 }
 
 /**

@@ -266,7 +266,9 @@ It stops when every changed function and block some selected test ran has run,
 or when no file that still fits the budget runs any more of them, and it names
 what it left for CI.
 So a file whose own tests ran every change stops at them, and a file with no
-own test reaches its nearest test, however many imports away. That a test ran a
+own test reaches its nearest test, however many imports away. A test within
+two imports that the record never saw run whole runs after them while the
+budget lasts: what it ran is unknown, not nothing. That a test ran a
 change says nothing about whether it checks it. [What a selection
 costs](#what-a-selection-costs) gives the times of the line alone.
 
