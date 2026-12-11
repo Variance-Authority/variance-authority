@@ -23,6 +23,7 @@ import {
   coveringChange,
   coveringTests,
   functionsUnder,
+  isTestCoverageFile,
   lineGrain,
   marksLoadTime,
   outermostOf,
@@ -368,17 +369,14 @@ export async function loadersOf(
 }
 
 /**
- * The test files the coverage rows at `from` say loaded `file`. None from an
- * index with no coverage rows, a journey file handed in by `--execution`: the
- * graph alone names the loaders there, as `heldAsPrecondition` reads the same
- * record.
+ * The test files the coverage rows at `from` say loaded `file`. None from a
+ * file that is no coverage record, a journey file handed in by
+ * `--execution`: the graph alone names the loaders there. A record that opens
+ * and then fails to read throws, rather than reading as no loaders.
  */
 function recordedLoaders(from: string, file: string): readonly string[] {
-  try {
-    return askCoverageFile(from, (coverage) => testFilesLoadingFromView(coverage, file));
-  } catch {
-    return [];
-  }
+  if (!isTestCoverageFile(from)) return [];
+  return askCoverageFile(from, (coverage) => testFilesLoadingFromView(coverage, file));
 }
 
 /** The file graph of the checkout, which names who imports what and who mocked it. */
