@@ -3796,6 +3796,7 @@
         "readJourneyChange": "function",
         "readOwnLayer": "function",
         "readRowlessFromView": "function",
+        "readScope": "function",
         "readSplit": "function",
         "readTestCoverage": "function",
         "readTextsAt": "function",

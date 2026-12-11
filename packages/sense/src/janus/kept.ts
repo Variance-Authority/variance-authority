@@ -125,10 +125,10 @@ export interface KeptStrength {
 const NOTICED: ReadonlySet<string> = new Set(['proven', 'noticed', 'failed']);
 
 /**
- * Every verdict any ask of `proves` kept for a region of `files`, while what its test read holds, by file and by the
+ * Every verdict any ask of `proves` kept for a region of `files`, or of any file when none are named, while what its test read holds, by file and by the
  * region's key (`regionKey` of `coverage-rows`): the reader `grow` asks of strength, running nothing.
  */
-export async function keptStrength(root: string, files: ReadonlySet<string>): Promise<ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>> {
+export async function keptStrength(root: string, files?: ReadonlySet<string>): Promise<ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>> {
   const directory = join(cacheRootFor(root), 'proves');
   // bound: one file per ask of `proves` made in this checkout, not per file of it.
   const names = await readdir(directory).catch(() => [] as string[]);
@@ -141,7 +141,7 @@ export async function keptStrength(root: string, files: ReadonlySet<string>): Pr
     for (const [test, kept] of Object.entries(store.tests)) if (await readsHold(root, kept.reads, texts)) holding.add(test);
     for (const [key, byTest] of Object.entries(store.verdicts)) {
       const [file, region] = JSON.parse(key) as [string, string];
-      if (!files.has(file)) continue;
+      if (files !== undefined && !files.has(file)) continue;
       for (const test of Object.keys(byTest)) {
         const kept = heldVerdict(store, holding, key, test);
         if (kept === undefined || (!NOTICED.has(kept.verdict) && kept.verdict !== 'survived')) continue;

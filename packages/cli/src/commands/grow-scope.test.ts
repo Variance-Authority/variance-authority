@@ -1,8 +1,10 @@
 // compass: variance-authority.reach
 import { describe, expect, it } from 'vitest';
-import { EXTREME } from '@variance-authority/sense/test-selection';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { EXTREME, cacheRootFor } from '@variance-authority/sense/test-selection';
 import { keepVerdicts } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
-import { INDEX, PAY, growFixture } from './grow.fixture.js';
+import { INDEX, PAY, block, growFixture } from './grow.fixture.js';
 
 const { checkout, grow } = growFixture();
 
@@ -43,7 +45,8 @@ describe('variance grow over a folder, a package or the project', () => {
     const root = await checkout();
     const { out } = await grow(root, '--file', 'packages/a', '--limit', '2');
     expect(out).toContain([
-      'Not read: 4 functions no story says what they were handed: run packages/a/src/pay.test.ts, packages/b/src/use.test.ts with VARIANCE_AUTHORITY_STORY=1 to record them.',
+      // Every function a case ran and no story reached is counted, `rate` and `split` among them though no parameter of theirs has a value to read.
+      'Not read: 5 functions no story says what they were handed: run packages/a/src/pay.test.ts, packages/b/src/use.test.ts with VARIANCE_AUTHORITY_STORY=1 to record them.',
       '  1 function no case of the record ran, so no story can say.',
     ].join('\n'));
     expect(out).toContain([
@@ -64,10 +67,19 @@ describe('variance grow over a folder, a package or the project', () => {
       tests: new Map([['uses fee', { reads: { preconditions: [], modules: [] }, cases: 1 }]]),
       verdicts: [{ key: key('empty'), test: 'uses fee', verdict: 'noticed' }, { key: key('return'), test: 'uses fee', verdict: 'survived' }],
     });
-    const { out } = await grow(root, '--file', 'packages/a', '--limit', '2');
+    // The file's checkouts share one cache: the verdicts kept here are removed before the next test asks.
+    const { out } = await grow(root, '--file', 'packages/a', '--limit', '2').finally(() => rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true }));
     expect(out).toContain('  packages/a/src/pay.ts:5-10 fee, 6 lines: 0 own cases, 1 case of other packages; no story; 1 of 2 breaks survived');
     expect(out).toContain('Not read: 2 files no `proves` verdict judged:');
     expect(out).not.toContain('--source packages/a/src/pay.ts');
+  });
+
+  it('counts a file a case ran only the top-level code of among the files no `proves` verdict judged', async () => {
+    const table = { file: 'packages/a/src/table.ts', blocks: [block('', 1, 1, [0], 'module', 'module')] };
+    const root = await checkout({ suites: { unit: { ...INDEX, modules: [...INDEX.modules, table] } } });
+    const { out } = await grow(root, '--file', 'packages/a', '--limit', '2');
+    expect(out).toContain('Not read: 4 files no `proves` verdict judged:');
+    expect(out).toContain('  and 2 more files; --limit widens it.');
   });
 
   it('refuses a folder that holds no recorded source as a folder, not as a file the run never loaded', async () => {

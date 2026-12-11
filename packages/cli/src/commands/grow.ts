@@ -15,10 +15,12 @@
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import { listStories, readRoute } from '@variance-authority/sense/story';
-import { areaOf, framesOf, keptStrength, regionEffects, scopeAnswer, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
+import { areaOf, framesOf, keptStrength, readScope, regionEffects, scopeAnswer, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
+import { OperatorError } from '../exit.js';
 import type { ParsedGrow } from '../grow-args.js';
-import { citedTests, growReadings, packagesOf, type GrowReadings, type GrowTest } from './grow-readings.js';
+import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
 
 /** The record a file's rows are said in, as `regionEffects` takes it. */
@@ -34,8 +36,13 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
   readonly values?: readonly FunctionValues[];
   /** Whether `values` holds every function of the area, as no change was named. */
   readonly every?: true;
-  /** Under a folder: its functions, longest first, and what was not read; the answer is said by them alone. */
-  readonly scope?: ScopeAnswer & { readonly under: readonly string[] };
+}
+
+/** `grow` under a folder: its functions, longest first, and what was not read; the answer is said by them alone. */
+export interface ScopedGrow {
+  readonly read: readonly string[];
+  readonly refused: readonly { readonly suite: string; readonly reason: string }[];
+  readonly scope: ScopeAnswer & { readonly under: readonly string[] };
 }
 
 /** The area as every record the question names reads it, what `areaOf` was asked, and what it says. */
@@ -72,8 +79,9 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
 }
 
 /** Read the area from every record the question names, and say what each region licenses. */
-export async function grow(request: ParsedGrow): Promise<Grow> {
-  const { read, refused, said, now, cuts, ask } = await readArea(request);
+export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
+  if (request.scopes.length > 0) return scopeGrow(request);
+  const { read, refused, said, now, cuts } = await readArea(request);
   const { unnamed: _, tests, ...rest } = said;
   // A function named reads it, and an area alone every function of it; a change alone reads no values.
   const values = now.changed && request.functions.length === 0 ? undefined : valuesRead(request.root, now, cuts, request.limit, {
@@ -81,10 +89,37 @@ export async function grow(request: ParsedGrow): Promise<Grow> {
     // An area reads only what each place said: a whole route per story costs minutes over thousands of functions.
     route: (path) => readRoute(request.root, path, now.changed ? {} : { said: true }),
   });
-  if (request.scopes.length > 0) {
-    const strength = await keptStrength(request.root, new Set(cuts.keys()));
-    const scope = { under: request.scopes, ...scopeAnswer(now, values ?? [], strength, ask.packages, { rows: request.rows!, limit: request.limit }) };
-    return { read, ...rest, tests: [], refused, scope };
-  }
   return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
+}
+
+/**
+ * A folder's functions: `readScope` walks every record under it where the record lies and returns the rows shown and
+ * the counts, and only the files of those rows are read as an area, for each row's reach, values and strength.
+ */
+async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
+  const { records, read, refused } = await scopeRecords(request);
+  const strength = await keptStrength(request.root);
+  const listed = await readScope({
+    records: [...records],
+    scopes: [...request.scopes],
+    rows: request.rows!,
+    limit: request.limit,
+    // bound: one row per story kept in the checkout, as `listStories` already lists them.
+    storied: listStories(request.root).map((entry) => `${entry.file}\0${entry.name}`),
+    // bound: the files a kept `proves` verdict judged, one store per ask of `proves`.
+    judged: [...strength.keys()],
+  });
+  if ('unread' in listed) throw new OperatorError(`\`${request.scopes.join('`, `')}\` was not read: ${listed.unread}.`);
+  const [empty] = listed.empty;
+  if (empty !== undefined) {
+    throw new OperatorError(`\`${empty}\` is a folder that holds no recorded source file: no run of ${read.join(', ')} loaded a file under it. Ask with a folder that holds source a suite ran.`);
+  }
+  const files = [...new Set(listed.rows.map((row) => row.file))].sort(codeUnitOrder);
+  const area = files.length === 0 ? undefined : await readArea({ ...request, scopes: [], files });
+  const values = area === undefined ? [] : valuesRead(request.root, area.now, area.cuts, request.limit, {
+    entries: listStories(request.root),
+    route: (path) => readRoute(request.root, path, { said: true }),
+  });
+  const scope = { under: request.scopes, ...scopeAnswer(listed, area?.now, values, strength) };
+  return { read, refused, scope };
 }

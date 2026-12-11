@@ -1,0 +1,27 @@
+// compass: variance-authority.reach
+/** What the native reader of a folder's functions, `scopeFunctions`, takes and answers. */
+
+/** What `scopeFunctions` is asked: the records nearest first, the folders, the cuts, and what stories and kept verdicts were found. */
+export interface NativeScopeAsk {
+  records: string[];
+  scopes: string[];
+  rows: number;
+  limit: number;
+  /** `<test file>\0<name>` of each case a story was kept for. */
+  storied: string[];
+  judged: string[];
+}
+
+/** `scopeFunctions`' answer: the rows shown and the counts, never a list as long as the area. */
+export interface NativeScopeRead {
+  rows: { file: string; name: string; startLine: number; endLine: number }[];
+  total: number;
+  empty: string[];
+  unstoried: number;
+  record: string[];
+  recordFiles: number;
+  unrun: number;
+  unjudged: number;
+  judge: { file: string; test: string }[];
+  unrunFiles: number;
+}

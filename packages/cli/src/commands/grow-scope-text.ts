@@ -10,9 +10,7 @@
 import { plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
 import type { ScopeFunction } from '@variance-authority/sense/test-selection';
-import type { Grow } from './grow.js';
-
-type Scoped = Grow & { readonly scope: NonNullable<Grow['scope']> };
+import type { ScopedGrow as Scoped } from './grow.js';
 
 export function formatScope(answer: Scoped, format: 'text' | 'json'): string {
   const { read, refused, scope } = answer;
