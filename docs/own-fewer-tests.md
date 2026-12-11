@@ -374,7 +374,7 @@ kind of suite gets a column of what the package's own tests of that kind ran.
 The figures are illustrative:
 
 ```text
-coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests; `own` is a share of every source file in the package's folder, generated code, helpers and files no suite loaded among them
+coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests; `own` is a share of every source file in the package's folder, or in its declared entry points and what they import, generated code, helpers and files no suite loaded among them
                  regions  coverage  own ≤1 hop  own further  consumers only  nothing  unit   e2e    by
   packages/cli   9,790    81.9%     38.2%       43.7%        0.0%            18.1%    72.4%  41.0%
   packages/help  2,327    88.9%     21.4%       57.7%        9.8%            11.1%    79.1%  12.3%  packages/cli 229

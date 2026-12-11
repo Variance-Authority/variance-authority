@@ -48,7 +48,7 @@ describe('the ownership report at size', () => {
     const lines = ownershipLines(wasm, files);
     const at = lines.indexOf('what nothing ran, by file');
 
-    expect(lines[0]).toContain("`own` is a share of every source file in the package's folder, generated code, helpers and files no suite loaded among them");
+    expect(lines[0]).toContain("`own` is a share of every source file in the package's folder, or in its declared entry points and what they import, generated code, helpers and files no suite loaded among them");
     expect(at).toBeGreaterThan(0);
     expect(lines[at + 1]).toMatch(/^ {2}packages\/wasm\/\s+1,250$/u);
     expect(lines.slice(at + 2, at + 5)).toEqual([
@@ -57,7 +57,7 @@ describe('the ownership report at size', () => {
       expect.stringMatching(/^ {4}in files no suite loaded\s+40$/u),
     ]);
     expect(ownershipMarkdown(wasm, files)).toContain('what nothing ran, by file');
-    expect(ownershipMarkdown(wasm, files).join('\n')).toContain("`own` is a share of every source file in the package's folder");
+    expect(ownershipMarkdown(wasm, files).join('\n')).toContain("`own` is a share of every source file in the package's folder, or in its declared entry points and what they import,");
     const banded = ownershipLines(wasm, files, true);
     const inBand = banded.indexOf('what no test in the band ran, by file');
 

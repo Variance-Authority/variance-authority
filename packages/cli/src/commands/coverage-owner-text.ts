@@ -42,7 +42,7 @@ export function ownershipLines(entries: Entries, ownership: readonly OwnedFile[]
   if (report === undefined) return [];
   const { packages, shown, header, cells, before, idle } = report;
   const lines = [
-    `coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, ${banded ? 'what no test in the band ran' : 'what nothing ran'}, and each kind of suite's own tests; \`own\` is a share of every source file in the package's folder, generated code, helpers and files no suite loaded among them`,
+    `coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, ${banded ? 'what no test in the band ran' : 'what nothing ran'}, and each kind of suite's own tests; \`own\` is a share of every source file in the package's folder, or in its declared entry points and what they import, generated code, helpers and files no suite loaded among them`,
     ...table([['', ...header, 'by'], ...shown.map((row) => [`  ${row.from}`, ...cells(row), testers(row.by)])]),
   ];
   if (before > 0) lines.push(`  ${beforeSentence(before)}`);
@@ -70,7 +70,7 @@ export function ownershipMarkdown(entries: Entries, ownership: readonly OwnedFil
     '',
     `<details><summary>📦 Coverage of each of ${grouped(report.packages.length)} packages</summary>`,
     '',
-    'Every share is over the package\'s own regions. A region is its own tests\' when a test in its package ran it, whoever else did, and within one hop when the nearest of them imports its file; consumers only is what only other packages\' tests ran. The kinds count its own tests alone. `own` is a share of every source file in the package\'s folder, generated code, helpers and files no suite loaded among them.',
+    'Every share is over the package\'s own regions. A region is its own tests\' when a test in its package ran it, whoever else did, and within one hop when the nearest of them imports its file; consumers only is what only other packages\' tests ran. The kinds count its own tests alone. `own` is a share of every source file in the package\'s folder, or in its declared entry points and what they import, generated code, helpers and files no suite loaded among them.',
     '',
     `| Package | ${report.header.join(' | ')} | By |`,
     `|---|${report.header.map(() => '--:').join('|')}|---|`,
