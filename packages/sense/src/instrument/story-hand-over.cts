@@ -1,28 +1,12 @@
 // compass: variance-authority.reach.story
 /**
- * What a region hands the story: the notes a tap takes from the calls the walk
- * places, beside the visits [`story-tap.cts`](story-tap.cts) tapes.
- *
- * The walk ends every function's first region, once its parameters are bound,
- * and every module, once its top level has run, with a call nobody answers:
- * `__vaL&&__vaL(region, "a,b", a, b)`. `__vaL` is the `V` a root hands a
- * module when it registers, and only the tap hands one over, so the values
- * reach a story and nothing else. Each call is a note — `handed c=ref1 Object,
- * tax=2` for a function, `holds cart=ref1 Object, Till=ref2 class Till` for a
- * module — said where the region was entered.
- *
- * How each value is spelled, and each path a guard tests below a parameter,
- * is [`story-handed.cts`](story-handed.cts)'s. A function a framework puts in
- * the realm's `Symbol.for('variance-authority.story.kind')` array is asked
- * first what an object is.
- *
- * A named function's own `return` and `throw` hand their value through a call
- * on every run, `(__vaL||__vaT)(region, "<add", value)`, which answers with the
- * value: `gave add=2`, `threw add=RangeError 'no *'`, each value once a case,
- * up to {@link GAVE_LIMIT} a function.
- *
- * A page is sent {@link createHandOver} as source, with {@link GAVE_LIMIT}
- * and `story-handed.cts`' `createHanded` before it: see `story/page.ts`.
+ * What a region hands the story, beside the visits [`story-tap.cts`](story-tap.cts) tapes.
+ * The walk's `__vaL&&__vaL(region, "a,b", a, b)` at a function's or module's first region is a
+ * `handed` or `holds` note; a named function's own `return` and `throw` pass through
+ * `(__vaL||__vaT)(region, "<add", value)` on every run, and a story notes `gave add=2` or
+ * `threw add=RangeError 'no *'`, each value once a case, up to {@link GAVE_LIMIT} a function.
+ * Spelling is [`story-handed.cts`](story-handed.cts)'s. A page is sent {@link createHandOver}
+ * as source, after {@link GAVE_LIMIT} and `createHanded`: see `story/page.ts`.
  */
 
 /** How many values one function's `return` and `throw` give a case's story, each once; the rest are counted. */
