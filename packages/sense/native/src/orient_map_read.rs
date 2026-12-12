@@ -125,6 +125,9 @@ pub(crate) fn kept_entries(mut entries: Vec<Vec<usize>>, kept: &[bool], shown: &
 pub(crate) struct Request<'a> {
     pub(crate) to: Option<&'a str>,
     pub(crate) kind: &'a str,
+    /// Whether the index stored the edge to `to` as an asset, a stylesheet's
+    /// (`kind_for` in `specifier.rs`): code reaches it and does not take it.
+    pub(crate) asset: bool,
     /// An `export … from`, `export type` included: it passes names on and takes none.
     pub(crate) republishes: bool,
     pub(crate) value: Option<&'a str>,
@@ -304,9 +307,12 @@ pub(crate) fn requests<'a>(layers: &'a [Layer<'a>], crossing: &Crossing<'a>) -> 
     } else {
         Vec::new()
     };
+    let assets: HashSet<&str> =
+        records.edges_of(stored, record_row).into_iter().flatten().filter(|&(_, kind)| kind == "asset").map(|(to, _)| to).collect();
+    let asset = |to: Option<&str>| to.is_some_and(|to| assets.contains(to));
     let file = |requests, parsed, lines| File { path: crossing.file, owner: crossing.owner, requests, parsed, lines };
     let unparsed = |targets: Vec<Option<&'a str>>| {
-        file(targets.into_iter().map(|to| Request { to, kind: "", republishes: false, value: None, names: Vec::new() }).collect(), false, None)
+        file(targets.into_iter().map(|to| Request { to, kind: "", asset: asset(to), republishes: false, value: None, names: Vec::new() }).collect(), false, None)
     };
     let Some((parse_layer, parse_row)) = crossing.parse else { return unparsed(targets) };
     let (text, parses) = (&layers[parse_layer].stored, &layers[parse_layer].parses);
@@ -337,7 +343,7 @@ pub(crate) fn requests<'a>(layers: &'a [Layer<'a>], crossing: &Crossing<'a>) -> 
             }
             let kind = text.text(parses.request_kind.at(request));
             let republishes = parses.request_republishes[request] == 1;
-            Request { to, kind, republishes, value: Some(text.text(parses.request_value.at(request))), names }
+            Request { to, kind, asset: asset(to), republishes, value: Some(text.text(parses.request_value.at(request))), names }
         })
         .collect();
     file(requests, true, parses.code_lines(parse_row))
