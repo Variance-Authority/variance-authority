@@ -48,10 +48,7 @@ impl CaseIds {
     /// second case named `pays` would share one: a runner reports such a suite
     /// as it is, and one id cannot hold two cases' journeys.
     pub fn next(&mut self, file: &str, name: &str, project: Option<&str>) -> Result<String, String> {
-        let prefix = match project {
-            Some(project) => format!("|{project}| {file} > "),
-            None => format!("{file} > "),
-        };
+        let prefix = prefix(file, project);
         let named = format!("{prefix}{name}");
         let repeat = self.repeated.entry(named.clone()).or_default();
         let id = if *repeat == 0 { named } else { format!("{named}#{repeat}") };
@@ -65,6 +62,14 @@ impl CaseIds {
         }
         self.held.insert(id.clone(), name.to_owned());
         Ok(id)
+    }
+}
+
+/// What a case's id holds before its name: its project, when one ran it, and its file.
+pub fn prefix(file: &str, project: Option<&str>) -> String {
+    match project {
+        Some(project) => format!("|{project}| {file} > "),
+        None => format!("{file} > "),
     }
 }
 

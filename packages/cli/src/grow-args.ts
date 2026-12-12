@@ -93,10 +93,17 @@ export function parseGrowArgs(flags: Flags): ParsedGrow {
 function enteredOf(flags: Flags, root: string, isFolder: (path: string) => boolean): ParsedGrow['enteredBy'] {
   const raw = flags.values.get('--entered-by');
   if (raw === undefined) return undefined;
+  const named = caseOf(raw, root, '--entered-by');
+  if (named === undefined) throw new OperatorError(`\`--entered-by\` takes \`<test file>\` or \`<test file>:<name>\`, not \`${raw}\`.`);
+  if (isFolder(named.file)) throw new OperatorError(`\`${named.file}\` is a folder: \`--entered-by\` takes a test file, and \`--file ${named.file}\` lists the functions under a folder.`);
+  return named;
+}
+
+/** `<file>[:<name>]`, split at the first `:`, the file as the checkout spells it; `undefined` when either side of the `:` is empty. */
+function caseOf(raw: string, root: string, flag: string): { file: string; name?: string } | undefined {
   const at = raw.indexOf(':');
-  if (raw === '' || at === 0 || at === raw.length - 1) throw new OperatorError(`\`--entered-by\` takes \`<test file>\` or \`<test file>:<name>\`, not \`${raw}\`.`);
-  const file = checkoutFile(root, at < 0 ? raw : raw.slice(0, at), '--entered-by');
-  if (isFolder(file)) throw new OperatorError(`\`${file}\` is a folder: \`--entered-by\` takes a test file, and \`--file ${file}\` lists the functions under a folder.`);
+  if (raw === '' || at === 0 || at === raw.length - 1) return undefined;
+  const file = checkoutFile(root, at < 0 ? raw : raw.slice(0, at), flag);
   return at < 0 ? { file } : { file, name: raw.slice(at + 1) };
 }
 
@@ -110,15 +117,15 @@ function claimOf(flags: Flags, root: string): GrowClaim | undefined {
     return undefined;
   }
   if (!/^[0-9a-f]{10}$/u.test(id)) throw new OperatorError(`\`--closes\` takes the id \`grow\` gave an unguarded region, ten hex digits, not \`${id}\`.`);
-  const at = test?.indexOf(':') ?? -1;
-  if (test === undefined || at <= 0 || at === test.length - 1) throw new OperatorError('`--closes` needs `--test <file>:<name>`: the test file and the name the record gives the case.');
+  const named = test?.includes(':') === true ? caseOf(test, root, '--test') : undefined;
+  if (named?.name === undefined) throw new OperatorError('`--closes` needs `--test <file>:<name>`: the test file and the name the record gives the case.');
   const line = cites?.slice(cites.lastIndexOf(':') + 1);
   if (cites !== undefined && (cites.lastIndexOf(':') <= 0 || !/^[1-9][0-9]*$/u.test(line!))) {
     throw new OperatorError(`\`--cites\` takes \`<file>:<line>\`, the assertion the test rests on, not \`${cites}\`.`);
   }
   return {
     id,
-    test: { file: checkoutFile(root, test.slice(0, at), '--test'), name: test.slice(at + 1) },
+    test: { file: named.file, name: named.name },
     ...(cites === undefined ? {} : { cites: { file: checkoutFile(root, cites.slice(0, cites.lastIndexOf(':')), '--cites'), line: Number(line) } }),
   };
 }

@@ -181,7 +181,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
                             // An id the record numbered says its project and number; an id of another shape says neither.
                             stopped.insert(match crate::case_id::numbered_name(id, file) {
                                 Some(_) => id.to_owned(),
-                                None => format!("{file} > {}", journey.test_name(case as usize)?),
+                                None => format!("{}{}", crate::case_id::prefix(file, None), journey.test_name(case as usize)?),
                             });
                         }
                     }
