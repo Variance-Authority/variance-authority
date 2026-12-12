@@ -56,10 +56,20 @@ component and declaration behind the repaint:
       examples/readme-case/src/Button.js:9
 ```
 
-[Start from a UI state your harness already reaches](docs/start.md).
-Playwright Test, Storybook, application routes, browserless unit tests, and
-Vitest browser mode each have a setup guide. [Run the example](examples/readme-case)
-from a checkout to regenerate the report and images.
+[Start from a UI state your harness already reaches](docs/start.md), or open
+its integration recipe directly.
+
+| Existing host | Integration recipe |
+| --- | --- |
+| Playwright Test | [`@variance-authority/playwright-test`](packages/playwright-test/README.md#add-an-observation-to-a-test) |
+| Browserless Jest, Vitest, or Rstest with jsdom | [Capture in the test and render later](docs/start-unit.md) |
+| Vitest browser mode | [`@variance-authority/vitest-browser`](packages/vitest-browser/README.md#register-the-command) |
+| Storybook | [`@variance-authority/storybook-collector`](packages/storybook-collector/README.md#run-the-first-loop) |
+| Application routes or a static build | [`@variance-authority/route-collector`](packages/route-collector/README.md#put-one-route-through-review) |
+| Custom renderer, store, or pipeline | [`@variance-authority/observe`](packages/observe/README.md#choose-the-entrypoint) |
+
+[Run the example](examples/readme-case) from a checkout to regenerate the
+report and images.
 
 ## Use Variance with your agent or CI
 
