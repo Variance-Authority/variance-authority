@@ -10,14 +10,18 @@ Which tests ran the code you’re about to change? Why did a passing checkout
 start failing? Variance Authority connects source, recorded test runs and
 visual changes so you and your coding agent can investigate an edit and review
 its effects. It works with the runner, editor and CI you already have.
-[See a visual change traced to source](#see-a-visual-change-traced-to-source),
-or start from [the question in front of you](docs/README.md#what-do-you-need-to-do).
+Start from the question in front of you:
+[which tests to run for an edit](docs/test-an-edit.md),
+[why a running test is stuck](docs/agent-interrogate.md),
+[what changed on screen](#see-a-visual-change-traced-to-source), or
+[another question](docs/README.md#what-do-you-need-to-do).
 
 ## Investigate an edit to a checkout
 
-The [checkout example](examples/checkout-case) is a small shop with a Vitest
-suite that records which cases ran each line. Before an edit to the discount
-cap in `applyDiscount`, ask which tests ran it:
+The [checkout example](examples/checkout-case) is a small shop whose Vitest
+suite [records which cases ran each line](docs/supported-frameworks.md#record-which-tests-ran-each-line).
+The commands come from `npm install --save-dev @variance-authority/cli`. Before
+an edit to the discount cap in `applyDiscount`, ask which tests ran it:
 
 ```text
 $ variance covering --since HEAD
@@ -39,11 +43,12 @@ first. The count alone does not establish which tests are safe to skip: it says
 what ran before the edit, not what the edited code will reach.
 
 A separate edit raises the `SAVE10` minimum subtotal, and one coupon test
-starts failing. Comparing the passing and failing runs of that test shows
-`isEligible=true` on both passing runs and `false` on both failures, so
-eligibility is where they diverged. The comparison also names what it could not
-observe: `src/pricing/coupons.ts` ran at a text whose regions the record cannot
-name, so it was left out ([output](examples/checkout-case/artifacts/execution.txt)).
+starts failing. `variance story --compare outcome` sets the passing and
+failing runs of that test side by side: `isEligible=true` on both passing runs
+and `false` on both failures, so eligibility is where they diverged. It also
+names what it could not observe: the record holds no line-level regions for
+`src/pricing/coupons.ts` as those runs saw it, so that file was left out of the
+comparison ([output](examples/checkout-case/artifacts/execution.txt)).
 
 The same example finds [which files import their way to the
 policy](examples/checkout-case/artifacts/orientation.txt) from the source index
