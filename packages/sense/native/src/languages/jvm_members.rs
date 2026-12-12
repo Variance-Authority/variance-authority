@@ -1,49 +1,57 @@
-//! The members a Java file's top-level types declare, as the TypeScript
-//! reader records a class's: the record `help_members.rs` holds, so every
-//! reader of the member column answers a Java member without knowing the
-//! language.
+//! The members a Java file's types declare, as the TypeScript reader records
+//! a class's: the record `help_members.rs` holds, so every reader of the
+//! member column answers a Java member without knowing the language.
 //!
-//! Only the direct children of a top-level type's body are read: a method, a
-//! constructor, each declarator of a field or an interface constant, an enum
-//! constant, with the members an enum declares after its constants, and an
-//! annotation's element; a record's components are read beside them. A
-//! nested type's members are its own, and the column names a container by its
-//! name alone, so they are left out rather than given to the outer type.
-//! Kotlin shares the JVM reader, not this: its grammar names members otherwise.
+//! The direct children of a type's body are read: a method, a constructor,
+//! each declarator of a field or an interface constant, an enum constant, with
+//! the members an enum declares after its constants, an annotation's element,
+//! and a member type — a class, interface, enum, record or annotation declared
+//! there; a record's components are read beside them. A member type's own body
+//! is read the same way, its container named as Java writes it, `Outer.Inner`,
+//! so its members are its own rather than the outer type's. A class declared
+//! in a method body or written as an anonymous class is no member, and is not
+//! read. Kotlin shares the JVM reader, not this: its grammar names members
+//! otherwise.
 
 // compass: variance-authority.reach.source-scan
 
 use tree_sitter::{Node, Tree};
 
-use super::{doc_above, end_line_of, line_of, named_children, text_of};
+use super::{doc_above, end_line_of, kind_of, line_of, named_children, text_of};
 use crate::help_members::MemberDeclaration;
 
-/// The top-level declarations whose body holds members.
+/// The declarations whose body holds members, at the top level and in a type's body alike.
 const CONTAINERS: [&str; 5] = ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"];
 
-/// Every member each top-level type of the file declares, in source order.
+/// Every member each type of the file declares, in source order.
 /// A doc is spanned in bytes, as [`doc_above`] spans one.
 pub fn members(tree: &Tree, source: &str) -> Vec<MemberDeclaration> {
     let mut declared = Vec::new();
     for container in named_children(tree.root_node()).into_iter().filter(|node| CONTAINERS.contains(&node.kind())) {
-        let (Some(name), Some(body)) = (container.child_by_field_name("name"), container.child_by_field_name("body")) else { continue };
-        let on = text_of(name, source);
-        // `record Entry(int amount, String... tags)` declares both in its header, before the body;
-        // a varargs component's name sits in its declarator.
-        if let Some(components) = container.child_by_field_name("parameters") {
-            for component in named_children(components) {
-                let named = match component.kind() {
-                    "formal_parameter" => component.child_by_field_name("name"),
-                    "spread_parameter" => named_children(component).into_iter().find(|node| node.kind() == "variable_declarator").and_then(|at| at.child_by_field_name("name")),
-                    _ => None,
-                };
-                let Some(named) = named else { continue };
-                declared.push(member(named, component, "property", on, None, source));
-            }
-        }
-        read_body(body, on, source, &mut declared);
+        let Some(name) = container.child_by_field_name("name") else { continue };
+        read_type(container, text_of(name, source), source, &mut declared);
     }
     declared
+}
+
+/// The members the type `container` declares, `on` being its name as Java writes it.
+fn read_type(container: Node, on: &str, source: &str, declared: &mut Vec<MemberDeclaration>) {
+    // `record Entry(int amount, String... tags)` declares both in its header, before the body;
+    // a varargs component's name sits in its declarator.
+    if let Some(components) = container.child_by_field_name("parameters") {
+        for component in named_children(components) {
+            let named = match component.kind() {
+                "formal_parameter" => component.child_by_field_name("name"),
+                "spread_parameter" => named_children(component).into_iter().find(|node| node.kind() == "variable_declarator").and_then(|at| at.child_by_field_name("name")),
+                _ => None,
+            };
+            let Some(named) = named else { continue };
+            declared.push(member(named, component, "property", on, None, source));
+        }
+    }
+    if let Some(body) = container.child_by_field_name("body") {
+        read_body(body, on, source, declared);
+    }
 }
 
 /// The members one body declares, an enum's constants and its declarations after them alike.
@@ -60,6 +68,13 @@ fn read_body(body: Node, on: &str, source: &str, declared: &mut Vec<MemberDeclar
                 node.child_by_field_name("name").map(|name| (name, "method")).into_iter().collect()
             }
             "enum_constant" => node.child_by_field_name("name").map(|name| (name, "property")).into_iter().collect(),
+            // A member type is a member of this one, and holds its own members on `Outer.Inner`.
+            kind if CONTAINERS.contains(&kind) => {
+                let (Some(name), Some(named)) = (node.child_by_field_name("name"), kind_of(kind)) else { continue };
+                declared.push(member(name, node, named, on, doc_above(&children, at, source, |_| false), source));
+                read_type(node, &format!("{on}.{}", text_of(name, source)), source, declared);
+                continue;
+            }
             // `int a, b;` declares two fields, each its own member with the statement's doc.
             "field_declaration" | "constant_declaration" => {
                 let mut cursor = node.walk();
@@ -135,10 +150,43 @@ mod tests {
         assert_eq!(read(source), ["Audited.by method 3-3 * Who. ", "Ledger.close method 8-8 * Closes it. "]);
     }
 
-    /// #2355 names a nested type's container first; until then its members are nobody's.
     #[test]
-    fn leaves_out_the_members_of_a_nested_type() {
-        let source = "class Outer {\n    void outer() {}\n    static class Inner {\n        void inner() {}\n    }\n}\n";
-        assert_eq!(read(source), ["Outer.outer method 2-2"]);
+    fn reads_a_nested_type_as_a_member_of_its_holder_and_its_members_on_the_type_as_java_names_it() {
+        let source = concat!(
+            "class Outer {\n",
+            "    void outer() {}\n",
+            "    /** Builds one. */\n",
+            "    static class Builder {\n",
+            "        Builder withId(String id) { return this; }\n",
+            "        class Step { int at; }\n",
+            "    }\n",
+            "    enum Mode { ON, OFF; boolean on() { return this == ON; } }\n",
+            "    record Pair(int left, int right) {}\n",
+            "    interface Hook { void run(); }\n",
+            "}\n",
+        );
+        assert_eq!(read(source), [
+            "Outer.outer method 2-2",
+            "Outer.Builder class 4-7 * Builds one. ",
+            "Outer.Builder.withId method 5-5",
+            "Outer.Builder.Step class 6-6",
+            "Outer.Builder.Step.at property 6-6",
+            "Outer.Mode enum 8-8",
+            "Outer.Mode.ON property 8-8",
+            "Outer.Mode.OFF property 8-8",
+            "Outer.Mode.on method 8-8",
+            "Outer.Pair record 9-9",
+            "Outer.Pair.left property 9-9",
+            "Outer.Pair.right property 9-9",
+            "Outer.Hook interface 10-10",
+            "Outer.Hook.run method 10-10",
+        ]);
+    }
+
+    /// A class declared in a method body or written as an anonymous class is no member of the type.
+    #[test]
+    fn leaves_out_local_and_anonymous_classes() {
+        let source = "class Outer {\n    Runnable task = new Runnable() { public void run() {} };\n    void outer() {\n        class Local { void inside() {} }\n    }\n}\n";
+        assert_eq!(read(source), ["Outer.task property 2-2", "Outer.outer method 3-5"]);
     }
 }

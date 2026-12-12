@@ -46,13 +46,13 @@ lexicon is not published, and the `variance index` command publishes it.`` When 
 index did not read some files' declarations, the answer says no file *it read*
 declares the name, and names those files last.
 
-Members are read from JavaScript and TypeScript files and Java top-level types only. When the source
-index holds files of another language, or Java files, whose nested types are
+Members are read from JavaScript and TypeScript files and Java top-level and member types only. When the source
+index holds files of another language, or Java files, whose local and anonymous classes are
 not read, the answer says what was read, names what was not and sends you to
 their language server:
 
 ```
-`scan_things` is not published by this workspace, and no published name contains it; ask `search` with a word from its documentation. No file in this workspace declares `scan_things` at its top level, and no member read from JavaScript and TypeScript files and Java top-level types has that name. No installed dependency publishes it either. Members are read from JavaScript and TypeScript files and Java top-level types only, and this workspace's Python files and Rust files were not read for them: if `scan_things` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration. A name written only as text, in a string or a comment, declares nothing: a text search such as `rg` finds it.
+`scan_things` is not published by this workspace, and no published name contains it; ask `search` with a word from its documentation. No file in this workspace declares `scan_things` at its top level, and no member read from JavaScript and TypeScript files and Java top-level and member types has that name. No installed dependency publishes it either. Members are read from JavaScript and TypeScript files and Java top-level and member types only, and this workspace's Python files and Rust files were not read for them: if `scan_things` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration. A name written only as text, in a string or a comment, declares nothing: a text search such as `rg` finds it.
 ```
 
 `uses` answers such a name with the same sentences, less the one about

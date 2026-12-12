@@ -5,7 +5,7 @@ import { sourceIndexPath } from '@variance-authority/sense';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { checkout, run } from './ask-packages.fixture.js';
-import { ACCOUNTS, JAVA_MEMBERS } from './java-members.fixture.js';
+import { ACCOUNTS, JAVA_MEMBERS, LIMITS, NESTED_MEMBERS } from './java-members.fixture.js';
 
 /**
  * `variance ask symbol` says one of three facts about a name: where the
@@ -155,7 +155,7 @@ describe('variance ask symbol says what is true of a name', () => {
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain('a member of `Scanner`, declared at packages/lib/src/native.ts:2');
     expect(out).toContain(
-      "Members are read from JavaScript and TypeScript files and Java top-level types only, and this workspace's Python files were not read for them: " +
+      "Members are read from JavaScript and TypeScript files and Java top-level and member types only, and this workspace's Python files were not read for them: " +
         "if `resolveThings` is a member there too, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });
@@ -172,10 +172,10 @@ describe('variance ask symbol says what is true of a name', () => {
     expect(err).toBe('');
     expect(out).not.toContain('at its top level or as a member.');
     expect(out).toContain(
-      'No file in this workspace declares `scan_things` at its top level, and no member read from JavaScript and TypeScript files and Java top-level types has that name.',
+      'No file in this workspace declares `scan_things` at its top level, and no member read from JavaScript and TypeScript files and Java top-level and member types has that name.',
     );
     expect(out).toContain(
-      "Members are read from JavaScript and TypeScript files and Java top-level types only, and this workspace's Python files and Rust files were not read for them: " +
+      "Members are read from JavaScript and TypeScript files and Java top-level and member types only, and this workspace's Python files and Rust files were not read for them: " +
         "if `scan_things` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });
@@ -187,9 +187,9 @@ describe('variance ask symbol says what is true of a name', () => {
     expect(method.out).toContain(
       `closeAndSettle\na member of \`Accounts\`, declared at ${ACCOUNTS}:7\npublic void closeAndSettle(String id) {\nCloses an account and settles its balance.\n`,
     );
-    // A Java nested type's members are not read, so one of them by the same name is left to the language server.
+    // A Java local or anonymous class's members are not read, so one of them by the same name is left to the language server.
     expect(method.out).toContain(
-      "Members are read from JavaScript and TypeScript files and Java top-level types only, and this workspace's Java nested types were not read for them: " +
+      "Members are read from JavaScript and TypeScript files and Java top-level and member types only, and this workspace's Java local and anonymous classes were not read for them: " +
         "if `closeAndSettle` is a member there too, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
     // No line of a Java file is read for its uses, so `ask uses` is not offered as their answer.
@@ -203,24 +203,37 @@ describe('variance ask symbol says what is true of a name', () => {
     );
   });
 
-  it('never says nothing declares a member of a Java nested type, and names those types as not read', async () => {
-    checkout({ ...JAVA_MEMBERS, 'lib/src/main/java/p/Outer.java': 'package p;\n\nclass Outer {\n    static class Builder {\n        Builder withId(String id) { return this; }\n    }\n}\n' });
+  it('answers a Java type nested in another, and its members on the type as Java names it', async () => {
+    checkout(NESTED_MEMBERS);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const nested = await run(['ask', 'symbol', '--name', 'PagedReadLimits']);
+    expect(nested.code).toBe(EXIT_CLEAN);
+    expect(nested.out).toContain(
+      `PagedReadLimits\na member of \`Limits\`, declared at ${LIMITS}:5\npublic static final class PagedReadLimits {\nLimits that apply to paged reads.\n`,
+    );
+    const constant = `MAX_PAGE\na member of \`Limits.PagedReadLimits\`, declared at ${LIMITS}:7\npublic static final int MAX_PAGE = 100;\nThe most rows one page returns.\n`;
+    expect((await run(['ask', 'symbol', '--name', 'MAX_PAGE'])).out).toContain(constant);
+    expect((await run(['ask', 'symbol', '--name', 'Limits.PagedReadLimits.MAX_PAGE'])).out).toContain(constant);
+  });
+
+  it('never says nothing declares a member of a Java local class, and names those classes as not read', async () => {
+    checkout({ ...JAVA_MEMBERS, 'lib/src/main/java/p/Outer.java': 'package p;\n\nclass Outer {\n    void build() {\n        class Builder {\n            Builder withId(String id) { return this; }\n        }\n    }\n}\n' });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     const { code, out } = await run(['ask', 'symbol', '--name', 'withId']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).not.toContain('at its top level or as a member.');
     expect(out).toContain(
-      "Members are read from JavaScript and TypeScript files and Java top-level types only, and this workspace's Java nested types were not read for them: " +
+      "Members are read from JavaScript and TypeScript files and Java top-level and member types only, and this workspace's Java local and anonymous classes were not read for them: " +
         "if `withId` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });
 
-  it('names Kotlin files beside Java nested types among what was not read for members', async () => {
+  it('names Kotlin files beside Java local and anonymous classes among what was not read for members', async () => {
     checkout({ ...JAVA_MEMBERS, 'lib/src/main/kotlin/p/Ledger.kt': 'package p\n\nclass Ledger {\n    fun settleAll() {}\n}\n' });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     const { out } = await run(['ask', 'symbol', '--name', 'settleAll']);
     expect(out).toContain(
-      "Members are read from JavaScript and TypeScript files and Java top-level types only, and this workspace's Java nested types and Kotlin files were not read for them: " +
+      "Members are read from JavaScript and TypeScript files and Java top-level and member types only, and this workspace's Java local and anonymous classes and Kotlin files were not read for them: " +
         "if `settleAll` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });

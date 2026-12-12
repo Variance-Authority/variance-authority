@@ -261,6 +261,18 @@ fn declarations_that_share_a_line_are_side_by_side_and_a_member_is_under_the_con
 }
 
 #[test]
+fn a_member_of_a_java_type_nested_on_one_line_is_under_that_type() {
+    let source = "package p;\nclass Outer {\n    static class Builder {\n        class Step { int at; }\n    }\n    enum Mode { ON; void on() {} }\n}\n";
+    let (records, parses) = chain(&[("src/p/Outer.java", "git:q", source)]);
+    let layers = [Layer::open(&records).unwrap(), Layer::open(&parses).unwrap()];
+    let found: Vec<String> = lines_held(&layers, &asked("src/p/Outer.java", &[4, 6]), current).iter().map(held).collect();
+    assert_eq!(found, vec![
+        "class Outer 2-7 > class Builder 3-5 > class Step 4-4 > property at 4-4",
+        "class Outer 2-7 > enum Mode 6-6 > property ON 6-6, method on 6-6",
+    ]);
+}
+
+#[test]
 fn a_line_of_a_file_changed_since_its_parse_is_not_answered_from_that_parse() {
     let (records, parses) = chain(&[("src/cart.ts", "git:n", CART)]);
     let layers = [Layer::open(&records).unwrap(), Layer::open(&parses).unwrap()];
