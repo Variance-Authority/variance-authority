@@ -33,7 +33,7 @@ export { refreshDependencyLexiconNative, queryDependencyLexiconNative, dependenc
  * alternative is a caller carrying its own extension list that drifts from this
  * one the first time a language is added.
  */
-export { CODE_EXTENSIONS, LANGUAGES, READABLE, languageOf, grainOf, readsMembers, type LanguageId } from './language.js';
+export { CODE_EXTENSIONS, LANGUAGES, READABLE, languageOf, grainOf, membersReadOf, readsMembers, type LanguageId } from './language.js';
 
 /**
  * One module's component index, read off its tree: where each component it

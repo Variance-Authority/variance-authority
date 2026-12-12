@@ -58,8 +58,10 @@ checker of the declaration's language, so the answer names the declaration's
 `file:line`, or with several declarations the one you
 pick from its list, for find-references in that
 language's tooling: TypeScript's language service for JavaScript and
-TypeScript. Members are read from JavaScript and TypeScript files only, so a
-Python class's methods and a Rust struct's fields and `impl` methods are not;
+TypeScript. Members are read from JavaScript and TypeScript files and Java
+top-level types only, so a Python class's methods, a Rust struct's fields and
+`impl` methods and a Java nested type's members are not, and the lines that
+use a member are read from JavaScript and TypeScript only;
 top-level declarations are read in every language the index reads:
 JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. `symbol` answers a top-level
 declaration of the name first, in any of those languages, then each container
@@ -74,7 +76,8 @@ in a bundler's configuration resolves to no file.
 [The source scan's limits](source.md#limits) say what each
 leaves out.
 
-When the workspace also holds Python, Rust, Java, Kotlin or Swift files,
+When the workspace also holds Python, Rust, Kotlin or Swift files, or Java
+files, whose nested types are not read,
 an answer of `symbol` or `uses` that looked for members ends with a sentence
 that names those languages, whether or not it found one: a member of theirs
 is found by their language server's workspace symbols, then its

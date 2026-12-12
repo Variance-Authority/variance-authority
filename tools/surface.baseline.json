@@ -3182,6 +3182,7 @@
         "mayMock": "function",
         "memberDeclarationsOf": "function",
         "membersOn": "function",
+        "membersReadOf": "function",
         "memoryParseCache": "function",
         "mergedQuestionsRows": "function",
         "mockTaint": "function",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDeclarations } from './orient-declarations-format.js';
+import { formatDeclarations, formatLines } from './orient-declarations-format.js';
 
 /**
  * The declarations part of `variance ask orient`, held without a repository:
@@ -88,14 +88,51 @@ describe('the declarations part of an orientation', () => {
   it('says a file in a language whose members the index does not read lists none of them', () => {
     expect(
       formatDeclarations([
-        { file: 'src/Basket.java', read: true, declarations: [{ name: 'Basket', kind: 'class', line: 4, exported: true, members: [] }], more: 0, moreMembers: 0, bound: 0, exportsKept: true },
+        { file: 'src/Basket.kt', read: true, declarations: [{ name: 'Basket', kind: 'class', line: 4, exported: true, members: [] }], more: 0, moreMembers: 0, bound: 0, exportsKept: true },
       ]),
     ).toEqual([
       '',
       'Declared at the top level, from the source index:',
-      '  src/Basket.java  (the index reads members from JavaScript and TypeScript only, so none of this Java file is listed)',
+      "  src/Basket.kt  (the index reads members from JavaScript and TypeScript files and Java top-level types only, so none of this file's is listed)",
       '    4  exported class Basket',
     ]);
+  });
+
+  it('says a Java file lists the members of its top-level types alone, and a line in a type may be in a nested type', () => {
+    expect(
+      formatDeclarations([
+        {
+          file: 'src/Ledger.java',
+          read: true,
+          declarations: [{ name: 'Ledger', kind: 'class', line: 2, exported: true, members: [{ name: 'close', kind: 'method', line: 4, exported: false }] }],
+          more: 0,
+          moreMembers: 0,
+          bound: 0,
+          exportsKept: true,
+        },
+      ])[2],
+    ).toBe('  src/Ledger.java  (the index reads no members of a type nested in another, so none of those is listed)');
+    const held = { read: true, changed: false };
+    expect(
+      formatLines([
+        { file: 'src/Ledger.java', line: 9, ...held, holders: [{ name: 'Ledger', kind: 'class', line: 2, end: 12, depth: 0 }] },
+        { file: 'src/Ledger.java', line: 4, ...held, holders: [{ name: 'Ledger', kind: 'class', line: 2, end: 12, depth: 0 }, { name: 'close', kind: 'method', line: 4, end: 6, depth: 1 }] },
+        { file: 'src/Ledger.java', line: 1, ...held, holders: [] },
+      ]).slice(2),
+    ).toEqual([
+      '  src/Ledger.java:9  in class Ledger (lines 2–12); members of a type nested in another are not read, so it may also be in one of those',
+      '  src/Ledger.java:4  in class Ledger > method close (lines 4–6)',
+      '  src/Ledger.java:1  at the top level of the module',
+    ]);
+  });
+
+  it('says a stylesheet line outside every declaration is at the top level, as a stylesheet declares no member', () => {
+    expect(
+      formatDeclarations([
+        { file: 'src/theme.css', read: true, declarations: [{ name: 'card', kind: 'class', line: 3, exported: true, members: [] }], more: 0, moreMembers: 0, bound: 0, exportsKept: true },
+      ])[2],
+    ).toBe('  src/theme.css');
+    expect(formatLines([{ file: 'src/theme.css', line: 1, read: true, changed: false, holders: [] }]).slice(2)).toEqual(['  src/theme.css:1  at the top level of the module']);
   });
 
   it('is left out when no file asked about is in the index, or no index is published', () => {
