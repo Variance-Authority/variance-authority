@@ -42,3 +42,56 @@ describe('the list of questions', () => {
     expect(questions()).toContain('`tools/list`');
   });
 });
+
+/** The questions listed under one heading, in the order they are printed. */
+function listed(heading: string): readonly string[] {
+  const lines = questions().split('\n');
+  const from = lines.indexOf(heading);
+  const rest = lines.slice(from + 1).join('\n').split(/^[A-Z ]+$/m)[0]!;
+
+  return rest.split('\n').flatMap((line) => /^([a-z][a-z-]*)(?: |$)/.exec(line)?.[1] ?? []);
+}
+
+describe('the questions', () => {
+  it('offers every tool an MCP client is offered, and invents none', () => {
+    // The whole claim of this command: an agent that cannot host a server is not
+    // holding a smaller product. A tool added to either MCP set and not to this
+    // list would make that false silently, in the one direction nobody checks.
+    expect(listed('ABOUT THE LAST RUN')).toEqual(TOOLS.map(verbOf));
+    expect(listed('ABOUT A SUITE THAT IS STILL RUNNING')).toEqual(VANTAGE_TOOLS.map(verbOf));
+    const workspaceQuestions = [
+      ...listed('ABOUT THE WORKSPACE SOURCE'),
+      ...listed('ABOUT RECORDED TESTS'),
+      ...listed('ABOUT CHANGES IN GIT'),
+    ];
+    expect(workspaceQuestions.sort()).toEqual(HELP_TOOLS.map(verbOf).sort());
+  });
+
+  it('lists workspace questions with the evidence they need', () => {
+    expect(listed('ABOUT RECORDED TESTS')).toEqual([
+      'slowest-tests', 'retried-tests', 'not-run', 'journey-map', 'test-composition', 'test-claims',
+    ]);
+    expect(listed('ABOUT CHANGES IN GIT')).toEqual(['containment', 'concurrent']);
+    expect(listed('ABOUT THE WORKSPACE SOURCE')).toEqual(expect.arrayContaining([
+      'classify', 'symbol', 'search', 'grep', 'intersection', 'orient',
+    ]));
+    expect(questions()).toContain('Recorded test questions read what a supported runner recorded.');
+    expect(questions()).toContain('Git questions read the checkout and its history.');
+    expect(questions()).toContain('`grep --test` needs a recording.');
+  });
+
+  it('lists the question that is both under both, because it answers about both', () => {
+    // `diff` is one function over either subject. Printing it once would make a
+    // reader in the half it was left out of believe it cannot be asked there.
+    expect(listed('ABOUT THE LAST RUN')).toContain('diff');
+    expect(listed('ABOUT A SUITE THAT IS STILL RUNNING')).toContain('diff');
+  });
+
+  it('names each question after its tool, without the transport in the name', () => {
+    expect(verbOf(toolByName('variance_trace_component')!)).toBe('trace-component');
+  });
+
+  it('answers without a report, because nothing about a run decides what may be asked', () => {
+    expect(questions()).toContain('summary');
+  });
+});
