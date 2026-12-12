@@ -467,7 +467,8 @@ variance proves --file src/permissions.test.ts -- <command>...
    records, such as the runner under `variance`: each run is judged by the
    record it leaves of how each test ended, never by its exit code.
    `--name <name>` asks one test of the file, and `--source <path>` breaks
-   only the regions of one source file; the two compose.
+   only the regions of one source file; `--function <name>` breaks only that
+   function's regions and spends the whole cap on them; the three compose.
 2. Read the canary first. Before the breaks that get a run of their own, one
    run makes the function around each region a break is planned in throw
    first thing, or the module as it loads where no function holds the

@@ -2,8 +2,8 @@
 /**
  * `variance proves`: the regions the recorded tests of a test file entered,
  * each broken whole and in its parts under a command that runs the tests,
- * and what each test did under each break. `--name` asks one test of the file, and `--source`
- * one source file to break.
+ * and what each test did under each break. `--name` asks one test of the file, `--source`
+ * one source file to break and `--function` one function of it.
  *
  * The command chooses the tests and the runner; this chooses the regions,
  * from the record, and serves each break without writing the checkout. Each
@@ -22,9 +22,9 @@ import { protectionText } from './proves-format.js';
 const CAP = 20;
 
 /** Run `parsed`'s command under each break, and print what each test did under it. */
-export async function runProves({ file, name, run, source }: ParsedProves, streams: Pick<Streams, 'out'>, cwd = process.cwd()): Promise<ExitCode> {
+export async function runProves({ file, function: named, name, run, source }: ParsedProves, streams: Pick<Streams, 'out'>, cwd = process.cwd()): Promise<ExitCode> {
   const root = repositoryRoot(cwd);
-  const answer = await protectionOf({ root, file, ...(name === undefined ? {} : { name }), ...(source === undefined ? {} : { source }), command: run, cwd, limit: CAP, policy: EXTREME });
+  const answer = await protectionOf({ root, file, ...(name === undefined ? {} : { name }), ...(source === undefined ? {} : { source }), ...(named === undefined ? {} : { function: named }), command: run, cwd, limit: CAP, policy: EXTREME });
   if ('refused' in answer) throw new OperatorError(`\`proves\`: ${answer.refused}`);
   streams.out(protectionText(answer, CAP));
   return EXIT_CLEAN;

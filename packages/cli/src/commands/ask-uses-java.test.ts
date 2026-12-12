@@ -1,0 +1,120 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EXIT_CLEAN } from '../exit.js';
+import { checkout, run } from './ask-packages.fixture.js';
+
+/**
+ * `variance ask uses` over a Java type and its members: the lines of a Java
+ * file that name an imported type — a static call or field, a declaration, an
+ * `implements` — and the lines that reach a member through a value whose
+ * declaration writes the type, or that implement it. A comment, a string, the
+ * import line and a value of another type that shares the name are no use.
+ */
+
+const cwd = process.cwd();
+
+beforeEach(() => {
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-uses-java-cache-')));
+});
+
+afterEach(() => {
+  process.chdir(cwd);
+  vi.unstubAllEnvs();
+});
+
+const AGENT = 'lib/src/main/java/app/Agent.java';
+const BOOKS = 'lib/src/main/java/app/Books.java';
+const CLOSING = 'lib/src/main/java/app/Closing.java';
+
+const LEDGERS = {
+  'settings.gradle': "include 'lib'\n",
+  'lib/build.gradle': "plugins { id 'java' }\n",
+  'lib/src/main/java/rt/Presence.java': 'package rt;\n\npublic final class Presence {\n    public static boolean on;\n    public static void fail(String name) {}\n}\n',
+  'lib/src/main/java/rt/Ledger.java': 'package rt;\n\npublic interface Ledger {\n    void post(String entry);\n}\n',
+  [AGENT]: [
+    'package app;', //                                     1
+    '', //                                                 2
+    'import rt.Presence;', //                              3
+    '', //                                                 4
+    '/** Turns {@link Presence} on. */', //                5
+    'public final class Agent {', //                       6
+    '    static void start() {', //                        7
+    '        Presence.on = true;', //                      8
+    '        Presence.fail("agent");', //                  9
+    '        String owner = "rt/Presence";', //            10
+    '    }', //                                            11
+    '}', //                                                12
+    '',
+  ].join('\n'),
+  [BOOKS]: [
+    'package app;', //                                     1
+    '', //                                                 2
+    'import rt.Ledger;', //                                3
+    '', //                                                 4
+    'public final class Books {', //                       5
+    '    private final Ledger ledger;', //                 6
+    '    Books(Ledger given) { this.ledger = given; }', // 7
+    '    void close() {', //                               8
+    '        ledger.post("closed");', //                   9
+    '    }', //                                            10
+    '    void elsewhere(StringBuilder ledger) {', //       11
+    '        ledger.append("other");', //                  12
+    '    }', //                                            13
+    '}', //                                                14
+    '',
+  ].join('\n'),
+  [CLOSING]: [
+    'package app;', //                                     1
+    '', //                                                 2
+    'import rt.Ledger;', //                                3
+    '', //                                                 4
+    'public final class Closing implements Ledger {', //  5
+    '    public void post(String entry) {}', //            6
+    '    public void tally() {}', //                       7
+    '}', //                                                8
+    '',
+  ].join('\n'),
+};
+
+describe('variance ask uses over a Java type', () => {
+  it('lists the lines of a Java consumer that name an imported class, and not its comment, its string or its import', async () => {
+    checkout(LEDGERS);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Presence', '--consumer', AGENT]);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(`\`Presence\` from lib/src/main/java/rt/Presence.java:3 in ${AGENT}:\n  8: Presence.on = true;\n  9: Presence.fail("agent");\n`);
+    expect(out).not.toContain('no indexed local use');
+    expect(out).not.toMatch(/^ {2}(3|5|10): /m);
+  });
+
+  it('lists the field typed by an imported interface and the call through it, and not a value of another type by its name', async () => {
+    checkout(LEDGERS);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Ledger', '--consumer', BOOKS]);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(`\`Ledger\` from lib/src/main/java/rt/Ledger.java:3 in ${BOOKS}:\n  6: private final Ledger ledger;\n  7: Books(Ledger given) { this.ledger = given; }\n  9: ledger.post("closed");\n`);
+    expect(out).not.toMatch(/^ {2}12: /m);
+  });
+
+  it('lists the implements line and the method of a class that implements a member, not one the type does not declare, and the member answer lists the call and the method', async () => {
+    checkout(LEDGERS);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const consumer = await run(['ask', 'uses', '--name', 'Ledger', '--consumer', CLOSING]);
+    expect(consumer.code).toBe(EXIT_CLEAN);
+    expect(consumer.out).toContain(`\`Ledger\` from lib/src/main/java/rt/Ledger.java:3 in ${CLOSING}:\n  5: public final class Closing implements Ledger {\n  6: public void post(String entry) {}\n`);
+    expect(consumer.out).not.toMatch(/^ {2}7: /m);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Ledger.post']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain('`Ledger.post`, declared at lib/src/main/java/rt/Ledger.java:4, is used in 2 places:');
+    expect(out).toMatch(new RegExp(`^${BOOKS.replaceAll('.', '\\.')}:9 — (\\S+, )?read$`, 'm'));
+    expect(out).toMatch(new RegExp(`^${CLOSING.replaceAll('.', '\\.')}:6 — (\\S+, )?implement$`, 'm'));
+    expect(out).not.toContain(':12 —');
+    expect(out).not.toContain('read from JavaScript and TypeScript files only');
+  });
+});

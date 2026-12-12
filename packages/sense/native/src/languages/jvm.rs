@@ -152,7 +152,7 @@ pub fn declarations(tree: &Tree, source: &str) -> Vec<SourceSymbol> {
 /// The types a class, an interface, an enum, a record or an object writes
 /// after `extends`, `implements` or Kotlin's `:`, each as it spells the name,
 /// without its type arguments; none for a declaration that cannot write any.
-fn supertypes(node: Node, source: &str) -> Vec<String> {
+pub(super) fn supertypes(node: Node, source: &str) -> Vec<String> {
     let mut names = Vec::new();
     if !TYPES.contains(&node.kind()) {
         return names;
@@ -188,7 +188,7 @@ fn delegated(specifier: Node, source: &str) -> Option<String> {
 
 /// A type's name as written, its type arguments, nullability and annotations
 /// left out: `a.b.C` of `a.b.C<D>`.
-fn type_name(written: Node, source: &str) -> Option<String> {
+pub(super) fn type_name(written: Node, source: &str) -> Option<String> {
     match written.kind() {
         "type_identifier" | "scoped_type_identifier" => Some(text_of(written, source).to_string()),
         "generic_type" | "type" | "nullable_type" => named_children(written).into_iter().find_map(|inner| type_name(inner, source)),
@@ -227,55 +227,70 @@ fn want(held: &mut Gathering, value: &str, local: &str, line: u32) {
 }
 
 /// Each name a Java file uses where a type can stand, once, with the line it
-/// is first used on: a type, the left end of a qualified name or a method
-/// reference or a record pattern, and an annotation. A name the file declares, as a type or a type
+/// is first used on, as [`typed_names`] reads them. A name the file declares, as a type or a type
 /// parameter, or binds by a single-type import is left out: either hides a
-/// same-package type of that name. A qualified name's later parts are a member
-/// or a nested type of the first, so only the first is a package's.
+/// same-package type of that name.
 fn named_types(root: Node, source: &str, imported: &HashSet<String>) -> Vec<(String, u32)> {
     let mut used: Vec<Node> = Vec::new();
     let mut own: HashSet<String> = HashSet::new();
-    // Read from the parent, which says what each child is: a node's own parent
-    // costs a walk down from the root to find.
     preorder(root, |node| {
-        match node.kind() {
-            // A package name is no type, but an annotation on it names one.
-            "package_declaration" => {
-                used.extend(named_children(node).into_iter().filter(|child| matches!(child.kind(), "marker_annotation" | "annotation")).filter_map(|annotation| leftmost(annotation.child_by_field_name("name"))));
-                return false;
-            }
-            "import_declaration" => return false,
-            "method_invocation" | "field_access" => used.extend(identifier(node.child_by_field_name("object"))),
-            "marker_annotation" | "annotation" => used.extend(leftmost(node.child_by_field_name("name"))),
-            // The grammar spells a record pattern's type as a name, not a type.
-            "record_pattern" => used.extend(leftmost(named_children(node).into_iter().next())),
-            "method_reference" => used.extend(identifier(node.named_child(0))),
-            _ => own.extend(declared(node, source)),
+        own.extend(declared(node, source));
+        if node.kind() == "type_parameter" {
+            own.extend(named_children(node).into_iter().filter(|child| child.kind() == "type_identifier").map(|name| text_of(name, source).to_owned()));
         }
-        let types = named_children(node).into_iter().filter(|child| child.kind() == "type_identifier");
-        match node.kind() {
-            "type_parameter" => own.extend(types.map(|name| text_of(name, source).to_owned())),
-            "scoped_type_identifier" => used.extend(node.named_child(0).filter(|child| child.kind() == "type_identifier")),
-            _ => used.extend(types),
-        }
-        true
+        typed_names(node, &mut used)
     });
-    fn identifier(child: Option<Node>) -> Option<Node> {
-        child.filter(|child| child.kind() == "identifier")
-    }
-    /// The first part of a qualified name, `Config` of `Config.Property`.
-    fn leftmost(mut child: Option<Node>) -> Option<Node> {
-        while let Some(scoped) = child.filter(|child| child.kind() == "scoped_identifier") {
-            child = scoped.child_by_field_name("scope");
-        }
-        identifier(child)
-    }
     let mut seen = HashSet::new();
     used.into_iter()
         .map(|node| (text_of(node, source), node))
         .filter(|(name, _)| !own.contains(*name) && !imported.contains(*name) && seen.insert(*name))
         .map(|(name, node)| (name.to_owned(), line_of(node)))
         .collect()
+}
+
+/// The nodes of `node`'s own children that name a type where a Java body can
+/// write one, pushed onto `used`: a type, the left end of a qualified name or
+/// a method reference or a record pattern, and an annotation. A qualified
+/// name's later parts are a member or a nested type of the first, so only the
+/// first is named. A type parameter declares its name rather than using it.
+/// Says whether the nodes under `node` can name one: an import's cannot, and
+/// a package's only through its annotations, pushed here.
+///
+/// Read from the parent, which says what each child is: a node's own parent
+/// costs a walk down from the root to find.
+pub(super) fn typed_names<'tree>(node: Node<'tree>, used: &mut Vec<Node<'tree>>) -> bool {
+    match node.kind() {
+        // A package name is no type, but an annotation on it names one.
+        "package_declaration" => {
+            used.extend(named_children(node).into_iter().filter(|child| matches!(child.kind(), "marker_annotation" | "annotation")).filter_map(|annotation| leftmost(annotation.child_by_field_name("name"))));
+            return false;
+        }
+        "import_declaration" => return false,
+        "method_invocation" | "field_access" => used.extend(identifier(node.child_by_field_name("object"))),
+        "marker_annotation" | "annotation" => used.extend(leftmost(node.child_by_field_name("name"))),
+        // The grammar spells a record pattern's type as a name, not a type.
+        "record_pattern" => used.extend(leftmost(named_children(node).into_iter().next())),
+        "method_reference" => used.extend(identifier(node.named_child(0))),
+        _ => {}
+    }
+    match node.kind() {
+        "type_parameter" => {}
+        "scoped_type_identifier" => used.extend(node.named_child(0).filter(|child| child.kind() == "type_identifier")),
+        _ => used.extend(named_children(node).into_iter().filter(|child| child.kind() == "type_identifier")),
+    }
+    true
+}
+
+fn identifier(child: Option<Node>) -> Option<Node> {
+    child.filter(|child| child.kind() == "identifier")
+}
+
+/// The first part of a qualified name, `Config` of `Config.Property`.
+fn leftmost(mut child: Option<Node>) -> Option<Node> {
+    while let Some(scoped) = child.filter(|child| child.kind() == "scoped_identifier") {
+        child = scoped.child_by_field_name("scope");
+    }
+    identifier(child)
 }
 
 /// `/\*\s*;?\s*$/` — a statement whose last written character is a wildcard.
@@ -301,7 +316,7 @@ pub(super) const DECLARATIONS: [&str; 9] = [
     "type_alias",
 ];
 
-fn declared(node: Node, source: &str) -> Option<String> {
+pub(super) fn declared(node: Node, source: &str) -> Option<String> {
     if !DECLARATIONS.contains(&node.kind()) {
         return None;
     }

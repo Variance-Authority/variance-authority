@@ -192,11 +192,11 @@ describe('variance ask symbol says what is true of a name', () => {
       "Members are read from JavaScript and TypeScript files and Java top-level and member types only, and this workspace's Java local and anonymous classes were not read for them: " +
         "if `closeAndSettle` is a member there too, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
-    // No line of a Java file is read for its uses, so `ask uses` is not offered as their answer.
+    // A Java file's lines that use a member are read, so `ask uses` is offered as their answer.
     expect(method.out).toContain(
-      `Lines that use a member are read from JavaScript and TypeScript files only: its language server's find-references on ${ACCOUNTS}:7 names them.`,
+      "`variance ask uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.",
     );
-    expect(method.out).not.toContain('names the lines that use it');
+    expect(method.out).not.toContain('read from JavaScript and TypeScript files only');
     const field = await run(['ask', 'symbol', '--name', 'ledgerName']);
     expect(field.out).toContain(
       `ledgerName\na member of \`Accounts\`, declared at ${ACCOUNTS}:5\nprivate final String ledgerName = "main";\nThe ledger the accounts write to.\n`,

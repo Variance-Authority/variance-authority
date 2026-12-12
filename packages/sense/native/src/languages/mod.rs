@@ -13,6 +13,7 @@
 
 pub mod jvm;
 mod jvm_members;
+mod jvm_uses;
 pub mod python;
 pub mod rust;
 mod rust_paths;
@@ -274,14 +275,15 @@ pub fn read(language: &str, source: &str) -> Option<Read> {
         span.start = offsets.at(span.start);
         span.end = offsets.at(span.end);
     }
-    // FIXME: only Rust reads its own uses; Python, Swift and the JVM languages
+    // FIXME: only Rust and Java read their own uses; Python, Swift and Kotlin
     // answer `ask uses` with what other files import alone.
-    let own_uses = match grammar {
-        Grammar::Rust => rust_uses::own_uses(&tree, source),
-        Grammar::Python | Grammar::Swift | Grammar::Java | Grammar::Kotlin => Vec::new(),
+    let (own_uses, member_uses) = match grammar {
+        Grammar::Rust => (rust_uses::own_uses(&tree, source), Vec::new()),
+        Grammar::Java => jvm_uses::uses(&tree, source),
+        Grammar::Python | Grammar::Swift | Grammar::Kotlin => (Vec::new(), Vec::new()),
     };
     let lines = crate::read::Lines::new(source);
-    let read = Read { size: Some(size::size_of(source, &tree, grammar)), symbols, harvested: true, own_uses, member_declarations, ..read };
+    let read = Read { size: Some(size::size_of(source, &tree, grammar)), symbols, harvested: true, own_uses, member_uses, member_declarations, ..read };
     Some(read.texted(&mut crate::span_text::Source::new(source, lines.starts())))
 }
 

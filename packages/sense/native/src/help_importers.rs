@@ -11,6 +11,7 @@ use rayon::prelude::*;
 
 use super::{kind_of, taken, Namespace, NameUse};
 use crate::compact::Layer;
+use crate::help_member_uses::IMPLEMENT;
 use crate::help_origin::star_passes;
 use crate::chain_lookup::importers;
 use crate::package_graph::{join_parses, passed_on, Crossing};
@@ -22,6 +23,10 @@ pub(crate) struct Taken {
     pub(crate) origin: usize,
     pub(crate) taken: NameUse,
     pub(crate) local: String,
+    /// Each line of the binding's file that holds a method of a class that
+    /// extends or implements it, with the method's name: an override only of a
+    /// member the asked declaration declares, which the walk's origin names.
+    pub(crate) implements: Vec<(u32, String)>,
 }
 
 /// What `importers_from` walked: every use, every file that passes a wanted
@@ -194,14 +199,16 @@ fn importers_of(owners: &Ownership, layers: &[Layer], wanted: &Wanted, deepest: 
                 if parses.request_republishes[request] != 1 {
                     let written = text.text(parses.request_value.at(request));
                     for (mut taken, local) in taken(&layers[layer], row, request, written, by, crossing.file, kind) {
+                        let mut implements = Vec::new();
                         // An item named by its whole path is a reference at
                         // the request itself. It introduces no local binding.
                         if parses.request_flags[request] & 2 != 0 {
                             taken.lines = Some(vec![taken.line]);
                         } else if !local.is_empty() {
-                            taken.lines = Some(bound_lines(&layers[layer], row, local));
+                            let (lines, methods) = bound_lines(&layers[layer], row, local);
+                            (taken.lines, implements) = (Some(lines), methods);
                         }
-                        found.extend(answered(names, taken, local));
+                        found.extend(answered(names, taken, local, &implements));
                     }
                     let at = Site { key: written, by, at: crossing.file, kind };
                     found.extend(read_off(&layers[layer], row, request, names, &at));
@@ -249,18 +256,34 @@ fn importers_of(owners: &Ownership, layers: &[Layer], wanted: &Wanted, deepest: 
     (found, passed)
 }
 
-/// The lines the parse at `row` uses its top-level binding `local` on, as the
-/// scan recorded them with the file's parse, in line order.
-fn bound_lines(layer: &Layer, row: usize, local: &str) -> Vec<u32> {
+/// The lines the parse at `row` of `layer` uses its top-level binding `local`
+/// on, as the scan recorded them with the file's parse: each line that names
+/// it, and each that reaches a member through a value whose type is written as
+/// it, once each, in line order. Apart from them, each method of a class that
+/// extends or implements it, with its line: the reader credits every such
+/// method, and only one the declaration declares overrides a member, which
+/// only the asked declaration, not the file this import resolves to, can say.
+fn bound_lines(layer: &Layer, row: usize, local: &str) -> (Vec<u32>, Vec<(u32, String)>) {
     let (text, parses) = (&layer.stored, &layer.parses);
-    parses.own_uses.range(row).filter(|&at| text.text(parses.own_use_name.at(at)) == local).map(|at| parses.own_use_line.at(at)).collect()
+    let named = parses.own_uses.range(row).filter(|&at| text.text(parses.own_use_name.at(at)) == local).map(|at| parses.own_use_line.at(at));
+    let (mut through, mut implements) = (Vec::new(), Vec::new());
+    for at in parses.member_uses.range(row).filter(|&at| text.text(parses.member_use_of.at(at)) == local) {
+        let line = parses.member_use_line.at(at);
+        if text.text(parses.member_use_how.at(at)) == IMPLEMENT {
+            implements.push((line, text.text(parses.member_use_name.at(at)).to_owned()));
+        } else {
+            through.push(line);
+        }
+    }
+    let lines: std::collections::BTreeSet<u32> = named.chain(through).collect();
+    (lines.into_iter().collect(), implements)
 }
 
 /// The wants one name a request takes answers: a module that escapes whole
 /// may be read for any of them, a binding or member read answers the want of
 /// its name, and a name read off the module's `default` answers too a member
 /// of the namespace a module passes on as its `default`, for certain.
-fn answered(names: &HashMap<Want, HashMap<usize, bool>>, mut taken: NameUse, local: &str) -> Vec<Taken> {
+fn answered(names: &HashMap<Want, HashMap<usize, bool>>, mut taken: NameUse, local: &str, implements: &[(u32, String)]) -> Vec<Taken> {
     let mut asked: Vec<(&Want, &HashMap<usize, bool>, bool)> = Vec::new();
     if taken.whole {
         asked.extend(names.iter().map(|(want, origins)| (want, origins, taken.through_default)));
@@ -279,7 +302,7 @@ fn answered(names: &HashMap<Want, HashMap<usize, bool>>, mut taken: NameUse, loc
         taken.through_default = through_default;
         for (&origin, &typed) in origins {
             taken.r#type = written_type || typed;
-            found.push(Taken { origin, taken: taken.clone(), local: local.to_owned() });
+            found.push(Taken { origin, taken: taken.clone(), local: local.to_owned(), implements: implements.to_vec() });
         }
     }
     found
@@ -339,7 +362,7 @@ fn read_off(layer: &Layer, row: usize, request: usize, names: &HashMap<Want, Has
                 whole: false,
                 lines: None,
             };
-            found.push(Taken { origin, taken, local: String::new() });
+            found.push(Taken { origin, taken, local: String::new(), implements: Vec::new() });
         }
     }
     found

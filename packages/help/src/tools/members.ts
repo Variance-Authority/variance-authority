@@ -27,7 +27,6 @@
 
 import type { Use } from '@variance-authority/package/help';
 import { LANGUAGES, type LanguageId, languageOf, memberDeclarationsOf, membersReadOf } from '@variance-authority/sense';
-import type { Spelling } from '@variance-authority/mcp/tools';
 
 /** The declarations of a member by one name. */
 export interface Members {
@@ -69,60 +68,6 @@ export function memberName(name: string): { readonly member: string; readonly on
   if (!MEMBER_PATH.test(name)) return { member: name };
   const dot = name.lastIndexOf('.');
   return { member: name.slice(dot + 1), on: name.slice(0, dot) };
-}
-
-/** Which uses the answer lists, and which it leaves to a type checker, said once under the uses. */
-export const TYPED =
-  "A use is listed here only where its line writes the value's type. A use through an inferred value, a generic, a subtype by `extends`, " +
-  "a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.";
-
-/** Whose go-to-definition or go-to-implementation answers past what the bodies read here declare, by `checkerOf`'s answer. */
-const CHECKER = {
-  typescript: "TypeScript's language service's",
-  other: "its language server's",
-  mixed: "each declaration's own language server's",
-} as const;
-
-/** Whose type checker answers for declarations in these files: TypeScript's for JavaScript and TypeScript alone, `other` for one other language, `mixed` for several. */
-function checkerOf(files: readonly string[]): 'typescript' | 'other' | 'mixed' {
-  const languages = new Set(files.map(languageOf));
-  return languages.size > 1 ? 'mixed' : languages.size === 0 || languages.has('module') ? 'typescript' : 'other';
-}
-
-/**
- * Where the uses no line types are found: find-references on the one
- * declaration of member `name`, or, when several declare it, on the one the
- * reader means among those the answer lists, which `package` narrows to when
- * the list is cut. It is asked of the type checker of the language the
- * declarations are written in: TypeScript's language service for JavaScript
- * and TypeScript, that language's own language server for any other, and each
- * declaration's own when they are written in more than one. Its
- * go-to-implementation on the same declaration names the implementations
- * that take their type from where they go, which write none on their line.
- */
-export function routes(members: Members, spell: Spelling): readonly string[] {
-  const name = members.member;
-  const only = members.declared.length === 1 ? members.declared[0]! : undefined;
-  // A container with a name is one `used` lists; one without is named by the member alone.
-  const named = members.used.some(({ declared }) => declared === only);
-  const at =
-    only === undefined
-      ? `the declaration you mean, each listed above with its file and line (\`${spell.input('package')}\` narrows the declarations to one package)`
-      : `\`${named ? `${only.by}.${name}` : name}\` at ${only.at}:${only.line}`;
-  const checker = checkerOf(members.declared.map((site) => site.at));
-  const ask =
-    checker === 'mixed'
-      ? "Ask the declaration's own language's type checker for those: its find-references"
-      : checker === 'typescript'
-        ? "Ask TypeScript for those: its language service's find-references"
-        : "Ask the declaration's own language for those: its language server's find-references";
-  // An object that takes the container from where it goes implements the member with no type on its line; a class that writes `implements` is a use.
-  const which = only === undefined ? 'the declaration you mean' : `${only.at}:${only.line}`;
-  const gap =
-    `An implementation of \`${named && only !== undefined ? `${only.by}.${name}` : name}\` that takes its type from where it goes — an argument, a property, a returned value — ` +
-    `writes no type on its line and is not listed: ${CHECKER[checker]} go-to-implementation on ${which} names it.`;
-  const stop = membersStop(members);
-  return ['', gap, TYPED, `${ask} on ${at}.`, ...(stop === undefined ? [] : [stop])];
 }
 
 /**

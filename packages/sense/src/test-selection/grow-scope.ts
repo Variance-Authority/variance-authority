@@ -1,7 +1,8 @@
 // compass: variance-authority.reach
 /**
- * `variance grow` over a folder, a package or the project: one row per
- * function of the area, longest first, with its counts for reach, inputs and
+ * `variance grow` over a folder, a package or the project, or over a test
+ * file, a case or a journey: one row per function of the area, or of what the
+ * test's cases entered, longest first, with its counts for reach, inputs and
  * strength and no score, cut at a limit, and what the answer has not read —
  * the functions no story reached, and the files no kept `proves` verdict
  * judged, each with the test file that would judge it. A decision: every
@@ -39,23 +40,31 @@ export interface ScopeAnswer {
   readonly unstoried: { readonly functions: number; readonly record: readonly string[]; readonly files: number; readonly unrun: number };
   /** Files no kept verdict judged, by their longest function: the first `limit`, each with a test file whose cases ran it, how many in all, and how many no case ran. */
   readonly unproved: { readonly files: number; readonly judge: readonly { readonly file: string; readonly test: string }[]; readonly unrun: number };
+  /** Under a test: how many of its cases the records hold, and those that stopped before they finished, the first `limit` and how many. */
+  readonly cases?: { readonly read: number; readonly stopped: readonly string[]; readonly stoppedCases: number };
 }
 
 /**
- * What a folder's answer reads next, or why it is refused: a reader that could not read the record, or a folder no
- * run of `read` loaded a file under. The files are those of the rows shown, the only ones read as an area.
+ * What a folder's or a test's answer reads next, or why it is refused: a reader that could not read the record, a
+ * folder no run of `read` loaded a file under, or a test none of whose cases it could choose. The files are those of
+ * the rows shown, the only ones read as an area. `asked` names the test as the answer says it: the file, and the case
+ * the reader chose by the name asked, as `ask grep --test --name` does, numbered as the record numbers it.
  */
 export function scopePlan(
   scopes: readonly string[],
   read: readonly string[],
   listed: NativeScopeRead | { readonly unread: string },
-): { readonly refusal: string } | { readonly listed: NativeScopeRead; readonly files: readonly string[] } {
-  if ('unread' in listed) return { refusal: `\`${scopes.join('`, `')}\` was not read: ${listed.unread}.` };
+  enteredBy?: { readonly file: string; readonly name?: string },
+): { readonly refusal: string } | { readonly listed: NativeScopeRead; readonly files: readonly string[]; readonly asked?: string } {
+  const chose = ('unread' in listed ? undefined : listed.chose) ?? enteredBy?.name;
+  const asked = enteredBy === undefined ? undefined : `${enteredBy.file}${chose === undefined ? '' : `:${chose}`}`;
+  if ('unread' in listed) return { refusal: `\`${(asked === undefined ? scopes : [asked]).join('`, `')}\` was not read: ${listed.unread}.` };
+  if (listed.unchosen != null) return { refusal: `${listed.unchosen} Read: ${read.join(', ')}.` };
   const [empty] = listed.empty;
   if (empty !== undefined) {
     return { refusal: `\`${empty}\` is a folder that holds no recorded source file: no run of ${read.join(', ')} loaded a file under it. Ask with a folder that holds source a suite ran.` };
   }
-  return { listed, files: [...new Set(listed.rows.map((row) => row.file))].sort(codeUnitOrder) };
+  return { listed, files: [...new Set(listed.rows.map((row) => row.file))].sort(codeUnitOrder), ...(asked === undefined ? {} : { asked }) };
 }
 
 /**
@@ -93,6 +102,7 @@ export function scopeAnswer(
     total: read.total,
     unstoried: { functions: read.unstoried, record: read.record, files: read.recordFiles, unrun: read.unrun },
     unproved: { files: read.unjudged, judge: read.judge, unrun: read.unrunFiles },
+    ...(read.cases == null ? {} : { cases: { read: read.cases, stopped: read.stopped, stoppedCases: read.stoppedCases } }),
   };
 }
 

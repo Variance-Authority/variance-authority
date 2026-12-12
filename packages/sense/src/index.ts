@@ -291,15 +291,12 @@ export {
   exportLine,
   encodeHelpStore,
   importersOf,
-  memberDeclarationsOf,
-  membersOn,
   namesFilterOf,
   readHelp,
   sourcePublicationIdentity,
   reusableHelpPublication,
   ripgrepNative,
   type Alias,
-  type ContainerMember,
   type EncodedStore,
   type ExportedDeclaration,
   type Grepped,
@@ -308,8 +305,6 @@ export {
   type HelpEntry,
   type HelpReading,
   type ImportAsked,
-  type MemberDeclarations,
-  type MemberSite,
   type NameHit,
   type NamesFound,
   type PublishOpening,
@@ -321,6 +316,7 @@ export {
   type StorePackage,
   type StoreUse,
 } from './help-reading.js';
+export { memberDeclarationsOf, membersOn, type ContainerMember, type MemberDeclarations, type MemberSite } from './help-members.js';
 export { answerGaps, answerSymbol, answerUses, dispatchNotes, type NameAnswer, type NameAsked } from './native-names.js';
 export {
   openSourceTree,
