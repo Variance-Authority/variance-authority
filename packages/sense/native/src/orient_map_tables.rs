@@ -16,6 +16,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::orient_map_read::File;
+use crate::read_any::carries_code;
 
 /// One package's table, every list in code-unit order of what it is keyed by.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
@@ -58,11 +59,6 @@ impl Context<'_> {
     }
 }
 
-pub(crate) fn code(path: &str) -> bool {
-    let extension = path.rsplit('/').next().and_then(|name| name.rsplit_once('.')).map_or("", |(_, extension)| extension);
-    matches!(extension, "js" | "jsx" | "ts" | "tsx" | "cjs" | "mjs" | "cts" | "mts")
-}
-
 pub(crate) fn bare(value: &str) -> bool {
     !value.starts_with('.') && !value.starts_with('/')
 }
@@ -96,14 +92,14 @@ pub(crate) fn table<'f>(a: u32, files: impl Iterator<Item = (usize, &'f File<'f>
         for (request, &target) in file.requests.iter().zip(&targets) {
             let b = target.or_else(|| request.value.filter(|value| bare(value)).and_then(|value| context.named.get(package_of(value)).copied()));
             let Some(b) = b else { continue };
-            if b == a || request.to.is_some_and(|to| !code(to)) {
+            if b == a || request.to.is_some_and(|to| !carries_code(to)) {
                 continue;
             }
             taken.insert(b);
             // What a package is taken for is read from shipped code taking
             // shipped code, through a request that takes rather than republishes.
             let Some(provider) = request.to.and_then(|to| context.counted(to)) else { continue };
-            if !code(file.path) || provider == at || context.test[provider] || request.republishes || context.owner[provider] != b {
+            if !carries_code(file.path) || provider == at || context.test[provider] || request.republishes || context.owner[provider] != b {
                 continue;
             }
             for &name in &request.names {
@@ -181,12 +177,7 @@ fn heads(n: usize, uses: HashMap<(u32, &str), (u32, u32)>) -> Vec<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{code, package_of};
-
-    #[test]
-    fn code_is_a_script_extension() {
-        assert!(code("a/b.tsx") && code("x.mjs") && !code("a.json") && !code("a.d/readme"));
-    }
+    use super::package_of;
 
     #[test]
     fn a_bare_specifier_names_its_package() {
