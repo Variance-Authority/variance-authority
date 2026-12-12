@@ -115,6 +115,7 @@ mod journey_query;
 mod journey_read;
 mod journey_resonance;
 mod journey_record;
+mod journey_scope;
 mod journey_select;
 mod journey_stitch;
 mod journeys;

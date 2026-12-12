@@ -1,0 +1,104 @@
+// compass: variance-authority.reach
+/**
+ * `variance grow` over a folder, a package or the project: one row per
+ * function of the area, longest first, with its counts for reach, inputs and
+ * strength and no score, cut at a limit, and what the answer has not read —
+ * the functions no story reached, and the files no kept `proves` verdict
+ * judged, each with the test file that would judge it. A decision: every
+ * value is read before it is called.
+ */
+
+import { codeUnitOrder } from '@variance-authority/core/segment';
+import type { KeptStrength } from '../janus/kept.js';
+import { regionKey } from './region-key.js';
+import type { NativeScopeRead } from '../native-scope.js';
+import type { GrowAreaOf, GrowKind } from './grow-area.js';
+import type { FunctionValues } from './grow-values-read.js';
+
+/** One function of the area, with what the record, the stories and the kept verdicts count of it. */
+export interface ScopeFunction {
+  readonly file: string;
+  readonly name: string;
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly lines: number;
+  /** The cases that called into it: its own package's, and the rest's, with the kind `unknown` when the records read cannot settle it. Absent when the area of its file holds no region of its lines and name. */
+  readonly reach?: { readonly kind: GrowKind; readonly own: number; readonly foreign: number };
+  /** What its cases' stories say it was handed: absent when its values were not read. */
+  readonly inputs?: { readonly stories: number; readonly unhanded?: number; readonly generator?: true; readonly guardsUnread?: true };
+  /** What the kept `proves` verdicts say of it: absent when none judged it. */
+  readonly strength?: KeptStrength;
+}
+
+/** The area's answer: the first `rows` functions, longest first, how many there are, and what was not read, `limit` named of each. */
+export interface ScopeAnswer {
+  readonly functions: readonly ScopeFunction[];
+  /** How many functions the area holds: those past `functions` were left out. */
+  readonly total: number;
+  /** Functions no story reached: those a case ran, the `limit` test files that ran most of them, how many test files in all, and those no case ran. */
+  readonly unstoried: { readonly functions: number; readonly record: readonly string[]; readonly files: number; readonly unrun: number };
+  /** Files no kept verdict judged, by their longest function: the first `limit`, each with a test file whose cases ran it, how many in all, and how many no case ran. */
+  readonly unproved: { readonly files: number; readonly judge: readonly { readonly file: string; readonly test: string }[]; readonly unrun: number };
+}
+
+/**
+ * What a folder's answer reads next, or why it is refused: a reader that could not read the record, or a folder no
+ * run of `read` loaded a file under. The files are those of the rows shown, the only ones read as an area.
+ */
+export function scopePlan(
+  scopes: readonly string[],
+  read: readonly string[],
+  listed: NativeScopeRead | { readonly unread: string },
+): { readonly refusal: string } | { readonly listed: NativeScopeRead; readonly files: readonly string[] } {
+  if ('unread' in listed) return { refusal: `\`${scopes.join('`, `')}\` was not read: ${listed.unread}.` };
+  const [empty] = listed.empty;
+  if (empty !== undefined) {
+    return { refusal: `\`${empty}\` is a folder that holds no recorded source file: no run of ${read.join(', ')} loaded a file under it. Ask with a folder that holds source a suite ran.` };
+  }
+  return { listed, files: [...new Set(listed.rows.map((row) => row.file))].sort(codeUnitOrder) };
+}
+
+/**
+ * The answer over the rows `read` shows: `now` is the area of their files alone, by which each row's reach is said;
+ * `values` what `valuesRead` said of those files, and `strength` what `keptStrength` read of them.
+ */
+export function scopeAnswer(
+  read: NativeScopeRead,
+  now: Pick<GrowAreaOf, 'regions' | 'rows'> | undefined,
+  values: readonly FunctionValues[],
+  strength: ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>,
+): ScopeAnswer {
+  // A function is its lines and name: `areaOf` folds callbacks of one name on the same lines into one, and so does the reader.
+  const at = (file: string, startLine: number, endLine: number, name: string): string => `${file}\0${startLine}\0${endLine}\0${name}`;
+  const valued = new Map(values.map((one) => [`${one.file}\0${one.startLine}\0${one.name}`, one]));
+  // bound: the regions of the files of the rows shown.
+  const regions = new Map([...(now?.regions ?? [])].filter(([, region]) => region.region === 'function').map(([, region]) => [at(region.file, region.startLine, region.endLine, region.name), region]));
+  const functions = read.rows.map(({ file, name, path, startLine, endLine }): ScopeFunction => {
+    const found = regions.get(at(file, startLine, endLine, name));
+    const judged = strength.get(file)?.get(regionKey({ kind: 'function', name, path, source: true }));
+    const value = valued.get(`${file}\0${startLine}\0${name}`);
+    return {
+      file,
+      name,
+      startLine,
+      endLine,
+      lines: endLine - startLine + 1,
+      ...(found === undefined ? {} : { reach: { kind: found.kind, own: found.own ?? 0, foreign: found.foreign.cases } }),
+      ...(value === undefined ? {} : { inputs: inputsOf(value) }),
+      ...(judged === undefined ? {} : { strength: judged }),
+    };
+  });
+  return {
+    functions,
+    total: read.total,
+    unstoried: { functions: read.unstoried, record: read.record, files: read.recordFiles, unrun: read.unrun },
+    unproved: { files: read.unjudged, judge: read.judge, unrun: read.unrunFiles },
+  };
+}
+
+function inputsOf(value: FunctionValues): NonNullable<ScopeFunction['inputs']> {
+  if (value.generator === true) return { stories: value.stories, generator: true };
+  if (value.stories === 0) return { stories: 0 };
+  if (value.guardsUnread !== undefined) return { stories: value.stories, guardsUnread: true };
+  return { stories: value.stories, unhanded: value.params.reduce((sum, param) => sum + param.unhanded.length, 0) };
+}
