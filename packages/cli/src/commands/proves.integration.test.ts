@@ -123,9 +123,9 @@ describe('variance proves', () => {
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out.split('\n').slice(2, 7)).toEqual([
-      '  src/sign.mjs:1-6  function sign  returns nothing  1/1 failed',
       '  src/sign.mjs:2-4  branch in sign  skipped  0/1 failed; survived: signs',
       '  src/sign.mjs:2-4  branch in sign  always taken  1/1 failed',
+      '  src/sign.mjs:1-6  function sign  returns nothing  1/1 failed',
       '  src/sign.mjs:5  continuation in sign  skipped  1/1 failed',
       '  5 fine breaks not tried: the runner repeats no case in place, the only run a fine break gets',
     ]);
