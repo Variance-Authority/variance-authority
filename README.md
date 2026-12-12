@@ -6,52 +6,50 @@
 
 # Variance Authority
 
-Variance Authority gives you and your coding agent evidence to decide what to
-change, observe its effects, and make the next decision with the people who own
-it. Start with the question in front of you and use the runner, editor, and CI
-you already have.
+Which tests ran the code you’re about to change? Why did a passing checkout
+start failing? Variance Authority connects source, recorded test runs and
+visual changes so you and your coding agent can investigate an edit and review
+its effects. It works with the runner, editor and CI you already have.
+[See a visual change traced to source](#see-a-visual-change-traced-to-source),
+or start from [the question in front of you](docs/README.md#what-do-you-need-to-do).
 
-## Questions about a checkout
+## Investigate an edit to a checkout
 
-The [checkout example](examples/checkout-case) asks separate questions about a
-small shop. One changes the `SAVE10` minimum subtotal and compares passing and
-failing test stories. Another considers an independent discount-cap edit and
-checks for overlapping work and tests that ran the region before the edit.
+The [checkout example](examples/checkout-case) is a small shop with a Vitest
+suite that records which cases ran each line. Before an edit to the discount
+cap in `applyDiscount`, ask which tests ran it:
 
-| Question | What Variance reads | What the example shows |
-| --- | --- | --- |
-| Which files can reach the policy through imports? | The [source index](docs/source-index.md), built from the checkout | `ask discover` finds discount calculation, checkout, and receipt among files whose imports can lead to the policy. [Output](examples/checkout-case/artifacts/orientation.txt) |
-| What differed when the minimum changed? | The recorded [test stories](docs/test-stories.md) for passing and failing runs | `story --compare outcome` shows `isEligible=true` on both passing runs and `false` on both failures. It names the file whose regions it could not compare. [Output](examples/checkout-case/artifacts/execution.txt) |
-| Who else is editing the cap calculation? | Git worktrees and, when available, open pull requests | `ask concurrent` finds another worktree editing line 21 and reports that it could not read open pull requests. [Output](examples/checkout-case/artifacts/coordination.txt) |
-| Which tests ran the cap calculation? | The [execution record](docs/execution-record.md) written by Vitest | `covering` names six cases that ran `applyDiscount` at the diff’s base. Four ran the region the edit changes, including a policy test and a receipt test. [Output](examples/checkout-case/artifacts/change.txt) |
+```text
+$ variance covering --since HEAD
+  src/pricing/apply-discount.ts
+    12-25 function applyDiscount — 6 cases
+      …
+    21-24 continuation applyDiscount — 4 cases
+      src/checkout/apply-coupon.test.ts > a coupon code is read whatever its case and spacing
+      src/checkout/apply-coupon.test.ts > a coupon over its minimum takes its share off the total
+      src/pricing/policy.test.ts > no coupon takes more than the policy allows
+      src/receipt/receipt.test.ts > a receipt names the coupon and the amount it took off
+```
 
-## Follow the change cycle
+Six cases ran `applyDiscount` at the diff’s base, and four of them ran the
+lines the cap edit changes ([full output](examples/checkout-case/artifacts/change.txt)).
+Those four are the ones whose result can move with the cap: a coupon applied,
+the policy limit, and the receipt that prints the amount. They are where to look
+first. The count alone does not establish which tests are safe to skip: it says
+what ran before the edit, not what the edited code will reach.
 
-Start at the decision you need to make. A finding can supply the file, test,
-or observation for the next question.
+A separate edit raises the `SAVE10` minimum subtotal, and one coupon test
+starts failing. Comparing the passing and failing runs of that test shows
+`isEligible=true` on both passing runs and `false` on both failures, so
+eligibility is where they diverged. The comparison also names what it could not
+observe: `src/pricing/coupons.ts` ran at a text whose regions the record cannot
+name, so it was left out ([output](examples/checkout-case/artifacts/execution.txt)).
 
-1. **Find the uncertainty that matters.** Start with a reported symptom or
-   [inspect retained run history](docs/view.md#what-each-tab-shows) from a share
-   that keeps mainline records.
-2. **State the intended outcome.** People decide what should change and what
-   must stay the same. [Authored tests](docs/on-testing.md#tests-are-feedback-not-inventory)
-   check behavior; a [visual claim](packages/report/README.md#check-a-run-against-what-you-said-you-were-doing)
-   names a component or shape and can declare a limit on affected subjects.
-3. **Intervene and observe.** [Find where the work belongs](docs/path-agent-orientation.md),
-   check for [overlapping work](docs/agent-questions.md#route-from-the-evidence)
-   against a mainline ref, and [run the tests an edit needs](docs/test-an-edit.md).
-   A signed-in `gh` can include open pull requests in the overlap check.
-4. **Account for the effects.** [Investigate a failed or stalled test](docs/path-test-failure.md)
-   or [trace a visual change](docs/explain-variance.md), including what the
-   available evidence did not observe.
-5. **Decide what to do.** The owner reviews the evidence and chooses whether to
-   accept, revise, seek more evidence, or stop. [Review a pull request](docs/path-code-review.md)
-   or [a visual change](docs/path-visual-review.md), and record the decision and reason.
-6. **Carry the learning forward.** A [published mainline record](docs/record-lifecycle.md)
-   can guide a later checkout. Keep the decision and the conditions of the
-   evidence where the next person can judge whether they apply.
-
-[Find the guide for each decision](docs/README.md#follow-the-change-cycle).
+The same example finds [which files import their way to the
+policy](examples/checkout-case/artifacts/orientation.txt) from the source index
+alone, and [another worktree editing the cap line](examples/checkout-case/artifacts/coordination.txt)
+from Git. [Follow one change through](docs/README.md#follow-one-change-through)
+shows how each answer feeds the next.
 
 ## See a visual change traced to source
 

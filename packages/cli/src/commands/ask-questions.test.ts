@@ -72,9 +72,12 @@ describe('the questions', () => {
       'slowest-tests', 'retried-tests', 'not-run', 'journey-map', 'test-composition', 'test-claims',
     ]);
     expect(listed('ABOUT CHANGES IN GIT')).toEqual(['containment', 'concurrent']);
-    expect(listed('ABOUT THE WORKSPACE SOURCE')).toEqual(expect.arrayContaining([
-      'classify', 'symbol', 'search', 'grep', 'intersection', 'orient',
-    ]));
+    // Source is the section a question lands in when no other claims it, so it is
+    // pinned whole: a recorded-test or Git question added to the help set and not
+    // to its own section would otherwise be listed as needing only the checkout.
+    expect(listed('ABOUT THE WORKSPACE SOURCE')).toEqual([
+      'packages', 'classify', 'entrypoint', 'symbol', 'uses', 'search', 'grep', 'discover', 'intersection', 'orient', 'stack', 'gaps',
+    ]);
     expect(questions()).toContain('Recorded test questions read what a supported runner recorded.');
     expect(questions()).toContain('Git questions read the checkout and its history.');
     expect(questions()).toContain('`grep --test` needs a recording.');

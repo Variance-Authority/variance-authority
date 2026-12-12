@@ -1,45 +1,52 @@
 const QUESTIONS = [
   {
-    question: "What makes this worth investigating?",
-    answer: "Start with a report or inspect mainline records retained in a share for retries and changes in recorded suite time.",
-    href: "/docs/view#what-each-tab-shows",
-    route: "Find the uncertainty that matters",
-    action: "Inspect run history",
+    question: "Where is this implemented?",
+    answer: "Search exported names inside the import neighbourhood of the file being edited, then inspect exact signatures and the places that already import them. Needs only the checkout.",
+    href: "/agents/workspace-api",
+    route: "Source index",
+    action: "Find code in the workspace",
   },
   {
-    question: "What should change and what should stay the same?",
-    answer: "People set the outcome. Authored tests check behavior; a visual claim names a component or shape and can declare a limit on affected subjects.",
-    href: "/docs#state-the-intended-outcome",
-    route: "State the intended outcome",
-    action: "State the outcome",
+    question: "Which tests should I run for this edit?",
+    answer: "Set one variable and the Vitest or Jest run you already call leaves out test files that never executed the changed code. Missing or stale evidence runs the test instead.",
+    href: "/docs/test-an-edit",
+    route: "Recorded tests",
+    action: "Focus the next run",
   },
   {
-    question: "Where does the work belong?",
-    answer: "Find the implementation and check overlap against a mainline ref. A signed-in gh can include open pull requests; an execution record can focus the next run.",
-    href: "/docs#intervene-and-observe",
-    route: "Intervene and observe",
-    action: "Find and test the change",
+    question: "Why is this test stuck?",
+    answer: "Inspect application announcements and unfinished work while the suite runs. Hold the test at an inspection point and investigate with its page still open.",
+    href: "/agents/interrogate",
+    route: "Live watcher",
+    action: "Inspect a running test",
   },
   {
-    question: "What happened and what remains uncertain?",
-    answer: "Compare passing and failing test paths or inspect a stalled test. Read the observations and their limits before deciding what to do.",
-    href: "/docs/path-test-failure",
-    route: "Account for the effects",
-    action: "Investigate a run",
+    question: "Can I make this test smaller?",
+    answer: "Compare what a test loads and executes with what it interacts with. Try one substitution, rerun the test, and check what it still exercises before keeping the edit.",
+    href: "/docs/distill",
+    route: "Recorded tests",
+    action: "Find what a test can shed",
   },
   {
-    question: "What should the owner do?",
-    answer: "Review the evidence, then choose whether to accept, revise, seek more evidence, or stop. Record the decision and reason.",
-    href: "/docs/path-code-review",
-    route: "Decide what to do",
-    action: "Review a pull request",
+    question: "Does this test exercise what its name promises?",
+    answer: "Set a test's name and recorded steps beside the code it ran, and find the branch its name promises that no test takes.",
+    href: "/docs/own-fewer-tests#ask-whether-a-test-does-what-its-name-says",
+    route: "Recorded tests",
+    action: "Hold a test against its name",
   },
   {
-    question: "What can help the next decision?",
-    answer: "Publish a mainline record for another checkout and keep the conditions needed to judge whether evidence applies.",
-    href: "/docs/record-lifecycle",
-    route: "Carry the learning forward",
-    action: "Publish an execution record",
+    question: "What gives this UI its visual hierarchy?",
+    answer: "Measure grouping, spacing, alignment and emphasis on the rendered page. Highlight the relationships, make an edit, and measure again.",
+    href: "/docs/presentation",
+    route: "Rendered page",
+    action: "Inspect the rendered layout",
+  },
+  {
+    question: "Did the change deliver what we intended?",
+    answer: "Compare intentions declared before the edit with its observed effects: what landed, what was not delivered, and what changed outside the declared scope.",
+    href: "/docs/reasoning",
+    route: "Intent and review",
+    action: "Follow intent through review",
   },
 ] as const;
 
@@ -53,13 +60,13 @@ export default function QuestionMap() {
         What are you working on?
       </h2>
       <p className="mt-5 max-w-2xl leading-7 text-quiet">
-        Start at the decision you need to make. A finding can supply the file,
-        test, or observation for the next question. {" "}
+        Start with the question costing you time. Each answer can supply the
+        file, test or observation for the next one.{" "}
         <a
-          href="/docs#follow-the-change-cycle"
+          href="/docs#follow-one-change-through"
           className="text-orange transition-colors hover:text-ivory"
         >
-          Follow the change cycle →
+          See how investigations connect →
         </a>
       </p>
       <div className="mt-10 grid gap-px overflow-hidden rounded-sm border border-hairline bg-hairline md:grid-cols-2">
@@ -70,9 +77,9 @@ export default function QuestionMap() {
             className={`group flex flex-col bg-panel p-6 transition-colors hover:bg-deep sm:p-8 ${QUESTIONS.length % 2 === 1 && index === QUESTIONS.length - 1 ? "md:col-span-2" : ""}`}
           >
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-orange">
-              {item.question}
+              {item.route}
             </p>
-            <h3 className="mt-3 text-xl font-semibold tracking-tight text-ivory">{item.route}</h3>
+            <h3 className="mt-3 text-xl font-semibold tracking-tight text-ivory">{item.question}</h3>
             <p className="mt-3 mb-6 max-w-3xl text-sm leading-6 text-quiet">{item.answer}</p>
             <p className="mt-auto text-sm text-orange transition-colors group-hover:text-ivory">
               {item.action} →
