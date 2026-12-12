@@ -28,10 +28,16 @@ pub fn members(tree: &Tree, source: &str) -> Vec<MemberDeclaration> {
     for container in named_children(tree.root_node()).into_iter().filter(|node| CONTAINERS.contains(&node.kind())) {
         let (Some(name), Some(body)) = (container.child_by_field_name("name"), container.child_by_field_name("body")) else { continue };
         let on = text_of(name, source);
-        // `record Entry(int amount)` declares `amount` in its header, before the body.
+        // `record Entry(int amount, String... tags)` declares both in its header, before the body;
+        // a varargs component's name sits in its declarator.
         if let Some(components) = container.child_by_field_name("parameters") {
-            for component in named_children(components).into_iter().filter(|node| node.kind() == "formal_parameter") {
-                let Some(named) = component.child_by_field_name("name") else { continue };
+            for component in named_children(components) {
+                let named = match component.kind() {
+                    "formal_parameter" => component.child_by_field_name("name"),
+                    "spread_parameter" => named_children(component).into_iter().find(|node| node.kind() == "variable_declarator").and_then(|at| at.child_by_field_name("name")),
+                    _ => None,
+                };
+                let Some(named) = named else { continue };
                 declared.push(member(named, component, "property", on, None, source));
             }
         }
@@ -110,7 +116,7 @@ mod tests {
 
     #[test]
     fn reads_an_enums_constants_and_the_members_after_them_and_an_interfaces_constants_and_methods() {
-        let source = "enum Phase {\n    /** First. */\n    OPEN,\n    CLOSED;\n    boolean done() { return this == CLOSED; }\n}\ninterface Ledger {\n    int LIMIT = 3;\n    /** Settles. */\n    void settle();\n}\nrecord Entry(int amount) {\n    Entry {}\n}\n";
+        let source = "enum Phase {\n    /** First. */\n    OPEN,\n    CLOSED;\n    boolean done() { return this == CLOSED; }\n}\ninterface Ledger {\n    int LIMIT = 3;\n    /** Settles. */\n    void settle();\n}\nrecord Entry(int amount, String... tags) {\n    Entry {}\n}\n";
         assert_eq!(read(source), [
             "Phase.OPEN property 3-3 * First. ",
             "Phase.CLOSED property 4-4",
@@ -118,6 +124,7 @@ mod tests {
             "Ledger.LIMIT property 8-8",
             "Ledger.settle method 10-10 * Settles. ",
             "Entry.amount property 12-12",
+            "Entry.tags property 12-12",
             "Entry.Entry method 13-13",
         ]);
     }
