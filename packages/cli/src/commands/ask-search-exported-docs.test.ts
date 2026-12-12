@@ -113,4 +113,15 @@ describe('search over the documentation of unpublished exports', () => {
     const constant = await run(['ask', 'search', '--query', 'most rows one page returns']);
     expect(constant.out).toMatch(new RegExp(`^Limits\\.PagedReadLimits\\.MAX_PAGE \\[member\\] — .* · ${LIMITS}:7$`, 'mu'));
   });
+
+  it('finds a Java class nested in another, and its method, by their names', async () => {
+    checkout(NESTED_MEMBERS);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const named = await run(['ask', 'search', '--query', 'clamp']);
+    expect(named.err).toBe('');
+    expect(named.out).toMatch(new RegExp(`^Limits\\.PagedReadLimits\\.clamp \\[member\\] — .* · ${LIMITS}:8$`, 'mu'));
+    const type = await run(['ask', 'search', '--query', 'PagedReadLimits']);
+    expect(type.out).toMatch(new RegExp(`^Limits\\.PagedReadLimits \\[member\\] — .* · ${LIMITS}:5$`, 'mu'));
+  });
 });
