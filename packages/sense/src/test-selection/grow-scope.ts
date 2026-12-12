@@ -8,6 +8,7 @@
  * value is read before it is called.
  */
 
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { KeptStrength } from '../janus/kept.js';
 import { regionKey } from './coverage-rows.js';
 import type { NativeScopeRead } from '../native-scope.js';
@@ -38,6 +39,23 @@ export interface ScopeAnswer {
   readonly unstoried: { readonly functions: number; readonly record: readonly string[]; readonly files: number; readonly unrun: number };
   /** Files no kept verdict judged, by their longest function: the first `limit`, each with a test file whose cases ran it, how many in all, and how many no case ran. */
   readonly unproved: { readonly files: number; readonly judge: readonly { readonly file: string; readonly test: string }[]; readonly unrun: number };
+}
+
+/**
+ * What a folder's answer reads next, or why it is refused: a reader that could not read the record, or a folder no
+ * run of `read` loaded a file under. The files are those of the rows shown, the only ones read as an area.
+ */
+export function scopePlan(
+  scopes: readonly string[],
+  read: readonly string[],
+  listed: NativeScopeRead | { readonly unread: string },
+): { readonly refusal: string } | { readonly listed: NativeScopeRead; readonly files: readonly string[] } {
+  if ('unread' in listed) return { refusal: `\`${scopes.join('`, `')}\` was not read: ${listed.unread}.` };
+  const [empty] = listed.empty;
+  if (empty !== undefined) {
+    return { refusal: `\`${empty}\` is a folder that holds no recorded source file: no run of ${read.join(', ')} loaded a file under it. Ask with a folder that holds source a suite ran.` };
+  }
+  return { listed, files: [...new Set(listed.rows.map((row) => row.file))].sort(codeUnitOrder) };
 }
 
 /**
