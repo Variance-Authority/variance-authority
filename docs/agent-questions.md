@@ -50,7 +50,7 @@ Those relations are resolved module imports, not runtime function calls. A
 member of an interface, a type literal or a class is never imported: `uses`
 names where a member by that name is declared, after any imports, and under
 each declaration the lines that call, read, write or destructure it through a
-value whose type the line writes, such as `props: Props` or `value as Props`. A line
+value whose type is written, on the line or on the value's declaration, such as `props: Props` or `value as Props`. A line
 whose value's type a checker would infer, `const p = getProps(); p.size`, or
 a JSX attribute such as `<Box size={2} />`, is not in that list, and the answer
 says so in two lines after the members. Finding those uses needs the type
@@ -61,7 +61,7 @@ language's tooling: TypeScript's language service for JavaScript and
 TypeScript. Members are read from JavaScript and TypeScript files and Java
 top-level and member types only, so a Python class's methods, a Rust struct's fields and
 `impl` methods and a Java local or anonymous class's members are not, and the lines that
-use a member are read from JavaScript and TypeScript only;
+use a member are read from JavaScript, TypeScript and Java files;
 top-level declarations are read in every language the index reads:
 JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. `symbol` answers a top-level
 declaration of the name first, in any of those languages, then each container

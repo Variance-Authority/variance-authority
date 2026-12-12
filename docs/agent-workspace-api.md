@@ -268,7 +268,7 @@ rests on, what rests on that file, and where an exported name is imported. A
 member of an interface, a type literal or a class is never imported: `uses`
 names where a member by that name is declared, after any imports, and under
 each declaration the lines that call, read, write or destructure it through a
-value whose type the line writes, joined to that declaration through the import that
+value whose type is written, on the line or on the value's declaration, joined to that declaration through the import that
 binds the type's name, and the members of the classes that write `implements`
 of that declaration. A line whose value's type a checker would infer, a JSX
 attribute, or an object that implements the member with no type on its line,
@@ -280,7 +280,7 @@ service for JavaScript and TypeScript, which lists those uses and implementation
 from JavaScript and TypeScript files and Java top-level and member types only, so a Python
 class's methods, a Rust struct's fields and `impl` methods and a Java local or
 anonymous class's members are not, and the lines that use a member
-are read from JavaScript and TypeScript only; top-level declarations are read in
+are read from JavaScript, TypeScript and Java files; top-level declarations are read in
 every language the index reads, Python, Rust, Java, Kotlin and Swift
 included, and a function or an arrow function declared inside another
 function's body is read in JavaScript and TypeScript and answered with the

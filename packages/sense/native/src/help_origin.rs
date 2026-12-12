@@ -71,6 +71,17 @@ pub(crate) fn export_line(layers: &[Layer], file: &str, line: u32) -> Option<Str
     stored.kept(parses.export_line_text.at(export)).map(str::to_owned)
 }
 
+/// The export of parse `row` that names `name` and passes nothing on: the
+/// file's own `export { local as name }`. `None` also when the parse never
+/// recorded its export list, which its caller answers by its declarations.
+pub(crate) fn own_export(layer: &Layer, row: usize, name: &str) -> Option<usize> {
+    let (text, parses) = (&layer.stored, &layer.parses);
+    if parses.exports_present[row] != 1 {
+        return None;
+    }
+    parses.exports.range(row).find(|&export| text.optional(parses.export_from.at(export)).is_none() && text.optional(parses.export_exported.at(export)) == Some(name))
+}
+
 /// Whether `file`'s bare `export * from` of `star` passes `name` on: the
 /// export `name` of `file` resolves to what the export `name` of `star` does.
 /// A file's own export and its named `export … from` of the name decide before
@@ -263,10 +274,7 @@ impl<'a> Parsed<'a> {
         if parses.exports_present[self.row] != 1 {
             return self.declares(name, None).map(Bound::Declared);
         }
-        let export = parses
-            .exports
-            .range(self.row)
-            .find(|&export| text.optional(parses.export_from.at(export)).is_none() && text.optional(parses.export_exported.at(export)) == Some(name))?;
+        let export = own_export(self.layer, self.row, name)?;
         let Some(local) = text.optional(parses.export_local.at(export)) else { return Some(Bound::Unbound) };
         Some(match self.declares(local, Some(parses.export_line.at(export))) {
             Some(symbol) => Bound::Declared(symbol),

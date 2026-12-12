@@ -8,12 +8,13 @@ use std::collections::BTreeSet;
 
 use crate::harvest::is_bound;
 use crate::help_declared::DeclaredName;
-use crate::help_members::{uses_read, MemberSite, A_CLASS, A_TYPE_LITERAL};
+use crate::help_members::{MemberSite, A_CLASS, A_TYPE_LITERAL};
 use crate::help_surface::{Surface, Value};
 use crate::help_member_words::{member_stop, USES_READ_FROM};
 use crate::help_symbol_answer::{declaration_kind_order, kept_as, unread_line};
 use crate::help_symbol_published::joined_sites;
 use crate::help_usage::{importers, Asked};
+use crate::read_any::{language_of, Language};
 
 use super::{list_kinds, list_own, more_line, narrow, nearest, order_line, places, Asking, Counts};
 
@@ -116,12 +117,15 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[MemberSite]) -> Ve
     let ordered = ordered(members, from);
     member_list(&mut lines, asking, "Member declarations:", ordered.len(), ordered.iter().map(|site| format!("{}:{} — {}", site.at, site.line, site.on)));
     let mut unused = Vec::new();
+    let mut unread = Vec::new();
     for site in members {
         let Some(uses) = &site.uses else { continue };
-        if uses.is_empty() {
+        if !site.unread.is_empty() { unread.push(format!("`{}` at {}:{} from {}", site.on, site.at, site.line, site.unread.join(", "))); }
+        if uses.is_empty() && site.unread.is_empty() {
             unused.push(format!("`{}` at {}:{}", site.on, site.at, site.line));
             continue;
         }
+        if uses.is_empty() { continue; }
         let heading = format!("`{}.{member}`, declared at {}:{}, is used in {}:", site.on, site.at, site.line, places(uses.len()));
         let mut uses: Vec<_> = uses.iter().collect();
         uses.sort_by(|a, b| nearest(from, &a.at, a.line, &b.at, b.line));
@@ -133,6 +137,9 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[MemberSite]) -> Ve
     if !unused.is_empty() {
         lines.extend([String::new(), format!("No line uses `{member}` through a value whose type is written as {}.", unused.join(", "))]);
     }
+    if !unread.is_empty() {
+        lines.extend([String::new(), format!("Lines that use a member are read from {USES_READ_FROM} only, so none is listed for {}.", unread.join("; "))]);
+    }
     let (named, where_, reference) = match members {
         [site] => {
             let named = if site.on == A_TYPE_LITERAL || site.on == A_CLASS { member.to_owned() } else { format!("{}.{member}", site.on) };
@@ -142,22 +149,19 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[MemberSite]) -> Ve
         }
         _ => (member.to_owned(), "the declaration you mean".into(), format!("the declaration you mean, each listed above with its file and line (`{}` narrows the declarations to one package)", surface.input("package"))),
     };
-    // Only the module reader records use lines: a declaration elsewhere has none to list, and its own language server answers for it.
-    let unread: Vec<_> = members.iter().filter(|site| !uses_read(&site.at)).map(|site| format!("`{}` at {}:{}", site.on, site.at, site.line)).collect();
-    let unread_line = format!("Lines that use a member are read from {USES_READ_FROM} only, so none is listed for {}.", unread.join(", "));
-    if unread.len() == members.len() {
-        lines.extend([String::new(), unread_line, format!("Ask the declaration's own language for them: its language server's find-references on {reference}.")]);
-    } else {
-        let (checker, ask) = if unread.is_empty() {
-            ("TypeScript's language service's", "Ask TypeScript for those: its language service's find-references")
-        } else {
-            lines.extend([String::new(), unread_line]);
-            ("each declaration's own language server's", "Ask the declaration's own language's type checker for those: its find-references")
+    {
+        // Whose type checker answers: TypeScript's for JavaScript and TypeScript
+        // alone, the language's own for one other, each one's own for several.
+        let languages: BTreeSet<_> = members.iter().map(|site| language_of(&site.at).unwrap_or(Language::Module).name()).collect();
+        let (checker, ask) = match (languages.len(), languages.contains("module")) {
+            (1, true) => ("TypeScript's language service's", "Ask TypeScript for those: its language service's find-references"),
+            (1, false) => ("its language server's", "Ask the declaration's own language for those: its language server's find-references"),
+            _ => ("each declaration's own language server's", "Ask the declaration's own language's type checker for those: its find-references"),
         };
         lines.extend([
             String::new(),
             format!("An implementation of `{named}` that takes its type from where it goes — an argument, a property, a returned value — writes no type on its line and is not listed: {checker} go-to-implementation on {where_} names it."),
-            "A use is listed here only where its line writes the value's type. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.".into(),
+            "A use is listed here only where the value's type is written, on its line or on the value's declaration. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.".into(),
             format!("{ask} on {reference}."),
         ]);
     }

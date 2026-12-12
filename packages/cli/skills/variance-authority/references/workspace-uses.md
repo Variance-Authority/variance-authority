@@ -71,7 +71,11 @@ To see how one importer uses the binding, pass its exact workspace path:
 `--file packages/lib/src/greet.ts` to choose among declarations named
 `greet`. The answer quotes numbered lines from the consumer when its text
 matches the index. It follows local aliases and labels possible namespace
-uses. Use the language service when the next reference depends on a type.
+uses. Beside the lines that name the binding are the lines that use one of
+its members through a value written as it, as below, and in a class that
+`extends` or `implements` it each method that overrides one of its members.
+The same lines are the ones `used on line …` names in the importer's row. Use the
+language service when the next reference depends on a type.
 
 A site from another package names its package after the line. Under `Source,
 inside <package>:` the heading already names it, so the row leaves it off:
@@ -222,7 +226,7 @@ src/shapes/use.ts:8 — @acme/shop, destructure
 No line uses `size` through a value whose type is written as `Other` at src/shapes/props.ts:7.
 
 An implementation of `size` that takes its type from where it goes — an argument, a property, a returned value — writes no type on its line and is not listed: TypeScript's language service's go-to-implementation on the declaration you mean names it.
-A use is listed here only where its line writes the value's type. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
+A use is listed here only where the value's type is written, on its line or on the value's declaration. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
 Ask TypeScript for those: its language service's find-references on the declaration you mean, each listed above with its file and line (`package` narrows the declarations to one package).
 ```
 
@@ -234,16 +238,10 @@ language server for one in another language, and each declaration's own type
 checker when they are written in more than one. An answer with no member
 prints none. Members are read from JavaScript and TypeScript files and Java top-level and member types only, so a
 member of a Python, Rust, Kotlin or Swift file or of a Java local or anonymous class is in no
-member answer. The lines
-that use a member are read from JavaScript and TypeScript only: for a
-declaration in a Java file, the answer says none is listed for it, and when
-every declaration is in one, two lines replace the three and name the
-declaration for its language server's find-references:
-
-```
-Lines that use a member are read from JavaScript and TypeScript files only, so none is listed for `Accounts` at lib/src/main/java/p/Accounts.java:7.
-Ask the declaration's own language for them: its language server's find-references on `Accounts.closeAndSettle` at lib/src/main/java/p/Accounts.java:7.
-```
+member answer. The lines that use a member are read in JavaScript, TypeScript
+and Java files alike, for every member of a named container. An importer in
+another language, such as a Kotlin file that imports a Java type, is named as
+unread on a line before the three, and its member is not called unused.
 
 When the source index holds files of those languages, a last line names them
 and sends you to their language server, as under `symbol`.
@@ -260,6 +258,23 @@ or `export { … } from`, to the file that declares it, so `Props.size` and
 A binding that shadows an annotated one is no use. A member of a class that
 writes `implements Props` is listed under `Props.size` as an `implement`; a
 static member is not, since `implements` types the instance.
+
+In a Java file the same holds with Java's spelling. A use is a call, a method
+reference `ledger::post` or a field read through a value whose type the file writes as the plain name: a field, a
+parameter, a local, a `catch`, a `for` or a resource variable, `this.field`, a
+cast `(Ledger) x` or `new Ledger()`; a field assigned or incremented is a
+write. A call or a field through the type's own name, `Presence.fail()`, is a
+static use. A local or a parameter shadows a field from its declaration on. A
+class that `extends` or `implements` the type, or an anonymous class created as
+it, lists each of its methods that is neither `static` nor `private` as an
+`implement` of the member it names. Under `--consumer`, such a method is
+listed only when the declaration asked about declares a member of that name
+itself, under the name it is declared with, whatever name an export gives
+it: one it inherits is not listed. A method is matched by its name alone, so an
+overload whose parameters match no member is listed too. A value declared
+`var` or as an array, a generic's type argument, a dotted type name, and,
+inside the class or method that declares it, a nested type or a type parameter
+are not read.
 
 What a type checker infers is not read: a value returned by a call, a generic
 or a mapped type, a value narrowed or copied without an annotation, and a type
