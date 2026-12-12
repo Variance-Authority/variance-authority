@@ -65,6 +65,8 @@ export const SOURCES: Record<string, string> = {
   'test/many.check.mjs': `import * as many from '../src/many.mjs';\n${MANY.map((name) => `many.${name}();\n`).join('')}`,
   // A branch the test enters and does not assert, and a continuation it does.
   'src/sign.mjs': 'export function sign(n) {\n  if (n < 0) {\n    return -1;\n  }\n  return 1;\n}\n',
+  // A test that reaches `sign`'s condition and does not take it.
+  'test/sign-skips.mjs': "import { sign } from '../src/sign.mjs';\nif (sign(5) !== 1) process.exit(1);\n",
   'test/sign.check.mjs': "import { sign } from '../src/sign.mjs';\nsign(-2);\nif (sign(5) !== 1) process.exit(1);\n",
   // Two callbacks the walk names alike: the test reads what the first returns, and only how many the second does.
   'src/both.mjs': 'export function both(xs) {\n  const up = xs.map((x) => x + 1);\n  const down = xs.map((x) => x - 1);\n  return up[0] + down.length;\n}\n',
@@ -104,7 +106,7 @@ const ENTERED: Readonly<Record<string, Readonly<Record<string, readonly number[]
   'src/twin.mjs': { 'twin entry': [8], 'twin/map.arg0 entry': [8] },
   'src/many.mjs': Object.fromEntries(MANY.map((name) => [`${name} entry`, [3]])),
   'src/ready.mjs': { 'ready entry': [2, 6] },
-  'src/sign.mjs': { 'sign entry': [4], 'sign if#0/then': [4], 'sign if#0/after': [4] },
+  'src/sign.mjs': { 'sign entry': [4, 11], 'sign if#0/then': [4], 'sign if#0/after': [4, 11] },
   'src/total.mjs': { 'total entry': [0, 1] },
 };
 
@@ -158,8 +160,9 @@ export async function recorded(extra: Readonly<Record<string, string>> = {}, sui
     { id: 'i', file: 'test/twin.check.mjs', name: 'twins' },
     { id: 'p', file: 'test/pair.check.mjs', name: 'pairs' },
     { id: 'r', file: 'test/mirror.check.mjs', name: 'mirrors' },
+    { id: 'k', file: 'test/sign.check.mjs', name: 'skips' },
   ];
-  const files = tests.map(({ file }) => file);
+  const files = [...new Set(tests.map(({ file }) => file))];
   const fileOf = (test: number) => tests[test]?.file ?? '';
   const modules = Object.entries(ENTERED).map(([file, entered]) => {
     const cut = sourceCut(SOURCES[file]!, join(root, file), 'presence')!;

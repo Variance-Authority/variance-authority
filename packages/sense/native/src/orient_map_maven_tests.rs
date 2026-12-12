@@ -15,6 +15,11 @@ fn pom(own: &str) -> String {
 /// The aggregator at the root, a module per directory, and a Java file in
 /// each, `OrderHandler` importing `Pricing`; its index published beside it.
 fn modules(name: &str) -> (Fixture, String, String) {
+    reaching(name, "imports")
+}
+
+/// The two modules, where the index stored `app`'s edge to `lib`'s class as `kind`.
+fn reaching(name: &str, kind: &str) -> (Fixture, String, String) {
     let root = std::env::temp_dir().join(format!("sense-orient-maven-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let write = |path: &str, text: &str| {
@@ -30,7 +35,7 @@ fn modules(name: &str) -> (Fixture, String, String) {
     let index = root.join("source-index.bin").to_string_lossy().into_owned();
     let records = [
         format!(r#"["{LIB}", {{"record": {{"file": "{LIB}", "digest": "lib"}}, "witnesses": [], "targets": []}}]"#),
-        format!(r#"["{APP}", {{"record": {{"file": "{APP}", "digest": "app"}}, "witnesses": [], "targets": ["{LIB}"]}}]"#),
+        format!(r#"["{APP}", {{"record": {{"file": "{APP}", "digest": "app", "edges": [{{"to": "{LIB}", "kind": "{kind}"}}]}}, "witnesses": [], "targets": ["{LIB}"]}}]"#),
     ];
     let parses = [
         r#"["lib\u0000.java\u0000+", {"requests": [], "size": {"bytes": 50, "lines": 2}}]"#.to_owned(),
@@ -77,6 +82,44 @@ fn each_module_a_pom_names_is_a_package_at_its_directory_and_holds_its_files() {
     // The aggregator builds no code of its own, so it names no package.
     assert_eq!(packages, pairs(&[("app", "app"), ("lib", "lib")]));
     assert_eq!(owners, ["lib", "app", ""]);
+}
+
+#[test]
+fn a_module_importing_another_modules_class_is_layered_above_it() {
+    let (_fixture, root, index) = modules("layered");
+    let prepared = carried(&listed(&root), &root, &index).unwrap().unwrap();
+    assert_eq!(prepared.map.expect("a folded map").layers, 2);
+    let packages = crate::orient_map_layers::orient_layers(index.clone()).unwrap().unwrap().packages.unwrap();
+    let placed: Vec<(&str, u32, &[String])> = packages.iter().map(|package| (package.package.as_str(), package.layer, package.takes.as_slice())).collect();
+    // `OrderHandler` imports `Pricing`, so `app` takes `lib` and stands above it.
+    assert_eq!(placed, [("app", 2, &["lib".to_owned()][..]), ("lib", 1, &[][..])]);
+    // And `lib` is taken for the class a Java file of `app` imports.
+    let chain = read_chain(&index).unwrap().expect("a published chain");
+    let layers: Vec<Layer> = chain.segments.iter().map(|bytes| Layer::open(bytes).unwrap()).collect();
+    let notes = crate::orient_map_inputs::Notes::new(std::path::Path::new(&root), false, None, crate::resolve::Tsconfig::Auto);
+    let read = read(&root, &layers, None, &notes, HashSet::new, &[]);
+    let lib = read.packages.iter().position(|package| package.name == "lib").expect("lib is read");
+    assert_eq!(read.head[lib], ["Pricing"]);
+}
+
+#[test]
+fn an_edge_the_index_stored_as_an_asset_takes_no_package() {
+    // As the index stores a stylesheet's edge (`kind_for`): code reaches it and does not take it.
+    let (_fixture, root, index) = reaching("asset", "asset");
+    let prepared = carried(&listed(&root), &root, &index).unwrap().unwrap();
+    assert_eq!(prepared.map.expect("a folded map").layers, 1);
+}
+
+#[test]
+fn a_row_moves_when_the_index_stores_its_edge_as_another_kind() {
+    // An update that only reclassifies an edge folds the file again, as a full fold would read it.
+    let row = |kind: &str| {
+        let (_fixture, _root, index) = reaching(&format!("row-{kind}"), kind);
+        let chain = read_chain(&index).unwrap().expect("a published chain");
+        let layers: Vec<Layer> = chain.segments.iter().map(|bytes| Layer::open(bytes).unwrap()).collect();
+        crate::orient_map_rows::row(&layers, APP, true)
+    };
+    assert_ne!(row("imports"), row("asset"));
 }
 
 #[test]

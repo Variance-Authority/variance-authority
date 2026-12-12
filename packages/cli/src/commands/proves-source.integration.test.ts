@@ -21,14 +21,25 @@ describe('variance proves --source', () => {
 
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
       expect(answered.out.split('\n').slice(0, 7).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
-        'test/sign.check.mjs  in src/sign.mjs  1 test, 3 regions, 4 runs in N s',
+        'test/sign.check.mjs  in src/sign.mjs  2 tests, 3 regions, 4 runs in N s',
         '',
-        '  src/sign.mjs:1-6  function sign  returns nothing  1/1 failed',
         '  src/sign.mjs:2-4  branch in sign  skipped  0/1 failed; survived: signs',
         '  src/sign.mjs:2-4  branch in sign  always taken  1/1 failed',
+        '  src/sign.mjs:1-6  function sign  returns nothing  1/1 failed',
         '  src/sign.mjs:5  continuation in sign  skipped  1/1 failed',
         '  5 fine breaks not tried: the runner repeats no case in place, the only run a fine break gets',
       ]);
+    });
+
+    it('asks a branch always taken of each test that reaches its condition, and a branch skipped of the tests that take it', async () => {
+      await recorded();
+
+      const answered = await asks('test/sign.check.mjs', 'src/sign.mjs', records('signs', 'test/sign.check.mjs', { also: [['skips', 'test/sign-skips.mjs']] }));
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      // `skips` never enters the branch, and an always taken one makes it return -1 where it asserts 1.
+      expect(answered.out).toContain('  src/sign.mjs:2-4  branch in sign  skipped  0/1 failed; survived: signs\n');
+      expect(answered.out).toContain('  src/sign.mjs:2-4  branch in sign  always taken  2/2 failed\n');
     });
 
     it('runs a test that stops only when its runs go at once one run at a time, rather than counting a collision as noticing a break', async () => {

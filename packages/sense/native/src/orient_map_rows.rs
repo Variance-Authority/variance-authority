@@ -30,6 +30,7 @@ pub(crate) fn row(layers: &[Layer], file: &str, listed: bool) -> String {
         put(request.to.unwrap_or("\u{1}"));
         put(request.kind);
         put(if request.republishes { "republishes" } else { "takes" });
+        put(if request.asset { "asset" } else { "code" });
         put(request.value.unwrap_or("\u{1}"));
         put(&request.names.len().to_string());
         request.names.iter().for_each(|name| put(name));

@@ -59,6 +59,13 @@ pub(crate) fn language_of(file: &str) -> Option<Language> {
     }
 }
 
+/// Whether the file at `file` is code rather than an asset, as `carriesCode`
+/// in `language.ts` says: a file of any language some reader claims but a
+/// stylesheet, which code reaches and is not.
+pub(crate) fn carries_code(file: &str) -> bool {
+    language_of(file).is_some_and(|language| language != Language::Style)
+}
+
 /// One file's read, by the reader its language names, signed for `ask grep`
 /// from the same bytes. A path no reader claims is read as a module, as the
 /// batch always has.
@@ -162,6 +169,12 @@ mod tests {
         assert_eq!(language_of("a/b.d.ts"), Some(Language::Module));
         assert_eq!(language_of("a.d/b"), None);
         assert_eq!(language_of("a/README"), None);
+    }
+
+    #[test]
+    fn code_is_a_file_of_any_language_but_a_stylesheet() {
+        assert!(carries_code("a/b.tsx") && carries_code("x.mjs") && carries_code("a/B.java") && carries_code("a/b.py") && carries_code("a/b.kt"));
+        assert!(!carries_code("a/b.css") && !carries_code("a/b.scss") && !carries_code("a.json") && !carries_code("a.d/readme"));
     }
 
     #[test]
