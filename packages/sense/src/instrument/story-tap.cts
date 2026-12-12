@@ -196,7 +196,8 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   // what the code said.
   let kept = { spoken: 0, handed: 0, framed: 0, paged: 0, gave: 0 };
   // Whether one more note of a kind fits its share, counted there if it does and as unnoted if not.
-  const room = (kind: keyof typeof kept): boolean => (kept[kind] < NOTE_LIMIT ? ((kept[kind] += 1), true) : ((unnoted += 1), false));
+  const open = (kind: keyof typeof kept): boolean => kept[kind] < NOTE_LIMIT;
+  const room = (kind: keyof typeof kept): boolean => (open(kind) ? ((kept[kind] += 1), true) : ((unnoted += 1), false));
   // Every test line, and how many notes there were at the last one: a line
   // nothing followed, visit or note, gives way to the next.
   type Line = [at: number, key: string, line: number, said: number, hook?: 1];
@@ -243,6 +244,7 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
   const handOver = storyHandOver.createHandOver(engine, parts, {
     put,
     room,
+    open,
     unnote: () => void (unnoted += 1),
     // Every visit is kept until the tape fills, so one was dropped exactly when the counts part.
     step: () => (taped === visits ? taped : 0),

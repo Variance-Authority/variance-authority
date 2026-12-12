@@ -4,7 +4,11 @@
  * The walk's `__vaL&&__vaL(region, "a,b", a, b)` at a function's or module's first region is a
  * `handed` or `holds` note; a named function's own `return` and `throw` pass through
  * `(__vaL||__vaT)(region, "<add", value)` on every run, and a story notes `gave add=2` or
- * `threw add=RangeError 'no *'`, each value once a case, up to {@link GAVE_LIMIT} a function.
+ * `threw add=RangeError 'no *'`, each value once a case, up to {@link GAVE_LIMIT} a function. A value a
+ * guard tests that no parameter holds passes through `__vaP(region, "=base@4:9", base)` where the guard
+ * reads it, and a story notes `returned base@4:9=ref1 Object` on the step of the entry that first passed
+ * it, each value as it is said once a case, an object's ref aside, so a guard in a loop notes what reached
+ * it, not every pass.
  * Spelling is [`story-handed.cts`](story-handed.cts)'s. A page is sent {@link createHandOver}
  * as source, after {@link GAVE_LIMIT} and `createHanded`: see `story/page.ts`.
  */
@@ -17,6 +21,8 @@ interface Saying {
   /** Put `text` on the step of the visit taped before it, or, given `step`, on the step marked under that key. */
   put(text: string, step?: string): string;
   room(kind: 'handed' | 'gave'): boolean;
+  /** Whether a note of `kind` would have room, counting nothing. */
+  open(kind: 'handed'): boolean;
   /** Count a note that was not kept. */
   unnote(): void;
   /** The step the last visit stands on: how many visits were taped before it, 0 when the tape dropped one. */
@@ -52,6 +58,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       try {
         const mark = names.charCodeAt(0);
         if (mark === 60 || mark === 33) gave(module, region, names, values[0]);
+        else if (mark === 61) passed(module, region, names, values[0]);
         else hand(module, region, names, values);
       } finally {
         asking = false;
@@ -79,6 +86,41 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     }
   };
 
+  // What each guard site passed in this case, as it is said with an object's ref aside: a site notes each once, on the
+  // step of the entry that first passed it, and only when it was noted, so a value past the room is said in a later case.
+  // A value the case has said takes no room: a loop that passes one value again and again leaves it for the next.
+  let passing = new Set<string>();
+  const passed = (module: ModuleId, region: number, site: string, value: unknown): void => {
+    // Past the room no value is read; the pass is counted as lost.
+    if (!open(region)) return void room(region);
+    let said: string;
+    try {
+      said = handed.said([site.slice(1)], [value]).join(', ');
+    } catch {
+      // A revoked proxy answers no question: what the story could not say never reaches the code that said it.
+      return;
+    }
+    const key = `${module}\0${region}\0${said.replace(/^([^=]*)=ref\d+ /u, '$1=')}`;
+    if (passing.has(key) || !room(region)) return;
+    passing.add(key);
+    // `returned parts@4:7=ref1 Array(3)`, on the step its function's entry marked.
+    saying.put(`returned ${said}`, `${module}\0${region}`);
+  };
+
+  // Whether a `handed` note has room; past it no value is read, so a hot function pays for the count and the question.
+  const room = (region: number): boolean => {
+    if (parts === undefined) return saying.room('handed');
+    const into = parts.here();
+    return region !== 0 && into !== undefined && parts.room(into, 'handed');
+  };
+
+  // Whether a `handed` note would have room, counting nothing.
+  const open = (region: number): boolean => {
+    if (parts === undefined) return saying.open('handed');
+    const into = parts.here();
+    return region !== 0 && into !== undefined && parts.open(into, 'handed');
+  };
+
   const hand = (module: ModuleId, region: number, names: string, values: readonly unknown[]): void => {
     // `^` hands the function itself first: asked before the room is, so a render the tape has no room for is still counted.
     const at = names.charCodeAt(0) === 64 ? 1 : 0;
@@ -92,16 +134,9 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       names = names.slice(1);
       if (names === '') return;
     }
-    // Past the limit no value is read: a hot function pays for the count and the question above.
-    if (parts !== undefined) {
-      const into = parts.here();
-      if (region === 0 || into === undefined || !parts.room(into, 'handed')) return;
-    } else if (!saying.room('handed')) return;
+    if (!room(region)) return;
     try {
-      // A name marked `=` is a local's a guard tests, handed after its declaration what a
-      // call returned into it, `returned parts=ref1 Array(3)`, on the step its function's entry marked.
-      if (names.startsWith('=')) saying.put(`returned ${handed.said([names.slice(1)], values).join(', ')}`, `${module}\0${region}`);
-      else if (region !== 0) saying.put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`);
+      if (region !== 0) saying.put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`);
       else held.set(module, saying.put(`holds ${handed.said(names.split(','), values).join(', ')}`));
     } catch {
       // What the story could not say never reaches the code that said it.
@@ -121,6 +156,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     reset(): void {
       steps = new Map();
       given = new Map();
+      passing = new Set();
     },
   };
 }

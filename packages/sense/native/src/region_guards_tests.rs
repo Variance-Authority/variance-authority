@@ -60,7 +60,8 @@ fn every_function_is_named_with_its_parameters_and_a_generator_with_none() {
 #[test]
 fn a_local_of_a_parameter_s_name_is_not_the_parameter() {
     let source = "export function f(n: number) {\n  const g = () => { const n = 1; return n > 0; };\n  return g;\n}\n";
-    assert_eq!(guards(source), Vec::<String>::new());
+    assert_eq!(guards(source), ["f/g n value compare > 0 2"]);
+    assert_eq!(sites(source), ["n n@2:41"]);
 }
 
 #[test]
@@ -115,7 +116,9 @@ fn a_member_of_a_path_tests_it_and_a_local_that_holds_a_path_is_the_path() {
 #[test]
 fn a_local_written_or_of_a_path_written_holds_no_path() {
     let source = "export function f(o: { a?: object; b?: object }) {\n  let a = o.a;\n  a = {};\n  const b = o.b;\n  o.b = {};\n  return a.x || b.y;\n}\n";
-    assert_eq!(guards(source), Vec::<String>::new());
+    // Neither guards a path; the local written again is a value of its own, guarded where it is read.
+    assert_eq!(guards(source), ["f a value member 6"]);
+    assert_eq!(sites(source), ["a a@6:10"]);
 }
 
 #[test]
@@ -143,25 +146,105 @@ fn a_local_assigned_once_what_a_call_or_its_await_returned_is_guarded_by_the_cal
 }
 
 #[test]
-fn a_local_written_again_or_whose_name_the_function_binds_twice_or_read_below_is_no_guard() {
+fn a_local_written_again_bound_twice_or_shadowing_a_parameter_is_guarded_where_it_is_read() {
     let source = "export function f(a: string) {\n  let n = count(a);\n  n += 1;\n  if (n) return 1;\n  const o = read(a);\n  if (o.k) return 2;\n  { const a = g(); if (a) return 3; }\n  { const b = g(); if (b) return 4; }\n  { const b = h(); if (b) return 5; }\n  for (const c = g(); c; ) return 6;\n  return 0;\n}\n";
-    assert_eq!(guards(source), Vec::<String>::new());
+    // Only one written again is said with no call, since what it holds where the guard reads it may be another's; a
+    // shadow of a parameter is a local of its own, noted at its own site.
+    assert_eq!(guards(source), ["f n value truthy 4", "f o = read(a) value member 6", "f a = g() value truthy 7", "f b = g() value truthy 8", "f b = h() value truthy 9", "f c value truthy 10"]);
+    assert_eq!(sites(source), ["n n@4:7", "o o@6:7", "a a@7:24", "b b@8:24", "b b@9:24", "c c@10:23"]);
 }
 
 #[test]
-fn a_local_shares_its_name_with_one_written_again_and_is_no_guard() {
+fn a_local_sharing_its_name_with_one_written_again_is_guarded_by_its_own_call() {
     let source = "export function f(a: string) {\n  { let b = g(a); b = h(b); }\n  { const b = g(a); if (b) return 1; }\n  return 0;\n}\n";
-    assert_eq!(guards(source), Vec::<String>::new());
+    assert_eq!(guards(source), ["f b = g(a) value truthy 3"]);
 }
 
 #[test]
-fn a_local_a_call_returned_whose_length_a_method_changes_keeps_no_length_guard() {
+fn a_local_a_call_returned_whose_length_a_method_changes_keeps_its_length_guard_read_where_it_tests() {
     let source = "export function f(a: string) {\n  const xs = list(a);\n  xs.push(1);\n  if (xs) return xs.length > 1;\n  return false;\n}\n";
-    assert_eq!(guards(source), ["f xs = list(a) value truthy 4"]);
+    assert_eq!(guards(source), ["f xs = list(a) value truthy 4", "f xs = list(a) length compare > 1 4"]);
 }
 
 #[test]
 fn a_local_an_optional_call_returned_is_guarded_by_the_call_however_long_its_letters() {
     let source = "export async function f(a: string) {\n  const hit = await cache?.get(a);\n  if (hit) return 1;\n  const naïveté = ééééééééééééééééééé(a);\n  return naïveté ? 2 : 0;\n}\n";
     assert_eq!(guards(source), ["f hit = cache?.get(a) value truthy 3", "f naïveté = ééééééééééééééééééé(a) value truthy 5"]);
+}
+
+/// Each guard of a value that is not a parameter as `name site`: the key the tap notes it under.
+fn sites(source: &str) -> Vec<String> {
+    guards_of(source, "f.ts")
+        .expect("it parses")
+        .into_iter()
+        .flat_map(|function| function.guards.into_iter().filter_map(|it| it.site.map(|site| format!("{} {site}", it.name))))
+        .collect()
+}
+
+#[test]
+fn a_call_a_guard_tests_with_no_local_between_is_guarded_by_its_text_and_noted_by_its_callee_and_line() {
+    let source = "export function f(fallback: number[], ctx: { client: { getQueryData(k: string): number[] | undefined } }) {\n  const got = ctx.client.getQueryData('a key that is long enough') ?? fallback;\n  return read() ?? got;\n}\n";
+    assert_eq!(guards(source), ["f ctx.client value member 2", "f ctx.client.getQueryData(…) value nullish 2", "f read() value nullish 3"]);
+    assert_eq!(sites(source), ["ctx.client.getQueryData(…) getQueryData@2:15", "read() read@3:10"]);
+}
+
+#[test]
+fn a_call_only_a_bare_condition_tests_is_no_guard_and_one_whose_value_is_picked_or_compared_is() {
+    let source = "export function f(v: number[]) {\n  if (!isObjectish(v) || has(v)) return v ? 1 : 0;\n  while (more(v)) {}\n  const a = first(v) || [];\n  return a && size(v) > 1 && (keys(v).length || 0);\n}\n";
+    assert_eq!(sites(source), ["first(v) first@4:13", "a a@5:10", "size(v) size@5:15", "keys(v) keys@5:31"]);
+}
+
+#[test]
+fn a_local_written_again_is_guarded_where_it_is_read_and_a_member_read_of_it_is_a_guard() {
+    let source = "export function f(start: object, keys: string[]) {\n  let base = start;\n  for (const key of keys) base = step(base, key);\n  base.x = 1;\n  return base.y;\n}\n";
+    assert_eq!(guards(source), ["f base value member 5"]);
+    assert_eq!(sites(source), ["base base@5:10"]);
+}
+
+#[test]
+fn a_member_read_of_a_local_a_call_returned_is_a_guard_and_of_a_parameter_none() {
+    let source = "export function f(a: { k: number }) {\n  const o = read(a);\n  return o.k + a.k;\n}\n";
+    assert_eq!(guards(source), ["f o = read(a) value member 3"]);
+    assert_eq!(sites(source), ["o o@3:10"]);
+}
+
+#[test]
+fn a_member_read_of_a_local_another_guard_tests_adds_no_guard() {
+    let source = "export async function box(value: string) {\n  const parts = split(value);\n  if (parts.length === 0) return null;\n  const got = await load(\n    value,\n  );\n  return typeof got === 'string' ? parts[0] : null;\n}\n";
+    assert_eq!(sites(source), ["parts parts@3:7", "got got@7:17"]);
+}
+
+/// Each site the instrument passes a subject through for in `source`.
+fn wrapped(source: &str) -> Vec<String> {
+    let code = variance_sense_instrument::instrument(source, "f.ts", "f.ts", variance_sense_instrument::Mode::Presence).expect("it parses").code;
+    let opened = code.match_indices("__vaP(").filter(|(at, _)| code[at + 6..].starts_with(|it: char| it.is_ascii_digit()));
+    opened.map(|(at, _)| code[at..].split('"').nth(1).unwrap_or_default().trim_start_matches('=').to_owned()).collect()
+}
+
+#[test]
+fn the_reader_names_every_site_the_instrument_passes_through_and_no_other() {
+    let source = "export async function f(v: number[], d = read() ?? 1) {\n  if (typeof fetch === 'undefined') { const fetch = need(); if (!fetch) return null; }\n  const parts = split(v);\n  if (parts.length === 0 || !(await load(v))) return null;\n  let base = v;\n  base = step(base);\n  const got = first(v) || second(v) || [];\n  return (ctx.a.get(v) ?? 0) + (ctx.b.get(v) ?? 1) + base.x + (got && size(v) > 1 ? 1 : 0) + (() => { const inner = g(); return inner ? 1 : 0 })();\n}\n\
+        export function* gen(v: number) { const n = pick(v); if (n) yield n; }\n\
+        export function cross(page: any) { return page.evaluate(() => { const t = probe(); return t ? 1 : 0 }); }\n\
+        export function make(v: number) { const ns = load(v); class A { p = g(v) ?? 1; @ns.dec m() {} } return [new ns.Thing(v), new ns[v](), A]; }\n\
+        export function odd() { const undefined = 1, n = h(), m = h(); if (n === undefined) return 0; return m > 1e999; }\n";
+    let mut read: Vec<String> = guards_of(source, "f.ts").expect("it parses").into_iter().flat_map(|function| function.guards).filter_map(|guard| guard.site).collect();
+    read.sort();
+    read.dedup();
+    let mut passed = wrapped(source);
+    passed.sort();
+    assert_eq!(passed, read);
+    assert_eq!(read, ["base@8:54", "fetch@2:66", "first@7:15", "get@8:11", "get@8:33", "got@8:64", "inner@8:129", "parts@4:7", "second@7:27", "size@8:71"]);
+    // Neither reads a generator's guards, a function that leaves the realm, a member a `new` or a decorator reads, a
+    // class field, or a comparison with what no note spells.
+    // Neither reads a parameter's default, or the `typeof` of a global that a local of its own name shadows only inside.
+    assert!(!read.iter().any(|site| site.starts_with("read@") || site == "fetch@2:14"), "{read:?}");
+    assert!(read.iter().any(|site| site.starts_with("fetch@2:")), "{read:?}");
+}
+
+#[test]
+fn a_local_declared_to_hold_a_parameter_s_path_and_written_again_is_guarded_where_it_is_read() {
+    let source = "export function f(input: { base?: object }, fallback: object) {\n  let base = input.base;\n  base = get(base);\n  return base ?? fallback;\n}\n";
+    assert_eq!(sites(source), ["base base@4:10"]);
+    assert_eq!(wrapped(source), ["base@4:10"]);
 }

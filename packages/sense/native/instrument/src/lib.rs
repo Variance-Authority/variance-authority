@@ -38,6 +38,7 @@ pub mod digest;
 #[cfg_attr(not(feature = "addon"), allow(dead_code))]
 mod fires;
 mod header;
+mod lines;
 #[cfg_attr(not(feature = "addon"), allow(dead_code))]
 mod place;
 mod walk;
@@ -130,15 +131,18 @@ pub mod native {
     pub use crate::cut::{cut, own_digests, Cut, Utf16};
     pub use crate::dialect::{declaration_stem, dialect};
     pub use crate::header::header;
+    pub use crate::lines::Lines;
     pub use crate::place::{place, Placed};
     pub use crate::walk::{Block, Guard, Kind};
     pub use crate::walk::capture::{bound, declared, parameters, Erased};
-    pub use crate::walk::guarded::{bare, member_path, Sites, Subject, Tests};
+    pub use crate::walk::guarded::{bare, callee_name, member_path, subject_call, Sites, Subject, Tests};
+    pub use crate::crossing::crossing;
+    pub use crate::walk::reads::{noted, passes, spelled_literal, Noted, Passes};
 
     /// How many regions with source of their own a parsed program is cut into
     /// under `presence`.
     pub fn source_regions<'a>(program: &'a Program<'a>, typescript: bool) -> u32 {
-        let walker = crate::cut::walk(program, typescript, false);
+        let walker = crate::cut::regions(program, typescript, false);
         walker.blocks.iter().filter(|block| block.end > block.start).count() as u32
     }
 }

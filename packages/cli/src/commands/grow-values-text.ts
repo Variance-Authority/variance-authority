@@ -5,7 +5,8 @@
  * classes none handed that a guard tells apart, grouped by the guard and its
  * line, one sent where no handed value went before a conflation, each with
  * the fast-check arbitrary that generates it where there is one; then each
- * call whose return a guard tests, with what it returned, read the same way;
+ * value no parameter holds that a guard reads, a call's or a local's, with
+ * what it returned or held where the guard read it, read the same way;
  * then the states its calls reached by those guards, and those none reached,
  * and the moves a mounted component, or an object handed to plain calls, made
  * between the reached ones, and those none made.
@@ -28,7 +29,7 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
       continue;
     }
     if (one.stories === 0) {
-      const names = one.params.map((param) => param.name);
+      const names = [...new Set(one.params.map((param) => param.name))];
       const run = one.record === undefined || one.record.length === 0
         ? 'no case of the record ran it, so no story can say'
         : `run ${one.record.join(', ')} with ${STORY_VARIABLE}=1 to record one`;
@@ -43,7 +44,8 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
     for (const param of one.params) {
       const handed = param.handed.map((kind) => `${kind.class} ×${kind.cases}`).join(', ');
       const unnoted = param.unnoted === undefined ? '' : `; ${plural(param.unnoted, 'case', 'cases')} noted ${/^[^.[]+/u.exec(param.name)![0]} and not ${param.name}, so no class is named as not handed`;
-      const verb = param.returned === undefined ? 'handed' : 'returned';
+      // A local no call returned into once is said with what it held where the guard read it; a call, with what it returned.
+      const verb = param.site === undefined ? 'handed' : param.local === true && param.returned === undefined ? 'held' : 'returned';
       const name = param.returned === undefined ? param.name : `${param.name} = ${param.returned}`;
       lines.push(`    ${name}: ${handed === '' ? `no story noted it${unnoted}` : `${verb} ${handed}${unnoted}`}`);
       for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`      ${said}: ${classes.join('; ')}`);
@@ -79,7 +81,7 @@ function movesText(moves: NonNullable<FunctionStates['moves']>, said: (outcomes:
 }
 
 /** The unhanded classes by the guard that tells them apart, in their order. */
-function grouped(unhanded: FunctionValues['params'][number]['unhanded'], verb: 'handed' | 'returned'): ReadonlyMap<string, string[]> {
+function grouped(unhanded: FunctionValues['params'][number]['unhanded'], verb: 'handed' | 'returned' | 'held'): ReadonlyMap<string, string[]> {
   const groups = new Map<string, string[]>();
   for (const one of unhanded) {
     const said = one.tier === 1

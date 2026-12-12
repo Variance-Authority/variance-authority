@@ -15,7 +15,8 @@ import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
-import { BINDING, valuesOf, type ParameterValues } from './grow-values.js';
+import { BINDING } from './grow-values-notes.js';
+import { valuesOf, type ParameterValues } from './grow-values.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
 import type { GrowAreaOf, GrowRegion } from './grow-area.js';
 
@@ -109,13 +110,14 @@ export function valuesRead(
     // kept only part of it.
     const incomplete = stopping.filter(({ partial, notes }) => partial || notes.some((note) => note.endsWith('…'))).length;
     const reaching = stopping.filter((one) => one.notes.length > 0);
-    // A function of no parameter and no local a call returned into that no story noted a value of has nothing to say.
-    if (reaching.length === 0 && own !== undefined && own.parameters.length === 0 && !own.guards.some((guard) => guard.returned != null)) return [];
+    // A function of no parameter and no guard of a value no parameter holds that no story noted a value of has nothing to say.
+    if (reaching.length === 0 && own !== undefined && own.parameters.length === 0 && !own.guards.some((guard) => guard.site != null)) return [];
     const reached = new Set(reaching.map((one) => one.case)).size;
     // What a partial story dropped may hold a move, so one that kept no note of the function is told too.
     const calls = ran.filter((one) => one.partial || (one.notes ?? []).length > 0).map((one) => ({ ...one, notes: one.notes ?? [] }));
     // A parameter and each path below it are axes of the states: an object handed again may hold another state there.
-    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => own!.parameters.includes(BINDING.exec(guard.name)![0])), calls, limit);
+    // A value no parameter holds, a call's or a local's, is no axis.
+    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => guard.site == null && own!.parameters.includes(BINDING.exec(guard.name)![0])), calls, limit);
     return [{
       ...at,
       stories: reached,

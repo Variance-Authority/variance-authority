@@ -63,7 +63,7 @@ pub fn cut_with(grammar: Grammar, source: &str, walk: fn(Node, &str, &mut Vec<Bl
         let table = Utf16::new(source);
         blocks.iter_mut().for_each(|block| table.block(block));
     }
-    Some(Cut { code: source.to_owned(), header_at: 0, header_byte: 0, source_digest: digest::of_string(source), blocks, digests, module: false })
+    Some(Cut { code: source.to_owned(), header_at: 0, header_byte: 0, source_digest: digest::of_string(source), blocks, digests, sites: Default::default(), module: false })
 }
 
 /// One top-level declaration, `children[at]`, as the TypeScript reader

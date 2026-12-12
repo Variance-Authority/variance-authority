@@ -292,7 +292,7 @@ function weigh(o) { if (o.size === 0 || !o.tags || o.constructor === undefined) 
     expect(runInContext('[got, trapped]', context)).toEqual([1, 0]);
   });
 
-  it('says what a call returned into a local a guard tests, after its declaration, and nothing of one no guard tests', async () => {
+  it('says what a value no parameter holds was where a guard reads it, on its function\'s entry, and nothing of one no guard reads', async () => {
     const source = `const split = (s) => s.split(' ').filter(Boolean);
 async function box(value) { const parts = split(value), kept = split(value); const got = await Promise.resolve(value); if (parts.length === 0 || !got) return null; return kept }`;
     const engine = probeLog.createEngine(false, probeSet.probeSet);
@@ -304,22 +304,78 @@ async function box(value) { const parts = split(value), kept = split(value); con
 
     await runInContext("box('a b')", context);
 
-    // A note stands on the stop of the visit taped before it, and `split` was taped last: what it returned stands on `box`'s.
+    // A note stands on the step its function's entry marked, whatever the tape took since: `split` and the resume were taped after it.
     const { tape, notes, rows } = tap.read();
-    for (const name of ['parts', 'got']) {
-      const [taped] = notes.find(([, , text]) => text.startsWith(`returned ${name}=`))!;
+    for (const site of ['parts@2:124', 'got@2:147']) {
+      const [taped] = notes.find(([, , text]) => text.startsWith(`returned ${site}=`))!;
       const before = instrumented.blocks.find((block) => block.ordinal === (tape[taped - 1]! & 0x7fffffff) - rows.bases[0]!);
       expect(before).toMatchObject({ name: 'box', path: 'entry' });
     }
 
     expect(notes.map(([, , text]) => text).filter((text) => !text.startsWith('holds '))).toEqual([
       "handed value='a b'",
-      // Said after the whole declaration, so after both its calls; the module's bindings took the refs before it.
-      'returned parts=ref3 Array(2)',
-      "returned got='a b'",
+      // Said where the guard reads it, by its name and the line and column it starts at, on the step box's entry marked;
+      // the module's bindings took the refs before it. A chain's next link (`.filter` of what `split` returned) is no guard.
+      'returned parts@2:124=ref3 Array(2)',
+      "returned got@2:147='a b'",
       "handed s='a b'",
       "handed s='a b'",
     ]);
+  });
+
+  it('says each value a guard read once a case, keeps a call\'s receiver, and changes nothing the guard reads', () => {
+    const source = `const o = { v: 7, get() { return this.v } };
+function walk(xs) { let at = null; for (const x of xs) { at = x; if (at) {} } return at }
+function read() { return o.get() ?? 0 }`;
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const context = createContext({ __VA__: tap.root });
+    runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+
+    expect(runInContext('[walk([1, 2, 3, 0]), walk([1, 5]), read()]', context)).toEqual([0, 5, 7]);
+    expect(tap.read().notes.map(([, , text]) => text).filter((text) => text.startsWith('returned '))).toEqual([
+      'returned at@2:70=1',
+      'returned at@2:70=2',
+      'returned at@2:70=3',
+      'returned at@2:70=0',
+      // A second entry reads `1` again: the case has said it, so it is not said twice.
+      'returned at@2:70=5',
+      'returned get@3:26=7',
+    ]);
+  });
+
+  it('spends no room on a value a guard read that the case has said, so a later value is said', () => {
+    const source = `function walk(xs) { let at = null; for (const x of xs) { at = x; if (at) {} } return at }
+function take(v) { return v }`;
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const context = createContext({ __VA__: tap.root, limit: storyTap.NOTE_LIMIT });
+    runInContext(instrument(source, 'fixture.js')!.code, context, { filename: 'fixture.js' });
+    // One value reaches the guard more times than the case has room for notes, then a second one does.
+    runInContext('walk([...Array(limit + 1).fill(1), 2]); take(3)', context);
+    const notes = tap.read().notes.map(([, , text]) => text);
+    expect(notes.filter((text) => text.startsWith('returned '))).toEqual(['returned at@1:70=1', 'returned at@1:70=2']);
+    expect(notes).toContain('handed v=3');
+  });
+
+  it('spells no value a guard read once the tape has no room for it', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    engine.use(engine.open('case'));
+    const tap = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    let asked = 0;
+    const scope = { __VA__: tap.root, [Symbol.for('variance-authority.story.kind')]: [() => void (asked += 1)] };
+    listen(tap, scope);
+    const context = createContext(scope);
+    runInContext(instrument('function fill(n) { return n }\nfunction step() { const o = {}; if (o) return o }', 'fixture.js')!.code, context, { filename: 'fixture.js' });
+
+    for (let call = 0; call <= storyTap.NOTE_LIMIT; call += 1) runInContext('fill(1)', context);
+    asked = 0;
+    for (let call = 0; call < 8; call += 1) runInContext('step()', context);
+
+    // Past the room the value is not spelled at all, so no framework is asked what it is.
+    expect(asked).toBe(0);
   });
 
   it('reads a path below a string as the code does, and runs no trap and no inherited field to name the value at a path', () => {
