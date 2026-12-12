@@ -264,6 +264,6 @@ fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, 
         entry.clone_from(&graph.entries[at]);
     }
     let packages = state.manifests.iter().zip(reads).map(|(package, reads)| reads.or_else(|| kept_reads.get(package.directory.as_str()).map(|&reads| reads.clone()))).collect::<Option<Vec<_>>>();
-    let inputs = resolving.kept.zip(packages).and_then(|(kept, packages)| notes.inputs(attributes.filter(|_| !resolving.unmarked), kept.env.clone(), kept.tsconfig.clone(), packages));
+    let inputs = resolving.kept.zip(packages).and_then(|(kept, packages)| notes.inputs(attributes.filter(|_| !resolving.unmarked), kept.env.clone(), kept.tsconfig.clone(), &kept.entrypoints, packages));
     Some((entries, inputs))
 }

@@ -9,6 +9,8 @@
  * numbers are made.
  */
 
+import type { NativeOrientEntrypoint, NativeOrientRoles } from './native-orient-roles.js';
+
 /**
  * One name another package takes. Its share is of every use the package
  * exporting it gets from outside, so it says what part of that package the
@@ -345,7 +347,7 @@ export interface NativeOrientMapListing {
    * resolving under the `tsconfig` the scan did; `null` when there is no index.
    * `workspaces` is whether the root declares workspaces, which keeps it off the map.
    */
-  prepareOrientMap?(root: string, index: string, workspaces: boolean, tsconfig?: string | false): Promise<NativeOrientMapPrepared | null>;
+  prepareOrientMap?(root: string, index: string, workspaces: boolean, tsconfig?: string | false, entrypoints?: readonly NativeOrientEntrypoint[]): Promise<NativeOrientMapPrepared | null>;
 }
 
 /** The addon's code-map calls, kept apart from the scanner's other calls. */
@@ -355,14 +357,18 @@ export interface NativeOrientMaps {
    * scan's listing to carry: git lists the checkout for the map. `scanned` is a
    * scan that ran and git could not list, so none is asked for. `null` when
    * there is no index. `workspaces` is whether the root declares workspaces, which
-   * keeps it off the map. `tsconfig` is the one the scan that built the index resolved under.
+   * keeps it off the map. `tsconfig` is the one the scan that built the index resolved under;
+   * `entrypoints` what the root config declares, where the roots no manifest offers start.
    */
-  prepareOrientMap?(root: string, index: string, scanned: boolean | null | undefined, workspaces: boolean, tsconfig?: string | false): Promise<NativeOrientMapPrepared | null>;
+  prepareOrientMap?(root: string, index: string, scanned: boolean | null | undefined, workspaces: boolean,
+    tsconfig?: string | false, entrypoints?: readonly NativeOrientEntrypoint[]): Promise<NativeOrientMapPrepared | null>;
   /** One page of the code map kept beside the index at `index`, the top one without `area`; `null` when none is kept, or one of a format this reader does not know. */
   orientMapPage?(index: string, area?: string | null): NativeOrientMapAnswer | null;
   orientLayers?(index: string): NativeOrientLayers | null;
   /** The shipped files kept beside the index at `index`; `null` when none are kept. */
   orientShipped?(index: string): NativeOrientShipped | null;
+  /** The roles of the files under `from` kept beside the index at `index`, with the first `limit` loose ends; `null` when none are kept. */
+  orientRoles?(index: string, from: string | null, files: readonly string[] | null, limit: number): NativeOrientRoles | null;
   /** The declared roles in the index at `index`, checked against the shipped files kept beside it; `null` when either is missing. */
   checkDeclaredRoles?(index: string): Promise<NativeDeclaredRoleCheck | null>;
 }

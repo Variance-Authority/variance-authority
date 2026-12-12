@@ -280,10 +280,27 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
   const ran = runIn(scratch, command, cwd);
   let repeating: Repeating | undefined;
+  // How many runs go at once: one, once runs at once are found to collide.
+  // An ask that keeps the unbroken run an earlier ask ran alone runs as that one did.
+  let width = reuse.unbroken !== undefined && kept.alone === true ? 1 : CONCURRENCY;
   try {
-    repeating = repeatedRun(ran, scratch, root, file, toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: row.site ?? block, operator: row.operator!, tests: [...reuse.needed[id]!] })), judging, CONCURRENCY);
+    const repeats = toRun.map(({ plan: { row, cut, block }, id }) => ({ path: cut.path, source: cut.source, span: row.site ?? block, operator: row.operator!, tests: [...reuse.needed[id]!] }));
+    repeating = repeatedRun(ran, scratch, root, file, repeats, judging, width);
     // Each test is judged or left out as the unbroken run says: the one an earlier ask kept while it answers, or one run now.
-    const unbroken = reuse.unbroken ?? (await baselineOf(ran, root, file, everyTest.map(([, test]) => test), command, policy, Math.min(CONCURRENCY, toRun.length)));
+    const tests = everyTest.map(([, test]) => test);
+    const wide = reuse.unbroken === undefined ? await baselineOf(ran, root, file, tests, command, policy, Math.min(width, toRun.length)) : { unbroken: reuse.unbroken, collided: false };
+    let { unbroken } = wide;
+    // Runs at once that collide, on a port or a folder a command takes for itself, leave a test stopped in some copies: when one run alone keeps more tests, the ask runs one at a time.
+    if (wide.collided) {
+      // The run alone goes with nothing beside it: the run that repeats cases would take the same port or folder.
+      await repeating.stop();
+      const { unbroken: alone } = await baselineOf(ran, root, file, tests, command, policy, 1);
+      if (leftOut(alone) < leftOut(unbroken)) {
+        width = 1;
+        unbroken = alone;
+      }
+      repeating = repeatedRun(ran, join(scratch, 'alone'), root, file, repeats, judging, width);
+    }
     if ('refused' in unbroken) return unbroken;
     const { deadline } = unbroken;
     everyTest.forEach(([each], at) => {
@@ -371,19 +388,24 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     };
     const settling = apart.slice(0, planned.length);
     // A rolling pool: a slot takes the next break as soon as its run ends, so one break that runs to its deadline holds only its own slot.
-    const pool = Math.min(CONCURRENCY, settling.length);
+    const pool = Math.min(width, settling.length);
     let next = 0;
     await Promise.all(Array.from({ length: pool }, async () => {
       while (next < settling.length) await settle(settling[next++]!);
     }));
     const seamless = seamed === undefined ? kept.seamless === true : !seamed;
-    await keepVerdicts(keptAsk, { deadline, ...(canary === undefined ? {} : { canary }), ...(seamless ? { seamless } : {}), tests: unbroken.learnt, verdicts: learnt });
+    await keepVerdicts(keptAsk, { deadline, ...(canary === undefined ? {} : { canary }), ...(seamless ? { seamless } : {}), ...(width === 1 ? { alone: true } : {}), tests: unbroken.learnt, verdicts: learnt });
   } finally {
     // The run that repeats cases is over before its scratch goes, however this ended.
     await repeating?.stop();
     await rm(scratch, { recursive: true, force: true });
   }
   return answer(runs, performance.now() - verifyStart);
+}
+
+/** How many tests an unbroken run leaves out, every one where it was refused. */
+function leftOut(unbroken: Unbroken | ExtremeRefusal): number {
+  return 'refused' in unbroken ? Number.POSITIVE_INFINITY : unbroken.left.filter((why) => why !== undefined).length;
 }
 
 /** Why no run may start: a configured cache root every run would record into, or a platform that cannot stop what a run started. */
@@ -416,31 +438,33 @@ function runIn(scratch: string, command: readonly [string, ...string[]], cwd: st
 /**
  * `width` runs with nothing broken, at once as the breaks run, whether each
  * test stopped in each of them, undefined where a run's record does not say,
- * and what each test read.
+ * and what each test read; `collided` when a test stopped in some of the runs
+ * and not in the others.
  * Refused when the command cannot start or is still running after the
  * unbroken deadline. `deadline` is what a break may take.
  */
-async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy, width: number): Promise<Unbroken | ExtremeRefusal> {
+async function baselineOf(ran: ReturnType<typeof runIn>, root: string, file: string, tests: readonly NativeJourneyCase[], command: readonly [string, ...string[]], policy: ExtremePolicy, width: number): Promise<{ readonly unbroken: Unbroken | ExtremeRefusal; readonly collided: boolean }> {
   const begun = performance.now();
   const runs = await Promise.all(Array.from({ length: width }, () => ran({}, policy.unbrokenDeadline)));
   const elapsed = performance.now() - begun;
   try {
-    if (runs.some(({ served }) => served === undefined)) return { refused: `\`${command[0]}\` could not be started: no such command` };
-    if (runs.some(({ served }) => served!.late)) return { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' };
+    if (runs.some(({ served }) => served === undefined)) return { unbroken: { refused: `\`${command[0]}\` could not be started: no such command` }, collided: false };
+    if (runs.some(({ served }) => served!.late)) return { unbroken: { refused: 'the command was still running with nothing broken after ten minutes, so it was stopped: ask with a command that runs the one test' }, collided: false };
     const exit = runs.find(({ served }) => served!.exit !== 0)?.served!.exit ?? runs[0]!.served!.exit;
     const ends = tests.map((test) => runs.map(({ served, cache }) => ({ ...judgedBy(root, file, test, cache), exit: served!.exit })));
     const left = ends.map((each) => policy.leftOut(each, exit));
+    const collided = ends.some((each) => policy.collides(each));
     const cases = new Map(tests.map((test, at) => [test.name, Math.max(1, ...ends[at]!.map((end) => end.cases ?? 0))]));
     if (left.every((why) => why !== undefined)) {
       const why = tests.map((test, at) => `${test.name}: ${left[at]}`).join('; ');
-      return { refused: `no test of ${file} ends with nothing broken in a record the command leaves (exit ${exit}), so no break can be judged: ${why}. Run the tests with a command that records them, such as the runner under \`variance\`, and alone to see why one stops` };
+      return { collided, unbroken: { refused: `no test of ${file} ends with nothing broken in a record the command leaves (exit ${exit}), so no break can be judged: ${why}. Run the tests with a command that records them, such as the runner under \`variance\`, and alone to see why one stops` } };
     }
     // What each test read, from the first run whose record says.
     const learnt = new Map(tests.map((test, at) => {
       const reads = runs.reduce<TestRead | undefined>((found, { cache }) => found ?? readBy(root, file, test, cache, cases.get(test.name)! > 1), undefined);
       return [test.name, { reads, cases: cases.get(test.name)!, ...(left[at] === undefined ? {} : { left: left[at] }) }] as const;
     }));
-    return { deadline: caseBreaks.deadlineAfter(policy.deadline, elapsed), left, cases, learnt };
+    return { unbroken: { deadline: caseBreaks.deadlineAfter(policy.deadline, elapsed), left, cases, learnt }, collided };
   } finally {
     await Promise.all(runs.map(({ cache }) => rm(cache, { recursive: true, force: true })));
   }

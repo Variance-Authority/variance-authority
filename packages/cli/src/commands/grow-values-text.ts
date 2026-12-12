@@ -3,11 +3,14 @@
  * The values section of `variance grow --function` as text: under each
  * function, every parameter with the classes its cases handed, then the
  * classes none handed that a guard tells apart, grouped by the guard and its
- * line, one sent where no handed value went before a conflation; then each
- * call whose return a guard tests, with what it returned, read the same way;
+ * line, one sent where no handed value went before a conflation, each with
+ * the fast-check arbitrary that generates it where there is one; then each
+ * value no parameter holds that a guard reads, a call's or a local's, with
+ * what it returned or held where the guard read it, read the same way;
  * then the states its calls reached by those guards, and those none reached,
- * and the moves a mounted component made between the reached ones, and those
- * none made. Over an area with no change named, only what none handed.
+ * and the moves a mounted component, or an object handed to plain calls, made
+ * between the reached ones, and those none made. Over an area with no change
+ * named, only what none handed, with its arbitraries.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -28,7 +31,7 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
       continue;
     }
     if (one.stories === 0) {
-      const names = one.params.map((param) => param.name);
+      const names = [...new Set(one.params.map((param) => param.name))];
       const run = one.record === undefined || one.record.length === 0
         ? 'no case of the record ran it, so no story can say'
         : `run ${one.record.join(', ')} with ${STORY_VARIABLE}=1 to record one`;
@@ -43,10 +46,11 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
     for (const param of one.params) {
       const handed = param.handed.map((kind) => `${kind.class} ×${kind.cases}`).join(', ');
       const unnoted = param.unnoted === undefined ? '' : `; ${plural(param.unnoted, 'case', 'cases')} noted ${/^[^.[]+/u.exec(param.name)![0]} and not ${param.name}, so no class is named as not handed`;
-      const verb = param.returned === undefined ? 'handed' : 'returned';
+      // A local no call returned into once is said with what it held where the guard read it; a call, with what it returned.
+      const verb = param.site === undefined ? 'handed' : param.local === true && param.returned === undefined ? 'held' : 'returned';
       const name = param.returned === undefined ? param.name : `${param.name} = ${param.returned}`;
       lines.push(`    ${name}: ${handed === '' ? `no story noted it${unnoted}` : `${verb} ${handed}${unnoted}`}`);
-      for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`      ${said}: ${classes.join(', ')}`);
+      for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`      ${said}: ${classes.join('; ')}`);
     }
     if (one.states !== undefined) lines.push(...statesText(one.states));
   }
@@ -55,7 +59,7 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
 
 /**
  * The area's functions, in file and line order: no more than `limit` of those with a class none handed, each with
- * only those classes, then a count of the rest, and apart from them those whose guards were not read, the
+ * only those classes and their arbitraries, then a count of the rest, and apart from them those whose guards were not read, the
  * generators, those no story reached with the test files that record them, and those no case ran.
  */
 export function areaValuesText(values: readonly FunctionValues[], limit: number): readonly string[] {
@@ -74,7 +78,7 @@ export function areaValuesText(values: readonly FunctionValues[], limit: number)
       for (const param of one.params) {
         const verb = param.returned === undefined ? 'handed' : 'returned';
         const name = param.returned === undefined ? param.name : `${param.name} = ${param.returned}`;
-        for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`    ${name}: ${said}: ${classes.join(', ')}`);
+        for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`    ${name}: ${said}: ${classes.join('; ')}`);
       }
     }
     if (missed.length > limit) lines.push(`${plural(missed.length - limit, 'more function')} not handed one; --limit widens it, and --format json lists every one.`);
@@ -108,25 +112,25 @@ function statesText({ axes, reached, missing, unreached, moves }: FunctionStates
 
 /** The moves made, each with its cases, then those no case made, then the calls no move is read of. */
 function movesText(moves: NonNullable<FunctionStates['moves']>, said: (outcomes: FunctionStates['reached'][number]['outcomes']) => string): readonly string[] {
-  if (!('made' in moves)) return ['      moves between them unread: no two of them are shown for a known component instance'];
+  if (!('made' in moves)) return ['      moves between them unread: no two of them are shown for a known component instance or object'];
   const { made, missing, unmade, undecided, unread } = moves;
   return [
     ...made.map((move) => `      moved from ${said(move.from)} to ${said(move.to)}: ${move.cases.map((one) => one.name).join(', ')}`),
     ...missing.map((move) => `      no case moved from ${said(move.from)} to ${said(move.to)}`),
     ...(unmade > missing.length ? [`      and ${plural(unmade - missing.length, 'more move', 'more moves')} no case made; --limit widens it`] : []),
     ...(undecided === 0 ? [] : [`      ${plural(undecided, 'more move', 'more moves')} unread: the stories do not show whether a case made ${undecided === 1 ? 'it' : 'them'}`]),
-    ...(unread === 0 ? [] : [`      moves of ${plural(unread, 'call', 'calls')} unread: no component instance is known for ${unread === 1 ? 'it' : 'them'}`]),
+    ...(unread === 0 ? [] : [`      moves of ${plural(unread, 'call', 'calls')} unread: no component instance, nor object a guard reads below, is known for ${unread === 1 ? 'it' : 'them'}`]),
   ];
 }
 
 /** The unhanded classes by the guard that tells them apart, in their order. */
-function grouped(unhanded: FunctionValues['params'][number]['unhanded'], verb: 'handed' | 'returned'): ReadonlyMap<string, string[]> {
+function grouped(unhanded: FunctionValues['params'][number]['unhanded'], verb: 'handed' | 'returned' | 'held'): ReadonlyMap<string, string[]> {
   const groups = new Map<string, string[]>();
   for (const one of unhanded) {
     const said = one.tier === 1
       ? `not ${verb}, sent where no ${verb} value went at line ${one.line} (${one.guard})`
       : `not ${verb}, read as the ${verb} ${one.conflated} at line ${one.line} (${one.guard})`;
-    (groups.get(said) ?? groups.set(said, []).get(said)!).push(one.class);
+    (groups.get(said) ?? groups.set(said, []).get(said)!).push(one.arbitrary === undefined ? one.class : `${one.class} = ${one.arbitrary}`);
   }
   return groups;
 }

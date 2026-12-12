@@ -172,7 +172,7 @@ variance layers  [--against <index>] [--package <name>]... [--root <path>] [--fo
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
 variance report  [--config <path>] [--format text|json|html [--embed-images]] [--subject <id>] [--exit-zero-on-changes] [<report>...]
-variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--area <id>] [--declarations] [--budget <tokens|none>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]
+variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--area <id>] [--roles <folder>] [--declarations] [--budget <tokens|none>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]
 variance distill [--test <name>] [--file <path> | --from <dir>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json|jsonl]
 variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]
 variance proves  --file <path> [--name <name>] [--source <path>] -- <command>...
@@ -1614,6 +1614,10 @@ paths relative to each directory, where `*` matches within one path segment and
 A directory with no entry points declared starts from every file under it, and
 the first line prints that. A pattern that matches no file is named.
 
+The same declaration starts production in the code map, beside each package
+manifest's entries: `variance ask orient --roles <folder>` reads a file they
+reach as production, and a file no root and no test reaches as a loose end.
+
 To leave a part of the repository out of the count — a marketing site nothing
 measures, say — declare the repository root as the directory (`"."`), with a
 pattern for each top-level directory you do count. What the patterns do not
@@ -1640,7 +1644,7 @@ parts each package's coverage over its own regions (the figures are
 illustrative):
 
 ```text
-coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests
+coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests; `own` is a share of every source file in the package's folder, or in its declared entry points and what they import, generated code, helpers and files no suite loaded among them
                  regions  coverage  own ≤1 hop  own further  consumers only  nothing  unit   e2e    by
   packages/cli   9,790    81.9%     38.2%       43.7%        0.0%            18.1%    72.4%  41.0%
   packages/help  2,327    88.9%     21.4%       57.7%        9.8%            11.1%    79.1%  12.3%  packages/cli 229
@@ -1650,6 +1654,13 @@ run only by other packages' tests
     tools/            210  packages/cli 210
       uses-of.ts      32   packages/cli 32
       uses.ts         28   packages/cli 28
+what nothing ran, by file
+  packages/cli/                   1,772
+    src/generated/parser.js       1,204
+    src/commands/coverage.ts      311
+    in files no suite loaded      257
+  packages/help/                  258
+    src/tools/render.ts           258
 ```
 
 Every share is over the package's own regions, test files left out, and the
@@ -1678,6 +1689,15 @@ left out. A package here is a row of the table, and a file belongs to the
 deepest one that holds it, so a suite kept at the repository root belongs to
 `.` and everything it runs elsewhere is another package's. `--format json`
 lists every file under `ownership`.
+
+The list after it names the files behind the *nothing* column: for the five
+packages some test ran with the most of it, the package's figure, the five
+files holding the most regions no case called into, and what files no suite
+loaded hold. *Own* is a share of every source file in the package's folder, or
+in its declared entry points and what they import, generated code and helpers
+among them, so a low share can be one file, and the list names it first. The
+files and the line for what no suite loaded add up to the package's figure.
+Under `--at-distance` it names the files behind *not in band* instead.
 
 Owning a region is not the same as testing it closely. A package's own
 integration test can reach a helper four imports down, and an import chain can

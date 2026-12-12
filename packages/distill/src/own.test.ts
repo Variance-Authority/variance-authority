@@ -14,6 +14,8 @@ type Block = TestCoverage['modules'][number]['blocks'][number];
  */
 interface Module {
   readonly by?: readonly string[];
+  /** Each build that read the module, by the test files that evaluated it there: one row each, in place of `by`. */
+  readonly builds?: readonly (readonly string[])[];
   readonly barrel?: boolean;
   readonly entered?: readonly number[];
 }
@@ -29,8 +31,7 @@ function read(
     version: 3,
     instrumentation: 'fixture-instrumentation',
     tests: [{ file: FILE, complete: true, preconditions: [] }, { file: OTHER, complete: true, preconditions: [] }],
-    modules: Object.entries(modules).map(([file, module]) => {
-      const by = module.by ?? [FILE];
+    modules: Object.entries(modules).flatMap(([file, module]) => (module.builds ?? [module.by ?? [FILE]]).map((by) => {
       const root: Block = {
         ordinal: 0, kind: 'module', digest: `${file}#root`, name: '', path: '', source: true,
         testFiles: by, loadedBy: by, startLine: 1, endLine: 10,
@@ -40,7 +41,7 @@ function read(
         source: true, testFiles: by, startLine: 2, endLine: 2,
       };
       return { file, sourceDigest: file, instrumented: true, blocks: module.barrel === true ? [root] : [root, run] };
-    }),
+    })),
   };
   const execution: ExecutionIndex = {
     tests: [
@@ -213,6 +214,15 @@ describe('distillFile with the imports given', () => {
     );
 
     expect(causes(result)).toEqual({ 'src/editor.ts': { kind: 'import', importer: 'src/dialog.ts', imported: 'src/editor.ts', reach: 'subject' } });
+  });
+
+  it.each([[[FILE], [OTHER]], [[OTHER], [FILE]]])('keeps the edge into a module one build of the file evaluated, whichever row the record keeps last', (...builds) => {
+    const result = read(
+      { 'src/dialog.ts': USED, 'src/mocked.ts': { ...USED, builds }, 'src/editor.ts': NEVER },
+      { [FILE]: ['src/dialog.ts', 'src/mocked.ts'], 'src/dialog.ts': ['src/editor.ts'], 'src/mocked.ts': ['src/editor.ts'] },
+    );
+
+    expect(causes(result)).toEqual({ 'src/editor.ts': { kind: 'shared', parts: FILE } });
   });
 
   it('keeps the edge into an automocked module, which the file still evaluated', () => {

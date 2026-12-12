@@ -13,6 +13,19 @@ A published name that nothing imports is a different answer, not an empty list:
 `PagesOptions` [interface] is published and nothing in this workspace imports it; a namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted. docs_symbol has its signature and what is written above it.
 ```
 
+When such a name is a Java or Kotlin class, each type it extends or implements
+that another file imports follows on its own line, since a call through that
+type may reach the class by dispatch, which no import shows. The count leaves
+out the files that implement the type too:
+
+```
+`PortImpl` names `Port` as its supertype, declared at app/src/main/java/com/acme/app/Port.java:3, which 1 other file imports: a call through `Port` may reach `PortImpl` by dispatch, which no import shows. `variance ask uses --name Port` lists those.
+```
+
+The supertype is the one the class's own file resolves its name to, through an
+import, a wildcard import or its own package; a name written with its package, and a type outside
+the workspace, add no line.
+
 The imports inside the package that declares the name are counted and listed
 apart from the ones from other packages, under `Source, inside <package>:` and
 `Source, from other packages:`, and the same for tests and stories; the first

@@ -82,10 +82,10 @@ describe('variance grow over an area, with no function named', () => {
     expect(text).toContain([
       'Values: 2 of 3 functions were not handed a value a guard tells apart.',
       '  packages/a/src/charge.ts:1 charge, 2 stories',
-      '    n: not handed, sent where no handed value went at line 2 (n > 0): 0, neg, NaN, undefined, null',
-      '    s: not handed, sent where no handed value went at line 3 (s as a condition): \'\', undefined, null',
+      '    n: not handed, sent where no handed value went at line 2 (n > 0): 0 = fc.constant(0); neg = fc.double({ max: -Number.MIN_VALUE, noNaN: true }); NaN = fc.constant(Number.NaN); undefined = fc.constant(undefined); null = fc.constant(null)',
+      '    s: not handed, sent where no handed value went at line 3 (s as a condition): \'\' = fc.constant(\'\'); undefined = fc.constant(undefined); null = fc.constant(null)',
       '  packages/a/src/charge.ts:6 fee, 2 stories',
-      '    f: not handed, sent where no handed value went at line 7 (f > 0): 0, neg, NaN, undefined, null',
+      '    f: not handed, sent where no handed value went at line 7 (f > 0): 0 = fc.constant(0); neg = fc.double({ max: -Number.MIN_VALUE, noNaN: true }); NaN = fc.constant(Number.NaN); undefined = fc.constant(undefined); null = fc.constant(null)',
       '  1 more function whose guards tell apart nothing no case handed.',
     ].join('\n'));
   });
@@ -95,7 +95,7 @@ describe('variance grow over an area, with no function named', () => {
     storied();
     const text = (await grow(root, '--file', CHARGE, '--limit', '1')).out;
     expect(text).toContain([
-      '    s: not handed, sent where no handed value went at line 3 (s as a condition): \'\', undefined, null',
+      '    s: not handed, sent where no handed value went at line 3 (s as a condition): \'\' = fc.constant(\'\'); undefined = fc.constant(undefined); null = fc.constant(null)',
       '  1 more function not handed one; --limit widens it, and --format json lists every one.',
     ].join('\n'));
     expect(text).not.toContain('fee, 2 stories');

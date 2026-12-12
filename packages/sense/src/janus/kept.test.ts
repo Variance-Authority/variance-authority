@@ -115,6 +115,13 @@ describe('kept verdicts', () => {
     await keepVerdicts(ask, { deadline: 1000, tests: new Map(), verdicts: [] });
     expect((await keptVerdicts(ask, ['t'])).seamless).toBeUndefined();
   });
+
+  it('say the ask ran one run at a time once an ask did, its runs at once colliding, and no longer once a later ask ran wide', async () => {
+    await keepVerdicts(ask, { deadline: 1000, alone: true, tests: new Map(), verdicts: [] });
+    expect((await keptVerdicts(ask, ['t'])).alone).toBe(true);
+    await keepVerdicts(ask, { deadline: 1000, tests: new Map(), verdicts: [] });
+    expect((await keptVerdicts(ask, ['t'])).alone).toBeUndefined();
+  });
 });
 
 describe('what kept verdicts leave an ask to run', () => {

@@ -35,7 +35,7 @@ impl Fires {
     }
 }
 
-impl Walker {
+impl Walker<'_> {
     /// The probe expression for a region: `__va(n)` for its own ordinal, or, on
     /// a transformed text, one call for each authored region it fires — and
     /// `void 0` for a region it fires none of, which only the project wrote.

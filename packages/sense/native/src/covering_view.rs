@@ -2,7 +2,7 @@
 
 // compass: variance-authority.reach
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::Serialize;
 
@@ -103,6 +103,8 @@ pub(super) struct View<'a> {
     pub(super) tests: Vec<Case<'a>>,
     pub(super) stopped: Option<Vec<u32>>,
     pub(super) loaders: Vec<u32>,
+    /// A region's own loaders by its row, `loadedIn` in `reverse.ts`: absent leaves it [`View::loaders`].
+    pub(super) region_loaders: HashMap<usize, Vec<u32>>,
     pub(super) owns_load: bool,
 }
 
@@ -268,16 +270,20 @@ impl<'a> View<'a> {
         let mut tests = BTreeSet::new();
         let mut overwritten = BTreeSet::new();
         let mut loaded = false;
+        let mut loaders = BTreeSet::new();
         for block in blocks {
-            loaded |= block.loaded && self.owns_load;
+            if block.loaded && self.owns_load {
+                loaded = true;
+                loaders.extend(self.region_loaders.get(&block.at).unwrap_or(&self.loaders));
+            }
             tests.extend(self.journey.members(block.called).ok()?);
             overwritten.extend(self.journey.overwritten(block).ok()?);
         }
         if tests.iter().chain(&overwritten).any(|test| *test as usize >= self.tests.len()) {
             return None;
         }
-        let loaders =
-            if loaded { self.loaders.iter().copied().filter(|row| !tests.contains(row)).collect() } else { Vec::new() };
+        let mut loaders: Vec<_> = loaders.into_iter().filter(|row| !tests.contains(row)).collect();
+        loaders.sort_by(|a, b| self.case_order(*a, *b));
         let stopped = self.stopped.as_ref().map(|rows| {
             rows.iter().copied().filter(|row| !tests.contains(row) && !overwritten.contains(row)).collect()
         });

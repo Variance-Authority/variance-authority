@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { classOf, handedOf, valuesOf, type ParameterGuard } from './grow-values.js';
+import { handedOf } from './grow-values-notes.js';
+import { classOf, valuesOf as valuesGiven, type ParameterGuard } from './grow-values.js';
+
+/** The classes alone: each class's arbitrary is `grow-arbitraries.test.ts`'s to pin. */
+const valuesOf = (...args: Parameters<typeof valuesGiven>): ReturnType<typeof valuesGiven> => valuesGiven(...args).map((param) => ({
+  ...param,
+  handed: param.handed.map(({ arbitrary: _, ...one }) => one),
+  unhanded: param.unhanded.map(({ arbitrary: _, ...one }) => one),
+}));
 
 const ABOVE_ZERO: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '>', literal: '0', line: 2 };
 const NOT_S: ParameterGuard = { name: 's', subject: 'value', test: 'truthy', line: 3 };
@@ -231,10 +239,12 @@ describe('the values of a function\'s parameters', () => {
   });
 
   it('lists a local a call returned into after the parameters, and reads no class from a returned note cut at the tap\'s length', () => {
-    const EMPTY: ParameterGuard = { name: 'parts', subject: 'length', test: 'compare', operator: '===', literal: '0', line: 3, returned: 'split(value)' };
-    const notes = ["handed value='a b'", 'returned parts=ref1 Array(2)', "returned parts='abc…"];
-    const [value, parts] = valuesOf(['value'], [EMPTY], [{ case: 'a', notes }]);
+    const EMPTY: ParameterGuard = { name: 'parts', subject: 'length', test: 'compare', operator: '===', literal: '0', line: 3, returned: 'split(value)', site: 'parts@3:7', local: true };
+    // A note of a site no guard names, or in a spelling before sites had their column, is not read.
+    const notes = ["handed value='a b'", 'returned parts@3:7=ref1 Array(2)', "returned parts@3:7='abc…", 'returned parts@3:9=null', 'returned parts@3=null', 'returned parts=null'];
+    const [value, parts, more] = valuesOf(['value'], [EMPTY], [{ case: 'a', notes }]);
     expect(value!.name).toBe('value');
-    expect(parts).toMatchObject({ name: 'parts', returned: 'split(value)', handed: [{ class: 'Array(n)', cases: 1 }] });
+    expect(parts).toMatchObject({ name: 'parts', site: 'parts@3:7', local: true, returned: 'split(value)', handed: [{ class: 'Array(n)', cases: 1 }] });
+    expect(more).toBeUndefined();
   });
 });

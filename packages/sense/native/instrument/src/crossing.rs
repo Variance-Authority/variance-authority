@@ -31,7 +31,7 @@ use oxc_ast::AstKind;
 
 use crate::walk::guarded::{bare, method_of};
 use oxc_ast_visit::{walk, Visit};
-use oxc_semantic::{Semantic, SemanticBuilder};
+use oxc_semantic::{Scoping, Semantic, SemanticBuilder};
 
 /// Each method that sends a function's source to a page, and the argument it sends.
 ///
@@ -60,15 +60,21 @@ pub const CROSSINGS: [(&str, usize); 8] = [
 /// Scope analysis is built only for a module that names a function at a
 /// crossing call; most modules write theirs at the call or cross nothing.
 pub fn crossing<'a>(program: &'a Program<'a>) -> HashSet<(u32, u32)> {
+    scoped(program).0
+}
+
+/// [`crossing`], with the program's scopes when it built them.
+pub fn scoped<'a>(program: &'a Program<'a>) -> (HashSet<(u32, u32)>, Option<Scoping>) {
     let mut sites = Sites { found: HashSet::new(), named: false, semantic: None };
     sites.visit_program(program);
     if !sites.named {
-        return sites.found;
+        return (sites.found, None);
     }
     let built = SemanticBuilder::new().with_build_nodes(true).build(program);
     let mut sites = Sites { found: sites.found, named: false, semantic: Some(&built.semantic) };
     sites.visit_program(program);
-    sites.found
+    let found = sites.found;
+    (found, Some(built.semantic.into_scoping()))
 }
 
 struct Sites<'s, 'a> {

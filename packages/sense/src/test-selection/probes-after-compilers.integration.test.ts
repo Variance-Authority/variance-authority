@@ -339,8 +339,8 @@ describe('a step ahead of the probes that changed the text a map carries for the
   ])('leaves the regions placed where `map: null` changed only lines none sits on, %s', async (_row, plugins) => {
     const code = await built(...plugins);
 
-    expect(code).toMatch(/__va(?:\$\d+)?\(2\);\s*return a;/);
-    expect(code).toMatch(/__va(?:\$\d+)?\(4\);\s*return 2/);
+    expect(code).toMatch(/__va(?:\$\d+)?\(2\);\s*return \(__vaL \|\| __vaT\)\(1, "<f", a\);/);
+    expect(code).toMatch(/__va(?:\$\d+)?\(4\);\s*return \(__vaL \|\| __vaT\)\(1, "<f", 2/);
   });
 
   it('charges no region at load for the columns a line `map: null` outgrew the file by', async () => {
@@ -348,7 +348,7 @@ describe('a step ahead of the probes that changed the text a map carries for the
 
     const code = await built(nulled('const a = 1;', longer), mapped(...BELOW_THE_REGIONS));
 
-    expect(code).toMatch(/__va(?:\$\d+)?\(2\);\s*return a;/);
+    expect(code).toMatch(/__va(?:\$\d+)?\(2\);\s*return \(__vaL \|\| __vaT\)\(1, "<f", a\);/);
     expect(code).not.toMatch(/\.T\(\);\s*__va(?:\$\d+)?\(\d/);
   });
 
