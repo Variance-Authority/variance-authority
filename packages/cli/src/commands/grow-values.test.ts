@@ -88,9 +88,10 @@ describe('variance grow --function, on what its cases handed', () => {
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain([
       '    value: handed str ×1, undefined ×1',
-      '      not handed, read as the handed undefined at line 3 (value ?? …): null',
+      '      not handed, read as the handed undefined at line 3 (value ?? …): null = fc.constant(null)',
       '    count: handed num ×2',
-      '      not handed, sent where no handed value went at line 2 (count > 0): 0, neg, NaN, undefined, null',
+      '      not handed, sent where no handed value went at line 2 (count > 0): 0 = fc.constant(0); neg = fc.double({ max: -Number.MIN_VALUE, noNaN: true }); '
+        + 'NaN = fc.constant(Number.NaN); undefined = fc.constant(undefined); null = fc.constant(null)',
     ].join('\n'));
   });
 
