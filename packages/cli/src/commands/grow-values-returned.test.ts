@@ -124,9 +124,9 @@ describe('variance grow --function, on what a guard read that no parameter holds
 
     const { out } = await grow(await charged(text), '--file', CHARGE, '--function', 'charge');
     expect(out).toContain(`    ${said} Array(1) ×1, Array(n) ×1\n`);
-    expect(out).toContain(`      not ${verb}, empty at line ${line} (lines.length > maxLines): Array(0)\n`);
+    expect(out).toContain(`      not ${verb}, empty at line ${line} (lines.length > maxLines): Array(0) = fc.array(fc.anything(), { maxLength: 0 })\n`);
     // The member read there still tells the nullish two apart.
-    expect(out).toContain(`      not ${verb}, sent where no ${verb} value went at line ${line} (a member of lines): undefined, null\n`);
+    expect(out).toContain(`      not ${verb}, sent where no ${verb} value went at line ${line} (a member of lines): undefined = fc.constant(undefined); null = fc.constant(null)\n`);
   });
 
   it('reads a member read of a local a call returned as a guard of it, and of a parameter as none', async () => {
