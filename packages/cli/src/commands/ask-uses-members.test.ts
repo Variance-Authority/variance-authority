@@ -194,21 +194,30 @@ describe('variance ask uses over a member', () => {
     expect(out).not.toContain('Members are read');
   });
 
-  it('says no line of a Java file is read for the uses of a Java member, and hands them to its language server', async () => {
+  it('lists the line of a Java file that calls a Java member through a parameter written as its type', async () => {
     const teller = 'lib/src/main/java/p/Teller.java';
     checkout({ ...JAVA_MEMBERS, [teller]: 'package p;\npublic class Teller {\n    void run(Accounts accounts) { accounts.closeAndSettle("a"); }\n}\n' });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
     const { code, out } = await run(['ask', 'uses', '--name', 'Accounts.closeAndSettle']);
     expect(code).toBe(EXIT_CLEAN);
-    expect(out).toMatch(new RegExp(`^${ACCOUNTS.replaceAll('.', '\\.')}:7 — Accounts$`, 'm'));
-    expect(out).toContain(
-      `Lines that use a member are read from JavaScript and TypeScript files only, so none is listed for \`Accounts\` at ${ACCOUNTS}:7.\n` +
-        `Ask the declaration's own language for them: its language server's find-references on \`Accounts.closeAndSettle\` at ${ACCOUNTS}:7.`,
-    );
-    // Teller.java's line does use it: saying no line does would be wrong, and TypeScript does not read Java.
-    expect(out).not.toContain('No line uses');
+    expect(out).toContain(`\`Accounts.closeAndSettle\`, declared at ${ACCOUNTS}:7, is used in 1 place:`);
+    expect(out).toMatch(/^lib\/src\/main\/java\/p\/Teller\.java:3 — (\S+, )?read$/m);
+    expect(out).not.toContain('read from JavaScript and TypeScript files only');
     expect(out).not.toContain("TypeScript's language service");
+  });
+
+  it('lists, in a consumer, the line that calls a member through a value written as the imported type', async () => {
+    const consumer = 'packages/lib/src/walk.ts';
+    checkout({
+      ...SCANNER,
+      [consumer]: "import type { Scanner } from './native.js';\n\nexport function walk(held: Scanner) {\n  return held.resolveThings?.('.');\n}\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Scanner', '--consumer', consumer]);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain("  3: export function walk(held: Scanner) {\n  4: return held.resolveThings?.('.');\n");
   });
 
   it('refuses a name nothing publishes, saying no source index is published, when the source index is gone', async () => {

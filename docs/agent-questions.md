@@ -61,7 +61,7 @@ language's tooling: TypeScript's language service for JavaScript and
 TypeScript. Members are read from JavaScript and TypeScript files and Java
 top-level types only, so a Python class's methods, a Rust struct's fields and
 `impl` methods and a Java nested type's members are not, and the lines that
-use a member are read from JavaScript and TypeScript only;
+use a member are read from JavaScript, TypeScript and Java files;
 top-level declarations are read in every language the index reads:
 JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. `symbol` answers a top-level
 declaration of the name first, in any of those languages, then each container

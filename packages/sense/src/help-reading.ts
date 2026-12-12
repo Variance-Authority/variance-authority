@@ -199,7 +199,7 @@ export interface MemberSite {
   /**
    * Every line that uses the member through a value whose type is written as
    * the container, by file in code units, then by line; absent for a
-   * container with no name, which no line can write, and outside the JavaScript and TypeScript files whose use lines are read.
+   * container with no name, which no line can write.
    */
   readonly uses?: readonly MemberUseSite[];
 }

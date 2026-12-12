@@ -99,6 +99,10 @@ pub struct Read {
     /// Every line that uses a name the file declares at its top level.
     #[serde(rename = "ownUses", skip_serializing_if = "Vec::is_empty")]
     pub own_uses: Vec<crate::help_own_uses::OwnUse>,
+    /// Every use of a member through a value whose type its line writes, for
+    /// a language whose reader records them: Java's ([`jvm_uses.rs`](./jvm_uses.rs)).
+    #[serde(rename = "memberUses", skip_serializing_if = "Vec::is_empty")]
+    pub member_uses: Vec<crate::help_member_uses::MemberUse>,
     /// Every member a top-level type declares, for a language whose reader
     /// records them: Java's ([`jvm_members.rs`](./jvm_members.rs)).
     #[serde(rename = "memberDeclarations", skip_serializing_if = "Vec::is_empty")]
@@ -121,6 +125,7 @@ impl Read {
             symbols: Vec::new(),
             harvested: false,
             own_uses: Vec::new(),
+            member_uses: Vec::new(),
             member_declarations: Vec::new(),
             size: None,
         }

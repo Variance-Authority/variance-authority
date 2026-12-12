@@ -61,7 +61,7 @@ pub(super) fn refresh(
     };
     // The cache shape's spelling is shared with reuse.ts.
     let shape =
-        format!("version 19\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
+        format!("version 20\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
     let mut digest = crate::digest::of_string(&shape);
     if tree.disk.is_some() {
         digest = crate::digest::of_string(&format!("not listed by git\n{digest}"));

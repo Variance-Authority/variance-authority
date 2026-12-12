@@ -71,7 +71,8 @@ To see how one importer uses the binding, pass its exact workspace path:
 `--file packages/lib/src/greet.ts` to choose among declarations named
 `greet`. The answer quotes numbered lines from the consumer when its text
 matches the index. It follows local aliases and labels possible namespace
-uses. Use the language service when the next reference depends on a type.
+uses. In a Java file the lines are the type's own references with
+the lines that use one of its members, as below. Use the language service when the next reference depends on a type.
 
 A site from another package names its package after the line. Under `Source,
 inside <package>:` the heading already names it, so the row leaves it off:
@@ -234,16 +235,8 @@ language server for one in another language, and each declaration's own type
 checker when they are written in more than one. An answer with no member
 prints none. Members are read from JavaScript and TypeScript files and Java top-level types only, so a
 member of a Python, Rust, Kotlin or Swift file or of a Java nested type is in no
-member answer. The lines
-that use a member are read from JavaScript and TypeScript only: for a
-declaration in a Java file, the answer says none is listed for it, and when
-every declaration is in one, two lines replace the three and name the
-declaration for its language server's find-references:
-
-```
-Lines that use a member are read from JavaScript and TypeScript files only, so none is listed for `Accounts` at lib/src/main/java/p/Accounts.java:7.
-Ask the declaration's own language for them: its language server's find-references on `Accounts.closeAndSettle` at lib/src/main/java/p/Accounts.java:7.
-```
+member answer. The lines that use a member are read for every member an answer
+lists, in JavaScript, TypeScript and Java files alike.
 
 When the source index holds files of those languages, a last line names them
 and sends you to their language server, as under `symbol`.
@@ -260,6 +253,17 @@ or `export { … } from`, to the file that declares it, so `Props.size` and
 A binding that shadows an annotated one is no use. A member of a class that
 writes `implements Props` is listed under `Props.size` as an `implement`; a
 static member is not, since `implements` types the instance.
+
+In a Java file the same holds with Java's spelling. A use is a call or a field
+read through a value whose type the file writes as the plain name: a field, a
+parameter, a local, a `catch`, a `for` or a resource variable, `this.field`, a
+cast `(Ledger) x` or `new Ledger()`; a field assigned or incremented is a
+write. A call or a field through the type's own name, `Presence.fail()`, is a
+static use. A local or a parameter shadows a field from its declaration on. A
+class that `extends` or `implements` the type, or an anonymous class created as
+it, lists each of its methods that is not `static` as an `implement` of the
+member it names. A value declared `var`, a generic's type argument, a dotted
+type name and a nested type are not read.
 
 What a type checker infers is not read: a value returned by a call, a generic
 or a mapped type, a value narrowed or copied without an annotation, and a type

@@ -33,7 +33,6 @@ use crate::help_usage::{importers_from, kind_of};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::{Ownership, NO_OWNER};
 use crate::read::Lines;
-use crate::read_any::{language_of, Language};
 
 /// One member declaration of a parse: its name, what it is to its container,
 /// the lines from its name to its end, the container it is `on`, and the doc
@@ -92,8 +91,7 @@ pub struct MemberSite {
     pub doc: Option<String>,
     /// Every use of the member through a value whose type is written as its
     /// container, ordered by file in code units, then by line; absent for a
-    /// container with no name, which no line can write, and for a file whose
-    /// use lines are not read ([`uses_read`]).
+    /// container with no name, which no line can write.
     pub uses: Option<Vec<MemberUseSite>>,
 }
 
@@ -237,12 +235,6 @@ pub(crate) fn members_of_row<'a>(layer: &'a Layer, row: usize) -> Vec<(&'a str, 
     members
 }
 
-/// Whether the lines of `file` that use a member are read: only the module
-/// reader records them, so a member of a Java file has no use lines to list.
-pub(crate) fn uses_read(file: &str) -> bool {
-    matches!(language_of(file), Some(Language::Module) | None)
-}
-
 /// Each declaration of `name` on a named container given its uses: the
 /// member-use rows of member `name` whose type is written as the container, in
 /// the declaring file, or as the name an import of it binds, in a file that
@@ -252,7 +244,7 @@ fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [MemberSit
     let mut origins: Vec<(String, String)> = Vec::new();
     let mut of: Vec<Option<usize>> = Vec::new();
     for site in found.iter() {
-        if site.on == A_TYPE_LITERAL || site.on == A_CLASS || !uses_read(&site.at) { of.push(None); continue; }
+        if site.on == A_TYPE_LITERAL || site.on == A_CLASS { of.push(None); continue; }
         let origin = origins.iter().position(|(at, on)| *at == site.at && *on == site.on).unwrap_or_else(|| {
             origins.push((site.at.clone(), site.on.clone()));
             origins.len() - 1

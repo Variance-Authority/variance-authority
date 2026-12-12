@@ -250,10 +250,15 @@ fn importers_of(owners: &Ownership, layers: &[Layer], wanted: &Wanted, deepest: 
 }
 
 /// The lines the parse at `row` uses its top-level binding `local` on, as the
-/// scan recorded them with the file's parse, in line order.
+/// scan recorded them with the file's parse: each line that names it, and each
+/// that reaches a member through a value whose type is written as it, once
+/// each, in line order.
 fn bound_lines(layer: &Layer, row: usize, local: &str) -> Vec<u32> {
     let (text, parses) = (&layer.stored, &layer.parses);
-    parses.own_uses.range(row).filter(|&at| text.text(parses.own_use_name.at(at)) == local).map(|at| parses.own_use_line.at(at)).collect()
+    let named = parses.own_uses.range(row).filter(|&at| text.text(parses.own_use_name.at(at)) == local).map(|at| parses.own_use_line.at(at));
+    let through = parses.member_uses.range(row).filter(|&at| text.text(parses.member_use_of.at(at)) == local).map(|at| parses.member_use_line.at(at));
+    let lines: std::collections::BTreeSet<u32> = named.chain(through).collect();
+    lines.into_iter().collect()
 }
 
 /// The wants one name a request takes answers: a module that escapes whole

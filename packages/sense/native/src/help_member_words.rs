@@ -10,15 +10,13 @@
 // compass: variance-authority.report.agent-surface
 
 use crate::compact::Layer;
-use crate::help_members::{indexed_extensions, uses_read, MemberSite, A_CLASS, A_TYPE_LITERAL};
+use crate::help_members::{indexed_extensions, MemberSite, A_CLASS, A_TYPE_LITERAL};
 use crate::help_surface::Surface;
 use crate::read_any::{language_of, Language};
 
 /// What the index reads members from, as a sentence names it.
 pub(crate) const READ_FROM: &str = "JavaScript and TypeScript files and Java top-level types";
 
-/// What the lines that use a member are read from: the files [`uses_read`] answers for.
-pub(crate) const USES_READ_FROM: &str = "JavaScript and TypeScript files";
 
 /// What holds the members the index does not read, by the language of its files, in the order a reader is looked for.
 const UNREAD: [(Language, &str); 5] = [
@@ -56,10 +54,6 @@ pub(crate) fn said(site: &MemberSite, name: &str, surface: Surface<'_>) -> Strin
     // Laid out as a top-level declaration is: its line, its doc, then a blank line before what follows.
     let said = [site.text.as_deref(), site.doc.as_deref()].into_iter().flatten().collect::<Vec<_>>();
     let declared = if said.is_empty() { String::new() } else { format!("{}\n\n", said.join("\n")) };
-    let uses = if uses_read(&site.at) {
-        format!("`{}` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.", surface.tool("uses"))
-    } else {
-        format!("Lines that use a member are read from {USES_READ_FROM} only: its language server's find-references on {}:{} names them.", site.at, site.line)
-    };
+    let uses = format!("`{}` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.", surface.tool("uses"));
     format!("{name}\na member of {container}, declared at {}:{}\n{declared}{uses}", site.at, site.line)
 }

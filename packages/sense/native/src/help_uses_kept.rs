@@ -8,12 +8,13 @@ use std::collections::BTreeSet;
 
 use crate::harvest::is_bound;
 use crate::help_declared::DeclaredName;
-use crate::help_members::{uses_read, MemberSite, A_CLASS, A_TYPE_LITERAL};
+use crate::help_members::{MemberSite, A_CLASS, A_TYPE_LITERAL};
 use crate::help_surface::{Surface, Value};
-use crate::help_member_words::{member_stop, USES_READ_FROM};
+use crate::help_member_words::member_stop;
 use crate::help_symbol_answer::{declaration_kind_order, kept_as, unread_line};
 use crate::help_symbol_published::joined_sites;
 use crate::help_usage::{importers, Asked};
+use crate::read_any::{language_of, Language};
 
 use super::{list_kinds, list_own, more_line, narrow, nearest, order_line, places, Asking, Counts};
 
@@ -142,17 +143,14 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[MemberSite]) -> Ve
         }
         _ => (member.to_owned(), "the declaration you mean".into(), format!("the declaration you mean, each listed above with its file and line (`{}` narrows the declarations to one package)", surface.input("package"))),
     };
-    // Only the module reader records use lines: a declaration elsewhere has none to list, and its own language server answers for it.
-    let unread: Vec<_> = members.iter().filter(|site| !uses_read(&site.at)).map(|site| format!("`{}` at {}:{}", site.on, site.at, site.line)).collect();
-    let unread_line = format!("Lines that use a member are read from {USES_READ_FROM} only, so none is listed for {}.", unread.join(", "));
-    if unread.len() == members.len() {
-        lines.extend([String::new(), unread_line, format!("Ask the declaration's own language for them: its language server's find-references on {reference}.")]);
-    } else {
-        let (checker, ask) = if unread.is_empty() {
-            ("TypeScript's language service's", "Ask TypeScript for those: its language service's find-references")
-        } else {
-            lines.extend([String::new(), unread_line]);
-            ("each declaration's own language server's", "Ask the declaration's own language's type checker for those: its find-references")
+    {
+        // Whose type checker answers, as `checkerOf` in `packages/help/src/tools/members.ts` picks it:
+        // TypeScript's for JavaScript and TypeScript alone, the language's own for one other, each one's own for several.
+        let languages: BTreeSet<_> = members.iter().map(|site| language_of(&site.at).unwrap_or(Language::Module).name()).collect();
+        let (checker, ask) = match (languages.len(), languages.contains("module")) {
+            (1, true) => ("TypeScript's language service's", "Ask TypeScript for those: its language service's find-references"),
+            (1, false) => ("its language server's", "Ask the declaration's own language for those: its language server's find-references"),
+            _ => ("each declaration's own language server's", "Ask the declaration's own language's type checker for those: its find-references"),
         };
         lines.extend([
             String::new(),
