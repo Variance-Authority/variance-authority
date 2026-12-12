@@ -45,20 +45,26 @@ export interface ScopeAnswer {
 }
 
 /**
- * What a folder's answer reads next, or why it is refused: a reader that could not read the record, or a folder no
- * run of `read` loaded a file under. The files are those of the rows shown, the only ones read as an area.
+ * What a folder's or a test's answer reads next, or why it is refused: a reader that could not read the record, a
+ * folder no run of `read` loaded a file under, or a test none of whose cases it could choose. The files are those of
+ * the rows shown, the only ones read as an area. `asked` names the test as the answer says it: the file, and the case
+ * the reader chose by the name asked, as `ask grep --test --name` does, numbered as the record numbers it.
  */
 export function scopePlan(
   scopes: readonly string[],
   read: readonly string[],
   listed: NativeScopeRead | { readonly unread: string },
-): { readonly refusal: string } | { readonly listed: NativeScopeRead; readonly files: readonly string[] } {
-  if ('unread' in listed) return { refusal: `\`${scopes.join('`, `')}\` was not read: ${listed.unread}.` };
+  enteredBy?: { readonly file: string; readonly name?: string },
+): { readonly refusal: string } | { readonly listed: NativeScopeRead; readonly files: readonly string[]; readonly asked?: string } {
+  const chose = ('unread' in listed ? undefined : listed.chose) ?? enteredBy?.name;
+  const asked = enteredBy === undefined ? undefined : `${enteredBy.file}${chose === undefined ? '' : `:${chose}`}`;
+  if ('unread' in listed) return { refusal: `\`${(asked === undefined ? scopes : [asked]).join('`, `')}\` was not read: ${listed.unread}.` };
+  if (listed.unchosen != null) return { refusal: `${listed.unchosen} Read: ${read.join(', ')}.` };
   const [empty] = listed.empty;
   if (empty !== undefined) {
     return { refusal: `\`${empty}\` is a folder that holds no recorded source file: no run of ${read.join(', ')} loaded a file under it. Ask with a folder that holds source a suite ran.` };
   }
-  return { listed, files: [...new Set(listed.rows.map((row) => row.file))].sort(codeUnitOrder) };
+  return { listed, files: [...new Set(listed.rows.map((row) => row.file))].sort(codeUnitOrder), ...(asked === undefined ? {} : { asked }) };
 }
 
 /**

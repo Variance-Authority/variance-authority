@@ -112,17 +112,13 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     // bound: the files a kept `proves` verdict judged, one store per ask of `proves`.
     judged: [...strength.keys()],
   });
-  // A name chooses the case that holds it, as `ask grep --test --name` does: the answer names the case it chose.
-  const chose = ('unread' in listed ? undefined : listed.chose) ?? request.enteredBy?.name;
-  const asked = request.enteredBy === undefined ? undefined : `${request.enteredBy.file}${chose === undefined ? '' : `:${chose}`}`;
-  const plan = scopePlan(asked === undefined ? request.scopes : [asked], read, listed);
+  const plan = scopePlan(request.scopes, read, listed, request.enteredBy);
   if ('refusal' in plan) throw new OperatorError(plan.refusal);
-  if (plan.listed.unchosen != null) throw new OperatorError(`${plan.listed.unchosen} Read: ${read.join(', ')}.`);
   const area = plan.files.length === 0 ? undefined : await readArea({ ...request, scopes: [], files: plan.files });
   const values = area === undefined ? [] : valuesRead(request.root, area.now, area.cuts, request.limit, {
     entries: stories,
     route: (path) => readRoute(request.root, path, { said: true }),
   });
-  const scope = { ...(asked === undefined ? { under: request.scopes } : { enteredBy: asked }), ...scopeAnswer(plan.listed, area?.now, values, strength) };
+  const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength) };
   return { read, refused, scope };
 }
