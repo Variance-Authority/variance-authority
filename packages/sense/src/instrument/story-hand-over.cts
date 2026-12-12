@@ -21,6 +21,8 @@ interface Saying {
   /** Put `text` on the step of the visit taped before it, or, given `step`, on the step marked under that key. */
   put(text: string, step?: string): string;
   room(kind: 'handed' | 'gave'): boolean;
+  /** Whether a note of `kind` would have room, counting nothing. */
+  open(kind: 'handed'): boolean;
   /** Count a note that was not kept. */
   unnote(): void;
   /** The step the last visit stands on: how many visits were taped before it, 0 when the tape dropped one. */
@@ -86,9 +88,11 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
 
   // What each guard site passed in this case, as it is said with an object's ref aside: a site notes each once, on the
   // step of the entry that first passed it, and only when it was noted, so a value past the room is said in a later case.
+  // A value the case has said takes no room: a loop that passes one value again and again leaves it for the next.
   let passing = new Set<string>();
   const passed = (module: ModuleId, region: number, site: string, value: unknown): void => {
-    if (!room(region)) return;
+    // Past the room no value is read; the pass is counted as lost.
+    if (!open(region)) return void room(region);
     let said: string;
     try {
       said = handed.said([site.slice(1)], [value]).join(', ');
@@ -97,7 +101,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       return;
     }
     const key = `${module}\0${region}\0${said.replace(/^([^=]*)=ref\d+ /u, '$1=')}`;
-    if (passing.has(key)) return;
+    if (passing.has(key) || !room(region)) return;
     passing.add(key);
     // `returned parts@4:7=ref1 Array(3)`, on the step its function's entry marked.
     saying.put(`returned ${said}`, `${module}\0${region}`);
@@ -108,6 +112,13 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     if (parts === undefined) return saying.room('handed');
     const into = parts.here();
     return region !== 0 && into !== undefined && parts.room(into, 'handed');
+  };
+
+  // Whether a `handed` note would have room, counting nothing.
+  const open = (region: number): boolean => {
+    if (parts === undefined) return saying.open('handed');
+    const into = parts.here();
+    return region !== 0 && into !== undefined && parts.open(into, 'handed');
   };
 
   const hand = (module: ModuleId, region: number, names: string, values: readonly unknown[]): void => {

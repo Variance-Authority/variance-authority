@@ -203,7 +203,7 @@ export async function answerConfigless(
         return closed.verdict === 'accepted' ? EXIT_CLEAN : EXIT_REVIEW;
       }
       const [{ grow }, { formatGrow }] = await Promise.all([import('./grow.js'), import('./grow-text.js')]);
-      streams.out(formatGrow(await grow(parsed), parsed.format));
+      streams.out(formatGrow(await grow(parsed), parsed.format, parsed.limit));
       return EXIT_CLEAN;
     }
 

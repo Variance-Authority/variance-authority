@@ -116,7 +116,9 @@ fn a_member_of_a_path_tests_it_and_a_local_that_holds_a_path_is_the_path() {
 #[test]
 fn a_local_written_or_of_a_path_written_holds_no_path() {
     let source = "export function f(o: { a?: object; b?: object }) {\n  let a = o.a;\n  a = {};\n  const b = o.b;\n  o.b = {};\n  return a.x || b.y;\n}\n";
-    assert_eq!(guards(source), Vec::<String>::new());
+    // Neither guards a path; the local written again is a value of its own, guarded where it is read.
+    assert_eq!(guards(source), ["f a value member 6"]);
+    assert_eq!(sites(source), ["a a@6:10"]);
 }
 
 #[test]
@@ -254,4 +256,11 @@ fn a_local_read_at_two_places_is_one_binding_and_two_locals_sharing_a_name_are_t
     let source = "export function f(a: string) {\n  let n = count(a);\n  n += 1;\n  if (n) return 1;\n  if (n > 2) return 2;\n  { const b = g(); if (b) return 4; }\n  { const b = h(); if (b) return 5; }\n  return read() ?? 0;\n}\n";
     // A call is no binding: its site is all it is.
     assert_eq!(bindings(source), ["n n@4:7 n@2:7", "n n@5:7 n@2:7", "b b@6:24 b@6:11", "b b@7:24 b@7:11"]);
+}
+
+#[test]
+fn a_local_declared_to_hold_a_parameter_s_path_and_written_again_is_guarded_where_it_is_read() {
+    let source = "export function f(input: { base?: object }, fallback: object) {\n  let base = input.base;\n  base = get(base);\n  return base ?? fallback;\n}\n";
+    assert_eq!(sites(source), ["base base@4:10"]);
+    assert_eq!(wrapped(source), ["base@4:10"]);
 }

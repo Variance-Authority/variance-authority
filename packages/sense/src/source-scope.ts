@@ -28,6 +28,7 @@ import type { FileRecord } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { ParseKey, Parsed } from './cache.js';
 import { keyFor, parseWay } from './files.js';
+import { nativePaths } from './package-owner.js';
 import { directoryOf, type Entrypoints } from './test-selection/entrypoints.js';
 
 /** One part of the repository, as the files it is made of. */
@@ -42,6 +43,13 @@ export interface SourceScope {
   readonly files: readonly string[];
 }
 
+/** `from` spelt from the repository root, `''` for the root; refused when it climbs out. */
+export function scopeDirectory(from: string): string {
+  const dir = directoryOf(from);
+  if (dir === undefined) throw new Error(`"${from}" is not a directory inside the repository`);
+  return dir;
+}
+
 /**
  * The files `from` reaches along the recorded imports, from its declared entry
  * points or, without them, from every file under it. Without `from`, every file.
@@ -49,8 +57,7 @@ export interface SourceScope {
 export function sourceScope(records: readonly FileRecord[], from?: string, entrypoints?: Entrypoints): SourceScope {
   const all = records.map((record) => record.file).sort(codeUnitOrder);
   if (from === undefined) return { seeds: 'everything', files: all };
-  const dir = directoryOf(from);
-  if (dir === undefined) throw new Error(`"${from}" is not a directory inside the repository`);
+  const dir = scopeDirectory(from);
 
   const under = dir === '' ? all : all.filter((file) => file.startsWith(`${dir}/`));
   if (under.length === 0) throw new Error(`the source index holds no file under "${from}"; spell the directory from the repository root`);
@@ -58,16 +65,10 @@ export function sourceScope(records: readonly FileRecord[], from?: string, entry
   let seeds = under;
   let unmatched: string[] | undefined;
   if (patterns !== undefined) {
-    const at = dir === '' ? '' : `${dir}/`;
-    unmatched = [];
-    const matched = new Set<string>();
-    for (const pattern of patterns) {
-      const glob = globOf(pattern);
-      const hits = under.filter((file) => glob.test(file.slice(at.length)));
-      if (hits.length === 0) unmatched.push(pattern);
-      for (const hit of hits) matched.add(hit);
-    }
-    seeds = [...matched];
+    // Which files a pattern starts at is the addon's, as the code map reads it.
+    const starts = nativePaths().entrypointStarts(dir, patterns, under);
+    unmatched = patterns.filter((_, at) => starts[at]!.length === 0);
+    seeds = [...new Set(starts.flat())].map((at) => under[at]!);
   }
 
   const byFile = new Map(records.map((record) => [record.file, record]));
@@ -135,22 +136,14 @@ export function matchesGlob(pattern: string, path: string): boolean {
   return globOf(pattern).test(path);
 }
 
-// `**` followed by a slash is any number of directories, `**` at the end is
-// anything, `*` a run within one segment and `?` one character. Nothing else is
-// special.
+const globs = new Map<string, RegExp>();
+
+// The pattern is spelled once, in the addon's `entrypoints.rs`.
 function globOf(pattern: string): RegExp {
-  let source = '';
-  for (let at = 0; at < pattern.length; at += 1) {
-    const char = pattern[at]!;
-    if (pattern.startsWith('**/', at)) {
-      source += '(?:[^/]*/)*';
-      at += 2;
-    } else if (pattern.startsWith('**', at) && at + 2 === pattern.length) {
-      source += '.*';
-      at += 1;
-    } else if (char === '*') source += '[^/]*';
-    else if (char === '?') source += '[^/]';
-    else source += char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  let glob = globs.get(pattern);
+  if (glob === undefined) {
+    glob = new RegExp(nativePaths().entrypointGlob(pattern), 'u');
+    globs.set(pattern, glob);
   }
-  return new RegExp(`^${source}$`, 'u');
+  return glob;
 }
