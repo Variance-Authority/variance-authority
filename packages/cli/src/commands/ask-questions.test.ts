@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GIT, HELP_TOOLS, orient, RECORDED } from '@variance-authority/help/tools';
+import { HELP_TOOLS, orient, RECORDED } from '@variance-authority/help/tools';
+import { GIT_READERS } from './ask-source.js';
 import { COSTS_TOOLS, REVIEW_TOOLS, TOOLS, VANTAGE_TOOLS, toolByName, verbOf } from '@variance-authority/mcp/tools';
 import { questions } from './ask-questions.js';
 import { takes } from './asking.js';
@@ -68,13 +69,15 @@ describe('the questions', () => {
   });
 
   it('lists workspace questions with the evidence they need', () => {
-    // Each section is read from the set dispatch routes by, so a recorded or Git
+    // Each section is read from the set dispatch answers from, so a recorded or Git
     // question is listed under the evidence it reads, never left to the source.
     const recorded = RECORDED.filter((tool) => tool.name !== orient.name).map(verbOf);
     expect(listed('ABOUT RECORDED TESTS')).toEqual(recorded);
-    expect(listed('ABOUT CHANGES IN GIT')).toEqual(GIT.map(verbOf));
+    const git = HELP_TOOLS.filter((tool) => Object.hasOwn(GIT_READERS, tool.name)).map(verbOf);
+    expect(git).toHaveLength(Object.keys(GIT_READERS).length);
+    expect(listed('ABOUT CHANGES IN GIT')).toEqual(git);
     expect(listed('ABOUT THE WORKSPACE SOURCE')).toEqual(HELP_TOOLS.map(verbOf).filter((verb) =>
-      !recorded.includes(verb) && !GIT.map(verbOf).includes(verb)));
+      !recorded.includes(verb) && !git.includes(verb)));
     expect(questions()).toContain('Recorded test questions read what a supported runner recorded.');
     expect(questions()).toContain('Git questions read the checkout and its history.');
     expect(questions()).toContain('`grep --test` needs a recording.');

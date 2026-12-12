@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { generationSourceIndex, readNamedTree, readSearchForAnswer, readWorkspaceForAnswer, workspaceGeneration, type AnsweringOptions, type Unopened } from '@variance-authority/help';
-import { answerSearch, concurrentOf, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, importingOf, intersection, namesWanted, plannedIn, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
+import { answerSearch, concurrent, concurrentOf, containment, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, importingOf, intersection, namesWanted, plannedIn, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
 import { spellingOf, type Tool, type Tree } from '@variance-authority/mcp/tools';
 import { sourceIndexPath } from '@variance-authority/sense';
 import { taintFile as readTaintFile, type Taint } from '@variance-authority/sense/taint';
@@ -164,3 +164,12 @@ export async function concurrentSource(root: string, input: Readonly<Record<stri
   const read = concurrentOf(root, mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name), plannedIn(input));
   return { answer: () => formatConcurrent(read, spellingOf(invocationOf({ root }))), at: undefined };
 }
+
+/**
+ * The questions that read Git, each with the reader that answers it: dispatch
+ * answers from it, and the listing names these questions as reading Git.
+ */
+export const GIT_READERS: Readonly<Record<string, (root: string, input: Readonly<Record<string, unknown>>) => Answering | Promise<Answering>>> = {
+  [containment.name]: containmentSource,
+  [concurrent.name]: concurrentSource,
+};

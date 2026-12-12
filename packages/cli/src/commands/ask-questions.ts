@@ -1,6 +1,7 @@
-import { firstSentence, GIT, HELP_TOOLS, orient, RECORDED } from '@variance-authority/help/tools';
+import { firstSentence, HELP_TOOLS, orient, RECORDED } from '@variance-authority/help/tools';
 import { COSTS_TOOLS, REVIEW_TOOLS, TOOLS, VANTAGE_TOOLS, verbOf } from '@variance-authority/mcp/tools';
 import { VANTAGE_VARIABLE } from '@variance-authority/vantage';
+import { GIT_READERS } from './ask-source.js';
 import { takes, type Asked } from './asking.js';
 
 /**
@@ -11,7 +12,7 @@ import { takes, type Asked } from './asking.js';
  */
 export function questions(): string {
   const recordedTests = RECORDED.filter((tool) => tool.name !== orient.name);
-  const gitQuestions = GIT;
+  const gitQuestions = HELP_TOOLS.filter((tool) => Object.hasOwn(GIT_READERS, tool.name));
   const sourceQuestions = HELP_TOOLS.filter((tool) =>
     !recordedTests.some((recorded) => recorded.name === tool.name) &&
     !gitQuestions.some((git) => git.name === tool.name),

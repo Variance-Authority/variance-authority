@@ -66,13 +66,6 @@ function dated(tool: Tool<Help>, unseen: boolean): Tool<Help> {
 export const RECORDED: readonly Tool<unknown>[] = [orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool];
 
 /**
- * The questions that read Git and nothing else: the checkout's worktrees, its
- * history and a mainline ref. A question that reads Git belongs here, so that
- * a listing of what each question needs reads it from one set.
- */
-export const GIT: readonly Tool<Help>[] = [containment, concurrent];
-
-/**
  * The questions that are asked alone, in the order they are meant to be asked in.
  * `HELP_TOOLS` is this order with `docs_intersection`, which crosses them.
  */
