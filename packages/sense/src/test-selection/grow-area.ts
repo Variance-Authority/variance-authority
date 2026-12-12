@@ -197,6 +197,8 @@ export interface GrowAreaOf {
   readonly regions: ReadonlyMap<string, GrowRegion>;
   readonly parts: ReadonlyMap<string, GrowRegion>;
   readonly rows: ReadonlyMap<string, GrowJoined>;
+  /** Whether a change or a function was named: with neither, nothing is touched, and every region is the area's. */
+  readonly changed: boolean;
 }
 
 /**
@@ -320,7 +322,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
     effectsUnread: [...[...(ask.effects ?? [])].flatMap(([file, effects]) => ('unread' in effects ? [{ file, reason: effects.unread }] : [])), ...unaddressed]
       .sort((one, other) => codeUnitOrder(one.file, other.file) || codeUnitOrder(one.reason, other.reason)),
   };
-  return { area, regions, parts, rows: new Map(all.map((row) => [growId(row.file, row.key), { file: row.file, region: row.region, callers: row.callers!, records: row.records, readings: row.readings }])) };
+  return { area, regions, parts, changed, rows: new Map(all.map((row) => [growId(row.file, row.key), { file: row.file, region: row.region, callers: row.callers!, records: row.records, readings: row.readings }])) };
 }
 
 /** The rows of `area` counted by kind, and how many of them are observability holes. */

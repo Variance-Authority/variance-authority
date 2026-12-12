@@ -359,3 +359,22 @@ fn a_region_whose_origin_a_compiler_moved_into_a_closure_fires_at_the_function_s
     let placed = place(authored, transformed, "a.js", &map(&points), 0, "a.js@00", false, false).expect("it parses");
     assert!(placed.cut.code.contains("function f(v) {__va(1),__va(2),__va(3);__vaL&&__vaL(1,\"^v\",f,v); const k = () => {"), "{}", placed.cut.code);
 }
+
+#[test]
+fn a_site_is_named_only_where_the_map_states_its_position() {
+    // Two calls of one name on one line: a transform moved the first by as many columns as stand between them.
+    let authored = "function f(ctx, k) { return (ctx.a.get(k) ?? 0) + (ctx.b.get(k) ?? 1) }\n";
+    let transformed = "function f(ctx, k) { return (/*012345678901234567*/ctx.a.get(k) ?? 0) + (ctx.b.get(k) ?? 1) }\n";
+    let prefix: Vec<_> = (0..30).map(|column| (0, column, 0, column)).collect();
+    // A map that states nothing past the moved text names no site: counted on from the last position it states, the
+    // first call would stand at the second's.
+    let placed = place(authored, transformed, "f.js", &map(&prefix), 0, "f.js@00", false, false).expect("it parses");
+    assert!(!placed.cut.code.contains("\"=get@"), "{}", placed.cut.code);
+    // One that states where each call came from names each at its own.
+    let mut points = prefix.clone();
+    points.extend([(0, 51, 0, 29), (0, 73, 0, 51)]);
+    let placed = place(authored, transformed, "f.js", &map(&points), 0, "f.js@00", false, false).expect("it parses");
+    let code = &placed.cut.code;
+    assert!(code.contains("__vaP(1,\"=get@1:30\",ctx.a.get(k))"), "{code}");
+    assert!(code.contains("__vaP(1,\"=get@1:52\",ctx.b.get(k))"), "{code}");
+}

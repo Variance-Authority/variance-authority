@@ -135,6 +135,7 @@ fn from_shape(read: crate::languages::shape::Read) -> Read {
         symbols: read.symbols,
         harvested: read.harvested,
         own_uses: read.own_uses,
+        member_declarations: read.member_declarations,
         unknown: read.unknown,
         size: read.size,
         ..Read::default()

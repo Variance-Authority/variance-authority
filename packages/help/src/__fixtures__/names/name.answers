@@ -150,6 +150,9 @@ Snapshot <masked>
 ## symbol --name Clock.now
 Clock.now
 a member of `Clock`, declared at packages/kit/src/clock.ts:4
+now(): number;
+The time now, in milliseconds.
+
 `variance-authority-help uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.
 Snapshot <masked>
 
@@ -173,6 +176,9 @@ Snapshot <masked>
 ## symbol --name Shape.area
 Shape.area
 a member of `Shape`, declared at packages/kit/src/shape.ts:4
+area(): number {
+The area the figure covers.
+
 `variance-authority-help uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.
 Snapshot <masked>
 

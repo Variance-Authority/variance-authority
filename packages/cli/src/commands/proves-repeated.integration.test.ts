@@ -81,6 +81,32 @@ describe.each<[string, readonly [string, ...string[]]]>([
     ]);
   }, 300_000);
 
+  it('charges no later attempt with what a stopped one asserts once it wakes, so a break that changes nothing reads survived', async () => {
+    const answer = rowsOf(await proves('test/late.case.ts', 'src/late.ts'));
+
+    // Negated or skipped, the condition slows the first wait past the attempt's deadline; the stopped body then fails `expected 2 to be 1` while the next attempt runs, which changes nothing and reads survived.
+    expect(answer.slice(0, 18)).toEqual([
+      'test/late.case.ts  in src/late.ts  1 test, 2 regions, 16 breaks in shared runs',
+      '',
+      '  src/late.ts:2-5  function waits  returns nothing  1/1 failed: 1 at test/late.case.ts:8',
+      '  src/late.ts:3  function waits  condition negated at column 7  0/1 proven; 1 hung',
+      '  src/late.ts:3  function waits  property `first` removed at column 23  0/1 proven; survived: waits twice for one',
+      '  src/late.ts:3  function waits  `1` → `2` at column 30  0/1 proven; survived: waits twice for one',
+      '  src/late.ts:3  function waits  property `second` removed at column 33  0/1 proven; survived: waits twice for one',
+      '  src/late.ts:3  function waits  `1` → `2` at column 41  0/1 proven; survived: waits twice for one',
+      '  src/late.ts:3  function waits  property `value` removed at column 44  1/1 proven: 1 at test/late.case.ts:10',
+      '  src/late.ts:3  function waits  `1` → `2` at column 51  1/1 proven: 1 at test/late.case.ts:10',
+      '  src/late.ts:4  function waits  property `first` removed at column 12  0/1 proven; 1 not reached',
+      '  src/late.ts:4  function waits  `1050` → `1051` at column 19  0/1 proven; 1 not reached',
+      '  src/late.ts:4  function waits  property `second` removed at column 25  0/1 proven; 1 not reached',
+      '  src/late.ts:4  function waits  `600` → `601` at column 33  0/1 proven; 1 not reached',
+      '  src/late.ts:4  function waits  property `value` removed at column 38  0/1 proven; 1 not reached',
+      '  src/late.ts:4  function waits  `2` → `3` at column 45  0/1 proven; 1 not reached',
+      '  src/late.ts:3  branch in waits  skipped  0/1 failed; 1 hung',
+      '  src/late.ts:3  branch in waits  always taken  0/1 failed; survived: waits twice for one',
+    ]);
+  }, 300_000);
+
   it('gives each break of a case that ends its closing clean attempt otherwise than its first a run of its own, so what one attempt left in the module does not read as noticing a later break', async () => {
     const answer = rowsOf(await proves('test/leak.case.ts', 'src/leak.ts'));
 

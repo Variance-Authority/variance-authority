@@ -15,7 +15,7 @@
 //! stand in for. A comparison is kept only with what [`spelled_literal`] spells, or, for a
 //! local's length, as a `bound` test: an order against what no literal spells, [`Bound`], which
 //! tells only the empty length apart, so the local's member reads are kept. A local
-//! declared to hold a parameter's path is that path, never passed through. A
+//! declared to hold a parameter's path and never written is that path, never passed through. A
 //! generator's guards are none, and nothing in a function whose text leaves the
 //! realm is: [`passes`].
 //!
@@ -102,7 +102,7 @@ struct Reads<'s> {
     params: HashSet<SymbolId>,
     /// The locals the function's own statements declare.
     declared: HashSet<SymbolId>,
-    /// The locals declared to hold a path of a parameter.
+    /// The locals declared to hold a path of a parameter and never written.
     holding: HashSet<SymbolId>,
     /// The objects of each member written, deleted or updated, by span: a read there is a write's.
     targets: HashSet<(u32, u32)>,
@@ -177,7 +177,9 @@ impl<'a> Tests<'a> for Reads<'_> {
 
     fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, _: String) {
         if let (Expression::Identifier(it), Some(symbol)) = (bare(object), local.symbol_id.get()) {
-            if self.depth == 0 && self.symbol(it).is_some_and(|param| self.params.contains(&param)) {
+            // One written again holds what was written where a guard reads it, as the guard reader holds it too.
+            let written = self.scoping.get_resolved_references(symbol).any(|reference| reference.is_write());
+            if self.depth == 0 && !written && self.symbol(it).is_some_and(|param| self.params.contains(&param)) {
                 self.holding.insert(symbol);
             }
         }

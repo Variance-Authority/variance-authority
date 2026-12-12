@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { EXIT_CLEAN } from '../exit.js';
+import { ACCOUNTS, JAVA_MEMBERS } from './java-members.fixture.js';
 
 /**
  * `search` reaches a name no manifest publishes by what its documentation says,
@@ -86,5 +87,18 @@ describe('search over the documentation of unpublished exports', () => {
     const gate = await run(['ask', 'search', '--query', 'gate']);
     expect(gate.code).toBe(EXIT_CLEAN);
     expect(gate.out).not.toContain('hold.ts');
+  });
+
+  it('finds a Java method and a Java field by the words of their docs', async () => {
+    checkout(JAVA_MEMBERS);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const method = await run(['ask', 'search', '--query', 'settles its balance']);
+    expect(method.err).toBe('');
+    expect(method.out).toMatch(new RegExp(`^Accounts\\.closeAndSettle \\[member\\] — .* · ${ACCOUNTS}:7$`, 'mu'));
+    expect(method.out).toContain("this workspace's Java nested types were not read for them: a member there is for their language server's workspace symbols to find.");
+
+    const field = await run(['ask', 'search', '--query', 'ledger the accounts write to']);
+    expect(field.out).toMatch(new RegExp(`^Accounts\\.ledgerName \\[member\\] — .* · ${ACCOUNTS}:5$`, 'mu'));
   });
 });

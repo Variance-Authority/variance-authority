@@ -2483,6 +2483,14 @@ reason share a sentence by kind, and each hole keeps its own with the cases that
 stopped short of it. `whyUnentered(stopped)` closes each: unwalked, a hole, or
 neither when the record cannot tell.
 
+A region that ran only while its module evaluated names the cases whose files
+loaded the module. `loadedBy` in the options takes the test files the record
+says loaded it, `testFilesLoadingFromView(coverage, file)`, and `loadedIn` the
+ones it says loaded one region, `testFilesLoadingFromView(coverage, file,
+region)`; a region whose own set is empty takes the module's. A file that mocks
+the module is none of them. Without either, `relations` names the files that
+import the module.
+
 `coveringChange(index, changed)` reads the regions a set of changed lines falls
 in, each with its cases, its passengers and the cases that stopped short of it.
 With `addresses` set each region also carries the address the case index

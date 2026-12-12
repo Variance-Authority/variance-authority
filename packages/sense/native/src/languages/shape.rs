@@ -99,6 +99,10 @@ pub struct Read {
     /// Every line that uses a name the file declares at its top level.
     #[serde(rename = "ownUses", skip_serializing_if = "Vec::is_empty")]
     pub own_uses: Vec<crate::help_own_uses::OwnUse>,
+    /// Every member a top-level type declares, for a language whose reader
+    /// records them: Java's ([`jvm_members.rs`](./jvm_members.rs)).
+    #[serde(rename = "memberDeclarations", skip_serializing_if = "Vec::is_empty")]
+    pub member_declarations: Vec<crate::help_members::MemberDeclaration>,
     /// Bytes and lines, counted off the tree by [`size.rs`](./size.rs); absent
     /// for a file the grammar could not parse at all.
     // TODO: no region count, because no recorder cuts a Python, Rust, Swift or
@@ -117,6 +121,7 @@ impl Read {
             symbols: Vec::new(),
             harvested: false,
             own_uses: Vec::new(),
+            member_declarations: Vec::new(),
             size: None,
         }
     }

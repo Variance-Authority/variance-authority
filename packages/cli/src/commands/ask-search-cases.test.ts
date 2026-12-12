@@ -90,7 +90,7 @@ describe('variance ask search about the name a test ran under', () => {
 
     const { out } = await run(['ask', 'search', '--query', 'qqzzq', '--format', 'json']);
 
-    expect(JSON.parse(out).membersUnread).toEqual(['Rust']);
+    expect(JSON.parse(out).membersUnread).toEqual(['Rust files']);
     expect(await searched('--query', 'qqzzq')).toContain('Rust files were not read');
   });
 

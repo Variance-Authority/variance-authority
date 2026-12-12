@@ -28,6 +28,7 @@ A missing domain is unavailable, never an empty measurement.
 | current workspace source | Which lines in the files this path reaches match this pattern, or, past 20 of them, which folders and files hold them, below the first 10? Where none does, which does the nearest folder around the path reach? Where neither the path nor any folder around it holds a name as written, which lines hold it in another notation or a letter off? | `variance ask grep --query <pattern> --from <path> [--limit <n>] [--offset <n>]` | `docs_grep` on the workspace API server |
 | current workspace source | What is the name for the thing I can only describe, in the part of the repository I am working in? | `variance ask search --query <word> --from <path>` | `docs_search` on the workspace API server |
 | current workspace source | What are the parts of this repository, and which packages does each one put in front? | `variance ask orient [--area <id>]` | `docs_orient` with no `files` on the workspace API server |
+| current workspace source | Which files under this folder are production, test, support or a loose end, which roots reach them, and which file does nothing reach? | `variance ask orient --roles <folder> [--files <path>[,...]]` | `docs_orient` with `roles` on the workspace API server |
 | current workspace source | What do these files declare and on which lines, which declarations is a line in, which packages are they in, what crosses their edges, which tests ran them, and what calls into them? | `variance ask orient --files <path>[:<line>][,...]` | `docs_orient` on the workspace API server |
 | current workspace source | Which third-party packages can this file already use, does the code import them, and which [agent skills](tech-stack.md#read-the-skills-a-package-ships) do they ship? | `variance ask stack --from <path> [--limit <n>] [--offset <n>]` | `docs_stack` on the workspace API server |
 | a recorded test run | Which test has this title, however its file registers it? | `variance ask search --query <words>` | `docs_search` on the workspace API server |
@@ -57,8 +58,10 @@ checker of the declaration's language, so the answer names the declaration's
 `file:line`, or with several declarations the one you
 pick from its list, for find-references in that
 language's tooling: TypeScript's language service for JavaScript and
-TypeScript. Members are read from JavaScript and TypeScript files only, so a
-Python class's methods and a Rust struct's fields and `impl` methods are not;
+TypeScript. Members are read from JavaScript and TypeScript files and Java
+top-level types only, so a Python class's methods, a Rust struct's fields and
+`impl` methods and a Java nested type's members are not, and the lines that
+use a member are read from JavaScript and TypeScript only;
 top-level declarations are read in every language the index reads:
 JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. `symbol` answers a top-level
 declaration of the name first, in any of those languages, then each container
@@ -73,7 +76,8 @@ in a bundler's configuration resolves to no file.
 [The source scan's limits](source.md#limits) say what each
 leaves out.
 
-When the workspace also holds Python, Rust, Java, Kotlin or Swift files,
+When the workspace also holds Python, Rust, Kotlin or Swift files, or Java
+files, whose nested types are not read,
 an answer of `symbol` or `uses` that looked for members ends with a sentence
 that names those languages, whether or not it found one: a member of theirs
 is found by their language server's workspace symbols, then its
