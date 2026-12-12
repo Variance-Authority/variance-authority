@@ -1,19 +1,49 @@
 # Start with the question in front of you
 
-A reported symptom, a branch no test reached, or a retry that keeps slowing CI
-can start a change. Find where the work belongs, check what it reaches, and
-share what actually happened. Start at the decision you have now, including a
-run you need to explain or a pull request ready to review.
+A reported symptom, a failed test, or a review can start an investigation. Choose the
+question in front of you, from identifying uncertainty to making a decision and
+retaining evidence for the next change.
 
 ## Follow the change cycle
 
-| When | What you need to decide | Why this evidence helps | How to start |
-| --- | --- | --- | --- |
-| Choose what needs attention | Which behavior, case, or area should we investigate? | A report tells you what someone observed. Changes in Git describe recent work on the area. A retained series of runs can show which tests keep retrying and where recorded suite times rose or fell between commits. | Bring a reported symptom or read `git log -- <path>` for recent changes. [Inspect run history](view.md#what-each-tab-shows) from a share that keeps mainline records, or [inspect a gap in test coverage](path-lean-suite.md). |
-| Scope the change with others | Where does the work belong, and is it likely to meet someone else's? | Declarations, imports, and installed packages show where the behavior lives. The file and lines you plan to change can also reveal overlapping worktrees or open pull requests. | [Orient a coding agent](path-agent-orientation.md) or [find the implementation yourself](orientation.md). [Check concurrent work](agent-questions.md#route-from-the-evidence) with a mainline ref. |
-| Make and check the change | Which behavior needs a test, and which tests should run after the edit? | The [execution record](execution-record.md) names the cases that reached the code so you can read their assertions. The runner can use the record to focus the next run and add fresh evidence. | [Run the tests an edit needs](test-an-edit.md) with a [supported runner that records execution](supported-frameworks.md). |
-| Explain what happened | Where did execution differ or stop, and what did someone see? | Recorded comparisons can show where passing and failing runs diverged. A watcher can report live work, including a manual interaction with an instrumented app. A capture can show what changed on screen. | [Diagnose a failed or hung test](path-test-failure.md), [watch an application you use by hand](vantage.md#watch-an-application-you-use-by-hand), [measure a live page](presentation.md), or [compare variants](variations.md). |
-| Review and carry the result forward | What can we accept, and what should the next change be able to read? | The diff and CI record show what ran. A visual report puts rendered effects in front of a reviewer. An approved baseline or a published mainline record gives another change something to compare or select against. | [Review a pull request](path-code-review.md) or [review a visual change](path-visual-review.md). [Carry the execution record forward](record-lifecycle.md) for the next checkout. |
+### Find the uncertainty that matters
+
+What pressure, symptom, or risk makes the question worth investigating? Bring a
+report or [inspect run history](view.md#what-each-tab-shows) for retries and
+changes in recorded suite time.
+
+### State the intended outcome
+
+People decide what should change and which behavior must stay the same.
+[Authored tests](on-testing.md#tests-are-feedback-not-inventory) use assertions
+to check behavior. A [visual claim](../packages/report/README.md#check-a-run-against-what-you-said-you-were-doing)
+names a component or shape and can declare a limit on affected subjects.
+
+### Intervene and observe
+
+[Find the implementation](orientation.md), [check concurrent work](agent-questions.md#route-from-the-evidence),
+and [run the tests an edit needs](test-an-edit.md) with a
+[supported runner](supported-frameworks.md). The source index and execution
+record provide different readings of the work.
+
+### Account for the effects
+
+Compare the observations with the intended outcome and identify what remains
+unobserved. [Investigate a failed or stalled test](path-test-failure.md),
+[watch an application](vantage.md#watch-an-application-you-use-by-hand), or
+[trace a visual change](explain-variance.md).
+
+### Decide what to do
+
+The owner uses the evidence to accept, revise, seek more evidence, or stop, and
+records the decision and its reason. [Review a pull request](path-code-review.md)
+or [review a visual change](path-visual-review.md).
+
+### Carry the learning forward
+
+[Publish an execution record](record-lifecycle.md) for another checkout, or
+retain [visual history](history.md). Keep the decision and the conditions under
+which evidence was produced so the next person can judge whether it applies.
 
 ## Work from the same evidence
 

@@ -1,38 +1,45 @@
 const QUESTIONS = [
   {
-    question: "What needs attention?",
-    answer: "Review retained runs for tests that keep retrying and changes in recorded suite time between commits. Use the case or commit to start an investigation.",
+    question: "What makes this worth investigating?",
+    answer: "Start with a report or inspect retained runs for retries and changes in recorded suite time.",
     href: "/docs/view#what-each-tab-shows",
-    route: "Choose what needs attention",
+    route: "Find the uncertainty that matters",
     action: "Inspect run history",
   },
   {
-    question: "Where does this change belong?",
-    answer: "Find the declaration and its importers, then check whether another worktree or open pull request touches the same lines.",
+    question: "What should change and what should stay the same?",
+    answer: "People set the outcome. Authored tests check behavior; a visual claim names a component or shape and can declare a limit on affected subjects.",
+    href: "/docs#state-the-intended-outcome",
+    route: "State the intended outcome",
+    action: "State the outcome",
+  },
+  {
+    question: "Where does the work belong?",
+    answer: "Find the implementation, check for overlapping work, and use an execution record to focus the next run.",
     href: "/docs/path-agent-orientation",
-    route: "Scope the change with others",
+    route: "Intervene and observe",
     action: "Orient in the codebase",
   },
   {
-    question: "Which tests should I run?",
-    answer: "Use the recorded cases that entered the changed code to see what the suite already exercises and focus your next run.",
-    href: "/docs/test-an-edit",
-    route: "Make and check the change",
-    action: "Focus the next run",
-  },
-  {
-    question: "What happened when it ran?",
-    answer: "Compare the paths a test took when it passed and when it failed, or inspect a stalled test while it is still running.",
+    question: "What happened and what remains uncertain?",
+    answer: "Compare passing and failing test paths or inspect a stalled test. Read the observations and their limits before deciding what to do.",
     href: "/docs/path-test-failure",
-    route: "Explain what happened",
+    route: "Account for the effects",
     action: "Investigate a run",
   },
   {
-    question: "What can we carry into the next change?",
-    answer: "Review the diff beside what CI actually ran. A mainline record can guide the next checkout's test selection, and a retained series can reveal the next issue to investigate.",
+    question: "What should the owner do?",
+    answer: "Review the evidence, then choose whether to accept, revise, seek more evidence, or stop. Record the decision and reason.",
     href: "/docs/path-code-review",
-    route: "Review and carry the result forward",
+    route: "Decide what to do",
     action: "Review a pull request",
+  },
+  {
+    question: "What can help the next decision?",
+    answer: "Publish a mainline record for another checkout and keep the conditions needed to judge whether evidence applies.",
+    href: "/docs/record-lifecycle",
+    route: "Carry the learning forward",
+    action: "Publish an execution record",
   },
 ] as const;
 
@@ -63,9 +70,9 @@ export default function QuestionMap() {
             className={`group flex flex-col bg-panel p-6 transition-colors hover:bg-deep sm:p-8 ${QUESTIONS.length % 2 === 1 && index === QUESTIONS.length - 1 ? "md:col-span-2" : ""}`}
           >
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-orange">
-              {item.route}
+              {item.question}
             </p>
-            <h3 className="mt-3 text-xl font-semibold tracking-tight text-ivory">{item.question}</h3>
+            <h3 className="mt-3 text-xl font-semibold tracking-tight text-ivory">{item.route}</h3>
             <p className="mt-3 mb-6 max-w-3xl text-sm leading-6 text-quiet">{item.answer}</p>
             <p className="mt-auto text-sm text-orange transition-colors group-hover:text-ivory">
               {item.action} →
