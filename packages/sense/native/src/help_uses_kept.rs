@@ -150,8 +150,8 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[MemberSite]) -> Ve
         _ => (member.to_owned(), "the declaration you mean".into(), format!("the declaration you mean, each listed above with its file and line (`{}` narrows the declarations to one package)", surface.input("package"))),
     };
     {
-        // Whose type checker answers, as `checkerOf` in `packages/help/src/tools/members.ts` picks it:
-        // TypeScript's for JavaScript and TypeScript alone, the language's own for one other, each one's own for several.
+        // Whose type checker answers: TypeScript's for JavaScript and TypeScript
+        // alone, the language's own for one other, each one's own for several.
         let languages: BTreeSet<_> = members.iter().map(|site| language_of(&site.at).unwrap_or(Language::Module).name()).collect();
         let (checker, ask) = match (languages.len(), languages.contains("module")) {
             (1, true) => ("TypeScript's language service's", "Ask TypeScript for those: its language service's find-references"),

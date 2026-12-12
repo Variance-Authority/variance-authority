@@ -269,8 +269,11 @@ class that `extends` or `implements` the type, or an anonymous class created as
 it, lists each of its methods that is neither `static` nor `private` as an
 `implement` of the member it names. Under `--consumer`, such a method is
 listed only when the declaration asked about declares a member of that name
-itself: one it inherits, or one of a default export, is not listed. A value declared `var`, a generic's type argument, a dotted
-type name and a nested type are not read.
+itself, under the name it is declared with, whatever name an export gives
+it: one it inherits is not listed. A method is matched by its name alone, so an
+overload whose parameters match no member is listed too. A value declared
+`var` or as an array, a generic's type argument, a dotted type name, a nested
+type and, inside its class or method, a type parameter are not read.
 
 What a type checker infers is not read: a value returned by a call, a generic
 or a mapped type, a value narrowed or copied without an annotation, and a type
