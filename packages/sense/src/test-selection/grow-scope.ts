@@ -10,7 +10,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { KeptStrength } from '../janus/kept.js';
-import { regionKey } from './coverage-rows.js';
+import { regionKey } from './region-key.js';
 import type { NativeScopeRead } from '../native-scope.js';
 import type { GrowAreaOf, GrowKind } from './grow-area.js';
 import type { FunctionValues } from './grow-values-read.js';

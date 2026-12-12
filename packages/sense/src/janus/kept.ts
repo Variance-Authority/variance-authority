@@ -16,7 +16,8 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import { instrumentationId } from '../instrument/identity.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
-import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
+import { sourceCut } from '../test-selection/coverage-rows.js';
+import { regionKey } from '../test-selection/region-key.js';
 import { writeCoverageBytes } from '../test-selection/record-location.js';
 import { cutOf, type Cut, type TestRead } from './extreme.js';
 import { noticedBy, type ExtremePolicy } from './extreme-policy.js';
@@ -125,7 +126,7 @@ export interface KeptStrength {
 
 /**
  * Every verdict any ask of `proves` kept for a region, while what its test read holds, by file and by the
- * region's key (`regionKey` of `coverage-rows`): the reader `grow` asks of strength, running nothing.
+ * region's key (`regionKey` of `region-key`): the reader `grow` asks of strength, running nothing.
  */
 export async function keptStrength(root: string): Promise<ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>> {
   const directory = join(cacheRootFor(root), 'proves');
