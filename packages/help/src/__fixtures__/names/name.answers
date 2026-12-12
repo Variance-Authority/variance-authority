@@ -46,7 +46,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app (type only); used on line 5
+packages/app/src/main.ts:1 — app (type only); used on lines 5, 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
