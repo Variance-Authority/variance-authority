@@ -1,52 +1,38 @@
 const QUESTIONS = [
   {
-    question: "Help my agent work in this codebase.",
-    answer: "Search exported names inside the import neighbourhood of the file being edited, then inspect exact signatures, documentation, and existing import sites from one dated source generation.",
-    href: "/agents/workspace-api",
-    route: "source intelligence",
-    action: "Find code in the workspace",
+    question: "What needs attention?",
+    answer: "Review retained runs for tests that keep retrying and changes in recorded suite time between commits. Use the case or commit to start an investigation.",
+    href: "/docs/view#what-each-tab-shows",
+    route: "Choose what needs attention",
+    action: "Inspect run history",
   },
   {
-    question: "Find out why this test is stuck.",
-    answer: "Inspect application announcements and unfinished work while the suite runs. Hold a test at an inspection point, investigate with its page still open, then let it continue.",
-    href: "/agents/interrogate",
-    route: "live investigation",
-    action: "Inspect a running test",
+    question: "Where does this change belong?",
+    answer: "Find the declaration and its importers, then check whether another worktree or open pull request touches the same lines.",
+    href: "/docs/path-agent-orientation",
+    route: "Scope the change with others",
+    action: "Orient in the codebase",
   },
   {
-    question: "Make this test smaller.",
-    answer: "Compare what a test loads and executes with what it interacts with. Try one substitution, rerun the test, and check the behavior it still exercises before keeping the edit.",
-    href: "/docs/distill",
-    route: "test improvement",
-    action: "Find what a test can shed",
-  },
-  {
-    question: "Check that this test does what its name says.",
-    answer: "Set a test's name and recorded steps beside the code it ran. Find the test that runs exactly the same code, and the branch its name promises that no test takes.",
-    href: "/docs/own-fewer-tests#ask-whether-a-test-does-what-its-name-says",
-    route: "test review",
-    action: "Hold a test against its name",
-  },
-  {
-    question: "Run the tests this edit needs.",
-    answer: "Set one variable and the Vitest or Jest run you already call leaves out every test file that never executed the code you changed. Each run moves the record forward; missing evidence runs the test.",
+    question: "Which tests should I run?",
+    answer: "Use the recorded cases that entered the changed code to see what the suite already exercises and focus your next run.",
     href: "/docs/test-an-edit",
-    route: "test selection",
+    route: "Make and check the change",
     action: "Focus the next run",
   },
   {
-    question: "Understand this interface.",
-    answer: "Measure grouping, spacing, alignment, emphasis, and repetition. Highlight the relationships on the live page, make an edit, and measure again.",
-    href: "/docs/presentation",
-    route: "UI analysis",
-    action: "Inspect the rendered layout",
+    question: "What happened when it ran?",
+    answer: "Compare the paths a test took when it passed and when it failed, or inspect a stalled test while it is still running.",
+    href: "/docs/path-test-failure",
+    route: "Explain what happened",
+    action: "Investigate a run",
   },
   {
-    question: "Check whether the work did what we intended.",
-    answer: "Compare intentions declared before an edit is assessed with its observed effects. Identify what landed, what was not delivered, and what changed outside the declared scope.",
-    href: "/docs/reasoning",
-    route: "verification and review",
-    action: "Follow intent through review",
+    question: "What can we carry into the next change?",
+    answer: "Review the diff beside what CI actually ran. A mainline record can guide the next checkout's test selection, and a retained series can reveal the next issue to investigate.",
+    href: "/docs/path-code-review",
+    route: "Review and carry the result forward",
+    action: "Review a pull request",
   },
 ] as const;
 
@@ -60,8 +46,14 @@ export default function QuestionMap() {
         What are you working on?
       </h2>
       <p className="mt-5 max-w-2xl leading-7 text-quiet">
-        Start with the question costing you time. Use the tools that answer it,
-        then connect more of them as the investigation grows.
+        Start at the decision you need to make. A finding can supply the file,
+        test, or observation for the next question. {" "}
+        <a
+          href="/docs#follow-the-change-cycle"
+          className="text-orange transition-colors hover:text-ivory"
+        >
+          Follow the change cycle →
+        </a>
       </p>
       <div className="mt-10 grid gap-px overflow-hidden rounded-sm border border-hairline bg-hairline md:grid-cols-2">
         {QUESTIONS.map((item, index) => (

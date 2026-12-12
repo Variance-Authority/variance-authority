@@ -27,7 +27,9 @@ Orientation turns a question about the codebase into an address the agent can
 read: a source name, a file, an import neighbourhood or a captured UI subject.
 It says where to read next, not that the code there is right.
 
-[Find where to start](orientation.md)
+[Find where to start](orientation.md). Once you have a file and lines, ask
+[what else is changing them](agent-questions.md#route-from-the-evidence)
+before editing on a shared repository.
 
 ## 3. Build on what is already installed
 

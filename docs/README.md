@@ -1,24 +1,31 @@
 # Start with the question in front of you
 
-Find the guide for the decision in front of you. You can start in a checkout,
-in a running test, at a pull request, or with results you want to keep. Each
-guide says what evidence it needs and what you can do with the answer.
+A reported symptom, a branch no test reached, or a retry that keeps slowing CI
+can start a change. Find where the work belongs, check what it reaches, and
+share what actually happened. Start at the decision you have now, including a
+run you need to explain or a pull request ready to review.
 
-## Find the guide for your task
+## Follow the change cycle
 
 | When | What you need to decide | Why this evidence helps | How to start |
 | --- | --- | --- | --- |
-| Before a change | Where should the work go? | Source declarations, imports, and installed packages show where the behavior lives and what the file can use. | [Orient a coding agent](path-agent-orientation.md) or [find the implementation yourself](orientation.md). |
-| While editing | Which tests should I read or run? | The [execution record](execution-record.md) connects test cases to the code they ran. Those cases give you a place to look for assertions. | [Run the tests an edit needs](test-an-edit.md). |
-| When a test fails or hangs | Where did execution differ or stop? | A recorded comparison can show where passing and failing runs diverged. A watcher can report what unfinished work has announced. | [Diagnose a failed or hung test](path-test-failure.md). |
-| When inspecting an interaction or interface | What did the application do or show? | Instrumented interactions can report the code that ran. A live page can show presentation relationships, and declared variants can be compared under different flags or viewports. | [Watch an application you use by hand](vantage.md#watch-an-application-you-use-by-hand), [measure a live page](presentation.md), or [compare variants](variations.md). |
-| At review | What did this change affect, and what needs attention? | A test record puts executed and uncovered regions beside the diff. A visual report explains observed changes to captured UI states. | [Review a pull request](path-code-review.md) or [review a visual change](path-visual-review.md). |
-| Between changes | What should we keep, shorten, or investigate again? | Recorded test runs supply coverage, timings, and work to reuse. Retained visual observations show recurring instability and cumulative drift. | [Keep the suite lean](path-lean-suite.md), [make CI faster](path-faster-ci.md), or [consult visual history](history.md). |
+| Choose what needs attention | Which behavior, case, or area should we investigate? | A report tells you what someone observed. Changes in Git describe recent work on the area. A retained series of runs can show which tests keep retrying and where recorded suite times rose or fell between commits. | Bring a reported symptom or read `git log -- <path>` for recent changes. [Inspect run history](view.md#what-each-tab-shows) from a share that keeps mainline records, or [inspect a gap in test coverage](path-lean-suite.md). |
+| Scope the change with others | Where does the work belong, and is it likely to meet someone else's? | Declarations, imports, and installed packages show where the behavior lives. The file and lines you plan to change can also reveal overlapping worktrees or open pull requests. | [Orient a coding agent](path-agent-orientation.md) or [find the implementation yourself](orientation.md). [Check concurrent work](agent-questions.md#route-from-the-evidence) with a mainline ref. |
+| Make and check the change | Which behavior needs a test, and which tests should run after the edit? | The [execution record](execution-record.md) names the cases that reached the code so you can read their assertions. The runner can use the record to focus the next run and add fresh evidence. | [Run the tests an edit needs](test-an-edit.md) with a [supported runner that records execution](supported-frameworks.md). |
+| Explain what happened | Where did execution differ or stop, and what did someone see? | Recorded comparisons can show where passing and failing runs diverged. A watcher can report live work, including a manual interaction with an instrumented app. A capture can show what changed on screen. | [Diagnose a failed or hung test](path-test-failure.md), [watch an application you use by hand](vantage.md#watch-an-application-you-use-by-hand), [measure a live page](presentation.md), or [compare variants](variations.md). |
+| Review and carry the result forward | What can we accept, and what should the next change be able to read? | The diff and CI record show what ran. A visual report puts rendered effects in front of a reviewer. An approved baseline or a published mainline record gives another change something to compare or select against. | [Review a pull request](path-code-review.md) or [review a visual change](path-visual-review.md). [Carry the execution record forward](record-lifecycle.md) for the next checkout. |
 
-Choose the producer your question needs. An indexed checkout can answer source
-questions before a run. [Supported runners](supported-frameworks.md) write the
-execution record. [Visual integrations](start.md) capture a state your harness
-already reaches. Each guide explains when the evidence is available.
+## Work from the same evidence
+
+Before an edit, share the planned file and lines so others can see where work
+might meet. At review, share the diff and the run that exercised it, or the
+visual report from the harness that produced it. The next checkout can use a
+[published mainline record](sharing.md) to focus tests. Over many runs,
+[recorded timings and retries](view.md#what-each-tab-shows) or
+[retained visual history](history.md) can suggest what to investigate next.
+
+[Keep the suite lean](path-lean-suite.md) or [make CI faster](path-faster-ci.md)
+when the work is about the suite itself.
 
 ## Connect your agent
 
