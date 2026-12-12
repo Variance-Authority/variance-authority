@@ -257,6 +257,21 @@ describe('variance ask uses over a member', () => {
     expect(out).not.toMatch(/^ {2}5: /m);
   });
 
+  it('lists, in a consumer, the method that implements a member of a type exported under another name', async () => {
+    const consumer = 'packages/lib/src/real.ts';
+    checkout({
+      ...SCANNER,
+      'packages/lib/src/shapes.ts': 'interface Internal {\n  resolveThings(root: string): string[];\n}\nexport type { Internal as Public };\n',
+      [consumer]: "import type { Public } from './shapes.js';\n\nexport class Real implements Public {\n  resolveThings(root: string) { return [root]; }\n  helper() { return 1; }\n}\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Public', '--file', 'packages/lib/src/shapes.ts', '--consumer', consumer]);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain('  3: export class Real implements Public {\n  4: resolveThings(root: string) { return [root]; }\n');
+    expect(out).not.toMatch(/^ {2}5: /m);
+  });
+
   it('refuses a name nothing publishes, saying no source index is published, when the source index is gone', async () => {
     const root = checkout(SCANNER);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);

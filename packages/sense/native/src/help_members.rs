@@ -213,11 +213,36 @@ pub struct ContainerMember {
 /// member of a type literal inside it is the literal's, not the container's.
 /// Empty when the chain holds no parse of the file.
 pub(crate) fn members_on(layers: &[Layer], file: &str, on: &str) -> Vec<ContainerMember> {
-    let Some((file, at)) = record(layers, file) else { return Vec::new() };
+    let Some((layer, row)) = newest_parse(layers, file) else { return Vec::new() };
+    members_of_row(&layers[layer], row).into_iter().filter(|(of, _)| *of == on).map(|(_, member)| member).collect()
+}
+
+/// The layer and row of `file`'s newest parse on the chain.
+fn newest_parse(layers: &[Layer], file: &str) -> Option<(usize, usize)> {
+    let (file, at) = record(layers, file)?;
     let mut crossings = [Crossing { file, owner: NO_OWNER, others: Vec::new(), at, parse: None }];
     join_parses(layers, &mut crossings);
-    let Some((layer, row)) = crossings[0].parse else { return Vec::new() };
-    members_of_row(&layers[layer], row).into_iter().filter(|(of, _)| *of == on).map(|(_, member)| member).collect()
+    crossings[0].parse
+}
+
+/// Every member the container `file` exports as `exported` declares: the one
+/// its own `export { Internal as Public }` or `export default` names, by the
+/// name it is declared under. A file whose parse records no exports, as a Java
+/// file's does not, exports each container under its own name.
+pub(crate) fn members_exported(layers: &[Layer], file: &str, exported: &str) -> Vec<ContainerMember> {
+    let Some((layer, row)) = newest_parse(layers, file) else { return Vec::new() };
+    let (stored, parses) = (&layers[layer].stored, &layers[layer].parses);
+    let local = if parses.exports_present[row] != 1 {
+        Some(exported)
+    } else {
+        parses
+            .exports
+            .range(row)
+            .find(|&export| stored.optional(parses.export_from.at(export)).is_none() && stored.optional(parses.export_exported.at(export)) == Some(exported))
+            .and_then(|export| stored.optional(parses.export_local.at(export)))
+    };
+    let Some(local) = local else { return Vec::new() };
+    members_of_row(&layers[layer], row).into_iter().filter(|(of, _)| *of == local).map(|(_, member)| member).collect()
 }
 
 /// Every member one parse row records, each with the name of the container it

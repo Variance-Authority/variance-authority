@@ -11,7 +11,7 @@ use super::importers_walk::importers_from;
 use super::NameUse;
 use crate::compact::Layer;
 use crate::help_in_file::{in_file, InFile};
-use crate::help_members::members_on;
+use crate::help_members::members_exported;
 
 /// Who imports each name asked out of the file asked with it, told apart by
 /// the group asked, and what the files asked hold of it.
@@ -98,7 +98,7 @@ pub(crate) fn importers(owners: &crate::package_owners::Ownership, layers: &[Lay
     for mut taken in walked.taken {
         if !taken.implements.is_empty() {
             let members = declared.entry(taken.origin).or_insert_with(|| {
-                asked[taken.origin].iter().flat_map(|one| members_on(layers, &one.file, &one.name)).map(|member| member.name).collect()
+                asked[taken.origin].iter().flat_map(|one| members_exported(layers, &one.file, &one.name)).map(|member| member.name).collect()
             });
             let overrides = taken.implements.iter().filter(|(_, name)| members.contains(name)).map(|&(line, _)| line);
             if let Some(lines) = taken.taken.lines.as_mut() {
