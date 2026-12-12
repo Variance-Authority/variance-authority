@@ -66,6 +66,14 @@ describe('variance grow --function, on what its cases handed', () => {
     ].join('\n'));
   });
 
+  it('names NaN as unordered where a guard orders a number and NaN goes the way a handed number went', async () => {
+    const root = await charged(CHARGE_TEXT.replace('n > 0', 'n <= 0'));
+    told.stories = new Map([[CHARGES, ["handed n=5, s='a', note='x'"]], [USES, ["handed n=-1, s='bc', note='y'"]]]);
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain(['    n: handed neg ×1, num ×1', `      not handed, unordered at line 2 (n <= 0): NaN = ${ARBITRARY.NaN}`, '    s: handed str ×2'].join('\n'));
+    expect(await values(root)).toMatchObject([{ params: [{ name: 'n', unhanded: [{ class: 'NaN', tier: 1, line: 2, unordered: true, arbitrary: ARBITRARY.NaN }] }, { name: 's' }, { name: 'note' }] }]);
+  });
+
   it('lists first the classes of a value its cases handed in more kinds, then by tier and line, whatever the parameters\' order', async () => {
     const text = [
       'export function charge(count: number, value: string | undefined): string {',

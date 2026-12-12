@@ -71,6 +71,8 @@ export interface UnhandedClass {
   readonly guard: string;
   /** For tier 2: the handed class the guard conflates it with. */
   readonly conflated?: string;
+  /** For `NaN` at a guard that orders a number, where it goes the way a handed number went: it fails the order and its opposite both. */
+  readonly unordered?: true;
   /** The fast-check arbitrary that generates the class and no other, as source; absent where fast-check has no exact one. */
   readonly arbitrary?: string;
 }
@@ -325,9 +327,15 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
 /** What a comparison asks for: its literal and, as a sample need not cross a relational one, the number just across it. */
 function literalsOf(guard: ParameterGuard): readonly unknown[] {
   if (guard.test !== 'compare' || guard.literal == null) return [];
+  const ordered = orderedAgainst(guard);
+  return ordered === undefined ? [literalOf(guard.literal)] : [ordered, ordered + ACROSS[guard.operator!]!];
+}
+
+/** The finite number an ordering guard, `<`, `<=`, `>` or `>=`, compares against; none for any other guard. */
+function orderedAgainst(guard: ParameterGuard): number | undefined {
+  if (guard.literal == null || ACROSS[guard.operator ?? ''] === undefined) return undefined;
   const literal = literalOf(guard.literal);
-  const step = typeof literal === 'number' && Number.isFinite(literal) ? ACROSS[guard.operator ?? ''] : undefined;
-  return step === undefined ? [literal] : [literal, (literal as number) + step];
+  return typeof literal === 'number' && Number.isFinite(literal) ? literal : undefined;
 }
 
 /**
@@ -366,17 +374,22 @@ function sparse(length: number): readonly unknown[] {
 }
 
 /**
- * Where a guard first tells an unhanded class apart: tier 1 where it sends it where no handed value went; tier 2,
+ * Where a guard first tells an unhanded class apart: tier 1 where it sends it where no handed value went, and else where it
+ * orders a number and the class is `NaN`; tier 2,
  * for a falsy one, where a truthiness, nullish or member guard sends it where a handed falsy value of another family, or the
  * other nullish one, went. None where no guard does: nothing in the code says it matters.
  */
 function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed: readonly Candidate[]): UnhandedClass | undefined {
+  let unordered: ParameterGuard | undefined;
   for (const guard of guards) {
     const went = new Set(observed.map((one) => outcome(guard, one)));
     // A guard the notes do not show a handed value's way through tells nothing apart from it.
     if (went.has('unknown')) continue;
     if (!went.has(outcome(guard, candidate))) return { class: candidate.class, tier: 1, line: guard.line, guard: guardText(guard) };
+    if (unordered === undefined && ordersNaN(guard, candidate)) unordered = guard;
   }
+  // Only where no guard sends it where no handed value went: one that does says more of it than that it is unordered.
+  if (unordered !== undefined) return { class: candidate.class, tier: 1, line: unordered.line, guard: guardText(unordered), unordered: true };
   if (candidate.value) return undefined;
   for (const guard of guards) {
     if (guard.subject !== 'value' || !CONFLATING.has(guard.test)) continue;
@@ -385,6 +398,14 @@ function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed:
     if (with_ !== undefined) return { class: candidate.class, tier: 2, line: guard.line, guard: guardText(guard), conflated: with_.class };
   }
   return undefined;
+}
+
+/**
+ * Whether a guard orders a number against a finite numeric literal and the candidate is `NaN`, which fails the compare and its
+ * complement both: wherever it goes, it does not go there for the reason a handed number did.
+ */
+function ordersNaN(guard: ParameterGuard, { value }: Candidate): boolean {
+  return Number.isNaN(value) && guard.subject === 'value' && orderedAgainst(guard) !== undefined;
 }
 
 /** The tests that can send a falsy value the way of one of another family, which tier 2 ranks by. */
