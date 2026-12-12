@@ -102,6 +102,8 @@ export interface AskRequest extends Crossing {
   readonly files?: readonly string[];
   /** `--area <id>`: the page of the code map `orient` prints. */
   readonly area?: string;
+  /** `--roles <folder>`: what each file under it is for, as `orient` reads the code map's roles. */
+  readonly roles?: string;
   /** `--declarations`: expand external dependency declarations for `orient --files`. */
   readonly declarations?: boolean;
   /** `--budget <tokens|none>`: override the default source-answer limit for `orient` line requests. */

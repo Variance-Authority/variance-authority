@@ -4,8 +4,10 @@
  * of the states `statesOf` found one mounted component went between, and which
  * no case took it between. A component's own `handed` note says its instance
  * and render, `#3.2`, so a move is two renders of one instance in a row that
- * stand in different states. Two components mounted apart are two starts and no
- * move, and a call that says no instance is no part of one. A render React
+ * stand in different states. A plain call is numbered as a render of the object
+ * it was handed where a guard reads below it (`statesOf`'s). Two components
+ * mounted apart are two starts and no move, and a call of neither is no part of
+ * one. A render React
  * began and dropped is a render here: its note says nothing of the commit.
  * A move the stories do not settle, because a render was lost or its instance is
  * not known, is not called unmade.
@@ -41,6 +43,8 @@ export type StateMoves<Case = string> = ReadMoves<Case> | { readonly unread: num
 export interface StateCall {
   readonly rendered: Rendered | undefined;
   readonly outcomes: StateOutcomes;
+  /** For a plain call numbered by the object it was handed, the axes below that object: a step none of them changed in is not known to be the object's. */
+  readonly own?: readonly number[];
 }
 
 /** One case's calls. */
@@ -81,9 +85,11 @@ export function movesOf(reached: readonly StateOutcomes[], stories: readonly Sta
     for (const tellings of story.told) {
       for (const from of tellings) for (const to of tellings) if (from !== to) doubt(from, to);
     }
-    for (const { from, to } of story.instances.flatMap(stepsOf)) {
+    for (const { from, to, own } of story.instances.flatMap((renders, index) => stepsOf(renders).map((step) => ({ ...step, own: story.owns[index] })))) {
       const key = pair(from, to);
       if (from.includes(null) || to.includes(null)) doubt(from, to);
+      // An object whose own paths stayed where they were may not be what moved: a config handed beside the state.
+      else if (own !== undefined && own.every((axis) => from[axis] === to[axis])) doubt(from, to);
       else if (key !== pair(to, from)) {
         const move = made.get(key) ?? made.set(key, { from, to, cases: [] }).get(key)!;
         if (!move.cases.includes(story.case)) move.cases.push(story.case);
@@ -110,15 +116,19 @@ export function movesOf(reached: readonly StateOutcomes[], stories: readonly Sta
  * A story's renders by instance, each instance's by number: a folded route gathers a loop's passes, so the notes do not
  * stand in the order they were said. A component called again with the same props, or that calls itself, tells one
  * render more than once, and what the tellings do not agree on is not known. A render of the component's own state keeps
- * its props, so its number is the last one's too: `told` holds each render's tellings where they disagree.
+ * its props, so its number is the last one's too: `told` holds each render's tellings where they disagree, and `owns`
+ * each instance's own axes where it is an object a plain call was handed.
  */
 function instancesOf(calls: readonly StateCall[]): {
   readonly instances: readonly (readonly [number, StateOutcomes])[][];
   readonly told: readonly (readonly StateOutcomes[])[];
+  readonly owns: readonly (readonly number[] | undefined)[];
 } {
   const instances = new Map<string, Map<number, Map<string, StateOutcomes>>>();
-  for (const { rendered, outcomes } of calls) {
+  const owns = new Map<string, readonly number[]>();
+  for (const { rendered, outcomes, own } of calls) {
     if (rendered === undefined) continue;
+    if (own !== undefined) owns.set(rendered.instance, own);
     const renders = instances.get(rendered.instance) ?? instances.set(rendered.instance, new Map()).get(rendered.instance)!;
     const tellings = renders.get(rendered.render) ?? renders.set(rendered.render, new Map()).get(rendered.render)!;
     tellings.set(JSON.stringify(outcomes), outcomes);
@@ -128,6 +138,7 @@ function instancesOf(calls: readonly StateCall[]): {
   return {
     instances: [...instances.values()].map((renders) =>
       [...renders].map(([render, tellings]) => [render, merged([...tellings.values()])] as const).sort(([a], [b]) => a - b)),
+    owns: [...instances.keys()].map((instance) => owns.get(instance)),
     told: [...instances.values()].flatMap((renders) => [...renders.values()].filter((tellings) => tellings.size > 1).map((tellings) => [...tellings.values()])),
   };
 }

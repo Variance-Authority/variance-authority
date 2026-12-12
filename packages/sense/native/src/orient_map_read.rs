@@ -25,6 +25,7 @@ use crate::orient_map_tables::{bare, package_of, table, Context};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::{parent, Package};
 use crate::orient_map_inputs::{start, Start};
+use crate::entrypoints::Entrypoint;
 
 /// One package: a manifest with a name. A second manifest declaring a name
 /// already taken keeps its place, not its name: `name (directory)`.
@@ -154,19 +155,20 @@ pub(crate) fn read(
     listed: Option<&[String]>,
     notes: &crate::orient_map_inputs::Notes,
     made: impl FnOnce() -> HashSet<String>,
+    entrypoints: &[Entrypoint],
 ) -> Read {
     let beside_them;
     let paths = match listed {
         Some(paths) => paths,
         None => { beside_them = beside(root, fold(layers).keys().copied()); &beside_them }
     };
-    finish(layers, start(root, layers, paths, notes), made).0
+    finish(layers, start(root, layers, paths, notes), made, entrypoints).0
 }
 
 /// The expensive request and closure reading starts only after the independent
 /// package-entry inputs have been checked by the publisher. Returns the
 /// reading and the state an update starts from (`orient_map_state.rs`).
-pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl FnOnce() -> HashSet<String>) -> (Read, State) {
+pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl FnOnce() -> HashSet<String>, entrypoints: &[Entrypoint]) -> (Read, State) {
     let Start { owners, mut crossings, entries, records, shown, by_name, .. } = start;
     let by_path = ByPath::new();
     let (manifests, shown) = crate::orient_map_inputs::numbered(owners.packages, &shown, &by_name);
@@ -202,6 +204,8 @@ pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl F
         loads,
         leaves: leaves.keys,
         entries,
+        entrypoints: entrypoints.to_vec(),
+        roles: Default::default(),
         test: Vec::new(),
         roots: Vec::new(),
         catalogued: Vec::new(),
@@ -280,61 +284,6 @@ pub(crate) fn loads_of(file: &File, context: &Context, leaves: &mut Leaves) -> V
     to
 }
 
-/// Which files are the tests' side, and where each package's shipped code
-/// starts. The tests' side is a test by its path (`named`), and whatever a test
-/// reaches that nothing shipped does; shipped is what the entries reach through
-/// any request, a type's included, because the split is about who wrote the
-/// file for whom. A package's entries are the files its manifest offers
-/// (`declared`, by package, `orient_map_entries.rs`), and they ship with all
-/// they reach whatever a path says of them: the manifest owns what a package
-/// ships, and `jest.ts` offered as `./jest` is a runner's adapter, not a test.
-/// Where it offers none that resolves, they are the files of it that no
-/// shipped file of its own imports and that are not tests by their path —
-/// another package taking a file is that file being used as an entry, and a
-/// test importing one is it under test: the owner gave no answer, so one is
-/// computed, `Read::undeclared` says so, and its walk stops at a test. The
-/// entries are returned too, because a closure starts at them and follows only
-/// what a runtime loads.
-// TODO: this walks the index's targets alone, so a file a test reaches only
-// through a specifier the index left unresolved can land on the wrong side;
-// which files a test loaded is the recording's to say, and it is not read here.
-pub(crate) fn tests(owner: &[u32], outgoing: &[Vec<usize>], named: &[bool], declared: &[Vec<usize>]) -> (Vec<bool>, Vec<usize>) {
-    let files = owner.len();
-    let mut imported = vec![false; files];
-    for (from, to) in outgoing.iter().enumerate().filter(|&(from, _)| !named[from]) {
-        for &to in to.iter().filter(|&&to| owner[to] == owner[from]) {
-            imported[to] = true;
-        }
-    }
-    let walk = |starts: Vec<usize>, stop: &dyn Fn(usize) -> bool| {
-        let mut seen = vec![false; files];
-        for &start in &starts {
-            seen[start] = true;
-        }
-        let mut queue = starts;
-        while let Some(at) = queue.pop() {
-            for &to in &outgoing[at] {
-                if !seen[to] && !stop(to) {
-                    seen[to] = true;
-                    queue.push(to);
-                }
-            }
-        }
-        seen
-    };
-    let offered: Vec<usize> = declared.iter().flatten().copied().collect();
-    let unimported: Vec<usize> =
-        (0..files).filter(|&at| !named[at] && !imported[at] && declared[owner[at] as usize].is_empty()).collect();
-    // What the manifest offers ships with everything it loads, whatever a
-    // path says; a computed entry's walk stops at a test, since no owner said
-    // the test ships.
-    let from_offered = walk(offered.clone(), &|_| false);
-    let from_unimported = walk(unimported.clone(), &|at| named[at] || from_offered[at]);
-    let shipped: Vec<bool> = from_offered.iter().zip(&from_unimported).map(|(&a, &b)| a || b).collect();
-    let reached = walk((0..files).filter(|&at| named[at] && !shipped[at]).collect(), &|at| shipped[at]);
-    ((0..files).map(|at| !shipped[at] && (named[at] || reached[at])).collect(), offered.into_iter().chain(unimported).collect())
-}
-
 /// The file at `path` as the fold reads it, in package `owner`; `None` when
 /// the chain holds no record of it.
 pub(crate) fn file<'a>(layers: &'a [Layer<'a>], path: &str, owner: u32) -> Option<File<'a>> {
@@ -394,8 +343,8 @@ pub(crate) fn requests<'a>(layers: &'a [Layer<'a>], crossing: &Crossing<'a>) -> 
     file(requests, true, parses.code_lines(parse_row))
 }
 
-/// The files the index holds, and every `package.json` in a directory above
-/// one of them, in code-unit order: what git would have listed of them. A
+/// The files the index holds, and every manifest in a directory above one of
+/// them, in code-unit order: what git would have listed of them. A
 /// manifest a sparse checkout leaves out of the disk is listed as a full
 /// checkout lists it.
 pub(crate) fn beside<'a>(root: &str, indexed: impl Iterator<Item = &'a str>) -> Vec<String> {
@@ -416,7 +365,7 @@ pub(crate) fn beside<'a>(root: &str, indexed: impl Iterator<Item = &'a str>) -> 
     crate::package_owners::looked::add(root, directories.len());
     let manifests: Vec<String> = directories
         .par_iter()
-        .map(|directory| if directory.is_empty() { "package.json".to_owned() } else { format!("{directory}/package.json") })
+        .flat_map_iter(|directory| crate::package_owners::manifests_in(directory))
         .filter(|manifest| std::path::Path::new(root).join(manifest).is_file() || left_out.holds(manifest))
         .collect();
     paths.extend(manifests);

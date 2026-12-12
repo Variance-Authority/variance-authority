@@ -49,7 +49,7 @@ export async function staleAnswer(
   const { index, before, from, near, at } = read;
   const file = request.file;
   // No recorded line is a place here, so the question is the whole module's, whatever line it named.
-  const graph = await loadersOf(before ?? index, file, read.graph);
+  const graph = await loadersOf(before ?? index, file, read.graph, from);
   const found = once(coveringTestsInFile(before ?? index, file, graph).flatMap((range) => range.tests));
   const kept = near.whole ? found : found.filter(near.keep);
   if (before !== undefined) reach?.(kept);

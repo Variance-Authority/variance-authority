@@ -23,13 +23,15 @@ use crate::index_chain::read_chain;
 use crate::GitTree;
 use crate::orient_map_pages::{layers, names, number, pages, Page, Row};
 use crate::orient_map_read::Read;
+use crate::entrypoints::Entrypoint;
+use crate::orient_map_roles_ask::{declared, OrientEntrypoint};
 use crate::resolve::Tsconfig;
 use crate::emitted::{Emitted, Listing};
 use std::sync::Arc;
 use crate::orient_map_signals::signals;
 use crate::orient_map_tree::tree;
 
-pub(crate) const FORMAT: u32 = 12;
+pub(crate) const FORMAT: u32 = 13;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
@@ -248,7 +250,10 @@ impl From<Made> for OrientMapMade {
 /// the result says so. `scanned` is a scan that ran and could not list with
 /// git, so none is asked for. `workspaces` is whether the root declares workspaces,
 /// which keeps it off the map. `tsconfig` is the config the scan that built the
-/// index resolved under. `undefined` when there is no index.
+/// index resolved under. `entrypoints` is what the root config declares, where
+/// the roots no manifest offers start (`orient_map_roles.rs`). `undefined`
+/// when there is no index.
+/// bound: the directories the root config's `entrypoints` declares
 #[napi(ts_return_type = "Promise<OrientMapPrepared | null>")]
 pub fn prepare_orient_map(
     root: String,
@@ -256,29 +261,37 @@ pub fn prepare_orient_map(
     scanned: Option<bool>,
     workspaces: bool,
     tsconfig: Option<napi::Either<String, bool>>,
+    entrypoints: Option<Vec<OrientEntrypoint>>,
 ) -> AsyncTask<OffThread<Option<OrientMapPrepared>>> {
     let tsconfig = Tsconfig::from_js(tsconfig);
-    off_thread(move || uncarried(&root, &index, scanned, workspaces, tsconfig))
+    let entrypoints = declared(entrypoints);
+    off_thread(move || uncarried(&root, &index, scanned, workspaces, tsconfig, &entrypoints))
 }
 
 /// `prepare_orient_map`, on the calling thread.
-pub(crate) fn uncarried(root: &str, index: &str, scanned: Option<bool>, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
+pub(crate) fn uncarried(root: &str, index: &str, scanned: Option<bool>, workspaces: bool, tsconfig: Tsconfig, entrypoints: &[Entrypoint]) -> napi::Result<Option<OrientMapPrepared>> {
     if scanned == Some(true) {
-        return prepare(root, index, None, false, workspaces, tsconfig);
+        return prepare(root, index, None, false, workspaces, tsconfig, entrypoints);
     }
     let snapshot = crate::git::snapshot(root).map(|snapshot| crate::git_tree::tree_from_snapshot(snapshot, Vec::new()));
-    prepare(root, index, snapshot.as_ref().map(Listed::from), snapshot.is_some(), workspaces, tsconfig)
+    prepare(root, index, snapshot.as_ref().map(Listed::from), snapshot.is_some(), workspaces, tsconfig, entrypoints)
 }
 
 /// `GitTree::prepare_orient_map`, on the calling thread.
 #[cfg(test)]
 pub(crate) fn carried(tree: &GitTree, root: &str, index: &str) -> napi::Result<Option<OrientMapPrepared>> {
-    prepare(root, index, Some(Listed::from(tree)), false, false, Tsconfig::Auto)
+    carried_declaring(tree, root, index, &[])
+}
+
+/// [`carried`] under the `entrypoints` a root config declares.
+#[cfg(test)]
+pub(crate) fn carried_declaring(tree: &GitTree, root: &str, index: &str, entrypoints: &[Entrypoint]) -> napi::Result<Option<OrientMapPrepared>> {
+    prepare(root, index, Some(Listed::from(tree)), false, false, Tsconfig::Auto, entrypoints)
 }
 
 #[cfg(feature = "standalone-cli")]
-pub(crate) fn prepare_listed(tree: &GitTree, root: &str, index: &str, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
-    prepare(root, index, Some(Listed::from(tree)), false, workspaces, tsconfig)
+pub(crate) fn prepare_listed(tree: &GitTree, root: &str, index: &str, workspaces: bool, tsconfig: Tsconfig, entrypoints: &[Entrypoint]) -> napi::Result<Option<OrientMapPrepared>> {
+    prepare(root, index, Some(Listed::from(tree)), false, workspaces, tsconfig, entrypoints)
 }
 
 #[napi]
@@ -289,7 +302,8 @@ impl GitTree {
     /// The listing is copied, because the fold runs off the JavaScript thread
     /// while this tree stays JavaScript's. `workspaces` is whether the root
     /// declares workspaces. `tsconfig` is the config the scan
-    /// resolved under.
+    /// resolved under; `entrypoints` what the root config declares.
+    /// bound: the directories the root config's `entrypoints` declares
     #[napi(ts_return_type = "Promise<OrientMapPrepared | null>")]
     pub fn prepare_orient_map(
         &self,
@@ -297,13 +311,15 @@ impl GitTree {
         index: String,
         workspaces: bool,
         tsconfig: Option<napi::Either<String, bool>>,
+        entrypoints: Option<Vec<OrientEntrypoint>>,
     ) -> AsyncTask<OffThread<Option<OrientMapPrepared>>> {
         let (paths, oids, unhashed) = (self.paths.clone(), self.oids.clone(), self.unhashed.clone());
         let tsconfig = Tsconfig::from_js(tsconfig);
+        let entrypoints = declared(entrypoints);
         let files = self.listing();
         off_thread(move || {
             let listed = Listed { paths: &paths, oids: &oids, unhashed: &unhashed, files };
-            prepare(&root, &index, Some(listed), false, workspaces, tsconfig)
+            prepare(&root, &index, Some(listed), false, workspaces, tsconfig, &entrypoints)
         })
     }
 }
@@ -312,8 +328,8 @@ impl GitTree {
 mod publication;
 
 /// The map prepared, with the line that says what was done.
-fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
-    let mut prepared = publication::prepare(root, index, snapshot, relisted, workspaces, tsconfig)?;
+fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, workspaces: bool, tsconfig: Tsconfig, entrypoints: &[Entrypoint]) -> napi::Result<Option<OrientMapPrepared>> {
+    let mut prepared = publication::prepare(root, index, snapshot, relisted, workspaces, tsconfig, entrypoints)?;
     if let Some(prepared) = prepared.as_mut() {
         prepared.line = said(Some(prepared));
     }

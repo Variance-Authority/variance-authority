@@ -57,6 +57,33 @@ describe('a merge no remote holds travels beside the records', () => {
     expect(git(clone, 'for-each-ref', 'refs/carried/')).toBe('');
   });
 
+  it('is laid in a partial clone that holds no file the merge changed and can fetch none', async () => {
+    const { clone, earlier, kept } = await mergedPush();
+    const upstream = join(dirname(clone), 'upstream');
+    // A file long enough that git stores the head's edit of it as a delta against the mainline's copy.
+    const long = Array.from({ length: 400 }, (_, line) => `export const line${String(line)} = ${String(line)};`).join('\n');
+    git(upstream, 'checkout', '-q', 'main');
+    const mainline = await commitIn(upstream, 'long.ts', `${long}\n`);
+    git(earlier, 'fetch', '-q', 'origin');
+    git(earlier, 'checkout', '-q', '-B', 'head', mainline);
+    const head = await commitIn(earlier, 'long.ts', `${long}\nexport const more = 1;\n`);
+    git(earlier, 'checkout', '-q', '--detach', mainline);
+    git(earlier, '-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '-q', '--no-ff', '--no-edit', head);
+    const merge = git(earlier, 'rev-parse', 'HEAD');
+    await recorded(earlier, 'unit', runsAt(merge, [kept]));
+    const pushed = join(earlier, '.pushed');
+    await keepPushed(earlier, pushed, MAINLINE);
+    // A CI checkout: the mainline's commits, only the files of the tree it checked out, and no remote to fetch another from.
+    git(upstream, 'config', 'uploadpack.allowFilter', 'true');
+    const partial = join(dirname(clone), 'partial');
+    git(dirname(clone), 'clone', '-q', '--no-local', '--filter=blob:none', '--no-checkout', upstream, partial);
+    git(partial, 'checkout', '-q', '--detach', kept);
+    git(partial, 'remote', 'set-url', 'origin', join(dirname(clone), 'nowhere'));
+
+    expect(await takePushed(partial, pushed)).toEqual({ taken: ['unit'], left: [] });
+    expect(git(partial, 'rev-parse', `${merge}^2`)).toBe(head);
+  });
+
   it('keeps the commits the clone holds, and not the ones it lacks', async () => {
     const { earlier, kept, merge } = await mergedPush();
     const lost = 'f'.repeat(40);

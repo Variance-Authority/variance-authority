@@ -16,6 +16,7 @@ import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
+import { BINDING } from './grow-values-notes.js';
 import { valuesOf, type ParameterValues } from './grow-values.js';
 import { ranked } from './grow-values-rank.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
@@ -71,25 +72,31 @@ export interface StoriesHeld {
 }
 
 /**
- * Each touched function of `now`, `areaOf`'s answer, with what its cases' stories say it was handed, and
- * no more than `limit` of the states its guards allow that no call reached. Only the routes of a function's cases are
- * read, each once.
+ * Each touched function of `now`, `areaOf`'s answer, or with no change named each function of the area, with what its cases'
+ * stories say it was handed, in file and line order, and no more than `limit` of the states its guards allow that
+ * no call reached. Only the routes of a function's cases are read, each once.
  */
 export function valuesRead(
   root: string,
-  now: Pick<GrowAreaOf, 'regions' | 'rows'>,
+  now: Pick<GrowAreaOf, 'regions' | 'rows' | 'changed'>,
   cuts: ReadonlyMap<string, RecordOfRows | undefined>,
   limit: number,
   held: StoriesHeld,
 ): readonly FunctionValues[] {
   // Every row by its id, guarded or not: a region to read says no id of its own.
-  const functions = [...now.regions].filter(([, row]) => row.role === 'touched' && row.region === 'function')
+  const functions = [...now.regions].filter(([, row]) => (!now.changed || row.role === 'touched') && row.region === 'function')
     .sort(([, a], [, b]) => codeUnitOrder(a.file, b.file) || a.startLine - b.startLine);
   const files = new Set(functions.map(([, row]) => row.file));
   // Only a module's text is read for guards, and only a module's calls are told by a story's `handed` notes.
   const guards = regionGuards(root, new Map([...cuts].filter(([file]) => files.has(file))));
   const modular = functions.filter(([, row]) => guards.has(row.file));
-  const stories = held.entries;
+  // Each case's stories, by the case and in the order they are listed, so a function looks up its own cases rather
+  // than scanning every story.
+  const stories = new Map<string, { at: number; entry: StoryEntry }[]>();
+  held.entries.forEach((entry, at) => {
+    const key = `${entry.file}\0${entry.name}`;
+    (stories.get(key) ?? stories.set(key, []).get(key)!).push({ at, entry });
+  });
   const told = new Map<string, Told>();
   const toldBy = (path: string): Told => {
     let story = told.get(path);
@@ -104,11 +111,11 @@ export function valuesRead(
     const own = read === undefined || 'unread' in read ? undefined : read.find((fn) => fn.address === joined?.region.address);
     const at = { file: row.file, name: row.name, startLine: row.startLine };
     if (own?.generator === true) return [{ ...at, stories: 0, params: [], generator: true }];
-    const ran = stories
-      .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
-      .map((entry) => {
-        const { partial, handed } = toldBy(entry.path);
-        return { case: `${entry.file}\0${entry.name}`, partial, notes: handed.get(placeKey(row)) };
+    const ran = [...cases].flatMap((key) => stories.get(key) ?? []).sort((a, b) => a.at - b.at)
+      .map(({ entry }) => {
+        const { partial, pages, unordered, handed } = toldBy(entry.path);
+        const key = placeKey(row);
+        return { case: `${entry.file}\0${entry.name}`, partial, ...(pages ? { pages } : {}), ...(unordered.has(key) ? { unordered: true as const } : {}), notes: handed.get(key) };
       });
     const stopping = ran.flatMap(({ notes, ...one }) => (notes === undefined ? [] : [{ ...one, notes }]));
     // A story that stopped at the function and lost what it was handed there, or kept a note cut at the tap's length,
@@ -120,8 +127,9 @@ export function valuesRead(
     const reached = new Set(reaching.map((one) => one.case)).size;
     // What a partial story dropped may hold a move, so one that kept no note of the function is told too.
     const calls = ran.filter((one) => one.partial || (one.notes ?? []).length > 0).map((one) => ({ ...one, notes: one.notes ?? [] }));
-    // A path holds what its parameter holds, so only a parameter's own guards are an axis of the states.
-    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => guard.site == null && own!.parameters.includes(guard.name)), calls, limit);
+    // A parameter and each path below it are axes of the states: an object handed again may hold another state there.
+    // A value no parameter holds, a call's or a local's, is no axis.
+    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => guard.site == null && own!.parameters.includes(BINDING.exec(guard.name)![0])), calls, limit);
     return [{
       ...at,
       stories: reached,
@@ -146,6 +154,10 @@ export function valuesRead(
 interface Told {
   /** Whether the story dropped visits or notes, or lost a page. */
   readonly partial: boolean;
+  /** Whether the case ran in two or more pages, each numbering its instances and objects from one. */
+  readonly pages?: true;
+  /** Each place two of whose steps one folded loop holds, so its notes stand by step and not in the order they were said. */
+  readonly unordered: ReadonlySet<string>;
   /** Every `handed` and `returned` note by the place it stands on ({@link placeKey}): none under a place it stopped at and said nothing of, and no entry for one it never stopped at. */
   readonly handed: ReadonlyMap<string, readonly string[]>;
 }
@@ -154,14 +166,20 @@ function toldOf(route: Route): Told {
   // Each page document numbers its instances from one, so where a case ran in two, a number says no one instance.
   const told = (said: string): string => (route.documents === undefined ? said : unrendered(said));
   const handed = new Map<string, string[]>();
-  for (const { stop } of numbered(route)) {
+  const loops = new Map<string, Set<number>>();
+  const unordered = new Set<string>();
+  for (const { stop, heads } of numbered(route)) {
     if (stop === undefined || !('place' in stop)) continue;
     const key = placeKey(stop.place);
+    // A fold adds a loop's passes step by step, so a place at two steps of one loop has its notes gathered by step.
+    const within = loops.get(key) ?? loops.set(key, new Set()).get(key)!;
+    if (heads.some((head) => within.has(head))) unordered.add(key);
+    for (const head of heads) within.add(head);
     let notes = handed.get(key);
     if (notes === undefined) handed.set(key, notes = []);
     for (const said of stop.said ?? []) if (said.startsWith('handed ') || said.startsWith('returned ')) notes.push(told(said));
   }
-  return { partial: route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true, handed };
+  return { partial: route.untaped > 0 || (route.unnoted ?? 0) > 0 || route.lost === true, ...(route.documents === undefined ? {} : { pages: true as const }), unordered, handed };
 }
 
 /**

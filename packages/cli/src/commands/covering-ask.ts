@@ -115,7 +115,7 @@ export async function ask(
   const narrower = await coveringAt(request as CoveringAt, { index, ...(before === undefined ? {} : { before }), module, from, ...(placement === undefined ? {} : { placement }), near, graph }, reach, held.lines);
   if (narrower !== undefined) return { ...narrower, ...unheld };
 
-  const loaders = await loadersOf(before ?? index, file, graph);
+  const loaders = await loadersOf(before ?? index, file, graph, from);
   // Each range is read and stated over the cases before `--where`, then lists only the cases it kept.
   const found = coveringTestsInFile(before ?? index, file, loaders);
   const listed = before === undefined ? undefined : new Set(index.tests.map((test) => test.id));

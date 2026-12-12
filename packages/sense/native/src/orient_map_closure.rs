@@ -2,8 +2,8 @@
 //! its entries reach through an edge a runtime loads.
 //!
 //! The walk is the fold's own: the files are the counted files the code map is
-//! read from, a package's entries are the ones `tests` in `orient_map_read.rs`
-//! starts shipped code at, and a file's lines are the ones its parse stored. A
+//! read from, a package's entries are the ones `roles` in `orient_map_roles.rs`
+//! starts production at, and a file's lines are the ones its parse stored. A
 //! file of the package that no entry loads, dead or reached only by a type, is
 //! not in its closure. A
 //! type-only request is not followed, because nothing loads it; an `import()`
@@ -15,9 +15,7 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::VecDeque;
-
-use rayon::prelude::*;
+use crate::orient_map_walk::walk;
 
 /// The graph a closure is walked over. Nodes below `lines.len()` are counted
 /// files; every node from there up to `lines.len() + leaves` is a target with
@@ -47,19 +45,9 @@ pub(crate) struct Closure {
     pub unsized_files: u32,
 }
 
-/// Packages one walk carries at once, a bit each in a word per node.
-const BLOCK: usize = 64;
-
-/// Every package's closure, by package index.
-///
-/// A walk per package costs the packages times what each reaches, which grows
-/// with the square of the checkout. Instead each block of 64 packages walks
-/// the graph once as a bitset: a node holds the bits of every package that
-/// reached it, and is visited again only while it carries bits it has not yet
-/// passed on, so a file reached by many packages, or along many paths, is
-/// walked once per block rather than once per package and path. A node's
-/// size is then added to each package whose bit it holds. The blocks run in
-/// parallel.
+/// Every package's closure, by package index, walked by
+/// [`walk`](crate::orient_map_walk::walk): a node's size is added to each
+/// package whose bit it holds.
 pub(crate) fn closures(nodes: &Nodes, packages: usize) -> Vec<Closure> {
     let counted = nodes.lines.len();
     let total = counted + nodes.leaves as usize;
@@ -69,79 +57,37 @@ pub(crate) fn closures(nodes: &Nodes, packages: usize) -> Vec<Closure> {
             seeds[nodes.owner[at] as usize].push(at as u32);
         }
     }
-    let outgoing = |at: usize| nodes.outgoing.get(at).map_or(&[][..], Vec::as_slice);
-    (0..packages.div_ceil(BLOCK))
-        .into_par_iter()
-        // Each worker keeps its two words per node across its blocks, and a
-        // block reads and clears only the nodes it reached: a block of
-        // packages that reach little costs what they reach, not the checkout.
-        .map_init(
-            || (vec![0u64; total], vec![0u64; total]),
-            |(reached, pending), block| {
-                let first = block * BLOCK;
-                let width = BLOCK.min(packages - first);
-                let mut touched: Vec<u32> = Vec::new();
-                let mut queue: VecDeque<u32> = VecDeque::new();
-                for bit in 0..width {
-                    for &start in &seeds[first + bit] {
-                        let at = start as usize;
-                        if reached[at] == 0 {
-                            touched.push(start);
-                        }
-                        if pending[at] == 0 {
-                            queue.push_back(start);
-                        }
-                        reached[at] |= 1 << bit;
-                        pending[at] |= 1 << bit;
-                    }
+    let outgoing = |at: usize| nodes.outgoing.get(at).map_or(&[][..], Vec::as_slice).iter().map(|&to| to as usize);
+    walk(total, &seeds, outgoing, |_, _| u64::MAX, |first, width, reached| {
+        let mut found = vec![Closure::default(); width];
+        for &(at, mask) in reached {
+            let at = at as usize;
+            let sized = nodes.lines.get(at).copied().flatten();
+            // A file's own lines count only for the package that owns it.
+            if let Some(lines) = sized {
+                let own = (nodes.owner[at] as usize).wrapping_sub(first);
+                if own < width && mask & (1 << own) != 0 {
+                    found[own].own += u64::from(lines);
                 }
-                while let Some(at) = queue.pop_front() {
-                    let carried = std::mem::take(&mut pending[at as usize]);
-                    for &to in outgoing(at as usize) {
-                        let to = to as usize;
-                        let new = carried & !reached[to];
-                        if new != 0 {
-                            if reached[to] == 0 {
-                                touched.push(to as u32);
-                            }
-                            reached[to] |= new;
-                            if pending[to] == 0 {
-                                queue.push_back(to as u32);
-                            }
-                            pending[to] |= new;
-                        }
+            }
+            let mut bits = mask;
+            while bits != 0 {
+                let closure = &mut found[bits.trailing_zeros() as usize];
+                match sized {
+                    Some(lines) => {
+                        closure.lines += u64::from(lines);
+                        closure.files += 1;
                     }
+                    None => closure.unsized_files += 1,
                 }
-                let mut found = vec![Closure::default(); width];
-                for &at in &touched {
-                    let at = at as usize;
-                    let mask = std::mem::take(&mut reached[at]);
-                    let sized = nodes.lines.get(at).copied().flatten();
-                    // A file's own lines count only for the package that owns it.
-                    if let Some(lines) = sized {
-                        let own = (nodes.owner[at] as usize).wrapping_sub(first);
-                        if own < width && mask & (1 << own) != 0 {
-                            found[own].own += u64::from(lines);
-                        }
-                    }
-                    let mut bits = mask;
-                    while bits != 0 {
-                        let closure = &mut found[bits.trailing_zeros() as usize];
-                        match sized {
-                            Some(lines) => {
-                                closure.lines += u64::from(lines);
-                                closure.files += 1;
-                            }
-                            None => closure.unsized_files += 1,
-                        }
-                        bits &= bits - 1;
-                    }
-                }
-                found
-            },
-        )
-        .flatten_iter()
-        .collect()
+                bits &= bits - 1;
+            }
+        }
+        found
+    })
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 #[cfg(test)]
