@@ -72,7 +72,8 @@ const LEDGERS = {
     '', //                                                 4
     'public final class Closing implements Ledger {', //  5
     '    public void post(String entry) {}', //            6
-    '}', //                                                7
+    '    public void tally() {}', //                       7
+    '}', //                                                8
     '',
   ].join('\n'),
 };
@@ -99,13 +100,14 @@ describe('variance ask uses over a Java type', () => {
     expect(out).not.toMatch(/^ {2}12: /m);
   });
 
-  it('lists the implements line and the implementing method of a class, and the member answer lists the call and the method', async () => {
+  it('lists the implements line and the method of a class that implements a member, not one the type does not declare, and the member answer lists the call and the method', async () => {
     checkout(LEDGERS);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
     const consumer = await run(['ask', 'uses', '--name', 'Ledger', '--consumer', CLOSING]);
     expect(consumer.code).toBe(EXIT_CLEAN);
     expect(consumer.out).toContain(`\`Ledger\` from lib/src/main/java/rt/Ledger.java:3 in ${CLOSING}:\n  5: public final class Closing implements Ledger {\n  6: public void post(String entry) {}\n`);
+    expect(consumer.out).not.toMatch(/^ {2}7: /m);
 
     const { code, out } = await run(['ask', 'uses', '--name', 'Ledger.post']);
     expect(code).toBe(EXIT_CLEAN);

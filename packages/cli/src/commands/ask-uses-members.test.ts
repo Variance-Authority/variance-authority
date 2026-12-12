@@ -207,6 +207,17 @@ describe('variance ask uses over a member', () => {
     expect(out).not.toContain("TypeScript's language service");
   });
 
+  it('names the Kotlin importer of a Java member as unread, and never says no line uses it', async () => {
+    const teller = 'lib/src/main/kotlin/q/Teller.kt';
+    checkout({ ...JAVA_MEMBERS, [teller]: 'package q\n\nimport p.Accounts\n\nfun run(accounts: Accounts) = accounts.closeAndSettle("a")\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Accounts.closeAndSettle']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(`Lines that use a member are read from JavaScript, TypeScript and Java files only, so none is listed for \`Accounts\` at ${ACCOUNTS}:7 from ${teller}.`);
+    expect(out).not.toContain('No line uses');
+  });
+
   it('lists, in a consumer, the line that calls a member through a value written as the imported type', async () => {
     const consumer = 'packages/lib/src/walk.ts';
     checkout({

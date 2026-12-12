@@ -40,8 +40,8 @@ fn a_local_declared_after_a_use_does_not_shadow_it_and_one_before_does() {
 }
 
 #[test]
-fn a_class_implements_each_method_it_declares_that_is_not_static() {
-    let source = "class Closing extends Base implements Ledger {\n  public void post(String entry) {}\n  static void make() {}\n}\n";
+fn a_class_implements_each_method_it_declares_that_is_neither_static_nor_private() {
+    let source = "class Closing extends Base implements Ledger {\n  public void post(String entry) {}\n  static void make() {}\n  private void tally() {}\n}\n";
     let (own, members) = read(source);
     assert!(own.contains(&"Ledger 1".to_owned()) && own.contains(&"Base 1".to_owned()), "{own:?}");
     assert_eq!(members, vec!["Base.post 2 implement", "Ledger.post 2 implement"]);

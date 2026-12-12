@@ -236,7 +236,9 @@ checker when they are written in more than one. An answer with no member
 prints none. Members are read from JavaScript and TypeScript files and Java top-level types only, so a
 member of a Python, Rust, Kotlin or Swift file or of a Java nested type is in no
 member answer. The lines that use a member are read for every member an answer
-lists, in JavaScript, TypeScript and Java files alike.
+lists, in JavaScript, TypeScript and Java files alike. An importer in another
+language, such as a Kotlin file that imports a Java type, is named in a last
+line as unread, and its member is not called unused.
 
 When the source index holds files of those languages, a last line names them
 and sends you to their language server, as under `symbol`.
@@ -261,8 +263,9 @@ cast `(Ledger) x` or `new Ledger()`; a field assigned or incremented is a
 write. A call or a field through the type's own name, `Presence.fail()`, is a
 static use. A local or a parameter shadows a field from its declaration on. A
 class that `extends` or `implements` the type, or an anonymous class created as
-it, lists each of its methods that is not `static` as an `implement` of the
-member it names. A value declared `var`, a generic's type argument, a dotted
+it, lists each of its methods that is neither `static` nor `private` as an
+`implement` of the member it names. Under `--consumer`, such a method is
+listed only when the imported type declares a member of that name. A value declared `var`, a generic's type argument, a dotted
 type name and a nested type are not read.
 
 What a type checker infers is not read: a value returned by a call, a generic

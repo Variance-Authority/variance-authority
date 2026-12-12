@@ -10,7 +10,7 @@ use crate::harvest::is_bound;
 use crate::help_declared::DeclaredName;
 use crate::help_members::{MemberSite, A_CLASS, A_TYPE_LITERAL};
 use crate::help_surface::{Surface, Value};
-use crate::help_member_words::member_stop;
+use crate::help_member_words::{member_stop, USES_READ_FROM};
 use crate::help_symbol_answer::{declaration_kind_order, kept_as, unread_line};
 use crate::help_symbol_published::joined_sites;
 use crate::help_usage::{importers, Asked};
@@ -117,12 +117,15 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[MemberSite]) -> Ve
     let ordered = ordered(members, from);
     member_list(&mut lines, asking, "Member declarations:", ordered.len(), ordered.iter().map(|site| format!("{}:{} — {}", site.at, site.line, site.on)));
     let mut unused = Vec::new();
+    let mut unread = Vec::new();
     for site in members {
         let Some(uses) = &site.uses else { continue };
-        if uses.is_empty() {
+        if !site.unread.is_empty() { unread.push(format!("`{}` at {}:{} from {}", site.on, site.at, site.line, site.unread.join(", "))); }
+        if uses.is_empty() && site.unread.is_empty() {
             unused.push(format!("`{}` at {}:{}", site.on, site.at, site.line));
             continue;
         }
+        if uses.is_empty() { continue; }
         let heading = format!("`{}.{member}`, declared at {}:{}, is used in {}:", site.on, site.at, site.line, places(uses.len()));
         let mut uses: Vec<_> = uses.iter().collect();
         uses.sort_by(|a, b| nearest(from, &a.at, a.line, &b.at, b.line));
@@ -133,6 +136,9 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[MemberSite]) -> Ve
     }
     if !unused.is_empty() {
         lines.extend([String::new(), format!("No line uses `{member}` through a value whose type is written as {}.", unused.join(", "))]);
+    }
+    if !unread.is_empty() {
+        lines.extend([String::new(), format!("Lines that use a member are read from {USES_READ_FROM} only, so none is listed for {}.", unread.join("; "))]);
     }
     let (named, where_, reference) = match members {
         [site] => {

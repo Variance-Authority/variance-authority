@@ -18,7 +18,7 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use napi_derive::napi;
 use oxc_ast::ast::*;
@@ -28,6 +28,7 @@ use serde::Serialize;
 
 use crate::chain_lookup::{live_records, record};
 use crate::compact::Layer;
+use crate::read_any::{language_of, Language};
 use crate::harvest::{Harvest, TextSpan};
 use crate::help_usage::{importers_from, kind_of};
 use crate::package_graph::{join_parses, Crossing};
@@ -93,6 +94,9 @@ pub struct MemberSite {
     /// container, ordered by file in code units, then by line; absent for a
     /// container with no name, which no line can write.
     pub uses: Option<Vec<MemberUseSite>>,
+    /// The files that import its container and whose use lines are not read
+    /// ([`uses_read`]), in code units; empty when every importer's are.
+    pub unread: Vec<String>,
 }
 
 /// The declarations of a member by one name, and the distinct extensions of
@@ -167,6 +171,7 @@ pub(crate) fn member_sites(owners: &Ownership, layers: &[Layer], name: &str) -> 
                 text: stored.kept(parses.member_declaration_line_text.at(at)).map(|line| line.trim().to_owned()),
                 doc: stored.kept(parses.member_declaration_doc[2].at(at)).and_then(crate::text_cut::doc),
                 uses: None,
+                unread: Vec::new(),
             })
             .collect();
         sites.sort_by_key(|site| site.line);
@@ -235,6 +240,13 @@ pub(crate) fn members_of_row<'a>(layer: &'a Layer, row: usize) -> Vec<(&'a str, 
     members
 }
 
+/// Whether the lines of `file` that use a member are read: the module and Java
+/// readers record them, so an importer in another language, such as a Kotlin
+/// file importing a Java class, has none to list.
+pub(crate) fn uses_read(file: &str) -> bool {
+    matches!(language_of(file), Some(Language::Module | Language::Java) | None)
+}
+
 /// Each declaration of `name` on a named container given its uses: the
 /// member-use rows of member `name` whose type is written as the container, in
 /// the declaring file, or as the name an import of it binds, in a file that
@@ -257,7 +269,9 @@ fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [MemberSit
     for (origin, (at, on)) in origins.iter().enumerate() {
         written.entry(at.clone()).or_default().entry(on.clone()).or_default().insert(origin);
     }
+    let mut unread: Vec<BTreeSet<String>> = vec![BTreeSet::new(); origins.len()];
     for one in importers_from(owners, layers, written.clone()).taken {
+        if !uses_read(&one.taken.at) { unread[one.origin].insert(one.taken.at); continue; }
         // A name read off a namespace is `ns.Props`, which no member-use row writes.
         if one.taken.through.is_some() || one.local.is_empty() { continue; }
         written.entry(one.taken.at).or_default().entry(one.local).or_default().insert(one.origin);
@@ -292,7 +306,12 @@ fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [MemberSit
         list.dedup_by(|a, b| a.at == b.at && a.line == b.line && a.how == b.how);
     }
     for (site, origin) in found.iter_mut().zip(of) {
-        if let Some(origin) = origin { site.uses = Some(uses[origin].clone()); }
+        if let Some(origin) = origin {
+            site.uses = Some(uses[origin].clone());
+            let mut files: Vec<String> = unread[origin].iter().cloned().collect();
+            files.sort_by(|a, b| crate::order::code_unit(a, b));
+            site.unread = files;
+        }
     }
 }
 

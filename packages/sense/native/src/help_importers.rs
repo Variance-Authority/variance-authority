@@ -11,6 +11,8 @@ use rayon::prelude::*;
 
 use super::{kind_of, taken, Namespace, NameUse};
 use crate::compact::Layer;
+use crate::help_member_uses::IMPLEMENT;
+use crate::help_members::members_on;
 use crate::help_origin::star_passes;
 use crate::chain_lookup::importers;
 use crate::package_graph::{join_parses, passed_on, Crossing};
@@ -199,7 +201,7 @@ fn importers_of(owners: &Ownership, layers: &[Layer], wanted: &Wanted, deepest: 
                         if parses.request_flags[request] & 2 != 0 {
                             taken.lines = Some(vec![taken.line]);
                         } else if !local.is_empty() {
-                            taken.lines = Some(bound_lines(&layers[layer], row, local));
+                            taken.lines = Some(bound_lines(layers, layer, row, local, (from, &taken.name)));
                         }
                         found.extend(answered(names, taken, local));
                     }
@@ -249,14 +251,22 @@ fn importers_of(owners: &Ownership, layers: &[Layer], wanted: &Wanted, deepest: 
     (found, passed)
 }
 
-/// The lines the parse at `row` uses its top-level binding `local` on, as the
-/// scan recorded them with the file's parse: each line that names it, and each
-/// that reaches a member through a value whose type is written as it, once
-/// each, in line order.
-fn bound_lines(layer: &Layer, row: usize, local: &str) -> Vec<u32> {
-    let (text, parses) = (&layer.stored, &layer.parses);
+/// The lines the parse at `row` of `layers[layer]` uses its top-level binding
+/// `local` on, as the scan recorded them with the file's parse: each line that
+/// names it, and each that reaches a member through a value whose type is
+/// written as it, once each, in line order. A method of a class that extends or
+/// implements it is one of them only when `imported`, the file the import
+/// resolves to and the name it imports, declares a member by that name: the
+/// reader credits every method of such a class, and the others override nothing.
+fn bound_lines(layers: &[Layer], layer: usize, row: usize, local: &str, imported: (&str, &str)) -> Vec<u32> {
+    let (text, parses) = (&layers[layer].stored, &layers[layer].parses);
     let named = parses.own_uses.range(row).filter(|&at| text.text(parses.own_use_name.at(at)) == local).map(|at| parses.own_use_line.at(at));
-    let through = parses.member_uses.range(row).filter(|&at| text.text(parses.member_use_of.at(at)) == local).map(|at| parses.member_use_line.at(at));
+    let declared = OnceLock::new();
+    let through = parses.member_uses.range(row).filter(|&at| text.text(parses.member_use_of.at(at)) == local).filter(|&at| {
+        if text.text(parses.member_use_how.at(at)) != IMPLEMENT { return true }
+        let declared: &HashSet<String> = declared.get_or_init(|| members_on(layers, imported.0, imported.1).into_iter().map(|member| member.name).collect());
+        declared.contains(text.text(parses.member_use_name.at(at)))
+    }).map(|at| parses.member_use_line.at(at));
     let lines: std::collections::BTreeSet<u32> = named.chain(through).collect();
     lines.into_iter().collect()
 }

@@ -142,7 +142,7 @@ impl<'a> Walker<'a> {
     }
 
     /// A class body's fields, and what its type implements: each method it
-    /// declares that is not static, for each type `of` names.
+    /// declares that is neither static nor private, for each type `of` names.
     fn body(&mut self, body: Node<'a>, of: &[String]) {
         self.scoped(true, |walker| {
             // An enum declares its members after its constants, one level down.
@@ -156,7 +156,7 @@ impl<'a> Walker<'a> {
                             walker.declare(declarator.child_by_field_name("name"), written.clone());
                         }
                     }
-                    "method_declaration" if !walker.is_static(child) => {
+                    "method_declaration" if !walker.modified(child, &["static", "private"]) => {
                         if let Some(name) = child.child_by_field_name("name") {
                             for of in of { walker.member(name, of, IMPLEMENT); }
                         }
@@ -168,8 +168,10 @@ impl<'a> Walker<'a> {
         });
     }
 
-    fn is_static(&self, declaration: Node) -> bool {
-        named_children(declaration).into_iter().filter(|child| child.kind() == "modifiers").any(|modifiers| self.text(modifiers).split_whitespace().any(|word| word == "static"))
+    /// Whether `declaration` carries any of `words` among its modifiers: a
+    /// static or private method overrides nothing.
+    fn modified(&self, declaration: Node, words: &[&str]) -> bool {
+        named_children(declaration).into_iter().filter(|child| child.kind() == "modifiers").any(|modifiers| self.text(modifiers).split_whitespace().any(|word| words.contains(&word)))
     }
 
     fn each(&mut self, node: Node<'a>) {

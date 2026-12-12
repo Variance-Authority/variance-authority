@@ -47,6 +47,9 @@ pub(crate) fn search_stop(layers: &[Layer], files: Option<&[String]>) -> Option<
     Some(format!("Members are read from {READ_FROM} only, and this workspace's {unread} were not read for them: a member there is for their language server's workspace symbols to find."))
 }
 
+/// What the lines that use a member are read from: the files [`uses_read`](crate::help_members::uses_read) answers for.
+pub(crate) const USES_READ_FROM: &str = "JavaScript, TypeScript and Java files";
+
 /// The declaration as `ask symbol` answers it: the member, its container
 /// and place, its line and doc, and where the lines that use it are found.
 pub(crate) fn said(site: &MemberSite, name: &str, surface: Surface<'_>) -> String {

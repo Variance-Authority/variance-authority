@@ -202,6 +202,8 @@ export interface MemberSite {
    * container with no name, which no line can write.
    */
   readonly uses?: readonly MemberUseSite[];
+  /** The files that import its container and whose use lines are not read, in code units; empty when every importer's are. */
+  readonly unread: readonly string[];
 }
 
 /** The declarations of a member by one name, and the extensions of the files the index holds. */
