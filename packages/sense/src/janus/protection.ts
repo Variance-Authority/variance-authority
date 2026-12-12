@@ -30,6 +30,7 @@ import type { Block } from '../instrument/index.js';
 import { switchedText, type BreakOperator } from './break-text.js';
 import type { ExtremePolicy, Stop } from './extreme-policy.js';
 import { fineSites, type FineSite } from './fine-break.js';
+import { isUnder } from '../test-selection/source-target.js';
 import { keepVerdicts, keptVerdicts } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
@@ -88,6 +89,8 @@ export interface ProtectionAsk {
   readonly name?: string;
   /** One source file whose regions are broken; every file the asked tests entered when absent. */
   readonly source?: string;
+  /** One function, or a scope that holds functions, whose regions are broken, as `covering --function` names it; every region when absent. */
+  readonly function?: string;
   /** The command that runs the asked tests, started in `cwd`. */
   readonly command: readonly [string, ...string[]];
   readonly cwd: string;
@@ -134,7 +137,7 @@ interface Plan {
  * into, on Windows, when the command cannot start, when no asked test ends with
  * nothing broken.
  */
-export async function protectionOf({ root, file: asking, name, source: spelled, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
+export async function protectionOf({ root, file: asking, name, source: spelled, function: named, command, cwd, limit, policy }: ProtectionAsk): Promise<Protection | ExtremeRefusal> {
   const begun = performance.now();
   // The record's spelling of the test file, which a failure's frame is read against.
   const testPlace = checkoutPath(root, asking);
@@ -154,12 +157,21 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   for (const { test, regions } of asked.tests) {
     for (const each of regions) {
       if (source !== undefined && each.region.file !== source) continue;
+      if (named !== undefined && (each.region.function == null || !isUnder(each.region.function, named))) continue;
       const held = entering.get(each.key) ?? { ...each, tests: new Map() };
       held.tests.set(test.name, test);
       entering.set(each.key, held);
     }
   }
-  if (entering.size === 0) return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
+  if (entering.size === 0) {
+    if (named !== undefined) {
+      const functions = [...new Set(asked.tests.flatMap(({ regions }) => regions).filter(({ region }) => source === undefined || region.file === source).flatMap(({ region }) => region.function == null ? [] : [region.function]))];
+      const ends = (name: string) => name.endsWith(`/${named}`);
+      const listed = [...functions.filter(ends), ...functions.filter((name) => !ends(name))];
+      return { refused: `\`${named}\` is not a function or scope of a region a test of ${file} entered${source === undefined ? '' : ` in ${source}`}. ${listed.length === 0 ? 'No region they entered has a function.' : `It has ${listed.join(', ')}.`}` };
+    }
+    return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
+  }
   const cuts = new Map<string, Cut | undefined>();
   for (const { mode, region } of entering.values()) {
     const key = `${mode}\0${region.file}`;

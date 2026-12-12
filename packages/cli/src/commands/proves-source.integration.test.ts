@@ -53,6 +53,28 @@ describe('variance proves --source', () => {
       expect(answered.out).toContain('1 more break not tried: one ask gives at most 20 a run of their own, fewest other tests first\n');
     });
 
+    it('breaks only the function it is asked about, and spends its cap on that function alone, though a whole-file ask runs out of cap before it reaches it', async () => {
+      await recorded();
+      const command = records('calls', 'test/many.check.mjs');
+
+      const whole = await asks('test/many.check.mjs', 'src/many.mjs', command);
+      const named = await run(['proves', '--file', 'test/many.check.mjs', '--source', 'src/many.mjs', '--function', 'f20', '--', ...command]);
+
+      expect(whole.out).not.toContain('function f20');
+      expect([named.code, named.err]).toEqual([EXIT_CLEAN, '']);
+      expect(named.out).toContain('  src/many.mjs:21  function f20  returns nothing  0/1 failed; survived: calls\n');
+      expect(named.out).not.toContain('function f00');
+      expect(named.out).not.toContain('more break');
+    });
+
+    it('refuses a function no region the test entered carries, naming the functions it did', async () => {
+      await recorded();
+
+      const answered = await run(['proves', '--file', 'test/total.check.mjs', '--function', 'nothing', '--', ...records('adds', 'test/total.check.mjs')]);
+
+      expect([answered.code, answered.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('`nothing` is not a function or scope of a region a test of test/total.check.mjs entered. It has log, total.')]);
+    });
+
     it('refuses a source file no test of the file entered, a test file the record does not hold, and either outside the checkout', async () => {
       await recorded();
 

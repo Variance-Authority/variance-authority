@@ -62,7 +62,12 @@ export function functionsUnder<Block extends NamedRegion>(blocks: readonly Block
  * function's name. Never the module, which no scope is inside.
  */
 export function regionsUnder<Region extends { readonly kind: string; readonly name: string }>(regions: readonly Region[], scope: string): readonly Region[] {
-  return regions.filter((region) => region.kind !== 'module' && (region.name === scope || region.name.startsWith(`${scope}/`)));
+  return regions.filter((region) => region.kind !== 'module' && isUnder(region.name, scope));
+}
+
+/** Whether a recorded name is the scope or is written inside it: `covering --function`'s reading of a name. */
+export function isUnder(name: string, scope: string): boolean {
+  return name === scope || name.startsWith(`${scope}/`);
 }
 
 /** The regions of one module a target lands on. */

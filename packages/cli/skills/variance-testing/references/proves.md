@@ -14,7 +14,7 @@ condition, operator and value of a function's own code is broken on its own
 too, a fine break: a condition negated, `&&` and `||` swapped, a comparison at
 its edge, a number bumped, a call statement or an object's property removed.
 `--name <name>` asks one test of the file, and `--source <path>` breaks only the
-regions of one source file; the two compose. Under Vitest and Jest the breaks share a few
+regions of one source file; `--function <name>` breaks only one function, or the functions inside a scope as `covering --function` reads it, and gives that function the whole cap of 20; the three compose. Under Vitest and Jest the breaks share a few
 runs: the file is served with each break behind a switch of its own, its tests
 are split across as many runs as go at once, and each test that entered a
 break is repeated in its run once per break its attempt with nothing broken
