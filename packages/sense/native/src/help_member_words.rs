@@ -2,8 +2,9 @@
 //! member's declaration.
 //!
 //! The module reader records every member of a JavaScript or TypeScript file,
-//! and the Java reader those of a file's top-level types (`jvm_members.rs`).
-//! Every other member is unread, a Java nested type's included, so an answer
+//! and the Java reader those of a file's top-level and member types
+//! (`jvm_members.rs`). Every other member is unread, a Java local or anonymous
+//! class's included, so an answer
 //! that finds none names what it could not read rather than saying that
 //! nothing declares the member.
 
@@ -15,7 +16,7 @@ use crate::help_surface::Surface;
 use crate::read_any::{language_of, Language};
 
 /// What the index reads members from, as a sentence names it.
-pub(crate) const READ_FROM: &str = "JavaScript and TypeScript files and Java top-level types";
+pub(crate) const READ_FROM: &str = "JavaScript and TypeScript files and Java top-level and member types";
 
 /// What the lines that use a member are read from: the files [`uses_read`] answers for.
 pub(crate) const USES_READ_FROM: &str = "JavaScript and TypeScript files";
@@ -24,7 +25,7 @@ pub(crate) const USES_READ_FROM: &str = "JavaScript and TypeScript files";
 const UNREAD: [(Language, &str); 5] = [
     (Language::Python, "Python files"),
     (Language::Rust, "Rust files"),
-    (Language::Java, "Java nested types"),
+    (Language::Java, "Java local and anonymous classes"),
     (Language::Kotlin, "Kotlin files"),
     (Language::Swift, "Swift files"),
 ];

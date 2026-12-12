@@ -232,9 +232,9 @@ describe('an orientation, said', () => {
         '  src/cart.ts:16   at the top level of the module',
         '  src/cart.ts:30   in function a, function b (line 30)',
         '  src/cart.ts:31   in function c (lines 29–31), function d (lines 31–33)',
-        '  src/total.rs:30  in none of the declarations the index records; members are read from JavaScript and TypeScript files and Java top-level types only, ' +
+        '  src/total.rs:30  in none of the declarations the index records; members are read from JavaScript and TypeScript files and Java top-level and member types only, ' +
           'so it may be in a member of this file',
-        '  src/cart.py:3    in class Cart (lines 1–6); members are read from JavaScript and TypeScript files and Java top-level types only, so it may also be in a member of it',
+        '  src/cart.py:3    in class Cart (lines 1–6); members are read from JavaScript and TypeScript files and Java top-level and member types only, so it may also be in a member of it',
         '  src/old.ts:1     the index holds no parse of its declarations',
         '  src/moved.ts:4   changed since the index parsed it, so its lines are not answered from that parse; `variance index` updates it',
         '',

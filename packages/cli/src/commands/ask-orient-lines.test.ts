@@ -7,7 +7,7 @@ import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { EXIT_CLEAN } from '../exit.js';
 import { orient } from '@variance-authority/help/tools';
-import { ACCOUNTS, JAVA_MEMBERS } from './java-members.fixture.js';
+import { ACCOUNTS, JAVA_MEMBERS, LIMITS, NESTED_MEMBERS } from './java-members.fixture.js';
 
 /**
  * `variance ask orient --files <path>:<line>`, through the command a person
@@ -135,7 +135,7 @@ describe('variance ask orient at a line', () => {
       'Lines asked about, from the source index:',
       '  src/props.ts:1  in interface Props > property name, method onClick (line 1)',
       '  src/props.ts:2  in function a, function b (line 2)',
-      '  src/cart.py:3   in class Cart (lines 1–3); members are read from JavaScript and TypeScript files and Java top-level types only, so it may also be in a member of it',
+      '  src/cart.py:3   in class Cart (lines 1–3); members are read from JavaScript and TypeScript files and Java top-level and member types only, so it may also be in a member of it',
       '  src/moved.ts:4  changed since the index parsed it, so its lines are not answered from that parse; `variance index` updates it',
       '',
     ]);
@@ -258,5 +258,16 @@ describe('variance ask orient in a Java file', () => {
     expect(packed.code).toBe(EXIT_CLEAN);
     expect(packed.out).toContain(`==> ${ACCOUNTS}:7-9  method closeAndSettle, holding line 8 <==`);
     expect(packed.out).not.toContain('class Accounts, holding line 8');
+  });
+
+  it('packs the method of a nested class holding a line, rather than either class', async () => {
+    repository(NESTED_MEMBERS);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const packed = await run(['ask', 'orient', '--files', `${LIMITS}:9`]);
+    expect(packed.code).toBe(EXIT_CLEAN);
+    expect(packed.out).toContain(`==> ${LIMITS}:8-10  method clamp, holding line 9 <==`);
+    expect(packed.out).not.toContain('class Limits, holding line 9');
+    expect(packed.out).not.toContain('nested in another');
   });
 });
