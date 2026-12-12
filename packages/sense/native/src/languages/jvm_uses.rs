@@ -18,8 +18,8 @@
 //! static member: `ledger.post(entry)` uses `post` of the type `ledger` is
 //! declared as. `this.ledger` reads the field, past any local of that name.
 //! A class that writes `extends` or `implements`, and an anonymous class,
-//! implements a type's method by declaring one of its name that is not
-//! static. No resolver runs, so scope is walked by hand, as the language
+//! implements a type's method by declaring one of its name that is neither
+//! static nor private. No resolver runs, so scope is walked by hand, as the language
 //! writes it: a class body over its fields, a method or a lambda over its
 //! parameters, a block from a local's declaration on. What a checker infers
 //! — `var`, a returned value, a generic's argument — names no type here.

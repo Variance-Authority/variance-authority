@@ -71,8 +71,11 @@ To see how one importer uses the binding, pass its exact workspace path:
 `--file packages/lib/src/greet.ts` to choose among declarations named
 `greet`. The answer quotes numbered lines from the consumer when its text
 matches the index. It follows local aliases and labels possible namespace
-uses. In a Java file the lines are the type's own references with
-the lines that use one of its members, as below. Use the language service when the next reference depends on a type.
+uses. Beside the lines that name the binding are the lines that use one of
+its members through a value written as it, as below, and in a class that
+`extends` or `implements` it each method that overrides one of its members.
+The same lines are the ones `used on line …` names in the importer's row. Use the
+language service when the next reference depends on a type.
 
 A site from another package names its package after the line. Under `Source,
 inside <package>:` the heading already names it, so the row leaves it off:
@@ -235,10 +238,10 @@ language server for one in another language, and each declaration's own type
 checker when they are written in more than one. An answer with no member
 prints none. Members are read from JavaScript and TypeScript files and Java top-level types only, so a
 member of a Python, Rust, Kotlin or Swift file or of a Java nested type is in no
-member answer. The lines that use a member are read for every member an answer
-lists, in JavaScript, TypeScript and Java files alike. An importer in another
-language, such as a Kotlin file that imports a Java type, is named in a last
-line as unread, and its member is not called unused.
+member answer. The lines that use a member are read in JavaScript, TypeScript
+and Java files alike, for every member of a named container. An importer in
+another language, such as a Kotlin file that imports a Java type, is named as
+unread on a line before the three, and its member is not called unused.
 
 When the source index holds files of those languages, a last line names them
 and sends you to their language server, as under `symbol`.
@@ -265,7 +268,8 @@ static use. A local or a parameter shadows a field from its declaration on. A
 class that `extends` or `implements` the type, or an anonymous class created as
 it, lists each of its methods that is neither `static` nor `private` as an
 `implement` of the member it names. Under `--consumer`, such a method is
-listed only when the imported type declares a member of that name. A value declared `var`, a generic's type argument, a dotted
+listed only when the declaration asked about declares a member of that name
+itself: one it inherits, or one of a default export, is not listed. A value declared `var`, a generic's type argument, a dotted
 type name and a nested type are not read.
 
 What a type checker infers is not read: a value returned by a call, a generic

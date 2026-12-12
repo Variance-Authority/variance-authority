@@ -205,6 +205,17 @@ describe('variance ask uses over a member', () => {
     expect(out).toMatch(/^lib\/src\/main\/java\/p\/Teller\.java:3 — (\S+, )?read$/m);
     expect(out).not.toContain('read from JavaScript and TypeScript files only');
     expect(out).not.toContain("TypeScript's language service");
+    expect(out).toContain("Ask the declaration's own language for those: its language server's find-references");
+  });
+
+  it("sends a member declared in Java and in TypeScript to each declaration's own type checker", async () => {
+    checkout({ ...JAVA_MEMBERS, 'web/src/accounts.ts': 'export class Accounts {\n  closeAndSettle(id: string) {}\n}\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Accounts.closeAndSettle']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain("each declaration's own language server's go-to-implementation");
+    expect(out).toContain("Ask the declaration's own language's type checker for those: its find-references");
   });
 
   it('names the Kotlin importer of a Java member as unread, and never says no line uses it', async () => {
@@ -229,6 +240,21 @@ describe('variance ask uses over a member', () => {
     const { code, out } = await run(['ask', 'uses', '--name', 'Scanner', '--consumer', consumer]);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain("  3: export function walk(held: Scanner) {\n  4: return held.resolveThings?.('.');\n");
+  });
+
+  it('lists, in a consumer that imports the type through a barrel, the method that implements a member, and not one the type does not declare', async () => {
+    const consumer = 'packages/lib/src/real.ts';
+    checkout({
+      ...SCANNER,
+      'packages/lib/src/barrel.ts': "export type { Scanner } from './native.js';\n",
+      [consumer]: "import type { Scanner } from './barrel.js';\n\nexport class Real implements Scanner {\n  resolveThings(root: string) { return [root]; }\n  helper() { return 1; }\n}\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Scanner', '--file', 'packages/lib/src/native.ts', '--consumer', consumer]);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain('  3: export class Real implements Scanner {\n  4: resolveThings(root: string) { return [root]; }\n');
+    expect(out).not.toMatch(/^ {2}5: /m);
   });
 
   it('refuses a name nothing publishes, saying no source index is published, when the source index is gone', async () => {

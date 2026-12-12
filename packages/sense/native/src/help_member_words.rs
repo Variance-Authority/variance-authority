@@ -17,6 +17,8 @@ use crate::read_any::{language_of, Language};
 /// What the index reads members from, as a sentence names it.
 pub(crate) const READ_FROM: &str = "JavaScript and TypeScript files and Java top-level types";
 
+/// What the lines that use a member are read from: the files [`uses_read`](crate::help_members::uses_read) answers for.
+pub(crate) const USES_READ_FROM: &str = "JavaScript, TypeScript and Java files";
 
 /// What holds the members the index does not read, by the language of its files, in the order a reader is looked for.
 const UNREAD: [(Language, &str); 5] = [
@@ -46,9 +48,6 @@ pub(crate) fn search_stop(layers: &[Layer], files: Option<&[String]>) -> Option<
     let unread = match files { Some(files) => unread_in(files), None => unread_in(&indexed_extensions(layers)) }?;
     Some(format!("Members are read from {READ_FROM} only, and this workspace's {unread} were not read for them: a member there is for their language server's workspace symbols to find."))
 }
-
-/// What the lines that use a member are read from: the files [`uses_read`](crate::help_members::uses_read) answers for.
-pub(crate) const USES_READ_FROM: &str = "JavaScript, TypeScript and Java files";
 
 /// The declaration as `ask symbol` answers it: the member, its container
 /// and place, its line and doc, and where the lines that use it are found.
