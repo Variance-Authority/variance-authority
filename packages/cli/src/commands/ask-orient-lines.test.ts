@@ -268,6 +268,7 @@ describe('variance ask orient in a Java file', () => {
     expect(packed.code).toBe(EXIT_CLEAN);
     expect(packed.out).toContain(`==> ${LIMITS}:8-10  method clamp, holding line 9 <==`);
     expect(packed.out).not.toContain('class Limits, holding line 9');
+    expect(packed.out).not.toContain('class PagedReadLimits, holding line 9');
     expect(packed.out).not.toContain('nested in another');
   });
 });

@@ -43,7 +43,8 @@ pub struct MemberDeclaration {
     pub(crate) name: String,
     /// `property`, `method`, `getter`, `setter` or `accessor`: TypeScript's
     /// words for them, with a constructor a method, so it is never named
-    /// `constructor constructor`.
+    /// `constructor constructor`; and for a Java type declared in another,
+    /// its own kind: `class`, `interface`, `enum`, `record` or `annotation`.
     pub(crate) kind: &'static str,
     /// The line its name is written on.
     pub(crate) line: u32,
@@ -51,7 +52,8 @@ pub struct MemberDeclaration {
     #[serde(rename = "endLine")]
     pub(crate) end_line: u32,
     /// The interface, type alias or class the member is on, or how it is
-    /// written when it has no name.
+    /// written when it has no name; a Java type declared in another is
+    /// written as Java names it, `Outer.Inner`.
     pub(crate) on: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) doc: Option<TextSpan>,

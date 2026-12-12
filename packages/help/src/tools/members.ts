@@ -197,8 +197,9 @@ export const READ_FROM = 'JavaScript and TypeScript files and Java top-level and
 
 /**
  * How much of `file`'s members the scan records: all of them, those of its
- * types but not of a class declared in code, or none. A stylesheet, and a file in no language the
- * scan reads, declares no member, so none of its is missing.
+ * types but not of a class declared in a method body or written as an
+ * anonymous one, or none. A stylesheet, and a file in no language the scan
+ * reads, declares no member, so none of its is missing.
  */
 export function membersReadIn(file: string): 'all' | 'types' | 'none' {
   const language = languageOf(file);
