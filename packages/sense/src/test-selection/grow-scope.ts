@@ -8,12 +8,9 @@
  * value is read before it is called.
  */
 
-import { native } from '../addon.js';
 import type { KeptStrength } from '../janus/kept.js';
 import { regionKey } from './coverage-rows.js';
-import type { NativeScopeAsk, NativeScopeRead } from '../native-scope.js';
-import { SET_EXECUTION_FORMAT } from './execution-set-format.js';
-import { casesVersion } from './journey-native.js';
+import type { NativeScopeRead } from '../native-scope.js';
 import type { GrowAreaOf, GrowKind } from './grow-area.js';
 import type { FunctionValues } from './grow-values-read.js';
 
@@ -41,20 +38,6 @@ export interface ScopeAnswer {
   readonly unstoried: { readonly functions: number; readonly record: readonly string[]; readonly files: number; readonly unrun: number };
   /** Files no kept verdict judged, by their longest function: the first `limit`, each with a test file whose cases ran it, how many in all, and how many no case ran. */
   readonly unproved: { readonly files: number; readonly judge: readonly { readonly file: string; readonly test: string }[]; readonly unrun: number };
-}
-
-/**
- * The folders' functions as `scopeFunctions` read them where the record is, longest first and cut: what crosses is
- * the rows shown and the counts. Says why not when no addon with the reader loaded, or a record is not in the
- * journey spelling it opens: the area is never listed in JavaScript instead.
- */
-export async function readScope(ask: NativeScopeAsk): Promise<NativeScopeRead | { readonly unread: string }> {
-  const read = native()?.scopeFunctions;
-  if (read === undefined) return { unread: 'the native addon that reads a folder where its record is did not load' };
-  for (const record of ask.records) {
-    if ((await casesVersion(record)) !== SET_EXECUTION_FORMAT) return { unread: `the record at ${record} is not in the journey spelling a folder is read in; record the suite again` };
-  }
-  return read(ask);
 }
 
 /**
