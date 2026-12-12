@@ -1,5 +1,11 @@
 # @variance-authority/store
 
+## 0.39.0
+
+### Patch Changes
+
+- 3b53b10: When sharp does not load, `variance accept` and the `decoder: "sharp"` setting now say why when the cause is a second sharp in the dependency tree. They name the libvips version this sharp pins, the version its binary found and where it was found, and the fix: one sharp version, set with `resolutions` (yarn), `overrides` (npm) or `pnpm.overrides` (pnpm). Before, the message only pointed at sharp's install guide.
+
 ## 0.38.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
