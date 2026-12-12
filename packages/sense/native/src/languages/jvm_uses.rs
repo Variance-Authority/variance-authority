@@ -7,16 +7,17 @@
 //! one reading that asks the file's own package for its names (`jvm.rs`) — by
 //! the name written there. An import binds that name, and so does a type of the
 //! file's own package that it names without one, so every binding the reader
-//! hands out has its lines here. A nested type and, over the class or method
-//! that declares it, a type parameter are names of their own, and a value in scope is no type: `ledger.post()` uses
-//! `ledger`, not a type of that name. A comment, a string and an import line
-//! are no use.
+//! hands out has its lines here. A nested type over the class body that
+//! declares it, a local class from its declaration on, and a type parameter
+//! over the class or method that declares it are names of their own, and a
+//! value in scope is no type: `ledger.post()` uses `ledger`, not a type of that
+//! name. A comment, a string and an import line are no use.
 //!
 //! A member is used through a value when the line reaches it off a field, a
 //! parameter, a local, a `catch`, enhanced-`for` or resource variable written
 //! with a plain type, a cast to one, `new` of one, or the type itself, for a
-//! static member: `ledger.post(entry)` uses `post` of the type `ledger` is
-//! declared as. `this.ledger` reads the field, past any local of that name.
+//! static member: `ledger.post(entry)` and `ledger::post` use `post` of the
+//! type `ledger` is declared as. `this.ledger` reads the field, past any local of that name.
 //! A class that writes `extends` or `implements`, and an anonymous class,
 //! implements a type's method by declaring one of its name that is neither
 //! static nor private. No resolver runs, so scope is walked by hand, as the language
@@ -33,7 +34,7 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::{Node, Tree};
 
 use super::jvm::{declared, supertypes, type_name, typed_names};
-use super::{line_of, named_children, preorder, text_of};
+use super::{line_of, named_children, text_of};
 use crate::help_member_uses::{MemberUse, IMPLEMENT, READ, WRITE};
 use crate::help_own_uses::OwnUse;
 use crate::order::code_unit;
@@ -42,19 +43,19 @@ use crate::order::code_unit;
 /// `None` for one written without a plain type. A class body is a scope of
 /// fields, which `this.` reads past every other.
 #[derive(Default)]
-struct Frame {
+struct Frame<'a> {
     values: HashMap<String, Option<String>>,
+    /// The types it declares, which hide a type of their name inside it.
+    types: HashSet<&'a str>,
     fields: bool,
 }
 
 struct Walker<'a> {
     source: &'a str,
-    /// The names of nested types, which are not a top-level or another file's type.
-    nested: HashSet<&'a str>,
     /// The type parameters of each declaration the walk is inside, which hide
     /// a type of their name over that declaration alone.
     generics: Vec<HashSet<&'a str>>,
-    frames: Vec<Frame>,
+    frames: Vec<Frame<'a>>,
     /// The field accesses an assignment or an update writes, by node.
     written: HashSet<usize>,
     own: HashSet<(String, u32)>,
@@ -66,19 +67,8 @@ struct Walker<'a> {
 /// by name in code units; and every use of a member through a value whose
 /// type it writes, once per name, line, type and kind, in source order.
 pub fn uses(tree: &Tree, source: &str) -> (Vec<OwnUse>, Vec<MemberUse>) {
-    let root = tree.root_node();
-    let top: HashSet<usize> = named_children(root).into_iter().map(|node| node.id()).collect();
-    let mut nested = HashSet::new();
-    preorder(root, |node| {
-        if !top.contains(&node.id()) {
-            if let Some(name) = declared(node, source).and_then(|_| node.child_by_field_name("name")) {
-                nested.insert(text_of(name, source));
-            }
-        }
-        true
-    });
-    let mut walker = Walker { source, nested, generics: Vec::new(), frames: vec![Frame::default()], written: HashSet::new(), own: HashSet::new(), members: HashSet::new(), found: Vec::new() };
-    walker.node(root);
+    let mut walker = Walker { source, generics: Vec::new(), frames: vec![Frame::default()], written: HashSet::new(), own: HashSet::new(), members: HashSet::new(), found: Vec::new() };
+    walker.node(tree.root_node());
     let mut own: Vec<OwnUse> = walker.own.into_iter().map(|(name, line)| OwnUse { name, line }).collect();
     own.sort_by(|a, b| a.line.cmp(&b.line).then_with(|| code_unit(&a.name, &b.name)));
     (own, walker.found)
@@ -123,7 +113,16 @@ impl<'a> Walker<'a> {
 
     /// Whether `name` is a nested type or a type parameter in scope.
     fn hides(&self, name: &str) -> bool {
-        self.nested.contains(name) || self.generics.iter().any(|names| names.contains(name))
+        self.frames.iter().any(|frame| frame.types.contains(name)) || self.generics.iter().any(|names| names.contains(name))
+    }
+
+    /// Declares `declaration`'s name as a type over the rest of the current
+    /// scope, when it is a type nested in another or local to a block.
+    fn declare_type(&mut self, declaration: Node) {
+        if self.frames.len() < 2 || declared(declaration, self.source).is_none() { return }
+        let Some(name) = declaration.child_by_field_name("name") else { return };
+        let name = self.text(name);
+        if let Some(frame) = self.frames.last_mut() { frame.types.insert(name); }
     }
 
     fn member(&mut self, name: Node, of: &str, how: &str) {
@@ -158,7 +157,9 @@ impl<'a> Walker<'a> {
     fn body(&mut self, body: Node<'a>, of: &[String]) {
         self.scoped(true, |walker| {
             // An enum declares its members after its constants, one level down.
-            let declarations = named_children(body).into_iter().flat_map(|child| if child.kind() == "enum_body_declarations" { named_children(child) } else { vec![child] });
+            let declarations: Vec<Node> = named_children(body).into_iter().flat_map(|child| if child.kind() == "enum_body_declarations" { named_children(child) } else { vec![child] }).collect();
+            // A member type is in scope over the whole body, before its declaration too.
+            for child in &declarations { walker.declare_type(*child); }
             for child in declarations {
                 match child.kind() {
                     "field_declaration" | "constant_declaration" => {
@@ -235,6 +236,8 @@ impl<'a> Walker<'a> {
         match node.kind() {
             "line_comment" | "block_comment" | "string_literal" | "text_block" | "character_literal" => {}
             "class_declaration" | "interface_declaration" | "enum_declaration" | "record_declaration" => {
+                // A local class is in scope from its declaration on.
+                self.declare_type(node);
                 let of = supertypes(node, self.source);
                 self.scoped(true, |walker| {
                     // A record's components are its fields.
@@ -307,6 +310,16 @@ impl<'a> Walker<'a> {
                     if node.kind() == "update_expression" || node.child_by_field_name("left") == Some(child) {
                         self.written.insert(child.id());
                     }
+                }
+                self.each(node);
+            }
+            // `ledger::post` and `Ledger::open` read the member they name.
+            "method_reference" => {
+                let parts = named_children(node);
+                // `Ledger::new` names no member: its last named part is the type.
+                if let (Some(object), Some(name)) = (parts.first(), parts.last().filter(|name| parts.len() > 1 && name.kind() == "identifier")) {
+                    let of = if object.kind() == "type_identifier" { plain(Some(*object), self.source) } else { self.typed(*object) };
+                    if let Some(of) = of { self.member(*name, &of, READ); }
                 }
                 self.each(node);
             }

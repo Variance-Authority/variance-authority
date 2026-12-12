@@ -259,8 +259,8 @@ A binding that shadows an annotated one is no use. A member of a class that
 writes `implements Props` is listed under `Props.size` as an `implement`; a
 static member is not, since `implements` types the instance.
 
-In a Java file the same holds with Java's spelling. A use is a call or a field
-read through a value whose type the file writes as the plain name: a field, a
+In a Java file the same holds with Java's spelling. A use is a call, a method
+reference `ledger::post` or a field read through a value whose type the file writes as the plain name: a field, a
 parameter, a local, a `catch`, a `for` or a resource variable, `this.field`, a
 cast `(Ledger) x` or `new Ledger()`; a field assigned or incremented is a
 write. A call or a field through the type's own name, `Presence.fail()`, is a
@@ -272,8 +272,9 @@ listed only when the declaration asked about declares a member of that name
 itself, under the name it is declared with, whatever name an export gives
 it: one it inherits is not listed. A method is matched by its name alone, so an
 overload whose parameters match no member is listed too. A value declared
-`var` or as an array, a generic's type argument, a dotted type name, a nested
-type and, inside its class or method, a type parameter are not read.
+`var` or as an array, a generic's type argument, a dotted type name, and,
+inside the class or method that declares it, a nested type or a type parameter
+are not read.
 
 What a type checker infers is not read: a value returned by a call, a generic
 or a mapped type, a value narrowed or copied without an annotation, and a type

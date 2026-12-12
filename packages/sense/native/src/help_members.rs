@@ -30,6 +30,7 @@ use crate::chain_lookup::{live_records, record};
 use crate::compact::Layer;
 use crate::read_any::{language_of, Language};
 use crate::harvest::{Harvest, TextSpan};
+use crate::help_origin::own_export;
 use crate::help_usage::{importers_from, kind_of};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::{Ownership, NO_OWNER};
@@ -235,11 +236,7 @@ pub(crate) fn members_exported(layers: &[Layer], file: &str, exported: &str) -> 
     let local = if parses.exports_present[row] != 1 {
         Some(exported)
     } else {
-        parses
-            .exports
-            .range(row)
-            .find(|&export| stored.optional(parses.export_from.at(export)).is_none() && stored.optional(parses.export_exported.at(export)) == Some(exported))
-            .and_then(|export| stored.optional(parses.export_local.at(export)))
+        own_export(&layers[layer], row, exported).and_then(|export| stored.optional(parses.export_local.at(export)))
     };
     let Some(local) = local else { return Vec::new() };
     members_of_row(&layers[layer], row).into_iter().filter(|(of, _)| *of == local).map(|(_, member)| member).collect()

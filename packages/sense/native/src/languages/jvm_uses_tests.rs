@@ -97,3 +97,19 @@ fn a_local_is_in_scope_in_the_initializers_of_the_declarators_after_it() {
     let (_, members) = read(source);
     assert_eq!(members, vec!["Ledger.copy 4 read"]);
 }
+
+#[test]
+fn a_nested_type_hides_a_name_only_inside_the_class_that_declares_it() {
+    let source = "import rt.Ledger;\nclass A {\n  static class Ledger {}\n  Ledger mine;\n}\nclass B {\n  Ledger kept;\n  void run() {\n    kept.post();\n    class Local {}\n    Local.make();\n  }\n  void other() { Local.make(); }\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(own(source, "Ledger"), vec![7]);
+    assert_eq!(members, vec!["Ledger.post 9 read", "Local.make 13 read"]);
+}
+
+#[test]
+fn a_method_reference_uses_the_member_it_names() {
+    let source = "import rt.Ledger;\nclass A {\n  Ledger ledger;\n  void run(java.util.List all) {\n    all.forEach(ledger::post);\n    all.map(Ledger::open);\n    all.map(Ledger::new);\n  }\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(own(source, "Ledger"), vec![3, 6, 7]);
+    assert_eq!(members, vec!["Ledger.post 5 read", "Ledger.open 6 read"]);
+}
