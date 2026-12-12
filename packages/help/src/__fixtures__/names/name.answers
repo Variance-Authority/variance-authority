@@ -169,7 +169,7 @@ packages/kit/src/clock.ts:4 — Clock
 packages/app/src/main.ts:6 — app, read
 
 An implementation of `Clock.now` that takes its type from where it goes — an argument, a property, a returned value — writes no type on its line and is not listed: TypeScript's language service's go-to-implementation on packages/kit/src/clock.ts:4 names it.
-A use is listed here only where its line writes the value's type. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
+A use is listed here only where the value's type is written, on its line or on the value's declaration. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
 Ask TypeScript for those: its language service's find-references on `Clock.now` at packages/kit/src/clock.ts:4.
 Snapshot <masked>
 
@@ -193,7 +193,7 @@ packages/kit/src/shape.ts:4 — Shape
 No line uses `area` through a value whose type is written as `Shape` at packages/kit/src/shape.ts:4.
 
 An implementation of `Shape.area` that takes its type from where it goes — an argument, a property, a returned value — writes no type on its line and is not listed: TypeScript's language service's go-to-implementation on packages/kit/src/shape.ts:4 names it.
-A use is listed here only where its line writes the value's type. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
+A use is listed here only where the value's type is written, on its line or on the value's declaration. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
 Ask TypeScript for those: its language service's find-references on `Shape.area` at packages/kit/src/shape.ts:4.
 Snapshot <masked>
 

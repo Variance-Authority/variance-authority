@@ -113,3 +113,31 @@ fn a_method_reference_uses_the_member_it_names() {
     assert_eq!(own(source, "Ledger"), vec![3, 6, 7]);
     assert_eq!(members, vec!["Ledger.post 5 read", "Ledger.open 6 read"]);
 }
+
+#[test]
+fn a_value_keeps_the_type_its_declaration_names_inside_a_method_whose_type_parameter_shares_its_name() {
+    let source = "import rt.Ledger;\nclass A {\n  Ledger held;\n  <Ledger> void run(Ledger mine) {\n    held.post();\n    mine.post();\n  }\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(members, vec!["Ledger.post 5 read"]);
+}
+
+#[test]
+fn an_annotation_names_its_type_past_a_value_of_that_name() {
+    let source = "import rt.Mark;\nclass A {\n  Object Mark;\n  @Mark void run() {}\n}\n";
+    assert_eq!(own(source, "Mark"), vec![4]);
+}
+
+#[test]
+fn an_enum_constant_is_a_value_and_not_the_type_of_its_name() {
+    let source = "import rt.Ledger;\nenum Kind {\n  Ledger;\n  void run() { Ledger.post(); }\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(own(source, "Ledger"), Vec::<u32>::new());
+    assert!(members.is_empty(), "{members:?}");
+}
+
+#[test]
+fn a_class_that_implements_a_nested_type_implements_no_imported_type() {
+    let source = "import rt.Ledger;\nclass A {\n  interface Ledger { void post(); }\n  class Impl implements Ledger { public void post() {} }\n  Object make() { return new Ledger() { public void post() {} }; }\n}\n";
+    let (_, members) = read(source);
+    assert!(members.is_empty(), "{members:?}");
+}

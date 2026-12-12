@@ -99,8 +99,11 @@ impl<'a> Walker<'a> {
         self.frames.iter().rev().find_map(|frame| frame.values.get(name)).cloned()
     }
 
+    /// Declares `name` as a value of the type `of`, which is no imported type
+    /// where a nested type or a type parameter of its name is in scope.
     fn declare(&mut self, name: Option<Node>, of: Option<String>) {
         let Some(name) = name else { return };
+        let of = self.visible(of);
         let name = self.text(name).to_owned();
         if let Some(frame) = self.frames.last_mut() { frame.values.insert(name, of); }
     }
@@ -125,8 +128,12 @@ impl<'a> Walker<'a> {
         if let Some(frame) = self.frames.last_mut() { frame.types.insert(name); }
     }
 
+    /// `of`, unless a nested type or a type parameter of its name is in scope here.
+    fn visible(&self, of: Option<String>) -> Option<String> {
+        of.filter(|of| !self.hides(of))
+    }
+
     fn member(&mut self, name: Node, of: &str, how: &str) {
-        if self.hides(of) { return }
         let found = MemberUse { name: self.text(name).to_owned(), line: line_of(name), of: of.to_owned(), how: how.to_owned() };
         if self.members.insert(found.clone()) { self.found.push(found); }
     }
@@ -147,7 +154,7 @@ impl<'a> Walker<'a> {
                 self.frames.iter().rev().filter(|frame| frame.fields).find_map(|frame| frame.values.get(field)).cloned().flatten()
             }
             "parenthesized_expression" => self.typed(receiver.named_child(0)?),
-            "cast_expression" | "object_creation_expression" => plain(receiver.child_by_field_name("type"), self.source),
+            "cast_expression" | "object_creation_expression" => self.visible(plain(receiver.child_by_field_name("type"), self.source)),
             _ => None,
         }
     }
@@ -162,6 +169,7 @@ impl<'a> Walker<'a> {
             for child in &declarations { walker.declare_type(*child); }
             for child in declarations {
                 match child.kind() {
+                    "enum_constant" => walker.declare(child.child_by_field_name("name"), None),
                     "field_declaration" | "constant_declaration" => {
                         let written = plain(child.child_by_field_name("type"), walker.source);
                         let mut cursor = child.walk();
@@ -229,7 +237,9 @@ impl<'a> Walker<'a> {
         let deeper = typed_names(node, &mut named);
         for at in named {
             let name = self.text(at);
-            if self.hides(name) || (at.kind() == "identifier" && self.value(name).is_some()) { continue }
+            // `@Mark` names a type wherever it stands; a value only hides a receiver.
+            let annotation = at.parent().is_some_and(|parent| matches!(parent.kind(), "marker_annotation" | "annotation"));
+            if self.hides(name) || (at.kind() == "identifier" && !annotation && self.value(name).is_some()) { continue }
             self.own.insert((name.to_owned(), line_of(at)));
         }
         if !deeper { return }
@@ -238,7 +248,7 @@ impl<'a> Walker<'a> {
             "class_declaration" | "interface_declaration" | "enum_declaration" | "record_declaration" => {
                 // A local class is in scope from its declaration on.
                 self.declare_type(node);
-                let of = supertypes(node, self.source);
+                let of: Vec<String> = supertypes(node, self.source).into_iter().filter_map(|of| self.visible(Some(of))).collect();
                 self.scoped(true, |walker| {
                     // A record's components are its fields.
                     if let Some(components) = node.child_by_field_name("parameters") {
@@ -254,7 +264,7 @@ impl<'a> Walker<'a> {
                 });
             }
             "object_creation_expression" => {
-                let of: Vec<String> = plain(node.child_by_field_name("type"), self.source).into_iter().collect();
+                let of: Vec<String> = self.visible(plain(node.child_by_field_name("type"), self.source)).into_iter().collect();
                 for child in named_children(node) {
                     if child.kind() == "class_body" { self.body(child, &of) } else { self.node(child) }
                 }
@@ -318,7 +328,7 @@ impl<'a> Walker<'a> {
                 let parts = named_children(node);
                 // `Ledger::new` names no member: its last named part is the type.
                 if let (Some(object), Some(name)) = (parts.first(), parts.last().filter(|name| parts.len() > 1 && name.kind() == "identifier")) {
-                    let of = if object.kind() == "type_identifier" { plain(Some(*object), self.source) } else { self.typed(*object) };
+                    let of = if object.kind() == "type_identifier" { self.visible(plain(Some(*object), self.source)) } else { self.typed(*object) };
                     if let Some(of) = of { self.member(*name, &of, READ); }
                 }
                 self.each(node);
