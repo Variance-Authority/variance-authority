@@ -18,15 +18,10 @@
 //! `./dist/*.js` reaches `src/a/b.ts` through `a/b` exactly as a consumer's
 //! `pkg/a/b` would.
 //!
-//! The root config's `entrypoints` is not read here. It says where a directory
-//! starts so that `variance coverage --from` can scope a closure, it may name a
-//! directory that is no package, and where a package has a manifest the two
-//! agree or the manifest is what a consumer gets. The manifests are also what
-//! the kept map is keyed by, so a change to what a package offers folds the map
-//! again, and a change to the config would not.
-// TODO: a package whose manifest offers nothing — an application — starts where
-// the root config's `entrypoints` says; that needs the fold handed the parsed
-// config, and the kept map keyed by it.
+//! The root config's `entrypoints` is not read here: the fold reads it beside
+//! these entries (`roles` in `orient_map_roles.rs`), and the kept map is keyed
+//! by both, so a change to what a package offers or to what the config
+//! declares folds the map again.
 
 // compass: variance-authority.reach.relations
 

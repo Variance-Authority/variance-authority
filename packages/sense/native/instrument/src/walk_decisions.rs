@@ -10,7 +10,7 @@ use oxc_span::GetSpan;
 
 use super::{Guard, Kind, Walker};
 
-impl Walker {
+impl Walker<'_> {
     pub(super) fn branch(&mut self, it: &IfStatement) -> String {
         let label = self.step("if");
         self.visit_expression(&it.test);

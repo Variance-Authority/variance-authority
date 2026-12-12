@@ -11,12 +11,22 @@
 //! a member read of it, which throws on `undefined` and `null`. A local
 //! declared to hold a path and never written is that path: `const ctor =
 //! o.constructor` makes `ctor === undefined` a guard of `o.constructor`. A
-//! member read of a parameter itself is no guard. So is a local a declaration
-//! statement assigns once from a call, or an `await` of one, and never
-//! writes: a test of its value, `typeof` or `.length` is a guard of what the
-//! call returned, named by the local and said with the call, which the tap
-//! notes after the statement. One whose name a parameter or another such local
-//! of the function shares is none, since the tap notes it by name. A parameter is a binding the parameter list makes, however
+//! member read of a parameter itself is no guard.
+//!
+//! A value no parameter holds is guarded too, where the guard reads it: a
+//! local the function declares, however often it is written, and a call tested
+//! with no local between, `read() ?? fallback`, by more than a bare condition:
+//! `if (has(v))` and `!has(v)` read a predicate's truth, which the branch taken
+//! already says, where `first(v) || []` hands its value on. The instrument
+//! passes it through the tap there, so a write before the guard changes nothing it is
+//! said with, and the guard carries the key the tap notes it under, its site:
+//! the local's name, or the call's callee's, and the line. A member read of
+//! such a local is a guard of it unless another guard of the function tests
+//! the local; a local whose name a parameter shares, or that holds a path of a
+//! parameter, is none. A local a declaration statement assigns once from a
+//! call, or an `await` of one, and never writes is said with the call.
+//!
+//! A parameter is a binding the parameter list makes, however
 //! destructured, as the story tap hands it, by oxc's scope, so a local of the
 //! same name is not one, and a test inside a function nested in its own
 //! counts, since it still reads what was handed. A parameter written anywhere
@@ -36,10 +46,11 @@ use napi_derive::napi;
 use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_semantic::Scoping;
-use oxc_span::GetSpan;
-use oxc_syntax::operator::UnaryOperator;
+use oxc_span::{GetSpan, Span};
 use oxc_syntax::symbol::SymbolId;
-use variance_sense_instrument::native::{bare, member_path, parameters, Block, Kind, Sites, Subject, Tests};
+use oxc_ast_visit::walk;
+use oxc_syntax::scope::ScopeFlags;
+use variance_sense_instrument::native::{bare, crossing, member_path, noted, parameters, passes, spelled_literal, Block, Kind, Noted, Passes, Sites, Subject, Tests};
 
 use crate::read::Lines;
 use crate::region_effects::{addresses, innermost_function, parsed};
@@ -73,8 +84,13 @@ pub struct ParameterGuard {
     pub literal: Option<String>,
     /// The guard's line, from 1.
     pub line: u32,
-    /// For a local assigned what a call returned: the call, as its text spells it, or its callee's with `(…)`.
+    /// For a local assigned once what a call returned: the call, as its text spells it, or its callee's with `(…)`.
     pub returned: Option<String>,
+    /// For a value no parameter holds, the key the tap notes it under where the guard reads it: `base@5:9`, a local's
+    /// name, or `getQueryData@2:17`, a call's callee's, and the line and column its text starts at.
+    pub site: Option<String>,
+    /// For a value no parameter holds, whether it is a local's rather than what a call returned.
+    pub local: Option<bool>,
 }
 
 /// Each function of `source`, with its parameters and the guards it makes of
@@ -91,7 +107,7 @@ pub(crate) fn guards_of(source: &str, file: &str) -> Option<Vec<FunctionGuards>>
 
 fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
     let mut visit = Guards { source, scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), returned: HashMap::new(), found: Vec::new() };
-    Sites(&mut visit).visit_program(program);
+    Sites::new(&mut visit).visit_program(program);
 
     let mut out: Vec<FunctionGuards> = Vec::new();
     let mut at_ordinal: HashMap<usize, usize> = HashMap::new();
@@ -114,18 +130,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
     }
     let lines = Lines::new(source);
     for found in visit.found {
-        let (name, bound_at, returned) = match (visit.params.get(&found.symbol), visit.returned.get(&found.symbol)) {
-            (Some((name, at)), _) => (name, at, None),
-            (None, Some((name, at, call))) => {
-                // The tap notes a local by name, so a name the function binds twice reads as neither.
-                let shared = |other_at: u32, other: &str| other == name && own(other_at) == own(*at);
-                let twice = visit.returned.values().filter(|(other, other_at, _)| shared(*other_at, other)).count() > 1
-                    || visit.params.values().any(|(other, other_at)| shared(*other_at, other));
-                if twice { continue }
-                (name, at, Some(call.clone()))
-            }
-            (None, None) => continue,
-        };
+        let Some((name, bound_at)) = visit.params.get(&found.symbol) else { continue };
         if scoping.get_resolved_references(found.symbol).any(|reference| reference.is_write()) {
             continue;
         }
@@ -153,13 +158,81 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
             operator: found.operator.map(str::to_owned),
             literal: found.literal,
             line: lines.at(found.at),
+            returned: None,
+            site: None,
+            local: None,
+        };
+        if !out[at].guards.contains(&guard) {
+            out[at].guards.push(guard);
+        }
+    }
+    // A value no parameter holds is read through the tap where the guard reads it, so a write before it changes
+    // nothing the guard is said with; which, and under what key, the walk's own `noted` says.
+    let mut functions = Functions { scoping, crossing: crossing(program), out: Vec::new() };
+    functions.visit_program(program);
+    for read in functions.out {
+        let Some(at) = own(read.start) else { continue };
+        let returned = read.local.and_then(|symbol| visit.returned.get(&symbol))
+            .filter(|_| !read.local.is_some_and(|symbol| scoping.get_resolved_references(symbol).any(|reference| reference.is_write())))
+            .map(|(_, _, call)| call.clone());
+        let guard = ParameterGuard {
+            name: match (read.local, read.call) {
+                (Some(symbol), _) => scoping.symbol_name(symbol).to_owned(),
+                (None, Some((call, callee))) => spelled(source, call, callee),
+                (None, None) => continue,
+            },
+            subject: read.subject.kind().to_owned(),
+            test: read.test.to_owned(),
+            operator: read.operator.map(str::to_owned),
+            literal: read.literal,
+            line: lines.at(read.at),
             returned,
+            site: Some(format!("{}@{}:{}", read.key, lines.at(read.start), lines.column(source, read.start))),
+            local: Some(read.local.is_some()),
         };
         if !out[at].guards.contains(&guard) {
             out[at].guards.push(guard);
         }
     }
     out
+}
+
+/// Each function's guards of values no parameter holds, as the walk's `noted` reads them.
+struct Functions<'s> {
+    scoping: &'s Scoping,
+    /// Every function whose text leaves the realm: the walk passes nothing in it through.
+    crossing: HashSet<(u32, u32)>,
+    out: Vec<Noted>,
+}
+
+impl Functions<'_> {
+    /// One function's guards, as the walk [`passes`] them; whether to read the functions inside it.
+    fn function<'a>(&mut self, span: Span, generator: bool, params: &FormalParameters<'a>, body: Option<&FunctionBody<'a>>, expression: Option<&Expression<'a>>) -> bool {
+        match passes(&self.crossing, (span.start, span.end), generator) {
+            Passes::Own => self.out.extend(noted(self.scoping, params, body, expression)),
+            Passes::Nested => {}
+            Passes::Nothing => return false,
+        }
+        true
+    }
+}
+
+impl<'a> Visit<'a> for Functions<'_> {
+    fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
+        if self.function(it.span, it.generator, &it.params, it.body.as_deref(), None) {
+            walk::walk_function(self, it, flags);
+        }
+    }
+
+    fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
+        let (body, expression) = match &it.body {
+            ArrowFunctionBody::FunctionBody(body) => (Some(&**body), None),
+            expression => (None, Some(expression.to_expression())),
+        };
+        if self.function(it.span, false, &it.params, body, expression) {
+            walk::walk_arrow_function_expression(self, it);
+        }
+    }
 }
 
 struct Found {
@@ -190,7 +263,7 @@ struct Guards<'s> {
     written: HashSet<(SymbolId, String)>,
     /// Each local never written that is declared to hold a parameter's path.
     held: HashMap<SymbolId, (SymbolId, String)>,
-    /// Each local never written that a declaration statement assigns from a call: its name, where it is bound, and the call.
+    /// Each local a declaration statement assigns from a call: its name, where it is bound, and the call.
     returned: HashMap<SymbolId, (String, u32, String)>,
     found: Vec<Found>,
 }
@@ -201,83 +274,50 @@ impl Guards<'_> {
         self.params.contains_key(&symbol).then_some(symbol)
     }
 
-    /// A parameter, or a local assigned what a call returned: what a guard can test, and a write can change.
-    fn guarded(&self, expression: &Expression) -> Option<SymbolId> {
-        let symbol = self.symbol(expression)?;
-        (self.params.contains_key(&symbol) || self.returned.contains_key(&symbol)).then_some(symbol)
-    }
-
     fn symbol(&self, expression: &Expression) -> Option<SymbolId> {
         let Expression::Identifier(it) = bare(expression) else { return None };
         it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())
     }
 
-    /// A literal as JSON, or nothing when the expression is none; `undefined` only where it is the global one.
-    fn literal(&self, expression: &Expression) -> Option<String> {
-        match bare(expression) {
-            Expression::NumericLiteral(it) => number(it.value),
-            Expression::UnaryExpression(it) if it.operator == UnaryOperator::UnaryNegation => match bare(&it.argument) {
-                Expression::NumericLiteral(it) => number(-it.value),
-                _ => None,
-            },
-            Expression::StringLiteral(it) => it.value.as_str().and_then(|text| serde_json::to_string(text).ok()),
-            Expression::TemplateLiteral(it) if it.expressions.is_empty() => {
-                it.quasis.first().and_then(|quasi| quasi.value.cooked.as_ref()).and_then(|text| text.as_str()).and_then(|text| serde_json::to_string(text).ok())
-            }
-            Expression::BooleanLiteral(it) => Some(it.value.to_string()),
-            Expression::NullLiteral(_) => Some("null".to_owned()),
-            Expression::Identifier(it) if it.name == "undefined" => {
-                let declared = it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id()).is_some();
-                (!declared).then(|| "undefined".to_owned())
-            }
-            _ => None,
-        }
-    }
 }
 
 /// A call as its text spells it, when that is one short line; else its callee's text with `(…)`.
-fn spelled(source: &str, call: &CallExpression) -> String {
-    let text = |span: oxc_span::Span| source.get(span.start as usize..span.end as usize).unwrap_or("");
-    let whole = text(call.span);
+fn spelled(source: &str, call: (u32, u32), callee: (u32, u32)) -> String {
+    let text = |(start, end): (u32, u32)| source.get(start as usize..end as usize).unwrap_or("");
+    let whole = text(call);
     let short = |text: &str| text.chars().count() <= 40 && !text.contains('\n');
     if short(whole) {
         return whole.to_owned();
     }
-    let callee = text(call.callee.span());
+    let callee = text(callee);
     let callee = if short(callee) { callee } else { "a call" };
     format!("{callee}(…)")
 }
 
-/// A number as JSON; none for one JSON cannot hold, such as `1e999`, which overflows to infinity.
-fn number(value: f64) -> Option<String> {
-    if !value.is_finite() { return None; }
-    Some(if value.fract() == 0.0 && value.abs() < 1e15 { format!("{}", value as i64) } else { format!("{value}") })
-}
-
 impl<'a> Tests<'a> for Guards<'_> {
     fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, operator: Option<&'static str>, with: Option<&Expression<'a>>, at: u32) {
-        let (symbol, subject) = match (self.param(object), subject) {
-            (Some(symbol), subject) => (symbol, subject),
-            // Below what a call returned is a second hop, which no guard reads.
-            (None, subject) if !matches!(subject, Subject::Path(_)) && self.symbol(object).is_some_and(|local| self.returned.contains_key(&local)) => {
-                (self.symbol(object).expect("just read"), subject)
-            }
-            (None, Subject::Value) => match self.symbol(object).and_then(|local| self.held.get(&local)) {
-                Some((symbol, path)) => (*symbol, Subject::Path(path.clone())),
-                None => return,
-            },
-            _ => return,
-        };
-        if test == "member" && !matches!(subject, Subject::Path(_)) {
-            return;
-        }
         let literal = match with {
-            Some(with) => match self.literal(with) {
+            Some(with) => match spelled_literal(self.scoping, with) {
                 Some(literal) => Some(literal),
                 None => return,
             },
             None => None,
         };
+        let (symbol, subject) = match (self.param(object), subject) {
+            (Some(symbol), subject) => (symbol, subject),
+            (None, Subject::Path(_)) => return,
+            (None, subject) => {
+                if let Some(symbol) = self.symbol(object).filter(|local| self.held.contains_key(local)).filter(|_| subject == Subject::Value) {
+                    let (symbol, path) = self.held[&symbol].clone();
+                    (symbol, Subject::Path(path))
+                } else {
+                    return;
+                }
+            }
+        };
+        if test == "member" && !matches!(subject, Subject::Path(_)) {
+            return;
+        }
         self.found.push(Found { symbol, subject, test, operator, literal, at });
     }
 
@@ -288,10 +328,10 @@ impl<'a> Tests<'a> for Guards<'_> {
         }
     }
 
-    // A written one is kept so its name counts as bound twice; its guards go with the written check every subject passes.
     fn returns(&mut self, local: &BindingIdentifier<'a>, call: &CallExpression<'a>, _: u32) {
         let Some(symbol) = local.symbol_id.get() else { return };
-        self.returned.insert(symbol, (local.name.to_string(), local.span.start, spelled(self.source, call)));
+        let callee = call.callee.span();
+        self.returned.insert(symbol, (local.name.to_string(), local.span.start, spelled(self.source, (call.span.start, call.span.end), (callee.start, callee.end))));
     }
 
     fn bind(&mut self, params: &FormalParameters<'a>) {
@@ -315,7 +355,7 @@ impl<'a> Tests<'a> for Guards<'_> {
     }
 
     fn writes(&mut self, member: &MemberExpression<'a>) {
-        if let Some(symbol) = self.guarded(member.object()) {
+        if let Some(symbol) = self.param(member.object()) {
             self.mutated.insert(symbol);
             self.moved.insert(symbol);
             if member_path(member).is_none() && matches!(member, MemberExpression::ComputedMemberExpression(_)) {
@@ -331,7 +371,7 @@ impl<'a> Tests<'a> for Guards<'_> {
     }
 
     fn mutating_call(&mut self, object: &Expression<'a>, length: bool) {
-        if let Some(symbol) = self.guarded(object) {
+        if let Some(symbol) = self.param(object) {
             if length {
                 self.mutated.insert(symbol);
             }

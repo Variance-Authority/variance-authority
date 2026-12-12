@@ -23,6 +23,7 @@ main questions; pick the one that fits what you hold, each is one command:
 | Any other task text, with the paths and code names in it | [what its words name, what each file they name declares, and the areas the rest point to](references/workspace-classify.md) | `variance ask classify --query 'retry in src/billing/invoice.ts and PaymentRetry'` |
 | Nothing yet | [the map: packages, areas, layers](references/orient.md#orient) | `variance ask orient` |
 | A file | [its place on that map, and what it declares on which lines](references/orient.md#orient) | `variance ask orient --files src/billing/invoice.ts` |
+| A folder whose files you need sorted | [each file's role: production, test, support or loose end, and its roots](references/orient.md#orient---roles-folder) | `variance ask orient --roles packages/billing` |
 | A file and line you need to understand | [the enclosing declaration, condition constants and recorded neighbors within the default budget](references/orient.md#orient) | `variance ask orient --files <file>:<line>` |
 | Files you plan to change, before editing | [the other worktrees and open pull requests that already change them, and where lines meet](references/orient.md#concurrent) | `variance ask concurrent --files <file>:<first>-<last>` |
 | What a thing does | [the names that do it](references/workspace-search.md) | `variance ask search --query "retry payment" --from src/billing/` |

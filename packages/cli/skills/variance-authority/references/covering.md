@@ -608,10 +608,18 @@ not the path — a getter, a proxy, or a page — the path says how many cases
 did, and names no class as not handed, since what those cases held there is
 unknown.
 
-A local declared from a call, `const parts = split(value)` or with `await`, is
-listed after the parameters as `parts = split(value)` when a guard tests it and
-nothing writes it, with the classes the `returned` notes say the call gave back.
-Its candidates are the classes no call returned, put to its guards as a
+A value no parameter holds that a guard tests is listed after the parameters,
+once for each place a guard reads it, with the classes the `returned` notes
+say it was there. A call tested with no local between, `read() ?? fallback`,
+is listed as `read()`, with what it returned; one only a bare condition tests,
+`if (has(v))` or `!has(v)`, is not listed, since the branch it took says its
+truth. A local the function declares is
+listed by its name, with what it held where the guard read it, whatever wrote
+it before; one declared once from a call, `const parts = split(value)` or with
+`await`, and never written again, is listed as `parts = split(value)`, with
+what the call returned. A member read of such a local, `o.k`, is a guard of it,
+which throws on `undefined` and `null`, unless another guard already tests the
+local. Its candidates are the classes it never was, put to its guards as a
 parameter's are.
 
 Each class comes with the [fast-check](https://fast-check.dev) arbitrary that
@@ -703,6 +711,21 @@ called itself in the render.
 
 `--format json` keeps all of this in `values`, and the states in each
 function's `states`, with the moves in `states.moves`.
+
+With neither `--function` nor `--since`, no change is named, and the
+"Values" section covers every function of the asked files instead, for a
+look at a whole area before any change:
+
+```bash
+variance grow --file src/checkout/total.ts,src/checkout/tax.ts
+```
+
+The functions come in file and line order, and under each only the classes
+none handed are listed, each with its arbitrary. No more functions are listed than `--limit`; the
+rest are counted, as are the functions whose guards tell apart nothing no
+case handed, and the functions no story reached, with the test files to
+record them from. `--format json` keeps every function and says
+`"every": true`. The order says nothing of where a bug is likelier.
 
 `grow` runs no test: run `covering` or the suite after you write one.
 

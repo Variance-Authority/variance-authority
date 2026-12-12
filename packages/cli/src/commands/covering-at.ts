@@ -19,9 +19,11 @@
 
 import {
   anyStopped,
+  askCoverageFile,
   coveringChange,
   coveringTests,
   functionsUnder,
+  isTestCoverageFile,
   lineGrain,
   marksLoadTime,
   outermostOf,
@@ -30,7 +32,10 @@ import {
   regionsUnder,
   stateOf,
   stoppedBefore,
+  testFilesLoadingFromView,
+  type CoveringOptions,
   type CoveringTest,
+  type ExecutionBlock,
   type ExecutionIndex,
   type ExecutionModule,
   type ExecutionTest,
@@ -121,7 +126,7 @@ export async function coveringAt(
     return undefined;
   }
 
-  const graph = await loadersOf(before ?? index, file, read.graph, target);
+  const graph = await loadersOf(before ?? index, file, read.graph, from, target);
   const unknown = overwrittenOn(before ?? index, target, graph);
   // Each placed line is read on its own: a call into one of its regions outranks a flag there, whatever the rest of the target holds.
   const line = (recorded: number): SourceTestTarget => ({ file, line: recorded });
@@ -347,25 +352,40 @@ export function countOf(
 }
 
 /**
- * The file graph, read only when the record marks load time on the region the
- * question landed on — or on any block of the module when the question named
- * no region — on a block or a crossing, or when a recorded case stopped and a
- * hole has to be told from a region nobody walked.
- *
- * The record credits no case with that: a module evaluates once per realm, for
- * whichever case imported it first. The graph names every case whose file
- * imports the module, and rules out one that mocked it. A question about a
- * region only a case called into never pays for the scan. Every covering
- * answer, fresh or stale, whole file or one line, decides here.
+ * The loaders of a module, read only when the record marks load time on the region asked about (or any, asked
+ * about none), or a case stopped: the case index credits no case with a load. The coverage rows at `from` name the
+ * test files whose run loaded it; where they name none, the graph's importers stand in. The graph alone says who
+ * mocked it and which stopped case could have reached it.
  */
 export async function loadersOf(
   index: ExecutionIndex,
   file: string,
   graph: Graph,
+  from: string,
   target?: SourceTestTarget,
-): Promise<{ readonly relations?: Relations }> {
+): Promise<Pick<CoveringOptions, 'relations' | 'loadedBy' | 'loadedIn'>> {
   const module = index.modules.find((candidate) => candidate.file === file);
-  return (module !== undefined && marksLoadTime(module.blocks, target)) || anyStopped(index) ? { relations: await graph() } : {};
+  const loads = module !== undefined && marksLoadTime(module.blocks, target);
+  if (!loads && !anyStopped(index)) return {};
+  const recorded = loads ? recordedLoaders(from, module) : undefined;
+  return { relations: await graph(), ...recorded };
+}
+
+/**
+ * The test files the coverage rows at `from` say loaded `module`, and each of
+ * its regions that ran while it evaluated. None from a file that is no
+ * coverage record, a journey file handed in by `--execution`: the graph alone
+ * names the loaders there. A record that opens and then fails to read throws.
+ */
+function recordedLoaders(from: string, module: ExecutionModule): Pick<CoveringOptions, 'loadedBy' | 'loadedIn'> | undefined {
+  if (!isTestCoverageFile(from)) return undefined;
+  const key = (block: ExecutionBlock) => `${block.kind}\0${block.startLine}\0${block.endLine}`;
+  return askCoverageFile(from, (coverage) => {
+    const loadedBy = testFilesLoadingFromView(coverage, module.file);
+    const regions = new Map(module.blocks.filter((block) => block.loaded === true)
+      .map((block) => [key(block), testFilesLoadingFromView(coverage, module.file, block)] as const));
+    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (block) => regions.get(key(block)) ?? [] };
+  });
 }
 
 /** The file graph of the checkout, which names who imports what and who mocked it. */

@@ -69,6 +69,8 @@ mod entry;
 pub mod guarded;
 #[path = "walk_hoisted.rs"]
 mod hoisted;
+#[path = "walk_reads.rs"]
+pub(crate) mod reads;
 #[path = "walk_names.rs"]
 mod names;
 #[path = "walk_params.rs"]
@@ -85,7 +87,7 @@ enum Body<'b, 'a> {
     Expression(&'b Expression<'a>),
 }
 
-pub struct Walker {
+pub struct Walker<'p> {
     entries: bool,
     /// The functions whose text leaves this realm, by span: `crossing.rs`.
     crossing: HashSet<(u32, u32)>,
@@ -102,16 +104,24 @@ pub struct Walker {
     declared: Option<hoisted::Declared>,
     /// The slot a `switch` hands the case it walks next: every case is its block.
     cased: Option<hoisted::Slot>,
-    /// The locals a function's guards test what a call returned into, by where their declaration ends, with the
-    /// function's region: `walk_capture.rs`' `returned`.
-    returning: HashMap<u32, (u32, Vec<String>)>,
+    /// Each guard's subject that no parameter holds, by span, with the region it is noted under and its site, the
+    /// name and the authored line: `walk_capture.rs`' `passing`.
+    passing: HashMap<(u32, u32), (u32, String)>,
+    /// Every site a subject passes through for.
+    pub(crate) sites: std::collections::HashSet<String>,
+    /// The sites the authored text's own walk passes through, when this text is a transform of it: a subject a
+    /// compiler wrote, or one the authored text holds in a parameter, is at no guard the reader finds, so nothing
+    /// passes through for it.
+    pub authored: Option<std::collections::HashSet<String>>,
+    /// What a guard's subject needs to pass through the tap: none for a walk that only cuts regions.
+    through: Option<reads::Through<'p>>,
     /// The authored regions each region of this text fires, when the text is a
     /// project's transform of the file the regions were cut from: `fires.rs`.
     pub fires: Option<crate::fires::Fires>,
 }
 
-impl Walker {
-    pub fn new(entries: bool, crossing: HashSet<(u32, u32)>) -> Self {
+impl<'p> Walker<'p> {
+    pub(crate) fn new(entries: bool, crossing: HashSet<(u32, u32)>, through: Option<reads::Through<'p>>) -> Self {
         Self {
             entries,
             crossing,
@@ -125,7 +135,10 @@ impl Walker {
             bound: None,
             declared: None,
             cased: None,
-            returning: HashMap::new(),
+            passing: HashMap::new(),
+            through,
+            authored: None,
+            sites: std::collections::HashSet::new(),
             fires: None,
         }
     }
@@ -175,13 +188,6 @@ impl Walker {
             }
             let decision = self.at(path, current, |w| w.statement(statement));
             self.declared = None;
-            if let (Statement::VariableDeclaration(_), Some((region, names))) = (statement, self.returning.remove(&statement.span().end)) {
-                for name in names {
-                    let call = capture::returned(region, &name);
-                    self.push(statement.span().end, format_args!(";{call}"));
-                }
-                self.push(statement.span().end, format_args!(";"));
-            }
             let (Some(label), Some(next)) = (decision, statements.get(index + 1)) else {
                 continue;
             };
@@ -248,9 +254,21 @@ impl Walker {
     }
 }
 
-impl<'a> Visit<'a> for Walker {
+impl<'a> Visit<'a> for Walker<'_> {
     fn visit_statement(&mut self, it: &Statement<'a>) {
         self.statement(it);
+    }
+
+    /// A guard's subject no parameter holds passes through the tap, wrapped whole, so it is evaluated once, where it stood.
+    fn visit_expression(&mut self, it: &Expression<'a>) {
+        let span = it.span();
+        let Some((region, site)) = self.passing.remove(&(span.start, span.end)) else {
+            return walk::walk_expression(self, it);
+        };
+        let open = capture::passing(region, &site);
+        self.push(span.start, format_args!("{open}"));
+        walk::walk_expression(self, it);
+        self.push(span.end, format_args!(")"));
     }
 
     fn visit_block_statement(&mut self, it: &BlockStatement<'a>) {

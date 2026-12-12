@@ -114,7 +114,7 @@ export { classifyNames, type ClassifiedNames } from './classify-names.js';
 export { classifiedAreas, type AreasAsked, type ClassifiedAreas, type RankedArea } from './classified-areas.js';
 export { packageOwner, pathKinds, type PathKind, type PathKinds, type SourceTrees } from './package-owner.js';
 export { isTestPath } from './test-path.js';
-export { fileSizes, matchesGlob, sourceScope, type FileSize, type SourceScope } from './source-scope.js';
+export { fileSizes, matchesGlob, scopeDirectory, sourceScope, type FileSize, type SourceScope } from './source-scope.js';
 
 export {
   packagesAround,
@@ -185,12 +185,14 @@ export {
 export { restrictedChains, type ChainViolation } from './restrictions-transitive.js';
 export {
   codeMapPage,
+  codeRoles,
   declaredRoles,
   packageLayers,
   prepareCodeMap,
   shippedFiles,
   type CodeMapRead,
   type PreparedCodeMap,
+  type RolesAsk,
 } from './code-map.js';
 export {
   type NativeOrientPackageLayer as PackageLayer,
@@ -205,6 +207,7 @@ export {
   type NativeDeclaredRoleFinding as DeclaredRoleFinding,
   type NativeOrientShipped as ShippedFiles,
 } from './native-orient.js';
+export type { NativeOrientRole as CodeRole, NativeOrientRoles as CodeRoles, NativeOrientRoot as CodeRoot } from './native-orient-roles.js';
 export { loadedUnprobed, modulePath } from './module-path.js';
 export { checkoutListing, checkoutPath, commonDirectory, existedAt, existingAt, filesNamed, type CheckoutListing, type CheckoutPath } from './checkout-path.js';
 export { passedAt, type PassedAt } from './passed-at.js';

@@ -42,7 +42,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { blocksChargedAt } from './blocks-around.js';
 import { declaredBehindFiles } from './declared.js';
 import type { LineRange } from './diff-lines.js';
-import type { ExecutionIndex, ExecutionModule } from './reverse.js';
+import { importersOf, type ExecutionIndex, type ExecutionModule } from './reverse.js';
 import type { ExecutionNarrowing } from './narrowing.js';
 import { ignoredBy, routeOf, type Unmeasured } from './route.js';
 import { ownedIn, shadowedFor } from './shadowed.js';
@@ -94,9 +94,8 @@ export function narrowByJourneys(
   const declined: string[] = [];
 
   const importers = (file: string): readonly string[] | undefined => {
-    if (relations === undefined) return undefined;
-    const affected = affectedBy(relations, [file], { through: RUNTIME_EDGES });
-    return affected.missing.length > 0 ? undefined : affected.files.filter((test) => held.has(test));
+    const files = importersOf(relations, file);
+    return files === undefined ? undefined : [...files].filter((test) => held.has(test));
   };
   const everyEntrant = (module: ExecutionModule): void => enterEvery(index, module, owned, entered);
 

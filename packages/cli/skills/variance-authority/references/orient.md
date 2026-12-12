@@ -29,6 +29,13 @@ with its size, its dependency layers, the packages the rest of the repository
 imports most from it, and the areas it imports from. The number at the start of
 a row is the id `--area` takes.
 
+A package is a directory whose `package.json` has a `name`, or whose Maven
+`pom.xml` states an `artifactId` of its own, not its parent's, so each module of
+a multi-module Maven build is a package. A `pom.xml` of `pom` packaging, an
+aggregator or a parent, builds no code and names none, and neither does an
+`artifactId` a property fills in, such as `${name}`: its files belong to the
+package above. Where both sit in one directory, the named `package.json` names it.
+
 A root package is on the map beside the packages nested in it when its manifest
 has a `name`, it holds source, and it declares no workspaces: no entry in
 `workspaces` and none under `packages:` in a `pnpm-workspace.yaml`. A root that
@@ -143,6 +150,24 @@ the same packing rules. An unavailable condition reader leaves the declaration
 available and qualifies the missing continuation. `--budget=none` preserves
 these qualifications and the 64-binding traversal bound; it removes output
 cuts, not the scope of the source query.
+
+### `orient --roles <folder>`
+
+Each counted file under the folder (`.` for all) has one role. **Production**
+is what a root reaches. **Test** is a test by its path; a pattern in
+`entrypoints` that matches one leaves it a test. **Support** is what tests reach
+and no root does. A **loose end** is what neither reaches. A root is declared,
+never guessed from a framework: a package manifest's entries (`manifest`), a
+pattern in the root config's `entrypoints` (`config`), or, in a package whose
+manifest offers nothing, the files its own code never imports outside the
+directories `entrypoints` names (`graph`). The answer counts the roles, names
+the roots that reach the folder, and lists up to 30 loose ends, each with its
+folder and the files that import it. Settle a loose end by declaring its root
+in `entrypoints`, such as `"site": ["app/**/page.tsx"]` for an application's
+pages, or by deleting it. Declaring a directory also stops its computed roots,
+so a dead file under it then shows as a loose end; a pattern that starts at no
+file, matching none or only tests, is named among the roots. With `--files`, each file's role and roots follow the
+counts. Roles are kept only for a checkout git lists.
 
 ## `journey-map`
 

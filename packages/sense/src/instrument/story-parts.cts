@@ -103,6 +103,8 @@ interface Parts {
   tape(entry: number): void;
   /** Whether `into` has room for a note of `kind`, and kept the visit it would stand under, counting the note as said or as lost. */
   room(into: Part, kind: 'spoken' | 'handed'): boolean;
+  /** Whether `into` would have room for a note of `kind`, counting nothing. */
+  open(into: Part, kind: 'spoken' | 'handed'): boolean;
   /** Keep where the entry just taped stands, under `step`, for a note placed after it. */
   mark(step: string): void;
   /** Put `line` in the part now, while its notes' bytes allow: on the step last marked under `step` when given. */
@@ -193,12 +195,15 @@ function createParts(engine: Engine, limit: number, rows: Rows): Parts {
       open += 1;
     },
     room(into: Part, kind: 'spoken' | 'handed'): boolean {
-      if (into.dropped || into[kind] >= PART_NOTES) {
+      if (!this.open(into, kind)) {
         into.unnoted += 1;
         return false;
       }
       into[kind] += 1;
       return true;
+    },
+    open(into: Part, kind: 'spoken' | 'handed'): boolean {
+      return !into.dropped && into[kind] < PART_NOTES;
     },
     mark(step: string): void {
       const into = here();

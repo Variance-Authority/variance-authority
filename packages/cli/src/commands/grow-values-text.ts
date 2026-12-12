@@ -5,12 +5,15 @@
  * classes none handed that a guard tells apart, grouped by the guard and its
  * line, one sent where no handed value went before a conflation, each with
  * the fast-check arbitrary that generates it where there is one; then each
- * call whose return a guard tests, with what it returned, read the same way;
+ * value no parameter holds that a guard reads, a call's or a local's, with
+ * what it returned or held where the guard read it, read the same way;
  * then the states its calls reached by those guards, and those none reached,
  * and the moves a mounted component, or an object handed to plain calls, made
- * between the reached ones, and those none made.
+ * between the reached ones, and those none made. Over an area with no change
+ * named, only what none handed, with its arbitraries.
  */
 
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import { plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
 import type { FunctionStates, FunctionValues } from '@variance-authority/sense/test-selection';
@@ -28,7 +31,7 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
       continue;
     }
     if (one.stories === 0) {
-      const names = one.params.map((param) => param.name);
+      const names = [...new Set(one.params.map((param) => param.name))];
       const run = one.record === undefined || one.record.length === 0
         ? 'no case of the record ran it, so no story can say'
         : `run ${one.record.join(', ')} with ${STORY_VARIABLE}=1 to record one`;
@@ -43,7 +46,8 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
     for (const param of one.params) {
       const handed = param.handed.map((kind) => `${kind.class} ×${kind.cases}`).join(', ');
       const unnoted = param.unnoted === undefined ? '' : `; ${plural(param.unnoted, 'case', 'cases')} noted ${/^[^.[]+/u.exec(param.name)![0]} and not ${param.name}, so no class is named as not handed`;
-      const verb = param.returned === undefined ? 'handed' : 'returned';
+      // A local no call returned into once is said with what it held where the guard read it; a call, with what it returned.
+      const verb = param.site === undefined ? 'handed' : param.local === true && param.returned === undefined ? 'held' : 'returned';
       const name = param.returned === undefined ? param.name : `${param.name} = ${param.returned}`;
       lines.push(`    ${name}: ${handed === '' ? `no story noted it${unnoted}` : `${verb} ${handed}${unnoted}`}`);
       for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`      ${said}: ${classes.join('; ')}`);
@@ -51,6 +55,47 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
     if (one.states !== undefined) lines.push(...statesText(one.states));
   }
   return lines;
+}
+
+/**
+ * The area's functions, in file and line order: no more than `limit` of those with a class none handed, each with
+ * only those classes and their arbitraries, then a count of the rest, and apart from them those whose guards were not read, the
+ * generators, those no story reached with the test files that record them, and those no case ran.
+ */
+export function areaValuesText(values: readonly FunctionValues[], limit: number): readonly string[] {
+  const generators = values.filter((one) => one.generator === true).length;
+  const read = values.filter((one) => one.stories > 0 && one.guardsUnread === undefined);
+  const blind = values.filter((one) => one.stories > 0 && one.guardsUnread !== undefined).length;
+  const missed = read.filter((one) => one.params.some((param) => param.unhanded.length > 0));
+  const unread = values.filter((one) => one.stories === 0 && one.generator !== true);
+  const recorded = unread.filter((one) => (one.record ?? []).length > 0);
+  const lines: string[] = [];
+  if (read.length > 0) {
+    lines.push(`${missed.length} of ${plural(read.length, 'function')} ${missed.length === 1 ? 'was' : 'were'} not handed a value a guard tells apart.`);
+    for (const one of missed.slice(0, limit)) {
+      const part = one.incomplete === undefined ? '' : `, ${one.incomplete} kept only part of what was recorded, so a class in what ${one.incomplete === 1 ? 'it' : 'they'} dropped is not listed`;
+      lines.push(`  ${one.file}:${one.startLine} ${one.name}, ${plural(one.stories, 'story', 'stories')}${part}`);
+      for (const param of one.params) {
+        const verb = param.returned === undefined ? 'handed' : 'returned';
+        const name = param.returned === undefined ? param.name : `${param.name} = ${param.returned}`;
+        for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`    ${name}: ${said}: ${classes.join('; ')}`);
+      }
+    }
+    if (missed.length > limit) lines.push(`${plural(missed.length - limit, 'more function')} not handed one; --limit widens it, and --format json lists every one.`);
+    const told = read.length - missed.length;
+    if (told > 0) lines.push(`${plural(told, missed.length === 0 ? 'function' : 'more function')} whose guards tell apart nothing no case handed.`);
+  }
+  if (blind > 0) lines.push(`${plural(blind, 'function')} whose guards were not read, so no class is named as not handed; --format json says why.`);
+  if (generators > 0) lines.push(`${plural(generators, 'generator')}, whose calls the story tap hands nothing of.`);
+  if (recorded.length > 0) {
+    const files = [...new Set(recorded.flatMap((one) => one.record ?? []))].sort(codeUnitOrder);
+    const more = files.length > limit ? ` and ${plural(files.length - limit, 'more test file')}` : '';
+    lines.push(`${plural(recorded.length, 'function')} unread, as no story says what ${recorded.length === 1 ? 'it was' : 'they were'} handed: run ${files.slice(0, limit).join(', ')}${more} with ${STORY_VARIABLE}=1 to record them.`);
+  }
+  const unrun = unread.length - recorded.length;
+  if (unrun > 0) lines.push(`${plural(unrun, 'function')} no case of the record ran, so no story can say.`);
+  // The first sentence is the section's heading; the rest sit under it, as the functions listed do.
+  return lines.map((line, at) => (at === 0 ? `Values: ${line}` : line.startsWith('  ') ? line : `  ${line}`));
 }
 
 /** The states under their guards, each reached one with its cases, then each one none reached with the case nearest it. */
@@ -79,7 +124,7 @@ function movesText(moves: NonNullable<FunctionStates['moves']>, said: (outcomes:
 }
 
 /** The unhanded classes by the guard that tells them apart, in their order. */
-function grouped(unhanded: FunctionValues['params'][number]['unhanded'], verb: 'handed' | 'returned'): ReadonlyMap<string, string[]> {
+function grouped(unhanded: FunctionValues['params'][number]['unhanded'], verb: 'handed' | 'returned' | 'held'): ReadonlyMap<string, string[]> {
   const groups = new Map<string, string[]>();
   for (const one of unhanded) {
     const said = one.tier === 1

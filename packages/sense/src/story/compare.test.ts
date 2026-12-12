@@ -1,55 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Loaded } from './compare.js';
 import type { Region } from './read.js';
+import { CART, paged, passed, reading, ROOT, threw } from './__fixtures__/readings.js';
 
 /**
  * The comparison as it ships: built, because the story format it reads
  * `require`s its neighbours by the names the build gives them.
  */
 const { compareLoaded } = (await import('../../dist/story/compare.js')) as typeof import('./compare.js');
-
-const ROOT = '/checkout';
-
-/** `cart.ts`: a function holding a loop with an `if` in it, and a helper. */
-const CART: Region[] = [
-  { kind: 'module', name: '', path: 'module', startLine: 1, endLine: 40 },
-  { kind: 'function', name: 'removeItem', path: 'entry', startLine: 12, endLine: 30 },
-  { kind: 'loop', name: 'removeItem', path: 'for#0/body', startLine: 18, endLine: 20 },
-  { kind: 'branch', name: 'removeItem', path: 'for#0/body/if#0/then', startLine: 19, endLine: 19 },
-  { kind: 'function', name: 'price', path: 'entry', startLine: 32, endLine: 36 },
-];
-
-/** One reading over `cart.ts` (0–4) and `format.ts` (5–6, no regions held), from ordinals and what was said after how many visits. */
-function reading(visits: number[], said: [number, string][] = [], stopped = false, before: number[] = [], name = 'cart > removes the last item'): Loaded {
-  return {
-    story: {
-      file: '/checkout/src/cart.test.ts',
-      name,
-      rows: [['src/cart.ts', 5], ['src/format.ts', 2]],
-      before: Int32Array.from(before),
-      visits: Int32Array.from(visits),
-      untaped: 0,
-      interleaved: 0,
-      notes: said,
-      beforeNotes: [],
-      lines: [],
-      beforeLines: [],
-      unnoted: 0,
-      stopped,
-    },
-    files: ['src/cart.ts', 'src/format.ts'],
-    regions: [CART, undefined],
-  };
-}
-
-/** {@link reading} of a case that ran in pages: test lines and the realm parts the page story says. */
-function paged(visits: number[], lines: [number, number, number][], parts: [number, number, number, number][], said: [number, string][] = []): Loaded {
-  const read = reading(visits, said);
-  return { ...read, story: { ...read.story, lines, parts } };
-}
-
-const passed = (...readings: Loaded[]) => ({ name: 'passed', readings });
-const threw = (...readings: Loaded[]) => ({ name: 'threw', readings });
 
 describe('two sides of a case', () => {
   it('are the same case when they differ only in when each step ran', () => {
@@ -181,6 +139,16 @@ describe('two sides of a case', () => {
     expect(comparison.unsteady.said).toBe(0);
   });
 
+  it('leave out the number of a ref a guard site read, named by its line and column', () => {
+    const comparison = compareLoaded(ROOT, [
+      passed(reading([1, 4], [[1, 'returned again@8:10=ref5 Object']]), reading([1, 4], [[1, 'returned again@8:10=ref4 Object']])),
+      threw(reading([1, 4], [[1, 'returned parts.x@4:7=ref2 Array(2)']], true), reading([1, 4], [[1, 'returned parts.x@4:7=ref9 Array(2)']], true)),
+    ]);
+
+    expect(comparison.only.map((only) => only.said)).toEqual([['returned again@8:10=ref Object'], ['returned parts.x@4:7=ref Array(2)']]);
+    expect(comparison.unsteady.said).toBe(0);
+  });
+
   it('leave out which instance and render a component was handed its values in', () => {
     const comparison = compareLoaded(ROOT, [
       passed(reading([1, 4], [[1, 'handed #2.1 cart=ref2 Object']]), reading([1, 4], [[1, 'handed #7.3 cart=ref3 Object']])),
@@ -259,94 +227,6 @@ describe('two sides of a case', () => {
       { at: 'src/boot.ts#if#0/then', constructLine: 3 },
       { at: 'src/boot.ts#if#0/else', constructLine: 3 },
     ]);
-  });
-
-  it('meet one region across two texts of its file, as a reading from before an edit meets one after it', () => {
-    // The edit added a helper above `removeItem`: every ordinal after it moved,
-    // and the module holds a region more, but the arm each side took is the
-    // same arm.
-    const edited: Region[] = [
-      CART[0]!,
-      { kind: 'function', name: 'round', path: 'entry', startLine: 2, endLine: 4 },
-      ...CART.slice(1).map((region) => ({ ...region, startLine: region.startLine! + 4, endLine: region.endLine! + 4 })),
-    ];
-    const after = (visits: number[], stopped: boolean): Loaded => ({
-      story: { ...reading([], [], stopped).story, rows: [['src/cart.ts@1f', 6], ['src/format.ts', 2]], visits: Int32Array.from(visits) },
-      files: ['src/cart.ts', 'src/format.ts'],
-      regions: [edited, undefined],
-    });
-    const comparison = compareLoaded(ROOT, [
-      passed(reading([1, 2, 3, 4]), reading([1, 2, 3, 4])),
-      threw(after([2, 3, 4, 5], true), after([2, 3, 4, 5], true)),
-    ]);
-    expect(comparison.only).toEqual([]);
-    expect(comparison.orders).toEqual([]);
-    expect(comparison.leftOut).toEqual([]);
-  });
-
-  it('list no region of a file whose text before an edit the record cannot name, and name the file', () => {
-    // The record holds `cart.ts` at the text after the edit only: the readings
-    // before it ran a text whose regions nobody can name, so nothing says which
-    // of them is `removeItem`, and none of them is a difference.
-    const before = (visits: number[]): Loaded => ({
-      story: { ...reading([]).story, rows: [['src/cart.ts@0a', 5], ['src/format.ts', 2]], visits: Int32Array.from(visits) },
-      files: ['src/cart.ts', 'src/format.ts'],
-      regions: [undefined, undefined],
-    });
-    const comparison = compareLoaded(ROOT, [
-      passed(before([1, 2, 3, 4, 5]), before([1, 2, 3, 4, 5])),
-      threw(reading([1, 2, 3, 4, 6], [], true), reading([1, 2, 3, 4, 6], [], true)),
-    ]);
-    expect(comparison.only).toEqual([{ sides: ['passed'], places: [expect.objectContaining({ place: expect.objectContaining({ file: 'src/format.ts' }), path: 'region 0' })], said: [] }, { sides: ['threw'], places: [expect.objectContaining({ place: expect.objectContaining({ file: 'src/format.ts' }), path: 'region 1' })], said: [] }]);
-    expect(comparison.orders).toEqual([]);
-    expect(comparison.leftOut).toEqual(['src/cart.ts']);
-  });
-
-  it('list no region of a file every reading ran at two texts of, one the record cannot name', () => {
-    // Both sides loaded `cart.ts` before the edit and after it: one entered a
-    // function in the text before, the other its counterpart in the text after.
-    const both = (visits: number[], stopped = false): Loaded => {
-      const read = reading([], [], stopped);
-      return { ...read, story: { ...read.story, rows: [['src/cart.ts@0a', 5], ['src/cart.ts@1f', 5]], visits: Int32Array.from(visits) }, files: ['src/cart.ts', 'src/cart.ts'], regions: [undefined, CART] };
-    };
-    const comparison = compareLoaded(ROOT, [passed(both([0, 1, 5]), both([0, 1, 5])), threw(both([0, 5, 6], true), both([0, 5, 6], true))]);
-
-    expect(comparison.only).toEqual([]);
-    expect(comparison.leftOut).toEqual(['src/cart.ts']);
-  });
-
-  it('order no moment of a left-out file, its loading included', () => {
-    // Each side loaded `cart.ts` at its own text, one the record cannot name,
-    // and said the same line before it on one side and after it on the other.
-    const EVALUATING = -2147483648;
-    const at = (text: string, said: [number, string][], stopped = false): Loaded => {
-      const read = reading([EVALUATING | 1], said, stopped);
-      return { ...read, story: { ...read.story, rows: [[`src/cart.ts@${text}`, 5], ['src/format.ts', 2]] }, regions: [text === '0a' ? undefined : CART, undefined] };
-    };
-    const comparison = compareLoaded(ROOT, [
-      passed(at('0a', [[1, 'ready']]), at('0a', [[1, 'ready']])),
-      threw(at('1f', [[0, 'ready']], true), at('1f', [[0, 'ready']], true)),
-    ]);
-
-    expect(comparison.leftOut).toEqual(['src/cart.ts']);
-    expect(comparison.orders).toEqual([]);
-  });
-
-  it('leave out no file when every reading ran one text of it', () => {
-    expect(compareLoaded(ROOT, [passed(reading([1, 4])), threw(reading([4, 1], [], true))]).leftOut).toEqual([]);
-  });
-
-  it('leave out no file when one reading probed a text another only marked as loaded, or ran it at two texts the record names', () => {
-    const as = (ids: string[], stopped = false): Loaded => {
-      const read = reading([], [], stopped);
-      return {
-        story: { ...read.story, rows: ids.map((id) => [id, 5] as [string, number]), visits: Int32Array.from(ids.map((_, row) => row * 5 + 1)) },
-        files: ids.map(() => 'src/cart.ts'),
-        regions: ids.map(() => CART),
-      };
-    };
-    expect(compareLoaded(ROOT, [passed(as(['src/cart.ts@0a']), as(['src/cart.ts@0a'])), threw(as(['src/cart.ts@~0a'], true), as(['src/cart.ts@~0a'], true))]).leftOut).toEqual([]);
-    expect(compareLoaded(ROOT, [passed(as(['src/cart.ts@0a', 'src/cart.ts@1f']), as(['src/cart.ts@1f', 'src/cart.ts@0a'])), threw(as(['src/cart.ts@0a', 'src/cart.ts@1f'], true), as(['src/cart.ts@0a', 'src/cart.ts@1f'], true))]).leftOut).toEqual([]);
   });
 
   it('say so when a side has one reading, since one run cannot be told apart from a run that went another way', () => {

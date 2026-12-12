@@ -15,7 +15,8 @@ import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
-import { BINDING, valuesOf, type ParameterValues } from './grow-values.js';
+import { BINDING } from './grow-values-notes.js';
+import { valuesOf, type ParameterValues } from './grow-values.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
 import type { GrowAreaOf, GrowRegion } from './grow-area.js';
 
@@ -64,25 +65,31 @@ export interface StoriesHeld {
 }
 
 /**
- * Each touched function of `now`, `areaOf`'s answer, with what its cases' stories say it was handed, and
- * no more than `limit` of the states its guards allow that no call reached. Only the routes of a function's cases are
- * read, each once.
+ * Each touched function of `now`, `areaOf`'s answer, or with no change named each function of the area, with what its cases'
+ * stories say it was handed, in file and line order, and no more than `limit` of the states its guards allow that
+ * no call reached. Only the routes of a function's cases are read, each once.
  */
 export function valuesRead(
   root: string,
-  now: Pick<GrowAreaOf, 'regions' | 'rows'>,
+  now: Pick<GrowAreaOf, 'regions' | 'rows' | 'changed'>,
   cuts: ReadonlyMap<string, RecordOfRows | undefined>,
   limit: number,
   held: StoriesHeld,
 ): readonly FunctionValues[] {
   // Every row by its id, guarded or not: a region to read says no id of its own.
-  const functions = [...now.regions].filter(([, row]) => row.role === 'touched' && row.region === 'function')
+  const functions = [...now.regions].filter(([, row]) => (!now.changed || row.role === 'touched') && row.region === 'function')
     .sort(([, a], [, b]) => codeUnitOrder(a.file, b.file) || a.startLine - b.startLine);
   const files = new Set(functions.map(([, row]) => row.file));
   // Only a module's text is read for guards, and only a module's calls are told by a story's `handed` notes.
   const guards = regionGuards(root, new Map([...cuts].filter(([file]) => files.has(file))));
   const modular = functions.filter(([, row]) => guards.has(row.file));
-  const stories = held.entries;
+  // Each case's stories, by the case and in the order they are listed, so a function looks up its own cases rather
+  // than scanning every story.
+  const stories = new Map<string, { at: number; entry: StoryEntry }[]>();
+  held.entries.forEach((entry, at) => {
+    const key = `${entry.file}\0${entry.name}`;
+    (stories.get(key) ?? stories.set(key, []).get(key)!).push({ at, entry });
+  });
   const told = new Map<string, Told>();
   const toldBy = (path: string): Told => {
     let story = told.get(path);
@@ -97,9 +104,8 @@ export function valuesRead(
     const own = read === undefined || 'unread' in read ? undefined : read.find((fn) => fn.address === joined?.region.address);
     const at = { file: row.file, name: row.name, startLine: row.startLine };
     if (own?.generator === true) return [{ ...at, stories: 0, params: [], generator: true }];
-    const ran = stories
-      .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
-      .map((entry) => {
+    const ran = [...cases].flatMap((key) => stories.get(key) ?? []).sort((a, b) => a.at - b.at)
+      .map(({ entry }) => {
         const { partial, pages, unordered, handed } = toldBy(entry.path);
         const key = placeKey(row);
         return { case: `${entry.file}\0${entry.name}`, partial, ...(pages ? { pages } : {}), ...(unordered.has(key) ? { unordered: true as const } : {}), notes: handed.get(key) };
@@ -109,13 +115,14 @@ export function valuesRead(
     // kept only part of it.
     const incomplete = stopping.filter(({ partial, notes }) => partial || notes.some((note) => note.endsWith('…'))).length;
     const reaching = stopping.filter((one) => one.notes.length > 0);
-    // A function of no parameter and no local a call returned into that no story noted a value of has nothing to say.
-    if (reaching.length === 0 && own !== undefined && own.parameters.length === 0 && !own.guards.some((guard) => guard.returned != null)) return [];
+    // A function of no parameter and no guard of a value no parameter holds that no story noted a value of has nothing to say.
+    if (reaching.length === 0 && own !== undefined && own.parameters.length === 0 && !own.guards.some((guard) => guard.site != null)) return [];
     const reached = new Set(reaching.map((one) => one.case)).size;
     // What a partial story dropped may hold a move, so one that kept no note of the function is told too.
     const calls = ran.filter((one) => one.partial || (one.notes ?? []).length > 0).map((one) => ({ ...one, notes: one.notes ?? [] }));
     // A parameter and each path below it are axes of the states: an object handed again may hold another state there.
-    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => own!.parameters.includes(BINDING.exec(guard.name)![0])), calls, limit);
+    // A value no parameter holds, a call's or a local's, is no axis.
+    const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => guard.site == null && own!.parameters.includes(BINDING.exec(guard.name)![0])), calls, limit);
     return [{
       ...at,
       stories: reached,

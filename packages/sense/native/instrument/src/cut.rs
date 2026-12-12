@@ -32,6 +32,9 @@ pub struct Cut {
     pub digests: Vec<String>,
     /// Whether `code` is a module — it imports or exports — rather than a script.
     pub module: bool,
+    /// The guard sites, `name@line`, a subject no parameter holds passes through: a transform of the text passes
+    /// through these alone.
+    pub sites: std::collections::HashSet<String>,
 }
 
 /// Calls vitest hoists above everything, so a header must not land in front of them.
@@ -60,8 +63,9 @@ fn cut_in(allocator: &Allocator, source: &str, file: &str, entries: bool) -> Opt
         return None;
     }
     let program = &parsed.program;
-    let walker = walk(program, source_type.is_typescript(), entries);
+    let mut walker = walk(program, source_type.is_typescript(), entries);
     let digests = own_digests(source, &walker.blocks);
+    let sites = std::mem::take(&mut walker.sites);
     let spliced = splice(source, program, walker, false);
     Some(Cut {
         code: spliced.code,
@@ -71,6 +75,7 @@ fn cut_in(allocator: &Allocator, source: &str, file: &str, entries: bool) -> Opt
         blocks: spliced.blocks,
         digests,
         module: parsed.module_record.has_module_syntax,
+        sites,
     })
 }
 
@@ -95,7 +100,7 @@ pub(crate) struct Spliced {
 
 /// Splice a walk's probes into the text it walked, keeping the list of
 /// insertions only when `keep` asks for it.
-pub(crate) fn splice(source: &str, program: &Program, mut walker: Walker, keep: bool) -> Spliced {
+pub(crate) fn splice(source: &str, program: &Program, mut walker: Walker<'_>, keep: bool) -> Spliced {
     let prologue = prologue_end(program);
     // The window closes after the last top-level statement, never at the end of the text.
     let last = match (program.body.last(), program.directives.last()) {
@@ -205,19 +210,36 @@ impl Utf16 {
 }
 
 /// The walk over a program another parse made, from its module region down.
-pub(crate) fn walk<'a>(program: &'a Program<'a>, typescript: bool, entries: bool) -> Walker {
-    walk_firing(program, typescript, entries, None)
+pub(crate) fn walk<'a>(program: &'a Program<'a>, typescript: bool, entries: bool) -> Walker<'a> {
+    walk_firing(program, typescript, entries, None, None, None)
 }
 
-/// The walk, with each region's probe firing the authored regions `fires` names.
+/// The regions of a program another parse made, and nothing the walk would write: no guard's subject is read, so no
+/// scope is built for one.
+pub(crate) fn regions<'a>(program: &'a Program<'a>, typescript: bool, entries: bool) -> Walker<'a> {
+    descend(Walker::new(entries, crate::crossing::crossing(program), None), program, typescript)
+}
+
+/// The walk, with each region's probe firing the authored regions `fires` names, and each offset on the authored
+/// line `lines` says: the walked text's own lines when it says none; a guard's subject passes through only at a site
+/// of `authored`, when it names some.
 pub(crate) fn walk_firing<'a>(
     program: &'a Program<'a>,
     typescript: bool,
     entries: bool,
     fires: Option<crate::fires::Fires>,
-) -> Walker {
-    let mut walker = Walker::new(entries, crate::crossing::crossing(program));
+    lines: Option<Box<dyn Fn(u32) -> Option<(u32, u32)>>>,
+    authored: Option<std::collections::HashSet<String>>,
+) -> Walker<'a> {
+    // Scope analysis `crossing.rs` built for a function named at a crossing call is the one a guard's reader needs.
+    let (crossing, scoping) = crate::crossing::scoped(program);
+    let mut walker = Walker::new(entries, crossing, Some(crate::walk::reads::Through::new(program, scoping, lines)));
     walker.fires = fires;
+    walker.authored = authored;
+    descend(walker, program, typescript)
+}
+
+fn descend<'a>(mut walker: Walker<'a>, program: &'a Program<'a>, typescript: bool) -> Walker<'a> {
     let start = if typescript { typescript_start(program) } else { program.span.start };
     walker.open(Kind::Module, "module", start, program.span.end, None);
     walker.list(&program.body, "", 0);

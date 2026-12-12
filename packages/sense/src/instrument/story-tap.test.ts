@@ -276,11 +276,13 @@ describe('what a case says on the way', () => {
         .concat(`unnoted ${unnoted}`);
     };
 
-    expect(told(storyTap.TAPE_LIMIT)).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'handed v=1', 'gave g=1', 'line 9', 'gave f=1', 'unnoted 0']);
+    expect(told(storyTap.TAPE_LIMIT)).toEqual(['handed v=1, cb=ref3 function', 'returned got@1:45=1', 'handed v=1', 'gave g=1', 'line 9', 'gave f=1', 'unnoted 0']);
     expect(told(0)).toEqual(['handed v=1, cb=ref3 function', 'handed v=1', 'gave g=1', 'line 9', 'gave f=1', 'unnoted 1']);
     // A second call whose entry was the last the tape kept is placed; one it had no room for stays off the first call's step.
-    expect(told(4, 'f(1, (v) => v); f(2, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'gave f=1', 'handed v=2, cb=ref4 function', 'returned got=2', 'unnoted 0']);
-    expect(told(3, 'f(1, (v) => v); f(2, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got=1', 'gave f=1', 'handed v=2, cb=ref4 function', 'unnoted 1']);
+    // It hands a value the case has not said yet: one it has said is not said again.
+    expect(told(4, 'f(1, (v) => v); f(0, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got@1:45=1', 'gave f=1', 'handed v=0, cb=ref4 function', 'returned got@1:45=0', 'gave f=0', 'unnoted 0']);
+    expect(told(3, 'f(1, (v) => v); f(0, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got@1:45=1', 'gave f=1', 'handed v=0, cb=ref4 function', 'gave f=0', 'unnoted 1']);
+    expect(told(4, 'f(1, (v) => v); f(1, (v) => v)')).toEqual(['handed v=1, cb=ref3 function', 'returned got@1:45=1', 'gave f=1', 'handed v=1, cb=ref4 function', 'unnoted 0']);
   });
 
   it('places what is reported late after the last turn that began before it happened', async () => {
