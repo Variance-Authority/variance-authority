@@ -53,6 +53,7 @@ export function questions(): string {
     '`--config` and sharded reports work as they do on `variance report`.',
     `Live questions need \`--at <address>\`, which defaults to \`${VANTAGE_VARIABLE}\`;`,
     '`variance watch` starts a watcher and prints both.',
+    '`diff --at` also needs `variance.config.json`.',
     'Source questions read the index `variance index` published for the working directory, and need no config: after an edit, run `variance index`, then ask.',
     '`orient` and `search` can include recorded cases. `grep --test` needs a recording.',
     '`intersection` uses the evidence required by the questions it combines.',

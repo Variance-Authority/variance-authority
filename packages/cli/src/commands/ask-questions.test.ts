@@ -85,6 +85,7 @@ describe('the questions', () => {
     // reader in the half it was left out of believe it cannot be asked there.
     expect(listed('ABOUT THE LAST RUN')).toContain('diff');
     expect(listed('ABOUT A SUITE THAT IS STILL RUNNING')).toContain('diff');
+    expect(questions()).toContain('`diff --at` also needs `variance.config.json`.');
   });
 
   it('names each question after its tool, without the transport in the name', () => {
