@@ -294,9 +294,9 @@ member, with the member's `file:line`, after any other declaration of it, and
 that use each one through a value whose type they write, and the declaration
 to ask its language's find-references about for the uses a type checker has
 to infer. Members are read from JavaScript and TypeScript files and Java
-top-level types, and the lines that use them from JavaScript, TypeScript and
+top-level and member types, and the lines that use them from JavaScript, TypeScript and
 Java files. When the workspace holds files of another language, or Java
-files, whose nested types are not read, both answers end by naming them, and
+files, whose local and anonymous classes are not read, both answers end by naming them, and
 their language server finds those members.
 
 No graph database service is required. The workspace generation stores a

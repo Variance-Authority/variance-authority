@@ -169,9 +169,14 @@ impl Span<'_> {
     /// Whether the parse names `self` as what holds `inner`: a member's
     /// container, a nested function's holder, or the item a tree-sitter
     /// language qualifies a symbol's name with, as `tests` is of `tests::fixture`.
+    /// A member type holds the members on its qualified name, as Java's
+    /// `Outer.Builder` holds `Outer.Builder.withId`.
     fn holds(&self, inner: &Span) -> bool {
         match (inner.table, inner.on) {
-            (Table::Member, Some((on, _))) => self.table != Table::Member && self.name == on,
+            (Table::Member, Some((on, _))) if self.table == Table::Member => {
+                self.on.is_some_and(|(outer, _)| on.strip_prefix(outer).and_then(|rest| rest.strip_prefix('.')) == Some(self.name))
+            }
+            (Table::Member, Some((on, _))) => self.name == on,
             (Table::Nested, Some((holder, at))) => self.name == holder && self.first <= at && at <= self.last,
             (Table::Symbol, _) => inner.name.strip_prefix(self.name).is_some_and(|rest| rest.starts_with("::") || rest.starts_with('.')),
             _ => false,

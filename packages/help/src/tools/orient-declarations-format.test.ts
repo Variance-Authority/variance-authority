@@ -93,12 +93,12 @@ describe('the declarations part of an orientation', () => {
     ).toEqual([
       '',
       'Declared at the top level, from the source index:',
-      "  src/Basket.kt  (the index reads members from JavaScript and TypeScript files and Java top-level types only, so none of this file's is listed)",
+      "  src/Basket.kt  (the index reads members from JavaScript and TypeScript files and Java top-level and member types only, so none of this file's is listed)",
       '    4  exported class Basket',
     ]);
   });
 
-  it('says a Java file lists the members of its top-level types alone, and a line in a type may be in a nested type', () => {
+  it('lists a Java file with no note, and says a line in a type may be in a local or an anonymous class', () => {
     expect(
       formatDeclarations([
         {
@@ -111,7 +111,7 @@ describe('the declarations part of an orientation', () => {
           exportsKept: true,
         },
       ])[2],
-    ).toBe('  src/Ledger.java  (the index reads no members of a type nested in another, so none of those is listed)');
+    ).toBe('  src/Ledger.java');
     const held = { read: true, changed: false };
     expect(
       formatLines([
@@ -120,7 +120,7 @@ describe('the declarations part of an orientation', () => {
         { file: 'src/Ledger.java', line: 1, ...held, holders: [] },
       ]).slice(2),
     ).toEqual([
-      '  src/Ledger.java:9  in class Ledger (lines 2–12); members of a type nested in another are not read, so it may also be in one of those',
+      '  src/Ledger.java:9  in class Ledger (lines 2–12); members of a local or an anonymous class are not read, so it may also be in one of those',
       '  src/Ledger.java:4  in class Ledger > method close (lines 4–6)',
       '  src/Ledger.java:1  at the top level of the module',
     ]);

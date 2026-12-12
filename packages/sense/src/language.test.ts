@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { LANGUAGES, membersReadOf, readsMembers } from './language.js';
 
 describe('the members the scan reads by language', () => {
-  it('reads every member of a module, the members of a Java top-level type alone, and none elsewhere', () => {
+  it('reads every member of a module, the members of Java types but not of a local or an anonymous class, and none elsewhere', () => {
     expect(Object.fromEntries(LANGUAGES.map((id) => [id, membersReadOf(id)]))).toEqual({
       module: 'all',
       style: 'none',
       python: 'none',
       rust: 'none',
-      java: 'top',
+      java: 'types',
       kotlin: 'none',
       swift: 'none',
     });

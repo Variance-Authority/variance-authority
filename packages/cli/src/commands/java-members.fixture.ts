@@ -25,3 +25,29 @@ export const JAVA_MEMBERS: Readonly<Record<string, string>> = {
     '',
   ].join('\n'),
 };
+
+/** A Java class holding a nested one: what a member type and its own members are asked about by. */
+export const LIMITS = 'lib/src/main/java/p/Limits.java';
+
+/**
+ * {@link JAVA_MEMBERS} with {@link LIMITS} beside it: the nested class on line
+ * 5, its constant on line 7, and its method on lines 8 to 10.
+ */
+export const NESTED_MEMBERS: Readonly<Record<string, string>> = {
+  ...JAVA_MEMBERS,
+  [LIMITS]: [
+    'package p;',
+    '/** Limits of the service. */',
+    'public final class Limits {',
+    '    /** Limits that apply to paged reads. */',
+    '    public static final class PagedReadLimits {',
+    '        /** The most rows one page returns. */',
+    '        public static final int MAX_PAGE = 100;',
+    '        int clamp(int asked) {',
+    '            return Math.min(asked, MAX_PAGE);',
+    '        }',
+    '    }',
+    '}',
+    '',
+  ].join('\n'),
+};
