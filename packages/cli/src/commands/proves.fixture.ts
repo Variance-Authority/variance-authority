@@ -65,11 +65,8 @@ export const SOURCES: Record<string, string> = {
   'test/many.check.mjs': `import * as many from '../src/many.mjs';\n${MANY.map((name) => `many.${name}();\n`).join('')}`,
   // A branch the test enters and does not assert, and a continuation it does.
   'src/sign.mjs': 'export function sign(n) {\n  if (n < 0) {\n    return -1;\n  }\n  return 1;\n}\n',
-  // The same `if`, whose condition one test takes and another reaches and does not.
-  'src/gate.mjs': 'export function gate(n) {\n  if (n < 0) {\n    return -1;\n  }\n  return 1;\n}\n',
-  'test/gate.check.mjs': 'process.exit(0);\n',
-  'test/gate-takes.mjs': "import { gate } from '../src/gate.mjs';\ngate(-2);\nif (gate(5) !== 1) process.exit(1);\n",
-  'test/gate-skips.mjs': "import { gate } from '../src/gate.mjs';\nif (gate(5) !== 1) process.exit(1);\n",
+  // A test that reaches `sign`'s condition and does not take it.
+  'test/sign-skips.mjs': "import { sign } from '../src/sign.mjs';\nif (sign(5) !== 1) process.exit(1);\n",
   'test/sign.check.mjs': "import { sign } from '../src/sign.mjs';\nsign(-2);\nif (sign(5) !== 1) process.exit(1);\n",
   // Two callbacks the walk names alike: the test reads what the first returns, and only how many the second does.
   'src/both.mjs': 'export function both(xs) {\n  const up = xs.map((x) => x + 1);\n  const down = xs.map((x) => x - 1);\n  return up[0] + down.length;\n}\n',
@@ -109,8 +106,7 @@ const ENTERED: Readonly<Record<string, Readonly<Record<string, readonly number[]
   'src/twin.mjs': { 'twin entry': [8], 'twin/map.arg0 entry': [8] },
   'src/many.mjs': Object.fromEntries(MANY.map((name) => [`${name} entry`, [3]])),
   'src/ready.mjs': { 'ready entry': [2, 6] },
-  'src/gate.mjs': { 'gate entry': [11, 12], 'gate if#0/then': [11], 'gate if#0/after': [11, 12] },
-  'src/sign.mjs': { 'sign entry': [4], 'sign if#0/then': [4], 'sign if#0/after': [4] },
+  'src/sign.mjs': { 'sign entry': [4, 11], 'sign if#0/then': [4], 'sign if#0/after': [4, 11] },
   'src/total.mjs': { 'total entry': [0, 1] },
 };
 
@@ -164,8 +160,7 @@ export async function recorded(extra: Readonly<Record<string, string>> = {}, sui
     { id: 'i', file: 'test/twin.check.mjs', name: 'twins' },
     { id: 'p', file: 'test/pair.check.mjs', name: 'pairs' },
     { id: 'r', file: 'test/mirror.check.mjs', name: 'mirrors' },
-    { id: 'g', file: 'test/gate.check.mjs', name: 'takes' },
-    { id: 'h', file: 'test/gate.check.mjs', name: 'skips' },
+    { id: 'k', file: 'test/sign.check.mjs', name: 'skips' },
   ];
   const files = [...new Set(tests.map(({ file }) => file))];
   const fileOf = (test: number) => tests[test]?.file ?? '';

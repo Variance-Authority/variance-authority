@@ -125,15 +125,11 @@ interface Plan {
   readonly at: { readonly line: number; readonly endLine: number; readonly apart: ReadonlySet<string> };
 }
 
-/** The tests that entered the smallest region strictly around `branch` in its file, which are those that reach its condition; its own when no region holds it. */
-function reachingCondition(branch: Entering, all: readonly Entering[]): Entering['tests'] {
-  const { line, end } = branch.region;
-  let around: Entering | undefined;
-  for (const each of all) {
-    const { file, line: from, end: to } = each.region;
-    if (file !== branch.region.file || each === branch || from > line || to < end || (from === line && to === end)) continue;
-    if (around === undefined || to - from < around.region.end - around.region.line) around = each;
-  }
+/** The tests that entered the region `block` is owned by, which reach its condition, with its own; its own alone when the recording holds no entered region there, as a branch at a module's top level has. */
+function reachingCondition(branch: Entering, cut: Cut, block: Block, all: readonly Entering[]): Entering['tests'] {
+  const owner = block.owner === undefined ? undefined : cut.blocks.get(block.owner);
+  const row = owner === undefined ? undefined : cut.rows.find((each) => each.block === owner);
+  const around = row === undefined ? undefined : all.find(({ region, identity }) => region.file === branch.region.file && identity?.key === row.key && identity.digest === row.row.digest);
   return around === undefined ? branch.tests : new Map([...around.tests, ...branch.tests]);
 }
 
@@ -211,8 +207,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     const placed = { ...region, line: located.line, end: located.endLine };
     for (const broken of located.breaks) {
       // A branch taken always is reached by every test that gets to its condition, not only by those that take it: the enclosing region's tests are asked, and one that never reaches the condition reads as not reached.
-      const asking = broken.operator === 'alwaysTaken' ? { ...each, tests: reachingCondition(each, all) } : each;
-      const row = { each: asking, operator: broken.operator, region: placed };
+      const reaching = broken.operator === 'alwaysTaken' ? { ...each, tests: reachingCondition(each, cut, located.block, all) } : each;
+      const row = { each: reaching, operator: broken.operator, region: placed };
       if ('reason' in broken) unbroken(row, broken.reason);
       else {
         rows.push(row);
