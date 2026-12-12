@@ -1,7 +1,8 @@
-//! A folder's functions, longest first, read where the record is.
+//! A folder's functions, or a test's, longest first, read where the record is.
 //!
 //! `variance grow` over a folder, a package or the project lists the functions
-//! under it and counts what it has not read. Every recorded function of the
+//! under it and counts what it has not read; over a test file, one of its cases
+//! or a journey, the functions those cases entered. Every recorded function of the
 //! area is walked here, and only the rows an answer shows, plus the counts,
 //! cross into JavaScript: a list as long as the repository never does.
 //!
@@ -13,6 +14,8 @@ use std::collections::{HashMap, HashSet};
 
 use napi_derive::napi;
 
+use crate::journey_compose::{chosen, declared};
+use crate::journey_journal::STOPPED;
 use crate::journey_read::Journey;
 use crate::order::code_unit;
 
@@ -23,6 +26,11 @@ pub struct ScopeAsk {
     pub records: Vec<String>,
     /// The folders, as the checkout spells them; `.` is every file.
     pub scopes: Vec<String>,
+    /// In place of `scopes`, the test file whose cases' functions are the area. Its cases alone are then the tests
+    /// that ran a function or a file, so the test files the answer names to read or judge them are its own.
+    pub test_file: Option<String>,
+    /// One case of `test_file`, chosen as `testsRan` chooses it; absent, every case of the file.
+    pub test_name: Option<String>,
     /// How many functions to return, longest first.
     pub rows: u32,
     /// How many test files and files each count names.
@@ -76,6 +84,17 @@ pub struct ScopeRead {
     pub judge: Vec<ScopeJudge>,
     /// Files no case ran.
     pub unrun_files: u32,
+    /// Under a test: the cases of it the records hold; absent under a folder.
+    pub cases: Option<u32>,
+    /// Under a test: why its name chose no case, in a record that declares its file or, when none does, in all of them.
+    pub unchosen: Option<String>,
+    /// Under a test's case: the name of the case its name chose, which may hold the name asked rather than be it.
+    pub chose: Option<String>,
+    /// Under a test: those of its cases that stopped before they finished, the first `limit`, by the id the record gives each.
+    /// bound: the `limit` the caller asked for
+    pub stopped: Vec<String>,
+    /// How many of its cases stopped.
+    pub stopped_cases: u32,
 }
 
 struct Function {
@@ -87,6 +106,8 @@ struct Function {
     /// The test files whose cases ran it, interned.
     tests: HashSet<u32>,
     storied: bool,
+    /// Whether it is in the area: under a folder always, under a test when one of its cases entered it.
+    asked: bool,
 }
 
 #[derive(Default)]
@@ -94,6 +115,25 @@ struct File {
     longest: u32,
     /// Cases that ran a region of it, by interned test file.
     tests: HashMap<u32, u32>,
+    /// Whether it is in the area, as a function is.
+    asked: bool,
+}
+
+/// Whether what `ran` ran is in the area: under a folder always, a function or file no case ran included; under a
+/// test, `own` its cases in this record, when one of them did.
+fn in_area(own: &Option<Vec<bool>>, mut ran: impl Iterator<Item = u32>) -> bool {
+    own.as_ref().is_none_or(|own| ran.any(|case| own[case as usize]))
+}
+
+/// What a test names in one record that declares its file: each case it chose, or why it chose none. A record that
+/// declares none of the file's cases names nothing and says nothing.
+fn cases_of(journey: &Journey, file: &str, name: Option<&str>) -> Result<Result<Vec<u32>, String>, String> {
+    let declared = declared(journey, file)?;
+    Ok(match name {
+        _ if declared.is_empty() => Ok(Vec::new()),
+        Some(name) => chosen(journey, file, Some(name))?.map(|case| vec![case]),
+        None => Ok(declared.into_iter().map(|(case, _)| case).collect()),
+    })
 }
 
 fn within(file: &str, scopes: &[String]) -> bool {
@@ -114,8 +154,44 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     let mut by_lines: HashMap<(String, String, u32, u32), usize> = HashMap::new();
     let mut files: HashMap<String, File> = HashMap::new();
     let mut framed: HashSet<String> = HashSet::new();
+    // The test's cases read by the id the record gives each, so a case several records hold is read once.
+    let mut read_cases: HashSet<String> = HashSet::new();
+    // A case any record holds a stopped run of, though another finished it.
+    let mut stopped: HashSet<String> = HashSet::new();
+    // Why the name chose no case in a record that declares its file, the first: one such refusal refuses the ask, as a
+    // name one suite finds ambiguous would otherwise read the other suites alone.
+    let mut unchosen: Option<String> = None;
+    let mut chose: Option<String> = None;
     for record in &ask.records {
         let journey = Journey::open(record)?;
+        // Under a test, which of this record's cases are its own; under a folder, every case counts.
+        let mut asked: Option<Vec<bool>> = None;
+        if let Some(file) = &ask.test_file {
+            let mut own = vec![false; journey.tests()];
+            match cases_of(&journey, file, ask.test_name.as_deref())? {
+                Ok(cases) => {
+                    for case in cases {
+                        own[case as usize] = true;
+                        if ask.test_name.is_some() && chose.is_none() {
+                            chose = Some(journey.test_numbered_name(case as usize)?.to_owned());
+                        }
+                        let id = journey.test_id(case as usize)?;
+                        read_cases.insert(id.to_owned());
+                        if journey.test_settled(case as usize)? == Some(STOPPED) {
+                            // An id the record numbered says its project and number; an id of another shape says neither.
+                            stopped.insert(match crate::case_id::numbered_name(id, file) {
+                                Some(_) => id.to_owned(),
+                                None => format!("{}{}", crate::case_id::prefix(file, None), journey.test_name(case as usize)?),
+                            });
+                        }
+                    }
+                }
+                Err(reason) => {
+                    unchosen.get_or_insert(reason);
+                }
+            }
+            asked = Some(own);
+        }
         let declaring = journey.test_file_names()?;
         let test_files: HashSet<&str> = declaring.iter().copied().collect();
         let mut test_of = Vec::with_capacity(declaring.len());
@@ -133,7 +209,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         for module in 0..journey.modules() {
             let file = journey.module_file(module)?;
             // A test file's cases are its row; it is not code a test guards.
-            if !within(file, &ask.scopes) || test_files.contains(file) {
+            if (asked.is_none() && !within(file, &ask.scopes)) || test_files.contains(file) {
                 continue;
             }
             let frames = !framed.contains(file);
@@ -173,6 +249,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
                                 end: region.end,
                                 tests: HashSet::new(),
                                 storied: false,
+                                asked: false,
                             });
                             functions.len() - 1
                         });
@@ -183,13 +260,18 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
                     None => continue,
                 };
                 let function = &mut functions[at];
+                function.asked |= in_area(&asked, cases.iter().copied());
                 for &case in cases {
-                    function.tests.insert(test_of[case as usize]);
+                    // Under a test, its own cases are the ones a story or a verdict is asked of: a story of any case still reads it.
+                    if in_area(&asked, std::iter::once(case)) {
+                        function.tests.insert(test_of[case as usize]);
+                    }
                     function.storied |= told[case as usize];
                 }
             }
+            state.asked |= in_area(&asked, ran.iter().copied());
             let mut per_test: HashMap<u32, u32> = HashMap::new();
-            for case in ran {
+            for case in ran.into_iter().filter(|&case| in_area(&asked, std::iter::once(case))) {
                 *per_test.entry(test_of[case as usize]).or_default() += 1;
             }
             for (test, cases) in per_test {
@@ -198,6 +280,9 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         }
         framed.extend(first);
     }
+    // Under a test, the area is what its cases entered: a function or file they did not is not in it.
+    functions.retain(|function| function.asked);
+    files.retain(|_, state| state.asked);
 
     let total = functions.len() as u32;
     let mut unrun = 0;
@@ -273,6 +358,18 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         unjudged: unjudged.len() as u32,
         judge,
         unrun_files,
+        cases: ask.test_file.as_ref().map(|_| read_cases.len() as u32),
+        unchosen: match &ask.test_file {
+            Some(file) if read_cases.is_empty() => Some(unchosen.unwrap_or_else(|| format!("No record holds a test declared in {file}."))),
+            _ => unchosen,
+        },
+        chose,
+        stopped_cases: stopped.len() as u32,
+        stopped: {
+            let mut stopped: Vec<String> = stopped.into_iter().collect();
+            stopped.sort_unstable_by(|a, b| code_unit(a, b));
+            stopped.into_iter().take(ask.limit as usize).collect()
+        },
     })
 }
 
