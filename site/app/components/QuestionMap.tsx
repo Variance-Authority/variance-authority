@@ -1,7 +1,7 @@
 const QUESTIONS = [
   {
     question: "What makes this worth investigating?",
-    answer: "Start with a report or inspect retained runs for retries and changes in recorded suite time.",
+    answer: "Start with a report or inspect mainline records retained in a share for retries and changes in recorded suite time.",
     href: "/docs/view#what-each-tab-shows",
     route: "Find the uncertainty that matters",
     action: "Inspect run history",
@@ -15,10 +15,10 @@ const QUESTIONS = [
   },
   {
     question: "Where does the work belong?",
-    answer: "Find the implementation, check for overlapping work, and use an execution record to focus the next run.",
-    href: "/docs/path-agent-orientation",
+    answer: "Find the implementation and check overlap against a mainline ref. A signed-in gh can include open pull requests; an execution record can focus the next run.",
+    href: "/docs#intervene-and-observe",
     route: "Intervene and observe",
-    action: "Orient in the codebase",
+    action: "Find and test the change",
   },
   {
     question: "What happened and what remains uncertain?",

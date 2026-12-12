@@ -10,7 +10,7 @@ retaining evidence for the next change.
 
 What pressure, symptom, or risk makes the question worth investigating? Bring a
 report or [inspect run history](view.md#what-each-tab-shows) for retries and
-changes in recorded suite time.
+changes in recorded suite time, using a share that keeps mainline records.
 
 ### State the intended outcome
 
@@ -21,10 +21,11 @@ names a component or shape and can declare a limit on affected subjects.
 
 ### Intervene and observe
 
-[Find the implementation](orientation.md), [check concurrent work](agent-questions.md#route-from-the-evidence),
-and [run the tests an edit needs](test-an-edit.md) with a
-[supported runner](supported-frameworks.md). The source index and execution
-record provide different readings of the work.
+[Find the implementation](orientation.md), [check concurrent work](agent-questions.md#route-from-the-evidence)
+against a mainline ref, and [run the tests an edit needs](test-an-edit.md) with a
+[supported runner](supported-frameworks.md). The [source index](source-index.md)
+and [execution record](execution-record.md) provide different readings of the work.
+A signed-in `gh` can include open pull requests in the overlap check.
 
 ### Account for the effects
 

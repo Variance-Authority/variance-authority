@@ -16,14 +16,14 @@ you already have.
 The [checkout example](examples/checkout-case) asks separate questions about a
 small shop. One changes the `SAVE10` minimum subtotal and compares passing and
 failing test stories. Another considers an independent discount-cap edit and
-checks for overlapping work and tests that ran the changed calculation.
+checks for overlapping work and tests that ran the region before the edit.
 
 | Question | What Variance reads | What the example shows |
 | --- | --- | --- |
-| Where is the policy used? | The [source index](docs/source-index.md), built from the checkout | `ask discover` follows imports from the policy to discount calculation, checkout, and receipt. [Output](examples/checkout-case/artifacts/orientation.txt) |
+| Which files can reach the policy through imports? | The [source index](docs/source-index.md), built from the checkout | `ask discover` finds discount calculation, checkout, and receipt among files whose imports can lead to the policy. [Output](examples/checkout-case/artifacts/orientation.txt) |
 | What differed when the minimum changed? | The recorded [test stories](docs/test-stories.md) for passing and failing runs | `story --compare outcome` shows `isEligible=true` on both passing runs and `false` on both failures. It names the file whose regions it could not compare. [Output](examples/checkout-case/artifacts/execution.txt) |
 | Who else is editing the cap calculation? | Git worktrees and, when available, open pull requests | `ask concurrent` finds another worktree editing line 21 and reports that it could not read open pull requests. [Output](examples/checkout-case/artifacts/coordination.txt) |
-| Which tests ran the cap calculation? | The [execution record](docs/execution-record.md) written by Vitest | `covering` names six cases that ran `applyDiscount`. Four ran the changed calculation, including a policy test and a receipt test. [Output](examples/checkout-case/artifacts/change.txt) |
+| Which tests ran the cap calculation? | The [execution record](docs/execution-record.md) written by Vitest | `covering` names six cases that ran `applyDiscount` at the diff’s base. Four ran the region the edit changes, including a policy test and a receipt test. [Output](examples/checkout-case/artifacts/change.txt) |
 
 ## Follow the change cycle
 
@@ -31,14 +31,16 @@ Start at the decision you need to make. A finding can supply the file, test,
 or observation for the next question.
 
 1. **Find the uncertainty that matters.** Start with a reported symptom or
-   [inspect retained run history](docs/view.md#what-each-tab-shows).
+   [inspect retained run history](docs/view.md#what-each-tab-shows) from a share
+   that keeps mainline records.
 2. **State the intended outcome.** People decide what should change and what
    must stay the same. [Authored tests](docs/on-testing.md#tests-are-feedback-not-inventory)
    check behavior; a [visual claim](packages/report/README.md#check-a-run-against-what-you-said-you-were-doing)
    names a component or shape and can declare a limit on affected subjects.
 3. **Intervene and observe.** [Find where the work belongs](docs/path-agent-orientation.md),
-   check for [overlapping work](docs/agent-questions.md#route-from-the-evidence),
-   and [run the tests an edit needs](docs/test-an-edit.md).
+   check for [overlapping work](docs/agent-questions.md#route-from-the-evidence)
+   against a mainline ref, and [run the tests an edit needs](docs/test-an-edit.md).
+   A signed-in `gh` can include open pull requests in the overlap check.
 4. **Account for the effects.** [Investigate a failed or stalled test](docs/path-test-failure.md)
    or [trace a visual change](docs/explain-variance.md), including what the
    available evidence did not observe.
