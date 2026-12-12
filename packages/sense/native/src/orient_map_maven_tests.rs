@@ -82,7 +82,7 @@ fn each_module_a_pom_names_is_a_package_at_its_directory_and_holds_its_files() {
 #[test]
 fn outside_git_the_poms_beside_the_indexed_files_are_read() {
     let (_fixture, root, index) = modules("walked");
-    let prepared = prepare_orient_map(&root, &index, Some(true), false, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
+    let prepared = prepare_orient_map(&root, &index, Some(true), false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
     assert!(prepared.walked && prepared.unmade.is_none());
     // The two modules that hold an indexed file; the aggregator holds none.
     assert_eq!(prepared.map.expect("a folded map").packages, 2);
