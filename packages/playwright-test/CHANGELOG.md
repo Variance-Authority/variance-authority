@@ -1,5 +1,15 @@
 # @variance-authority/playwright-test
 
+## 0.39.0
+
+### Minor Changes
+
+- b55fd3a: The record's `cases.attempts` section keeps how every case ended, as its runner said: a case run once has its one attempt, where it used to have none. A case was retried when it has an attempt past its first, so `variance ask retried-tests` and `variance view`'s history still list only the cases their runner retried. A Playwright attempt is Playwright's outcome, its `status` read against its `expectedStatus`: a `test.fail()` test whose body threw is `passed`, and one expected to fail that passed is `failed`. The section lays each case's attempts at its row in the case index and stores them compressed, so a record grows by about 1.3 bytes for each case its runner ran once; a section an earlier build laid by case id reads as not kept. A run whose attempts take more than the record keeps of its cases keeps none of them and says so on stderr.
+
+### Patch Changes
+
+- 12d98f0: `withTestSelection` no longer stops a configuration that sets no `reporter`, or names one as a string such as `'dot'`, with "config.reporter[0] must be a tuple". With no `reporter` it runs Playwright's own default, `dot` on CI and `list` elsewhere, where it ran `list` before; a string runs as `[[name]]`; an array of reporters passes through as the configuration wrote it. The `reporter` it accepts is Playwright's shape: one name, or an array of `[name, options?]` tuples.
+
 ## 0.38.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
