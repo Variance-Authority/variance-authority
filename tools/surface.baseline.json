@@ -3845,6 +3845,7 @@
         "saidAcross": "function",
         "saidRow": "function",
         "scopeAnswer": "function",
+        "scopePlan": "function",
         "seedTestCoverage": "function",
         "selectJourneyFile": "function",
         "selectTestFiles": "function",
