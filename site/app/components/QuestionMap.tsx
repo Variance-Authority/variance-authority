@@ -8,7 +8,7 @@ const QUESTIONS = [
   },
   {
     question: "Which tests should I run for this edit?",
-    answer: "Set one variable and the Vitest or Jest run you already call leaves out test files that never executed the changed code. Missing or stale evidence runs the test instead.",
+    answer: "Set one variable and the test run you already call leaves out test files that never executed the changed code. Missing or stale evidence runs the test instead.",
     href: "/docs/test-an-edit",
     route: "Recorded tests",
     action: "Focus the next run",

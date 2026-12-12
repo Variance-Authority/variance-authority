@@ -7,7 +7,7 @@ import type { Crossing } from '../ask-args.js';
 import { OperatorError } from '../exit.js';
 import { argumentsOf, ignored, inputFor, invocationOf, questionFor, wordless, type Question } from './asking.js';
 import { foundNothingAnswer, readWorkspaceForAnswer, refusalFooter, snapshotLine, unopenedLine } from '@variance-authority/help';
-import { concurrent, containment, discover, intersection, RECORDED, search, type Help } from '@variance-authority/help/tools';
+import { concurrent, containment, discover, GIT, intersection, RECORDED, search, type Help } from '@variance-authority/help/tools';
 import { asOneQuestion } from '@variance-authority/sense';
 import type { Taint } from '@variance-authority/sense/taint';
 import { repositoryRoot } from '@variance-authority/sense/test-selection';
@@ -318,9 +318,15 @@ async function sourceAnswering(request: SourceRequest, tool: Tool<Help>, input: 
     : tool.name === discover.name ? await discoverSource(process.cwd(), input, reading)
     : tool.name === intersection.name ? await intersectionSource(process.cwd(), input, reading)
     : rooted !== undefined ? rootedSource(rooted, process.cwd(), input)
-    : tool.name === containment.name ? containmentSource(process.cwd(), input)
-    : tool.name === concurrent.name ? await concurrentSource(process.cwd(), input)
+    : GIT.includes(tool) ? await gitSource(tool, input)
     : await wholeSource(readSource, tool, input, reading);
+}
+
+/** The reader each Git question is answered from; a Git question with none is refused rather than read as source. */
+async function gitSource(tool: Tool<Help>, input: Readonly<Record<string, unknown>>): Promise<Answering> {
+  if (tool.name === containment.name) return containmentSource(process.cwd(), input);
+  if (tool.name === concurrent.name) return await concurrentSource(process.cwd(), input);
+  throw new Error(`${tool.name} reads Git, and no Git reader answers it`);
 }
 
 /** The answer as it is printed, read as one question: the source index is opened once however many readers it asks. */

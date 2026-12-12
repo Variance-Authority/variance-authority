@@ -28,9 +28,9 @@ as a result.
 | [Where is this implemented?](orientation.md) | Checkout | `variance index`, then `variance ask search --query <words> --from <folder>` | The declarations that match, ranked inside the folder's import neighbourhood | [Read a declaration and its uses](agent-workspace-api.md) |
 | [Which packages can this file use?](tech-stack.md) | Checkout | `variance index`, then `variance ask stack --from <file>` | The packages its manifest declares, imported or not, at their installed versions | [Read the layers they build](boundaries.md) |
 | [How do my packages layer?](boundaries.md) | Checkout | `variance layers` | Every package numbered by the packages beneath it | [Check imports against rules](boundaries.md) |
-| [Which tests should I run for this edit?](test-an-edit.md) | Recorded run | `VARIANCE_AUTHORITY_SINCE= npx vitest run` (or Jest, Playwright) | The run leaves out test files that never executed the changed code; missing evidence runs the test | [Choose how the record reaches each checkout](record-lifecycle.md) |
+| [Which tests should I run for this edit?](test-an-edit.md) | Recorded run | `VARIANCE_AUTHORITY_SINCE=` before the run you already call, such as `npx jest` or `npx playwright test` | The run leaves out test files that never executed the changed code; missing evidence runs the test | [Choose how the record reaches each checkout](record-lifecycle.md) |
 | [Which test covers this line?](test-level-coverage.md) | Recorded run | `variance covering --file <path> --line <n>` | Each named case that ran the line, nearest first | [See the state each one ran under](case-preconditions.md) |
-| [Why did this test fail?](path-test-failure.md) | Recorded run | `variance story --name '<test>' --compare outcome` | Where passing and failing runs of the test took different paths, and what could not be compared | [Hold the test while it runs](agent-interrogate.md) |
+| [Why did this test fail?](test-stories.md#compare-readings-of-one-test) | Recorded run | `variance story --name '<test>' --compare outcome` | Where passing and failing runs of the test took different paths, and what could not be compared | [Follow a failure through](path-test-failure.md) |
 | [Why is this test stuck?](agent-interrogate.md) | Live watcher | `variance watch`, then start the suite with `VARIANCE_AUTHORITY_VANTAGE` set to the address it prints | The unfinished work and announcements of the running test | [Watch an application by hand](vantage.md#watch-an-application-you-use-by-hand) |
 | [Can I make this test smaller?](distill.md) | Recorded run | `variance distill --file <test> --test '<name>'` | What the test loaded and rendered without using | [Keep the suite lean](path-lean-suite.md) |
 | [Can I split the suite evenly?](sharding.md) | Recorded run | `npx vitest run --shard 3/4` | Each shard's files chosen by their recorded times, so shards finish together | [Make CI faster](path-faster-ci.md) |
@@ -92,26 +92,6 @@ cases ran the function, and four ran the region the edit changes. Those four
 are the first to inspect. The count does not prove that the other two are safe
 to skip, because the record shows what ran before the edit, not what the edited
 code will do.
-
-The same thread runs through any change, and you can join it at any point:
-
-1. **Find what is worth investigating:** a reported symptom, or
-   [retries and recorded suite time](view.md#what-each-tab-shows) in a share
-   that keeps mainline records.
-2. **State the intended outcome:** people decide what should change and what
-   must stay the same, in [authored tests](on-testing.md#tests-are-feedback-not-inventory)
-   or a [visual claim](../packages/report/README.md#check-a-run-against-what-you-said-you-were-doing).
-3. **Intervene and observe:** [find the implementation](orientation.md),
-   [check concurrent work](agent-questions.md#route-from-the-evidence), and
-   [run the tests the edit needs](test-an-edit.md).
-4. **Account for the effects:** [investigate a failed or stalled test](path-test-failure.md)
-   or [trace a visual change](explain-variance.md), including what the evidence
-   did not observe.
-5. **Decide:** the owner [reviews the pull request](path-code-review.md) or
-   [the visual change](path-visual-review.md) and records the decision.
-6. **Carry it forward:** [publish the execution record](record-lifecycle.md) or
-   retain [visual history](history.md), with the conditions the next person
-   needs to judge whether it still applies.
 
 ## Give your coding agent the same evidence
 

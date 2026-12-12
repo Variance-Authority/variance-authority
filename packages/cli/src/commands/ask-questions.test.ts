@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HELP_TOOLS } from '@variance-authority/help/tools';
+import { GIT, HELP_TOOLS, orient, RECORDED } from '@variance-authority/help/tools';
 import { COSTS_TOOLS, REVIEW_TOOLS, TOOLS, VANTAGE_TOOLS, toolByName, verbOf } from '@variance-authority/mcp/tools';
 import { questions } from './ask-questions.js';
 import { takes } from './asking.js';
@@ -68,16 +68,13 @@ describe('the questions', () => {
   });
 
   it('lists workspace questions with the evidence they need', () => {
-    expect(listed('ABOUT RECORDED TESTS')).toEqual([
-      'slowest-tests', 'retried-tests', 'not-run', 'journey-map', 'test-composition', 'test-claims',
-    ]);
-    expect(listed('ABOUT CHANGES IN GIT')).toEqual(['containment', 'concurrent']);
-    // Source is the section a question lands in when no other claims it, so it is
-    // pinned whole: a recorded-test or Git question added to the help set and not
-    // to its own section would otherwise be listed as needing only the checkout.
-    expect(listed('ABOUT THE WORKSPACE SOURCE')).toEqual([
-      'packages', 'classify', 'entrypoint', 'symbol', 'uses', 'search', 'grep', 'discover', 'intersection', 'orient', 'stack', 'gaps',
-    ]);
+    // Each section is read from the set dispatch routes by, so a recorded or Git
+    // question is listed under the evidence it reads, never left to the source.
+    const recorded = RECORDED.filter((tool) => tool.name !== orient.name).map(verbOf);
+    expect(listed('ABOUT RECORDED TESTS')).toEqual(recorded);
+    expect(listed('ABOUT CHANGES IN GIT')).toEqual(GIT.map(verbOf));
+    expect(listed('ABOUT THE WORKSPACE SOURCE')).toEqual(HELP_TOOLS.map(verbOf).filter((verb) =>
+      !recorded.includes(verb) && !GIT.map(verbOf).includes(verb)));
     expect(questions()).toContain('Recorded test questions read what a supported runner recorded.');
     expect(questions()).toContain('Git questions read the checkout and its history.');
     expect(questions()).toContain('`grep --test` needs a recording.');
