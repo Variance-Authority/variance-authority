@@ -16,7 +16,8 @@
 import { renderedOf, type Rendered } from '../story/rendered.js';
 import { movesOf, type StateCall, type StateCalls, type StateMoves } from './grow-moves.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
-import { REFERENCE, THROWS, classOf, guardText, offered, outcome, valueOf, type HandedCandidate, type HandedNotes, type ParameterGuard } from './grow-values.js';
+import { guardText, outcome } from './grow-values-outcome.js';
+import { REFERENCE, THROWS, classOf, offered, valueOf, type HandedCandidate, type HandedNotes, type ParameterGuard } from './grow-values.js';
 
 /** One guard a state is read by. */
 export interface StateAxis {
@@ -88,7 +89,8 @@ export function statesOf(
   handed: readonly HandedNotes[],
   limit = Infinity,
 ): ArgumentStates {
-  const ordered = [...guards].sort((a, b) => a.line - b.line);
+  // A guard whose bound varies by case sends no call a way the notes show, so it is no axis.
+  const ordered = guards.filter((guard) => guard.test !== 'bound').sort((a, b) => a.line - b.line);
   const axes = ordered.map((guard) => ({ line: guard.line, guard: guardText(guard) }));
   if (ordered.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
   const names = [...new Set(ordered.map((guard) => guard.name))];

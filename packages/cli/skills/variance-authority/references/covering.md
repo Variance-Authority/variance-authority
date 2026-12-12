@@ -659,7 +659,16 @@ A candidate a guard sends where no handed value went is listed with that
 guard and its line. `NaN` at a comparison that orders a number against a
 numeric literal, such as `n <= 0`, is listed with that guard too, as unordered where it
 goes the way a handed number went: it fails the comparison and its opposite
-both. A falsy candidate that a condition or `??` sends where a
+both. The empty string or array, at a comparison that orders a length
+against a bound no literal spells, such as `index >= second.length - 1` in a
+function nested in the one `second` is handed to, is listed as empty at that
+line, on the outer function: whatever the bound, no length is below it. An
+infinity, `Infinity` or `Number.POSITIVE_INFINITY`, is no such bound, and a
+guard that compares the length with a literal and lists the empty one keeps
+it at its own line. A
+local's length counts too, as `lines.length > maxLines` lists `Array(0)` for
+`lines`, returned or held, beside the nullish two its member read there tells
+apart. The guard is shown with the length on its left. A falsy candidate that a condition or `??` sends where a
 handed falsy value of another family went is listed as read as that handed
 class. A candidate no guard tells apart is left
 out, so a parameter no guard reads lists only its handed classes.

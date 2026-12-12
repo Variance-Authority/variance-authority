@@ -137,7 +137,7 @@ pub mod native {
     pub use crate::walk::capture::{bound, declared, parameters, Erased};
     pub use crate::walk::guarded::{bare, callee_name, member_path, subject_call, Sites, Subject, Tests};
     pub use crate::crossing::crossing;
-    pub use crate::walk::reads::{noted, passes, spelled_literal, Noted, Passes};
+    pub use crate::walk::reads::{bounded, noted, passes, spelled_literal, Bound, Noted, Passes};
 
     /// How many regions with source of their own a parsed program is cut into
     /// under `presence`.
