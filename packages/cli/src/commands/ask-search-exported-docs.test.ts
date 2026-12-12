@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { EXIT_CLEAN } from '../exit.js';
-import { ACCOUNTS, JAVA_MEMBERS } from './java-members.fixture.js';
+import { ACCOUNTS, JAVA_MEMBERS, LIMITS, NESTED_MEMBERS } from './java-members.fixture.js';
 
 /**
  * `search` reaches a name no manifest publishes by what its documentation says,
@@ -96,9 +96,32 @@ describe('search over the documentation of unpublished exports', () => {
     const method = await run(['ask', 'search', '--query', 'settles its balance']);
     expect(method.err).toBe('');
     expect(method.out).toMatch(new RegExp(`^Accounts\\.closeAndSettle \\[member\\] — .* · ${ACCOUNTS}:7$`, 'mu'));
-    expect(method.out).toContain("this workspace's Java nested types were not read for them: a member there is for their language server's workspace symbols to find.");
+    expect(method.out).toContain("this workspace's Java local and anonymous classes were not read for them: a member there is for their language server's workspace symbols to find.");
 
     const field = await run(['ask', 'search', '--query', 'ledger the accounts write to']);
     expect(field.out).toMatch(new RegExp(`^Accounts\\.ledgerName \\[member\\] — .* · ${ACCOUNTS}:5$`, 'mu'));
+  });
+
+  it('finds a Java class nested in another, and its constant, by the words of their docs', async () => {
+    checkout(NESTED_MEMBERS);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const nested = await run(['ask', 'search', '--query', 'apply to paged reads']);
+    expect(nested.err).toBe('');
+    expect(nested.out).toMatch(new RegExp(`^Limits\\.PagedReadLimits \\[member\\] — .* · ${LIMITS}:5$`, 'mu'));
+
+    const constant = await run(['ask', 'search', '--query', 'most rows one page returns']);
+    expect(constant.out).toMatch(new RegExp(`^Limits\\.PagedReadLimits\\.MAX_PAGE \\[member\\] — .* · ${LIMITS}:7$`, 'mu'));
+  });
+
+  it('finds a Java class nested in another, and its method, by their names', async () => {
+    checkout(NESTED_MEMBERS);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const named = await run(['ask', 'search', '--query', 'clamp']);
+    expect(named.err).toBe('');
+    expect(named.out).toMatch(new RegExp(`^Limits\\.PagedReadLimits\\.clamp \\[member\\] — .* · ${LIMITS}:8$`, 'mu'));
+    const type = await run(['ask', 'search', '--query', 'PagedReadLimits']);
+    expect(type.out).toMatch(new RegExp(`^Limits\\.PagedReadLimits \\[member\\] — .* · ${LIMITS}:5$`, 'mu'));
   });
 });

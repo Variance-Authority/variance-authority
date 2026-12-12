@@ -54,8 +54,8 @@ function heldBy(held: LineHeld): string {
   const may =
     !holds || read === 'all'
       ? ''
-      : read === 'top'
-        ? '; members of a type nested in another are not read, so it may also be in one of those'
+      : read === 'types'
+        ? '; members of a local or an anonymous class are not read, so it may also be in one of those'
         : `; members are read from ${READ_FROM} only, so it may also be in a member of it`;
   return `in ${[...levels, inner].join(' > ')}${may}`;
 }
