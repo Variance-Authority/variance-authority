@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
-import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
+import { sourceCut } from '../test-selection/coverage-rows.js';
+import { regionKey } from '../test-selection/region-key.js';
 import { EXTREME } from './extreme-policy.js';
-import { keepVerdicts, keptVerdicts, type KeptAsk } from './kept.js';
+import { keepVerdicts, keptStrength, keptVerdicts, type KeptAsk } from './kept.js';
 import type { RepeatedVerdict } from './repeated.js';
 import { keptAnswer, learnable, reuseOf, type Kept } from './reuse.js';
 
@@ -155,5 +156,52 @@ describe('what kept verdicts leave an ask to run', () => {
   it('keeps of what a run of a break said the verdicts of the tests it ran for, save hung', () => {
     const verdicts = new Map<string, RepeatedVerdict>([['a', 'noticed'], ['b', 'hung'], ['c', 'survived']]);
     expect(learnable('x', new Set(['a', 'b']), verdicts, new Map([['a', { at: 'test/m.check.mjs:2' }]]))).toEqual([{ key: 'x', test: 'a', verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }]);
+  });
+});
+
+describe('kept strength', () => {
+  /** Keep verdicts of `t` on two breaks of `used` and one of `idle`, by the key `protectionOf` keeps a break by: its file and its region's key first. */
+  async function kept(source = SOURCE): Promise<string> {
+    writeFileSync(join(ask.root, 'src/m.mjs'), source);
+    const cut = sourceCut(source, join(ask.root, 'src/m.mjs'), 'presence')!;
+    const regions = cut.rows.filter((row) => row.kind === 'module' || row.name === 'used').map((row) => ({ key: regionKey(row), digest: row.digest! }));
+    const reads = { preconditions: [{ name: 'test/m.check.mjs', digest: digestString(CHECK) }], modules: [{ module: 'src/m.mjs', digests: [cut.sourceDigest], mode: 'presence' as const, regions }] };
+    const used = regionKey({ kind: 'function', name: 'used', path: 'entry', source: true });
+    const idle = regionKey({ kind: 'function', name: 'idle', path: 'entry', source: true });
+    // The region's own digest and the digest of its whole text, as `protectionOf` keys a break.
+    const key = (region: string, operator: string) => {
+      const row = cut.rows.find((one) => one.source && regionKey(one) === region)!;
+      const block = cut.blocks.find((one) => one.ordinal === row.ordinal)!;
+      return JSON.stringify(['src/m.mjs', region, row.digest, digestString(source.slice(block.start, block.end)), operator]);
+    };
+    await keepVerdicts(ask, {
+      deadline: 1000,
+      tests: new Map([['t', { reads, cases: 1 }]]),
+      verdicts: [
+        { key: key(used, 'empty'), test: 't', verdict: 'noticed' },
+        { key: key(used, 'return'), test: 't', verdict: 'survived' },
+        { key: key(idle, 'empty'), test: 't', verdict: 'notReached' },
+      ],
+    });
+    return used;
+  }
+
+  it('counts the breaks of each region a held verdict judged, and those every test let through, by file', async () => {
+    const used = await kept();
+    expect(await keptStrength(ask.root)).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 2, survived: 1 }]])]]));
+  });
+
+  it('counts nothing once a region the judged test entered changed', async () => {
+    await kept();
+    writeFileSync(join(ask.root, 'src/m.mjs'), SOURCE.replace('n * RATE', 'n + RATE'));
+    expect(await keptStrength(ask.root)).toEqual(new Map());
+  });
+
+  it('counts nothing of a region whose whole text changed in a function inside it the judged test did not enter', async () => {
+    const nested = 'export function used(n) {\n  const inner = () => {\n    return 1;\n  };\n  return n * 2;\n}\nexport function idle() {\n  return 0;\n}\n';
+    const used = await kept(nested);
+    expect(await keptStrength(ask.root)).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 2, survived: 1 }]])]]));
+    writeFileSync(join(ask.root, 'src/m.mjs'), nested.replace('return 1;', 'return 3;'));
+    expect(await keptStrength(ask.root)).toEqual(new Map());
   });
 });
