@@ -68,7 +68,7 @@ export const RECORDED: readonly Tool<unknown>[] = [orient, slowestTests, retried
 /**
  * The questions that read Git and nothing else: the checkout's worktrees, its
  * history and a mainline ref. A question that reads Git belongs here, so that
- * every surface listing what a question needs reads it from one set.
+ * a listing of what each question needs reads it from one set.
  */
 export const GIT: readonly Tool<Help>[] = [containment, concurrent];
 
