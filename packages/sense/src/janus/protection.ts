@@ -30,7 +30,7 @@ import type { Block } from '../instrument/index.js';
 import { switchedText, type BreakOperator } from './break-text.js';
 import type { ExtremePolicy, Stop } from './extreme-policy.js';
 import { fineSites, type FineSite } from './fine-break.js';
-import { isUnder } from '../test-selection/source-target.js';
+import { regionsUnder } from '../test-selection/source-target.js';
 import { keepVerdicts, keptVerdicts } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
@@ -117,6 +117,9 @@ interface Row {
   readonly site?: FineSite;
 }
 
+/** Whether a region is of the function `scope` names or written inside it, read as `covering --function` reads a name. */
+const underName = ({ kind, function: name }: ExtremeRegion, scope: string): boolean => name != null && regionsUnder([{ kind, name }], scope).length > 0;
+
 /** A break to run: the row it answers, and the file's text with the break made. */
 interface Plan {
   readonly row: Row;
@@ -157,7 +160,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   for (const { test, regions } of asked.tests) {
     for (const each of regions) {
       if (source !== undefined && each.region.file !== source) continue;
-      if (named !== undefined && (each.region.function == null || !isUnder(each.region.function, named))) continue;
+      if (named !== undefined && !underName(each.region, named)) continue;
       const held = entering.get(each.key) ?? { ...each, tests: new Map() };
       held.tests.set(test.name, test);
       entering.set(each.key, held);
@@ -166,9 +169,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   if (entering.size === 0) {
     if (named !== undefined) {
       const functions = [...new Set(asked.tests.flatMap(({ regions }) => regions).filter(({ region }) => source === undefined || region.file === source).flatMap(({ region }) => region.function == null ? [] : [region.function]))];
-      const ends = (name: string) => name.endsWith(`/${named}`);
-      const listed = [...functions.filter(ends), ...functions.filter((name) => !ends(name))];
-      return { refused: `\`${named}\` is not a function or scope of a region a test of ${file} entered${source === undefined ? '' : ` in ${source}`}. ${listed.length === 0 ? 'No region they entered has a function.' : `It has ${listed.join(', ')}.`}` };
+      return { refused: `\`${named}\` is not a function or scope of a region a test of ${file} entered${source === undefined ? '' : ` in ${source}`}. ${functions.length === 0 ? 'No region they entered has a function.' : `It has ${functions.join(', ')}.`}` };
     }
     return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
   }
