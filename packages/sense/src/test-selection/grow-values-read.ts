@@ -65,25 +65,31 @@ export interface StoriesHeld {
 }
 
 /**
- * Each touched function of `now`, `areaOf`'s answer, with what its cases' stories say it was handed, and
- * no more than `limit` of the states its guards allow that no call reached. Only the routes of a function's cases are
- * read, each once.
+ * Each touched function of `now`, `areaOf`'s answer, or with no change named each function of the area, with what its cases'
+ * stories say it was handed, in file and line order, and no more than `limit` of the states its guards allow that
+ * no call reached. Only the routes of a function's cases are read, each once.
  */
 export function valuesRead(
   root: string,
-  now: Pick<GrowAreaOf, 'regions' | 'rows'>,
+  now: Pick<GrowAreaOf, 'regions' | 'rows' | 'changed'>,
   cuts: ReadonlyMap<string, RecordOfRows | undefined>,
   limit: number,
   held: StoriesHeld,
 ): readonly FunctionValues[] {
   // Every row by its id, guarded or not: a region to read says no id of its own.
-  const functions = [...now.regions].filter(([, row]) => row.role === 'touched' && row.region === 'function')
+  const functions = [...now.regions].filter(([, row]) => (!now.changed || row.role === 'touched') && row.region === 'function')
     .sort(([, a], [, b]) => codeUnitOrder(a.file, b.file) || a.startLine - b.startLine);
   const files = new Set(functions.map(([, row]) => row.file));
   // Only a module's text is read for guards, and only a module's calls are told by a story's `handed` notes.
   const guards = regionGuards(root, new Map([...cuts].filter(([file]) => files.has(file))));
   const modular = functions.filter(([, row]) => guards.has(row.file));
-  const stories = held.entries;
+  // Each case's stories, by the case and in the order they are listed, so a function looks up its own cases rather
+  // than scanning every story.
+  const stories = new Map<string, { at: number; entry: StoryEntry }[]>();
+  held.entries.forEach((entry, at) => {
+    const key = `${entry.file}\0${entry.name}`;
+    (stories.get(key) ?? stories.set(key, []).get(key)!).push({ at, entry });
+  });
   const told = new Map<string, Told>();
   const toldBy = (path: string): Told => {
     let story = told.get(path);
@@ -98,9 +104,8 @@ export function valuesRead(
     const own = read === undefined || 'unread' in read ? undefined : read.find((fn) => fn.address === joined?.region.address);
     const at = { file: row.file, name: row.name, startLine: row.startLine };
     if (own?.generator === true) return [{ ...at, stories: 0, params: [], generator: true }];
-    const ran = stories
-      .filter((entry) => cases.has(`${entry.file}\0${entry.name}`))
-      .map((entry) => {
+    const ran = [...cases].flatMap((key) => stories.get(key) ?? []).sort((a, b) => a.at - b.at)
+      .map(({ entry }) => {
         const { partial, pages, unordered, handed } = toldBy(entry.path);
         const key = placeKey(row);
         return { case: `${entry.file}\0${entry.name}`, partial, ...(pages ? { pages } : {}), ...(unordered.has(key) ? { unordered: true as const } : {}), notes: handed.get(key) };
