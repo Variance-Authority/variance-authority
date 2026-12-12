@@ -45,7 +45,7 @@ impl ParseColumns {
             request_value, request_kind, request_line, request_flags, request_bindings, request_republishes,
             binding_imported, binding_local, binding_type, binding_line,
             export_exported, export_local, export_from, export_imported, export_type, export_line, export_signature, export_doc, export_tags, export_line_text,
-            symbols, symbol_name, symbol_kind, symbol_line, symbol_end_line, symbol_signature, symbol_doc, symbol_reach,
+            symbols, symbol_name, symbol_kind, symbol_line, symbol_end_line, symbol_signature, symbol_doc, symbol_reach, symbol_supertypes, supertype_name,
             mocks_minus, mocks_plus, mock_minus, mock_plus,
             members, member_request, member_name, member_line, member_through_default,
             member_declarations, member_declaration_name, member_declaration_kind, member_declaration_line, member_declaration_end_line, member_declaration_on, member_declaration_doc, member_declaration_line_text,
@@ -62,6 +62,7 @@ impl ParseColumns {
             (&mut self.member_declarations, member_declarations), (&mut self.member_uses, member_uses), (&mut self.own_uses, own_uses),
             (&mut self.nested, nested), (&mut self.binding_members, binding_members),
             (&mut self.request_bindings, request_bindings), (&mut self.binding_member_within, binding_member_within),
+            (&mut self.symbol_supertypes, symbol_supertypes),
         ] {
             offsets(into, from);
         }
@@ -85,7 +86,7 @@ impl ParseColumns {
             (&mut self.nested_holder, nested_holder), (&mut self.nested_holder_line, nested_holder_line),
             (&mut self.binding_member_request, binding_member_request), (&mut self.binding_member_binding, binding_member_binding),
             (&mut self.binding_member_name, binding_member_name), (&mut self.binding_member_line, binding_member_line),
-            (&mut self.binding_within_name, binding_within_name), (&mut self.declare_name, declare_name),
+            (&mut self.binding_within_name, binding_within_name), (&mut self.supertype_name, supertype_name), (&mut self.declare_name, declare_name),
         ] {
             values(into, from);
         }

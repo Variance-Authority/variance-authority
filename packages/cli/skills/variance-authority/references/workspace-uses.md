@@ -13,6 +13,19 @@ A published name that nothing imports is a different answer, not an empty list:
 `PagesOptions` [interface] is published and nothing in this workspace imports it; a namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted. docs_symbol has its signature and what is written above it.
 ```
 
+When such a name is a Java or Kotlin class, each type it extends or implements
+that another file imports follows on its own line, since a call through that
+type may reach the class by dispatch, which no import shows. The count leaves
+out the files that implement the type too:
+
+```
+`PortImpl` names `Port` as its supertype, declared at app/src/main/java/com/acme/app/Port.java:3, which 1 other file imports: a call through `Port` may reach `PortImpl` by dispatch, which no import shows. `variance ask uses --name Port` lists those.
+```
+
+The supertype is the one the class's own file resolves its name to, through an
+import, a wildcard import or its own package; a name written with its package, and a type outside
+the workspace, add no line.
+
 The imports inside the package that declares the name are counted and listed
 apart from the ones from other packages, under `Source, inside <package>:` and
 `Source, from other packages:`, and the same for tests and stories; the first
@@ -219,9 +232,20 @@ src/shapes/props.ts:2 ``. The first and third lines name TypeScript's
 language service for a declaration in JavaScript or TypeScript, the declaration's own
 language server for one in another language, and each declaration's own type
 checker when they are written in more than one. An answer with no member
-prints none. Members are read from JavaScript and TypeScript only, so a
-member of a Python, Rust, Java, Kotlin or Swift file is in no member answer.
-When the source index holds files of those languages, a fourth line names them
+prints none. Members are read from JavaScript and TypeScript files and Java top-level types only, so a
+member of a Python, Rust, Kotlin or Swift file or of a Java nested type is in no
+member answer. The lines
+that use a member are read from JavaScript and TypeScript only: for a
+declaration in a Java file, the answer says none is listed for it, and when
+every declaration is in one, two lines replace the three and name the
+declaration for its language server's find-references:
+
+```
+Lines that use a member are read from JavaScript and TypeScript files only, so none is listed for `Accounts` at lib/src/main/java/p/Accounts.java:7.
+Ask the declaration's own language for them: its language server's find-references on `Accounts.closeAndSettle` at lib/src/main/java/p/Accounts.java:7.
+```
+
+When the source index holds files of those languages, a last line names them
 and sends you to their language server, as under `symbol`.
 
 A use is a line that reads the member (`props.size`, `props['size']`,

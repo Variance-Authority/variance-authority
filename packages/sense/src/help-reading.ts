@@ -192,10 +192,14 @@ export interface MemberSite {
   readonly kind: 'source' | 'story' | 'test';
   /** The container's name, or `a type literal` or `a class` when it has none. */
   readonly on: string;
+  /** The declared line, trimmed; absent when the record kept none. */
+  readonly text?: string;
+  /** The doc comment above the declaration, cut to its words; absent when it has none. */
+  readonly doc?: string;
   /**
    * Every line that uses the member through a value whose type is written as
    * the container, by file in code units, then by line; absent for a
-   * container with no name, which no line can write.
+   * container with no name, which no line can write, and outside the JavaScript and TypeScript files whose use lines are read.
    */
   readonly uses?: readonly MemberUseSite[];
 }
@@ -272,6 +276,7 @@ export interface NativeHelp {
   readmeMention?(root: string, at: string, name: string): Mention | null;
   importersOf?(root: string, index: OpenedIndex, asked: NativeAsked[][]): NativeImporters | null;
   namesFilterOf?(index: OpenedIndex, imports: ImportAsked[], declares: string[], readable: string[]): NamesFound | null;
+  dispatchNotesOf?(index: OpenedIndex, file: string, shell: string | null): string[] | null;
   memberDeclarationsOf?(root: string, index: OpenedIndex, name: string): MemberDeclarations | null;
   membersOnOf?(index: OpenedIndex, file: string, on: string): ContainerMember[] | null;
   fileDeclarationsOf?(index: OpenedIndex, files: string[], budget: number): FileDeclarations[] | null;

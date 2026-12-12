@@ -570,13 +570,14 @@ prints the same bytes.
 
 Given a folder rather than a file, `grow` answers about every function under
 it: `packages/cart`, `packages/cart/src`, or `.` for the project. It lists them
-longest first, then by file and line, the first 20 unless `--limit` says how
-many. Each row gives the function's lines, its own and other packages' cases,
+longest first, then by file and line, the first 20; a narrower folder lists
+the rest. Each row gives the function's lines, its own and other packages' cases,
 what its stories say it was handed, and how many breaks a kept `proves` verdict
 judged in it and how many survived. Below the list, `Not read:` counts the
 functions no story reached, with the test files whose stories would read the
 most of them, and the files no `proves` verdict judged, each with a `variance
-proves` command for a test file that ran it. A folder takes no `--since`,
+proves` command for a test file that ran it; `--limit` says how many names
+each of those lines gives. A folder takes no `--since`,
 `--function` or `--closes`, and a folder that holds no file a recorded run
 loaded is refused as a folder, not as a file the run never loaded.
 
@@ -631,18 +632,81 @@ not the path — a getter, a proxy, or a page — the path says how many cases
 did, and names no class as not handed, since what those cases held there is
 unknown.
 
-A local declared from a call, `const parts = split(value)` or with `await`, is
-listed after the parameters as `parts = split(value)` when a guard tests it and
-nothing writes it, with the classes the `returned` notes say the call gave back.
-Its candidates are the classes no call returned, put to its guards as a
+A value no parameter holds that a guard tests is listed too,
+once for each place a guard reads it, with the classes the `returned` notes
+say it was there. A call tested with no local between, `read() ?? fallback`,
+is listed as `read()`, with what it returned; one only a bare condition tests,
+`if (has(v))` or `!has(v)`, is not listed, since the branch it took says its
+truth. A local the function declares is
+listed by its name, with what it held where the guard read it, whatever wrote
+it before; one declared once from a call, `const parts = split(value)` or with
+`await`, and never written again, is listed as `parts = split(value)`, with
+what the call returned. A member read of such a local, `o.k`, is a guard of it,
+which throws on `undefined` and `null`, unless another guard already tests the
+local. Its candidates are the classes it never was, put to its guards as a
 parameter's are.
 
-A candidate a guard sends where no handed value went is listed first, with
-that guard and its line. A falsy candidate that
-a condition or `??` sends where a handed falsy value of another family went is
-listed after those, as read as that handed class. A candidate no guard tells
-apart is left out, so a parameter no guard reads lists only its handed
-classes. When no story reached the function, the line names each parameter
+Each class comes with the [fast-check](https://fast-check.dev) arbitrary that
+generates it and no other, as source to paste into a property:
+- `0`: `fc.constantFrom(0, -0)`;
+- `neg`: `fc.double({ max: -Number.MIN_VALUE, noNaN: true })`, every negative
+  number, `-Infinity` included;
+- `num`: `fc.double({ min: Number.MIN_VALUE, noNaN: true })`, every positive
+  number, `Infinity` included;
+- `NaN`, `''`, `true`, `false`, `0n`, `undefined`, `null`: a `fc.constant`
+  of the value;
+- `str`: `fc.string({ unit: fc.integer({ min: 0, max: 0xffff }).map((code) => String.fromCharCode(code)), minLength: 1 })`,
+  any string of UTF-16 code units, lone surrogates included;
+- `Array(0)`, `Array(1)`, `Array(n)`: `fc.array(fc.anything(), …)` of length
+  zero, a new array each run, of one, and of two or more;
+- `bigint`: `fc.bigInt()` without `0n`, between `-(2n ** 255n)` and
+  `2n ** 255n - 1n`, fast-check's default bound;
+- `function`, `symbol`, `Object`, `Date`, `Map` and `Set`: a generator of that
+  kind;
+- a compared value: its `fc.constant`, also where the value is named by its
+  class, as `num = fc.constant(7)` beside `n === 7`, and where it is the
+  class's own sample, as `0 = fc.constant(0)` beside `n > 0`;
+- `length 101`: a string, or an array, of exactly that length, a string's
+  counted in UTF-16 code units as `.length` counts them.
+
+An arbitrary generates its whole class, not one side of a guard that splits
+the class: `num` beside `n < 10` generates `10` as well as `1`. Constrain it
+by the guard, such as `fc.double({ min: Number.MIN_VALUE, max: 10, maxExcluded: true })`,
+or filter it, to keep a property on the path the guard sends it.
+
+Any other kind of object, a class among them, has no arbitrary, and is named
+without one. The text gives the arbitrary beside each class no case handed, as
+`0 = fc.constantFrom(0, -0); neg = …`. `--format json` gives it on every class,
+handed or not, as `arbitrary`.
+
+A candidate a guard sends where no handed value went is listed with that
+guard and its line. `NaN` at a comparison that orders a number against a
+numeric literal, such as `n <= 0`, is listed with that guard too, as unordered where it
+goes the way a handed number went: it fails the comparison and its opposite
+both. The empty string or array, at a comparison that orders a length
+against a bound no literal spells, such as `index >= second.length - 1` in a
+function nested in the one `second` is handed to, is listed as empty at that
+line, on the outer function: whatever the bound, no length is below it. An
+infinity, `Infinity` or `Number.POSITIVE_INFINITY`, is no such bound, and a
+guard that compares the length with a literal and lists the empty one keeps
+it at its own line. A
+local's length counts too, as `lines.length > maxLines` lists `Array(0)` for
+`lines`, returned or held, beside the nullish two its member read there tells
+apart. The guard is shown with the length on its left. A falsy candidate that a condition or `??` sends where a
+handed falsy value of another family went is listed as read as that handed
+class. A candidate no guard tells apart is left
+out, so a parameter no guard reads lists only its handed classes.
+
+The candidates of a function are listed in one order. First come those of a
+value the stories saw in more kinds: nullish, boolean, number, string, array,
+bigint, or any other kind by its name, such as `function` or `Object`. A local's kinds are counted over every place a guard reads it, two locals that
+share a name apart, and a call's at its own place. In the JSON, a local's entry
+carries `binding`, where it is declared, such as `base@2:7`. A value seen in several kinds comes from something the
+function does not control, such as a lookup, a store or a caller's data. Then
+those a guard sends where no handed value went come before those read as a
+handed class, and then they come by line. A parameter or value whose candidates
+another's part is listed again, with its handed classes, for each run of its
+own. One that lists no candidate stays just before the one listed after it. When no story reached the function, the line names each parameter
 as unread. It also names the test files of the cases that ran the
 function, to run with `VARIANCE_AUTHORITY_STORY=1`.
 
@@ -662,8 +726,15 @@ path the call ran, and one by one, not by what encloses them. So a guard past
 an early return or a throw is read for a call that never reached it, in a state
 reached and in one listed as not reached, which no call may be able to reach.
 
+A guard on a path below a parameter, such as `store.status`, is an axis like
+one on the parameter: an object handed again may hold another state there.
+Below a parameter that holds `null` or `undefined` the call throws on reading a
+path, so no state is listed that holds a value there.
+
 For a function that reached two states or more, the moves between them follow. A
-move is two renders in a row of one mounted component, in different states:
+move is two renders in a row of one mounted component, or two calls in a row in
+one case handed one object at the first parameter a guard reads below, in
+different states, where one of that object's own paths changed:
 `moved from truthy, falsy to falsy, falsy: shows the orders once they load`. Two
 separate renders in one case are no move. Then each move between two states a
 component was in that no case made is listed, up to `--limit`, and the rest are
@@ -673,8 +744,13 @@ second, if the app can. A render React started and then dropped counts as a
 render. Moves are read only where the story says which component instance was
 rendered, which needs `@variance-authority/react/story` in the suite's setup
 files, a `document`, and React's development build. They are not read for a class
-component, one bound to no name, or any other function:
+component, one bound to no name, or a call handed no such object, nor where
+the case ran in two pages, which each number their objects from one, nor
+where a loop folded in the story holds the function at two steps, whose passes
+the story gathers by step and not in the order they ran:
 the answer says `unread`, which is not "no case made it". A move is `unread` too
+where a step changed none of the object's own paths, so another argument, such
+as a config handed beside it, may be what moved, and
 where a case may have made it in what its story does not show: the story dropped
 or cut short what it recorded, the component was mounted in an earlier case, or it
 called itself in the render.
@@ -691,7 +767,7 @@ variance grow --file src/checkout/total.ts,src/checkout/tax.ts
 ```
 
 The functions come in file and line order, and under each only the classes
-none handed are listed. No more functions are listed than `--limit`; the
+none handed are listed, each with its arbitrary. No more functions are listed than `--limit`; the
 rest are counted, as are the functions whose guards tell apart nothing no
 case handed, and the functions no story reached, with the test files to
 record them from. `--format json` keeps every function and says

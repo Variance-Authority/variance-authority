@@ -9,11 +9,10 @@
  * value is read before it is called.
  */
 
-import { native } from '../addon.js';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { KeptStrength } from '../janus/kept.js';
-import { regionKey } from './coverage-rows.js';
-import type { NativeScopeAsk, NativeScopeRead } from '../native-scope.js';
-import { journeySpelled } from './journey-native.js';
+import { regionKey } from './region-key.js';
+import type { NativeScopeRead } from '../native-scope.js';
 import type { GrowAreaOf, GrowKind } from './grow-area.js';
 import type { FunctionValues } from './grow-values-read.js';
 
@@ -46,17 +45,20 @@ export interface ScopeAnswer {
 }
 
 /**
- * The folders' functions as `scopeFunctions` read them where the record is, longest first and cut: what crosses is
- * the rows shown and the counts. Says why not when no addon with the reader loaded, or a record is not in the
- * journey spelling it opens: the area is never listed in JavaScript instead.
+ * What a folder's answer reads next, or why it is refused: a reader that could not read the record, or a folder no
+ * run of `read` loaded a file under. The files are those of the rows shown, the only ones read as an area.
  */
-export async function readScope(ask: NativeScopeAsk): Promise<NativeScopeRead | { readonly unread: string }> {
-  const read = native()?.scopeFunctions;
-  if (read === undefined) return { unread: 'the native addon that reads a folder where its record is did not load' };
-  for (const record of ask.records) {
-    if (!(await journeySpelled(record))) return { unread: `the record at ${record} is not in the journey spelling a folder is read in; record the suite again` };
+export function scopePlan(
+  scopes: readonly string[],
+  read: readonly string[],
+  listed: NativeScopeRead | { readonly unread: string },
+): { readonly refusal: string } | { readonly listed: NativeScopeRead; readonly files: readonly string[] } {
+  if ('unread' in listed) return { refusal: `\`${scopes.join('`, `')}\` was not read: ${listed.unread}.` };
+  const [empty] = listed.empty;
+  if (empty !== undefined) {
+    return { refusal: `\`${empty}\` is a folder that holds no recorded source file: no run of ${read.join(', ')} loaded a file under it. Ask with a folder that holds source a suite ran.` };
   }
-  return read(ask);
+  return { listed, files: [...new Set(listed.rows.map((row) => row.file))].sort(codeUnitOrder) };
 }
 
 /**

@@ -218,8 +218,8 @@ export function instrument(
 /**
  * The declarations every instrumented module carries, and its own probe.
  *
- * 278 bytes a module with a 32-character id, 193 after gzip and 167 after
- * brotli, the same in every module but the id and the count. It carries no
+ * 309 bytes a module with a 32-character hex id, about 195 after gzip and 165
+ * after brotli, the same in every module but the id and the count. It carries no
  * probe of its own: the
  * first call to `__va`, `__vaR` or `__vaE` registers the module with the root,
  * which answers the probes it made for the module's row, and rebinds all three

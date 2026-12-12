@@ -72,7 +72,7 @@ export interface RecordCache {
 }
 
 /** Bumped when what a `FileRecord` holds or the config inputs change, so record keys move. */
-const VERSION = 17;
+const VERSION = 19;
 
 /**
  * Files whose contents configure where other files resolve to. Not part of any

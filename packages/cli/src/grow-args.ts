@@ -23,17 +23,15 @@ export interface ParsedGrow {
   readonly suite?: string;
   readonly execution?: string;
   readonly format: 'text' | 'json';
-  /** `--limit`: how many own tests each region to read names, and under a folder how many test files and files each line names; {@link DEEP_TESTS} when not said, as covering's Deep gap names. */
+  /** `--limit`: how many own tests each region to read names, and under a folder how many test files and files each `Not read:` line names; {@link DEEP_TESTS} when not said, as covering's Deep gap names. */
   readonly limit: number;
   /** `--entered-by <file>[:<name>]`: the test file, or its one case, whose cases' functions are the area, said as under a folder. */
   readonly enteredBy?: { readonly file: string; readonly name?: string };
-  /** Under {@link scopes} or {@link enteredBy}: how many functions to list, `--limit` when said, else {@link SCOPE_ROWS}. */
-  readonly rows?: number;
   /** `--closes <id> --test <file>:<name> [--cites <file>:<line>]`: whether that test closes the region `grow` named by that id. */
   readonly closes?: GrowClaim;
 }
 
-/** How many functions an answer over a folder lists when `--limit` does not say: a page an agent reads whole. */
+/** How many functions an answer over a folder lists: a page an agent reads whole. `--limit` cuts names, never this. */
 export const SCOPE_ROWS = 20;
 
 /**
@@ -73,8 +71,7 @@ export function parseGrowArgs(flags: Flags): ParsedGrow {
   const suite = flags.values.get('--suite');
   const execution = flags.values.get('--execution');
   oneRecord(suite, execution, '--execution');
-  const asked = countOf(flags.values.get('--limit'), 'own tests to name for each region, states no call reached for each function, and functions under a folder');
-  const limit = asked ?? DEEP_TESTS;
+  const limit = countOf(flags.values.get('--limit'), 'own tests to name for each region, states no call reached for each function, and files each `Not read:` line names under a folder') ?? DEEP_TESTS;
   const closes = claimOf(flags, root);
   return {
     command: 'grow',
@@ -82,7 +79,6 @@ export function parseGrowArgs(flags: Flags): ParsedGrow {
     files: [...new Set(files)],
     scopes: [...new Set(scopes)],
     ...(enteredBy === undefined ? {} : { enteredBy }),
-    ...(scopes.length === 0 && enteredBy === undefined ? {} : { rows: asked ?? SCOPE_ROWS }),
     functions: [...new Set(functions)],
     ...(since === undefined ? {} : { since }),
     ...(suite === undefined ? {} : { suite }),

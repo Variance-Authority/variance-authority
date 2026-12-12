@@ -179,16 +179,34 @@ wiring, flow and what the user sees.
 
 ## 7. The report
 
-- **The table** of question 2, with each package and layer marked judged,
-  sampled or not judged, and why.
+The package table and the weak tests are both tables, so a missing name shows
+as an empty cell rather than as a sentence that reads complete.
+
+- **The table** of question 2, never trimmed: each cell judged, sampled or not
+  judged, and why. A package or a layer the report does not reach stays, marked
+  not judged.
 - **How the places were chosen**: each place with the row that chose it and its number.
-- **Weak tests**, by package and layer. Each one is a test file and a case, what
-  it runs, what it does not notice, and the proof: the break, with the line
-  before and after, or the missing input, with the line that treats it
-  differently. Then its mark from question 6. A line of source with no test named
-  is half a finding: name the cases that ran it and passed.
+- **Weak tests**, one row each, by package and layer:
+
+  | Test file › case | Source line | Break or missing input | Other layers |
+  |---|---|---|---|
+
+  For a break, the case is the one question 4 named when its candidate counted.
+  For a missing input, it is a case that ran the line without that input, as
+  question 5 says. The break is the line before and after; a missing input
+  names the line that treats it differently. Other layers carries question 6's
+  mark with what it names: the case that holds it, the break, or, for *Does a
+  test notice?*, why. A source line with no case to name is not a weak test:
+  it goes under code no test ran when no case called into it, and is listed
+  under the place as not judged otherwise.
 - **Code no test ran**, from question 2, where it carries the package's own
-  behaviour: the file and lines, and the layers that could reach it.
+  behaviour: the file and lines, and the layers that could reach it. These are
+  the files no suite loaded, from question 2, and the lines `covering` calls
+  `unwalked` in every suite that loaded the file; a suite with no record is
+  named as not asked. A `loaded` range ran while its module
+  loaded and no case called into it: list it apart, with the layers that loaded
+  it, never as unrun. A line `covering` holds only at file grain is reported as
+  not judged, never as unrun.
 - **What is strong**: only a place where `proves` tried fine breaks in every
   region, every one reads `proven` and none `survived`, and no ask says a break
   was `not tried`, with the number of `proven` rows. A whole region's `failed`
@@ -196,6 +214,8 @@ wiring, flow and what the user sees.
   the place's strength is not judged, and
   breaks made by hand go beside that verdict as tried and caught, such as
   `12 of 12 caught`.
+  A place with a `survived` row question 4 does not count, such as one whose
+  test loads built output, is not judged, and the row is named with its reason.
 - **What to do first**: the gaps whose defect would cost a user most.
 
 Measuring ends with the report. Acting on it, writing a test for a gap or

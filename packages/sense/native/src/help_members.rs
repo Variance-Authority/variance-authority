@@ -33,6 +33,7 @@ use crate::help_usage::{importers_from, kind_of};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::{Ownership, NO_OWNER};
 use crate::read::Lines;
+use crate::read_any::{language_of, Language};
 
 /// One member declaration of a parse: its name, what it is to its container,
 /// the lines from its name to its end, the container it is `on`, and the doc
@@ -72,8 +73,8 @@ fn method_kind(get: bool, set: bool) -> &'static str {
 }
 
 /// What a member on a container with no name is said to be on.
-const A_TYPE_LITERAL: &str = "a type literal";
-const A_CLASS: &str = "a class";
+pub(crate) const A_TYPE_LITERAL: &str = "a type literal";
+pub(crate) const A_CLASS: &str = "a class";
 
 /// One declaration of a member, `on` the container that declares it.
 #[napi(object)]
@@ -85,9 +86,14 @@ pub struct MemberSite {
     /// `story`, `test` or `source`, by the file's name.
     pub kind: String,
     pub on: String,
+    /// The line it is declared on, as the index kept it; absent when it kept none.
+    pub text: Option<String>,
+    /// Its doc, cut as a declaration's is; absent when it has none.
+    pub doc: Option<String>,
     /// Every use of the member through a value whose type is written as its
     /// container, ordered by file in code units, then by line; absent for a
-    /// container with no name, which no line can write.
+    /// container with no name, which no line can write, and for a file whose
+    /// use lines are not read ([`uses_read`]).
     pub uses: Option<Vec<MemberUseSite>>,
 }
 
@@ -160,6 +166,8 @@ pub(crate) fn member_sites(owners: &Ownership, layers: &[Layer], name: &str) -> 
                 by: by.to_owned(),
                 kind: kind_of(crossing.file).to_owned(),
                 on: stored.text(parses.member_declaration_on.at(at)).to_owned(),
+                text: stored.kept(parses.member_declaration_line_text.at(at)).map(|line| line.trim().to_owned()),
+                doc: stored.kept(parses.member_declaration_doc[2].at(at)).and_then(crate::text_cut::doc),
                 uses: None,
             })
             .collect();
@@ -229,6 +237,12 @@ pub(crate) fn members_of_row<'a>(layer: &'a Layer, row: usize) -> Vec<(&'a str, 
     members
 }
 
+/// Whether the lines of `file` that use a member are read: only the module
+/// reader records them, so a member of a Java file has no use lines to list.
+pub(crate) fn uses_read(file: &str) -> bool {
+    matches!(language_of(file), Some(Language::Module) | None)
+}
+
 /// Each declaration of `name` on a named container given its uses: the
 /// member-use rows of member `name` whose type is written as the container, in
 /// the declaring file, or as the name an import of it binds, in a file that
@@ -238,7 +252,7 @@ fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [MemberSit
     let mut origins: Vec<(String, String)> = Vec::new();
     let mut of: Vec<Option<usize>> = Vec::new();
     for site in found.iter() {
-        if site.on == A_TYPE_LITERAL || site.on == A_CLASS { of.push(None); continue; }
+        if site.on == A_TYPE_LITERAL || site.on == A_CLASS || !uses_read(&site.at) { of.push(None); continue; }
         let origin = origins.iter().position(|(at, on)| *at == site.at && *on == site.on).unwrap_or_else(|| {
             origins.push((site.at.clone(), site.on.clone()));
             origins.len() - 1

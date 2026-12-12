@@ -16,14 +16,15 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import { instrumentationId } from '../instrument/identity.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
-import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
+import { sourceCut } from '../test-selection/coverage-rows.js';
+import { regionKey } from '../test-selection/region-key.js';
 import { writeCoverageBytes } from '../test-selection/record-location.js';
 import { cutOf, type Cut, type TestRead } from './extreme.js';
 import { noticedBy, type ExtremePolicy } from './extreme-policy.js';
 import type { Kept, KeptVerdict, Learnt } from './reuse.js';
 
 /** Bumped when what a kept file holds changes shape, or a verdict it keeps would now be read otherwise, so an older one is read as none. */
-const VERSION = 8;
+const VERSION = 9;
 
 /** A test as the unbroken run left it: what it read, why it was left out of every verdict when it was, and the digest that names those reads. */
 interface KeptTest {
@@ -41,6 +42,8 @@ interface Store {
   readonly canary?: string;
   /** Whether the last run that repeats cases said no plan: the runner has no seam. */
   readonly seamless?: true;
+  /** Whether the last ask ran one run at a time: its runs at once collided, and one alone did not. */
+  readonly alone?: true;
   readonly tests: Readonly<Record<string, KeptTest>>;
   readonly verdicts: Readonly<Record<string, Readonly<Record<string, KeptVerdict & { readonly of: string }>>>>;
 }
@@ -64,7 +67,7 @@ export async function keptVerdicts(ask: KeptAsk, tests: readonly string[]): Prom
     if (kept !== undefined && (await readsHold(ask.root, kept.reads, files))) holding.set(test, { cases: kept.cases, ...(kept.left === undefined ? {} : { left: kept.left }) });
   }
   return {
-    ...(store === undefined ? {} : { deadline: store.deadline, ...(store.canary === undefined ? {} : { canary: store.canary }), ...(store.seamless === true ? { seamless: true } : {}) }),
+    ...(store === undefined ? {} : { deadline: store.deadline, ...(store.canary === undefined ? {} : { canary: store.canary }), ...(store.seamless === true ? { seamless: true } : {}), ...(store.alone === true ? { alone: true } : {}) }),
     holding,
     verdict: (key, test) => {
       const kept = store === undefined ? undefined : heldVerdict(store, holding, key, test);
@@ -105,7 +108,7 @@ export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> 
     const of = tests[test]?.of;
     if (of !== undefined) (verdicts[key] ??= {})[test] = { verdict, ...(stop === undefined ? {} : { stop }), of };
   }
-  const next: Store = { version: VERSION, deadline: learnt.deadline, ...(learnt.canary === undefined ? {} : { canary: learnt.canary }), ...(learnt.seamless === true ? { seamless: true as const } : {}), tests, verdicts };
+  const next: Store = { version: VERSION, deadline: learnt.deadline, ...(learnt.canary === undefined ? {} : { canary: learnt.canary }), ...(learnt.seamless === true ? { seamless: true as const } : {}), ...(learnt.alone === true ? { alone: true as const } : {}), tests, verdicts };
   await writeCoverageBytes(storePath(ask), new TextEncoder().encode(JSON.stringify(next)));
 }
 
@@ -122,10 +125,10 @@ export interface KeptStrength {
 }
 
 /**
- * Every verdict any ask of `proves` kept for a region of `files`, or of any file when none are named, while what its test read holds, by file and by the
- * region's key (`regionKey` of `coverage-rows`): the reader `grow` asks of strength, running nothing.
+ * Every verdict any ask of `proves` kept for a region, while what its test read holds, by file and by the
+ * region's key (`regionKey` of `region-key`): the reader `grow` asks of strength, running nothing.
  */
-export async function keptStrength(root: string, files?: ReadonlySet<string>): Promise<ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>> {
+export async function keptStrength(root: string): Promise<ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>> {
   const directory = join(cacheRootFor(root), 'proves');
   // bound: one file per ask of `proves` made in this checkout, not per file of it.
   const names = await readdir(directory).catch(() => [] as string[]);
@@ -139,7 +142,6 @@ export async function keptStrength(root: string, files?: ReadonlySet<string>): P
     for (const [test, kept] of Object.entries(store.tests)) if (await readsHold(root, kept.reads, texts)) holding.add(test);
     for (const [key, byTest] of Object.entries(store.verdicts)) {
       const [file, region, digest, whole] = JSON.parse(key) as [string, string, string, string];
-      if (files !== undefined && !files.has(file)) continue;
       for (const test of Object.keys(byTest)) {
         const kept = heldVerdict(store, holding, key, test);
         if (kept === undefined || (!noticedBy(kept.verdict) && kept.verdict !== 'survived')) continue;

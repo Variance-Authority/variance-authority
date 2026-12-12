@@ -134,6 +134,28 @@ describe('what a Java or Kotlin file declares', () => {
       { name: 'relaunch', kind: 'function', line: 4, signature: 'fun relaunch(argv: List<String>): Int', doc: '* Start again. ' },
     ]);
   });
+
+  it('records the types a Java class and a Kotlin class extend or implement, as each writes them', () => {
+    const java = readJava([
+      'package com.acme.adapters;',
+      'import com.acme.app.Port;',
+      '@Singleton',
+      'public class PortImpl extends Base<String> implements Port, com.acme.app.Closer {}',
+      'interface Wider extends Port {}',
+      'class Alone {}',
+    ].join('\n'));
+    const kotlin = readKotlin('package com.acme.adapters\n\nclass PortImpl : Base<String>(), Port, com.acme.app.Closer\nclass Alone\n');
+
+    expect(java.symbols?.map(({ name, supertypes }) => ({ name, supertypes }))).toEqual([
+      { name: 'PortImpl', supertypes: ['Base', 'Port', 'com.acme.app.Closer'] },
+      { name: 'Wider', supertypes: ['Port'] },
+      { name: 'Alone', supertypes: undefined },
+    ]);
+    expect(kotlin.symbols?.map(({ name, supertypes }) => ({ name, supertypes }))).toEqual([
+      { name: 'PortImpl', supertypes: ['Base', 'Port', 'com.acme.app.Closer'] },
+      { name: 'Alone', supertypes: undefined },
+    ]);
+  });
 });
 
 /** A symbol's signature and doc, as the spans it carries cut them from `contents`. */

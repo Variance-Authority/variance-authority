@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
-import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
+import { sourceCut } from '../test-selection/coverage-rows.js';
+import { regionKey } from '../test-selection/region-key.js';
 import { EXTREME } from './extreme-policy.js';
 import { keepVerdicts, keptStrength, keptVerdicts, type KeptAsk } from './kept.js';
 import type { RepeatedVerdict } from './repeated.js';
@@ -115,6 +116,13 @@ describe('kept verdicts', () => {
     await keepVerdicts(ask, { deadline: 1000, tests: new Map(), verdicts: [] });
     expect((await keptVerdicts(ask, ['t'])).seamless).toBeUndefined();
   });
+
+  it('say the ask ran one run at a time once an ask did, its runs at once colliding, and no longer once a later ask ran wide', async () => {
+    await keepVerdicts(ask, { deadline: 1000, alone: true, tests: new Map(), verdicts: [] });
+    expect((await keptVerdicts(ask, ['t'])).alone).toBe(true);
+    await keepVerdicts(ask, { deadline: 1000, tests: new Map(), verdicts: [] });
+    expect((await keptVerdicts(ask, ['t'])).alone).toBeUndefined();
+  });
 });
 
 describe('what kept verdicts leave an ask to run', () => {
@@ -178,23 +186,22 @@ describe('kept strength', () => {
     return used;
   }
 
-  it('counts the breaks of each region a held verdict judged, and those every test let through, for the files asked', async () => {
+  it('counts the breaks of each region a held verdict judged, and those every test let through, by file', async () => {
     const used = await kept();
-    expect(await keptStrength(ask.root, new Set(['src/m.mjs']))).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 2, survived: 1 }]])]]));
-    expect(await keptStrength(ask.root, new Set(['src/other.mjs']))).toEqual(new Map());
+    expect(await keptStrength(ask.root)).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 2, survived: 1 }]])]]));
   });
 
   it('counts nothing once a region the judged test entered changed', async () => {
     await kept();
     writeFileSync(join(ask.root, 'src/m.mjs'), SOURCE.replace('n * RATE', 'n + RATE'));
-    expect(await keptStrength(ask.root, new Set(['src/m.mjs']))).toEqual(new Map());
+    expect(await keptStrength(ask.root)).toEqual(new Map());
   });
 
   it('counts nothing of a region whose whole text changed in a function inside it the judged test did not enter', async () => {
     const nested = 'export function used(n) {\n  const inner = () => {\n    return 1;\n  };\n  return n * 2;\n}\nexport function idle() {\n  return 0;\n}\n';
     const used = await kept(nested);
-    expect(await keptStrength(ask.root, new Set(['src/m.mjs']))).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 2, survived: 1 }]])]]));
+    expect(await keptStrength(ask.root)).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 2, survived: 1 }]])]]));
     writeFileSync(join(ask.root, 'src/m.mjs'), nested.replace('return 1;', 'return 3;'));
-    expect(await keptStrength(ask.root, new Set(['src/m.mjs']))).toEqual(new Map());
+    expect(await keptStrength(ask.root)).toEqual(new Map());
   });
 });

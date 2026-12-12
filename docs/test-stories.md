@@ -2,7 +2,8 @@
 
 A **test story** is the order one test ran its code in, as numbered steps:
 each function it ran, the branch taken at each `if`, how often each loop ran,
-the values each function was handed and the lines the code printed. Every
+the values each function was handed, what it gave back or threw, and the lines
+the code printed. Every
 ordinary run already records which line of the test first ran each piece of
 code and how long each line took, and `variance story --name`
 [explains a test from that](#explain-a-test-without-recording-a-story). Record
@@ -463,8 +464,8 @@ compare  4 cases with a reading under head and base
   handed `charge` another currency, and neither threw, so no assertion reacted.
   Whether one should have is your decision. The last line opens one of the tests.
 - **`nothing separates`** counts tests that ran the same code, in the same
-  order, with the same recorded values. A function that returned another value
-  on the same path can still be among them.
+  order, with the same recorded values. A function that returned another
+  object on the same path can still be among them.
 - **`cannot tell`** counts tests where no difference was found and part of the
   run was not compared, most often the changed file itself.
 
@@ -700,11 +701,30 @@ second props it was given. A call with the same props is the same render. Follow
 one instance by its number to see what it was handed from render to render. A
 component bound to no name, as an anonymous default export is, is left unmarked.
 
-A local that a call's result is
-declared into, `const parts = split(value)`, gets a line of its own on the
-step of the function's last entry when a guard in the function tests it, as it tests a parameter:
-`returned parts=ref3 Array(2)`. The examples elsewhere on this page leave these
+A value a guard in the function tests that no parameter holds gets a line of
+its own on the step of the function's last entry, read where the guard reads
+it: a local, by its name and the line and column it is read at, `returned
+parts@3:7=ref3 Array(2)`, and a call tested with no local between, `read() ??
+fallback`, by the name it calls, `returned read@2:10=undefined`. A local written
+again, as a loop writes it, says what it held there, not what it was first
+given. Each value is said once a case, an object by its kind, so a guard in a
+loop, or in a function the case calls again, says what reached it, not every
+pass. A name the function does not declare itself, a global's or an outer
+function's, is not noted. A call that only a bare
+condition tests, `if (has(v))` or `!has(v)`, is not noted: the branch it took
+says its truth. The examples elsewhere on this page leave these
 lines out, so their steps read short.
+
+A named function's own `return` and `throw` get a line too, at the step where
+it gave the value: `gave total=12` when it returned a primitive, and `threw
+parse=RangeError 'no *'` when it threw, an object thrown shown as its kind and
+its own `message`. In a page, where reading an object could run its code, it
+is shown as `object`. A returned object has no such line. Each value is written
+once a test for each function, up to eight a function, and the rest are
+counted as unnoted. A function passed to another is named by where it is
+written: one handed to `map` inside `f` gives `gave f/map.arg0=2`. An `async`
+function that returns a promise, `return p`, gives no line, and `return await
+p` gives the value `p` settled to.
 
 When you [compare readings](#compare-readings-of-one-test), a handed line is
 compared as a printed one is: a value handed on every reading of one side and
@@ -715,8 +735,12 @@ out in the same way.
 
 The calls that hand the values over are in the instrumented code on every run,
 but they do nothing unless the run records a story: on any other run each is
-one read of a variable and a branch not taken. What a function returned is
-shown only for the locals above, and a generator not at all.
+one read of a variable and a branch not taken. A `return` or a `throw` is the
+exception: its value passes through one call that hands it straight back. A
+function's value is
+shown only where its own `return` or `throw` statement gives it: not for an
+arrow whose body is an expression, a bare `return`, a function that ends
+without one, an anonymous function or a generator.
 
 ## What the code prints
 

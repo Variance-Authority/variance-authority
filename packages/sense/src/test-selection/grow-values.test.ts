@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { classOf, handedOf, valuesOf, type ParameterGuard } from './grow-values.js';
+import { handedOf } from './grow-values-notes.js';
+import { classOf, valuesOf as valuesGiven, type ParameterGuard } from './grow-values.js';
+
+/** The classes alone: each class's arbitrary is `grow-arbitraries.test.ts`'s to pin. */
+const valuesOf = (...args: Parameters<typeof valuesGiven>): ReturnType<typeof valuesGiven> => valuesGiven(...args).map((param) => ({
+  ...param,
+  handed: param.handed.map(({ arbitrary: _, ...one }) => one),
+  unhanded: param.unhanded.map(({ arbitrary: _, ...one }) => one),
+}));
 
 const ABOVE_ZERO: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '>', literal: '0', line: 2 };
 const NOT_S: ParameterGuard = { name: 's', subject: 'value', test: 'truthy', line: 3 };
@@ -94,6 +102,37 @@ describe('the values of a function\'s parameters', () => {
     expect(xs!.unhanded.filter((one) => one.class.startsWith('Array'))).toEqual(['Array(0)', 'Array(1)'].map((kind) => ({ class: kind, tier: 1, line: 4, guard: 'xs.length > 1' })));
   });
 
+  // remeda `zip`'s lazy path at 6d956a96: `done: index >= second.length - 1`, its bound the arrow's own `index`.
+  const BOUNDED: ParameterGuard = { name: 'xs', subject: 'length', test: 'bound', operator: '<=', literal: null, spelled: 'xs.length - 1 <= index', line: 85 };
+
+  it.each([
+    ['an array', ['handed xs=ref1 Array(3)', 'handed xs=ref2 Array(2)'], 'Array(0)'],
+    ['a string', ["handed xs='ab'"], "''"],
+  ])('names the empty length of %s where a guard orders its length against a bound that varies', (_, notes, empty) => {
+    const [xs] = valuesOf(['xs'], [BOUNDED], notes.map((note, at) => ({ case: `c${at}`, notes: [note] })));
+    expect(xs!.unhanded).toEqual([{ class: empty, tier: 1, line: 85, guard: 'xs.length - 1 <= index', empty: true }]);
+  });
+
+  it.each([
+    ['an empty one was handed', [BOUNDED], ['handed xs=ref1 Array(0)', 'handed xs=ref2 Array(2)'], []],
+    ['no array or string was handed', [BOUNDED], ['handed xs=ref1 Object'], []],
+    // The literal guard names it first, and once.
+    ['a literal bound names it first', [{ ...BOUNDED, test: 'compare', literal: '0', spelled: null, operator: '===', line: 2 } as ParameterGuard, BOUNDED], ['handed xs=ref1 Array(2)'],
+      [{ class: 'Array(0)', tier: 1, line: 2, guard: 'xs.length === 0' }]],
+    // The literal guard's row keeps its line, though the bound reads the length first.
+    ['a literal bound names it below the bound', [{ ...BOUNDED, line: 2 }, { ...BOUNDED, test: 'compare', literal: '0', spelled: null, operator: '===', line: 5 } as ParameterGuard], ['handed xs=ref1 Array(2)'],
+      [{ class: 'Array(0)', tier: 1, line: 5, guard: 'xs.length === 0' }]],
+  ])('names no other empty length where %s', (_, guards, notes, unhanded) => {
+    const [xs] = valuesOf(['xs'], guards, notes.map((note, at) => ({ case: `c${at}`, notes: [note] })));
+    expect(xs!.unhanded.filter((one) => one.class === 'Array(0)' || one.class === "''" || one.empty === true)).toEqual(unhanded);
+  });
+
+  it('names no class at a numeric compare beside a bound that varies, as before', () => {
+    const NUMBER: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '>', literal: '0', line: 2 };
+    const [n] = valuesOf(['n', 'xs'], [NUMBER, BOUNDED], [{ case: 'a', notes: ['handed n=5, xs=ref1 Array(2)'] }]);
+    expect(n!.unhanded.map((one) => one.class)).toEqual(['0', 'neg', 'NaN', 'undefined', 'null']);
+  });
+
   it('names a compared literal of a class already offered by the value it compares with', () => {
     const FIVE: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '===', literal: '5', line: 2 };
     const [n] = valuesOf(['n'], [FIVE], [{ case: 'a', notes: ['handed n=-1'] }]);
@@ -120,11 +159,37 @@ describe('the values of a function\'s parameters', () => {
   });
 
   it.each([
-    ['!==', ['0']], ['==', ['0']], ['!=', ['0']], ['<', ['neg']], ['<=', ['0', 'neg', 'null']], ['>=', ['neg', 'NaN', 'undefined']],
+    ['!==', ['0']], ['==', ['0']], ['!=', ['0']], ['<', ['neg', 'NaN']], ['<=', ['0', 'neg', 'NaN', 'null']], ['>=', ['neg', 'NaN', 'undefined']],
   ])('puts each class to the guard\'s own %s', (operator, classes) => {
     const GUARD: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator, literal: '0', line: 2 };
     const [n] = valuesOf(['n'], [GUARD], [{ case: 'a', notes: ['handed n=5'] }]);
     expect(n!.unhanded.map((one) => one.class)).toEqual(classes);
+  });
+
+  it('names NaN at an ordering compare of a number, though it goes where a handed number went', () => {
+    // remeda `drop`'s lazy path at f82742ba: `if (n <= 0)`, handed only numbers on both sides of 0.
+    const AT_MOST_ZERO: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '<=', literal: '0', line: 150 };
+    const [n] = valuesOf(['n'], [AT_MOST_ZERO], [
+      ...[1, 2, 3, 4].map((count) => ({ case: `num ${count}`, notes: [`handed n=${count}`] })),
+      { case: 'neg', notes: ['handed n=-1'] },
+    ]);
+    expect(n!.unhanded).toEqual([{ class: 'NaN', tier: 1, line: 150, guard: 'n <= 0', unordered: true }]);
+  });
+
+  it('names NaN at a later guard that sends it where no handed number went, before an earlier one it is only unordered at', () => {
+    const AT_MOST_ZERO: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '<=', literal: '0', line: 2 };
+    const AT_LEAST_ZERO: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '>=', literal: '0', line: 3 };
+    const [n] = valuesOf(['n'], [AT_MOST_ZERO, AT_LEAST_ZERO], [{ case: 'a', notes: ['handed n=5'] }]);
+    expect(n!.unhanded.find((one) => one.class === 'NaN')).toEqual({ class: 'NaN', tier: 1, line: 3, guard: 'n >= 0' });
+  });
+
+  it.each([
+    ['a length', { subject: 'length', literal: '0' }],
+    ['a string', { subject: 'value', literal: '"m"' }],
+  ])('names no NaN at an ordering compare of %s, though numbers were handed', (_, guard) => {
+    const GUARD = { name: 'n', test: 'compare', operator: '<=', line: 2, ...guard } as ParameterGuard;
+    const [n] = valuesOf(['n'], [GUARD], [{ case: 'a', notes: ['handed n=5'] }]);
+    expect(n!.unhanded.map((one) => one.class)).not.toContain('NaN');
   });
 
   it('names the nullish two where a `??` sends them and no handed value went', () => {
@@ -153,7 +218,10 @@ describe('the values of a function\'s parameters', () => {
   it('names a number past a relational literal where neither a sample nor the literal crosses it', () => {
     const ABOVE_FIVE: ParameterGuard = { name: 'n', subject: 'value', test: 'compare', operator: '>', literal: '5', line: 2 };
     const [n] = valuesOf(['n'], [ABOVE_FIVE], [{ case: 'a', notes: ['handed n=0'] }]);
-    expect(n!.unhanded).toEqual([{ class: '6', tier: 1, line: 2, guard: 'n > 5' }]);
+    expect(n!.unhanded).toEqual([
+      { class: 'NaN', tier: 1, line: 2, guard: 'n > 5', unordered: true },
+      { class: '6', tier: 1, line: 2, guard: 'n > 5' },
+    ]);
   });
 
   it('names the length past a limit no handed string crossed, at the length guard\'s line', () => {
@@ -231,10 +299,12 @@ describe('the values of a function\'s parameters', () => {
   });
 
   it('lists a local a call returned into after the parameters, and reads no class from a returned note cut at the tap\'s length', () => {
-    const EMPTY: ParameterGuard = { name: 'parts', subject: 'length', test: 'compare', operator: '===', literal: '0', line: 3, returned: 'split(value)' };
-    const notes = ["handed value='a b'", 'returned parts=ref1 Array(2)', "returned parts='abc…"];
-    const [value, parts] = valuesOf(['value'], [EMPTY], [{ case: 'a', notes }]);
+    const EMPTY: ParameterGuard = { name: 'parts', subject: 'length', test: 'compare', operator: '===', literal: '0', line: 3, returned: 'split(value)', site: 'parts@3:7', local: true };
+    // A note of a site no guard names, or in a spelling before sites had their column, is not read.
+    const notes = ["handed value='a b'", 'returned parts@3:7=ref1 Array(2)', "returned parts@3:7='abc…", 'returned parts@3:9=null', 'returned parts@3=null', 'returned parts=null'];
+    const [value, parts, more] = valuesOf(['value'], [EMPTY], [{ case: 'a', notes }]);
     expect(value!.name).toBe('value');
-    expect(parts).toMatchObject({ name: 'parts', returned: 'split(value)', handed: [{ class: 'Array(n)', cases: 1 }] });
+    expect(parts).toMatchObject({ name: 'parts', site: 'parts@3:7', local: true, returned: 'split(value)', handed: [{ class: 'Array(n)', cases: 1 }] });
+    expect(more).toBeUndefined();
   });
 });

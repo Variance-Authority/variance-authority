@@ -42,7 +42,7 @@ export { areaOf, GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowAre
 export { regionEffects } from './region-effects.js';
 export { valuesRead, type CaseName, type FunctionStates, type FunctionValues, type StoriesHeld } from './grow-values-read.js';
 export { framesOf } from './grow-rows.js';
-export { readScope, scopeAnswer, type ScopeAnswer, type ScopeFunction } from './grow-scope.js';
+export { scopeAnswer, scopePlan, type ScopeAnswer, type ScopeFunction } from './grow-scope.js';
 export {
   enteredBy, growCallers, growCloses,
   type CaseEnds, type CaseOver, type ClaimedCase, type GrowBase, type GrowCallers, type GrowClaim, type GrowRejection, type GrowUnbased, type GrowUnplaced, type GrowVerdict,
@@ -72,7 +72,7 @@ export {
   type NativeDistillRegion,
   type NativeDistillScope,
 } from '../native-distill.js';
-export { projectJourneyFile, selectJourneyFile, type JourneyProjection } from './journey-native.js';
+export { projectJourneyFile, readScope, selectJourneyFile, type JourneyProjection } from './journey-native.js';
 export { absentText, commitLines, formatCoveringChange, lostText, noneStood, stoodText, unknownHere, unreachedText, type ChangingCommit, type CoveringChangeHeading, type Unreached } from './covering-change-text.js';
 export { limitAcross } from './execution-set-columns.js';
 export { EXECUTION_FORMAT, decodeExecutionIndex, encodeExecutionIndex, isEncodedExecutionIndex } from './execution-format.js';
@@ -87,7 +87,7 @@ export { readingLines, withEveryReading } from './reading-lines.js';
 export { type FileReading } from './reading.js';
 export { atDistance, distanceRange, groupByDistance, remaining, type DistanceGroup } from './at-distance.js';
 export { distanceFromView, nearestFirst, preconditionDistance, type Bearing, type DistanceOptions, type TestDistance } from './distance.js';
-export { testsReaching, testsReachingFromView, distanceToSource } from './at-source.js';
+export { testsReaching, testsReachingFromView, testFilesLoadingFromView, distanceToSource } from './at-source.js';
 export type { SourceAudience, SourceAudienceTest, SourcePoint, SourceRegion };
 // The file list a selection will ask about, and its hunks' text, so a caller names
 // the paths the selector names, not a second parse that disagrees at the edges.

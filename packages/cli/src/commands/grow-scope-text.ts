@@ -24,7 +24,7 @@ function scopeText({ read, refused, scope }: Scoped): readonly string[] {
   const where = 'under' in scope ? `under ${scope.under.join(', ')}` : `${plural(cases?.read ?? 0, 'case')} of ${scope.enteredBy} entered`;
   lines.push(`Functions ${where}, longest first: ${functions.length} of ${total}.`);
   for (const one of functions) lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
-  if (total > functions.length) lines.push(`${plural(total - functions.length, 'more function')}; --limit widens it.`);
+  if (total > functions.length) lines.push(`${plural(total - functions.length, 'more function')}; a narrower folder lists them.`);
   const stories: string[] = [];
   if (unstoried.functions > 0) {
     const more = unstoried.files > unstoried.record.length ? ` and ${plural(unstoried.files - unstoried.record.length, 'more test file')}` : '';

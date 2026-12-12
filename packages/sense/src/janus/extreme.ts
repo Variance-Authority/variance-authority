@@ -16,7 +16,8 @@ import type { NativeJourneyCase, NativeRanModule, NativeRanRegion, NativeTestRan
 import { failedAttempt } from '../recorded-attempts.js';
 import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
 import { caseSectionsAt } from '../test-selection/case-record.js';
-import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
+import { sourceCut } from '../test-selection/coverage-rows.js';
+import { regionKey } from '../test-selection/region-key.js';
 import { askCoverageFile } from '../test-selection/coverage-file.js';
 import { decodeExecutionTests } from '../test-selection/execution-format.js';
 import { BLOCK_KINDS } from '../test-selection/format-layout.js';

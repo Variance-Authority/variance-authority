@@ -15,11 +15,10 @@
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
-import { codeUnitOrder } from '@variance-authority/core/segment';
 import { listStories, readRoute } from '@variance-authority/sense/story';
-import { areaOf, framesOf, keptStrength, readScope, regionEffects, scopeAnswer, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
+import { areaOf, framesOf, keptStrength, readScope, regionEffects, scopeAnswer, scopePlan, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
-import type { ParsedGrow } from '../grow-args.js';
+import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';
 import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
 
@@ -106,7 +105,7 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     records: [...records],
     scopes: [...request.scopes],
     ...(request.enteredBy === undefined ? {} : { testFile: request.enteredBy.file, ...(request.enteredBy.name === undefined ? {} : { testName: request.enteredBy.name }) }),
-    rows: request.rows!,
+    rows: SCOPE_ROWS,
     limit: request.limit,
     // bound: one row per story kept in the checkout, as `listStories` already lists them.
     storied: stories.map((entry) => `${entry.file}\0${entry.name}`),
@@ -116,18 +115,14 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
   // A name chooses the case that holds it, as `ask grep --test --name` does: the answer names the case it chose.
   const chose = ('unread' in listed ? undefined : listed.chose) ?? request.enteredBy?.name;
   const asked = request.enteredBy === undefined ? undefined : `${request.enteredBy.file}${chose === undefined ? '' : `:${chose}`}`;
-  if ('unread' in listed) throw new OperatorError(`\`${asked ?? request.scopes.join('`, `')}\` was not read: ${listed.unread}.`);
-  if (listed.unchosen != null) throw new OperatorError(`${listed.unchosen} Read: ${read.join(', ')}.`);
-  const [empty] = listed.empty;
-  if (empty !== undefined) {
-    throw new OperatorError(`\`${empty}\` is a folder that holds no recorded source file: no run of ${read.join(', ')} loaded a file under it. Ask with a folder that holds source a suite ran.`);
-  }
-  const files = [...new Set(listed.rows.map((row) => row.file))].sort(codeUnitOrder);
-  const area = files.length === 0 ? undefined : await readArea({ ...request, scopes: [], files });
+  const plan = scopePlan(asked === undefined ? request.scopes : [asked], read, listed);
+  if ('refusal' in plan) throw new OperatorError(plan.refusal);
+  if (plan.listed.unchosen != null) throw new OperatorError(`${plan.listed.unchosen} Read: ${read.join(', ')}.`);
+  const area = plan.files.length === 0 ? undefined : await readArea({ ...request, scopes: [], files: plan.files });
   const values = area === undefined ? [] : valuesRead(request.root, area.now, area.cuts, request.limit, {
     entries: stories,
     route: (path) => readRoute(request.root, path, { said: true }),
   });
-  const scope = { ...(asked === undefined ? { under: request.scopes } : { enteredBy: asked }), ...scopeAnswer(listed, area?.now, values, strength) };
+  const scope = { ...(asked === undefined ? { under: request.scopes } : { enteredBy: asked }), ...scopeAnswer(plan.listed, area?.now, values, strength) };
   return { read, refused, scope };
 }

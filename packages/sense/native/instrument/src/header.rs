@@ -26,6 +26,8 @@ const TAIL: &str = concat!(
     "function __va(i){__vaI().va(i)}",
     "function __vaR(v,i){return __vaI().R(v,i)}",
     "function __vaE(){__vaI().E()}",
+    "function __vaT(r,n,v){return v}",
+    "function __vaP(r,n,v){return __vaL?__vaL(r,n,v):v}",
     "(__vaM||__vaI()).T();",
 );
 
@@ -71,6 +73,11 @@ mod tests {
         assert!(text.contains("function __va(i){__vaI().va(i)}"), "{text}");
         assert!(text.contains("function __vaR(v,i){return __vaI().R(v,i)}"), "{text}");
         assert!(text.contains("function __vaE(){__vaI().E()}"), "{text}");
+        // What a function's `return` and `throw` hand back where no story's tap answers: `walk_capture.rs`' `result`.
+        assert!(text.contains("function __vaT(r,n,v){return v}"), "{text}");
+        // What a guard's subject that no parameter holds passes through: `walk_capture.rs`' `passing`. A call, so a
+        // statement it starts never continues the one before it, as a parenthesis would.
+        assert!(text.contains("function __vaP(r,n,v){return __vaL?__vaL(r,n,v):v}"), "{text}");
         assert!(text.ends_with("(__vaM||__vaI()).T();"), "{text}");
         assert!(!text.contains('&'), "the gate is the root's: {text}");
     }

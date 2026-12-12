@@ -171,7 +171,16 @@ pub(super) fn answer(
         || sets
             .iter()
             .any(|&(_, kind, word)| matches!(kind, Set::To | Set::Imports) && file_name(tree, word).is_some());
-    let chain = if needs_index { Some(OpenedChain::read(index.to_str()?).ok()??) } else { None };
+    // A file walked to may name a supertype a call reaches it through, which only the index reads.
+    let walked_to: Vec<&str> =
+        sets.iter().filter(|&&(out, kind, word)| !out && kind == Set::To && file_name(tree, word).is_none() && tree.has(word.to_owned())).map(|&(_, _, word)| word).collect();
+    let chain = if needs_index {
+        Some(OpenedChain::read(index.to_str()?).ok()??)
+    } else if !walked_to.is_empty() {
+        OpenedChain::read(index.to_str()?).ok().flatten()
+    } else {
+        None
+    };
     let layers = chain.as_ref().map_or(&[][..], OpenedChain::layers);
     let owners = std::cell::OnceCell::new();
     let owners = || owners.get_or_init(|| crate::package_owners::Ownership::indexed(root, index.to_str().unwrap_or_default(), layers));
@@ -286,6 +295,9 @@ pub(super) fn answer(
         if !notes.contains(note) {
             notes.push(note.clone());
         }
+    }
+    for file in walked_to {
+        notes.extend(crate::help_supertypes::discover_notes(layers, file, crate::help_surface::Surface(Some(crate::help_surface::CLI))));
     }
     let mut text = Evidence::new();
     if let Some(pattern) = request.text.filter(|_| !files.is_empty()) {

@@ -12,6 +12,7 @@
 //! must not read as a repository with no Python in it.
 
 pub mod jvm;
+mod jvm_members;
 pub mod python;
 pub mod rust;
 mod rust_paths;
@@ -63,7 +64,7 @@ pub fn cut_with(grammar: Grammar, source: &str, walk: fn(Node, &str, &mut Vec<Bl
         let table = Utf16::new(source);
         blocks.iter_mut().for_each(|block| table.block(block));
     }
-    Some(Cut { code: source.to_owned(), header_at: 0, header_byte: 0, source_digest: digest::of_string(source), blocks, digests, module: false })
+    Some(Cut { code: source.to_owned(), header_at: 0, header_byte: 0, source_digest: digest::of_string(source), blocks, digests, sites: Default::default(), module: false })
 }
 
 /// One top-level declaration, `children[at]`, as the TypeScript reader
@@ -78,6 +79,7 @@ pub fn declaration(children: &[Node], at: usize, name: String, kind: &'static st
         signature: Some(head(node, source)),
         doc: doc_above(children, at, source, between),
         reach: None,
+        supertypes: Vec::new(),
     }
 }
 
@@ -262,8 +264,13 @@ pub fn read(language: &str, source: &str) -> Option<Read> {
         Grammar::Java => (jvm::read(source, &tree, "java"), jvm::declarations(&tree, source)),
         Grammar::Kotlin => (jvm::read(source, &tree, "kotlin"), jvm::declarations(&tree, source)),
     };
+    let mut member_declarations = match grammar {
+        Grammar::Java => jvm_members::members(&tree, source),
+        Grammar::Python | Grammar::Rust | Grammar::Swift | Grammar::Kotlin => Vec::new(),
+    };
     let offsets = Offsets::new(source);
-    for span in symbols.iter_mut().flat_map(|symbol| [symbol.signature.as_mut(), symbol.doc.as_mut()]).flatten() {
+    let spans = symbols.iter_mut().flat_map(|symbol| [symbol.signature.as_mut(), symbol.doc.as_mut()]);
+    for span in spans.chain(member_declarations.iter_mut().map(|member| member.doc.as_mut())).flatten() {
         span.start = offsets.at(span.start);
         span.end = offsets.at(span.end);
     }
@@ -274,7 +281,7 @@ pub fn read(language: &str, source: &str) -> Option<Read> {
         Grammar::Python | Grammar::Swift | Grammar::Java | Grammar::Kotlin => Vec::new(),
     };
     let lines = crate::read::Lines::new(source);
-    let read = Read { size: Some(size::size_of(source, &tree, grammar)), symbols, harvested: true, own_uses, ..read };
+    let read = Read { size: Some(size::size_of(source, &tree, grammar)), symbols, harvested: true, own_uses, member_declarations, ..read };
     Some(read.texted(&mut crate::span_text::Source::new(source, lines.starts())))
 }
 

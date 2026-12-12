@@ -178,7 +178,9 @@ variance ask orient
 variance ask orient --area 2
 ```
 
-The first page puts every package the manifests name into a few areas. It
+The first page puts every package the manifests name into a few areas: each
+`package.json` with a `name`, and each Maven `pom.xml` that states an
+`artifactId` of its own and builds code, so not an aggregator's or a parent's. It
 leaves out a manifest under a directory the [source index](source-index.md) skips, such
 as `node_modules` or `dist`, and a root package that has no name, holds no
 source or declares workspaces, or has no package nested in it. A package joins the packages that sit in the same
@@ -291,9 +293,12 @@ member, with the member's `file:line`, after any other declaration of it, and
 `Tree.has` asks for the member `has` of `Tree` alone. `uses` names its declarations after any imports, the lines
 that use each one through a value whose type they write, and the declaration
 to ask its language's find-references about for the uses a type checker has
-to infer. Members are read from JavaScript and TypeScript files only, and
-when the workspace holds files of another language, both answers end by
-naming those languages, whose members their language server finds.
+to infer. Members are read from JavaScript and TypeScript files and Java
+top-level types, and the lines that use them from JavaScript and TypeScript
+only: a Java member's answer names its declaration for its language server's
+find-references. When the workspace holds files of another language, or Java
+files, whose nested types are not read, both answers end by naming them, and
+their language server finds those members.
 
 No graph database service is required. The workspace generation stores a
 compact graph with dependencies and dependents both materialized. The useful

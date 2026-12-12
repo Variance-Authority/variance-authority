@@ -6,7 +6,7 @@
   ],
   "symbol --name AgentSession.sessionToken": [
     0,
-    "AgentSession.sessionToken\na member of `AgentSession`, declared at packages/lib/src/session.ts:1\n`variance ask uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.\nSnapshot <time> may miss later changes: run `variance index`.\n",
+    "AgentSession.sessionToken\na member of `AgentSession`, declared at packages/lib/src/session.ts:1\ninterface AgentSession { sessionToken: string }\n\n`variance ask uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.\nSnapshot <time> may miss later changes: run `variance index`.\n",
     ""
   ],
   "symbol --name CabinetLedger": [
@@ -21,7 +21,7 @@
   ],
   "symbol --name KitBox.nothing": [
     0,
-    "`KitBox.nothing` is not published by this workspace, and no published name contains it; ask `variance ask search` with a word from its documentation. `KitBox` is declared at packages/lib/src/shape.ts:2, and no interface, type alias or class body read here declares `nothing` on `KitBox`. An inherited member is a type checker's answer, and none runs here; the source index reads no enum, namespace or object literal body: TypeScript's language service's go-to-definition on `KitBox.nothing` where a line writes it names the declaration. No installed dependency publishes it either. A name written only as text, in a string or a comment, declares nothing: a text search such as `rg` finds it.\nSnapshot <time> may miss later changes: run `variance index`.\n",
+    "`KitBox.nothing` is not published by this workspace, and no published name contains it; ask `variance ask search` with a word from its documentation. `KitBox` is declared at packages/lib/src/shape.ts:2, and no interface, type alias or class body read here declares `nothing` on `KitBox`. An inherited member is a type checker's answer, and none runs here; the source index reads no TypeScript enum, no namespace and no object literal body: TypeScript's language service's go-to-definition on `KitBox.nothing` where a line writes it names the declaration. No installed dependency publishes it either. A name written only as text, in a string or a comment, declares nothing: a text search such as `rg` finds it.\nSnapshot <time> may miss later changes: run `variance index`.\n",
     ""
   ],
   "symbol --name KitShape": [
@@ -31,7 +31,7 @@
   ],
   "symbol --name Panel": [
     0,
-    "Panel [function]\nimport { Panel } from '@acme/lib';\ndeclared at packages/lib/src/index.ts:3\nused by 1 package: @acme/app — 1 import by published path\n\nfunction Panel(): string\n\nNothing is written above this declaration.\n\n`variance ask uses` names the 1 place that imports this, from another package, nearest to a file you name first.\n\nPanel [function]\ndeclared, not exported, at packages/lib-exports/src/panel.ts:1 by @acme/lib-exports\nfunction Panel(): number\nNothing outside packages/lib-exports/src/panel.ts can import it: no export of that file names it.\n\nPanel\na member of `Camera`, declared at packages/lib-exports/src/camera.ts:3\n`variance ask uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.\nSnapshot <time> may miss later changes: run `variance index`.\n",
+    "Panel [function]\nimport { Panel } from '@acme/lib';\ndeclared at packages/lib/src/index.ts:3\nused by 1 package: @acme/app — 1 import by published path\n\nfunction Panel(): string\n\nNothing is written above this declaration.\n\n`variance ask uses` names the 1 place that imports this, from another package, nearest to a file you name first.\n\nPanel [function]\ndeclared, not exported, at packages/lib-exports/src/panel.ts:1 by @acme/lib-exports\nfunction Panel(): number\nNothing outside packages/lib-exports/src/panel.ts can import it: no export of that file names it.\n\nPanel\na member of `Camera`, declared at packages/lib-exports/src/camera.ts:3\nPanel(): void {}\n\n`variance ask uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.\nSnapshot <time> may miss later changes: run `variance index`.\n",
     ""
   ],
   "symbol --name PutRequest": [
@@ -166,7 +166,7 @@
   ],
   "symbol --name sessionToken --limit 1": [
     0,
-    "sessionToken\na member of `AgentSession`, declared at packages/lib/src/session.ts:1\n`variance ask uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.\n\n1 more member declaration of `sessionToken` not shown; a higher `--limit` shows them.\nSnapshot <time> may miss later changes: run `variance index`.\n",
+    "sessionToken\na member of `AgentSession`, declared at packages/lib/src/session.ts:1\ninterface AgentSession { sessionToken: string }\n\n`variance ask uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.\n\n1 more member declaration of `sessionToken` not shown; a higher `--limit` shows them.\nSnapshot <time> may miss later changes: run `variance index`.\n",
     ""
   ],
   "symbol --name shared": [
@@ -181,7 +181,7 @@
   ],
   "symbol --name size": [
     0,
-    "size\na member of `KitBox`, declared at packages/lib/src/shape.ts:4\n`variance ask uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.\nSnapshot <time> may miss later changes: run `variance index`.\n",
+    "size\na member of `KitBox`, declared at packages/lib/src/shape.ts:4\nsize = 2;\n\n`variance ask uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.\nSnapshot <time> may miss later changes: run `variance index`.\n",
     ""
   ],
   "symbol --name taxOf": [
@@ -266,7 +266,7 @@
   ],
   "uses --name KitBox.nothing": [
     0,
-    "`KitBox.nothing` is not published by this workspace, and no published name contains it; ask `variance ask search` with a word from its documentation. `KitBox` is declared at packages/lib/src/shape.ts:2, and no interface, type alias or class body read here declares `nothing` on `KitBox`. An inherited member is a type checker's answer, and none runs here; the source index reads no enum, namespace or object literal body: TypeScript's language service's go-to-definition on `KitBox.nothing` where a line writes it names the declaration. A name written only as text, in a string or a comment, declares nothing: a text search such as `rg` finds it.\nSnapshot <time> may miss later changes: run `variance index`.\n",
+    "`KitBox.nothing` is not published by this workspace, and no published name contains it; ask `variance ask search` with a word from its documentation. `KitBox` is declared at packages/lib/src/shape.ts:2, and no interface, type alias or class body read here declares `nothing` on `KitBox`. An inherited member is a type checker's answer, and none runs here; the source index reads no TypeScript enum, no namespace and no object literal body: TypeScript's language service's go-to-definition on `KitBox.nothing` where a line writes it names the declaration. A name written only as text, in a string or a comment, declares nothing: a text search such as `rg` finds it.\nSnapshot <time> may miss later changes: run `variance index`.\n",
     ""
   ],
   "uses --name MetricsRequest": [

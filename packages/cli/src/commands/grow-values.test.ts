@@ -1,76 +1,18 @@
 // compass: variance-authority.reach
 import { describe, expect, it, vi } from 'vitest';
-import type { Route, StoryEntry } from '@variance-authority/sense/story';
-import { INDEX, PAY, block, growFixture } from './grow.fixture.js';
-
-/** The stories the checkout holds, by case, each a list of `handed` notes said at `charge`'s stop. */
-const told = vi.hoisted(() => ({ stories: new Map<string, readonly string[]>(), untaped: 0, unnoted: new Map<string, number>() }));
+import { INDEX, PAY, block } from './grow.fixture.js';
+import { CHARGE, told } from './grow-values-route.fixture.js';
+import { CHARGES, CHARGE_TEXT, USES, charged, charges, checkout, grow, usesFee, values } from './grow-values.fixture.js';
 
 vi.mock('@variance-authority/sense/story', async (importActual) => {
-  const actual = await importActual<typeof import('@variance-authority/sense/story')>();
-  return {
-    ...actual,
-    listStories: (): StoryEntry[] => [...told.stories.keys()].map((key) => {
-      const [file, name] = key.split('\0') as [string, string];
-      return { path: key, file, name, visits: 1 };
-    }),
-    readRoute: (_root: string, path: string): Route => ({
-      file: path.split('\0')[0]!,
-      name: path.split('\0')[1]!,
-      before: [],
-      route: [{
-        repeat: [{
-          token: {
-            place: { file: CHARGE, name: 'charge', kind: 'function', at: `${CHARGE}#charge/entry`, startLine: 1, endLine: 6 },
-            entered: 1,
-            arms: [],
-            said: told.stories.get(path) ?? [],
-          },
-        }],
-        times: 1,
-      }],
-      files: [CHARGE],
-      unresolved: [],
-      untaken: [],
-      untaped: told.untaped,
-      ...(told.unnoted.has(path) ? { unnoted: told.unnoted.get(path)! } : {}),
-      interleaved: 0,
-    }),
-  };
+  const { listStories, readRoute } = await import('./grow-values-route.fixture.js');
+  return { ...(await importActual<typeof import('@variance-authority/sense/story')>()), listStories, readRoute };
 });
 
-const CHARGE = 'packages/a/src/charge.ts';
-/** `n` tested against zero on line 2, `s` as a condition on line 3, `note` read by nothing. */
-const CHARGE_TEXT = [
-  'export function charge(n: number, s: string, note: string): number {',
-  '  if (n > 0) return n;',
-  '  if (!s) return 0;',
-  '  console.log(note);',
-  '  return -1;',
-  '}',
-  '',
-].join('\n');
-const CHARGES = 'packages/a/src/pay.test.ts\0charges';
-const USES = 'packages/b/src/use.test.ts\0uses fee';
-
-const { checkout, grow } = growFixture();
-const charges = { file: 'packages/a/src/pay.test.ts', name: 'charges' };
-const usesFee = { file: 'packages/b/src/use.test.ts', name: 'uses fee' };
-
-/** The checkout with `charge.ts` recorded beside `pay.ts`, entered by both cases. */
-const charged = (text = CHARGE_TEXT) => checkout({
-  later: {
-    pay: PAY,
-    add: { [CHARGE]: text },
-    suites: { unit: { ...INDEX, modules: [...INDEX.modules, { file: CHARGE, blocks: [block('charge', 1, 6, [0, 1])] }] } },
-  },
-});
-
-const values = async (root: string) => {
-  const { code, out, err } = await grow(root, '--file', CHARGE, '--function', 'charge', '--format', 'json');
-  expect(err).toBe('');
-  expect(code).toBe(0);
-  return (JSON.parse(out) as { values: unknown }).values;
+/** Each class's fast-check arbitrary, as the answer spells it: `0` is the value `n > 0` compares with, so its constant. */
+const ARBITRARY: Readonly<Record<string, string>> = {
+  0: 'fc.constant(0)', neg: 'fc.double({ max: -Number.MIN_VALUE, noNaN: true })', num: 'fc.double({ min: Number.MIN_VALUE, noNaN: true })',
+  NaN: 'fc.constant(Number.NaN)', "''": "fc.constant('')", str: 'fc.string({ unit: fc.integer({ min: 0, max: 0xffff }).map((code) => String.fromCharCode(code)), minLength: 1 })', undefined: 'fc.constant(undefined)', null: 'fc.constant(null)',
 };
 
 describe('variance grow --function, on what its cases handed', () => {
@@ -83,16 +25,16 @@ describe('variance grow --function, on what its cases handed', () => {
     await values(root);
     const took = performance.now() - started;
 
-    const at = (line: number, guard: string, ...classes: string[]) => classes.map((kind) => ({ class: kind, tier: 1, line, guard }));
+    const at = (line: number, guard: string, ...classes: string[]) => classes.map((kind) => ({ class: kind, tier: 1, line, guard, arbitrary: ARBITRARY[kind] }));
     expect(answer).toEqual([{
       file: CHARGE,
       name: 'charge',
       startLine: 1,
       stories: 2,
       params: [
-        { name: 'n', handed: [{ class: 'num', cases: 2 }], unhanded: at(2, 'n > 0', '0', 'neg', 'NaN', 'undefined', 'null') },
-        { name: 's', handed: [{ class: 'str', cases: 2 }], unhanded: at(3, 's as a condition', "''", 'undefined', 'null') },
-        { name: 'note', handed: [{ class: 'str', cases: 2 }], unhanded: [] },
+        { name: 'n', handed: [{ class: 'num', cases: 2, arbitrary: ARBITRARY.num }], unhanded: at(2, 'n > 0', '0', 'neg', 'NaN', 'undefined', 'null') },
+        { name: 's', handed: [{ class: 'str', cases: 2, arbitrary: ARBITRARY.str }], unhanded: at(3, 's as a condition', "''", 'undefined', 'null') },
+        { name: 'note', handed: [{ class: 'str', cases: 2, arbitrary: ARBITRARY.str }], unhanded: [] },
       ],
       states: {
         axes: [{ line: 2, guard: 'n > 0' }, { line: 3, guard: 's as a condition' }],
@@ -112,15 +54,72 @@ describe('variance grow --function, on what its cases handed', () => {
       'Values: what each case\'s story says the function was handed and its guarded calls returned, and what none did that a guard tells apart.',
       '  packages/a/src/charge.ts:1 charge, 2 stories',
       '    n: handed num ×2',
-      '      not handed, sent where no handed value went at line 2 (n > 0): 0, neg, NaN, undefined, null',
+      '      not handed, sent where no handed value went at line 2 (n > 0): 0 = fc.constant(0); neg = fc.double({ max: -Number.MIN_VALUE, noNaN: true }); NaN = fc.constant(Number.NaN); undefined = fc.constant(undefined); null = fc.constant(null)',
       '    s: handed str ×2',
-      '      not handed, sent where no handed value went at line 3 (s as a condition): \'\', undefined, null',
+      '      not handed, sent where no handed value went at line 3 (s as a condition): \'\' = fc.constant(\'\'); undefined = fc.constant(undefined); null = fc.constant(null)',
       '    note: handed str ×2',
       '    states, by n > 0 (line 2), s as a condition (line 3):',
       '      reached true, truthy: charges, uses fee',
       '      not reached false, truthy: like charges, but n=0',
       '      not reached true, falsy: like charges, but s=\'\'',
       '      not reached false, falsy: like charges, but n=0, s=\'\'',
+    ].join('\n'));
+  });
+
+  it('names NaN as unordered where a guard orders a number and NaN goes the way a handed number went', async () => {
+    const root = await charged(CHARGE_TEXT.replace('n > 0', 'n <= 0'));
+    told.stories = new Map([[CHARGES, ["handed n=5, s='a', note='x'"]], [USES, ["handed n=-1, s='bc', note='y'"]]]);
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain(['    n: handed neg ×1, num ×1', `      not handed, unordered at line 2 (n <= 0): NaN = ${ARBITRARY.NaN}`, '    s: handed str ×2'].join('\n'));
+    expect(await values(root)).toMatchObject([{ params: [{ name: 'n', unhanded: [{ class: 'NaN', tier: 1, line: 2, unordered: true, arbitrary: ARBITRARY.NaN }] }, { name: 's' }, { name: 'note' }] }]);
+  });
+
+  it('names the empty length where a nested function orders a parameter\'s length against a computed bound', async () => {
+    // remeda `zip`'s lazy path at 6d956a96 (zip.ts:79-86): the fix that followed handed `second` an empty array.
+    const text = [
+      'export function charge(second: number[]) {',
+      '  return (value: number, index: number) => ({',
+      '    done: index >= second.length - 1,',
+      '    next: [value, second[index]],',
+      '  });',
+      '}',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    told.stories = new Map([[CHARGES, ['handed second=ref1 Array(3)']], [USES, ['handed second=ref2 Array(2)']]]);
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain(['    second: handed Array(n) ×2', '      not handed, empty at line 3 (second.length - 1 <= index): Array(0)'].join('\n'));
+    expect(await values(root)).toMatchObject([{ params: [{ name: 'second', unhanded: [{ class: 'Array(0)', tier: 1, line: 3, guard: 'second.length - 1 <= index', empty: true }] }] }]);
+    // Its bound varies by case, so it sends no call a way the notes show: it is no axis of a state.
+    expect(out).not.toContain('states, by');
+  });
+
+  it('lists first the classes of a value its cases handed in more kinds, then by tier and line, whatever the parameters\' order', async () => {
+    const text = [
+      'export function charge(count: number, value: string | undefined): string {',
+      '  if (count > 0) return \'\';',
+      '  return value ?? \'x\';',
+      '}',
+      '',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    told.stories = new Map([[CHARGES, ["handed count=5, value='a'"]], [USES, ['handed count=7, value=undefined']]]);
+
+    // `value` held a string and a nullish value, two kinds; `count` only numbers, one.
+    expect(await values(root)).toMatchObject([{
+      params: [
+        { name: 'value', unhanded: [{ class: 'null', tier: 2, line: 3 }] },
+        { name: 'count', unhanded: ['0', 'neg', 'NaN', 'undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 2 })) },
+      ],
+    }]);
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain([
+      '    value: handed str ×1, undefined ×1',
+      '      not handed, read as the handed undefined at line 3 (value ?? …): null = fc.constant(null)',
+      '    count: handed num ×2',
+      '      not handed, sent where no handed value went at line 2 (count > 0): 0 = fc.constant(0); neg = fc.double({ max: -Number.MIN_VALUE, noNaN: true }); '
+        + 'NaN = fc.constant(Number.NaN); undefined = fc.constant(undefined); null = fc.constant(null)',
     ].join('\n'));
   });
 
@@ -145,8 +144,8 @@ describe('variance grow --function, on what its cases handed', () => {
         { name: 'o.constructor', handed: [{ class: 'function', cases: 2 }], unhanded: [{ class: 'undefined', tier: 1, line: 2, guard: 'o.constructor === undefined' }] },
       ],
     }]);
-    // A path holds what its parameter holds, so its guards are no axis of their own among the states.
-    expect((await values(root))[0]).not.toHaveProperty('states');
+    // An object handed again may hold another state below it, so a path's guard is an axis of the states.
+    expect((await values(root))[0]).toMatchObject({ states: { axes: [{ line: 2, guard: 'o.constructor === undefined' }], reached: [{ outcomes: ['false'] }] } });
   });
 
   it('lists an element a guard tests under its parameter, as the note spells its path', async () => {
@@ -300,7 +299,7 @@ describe('variance grow --function, on what its cases handed', () => {
       '      no case moved from true, truthy to true, falsy',
       '      no case moved from false, truthy to true, truthy',
       '      and 3 more moves no case made; --limit widens it',
-      '      moves of 1 call unread: no component instance is known for it',
+      '      moves of 1 call unread: no component instance, nor object a guard reads below, is known for it',
     ].join('\n'));
     expect(await values(root)).toMatchObject([{
       states: { moves: { made: [{ from: ['true', 'truthy'], to: ['false', 'truthy'], cases: [charges] }], unmade: 5, unread: 1 } },
@@ -318,11 +317,29 @@ describe('variance grow --function, on what its cases handed', () => {
     expect(out).not.toContain('no case moved from true, truthy to false, truthy');
   });
 
+  it('names the moves one object made across the plain calls it was handed to, where a guard reads a path below it', async () => {
+    const text = [
+      'export function charge(store: { status: string }): boolean {',
+      "  if (store.status === 'loading') return true;",
+      '  return false;',
+      '}',
+      '',
+      '',
+    ].join('\n');
+    const root = await charged(text);
+    told.stories = new Map([
+      [CHARGES, ["handed store=ref1 Object, store.status='loading'", "handed store=ref1 Object, store.status='failed'"]],
+      [USES, ["handed store=ref2 Object, store.status='loading'"]],
+    ]);
+    const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+    expect(out).toContain(['      moved from true to false: charges', '      no case moved from false to true'].join('\n'));
+  });
+
   it('says the moves are unread where no call says which component instance it rendered', async () => {
     const root = await charged();
     told.stories = new Map([[CHARGES, ["handed n=5, s='a', note='x'", "handed n=0, s='a', note='x'"]]]);
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
-    expect(out).toContain('\n      moves between them unread: no two of them are shown for a known component instance\n');
+    expect(out).toContain('\n      moves between them unread: no two of them are shown for a known component instance or object\n');
     expect(out).not.toContain('no case moved');
   });
 
@@ -413,46 +430,5 @@ describe('variance grow --function, on what its cases handed', () => {
 
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    guards not read: ');
-  });
-  it('lists a value a call returned that a guard tests under the call, with the classes it returned and those none did', async () => {
-    const text = (call: string) => [
-      'export async function charge(value: string): Promise<string | null> {',
-      `  const parts = ${call};`,
-      '  if (parts.length === 0) return null;',
-      '  return value;',
-      '}',
-      '',
-    ].join('\n');
-    told.stories = new Map([
-      [CHARGES, ["handed value='a b'", 'returned parts=ref1 Array(2)']],
-      [USES, ["handed value='a'", 'returned parts=ref2 Array(1)']],
-    ]);
-    const returned = {
-      name: 'parts',
-      handed: [{ class: 'Array(1)', cases: 1 }, { class: 'Array(n)', cases: 1 }],
-      unhanded: ['Array(0)', 'undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 3, guard: 'parts.length === 0' })),
-    };
-
-    expect(await values(await charged(text('split(value)')))).toMatchObject([{ params: [{ name: 'value' }, { ...returned, returned: 'split(value)' }] }]);
-    // An awaited call is read as the value it settles to.
-    expect(await values(await charged(text('await split(value)')))).toMatchObject([{ params: [{ name: 'value' }, { ...returned, returned: 'split(value)' }] }]);
-    const { out } = await grow(await charged(text('split(value)')), '--file', CHARGE, '--function', 'charge');
-    expect(out).toContain(['    parts = split(value): returned Array(1) ×1, Array(n) ×1', '      not returned, sent where no returned value went at line 3 (parts.length === 0): Array(0), undefined, null'].join('\n'));
-  });
-
-  it('says a value a call returned was not noted, when no story noted it', async () => {
-    const text = ['export function charge(value: string): boolean {', '  const parts = split(value);', '  return parts.length > 1;', '}', ''].join('\n');
-    told.stories = new Map([[CHARGES, ["handed value='a b'"]]]);
-
-    const { out } = await grow(await charged(text), '--file', CHARGE, '--function', 'charge');
-    expect(out).toContain('    parts = split(value): no story noted it');
-  });
-
-  it('says a function of no parameter is unread, when no story noted the value a call returned into it', async () => {
-    const text = ['export function charge(): boolean {', '  const parts = split();', '  return parts.length > 1;', '}', ''].join('\n');
-    told.stories = new Map([[CHARGES, []]]);
-
-    const { out } = await grow(await charged(text), '--file', CHARGE, '--function', 'charge');
-    expect(out).toContain(`${CHARGE}:1 charge: parts unread: no story says what it was handed;`);
   });
 });
