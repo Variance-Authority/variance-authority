@@ -61,3 +61,39 @@ fn a_type_parameter_and_a_nested_type_are_names_of_their_own() {
     assert_eq!(own.iter().filter(|at| at.starts_with("T ") || at.starts_with("Inner ")).count(), 0, "{own:?}");
     assert!(members.is_empty(), "{members:?}");
 }
+
+#[test]
+fn a_type_parameter_hides_a_name_only_inside_the_declaration_that_declares_it() {
+    let source = "import rt.Ledger;\nclass A {\n  <Ledger> void other(Ledger x) { x.post(); }\n  void run(Ledger x) { x.post(); }\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(own(source, "Ledger"), vec![4]);
+    assert_eq!(members, vec!["Ledger.post 4 read"]);
+}
+
+#[test]
+fn a_value_declared_as_an_array_of_a_type_has_no_type_of_its_own() {
+    let source = "class A {\n  Ledger books[];\n  void run(Ledger kept[]) {\n    Ledger local[] = null, one = null;\n    books.length();\n    kept.length();\n    local.length();\n    one.length();\n  }\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(members, vec!["Ledger.length 8 read"]);
+}
+
+#[test]
+fn a_private_method_whose_modifiers_a_comment_separates_implements_nothing() {
+    let source = "class Closing implements Ledger {\n  private/*kept*/final void tally() {}\n  public void post() {}\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(members, vec!["Ledger.post 3 implement"]);
+}
+
+#[test]
+fn a_resource_is_in_scope_over_the_try_body_and_not_its_handlers() {
+    let source = "class A {\n  Other resource;\n  void run() {\n    try (Ledger resource = open()) {\n      resource.post();\n    } catch (Exception e) {\n      resource.post();\n    } finally {\n      resource.post();\n    }\n  }\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(members, vec!["Ledger.post 5 read", "Other.post 7 read", "Other.post 9 read"]);
+}
+
+#[test]
+fn a_local_is_in_scope_in_the_initializers_of_the_declarators_after_it() {
+    let source = "class A {\n  void run() {\n    Ledger a = new Ledger(),\n           b = a.copy();\n  }\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(members, vec!["Ledger.copy 4 read"]);
+}

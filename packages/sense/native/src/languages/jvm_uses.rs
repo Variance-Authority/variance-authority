@@ -7,8 +7,8 @@
 //! one reading that asks the file's own package for its names (`jvm.rs`) — by
 //! the name written there. An import binds that name, and so does a type of the
 //! file's own package that it names without one, so every binding the reader
-//! hands out has its lines here. A type parameter and a nested type are names
-//! of their own, and a value in scope is no type: `ledger.post()` uses
+//! hands out has its lines here. A nested type and, over the class or method
+//! that declares it, a type parameter are names of their own, and a value in scope is no type: `ledger.post()` uses
 //! `ledger`, not a type of that name. A comment, a string and an import line
 //! are no use.
 //!
@@ -21,7 +21,9 @@
 //! implements a type's method by declaring one of its name that is neither
 //! static nor private. No resolver runs, so scope is walked by hand, as the language
 //! writes it: a class body over its fields, a method or a lambda over its
-//! parameters, a block from a local's declaration on. What a checker infers
+//! parameters, a block from a local's declaration on, a resource over its
+//! `try` body and not its handlers. A name written with array dimensions,
+//! `Ledger books[]`, has no plain type. What a checker infers
 //! — `var`, a returned value, a generic's argument — names no type here.
 
 // compass: variance-authority.reach.relations
@@ -47,9 +49,11 @@ struct Frame {
 
 struct Walker<'a> {
     source: &'a str,
-    /// The names that are not a top-level or another file's type: a type
-    /// parameter's and a nested type's.
-    hidden: HashSet<&'a str>,
+    /// The names of nested types, which are not a top-level or another file's type.
+    nested: HashSet<&'a str>,
+    /// The type parameters of each declaration the walk is inside, which hide
+    /// a type of their name over that declaration alone.
+    generics: Vec<HashSet<&'a str>>,
     frames: Vec<Frame>,
     /// The field accesses an assignment or an update writes, by node.
     written: HashSet<usize>,
@@ -64,19 +68,16 @@ struct Walker<'a> {
 pub fn uses(tree: &Tree, source: &str) -> (Vec<OwnUse>, Vec<MemberUse>) {
     let root = tree.root_node();
     let top: HashSet<usize> = named_children(root).into_iter().map(|node| node.id()).collect();
-    let mut hidden = HashSet::new();
+    let mut nested = HashSet::new();
     preorder(root, |node| {
         if !top.contains(&node.id()) {
             if let Some(name) = declared(node, source).and_then(|_| node.child_by_field_name("name")) {
-                hidden.insert(text_of(name, source));
+                nested.insert(text_of(name, source));
             }
-        }
-        if node.kind() == "type_parameter" {
-            hidden.extend(named_children(node).into_iter().filter(|child| child.kind() == "type_identifier").map(|name| text_of(name, source)));
         }
         true
     });
-    let mut walker = Walker { source, hidden, frames: vec![Frame::default()], written: HashSet::new(), own: HashSet::new(), members: HashSet::new(), found: Vec::new() };
+    let mut walker = Walker { source, nested, generics: Vec::new(), frames: vec![Frame::default()], written: HashSet::new(), own: HashSet::new(), members: HashSet::new(), found: Vec::new() };
     walker.node(root);
     let mut own: Vec<OwnUse> = walker.own.into_iter().map(|(name, line)| OwnUse { name, line }).collect();
     own.sort_by(|a, b| a.line.cmp(&b.line).then_with(|| code_unit(&a.name, &b.name)));
@@ -89,6 +90,12 @@ fn plain(written: Option<Node>, source: &str) -> Option<String> {
     let written = written?;
     if !matches!(written.kind(), "type_identifier" | "generic_type") { return None }
     type_name(written, source).filter(|name| name != "var" && !name.contains('.'))
+}
+
+/// The plain type `holder` declares its name as: none when the name carries
+/// array dimensions, as `Ledger books[]` does.
+fn declared_as(holder: Node, written: Option<String>) -> Option<String> {
+    if holder.child_by_field_name("dimensions").is_some() { None } else { written }
 }
 
 impl<'a> Walker<'a> {
@@ -114,8 +121,13 @@ impl<'a> Walker<'a> {
         self.frames.pop();
     }
 
+    /// Whether `name` is a nested type or a type parameter in scope.
+    fn hides(&self, name: &str) -> bool {
+        self.nested.contains(name) || self.generics.iter().any(|names| names.contains(name))
+    }
+
     fn member(&mut self, name: Node, of: &str, how: &str) {
-        if self.hidden.contains(of) { return }
+        if self.hides(of) { return }
         let found = MemberUse { name: self.text(name).to_owned(), line: line_of(name), of: of.to_owned(), how: how.to_owned() };
         if self.members.insert(found.clone()) { self.found.push(found); }
     }
@@ -128,7 +140,7 @@ impl<'a> Walker<'a> {
                 let name = self.text(receiver);
                 match self.value(name) {
                     Some(of) => of,
-                    None => (!self.hidden.contains(name)).then(|| name.to_owned()),
+                    None => (!self.hides(name)).then(|| name.to_owned()),
                 }
             }
             "field_access" if receiver.child_by_field_name("object").is_some_and(|object| object.kind() == "this") => {
@@ -153,7 +165,7 @@ impl<'a> Walker<'a> {
                         let written = plain(child.child_by_field_name("type"), walker.source);
                         let mut cursor = child.walk();
                         for declarator in child.children_by_field_name("declarator", &mut cursor) {
-                            walker.declare(declarator.child_by_field_name("name"), written.clone());
+                            walker.declare(declarator.child_by_field_name("name"), declared_as(declarator, written.clone()));
                         }
                     }
                     "method_declaration" if !walker.modified(child, &["static", "private"]) => {
@@ -171,7 +183,11 @@ impl<'a> Walker<'a> {
     /// Whether `declaration` carries any of `words` among its modifiers: a
     /// static or private method overrides nothing.
     fn modified(&self, declaration: Node, words: &[&str]) -> bool {
-        named_children(declaration).into_iter().filter(|child| child.kind() == "modifiers").any(|modifiers| self.text(modifiers).split_whitespace().any(|word| words.contains(&word)))
+        named_children(declaration).into_iter().filter(|child| child.kind() == "modifiers").any(|modifiers| {
+            let mut cursor = modifiers.walk();
+            let found = modifiers.children(&mut cursor).any(|modifier| words.contains(&modifier.kind()));
+            found
+        })
     }
 
     fn each(&mut self, node: Node<'a>) {
@@ -185,7 +201,7 @@ impl<'a> Walker<'a> {
             _ => {
                 for parameter in named_children(parameters) {
                     match parameter.kind() {
-                        "formal_parameter" => self.declare(parameter.child_by_field_name("name"), plain(parameter.child_by_field_name("type"), self.source)),
+                        "formal_parameter" => self.declare(parameter.child_by_field_name("name"), declared_as(parameter, plain(parameter.child_by_field_name("type"), self.source))),
                         "spread_parameter" => {
                             let name = named_children(parameter).into_iter().find(|node| node.kind() == "variable_declarator").and_then(|at| at.child_by_field_name("name"));
                             self.declare(name, None);
@@ -199,11 +215,20 @@ impl<'a> Walker<'a> {
     }
 
     fn node(&mut self, node: Node<'a>) {
+        // `<T>` on a class or a method names a type over that declaration alone.
+        let Some(parameters) = node.child_by_field_name("type_parameters") else { return self.visit(node) };
+        let names = named_children(parameters).into_iter().filter_map(|parameter| named_children(parameter).into_iter().find(|child| child.kind() == "type_identifier")).map(|name| self.text(name)).collect();
+        self.generics.push(names);
+        self.visit(node);
+        self.generics.pop();
+    }
+
+    fn visit(&mut self, node: Node<'a>) {
         let mut named = Vec::new();
         let deeper = typed_names(node, &mut named);
         for at in named {
             let name = self.text(at);
-            if self.hidden.contains(name) || (at.kind() == "identifier" && self.value(name).is_some()) { continue }
+            if self.hides(name) || (at.kind() == "identifier" && self.value(name).is_some()) { continue }
             self.own.insert((name.to_owned(), line_of(at)));
         }
         if !deeper { return }
@@ -235,26 +260,38 @@ impl<'a> Walker<'a> {
                 walker.parameters(node.child_by_field_name("parameters"));
                 walker.each(node);
             }),
-            "block" | "constructor_body" | "switch_block_statement_group" | "switch_rule" | "for_statement" | "try_with_resources_statement" => {
+            "block" | "constructor_body" | "switch_block_statement_group" | "switch_rule" | "for_statement" => {
                 self.scoped(false, |walker| walker.each(node));
+            }
+            // A resource is in scope over the resources after it and the body,
+            // not over a `catch` or the `finally`.
+            "try_with_resources_statement" => {
+                let children = named_children(node);
+                let past = node.child_by_field_name("body").and_then(|body| children.iter().position(|child| *child == body)).map_or(children.len(), |at| at + 1);
+                self.scoped(false, |walker| for child in &children[..past] { walker.node(*child) });
+                for child in &children[past..] { self.node(*child) }
             }
             "catch_clause" => self.scoped(false, |walker| walker.each(node)),
             // `for (Ledger ledger : ledgers)` declares its value over the body alone.
             "enhanced_for_statement" => self.scoped(false, |walker| {
                 let body = node.child_by_field_name("body");
                 for child in named_children(node).into_iter().filter(|child| Some(*child) != body) { walker.node(child); }
-                walker.declare(node.child_by_field_name("name"), plain(node.child_by_field_name("type"), walker.source));
+                walker.declare(node.child_by_field_name("name"), declared_as(node, plain(node.child_by_field_name("type"), walker.source)));
                 if let Some(body) = body { walker.node(body); }
             }),
-            "local_variable_declaration" | "resource" => {
-                let written = plain(node.child_by_field_name("type"), self.source);
+            "resource" => {
+                let written = declared_as(node, plain(node.child_by_field_name("type"), self.source));
                 self.each(node);
-                if node.kind() == "resource" {
-                    self.declare(node.child_by_field_name("name"), written);
-                } else {
-                    let mut cursor = node.walk();
-                    let names: Vec<Node> = node.children_by_field_name("declarator", &mut cursor).filter_map(|declarator| declarator.child_by_field_name("name")).collect();
-                    for name in names { self.declare(Some(name), written.clone()); }
+                self.declare(node.child_by_field_name("name"), written);
+            }
+            // Each declarator is in scope from the next one's initializer on.
+            "local_variable_declaration" => {
+                let written = plain(node.child_by_field_name("type"), self.source);
+                for child in named_children(node) {
+                    self.node(child);
+                    if child.kind() == "variable_declarator" {
+                        self.declare(child.child_by_field_name("name"), declared_as(child, written.clone()));
+                    }
                 }
             }
             "catch_formal_parameter" => {
@@ -263,7 +300,7 @@ impl<'a> Walker<'a> {
                     if listed.len() == 1 { plain(listed.first().copied(), self.source) } else { None }
                 });
                 self.each(node);
-                self.declare(node.child_by_field_name("name"), written);
+                self.declare(node.child_by_field_name("name"), declared_as(node, written));
             }
             "assignment_expression" | "update_expression" => {
                 for child in named_children(node).into_iter().filter(|child| child.kind() == "field_access") {
