@@ -31,6 +31,17 @@ describe('variance proves --source', () => {
       ]);
     });
 
+    it('asks a branch always taken of each test that reaches its condition, and a branch skipped of the tests that take it', async () => {
+      await recorded();
+
+      const answered = await asks('test/gate.check.mjs', 'src/gate.mjs', records('takes', 'test/gate-takes.mjs', { file: 'test/gate.check.mjs', also: [['skips', 'test/gate-skips.mjs']] }));
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      // `skips` never enters the branch, and an always taken one makes it return -1 where it asserts 1.
+      expect(answered.out).toContain('  src/gate.mjs:2-4  branch in gate  skipped  0/1 failed; survived: takes\n');
+      expect(answered.out).toContain('  src/gate.mjs:2-4  branch in gate  always taken  2/2 failed\n');
+    });
+
     it('runs a test that stops only when its runs go at once one run at a time, rather than counting a collision as noticing a break', async () => {
       // The check holds a lock in the checkout while it runs: a second copy started meanwhile stops.
       const locked = "import { mkdirSync, rmdirSync } from 'node:fs';\nimport { sign } from '../src/sign.mjs';\ntry {\n  mkdirSync('lock');\n} catch {\n  process.exit(1);\n}\nAtomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);\nrmdirSync('lock');\nsign(-2);\nif (sign(5) !== 1) process.exit(1);\n";
