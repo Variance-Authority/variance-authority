@@ -1,14 +1,42 @@
 # Start with the question in front of you
 
 Find [a guide for your question](#what-do-you-need-to-do) or
-[a path through a task](#follow-a-task-through-to-a-result). Each names the
-evidence it needs and the result it can establish. Start with one useful answer
-and follow it as the investigation develops.
+[a path through a task](#follow-a-task-through-to-a-result). Each route names
+the evidence it needs, the first thing to run, and what the answer establishes.
+Start anywhere; one answer often supplies the file, test or observation for the
+next question. Every command below comes from
+`npm install --save-dev @variance-authority/cli`; [choose an agent
+workflow](agent-workflows.md) to connect it to your agent.
 
-**Variance Authority** is a collection of tools for understanding software as
-you change it. Explore source before an edit, inspect an execution, and check
-its effects on the interface. Choose the tools your question needs, using the
-source, recorded work or live state you already have.
+## What each answer needs
+
+Decide what you can supply before you install anything. Each guide reads only
+the evidence it names and reports an unavailable reading as absent rather than
+as a result.
+
+| You have | You can ask | Needs |
+| --- | --- | --- |
+| A fresh checkout | Where code lives, who imports it, what a file can import, how packages layer | `variance index` over a readable checkout. No browser, credentials or test run. |
+| A recorded run | Which tests ran a line, which to run for an edit, how two runs differed, what a test can shed | One run of a [supported runner with recording on](supported-frameworks.md#record-which-tests-ran-each-line), which writes the [execution record](execution-record.md) |
+| A live watcher | What a running test is waiting on, and its page while it is held | `variance watch` started before the suite, with the `VARIANCE_AUTHORITY_VANTAGE` address it prints in the suite's environment |
+| A rendered UI state | How a page is laid out, what changed on screen, and which component and source line repainted it | The harness that already reaches that state, [connected to a collector](#start-from-the-tools-you-already-use) |
+
+## What do you need to do?
+
+| Question | Needs | First action | Result | Then |
+| --- | --- | --- | --- | --- |
+| [Where is this implemented?](orientation.md) | Checkout | `variance index`, then `variance ask search --query <words> --from <folder>` | The declarations that match, ranked inside the folder's import neighbourhood | [Read a declaration and its uses](agent-workspace-api.md) |
+| [Which packages can this file use?](tech-stack.md) | Checkout | `variance index`, then `variance ask stack --from <file>` | The packages its manifest declares, imported or not, at their installed versions | [Read the layers they build](boundaries.md) |
+| [How do my packages layer?](boundaries.md) | Checkout | `variance layers` | Every package numbered by the packages beneath it | [Check imports against rules](boundaries.md) |
+| [Which tests should I run for this edit?](test-an-edit.md) | Recorded run | `VARIANCE_AUTHORITY_SINCE=` before the run you already call, such as `npx jest` or `npx playwright test` | The run leaves out test files that never executed the changed code; missing evidence runs the test | [Choose how the record reaches each checkout](record-lifecycle.md) |
+| [Which test covers this line?](test-level-coverage.md) | Recorded run | `variance covering --file <path> --line <n>` | Each named case that ran the line, nearest first | [See the state each one ran under](case-preconditions.md) |
+| [Why did this test fail?](test-stories.md#compare-readings-of-one-test) | Recorded run | `variance story --name '<test>' --compare outcome` | Where passing and failing runs of the test took different paths, and what could not be compared | [Follow a failure through](path-test-failure.md) |
+| [Why is this test stuck?](agent-interrogate.md) | Live watcher | `variance watch`, then start the suite with `VARIANCE_AUTHORITY_VANTAGE` set to the address it prints | The unfinished work and announcements of the running test | [Watch an application by hand](vantage.md#watch-an-application-you-use-by-hand) |
+| [Can I make this test smaller?](distill.md) | Recorded run | `variance distill --file <test> --test '<name>'` | What the test loaded and rendered without using | [Keep the suite lean](path-lean-suite.md) |
+| [Can I split the suite evenly?](sharding.md) | Recorded run, and the runner's config wrapped by `withTestSelection` | `--shard 3/4` on the run you already call, such as `npx jest --shard 3/4` | Each shard's files chosen by their recorded times, so shards finish together | [Make CI faster](path-faster-ci.md) |
+| [What gives this UI its visual hierarchy?](presentation.md) | Rendered UI state | `comparePresentation` in a Playwright test | Grouping, spacing, alignment and emphasis, before and after an edit | [Explain a visible change](explain-variance.md) |
+| [What changed on screen, and why?](explain-variance.md) | Rendered UI state, and the report its run wrote | `variance ask changes --component <name>` | The changed region traced to its component and source | [Review a visual change](path-visual-review.md) |
+| [Did the change deliver what we intended?](reasoning.md) | The intent declared before the edit, and a run | Pick the reading for the decision in [the reasoning loop](reasoning.md#start-from-the-decision-not-the-tool) | What landed, what was not delivered, and what changed outside the declared scope | [Review a pull request](path-code-review.md) |
 
 ## Follow a task through to a result
 
@@ -54,82 +82,16 @@ step links to the guide that owns it, so you can begin where your work stands.
 </a>
 </div>
 
-## What do you need to do?
+## Follow one change through
 
-<div class="doc-link-grid doc-link-grid--capabilities">
-<a class="doc-link-card doc-link-card--compact" href="orientation.md">
-<span>Orientation</span>
-<strong>Find where to start</strong>
-<p>Choose exact text search, indexed source relations, or observed subject search from the evidence you already have.</p>
-<em>Orient before you change code →</em>
-</a>
-<a class="doc-link-card doc-link-card--compact" href="tech-stack.md">
-<span>Tech stack</span>
-<strong>Use the packages you installed</strong>
-<p>See which packages a file can already import, find one by the job it does, and read its signature and shipped agent skills at the installed version.</p>
-<em>Ask the tech stack →</em>
-</a>
-<a class="doc-link-card doc-link-card--compact" href="boundaries.md">
-<span>Structure</span>
-<strong>See what your imports build</strong>
-<p>Number every package by the layers beneath it, see in a pull request which packages changed layer, and check imports against rules you write.</p>
-<em>Read the layers →</em>
-</a>
-<a class="doc-link-card doc-link-card--compact" href="agent-interrogate.md">
-<span>Live test</span>
-<strong>Find out why this test is stuck</strong>
-<p>Stop a Playwright test at a line you chose and inspect the page and announced work while that exact test is still running.</p>
-<em>Interrogate the test →</em>
-</a>
-<a class="doc-link-card doc-link-card--compact" href="test-an-edit.md">
-<span>Selection</span>
-<strong>Run the tests this edit affects</strong>
-<p>Set one variable and the test run you already call leaves out every test file that never executed the code you changed.</p>
-<em>Focus the next run →</em>
-</a>
-<a class="doc-link-card doc-link-card--compact" href="record-lifecycle.md">
-<span>Selection</span>
-<strong>Where each checkout's record comes from</strong>
-<p>See how old the record each laptop, pull request and shard selects from is, what that costs, and which transport keeps it recent: none, your CI cache, or a share.</p>
-<em>Choose how the record travels →</em>
-</a>
-<a class="doc-link-card doc-link-card--compact" href="sharding.md">
-<span>Sharding</span>
-<strong>Split the suite across CI jobs</strong>
-<p>Give each shard of a test run its files by the time they took last run, so the shards finish together, and start only as many as are worth their setup.</p>
-<em>Split the suite →</em>
-</a>
-<a class="doc-link-card doc-link-card--compact" href="test-level-coverage.md">
-<span>Coverage</span>
-<strong>Know which test covers this line</strong>
-<p>Keep the relation a coverage percentage is folded from: for each named test case, the regions of your source it ran.</p>
-<em>Record test-level coverage →</em>
-</a>
-<a class="doc-link-card doc-link-card--compact" href="case-preconditions.md">
-<span>Coverage</span>
-<strong>Know which state each covering test ran under</strong>
-<p>Record a flag, a mocked response or a fixture on each test, then keep only the tests that ran a line with sale prices mocked or the flag on.</p>
-<em>Record the state each test ran under →</em>
-</a>
-<a class="doc-link-card doc-link-card--compact" href="distill.md">
-<span>Test reduction</span>
-<strong>Make one test smaller</strong>
-<p>Find loaded modules and rendered components the test did not use, try one substitution, and confirm it with the same test.</p>
-<em>Distil a test →</em>
-</a>
-<a class="doc-link-card doc-link-card--compact" href="presentation.md">
-<span>Interface</span>
-<strong>Measure what a UI edit changed</strong>
-<p>Inspect grouping, spacing, alignment, emphasis, and repetition on the live page before and after an edit.</p>
-<em>Inspect presentation →</em>
-</a>
-<a class="doc-link-card doc-link-card--compact" href="explain-variance.md">
-<span>Change investigation</span>
-<strong>Explain a visible change</strong>
-<p>Keep text, accessibility, layout, styles, and pixels separate, then trace the changed region to its component and source.</p>
-<em>Explain the variance →</em>
-</a>
-</div>
+The [checkout example](../examples/checkout-case) shows how evidence from
+earlier work helps a later decision. A Vitest run records which cases ran
+`applyDiscount`. When a later edit changes the discount cap,
+`variance covering --since HEAD` reads that record from the diff's base: six
+cases ran the function, and four ran the region the edit changes. Those four
+are the first to inspect. The count does not prove that the other two are safe
+to skip, because the record shows what ran before the edit, not what the edited
+code will do.
 
 ## Give your coding agent the same evidence
 
@@ -160,28 +122,22 @@ through an edit and a check.
 
 ## Start from the tools you already use
 
-Each path needs different evidence:
+**For rendered comparison, keep the harness that already puts the app in
+that state:** [Playwright](start-playwright.md),
+[Storybook](start-storybook.md), [application routes](start-routes.md), [Jest
+or Vitest](start-unit.md), [Vitest browser mode](start-vitest-browser.md),
+[Rstest](start-rstest.md), or [a custom collector](start-custom.md). [Observe
+one state](start.md) takes a single UI state through capture, review, and
+explicit acceptance before you decide how much of the suite belongs in the
+workflow. [What visual review costs](visual-review-cost.md) argues why
+that suite is cheaper to run and less work to keep here than as screenshots.
 
-- **For rendered comparison, keep the harness that already puts the app in
-  that state:** [Playwright](start-playwright.md),
-  [Storybook](start-storybook.md), [application routes](start-routes.md), [Jest
-  or Vitest](start-unit.md), [Vitest browser mode](start-vitest-browser.md),
-  [Rstest](start-rstest.md), or [a custom collector](start-custom.md). [Observe
-  one state](start.md) takes a single UI state through capture, review, and
-  explicit acceptance before you decide how much of the suite belongs in the
-  workflow. [What visual review costs](visual-review-cost.md) argues why
-  that suite is cheaper to run and less work to keep here than as screenshots.
-- Source discovery needs only a readable TypeScript checkout.
-- Test selection and reduction need an [execution record](execution-record.md), which a
-  [Vitest](vitest.md), [Jest](jest.md), [Rstest](rstest.md), [Playwright](playwright.md),
-  [Storybook](storybook.md), [`node:test`](node-test.md), [JVM](jvm.md),
-  [Cargo](rust.md) or [pytest](python.md) suite writes.
-- A [trace](trace.md) of a run needs a Playwright run recorded, and opens in any
-  OpenTelemetry viewer.
-- Live investigation needs a watcher running before the suite starts.
-
-Each guide states the evidence it can read and leaves an unavailable reading
-absent instead of turning it into a result.
+Test selection and reduction need an [execution record](execution-record.md),
+which a [Vitest](vitest.md), [Jest](jest.md), [Rstest](rstest.md),
+[Playwright](playwright.md), [Storybook](storybook.md), [`node:test`](node-test.md),
+[JVM](jvm.md), [Cargo](rust.md) or [pytest](python.md) suite writes. A
+[trace](trace.md) of a run needs a Playwright run recorded, and opens in any
+OpenTelemetry viewer.
 
 ## Understand the model when you need it
 

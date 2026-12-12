@@ -1,7 +1,7 @@
 {
   "name": "@variance-authority/cli",
   "version": "0.38.0",
-  "description": "Run the Variance Authority workflow from a project config: collect subjects, compare, render what moved, report, accept.",
+  "description": "Query workspace source, investigate test runs, and review rendered changes from the shell.",
   "keywords": [
     "variance-authority",
     "visual-regression",

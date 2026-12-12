@@ -1,51 +1,51 @@
 const QUESTIONS = [
   {
-    question: "Help my agent work in this codebase.",
-    answer: "Search exported names inside the import neighbourhood of the file being edited, then inspect exact signatures, documentation, and existing import sites from one dated source generation.",
+    question: "Where is this implemented?",
+    answer: "Search exported names inside the import neighbourhood of the file being edited, then inspect exact signatures and the places that already import them. Needs only the checkout.",
     href: "/agents/workspace-api",
-    route: "source intelligence",
+    route: "Source index",
     action: "Find code in the workspace",
   },
   {
-    question: "Find out why this test is stuck.",
-    answer: "Inspect application announcements and unfinished work while the suite runs. Hold a test at an inspection point, investigate with its page still open, then let it continue.",
-    href: "/agents/interrogate",
-    route: "live investigation",
-    action: "Inspect a running test",
-  },
-  {
-    question: "Make this test smaller.",
-    answer: "Compare what a test loads and executes with what it interacts with. Try one substitution, rerun the test, and check the behavior it still exercises before keeping the edit.",
-    href: "/docs/distill",
-    route: "test improvement",
-    action: "Find what a test can shed",
-  },
-  {
-    question: "Check that this test does what its name says.",
-    answer: "Set a test's name and recorded steps beside the code it ran. Find the test that runs exactly the same code, and the branch its name promises that no test takes.",
-    href: "/docs/own-fewer-tests#ask-whether-a-test-does-what-its-name-says",
-    route: "test review",
-    action: "Hold a test against its name",
-  },
-  {
-    question: "Run the tests this edit needs.",
-    answer: "Set one variable and the Vitest or Jest run you already call leaves out every test file that never executed the code you changed. Each run moves the record forward; missing evidence runs the test.",
+    question: "Which tests should I run for this edit?",
+    answer: "Set one variable and the test run you already call leaves out test files that never executed the changed code. Missing or stale evidence runs the test instead.",
     href: "/docs/test-an-edit",
-    route: "test selection",
+    route: "Recorded tests",
     action: "Focus the next run",
   },
   {
-    question: "Understand this interface.",
-    answer: "Measure grouping, spacing, alignment, emphasis, and repetition. Highlight the relationships on the live page, make an edit, and measure again.",
+    question: "Why is this test stuck?",
+    answer: "Inspect application announcements and unfinished work while the suite runs. Hold the test at an inspection point and investigate with its page still open.",
+    href: "/agents/interrogate",
+    route: "Live watcher",
+    action: "Inspect a running test",
+  },
+  {
+    question: "Can I make this test smaller?",
+    answer: "Compare what a test loads and executes with what it interacts with. Try one substitution, rerun the test, and check what it still exercises before keeping the edit.",
+    href: "/docs/distill",
+    route: "Recorded tests",
+    action: "Find what a test can shed",
+  },
+  {
+    question: "Does this test exercise what its name promises?",
+    answer: "Set a test's name and recorded steps beside the code it ran, and find the branch its name promises that no test takes.",
+    href: "/docs/own-fewer-tests#ask-whether-a-test-does-what-its-name-says",
+    route: "Recorded tests",
+    action: "Hold a test against its name",
+  },
+  {
+    question: "What gives this UI its visual hierarchy?",
+    answer: "Measure grouping, spacing, alignment and emphasis on the rendered page. Highlight the relationships, make an edit, and measure again.",
     href: "/docs/presentation",
-    route: "UI analysis",
+    route: "Rendered page",
     action: "Inspect the rendered layout",
   },
   {
-    question: "Check whether the work did what we intended.",
-    answer: "Compare intentions declared before an edit is assessed with its observed effects. Identify what landed, what was not delivered, and what changed outside the declared scope.",
+    question: "Did the change deliver what we intended?",
+    answer: "Compare intentions declared before the edit with its observed effects: what landed, what was not delivered, and what changed outside the declared scope.",
     href: "/docs/reasoning",
-    route: "verification and review",
+    route: "Intent and review",
     action: "Follow intent through review",
   },
 ] as const;
@@ -60,8 +60,14 @@ export default function QuestionMap() {
         What are you working on?
       </h2>
       <p className="mt-5 max-w-2xl leading-7 text-quiet">
-        Start with the question costing you time. Use the tools that answer it,
-        then connect more of them as the investigation grows.
+        Start with the question costing you time. Each answer can supply the
+        file, test or observation for the next one.{" "}
+        <a
+          href="/docs#follow-one-change-through"
+          className="text-orange transition-colors hover:text-ivory"
+        >
+          See how investigations connect →
+        </a>
       </p>
       <div className="mt-10 grid gap-px overflow-hidden rounded-sm border border-hairline bg-hairline md:grid-cols-2">
         {QUESTIONS.map((item, index) => (
