@@ -79,7 +79,25 @@ describe('the questions', () => {
     // list would make that false silently, in the one direction nobody checks.
     expect(listed('ABOUT THE LAST RUN')).toEqual(TOOLS.map(verbOf));
     expect(listed('ABOUT A SUITE THAT IS STILL RUNNING')).toEqual(VANTAGE_TOOLS.map(verbOf));
-    expect(listed('ABOUT THE WORKSPACE SOURCE')).toEqual(HELP_TOOLS.map(verbOf));
+    const workspaceQuestions = [
+      ...listed('ABOUT THE WORKSPACE SOURCE'),
+      ...listed('ABOUT RECORDED TESTS'),
+      ...listed('ABOUT CHANGES IN GIT'),
+    ];
+    expect(workspaceQuestions.sort()).toEqual(HELP_TOOLS.map(verbOf).sort());
+  });
+
+  it('lists workspace questions with the evidence they need', () => {
+    expect(listed('ABOUT RECORDED TESTS')).toEqual([
+      'slowest-tests', 'retried-tests', 'not-run', 'journey-map', 'test-composition', 'test-claims',
+    ]);
+    expect(listed('ABOUT CHANGES IN GIT')).toEqual(['containment', 'concurrent']);
+    expect(listed('ABOUT THE WORKSPACE SOURCE')).toEqual(expect.arrayContaining([
+      'classify', 'symbol', 'search', 'grep', 'intersection', 'orient',
+    ]));
+    expect(questions()).toContain('Recorded test questions read what a supported runner recorded.');
+    expect(questions()).toContain('Git questions read the checkout and its history.');
+    expect(questions()).toContain('`grep --test` needs a recording.');
   });
 
   it('lists the question that is both under both, because it answers about both', () => {
