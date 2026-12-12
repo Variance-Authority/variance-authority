@@ -242,6 +242,22 @@ fn the_reader_names_every_site_the_instrument_passes_through_and_no_other() {
     assert!(read.iter().any(|site| site.starts_with("fetch@2:")), "{read:?}");
 }
 
+/// Each guard of a local as `name site binding`: where the guard reads it, and where the local is declared.
+fn bindings(source: &str) -> Vec<String> {
+    guards_of(source, "f.ts")
+        .expect("it parses")
+        .into_iter()
+        .flat_map(|function| function.guards.into_iter().filter_map(|it| Some(format!("{} {} {}", it.name, it.site?, it.binding?))))
+        .collect()
+}
+
+#[test]
+fn a_local_read_at_two_places_is_one_binding_and_two_locals_sharing_a_name_are_two() {
+    let source = "export function f(a: string) {\n  let n = count(a);\n  n += 1;\n  if (n) return 1;\n  if (n > 2) return 2;\n  { const b = g(); if (b) return 4; }\n  { const b = h(); if (b) return 5; }\n  return read() ?? 0;\n}\n";
+    // A call is no binding: its site is all it is.
+    assert_eq!(bindings(source), ["n n@4:7 n@2:7", "n n@5:7 n@2:7", "b b@6:24 b@6:11", "b b@7:24 b@7:11"]);
+}
+
 #[test]
 fn a_local_declared_to_hold_a_parameter_s_path_and_written_again_is_guarded_where_it_is_read() {
     let source = "export function f(input: { base?: object }, fallback: object) {\n  let base = input.base;\n  base = get(base);\n  return base ?? fallback;\n}\n";
