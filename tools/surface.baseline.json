@@ -1118,6 +1118,7 @@
         "Containment": "interface",
         "DeclarationLookups": "interface",
         "ExportedMatch": "interface",
+        "GIT": "const",
         "HELP": "const",
         "HELP_TOOLS": "const",
         "Help": "interface",
