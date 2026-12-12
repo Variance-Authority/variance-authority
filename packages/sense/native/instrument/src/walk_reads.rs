@@ -12,7 +12,9 @@
 //! is read by neither. A member read of a local is kept only when no other guard
 //! tests the local; one of the object an assignment, a `delete` or an update
 //! writes is none, and so is one a `new` or a decorator reads, which nothing may
-//! stand in for. A comparison is kept only with what [`spelled_literal`] spells. A local
+//! stand in for. A comparison is kept only with what [`spelled_literal`] spells, or, for a
+//! local's length, as a `bound` test: an order against what no literal spells, [`Bound`], which
+//! tells only the empty length apart, so the local's member reads are kept. A local
 //! declared to hold a parameter's path and never written is that path, never passed through. A
 //! generator's guards are none, and nothing in a function whose text leaves the
 //! realm is: [`passes`].
@@ -26,7 +28,7 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_semantic::{Scoping, SemanticBuilder};
 use oxc_span::GetSpan;
-use oxc_syntax::operator::UnaryOperator;
+use oxc_syntax::operator::{BinaryOperator, UnaryOperator};
 use oxc_syntax::symbol::SymbolId;
 
 use super::guarded::{bare, callee_name, subject_call, Sites, Subject, Tests};
@@ -45,10 +47,13 @@ pub struct Noted {
     /// For a call, its span and its callee's.
     pub call: Option<((u32, u32), (u32, u32))>,
     pub subject: Subject,
+    /// As [`Tests::tested`] is told it, or `bound` for a length ordered against what no literal spells: [`bounded`].
     pub test: &'static str,
     pub operator: Option<&'static str>,
     /// What a comparison compares with, as [`spelled_literal`] spells it.
     pub literal: Option<String>,
+    /// For a length ordered against what no literal spells, the order: [`bounded`].
+    pub bound: Option<Bound>,
     /// Where the guard starts.
     pub at: u32,
 }
@@ -69,8 +74,9 @@ pub fn noted<'a>(scoping: &Scoping, params: &FormalParameters<'a>, body: Option<
     let Reads { out, declared, holding, .. } = found;
     // Asked once the walk is done: a loop's test is read before its head declares, and a `var` may be declared below.
     let out: Vec<Noted> = out.into_iter().filter(|it| it.local.is_none_or(|local| declared.contains(&local) && !holding.contains(&local))).collect();
-    // A local another guard tests is read there; its member reads add nothing to it.
-    let tested: HashSet<SymbolId> = out.iter().filter(|it| it.test != "member").filter_map(|it| it.local).collect();
+    // A local another guard tests is read there; its member reads add nothing to it. An order against a bound that
+    // varies tells only the empty length apart, so the nullish two are still the member reads' to tell.
+    let tested: HashSet<SymbolId> = out.iter().filter(|it| it.test != "member" && it.test != "bound").filter_map(|it| it.local).collect();
     let mut out: Vec<Noted> = out.into_iter().filter(|it| it.test != "member" || it.local.is_none_or(|local| !tested.contains(&local))).collect();
     out.sort_by_key(|it| it.start);
     out
@@ -120,9 +126,14 @@ impl<'a> Tests<'a> for Reads<'_> {
             return;
         }
         let literal = with.map(|with| spelled_literal(self.scoping, with));
-        if literal == Some(None) {
-            return;
-        }
+        // Of what no literal spells, only a local's length ordered against it is kept, as the local's.
+        let (object, subject, test, bound) = match (&literal, with) {
+            (Some(None), Some(with)) => match bounded(object, &subject, operator, with) {
+                Some((array, bound)) if matches!(bare(array), Expression::Identifier(_)) => (array, Subject::Length, "bound", Some(bound)),
+                _ => return,
+            },
+            _ => (object, subject, test, None),
+        };
         let span = bare(object).span();
         let constructed = || self.constructed.iter().any(|(start, end)| *start <= span.start && span.end <= *end);
         if test == "member" && (self.targets.contains(&(span.start, span.end)) || constructed()) {
@@ -145,7 +156,7 @@ impl<'a> Tests<'a> for Reads<'_> {
             }
         };
         let literal = literal.flatten();
-        self.out.push(Noted { start: span.start, end: span.end, key, local, call, subject, test, operator, literal, at });
+        self.out.push(Noted { start: span.start, end: span.end, key, local, call, subject, test, operator, literal, bound, at });
     }
 
     fn picks(&mut self, object: &Expression<'a>, at: u32) {
@@ -154,7 +165,7 @@ impl<'a> Tests<'a> for Reads<'_> {
         }
         if let Some(call) = subject_call(object) {
             let span = bare(object).span();
-            self.out.push(Noted { start: span.start, end: span.end, key: callee_name(call), local: None, call: Some(spans(call)), subject: Subject::Value, test: "truthy", operator: None, literal: None, at });
+            self.out.push(Noted { start: span.start, end: span.end, key: callee_name(call), local: None, call: Some(spans(call)), subject: Subject::Value, test: "truthy", operator: None, literal: None, bound: None, at });
         }
     }
 
@@ -218,6 +229,63 @@ pub fn spelled_literal(scoping: &Scoping, expression: &Expression) -> Option<Str
             (!declared).then(|| "undefined".to_owned())
         }
         _ => None,
+    }
+}
+
+/// A length ordered against what no literal spells, as `index >= second.length - 1`: its bound varies by case, so only
+/// the empty length is told apart by it, whatever the bound. Spans are the program's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bound {
+    /// The value whose length is ordered: `second`.
+    pub array: (u32, u32),
+    /// The length plus or minus a number, `second.length - 1`, where the order reads that rather than the length.
+    pub offset: Option<(u32, u32)>,
+    /// The order's operator, with the length on its left.
+    pub operator: &'static str,
+    /// What the length is ordered against: `index`.
+    pub with: (u32, u32),
+}
+
+impl Bound {
+    /// The order with the length on its left, as `source` spells its parts: `second.length - 1 <= index`.
+    pub fn spelled(&self, source: &str) -> String {
+        let text = |(start, end): (u32, u32)| source.get(start as usize..end as usize).unwrap_or("");
+        let operand = self.offset.map_or_else(|| format!("{}.length", text(self.array)), |offset| text(offset).to_owned());
+        format!("{operand} {} {}", self.operator, text(self.with))
+    }
+}
+
+/// The value whose length a test orders against what no literal spells, with the order: `object` and `subject` as
+/// [`Tests::tested`] is told them, `with` what [`spelled_literal`] spells nothing of. The length may be read plus or
+/// minus a number, `second.length - 1`. An infinity, which no literal spells either, is no bound that varies: [`numeric`].
+pub fn bounded<'e, 'a>(object: &'e Expression<'a>, subject: &Subject, operator: Option<&'static str>, with: &Expression<'a>) -> Option<(&'e Expression<'a>, Bound)> {
+    let operator = operator.filter(|operator| matches!(*operator, "<" | "<=" | ">" | ">="))?;
+    if numeric(with) {
+        return None;
+    }
+    let span = |expression: &Expression| (expression.span().start, expression.span().end);
+    let (array, offset) = match (subject, bare(object)) {
+        (Subject::Length, _) => (object, None),
+        (Subject::Value, Expression::BinaryExpression(it)) if matches!(it.operator, BinaryOperator::Addition | BinaryOperator::Subtraction) && numeric(&it.right) => match bare(&it.left) {
+            Expression::StaticMemberExpression(member) if member.property.name == "length" => (&member.object, Some(span(object))),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some((array, Bound { array: span(array), offset, operator, with: span(with) }))
+}
+
+/// Whether an expression is a number its text fixes, `1`, `-1`, `1e999`, or an infinity by name: `Infinity` and
+/// `Number.POSITIVE_INFINITY`, negated or not. A program that binds either name of its own is not asked about.
+fn numeric(expression: &Expression) -> bool {
+    match bare(expression) {
+        Expression::NumericLiteral(_) => true,
+        Expression::Identifier(it) => it.name == "Infinity",
+        Expression::StaticMemberExpression(it) => {
+            matches!(bare(&it.object), Expression::Identifier(object) if object.name == "Number") && matches!(it.property.name.as_str(), "POSITIVE_INFINITY" | "NEGATIVE_INFINITY")
+        }
+        Expression::UnaryExpression(it) => it.operator == UnaryOperator::UnaryNegation && numeric(&it.argument),
+        _ => false,
     }
 }
 

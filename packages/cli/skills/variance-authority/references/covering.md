@@ -568,6 +568,19 @@ file, it refuses naming the file. `grow` reads no run history: it prints no comp
 freshness or gap. The last line counts the rows by kind, and the same record
 prints the same bytes.
 
+Given a folder rather than a file, `grow` answers about every function under
+it: `packages/cart`, `packages/cart/src`, or `.` for the project. It lists them
+longest first, then by file and line, the first 20; a narrower folder lists
+the rest. Each row gives the function's lines, its own and other packages' cases,
+what its stories say it was handed, and how many breaks a kept `proves` verdict
+judged in it and how many survived. Below the list, `Not read:` counts the
+functions no story reached, with the test files whose stories would read the
+most of them, and the files no `proves` verdict judged, each with a `variance
+proves` command for a test file that ran it; `--limit` says how many names
+each of those lines gives. A folder takes no `--since`,
+`--function` or `--closes`, and a folder that holds no file a recorded run
+loaded is refused as a folder, not as a file the run never loaded.
+
 Under `--function`, a "Values" section follows the tests. It covers each
 touched function, and for each one it says what its cases were handed and
 which classes of value none handed that the function's own code tells apart.
@@ -659,7 +672,16 @@ A candidate a guard sends where no handed value went is listed with that
 guard and its line. `NaN` at a comparison that orders a number against a
 numeric literal, such as `n <= 0`, is listed with that guard too, as unordered where it
 goes the way a handed number went: it fails the comparison and its opposite
-both. A falsy candidate that a condition or `??` sends where a
+both. The empty string or array, at a comparison that orders a length
+against a bound no literal spells, such as `index >= second.length - 1` in a
+function nested in the one `second` is handed to, is listed as empty at that
+line, on the outer function: whatever the bound, no length is below it. An
+infinity, `Infinity` or `Number.POSITIVE_INFINITY`, is no such bound, and a
+guard that compares the length with a literal and lists the empty one keeps
+it at its own line. A
+local's length counts too, as `lines.length > maxLines` lists `Array(0)` for
+`lines`, returned or held, beside the nullish two its member read there tells
+apart. The guard is shown with the length on its left. A falsy candidate that a condition or `??` sends where a
 handed falsy value of another family went is listed as read as that handed
 class. A candidate no guard tells apart is left
 out, so a parameter no guard reads lists only its handed classes.

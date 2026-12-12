@@ -11,6 +11,7 @@ import { constants } from 'node:buffer';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { arbitraryOf, classArbitrary } from './grow-arbitraries.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
+import { EQUALITY, compared, guardText, literalOf, outcome } from './grow-values-outcome.js';
 
 /** One function of a module's text, as the addon reads it: its parameters and the guards it makes of them. */
 export interface FunctionGuards {
@@ -32,12 +33,17 @@ export interface ParameterGuard {
   readonly name: string;
   /** What is tested: the value, its `typeof`, or its `.length`. */
   readonly subject: 'value' | 'typeof' | 'length' | (string & {});
-  /** As a condition, against `undefined` and `null` (`??`, `?.`), against a literal, or by a member read of a path, which throws on either nullish one. */
-  readonly test: 'truthy' | 'nullish' | 'compare' | 'member' | (string & {});
+  /**
+   * As a condition, against `undefined` and `null` (`??`, `?.`), against a literal, by a member read of a path, which
+   * throws on either nullish one, or, as `bound`, a length ordered against what no literal spells, which varies by case.
+   */
+  readonly test: 'truthy' | 'nullish' | 'compare' | 'member' | 'bound' | (string & {});
   /** A comparison's; a truthiness or nullish test has none. */
   readonly operator?: Operator | null;
   /** For a comparison: the literal compared with, as JSON, or `undefined`. */
   readonly literal?: string | null;
+  /** For a `bound` test, the comparison as its text reads, with the length on its left: `second.length - 1 <= index`. */
+  readonly spelled?: string | null;
   readonly line: number;
   /** For a local assigned once what a call returned, the call: `split(value)`. Its name is the local's. */
   readonly returned?: string | null;
@@ -73,6 +79,8 @@ export interface UnhandedClass {
   readonly conflated?: string;
   /** For `NaN` at a guard that orders a number, where it goes the way a handed number went: it fails the order and its opposite both. */
   readonly unordered?: true;
+  /** For the empty length at a guard that orders a length against a bound that varies by case: whatever the bound, it is the length no other is below. */
+  readonly empty?: true;
   /** The fast-check arbitrary that generates the class and no other, as source; absent where fast-check has no exact one. */
   readonly arbitrary?: string;
 }
@@ -126,10 +134,6 @@ const SAMPLE: ReadonlyMap<string, unknown> = new Map<string, unknown>([
   // A class is a function to `typeof`.
   ['function', Function.prototype], ['class', Function.prototype], ['symbol', Symbol('a')],
 ]);
-/** The operators whose outcome on an object or a clipped string depends on what the note does not show of it. */
-const CONTENT: ReadonlySet<string> = new Set(['==', '!=', '<', '<=', '>', '>=']);
-/** The operators an object or a clipped string is told apart from `undefined` and `null` by, whatever it holds. */
-const EQUALITY: ReadonlySet<string> = new Set(['===', '!==', '==', '!=']);
 /** Which way a relational guard's literal is crossed: one up for `>` and `<=`, one down for `<` and `>=`. */
 const ACROSS: Readonly<Record<string, number>> = { '>': 1, '<=': 1, '<': -1, '>=': -1 };
 /** The classes of strings and arrays that have no one length, each sampled at its shortest. */
@@ -375,7 +379,7 @@ function sparse(length: number): readonly unknown[] {
 
 /**
  * Where a guard first tells an unhanded class apart: tier 1 where it sends it where no handed value went, and else where it
- * orders a number and the class is `NaN`; tier 2,
+ * orders a number and the class is `NaN`, or where it orders a length against a bound that varies and the class is empty; tier 2,
  * for a falsy one, where a truthiness, nullish or member guard sends it where a handed falsy value of another family, or the
  * other nullish one, went. None where no guard does: nothing in the code says it matters.
  */
@@ -388,8 +392,10 @@ function rank(candidate: Candidate, guards: readonly ParameterGuard[], observed:
     if (!went.has(outcome(guard, candidate))) return { class: candidate.class, tier: 1, line: guard.line, guard: guardText(guard) };
     if (unordered === undefined && ordersNaN(guard, candidate)) unordered = guard;
   }
-  // Only where no guard sends it where no handed value went: one that does says more of it than that it is unordered.
+  // Only where no guard sends it where no handed value went: one that does says more of it than that it is unordered or empty.
   if (unordered !== undefined) return { class: candidate.class, tier: 1, line: unordered.line, guard: guardText(unordered), unordered: true };
+  const bound = guards.find((guard) => emptyAtBound(guard, candidate));
+  if (bound !== undefined) return { class: candidate.class, tier: 1, line: bound.line, guard: guardText(bound), empty: true };
   if (candidate.value) return undefined;
   for (const guard of guards) {
     if (guard.subject !== 'value' || !CONFLATING.has(guard.test)) continue;
@@ -408,72 +414,17 @@ function ordersNaN(guard: ParameterGuard, { value }: Candidate): boolean {
   return Number.isNaN(value) && guard.subject === 'value' && orderedAgainst(guard) !== undefined;
 }
 
+/** Whether a guard orders a length against a bound no literal spells and the candidate is an empty string or array. */
+function emptyAtBound(guard: ParameterGuard, { value }: Candidate): boolean {
+  return guard.test === 'bound' && (value === '' || (Array.isArray(value) && value.length === 0));
+}
+
 /** The tests that can send a falsy value the way of one of another family, which tier 2 ranks by. */
 const CONFLATING = new Set(['truthy', 'nullish', 'member']);
 
 /** Whether two classes are of one family; `undefined` and `null` are of none, so each is told apart from the other. */
 function kin(a: string, b: string): boolean {
   return FAMILIES.some((one) => one.includes(a)) && kindOf(a) === kindOf(b);
-}
-
-/** Where a guard sends a value: `truthy` or `falsy`, `nullish` or `held`, `true` or `false`, `throws`, or `unknown` where the note does not show it. */
-export function outcome(guard: ParameterGuard, { value, partly }: Candidate): string {
-  let subject: unknown = value;
-  if (guard.subject === 'typeof') subject = typeof value;
-  else if (guard.subject === 'length') {
-    if (value === null || value === undefined) return 'throws';
-    if ((partly === 'ref' && !Array.isArray(value)) || (partly === 'clipped' && guard.test === 'compare')) return 'unknown';
-    subject = (value as { readonly length?: unknown }).length;
-  } else if (partly === 'length' && typeof value === 'string' && EQUALITY.has(guard.operator ?? '')) {
-    // Most strings of a length equal no one literal, and the literal is a candidate of its own.
-    return String(guard.operator!.startsWith('!'));
-  } else if (partly !== undefined && guard.test === 'compare' && !nullishEquality(guard) && (partly === 'clipped' || CONTENT.has(guard.operator ?? ''))) return 'unknown';
-  const operator = guard.operator;
-  if (operator == null) {
-    if (guard.test === 'nullish') return subject === null || subject === undefined ? 'nullish' : 'held';
-    if (guard.test === 'member') return subject === null || subject === undefined ? 'throws' : 'held';
-    return subject ? 'truthy' : 'falsy';
-  }
-  try {
-    return String(compared(subject, operator, guard.literal == null ? undefined : literalOf(guard.literal)));
-  } catch {
-    // A symbol put to `<`, or a bigint to a mixed `<` of no number, throws where the guard is.
-    return 'throws';
-  }
-}
-
-/** Whether a guard asks if a value equals `undefined` or `null`, which no object and no string does. */
-function nullishEquality(guard: ParameterGuard): boolean {
-  return (guard.literal === 'null' || guard.literal === 'undefined') && EQUALITY.has(guard.operator ?? '');
-}
-
-function compared(a: unknown, operator: Operator, b: unknown): boolean {
-  const [x, y] = [a as number, b as number];
-  switch (operator) {
-    case '===': return a === b;
-    case '!==': return a !== b;
-    // eslint-disable-next-line eqeqeq -- the guard's own operator
-    case '==': return a == b;
-    // eslint-disable-next-line eqeqeq -- the guard's own operator
-    case '!=': return a != b;
-    case '<': return x < y;
-    case '<=': return x <= y;
-    case '>': return x > y;
-    case '>=': return x >= y;
-  }
-}
-
-/** A guard as its line reads it, near enough. */
-export function guardText(guard: ParameterGuard): string {
-  const subject = guard.subject === 'typeof' ? `typeof ${guard.name}` : guard.subject === 'length' ? `${guard.name}.length` : guard.name;
-  if (guard.test === 'compare') return `${subject} ${guard.operator ?? ''} ${guard.literal ?? ''}`.trim();
-  if (guard.test === 'nullish') return `${subject} ?? …`;
-  if (guard.test === 'member') return `a member of ${subject}`;
-  return `${subject} as a condition`;
-}
-
-function literalOf(literal: string): unknown {
-  return literal === 'undefined' ? undefined : JSON.parse(literal);
 }
 
 /** A literal as the tap would show it. */

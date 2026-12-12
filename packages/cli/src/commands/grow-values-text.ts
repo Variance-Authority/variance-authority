@@ -128,6 +128,8 @@ function grouped(unhanded: FunctionValues['params'][number]['unhanded'], verb: '
   for (const one of unhanded) {
     const said = one.unordered === true
       ? `not ${verb}, unordered at line ${one.line} (${one.guard})`
+      : one.empty === true
+      ? `not ${verb}, empty at line ${one.line} (${one.guard})`
       : one.tier === 1
       ? `not ${verb}, sent where no ${verb} value went at line ${one.line} (${one.guard})`
       : `not ${verb}, read as the ${verb} ${one.conflated} at line ${one.line} (${one.guard})`;
