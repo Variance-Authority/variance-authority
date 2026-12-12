@@ -48,6 +48,8 @@ export interface ParameterGuard {
   readonly site?: string | null;
   /** For a value no parameter holds, whether it is a local's rather than what a call returned. */
   readonly local?: boolean | null;
+  /** For a local, where it is declared, as the resolver binds it: `base@3:7`. One local's guards share it. */
+  readonly binding?: string | null;
 }
 
 /** A class some case handed a parameter, and how many cases did. */
@@ -78,7 +80,10 @@ export interface ParameterValues {
   readonly name: string;
   /** Most cases first. */
   readonly handed: readonly HandedClass[];
-  /** The first tier first, then a handed class's family before a compared literal before `undefined` and `null`. */
+  /**
+   * As `valuesOf` hands them over: the first tier first, then a handed class's family before a compared literal before
+   * `undefined` and `null`. The values section shows them in `ranked`'s order instead.
+   */
   readonly unhanded: readonly UnhandedClass[];
   /** For a path some case's note read: the cases whose note gave its binding an object and the path nothing, when any did. */
   readonly unnoted?: number;
@@ -88,6 +93,8 @@ export interface ParameterValues {
   readonly site?: string;
   /** For a value no parameter holds, whether it is a local's rather than what a call returned. */
   readonly local?: boolean;
+  /** For a local, where it is declared: `base@3:7`. Its sites share it, and two locals sharing a name do not. */
+  readonly binding?: string;
 }
 
 /** What one case's stories say a function was handed: every `handed` note at its stops, and every `returned` note of a value a guard of it read. */
@@ -141,6 +148,15 @@ export const REFERENCE = /^(ref\d+) (.+)$/u;
 export const THROWS = new Set(['undefined', 'null']);
 
 /**
+ * The kind of a shown class, which the values section ranks by: its family, `undefined` and `null` as one, else the
+ * class itself (`Object`, `function`). Each kind is spelled by one class of it, such as `0` for every number.
+ */
+export function kindOf(kind: string): string {
+  const family = FAMILIES.find((one) => one.includes(kind)) ?? (NULLISH.includes(kind) ? NULLISH : undefined);
+  return family === undefined ? kind : family[0]!;
+}
+
+/**
  * The class of a value as the tap shows it (`handed n=0, s='text', d=ref1 Object`): `0`, `neg`, `num`, `NaN`; `''`,
  * `str`; `Array(0)`, `Array(1)`, `Array(n)`; `true`, `false`; `undefined`, `null`; an object's kind. The classes no
  * case handed are the rest of each handed class's family, the literals a guard compares with, and the nullish two.
@@ -165,7 +181,8 @@ export function classOf(shown: string): string {
 /**
  * Each parameter of a function, then each other name its cases' notes give a value, with what was handed and what
  * was not that a guard tells apart. A path one level below a parameter (`o.constructor`, `key[1]`) follows its
- * parameter, whether a note gave it a value or only a guard tests it.
+ * parameter, whether a note gave it a value or only a guard tests it. This is the order handed to `ranked`, which
+ * gives the order the values section shows.
  */
 export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): readonly ParameterValues[] {
   // A value no parameter holds is noted where a guard reads it, `returned base@4:9=ref1 Object`, under its site: one row
@@ -205,10 +222,10 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
   return [
     ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), unnoted.get(name)?.size ?? 0)),
     // Each value no parameter holds after what was handed, in the order its guards first read it.
-    ...[...sites].map(([site, { name, returned, local }]) => ({
+    ...[...sites].map(([site, { name, returned, local, binding }]) => ({
       ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), 0),
       site,
-      ...(local == null ? {} : { local }), ...(returned == null ? {} : { returned }),
+      ...(local == null ? {} : { local }), ...(returned == null ? {} : { returned }), ...(binding == null ? {} : { binding }),
     })),
   ];
 }
@@ -375,8 +392,7 @@ const CONFLATING = new Set(['truthy', 'nullish', 'member']);
 
 /** Whether two classes are of one family; `undefined` and `null` are of none, so each is told apart from the other. */
 function kin(a: string, b: string): boolean {
-  const family = FAMILIES.findIndex((one) => one.includes(a));
-  return family !== -1 && FAMILIES[family]!.includes(b);
+  return FAMILIES.some((one) => one.includes(a)) && kindOf(a) === kindOf(b);
 }
 
 /** Where a guard sends a value: `truthy` or `falsy`, `nullish` or `held`, `true` or `false`, `throws`, or `unknown` where the note does not show it. */

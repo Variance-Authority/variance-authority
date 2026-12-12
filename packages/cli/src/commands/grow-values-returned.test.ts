@@ -94,6 +94,7 @@ describe('variance grow --function, on what a guard read that no parameter holds
         {
           name: 'base',
           site: 'base@4:10',
+          binding: 'base@2:7',
           handed: [{ class: 'Object', cases: 2 }],
           unhanded: ['undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 4, guard: 'a member of base' })),
         },

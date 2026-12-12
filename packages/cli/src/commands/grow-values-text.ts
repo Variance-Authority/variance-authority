@@ -1,16 +1,15 @@
 // compass: variance-authority.reach
 /**
  * The values section of `variance grow --function` as text: under each
- * function, every parameter with the classes its cases handed, then the
- * classes none handed that a guard tells apart, grouped by the guard and its
- * line, one sent where no handed value went before a conflation, each with
- * the fast-check arbitrary that generates it where there is one; then each
- * value no parameter holds that a guard reads, a call's or a local's, with
- * what it returned or held where the guard read it, read the same way;
- * then the states its calls reached by those guards, and those none reached,
- * and the moves a mounted component, or an object handed to plain calls, made
- * between the reached ones, and those none made. Over an area with no change
- * named, only what none handed, with its arbitraries.
+ * function, every parameter, and each value no parameter holds that a guard
+ * reads, a call's or a local's, with the classes its cases handed, returned or
+ * held there, then the classes none did that a guard tells apart, grouped by
+ * the guard and its line, in the order `ranked` gives them, each with the
+ * fast-check arbitrary that generates it where there is one; then the states
+ * its calls reached by those guards, and those none reached, and the moves a
+ * mounted component, or an object handed to plain calls, made between the
+ * reached ones, and those none made. Over an area with no change named, only
+ * what none handed, with its arbitraries.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
