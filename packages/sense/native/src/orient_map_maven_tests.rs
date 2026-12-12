@@ -89,10 +89,17 @@ fn a_module_importing_another_modules_class_is_layered_above_it() {
     let (_fixture, root, index) = modules("layered");
     let prepared = carried(&listed(&root), &root, &index).unwrap().unwrap();
     assert_eq!(prepared.map.expect("a folded map").layers, 2);
-    let packages = crate::orient_map_layers::orient_layers(index).unwrap().unwrap().packages.unwrap();
+    let packages = crate::orient_map_layers::orient_layers(index.clone()).unwrap().unwrap().packages.unwrap();
     let placed: Vec<(&str, u32, &[String])> = packages.iter().map(|package| (package.package.as_str(), package.layer, package.takes.as_slice())).collect();
     // `OrderHandler` imports `Pricing`, so `app` takes `lib` and stands above it.
     assert_eq!(placed, [("app", 2, &["lib".to_owned()][..]), ("lib", 1, &[][..])]);
+    // And `lib` is taken for the class a Java file of `app` imports.
+    let chain = read_chain(&index).unwrap().expect("a published chain");
+    let layers: Vec<Layer> = chain.segments.iter().map(|bytes| Layer::open(bytes).unwrap()).collect();
+    let notes = crate::orient_map_inputs::Notes::new(std::path::Path::new(&root), false, None, crate::resolve::Tsconfig::Auto);
+    let read = read(&root, &layers, None, &notes, HashSet::new, &[]);
+    let lib = read.packages.iter().position(|package| package.name == "lib").expect("lib is read");
+    assert_eq!(read.head[lib], ["Pricing"]);
 }
 
 #[test]
