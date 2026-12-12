@@ -111,6 +111,18 @@ fn an_edge_the_index_stored_as_an_asset_takes_no_package() {
 }
 
 #[test]
+fn a_row_moves_when_the_index_stores_its_edge_as_another_kind() {
+    // An update that only reclassifies an edge folds the file again, as a full fold would read it.
+    let row = |kind: &str| {
+        let (_fixture, _root, index) = reaching(&format!("row-{kind}"), kind);
+        let chain = read_chain(&index).unwrap().expect("a published chain");
+        let layers: Vec<Layer> = chain.segments.iter().map(|bytes| Layer::open(bytes).unwrap()).collect();
+        crate::orient_map_rows::row(&layers, APP, true)
+    };
+    assert_ne!(row("imports"), row("asset"));
+}
+
+#[test]
 fn outside_git_the_poms_beside_the_indexed_files_are_read() {
     let (_fixture, root, index) = modules("walked");
     let prepared = prepare_orient_map(&root, &index, Some(true), false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
