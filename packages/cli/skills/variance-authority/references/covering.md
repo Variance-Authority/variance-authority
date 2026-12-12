@@ -570,13 +570,14 @@ prints the same bytes.
 
 Given a folder rather than a file, `grow` answers about every function under
 it: `packages/cart`, `packages/cart/src`, or `.` for the project. It lists them
-longest first, then by file and line, the first 20 unless `--limit` says how
-many. Each row gives the function's lines, its own and other packages' cases,
+longest first, then by file and line, the first 20; a narrower folder lists
+the rest. Each row gives the function's lines, its own and other packages' cases,
 what its stories say it was handed, and how many breaks a kept `proves` verdict
 judged in it and how many survived. Below the list, `Not read:` counts the
 functions no story reached, with the test files whose stories would read the
 most of them, and the files no `proves` verdict judged, each with a `variance
-proves` command for a test file that ran it. A folder takes no `--since`,
+proves` command for a test file that ran it; `--limit` says how many names
+each of those lines gives. A folder takes no `--since`,
 `--function` or `--closes`, and a folder that holds no file a recorded run
 loaded is refused as a folder, not as a file the run never loaded.
 

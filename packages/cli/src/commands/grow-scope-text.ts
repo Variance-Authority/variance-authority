@@ -23,7 +23,7 @@ function scopeText({ read, refused, scope }: Scoped): readonly string[] {
   const lines = [`Read the record${read.length === 1 ? '' : 's'} of ${read.join(', ')}. Lines are as recorded.`, ''];
   lines.push(`Functions under ${scope.under.join(', ')}, longest first: ${functions.length} of ${total}.`);
   for (const one of functions) lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
-  if (total > functions.length) lines.push(`${plural(total - functions.length, 'more function')}; --limit widens it.`);
+  if (total > functions.length) lines.push(`${plural(total - functions.length, 'more function')}; a narrower folder lists them.`);
   const stories: string[] = [];
   if (unstoried.functions > 0) {
     const more = unstoried.files > unstoried.record.length ? ` and ${plural(unstoried.files - unstoried.record.length, 'more test file')}` : '';

@@ -29,16 +29,16 @@ describe('variance grow over a folder, a package or the project', () => {
     expect(await listed(root, '--file', '.')).toEqual([...A.slice(0, 5), 'packages/b/src/other.ts:1 other', A[5]]);
   });
 
-  it('says each function on one line with its counts, and how many it left out', async () => {
+  it('says each function on one line with its counts, a page of them whatever `--limit`, which cuts names alone', async () => {
     const root = await checkout();
     const { code, out } = await grow(root, '--file', 'packages/a', '--limit', '2');
     expect(code).toBe(0);
     expect(out).toContain([
-      'Functions under packages/a, longest first: 2 of 6.',
+      'Functions under packages/a, longest first: 6 of 6.',
       '  packages/a/src/pay.ts:5-10 fee, 6 lines: 0 own cases, 1 case of other packages; no story; no verdict',
       '  packages/a/src/pay.ts:1-3 pay, 3 lines: 1 own case; no story; no verdict',
-      '4 more functions; --limit widens it.',
     ].join('\n'));
+    expect(out).not.toContain('more function');
     // A scope's answer is its functions: no region is listed whole.
     expect(out).not.toContain('Unguarded:');
   });

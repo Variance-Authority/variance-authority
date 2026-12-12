@@ -19,7 +19,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { listStories, readRoute } from '@variance-authority/sense/story';
 import { areaOf, framesOf, keptStrength, readScope, regionEffects, scopeAnswer, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
-import type { ParsedGrow } from '../grow-args.js';
+import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';
 import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
 
@@ -103,7 +103,7 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
   const listed = await readScope({
     records: [...records],
     scopes: [...request.scopes],
-    rows: request.rows!,
+    rows: SCOPE_ROWS,
     limit: request.limit,
     // bound: one row per story kept in the checkout, as `listStories` already lists them.
     storied: stories.map((entry) => `${entry.file}\0${entry.name}`),

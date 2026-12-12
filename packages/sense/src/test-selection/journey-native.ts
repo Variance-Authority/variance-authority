@@ -148,17 +148,12 @@ export interface JourneyProjection {
   readonly files: readonly string[];
 }
 
-/** Whether the record at `file` holds its cases in the journey spelling the addon's readers open. */
-export async function journeySpelled(file: string): Promise<boolean> {
-  return (await casesVersion(file)) === SET_EXECUTION_FORMAT;
-}
-
 /**
  * The layout version of the case index at `file`, read off headers alone: the
  * `cases` section's when `file` is a record carrying one, the file's own when
  * it is an index by itself.
  */
-async function casesVersion(file: string): Promise<number | undefined> {
+export async function casesVersion(file: string): Promise<number | undefined> {
   const handle = await open(file, 'r');
   try {
     const outer = await headerAt(handle, 0);

@@ -12,7 +12,8 @@ import { native } from '../addon.js';
 import type { KeptStrength } from '../janus/kept.js';
 import { regionKey } from './coverage-rows.js';
 import type { NativeScopeAsk, NativeScopeRead } from '../native-scope.js';
-import { journeySpelled } from './journey-native.js';
+import { SET_EXECUTION_FORMAT } from './execution-set-format.js';
+import { casesVersion } from './journey-native.js';
 import type { GrowAreaOf, GrowKind } from './grow-area.js';
 import type { FunctionValues } from './grow-values-read.js';
 
@@ -51,7 +52,7 @@ export async function readScope(ask: NativeScopeAsk): Promise<NativeScopeRead | 
   const read = native()?.scopeFunctions;
   if (read === undefined) return { unread: 'the native addon that reads a folder where its record is did not load' };
   for (const record of ask.records) {
-    if (!(await journeySpelled(record))) return { unread: `the record at ${record} is not in the journey spelling a folder is read in; record the suite again` };
+    if ((await casesVersion(record)) !== SET_EXECUTION_FORMAT) return { unread: `the record at ${record} is not in the journey spelling a folder is read in; record the suite again` };
   }
   return read(ask);
 }
