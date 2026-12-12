@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::cache::Layers;
 use crate::acquire::LARGEST_FILE;
-use crate::read_any::{language_of, Language, EXTENSIONS};
+use crate::read_any::{carries_code, EXTENSIONS};
 use crate::resolve::Tsconfig;
 use crate::source_update::{UpdateOptions, Updated};
 use crate::GitTree;
@@ -40,7 +40,7 @@ pub(super) fn entrypoints(config: Option<&Value>) -> Option<Vec<crate::entrypoin
 }
 
 pub(super) fn code_extensions() -> Vec<String> {
-    EXTENSIONS.iter().filter(|ext| language_of(ext) != Some(Language::Style)).map(|ext| (*ext).to_owned()).collect()
+    EXTENSIONS.iter().filter(|ext| carries_code(ext)).map(|ext| (*ext).to_owned()).collect()
 }
 
 pub(super) fn refresh(

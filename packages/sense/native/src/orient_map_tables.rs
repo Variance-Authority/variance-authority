@@ -92,7 +92,7 @@ pub(crate) fn table<'f>(a: u32, files: impl Iterator<Item = (usize, &'f File<'f>
         for (request, &target) in file.requests.iter().zip(&targets) {
             let b = target.or_else(|| request.value.filter(|value| bare(value)).and_then(|value| context.named.get(package_of(value)).copied()));
             let Some(b) = b else { continue };
-            if b == a || request.to.is_some_and(|to| !carries_code(to)) {
+            if b == a || request.asset {
                 continue;
             }
             taken.insert(b);
