@@ -1,6 +1,6 @@
 # Why a baseline is what it is
 
-A baseline PNG records what the interface should look like. It records nothing
+An approved image records what the interface should look like. It says little
 about the change you approved to get there, so the explanation is written down
 beside it and `npx variance changelog` reads it back later. Start here if you
 own baseline updates and somebody will eventually ask why an image looks the way
@@ -13,10 +13,9 @@ npm install --save-dev @variance-authority/cli
 npx variance changelog --limit 20
 ```
 
-Baselines are updated in a run of their own — a separate job, usually a separate
-pull request, so that the promotion of new images is reviewable as its own act.
-What that run produces is a set of PNGs, and a PNG says what the new baseline
-**is**. It says nothing about what the change **was**.
+Keep approvals reviewable by committing the baseline update separately.
+Store the reason with the images so someone reading the commit can tell
+which change you approved.
 
 That gap does not last. On the day it lands, the report is one click away and
 the reviewer is still in the tab. A month later the CI job has expired, the
@@ -50,14 +49,23 @@ live](placement.md) covers the choice.
 
 ## In a repository: the commit message
 
-`accept` writes the message and commits nothing. Committing, to which branch
-and as whom, stays with your workflow.
+Start with a [reviewed CLI report](start.md#run-the-first-review-loop)
+that names its run and commit. Use the id you reviewed and a fresh path
+for the message.
 
 ```bash
-npx variance accept --all --message-file .variance/commit-message.txt
-git add -- .variance/baselines
-git commit -F .variance/commit-message.txt
+npm exec -- variance accept story:checkout--empty --message-file .variance/checkout-approval.txt
 ```
+
+Check for `[accepted] story:checkout--empty` and a new message file. Read
+the file and check the accepted ids. If no subject was accepted or the
+report lacks a run id, the CLI explains why it wrote no message. Stop
+there. A file from an earlier approval would describe a different run.
+
+Stage only the approved baseline files. Check the staged diff before using
+`git commit -F .variance/checkout-approval.txt`. The CLI leaves the commit
+to your workflow.
+
 
 The file has two audiences and satisfies them separately. The prose is for
 whoever scrolls `git log`. Below it, the trailers make up a versioned,
@@ -65,7 +73,8 @@ base64url-encoded record for a parser — the run, the commit it compared, the
 intent, and one entry per change. A change is grouped the way review groups it,
 so a token edit that reached forty **subjects** — one subject being a named UI
 state you asked for and can ask for again, under a stable id such as
-`story:checkout--empty` — is one entry with forty subjects, not forty entries.
+`story:checkout--empty` — can appear in one entry. The example below
+shows a separate approval by shape.
 
 ```
 chore(variance): regenerate baselines

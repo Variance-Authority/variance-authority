@@ -27,10 +27,8 @@ project, and every row in it was posted by your own code.
 
 - **Node 22 or newer.** The package is ESM-only (`"type": "module"`); there is
   no CommonJS build and no `require()` entry.
-- **`node:sqlite`**, for the shipped backend only. Node 22 prints
-  `ExperimentalWarning: SQLite is an experimental feature` on import; Node 24
-  and newer do not. No `--experimental-sqlite` flag is needed on any of them,
-  and `--disable-warning=ExperimentalWarning` silences the Node 22 line.
+- **`node:sqlite`** for the shipped backend. Use Node 22.15 or later
+  for the local example with the CLI.
 - **A writable database path.** One SQLite file, in WAL mode, owned by one
   process.
 
@@ -39,23 +37,22 @@ A backend you write yourself needs neither `node:sqlite` nor a file — see
 
 ## Run it
 
+Open two terminals on the same computer. In both, set
+`VARIANCE_HISTORY_TOKEN` through your secret manager to the same random
+value of at least 16 characters. Keep the value out of your configuration
+and logs. In the first terminal, start the service from a writable directory.
+
 ```bash
 npm install @variance-authority/server
+npm exec -- variance-authority-server
 ```
 
-```bash
-export VARIANCE_HISTORY_TOKEN=$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")
-
-VARIANCE_HISTORY_DB=/srv/variance/history.db \
-VARIANCE_HISTORY_PORT=7788 \
-variance-authority-server
-```
-
-It prints what it bound, what it opened, and not the token:
+Check the printed address and database path. Leave the service running
+and use the second terminal for the requests below.
 
 ```text
 variance-authority history service listening on http://127.0.0.1:7788
-  database: /srv/variance/history.db
+  database: /home/you/variance-history.db
   storage:  node:sqlite (Node 26.7.0)
   auth:     bearer token from VARIANCE_HISTORY_TOKEN
 ```
@@ -473,37 +470,22 @@ loads `./sqlite`.
 
 ## Who writes to it
 
-A configured CLI, or a client you call yourself. `variance run` posts the run
-and its observations when the config includes a `history` block:
+The [local CLI setup](https://variance-authority.dev/docs/history#start-the-service-and-point-your-config-at-it)
+uses the same two terminals and the same `VARIANCE_HISTORY_TOKEN`. In
+the existing `variance.config.json` for project `shop`, add this field.
 
-```jsonc
+```json
 {
-  "project": "shop",
   "history": {
-    "endpoint": "https://history.internal.example/v1",
-    "token": "${VARIANCE_HISTORY_TOKEN}",
-  },
+    "endpoint": "http://127.0.0.1:7788",
+    "token": { "env": "VARIANCE_HISTORY_TOKEN" }
+  }
 }
 ```
 
-and when **the run can name itself**, which means a run id and a commit SHA
-arriving together from one source. Either you pass both —
-`variance run --run <id> --commit <sha>` — or the run reads a pair whole
-from the CI environment it is already inside:
-
-| CI | run id | commit |
-|---|---|---|
-| GitHub Actions | `GITHUB_RUN_ID` + `GITHUB_RUN_ATTEMPT` | `GITHUB_SHA` |
-| GitLab CI | `CI_PIPELINE_ID` | `CI_COMMIT_SHA` |
-| Bitbucket Pipelines | `BITBUCKET_BUILD_NUMBER` | `BITBUCKET_COMMIT` |
-
-Each pair is read whole: a run id from one system with a commit from another
-describes a run that never existed, so it is refused rather than completed from
-two sources. A run on a laptop with neither flag writes nothing and records that
-in its report.
-
-That is the usual reason a configured database is empty on day one. The other
-is that nothing has posted yet.
+Give each run a unique id and the commit it captured. In supported CI
+environments, the job can supply both together. Without the pair the CLI
+writes no history and reports why.
 
 `@variance-authority/history` ships the other half of this: the wire contract
 both ends agree on, the HTTP client `variance run` uses, and the arithmetic that

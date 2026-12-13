@@ -434,16 +434,12 @@ view that shows two of them side by side joins on a value both producers
 actually wrote down. There are two joins you will meet, and each fails in a way
 you can check.
 
-**Images join on painter identity.** The producer is the renderer; the
-identity is the digest of renderer, engine, platform, device scale factor,
-fonts, and the two stabilization digests. When a reason opens with a moved
-identity, that is this join failing: the baseline was written under one
-identity and this run painted under another, and the two images were compared
-all the same. The reason names the fields that moved. When they are only the
-recipe — `stabilization` or `rasterization`, moved by an upgrade or a changed
-renderer option on the same machine — review the changes and re-baseline with
-`variance accept --all`; the reason also says whether the document is the one
-the baseline was painted from, so a page that moved too reads apart.
+**Check the painter before attributing a difference.** A baseline and
+candidate can be compared even when the renderer, engine, platform, scale,
+fonts or rendering settings differ. The report lists the differing fields.
+When only the rendering recipe differs, check whether the document also
+changed. [Review the affected ids](start.md#run-the-first-review-loop)
+before accepting them.
 Otherwise run `variance doctor`. It prints your current
 identity, then every identity your baseline root stores and every identity in
 your render cache, with an arrow on yours. If the arrow points at an identity

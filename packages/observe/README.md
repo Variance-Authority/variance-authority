@@ -175,23 +175,15 @@ exists for.
 
 ### Approving the first image
 
-This function reads and compares. It never writes a baseline, so a subject with
-no approved image returns `new` forever until somebody promotes one. That
-promotion is a command in the CLI package, and it moves an image the run already
-produced rather than re-rendering:
+A missing baseline gives `new`. Calling `observe` alone creates neither a
+baseline nor a CLI report. Your integration owns approval. Preserve the
+candidate, inspect it, then write the reviewed raster and its metadata
+with `store.put(key, raster)`. The `Observation` describes the result
+without returning the raster itself.
 
-```bash
-variance accept story:checkout--empty
-```
-
-It also takes `--all`, or `--shape <fingerprint>` to promote every subject
-with that difference shape.
-
-If you are not using the CLI, your integration owns this boundary. The candidate
-image is already in `store.renderCache`, keyed by the document digest and the
-render identity — promoting it means reading it back and calling
-`store.put(key, raster)`. The `Observation` does not hand you that raster; it
-reports, it does not include the image.
+If a [CLI run produced the report](https://variance-authority.dev/docs/start#run-the-first-review-loop),
+use `variance accept` against that report and its files. A standalone
+observation cannot supply them.
 
 Both halves of that key are functions over the same `RenderDocument`. The
 digest is `documentDigest`, from `@variance-authority/core/format`:
@@ -236,7 +228,7 @@ this package.
 | Verdict | Meaning | What to do |
 | --- | --- | --- |
 | `unchanged` | No changed pixels beyond the default policy's tolerance: antialiasing, and a colour change of up to 1%. `because` counts any pixels it forgave. | Continue without review. |
-| `changed` | The image differs. `regions` gives as much attribution as the snapshot and source you supplied allow. | Present the evidence and require review. |
+| `changed` | Pixels or a supplied browser accessibility reading differ. `regions` gives as much attribution as the snapshot and source allow. | Present the evidence and require review. |
 | `new` | No baseline exists for this key. | Review and explicitly approve or reject. Not green. |
 | `ignored` | Pixels changed, and every one fell inside a declared exclusion or sensitivity. | Continue, and record that the green result rested on a rule. |
 
@@ -248,10 +240,9 @@ of the tool that made them) — and `recipe` when only variance-authority's reci
 digest moved, as an upgrade does. `signals.moved` lists each field with both
 values, and `because` opens with the same list. A `changed` subject under a
 moved machine may be the machine and not your code: compare where the baseline
-was painted, or keep a separate baseline for this machine. Under a moved recipe,
-review the new images and adopt them with `variance accept --all`;
-`signals.document` says whether your document moved too. An `unchanged` subject
-under a moved identity is evidence the move did not touch it.
+was painted, or keep a separate baseline for this machine. Check
+`signals.document` to see whether the document also changed. Review each
+affected subject before [approving a replacement](#approving-the-first-image).
 
 ## What else an observation reports
 

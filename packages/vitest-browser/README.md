@@ -162,42 +162,44 @@ explicitly for any baseline you expect to keep.
 
 ## Run it and approve the first baseline
 
-```bash
-npx vitest run
-```
-
-The first run has nothing to compare against, so the assertion fails with:
-
-```
-save-button/disabled: new — no baseline under this renderer; nothing to compare against
-```
-
-Approve with the flag you already type for the snapshots in the same suite:
+These commands assume the example above is the only test in
+`SaveButton.test.tsx`. The first run should fail with
+`save-button/disabled: new` when there is no baseline.
 
 ```bash
-npx vitest run -u
+npx vitest run SaveButton.test.tsx
 ```
 
-That promotes the image this run already painted rather than painting a second
-one, so the bytes that became the baseline are the bytes the run produced. The
-run it wrote during still fails and still exits non-zero: the assertion had
-already made its verdict on a subject with no baseline, and writing one
-afterwards does not turn that verdict into a pass. Open the PNG it wrote under
-`.variance/baselines` before you commit it — that review is the approval. Run the
-suite again and the subject reports `unchanged`.
+Inspect the disabled button in the browser and check which tests ran.
+With the default plugin settings, `-u` takes a **fresh capture** and updates
+snapshots across the selected tests. Limit the command to the intended
+file and test name.
 
-`--update` reaches every selected test and adopts what `variance accept --all`
-adopts: every changed candidate, whatever identity painted its baseline. Set
-`accept: false` on the plugin to keep baselines out of `--update` altogether, or
-`accept: true` for a job whose whole purpose is to write them, which adopts
-every image it painted.
+```bash
+npx vitest run SaveButton.test.tsx -t 'save button, disabled' -u
+```
+
+**The update can still fail the assertion.** The plugin returns the verdict
+it saw before writing. Check the failure and inspect the new `.webp` and
+`.json` under `.variance/baselines`. If the files are missing or the state
+is wrong, investigate before committing. Verify the same test without `-u`.
+
+```bash
+npx vitest run SaveButton.test.tsx -t 'save button, disabled'
+```
+
+Expect `unchanged` and a passing assertion. An explicit plugin option
+overrides Vitest's flag. `accept: false` prevents promotion even with `-u`,
+and `accept: true` enables it even on a normal run. Remove that override
+before checking a baseline.
+See the [browser workflow](https://variance-authority.dev/docs/start-vitest-browser#run-the-first-review-loop) for the distinction from a CLI run.
 
 ### Commit the baselines
 
-The baseline directory is ordinary tracked files, and it is how CI finds the
-approved state. A run that cannot read what the last run wrote does not fail —
-it reports every subject `new`. If your repository ignores `.variance/`, exclude
-its contents rather than the directory, so git still descends into it:
+Track the baseline directory so CI can read the approved state. A missing
+baseline gives `new`. If you expected one, check the path and checkout.
+If your repository ignores `.variance/`, exclude the contents so Git can
+still find the baseline directory.
 
 ```gitignore
 .variance/*

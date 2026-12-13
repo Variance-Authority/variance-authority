@@ -143,23 +143,26 @@ export default captureCollector({ directory: CAPTURES });
 
 ```bash
 npx rstest run
-variance doctor --config variance.config.json
-variance run --config variance.config.json
+npm exec -- variance doctor --config variance.config.json
+npm exec -- variance run --config variance.config.json
 ```
 
-The suite passes as it did, having written one capture per subject. The first
-durable run exits `0` and reports `button/save` as `new` — nothing moved, and
-an image nobody has approved is not a pass either. Look at the candidate, then approve it by id:
+With one new subject, expect `1 new`. Save the HTML beside the JSON.
 
 ```bash
-variance report --config variance.config.json --format html > .variance/report.html
-variance accept --config variance.config.json button/save
-variance run --config variance.config.json
+npm exec -- variance report --config variance.config.json --format html > .variance/report.html
 ```
 
-The rerun exits `0` and reports `unchanged`. `accept` promotes the image that
-run already produced; it renders nothing, so there is no reason to run the suite
-again.
+Open `.variance/report.html` and check `button/save`. If the button is in
+the intended state, approve the saved candidate.
+
+```bash
+npm exec -- variance accept --config variance.config.json button/save
+```
+
+Check for `[accepted] button/save`. Run `npm exec -- variance run` again
+and expect `1 unchanged`. The [CLI](start.md#run-the-first-review-loop)
+reuses the saved captures. Rerun Rstest first after a component edit.
 
 What this path cannot give you is attribution. jsdom has no layout engine, so a
 changed pixel region is located in the image and not joined to the component
@@ -266,7 +269,7 @@ subject, which is the same trade Rstest's own snapshots make.
 ### Run the loop
 
 ```bash
-npx rstest run
+npx rstest run e2e/cart.test.mjs
 ```
 
 The first run has no baseline, so the subject is `new`, `assertUnchanged`
@@ -279,18 +282,24 @@ message and frame:
 "message": "cart/empty: new — no baseline under this renderer; nothing to compare against"
 ```
 
-Approve it with the flag you already use for snapshots, then run again:
+Inspect the empty cart in the test browser first. For this file with
+one test, `-u` reruns the test and saves a **fresh capture**. It can
+also update other snapshots in the selected tests.
 
 ```bash
-npx rstest run -u
-npx rstest run
+npx rstest run e2e/cart.test.mjs -u
 ```
 
-The second command promotes the image that run produced; the third compares
-against it and passes. An `rstest run` with no flag never approves anything —
-Rstest's own default for a snapshot with no baseline is to write one, and this
-does not follow it, because the run that produced an image is not the run that
-reviewed it.
+The helper reports `unchanged` after a successful update. Inspect the saved
+WebP and JSON metadata in your baseline directory. If they show the state
+you intended, run the same test without the update flag.
+
+```bash
+npx rstest run e2e/cart.test.mjs
+```
+
+Expect the assertion to pass. Without an explicit update, an unapproved
+subject still reports `new`.
 
 ## Which one to use
 

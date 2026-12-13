@@ -1,15 +1,9 @@
 # Run visual review from the command line
 
-Four commands make the review loop, and
-[`@variance-authority/cli`](../packages/cli/README.md) is all four:
-
-- `doctor` checks the machine can paint reproducibly;
-- `run` captures every subject and writes one report;
-- `report` renders that report for a person;
-- `accept` promotes an image you already looked at.
-
-This page runs them in order against a project that already collects subjects, ending on a run that exits `0` because
-nothing moved.
+Use the [CLI](../packages/cli/README.md) to review exactly the capture
+your collector produced. Check the machine with `doctor`, capture the
+subjects with `run`, inspect the saved `report` and `accept` the ids you
+reviewed. A second run checks the stored baseline.
 
 This page assumes you already have a **collector** — the module that mounts each
 UI state and signals when it is ready to be captured. The CLI never navigates,
@@ -120,7 +114,7 @@ collector, the baselines and the report. Unknown keys are refused by name.
 | `project` | the name rows are filed under in a shared history service. Required even with no `history` configured, because rows written under a name nobody chose cannot be re-attributed later. |
 | `profile` | how much of the page is observed: `chromium` for a full render, or `jsdom` for structure only, with no layout engine and no animation clock. Not the same choice as `browser`, which names the engine that paints — `chromium` (the default), `firefox` or `webkit`. |
 | `viewport` | `width` and `height`, plus optional `deviceScaleFactor` (default `1`) and `colorScheme` (default `light`). The scale factor is part of the identity a baseline is stored under, so a run at another scale names the scale as the cause of what it reports. Size and colour scheme are not: changing either compares against the same baseline and reports `changed` with no identity moved. |
-| `timezoneId`, `locale` | The timezone the page's clock reads in and the language it formats dates and numbers for, as an IANA timezone and a BCP 47 tag. They default to `UTC` and `en-US`, never the machine's, so one build formats one date the same way on your laptop and in CI. Change either and every subject names the moved recipe as the cause of what it reports; review the changes and adopt them with `accept --all` ([run, review, accept, rerun](#run-review-accept-rerun)). |
+| `timezoneId`, `locale` | The timezone the page's clock reads in and the language it formats dates and numbers for, as an IANA timezone and a BCP 47 tag. They default to `UTC` and `en-US`, never the machine's, so one build formats one date the same way on your laptop and in CI. Change either and every subject names the moved recipe as the cause of what it reports; review each affected id before accepting it ([run, review, accept, rerun](#run-review-accept-rerun)). |
 | `retention` | `durable` compares against a baseline image saved by an earlier run, and requires `baselines`. `ephemeral` compares two images produced inside the same run and keeps neither, and refuses `baselines`. |
 | `subjects` | where subjects come from. See the three kinds below. |
 | `baselines` | where approved images are kept: `directory`, `lfs` or `remote`. |
@@ -171,7 +165,7 @@ agree on the identity while painting two different cuts of the same family.
 ## Check the machine
 
 ```bash
-variance doctor --config variance.config.json
+npm exec -- variance doctor --config variance.config.json
 ```
 
 Run it in the same machine or CI image that will do the comparing. Doctor reports
@@ -210,24 +204,23 @@ or switch to `retention: "ephemeral"`, where both images are painted in the same
 run. Doctor compares identity digests, and the digest covers the recipe as well
 as the machine: the stabilization and rasterization digests, which an upgrade of
 variance-authority or a changed renderer option moves. A run's reason names the
-fields that moved. When only the recipe moved, review the changes and adopt them
-with `accept --all` below. Everything else, missing fonts included, exits `0`.
+fields that changed. Review each affected id before acceptance. Missing
+fonts are warnings.
 
 ## Run, review, accept, rerun
 
 ```bash
-variance run --config variance.config.json
+npm exec -- variance run --config variance.config.json
 ```
 
-Under `durable` retention the first successful run reports every subject
-`new`: the run captured it, and nobody has yet agreed what it should look like.
-It exits `0`, because nothing moved, and the subject stays `new` until you
-accept it.
+If your collector returns one subject and the durable store is empty,
+expect `1 new` and exit `0` on a complete run. Until you approve the
+candidate, the next run still reports `new`.
 
 Render the report as a page and open it:
 
 ```bash
-variance report --config variance.config.json --format html > .variance/report.html
+npm exec -- variance report --config variance.config.json --format html > .variance/report.html
 ```
 
 The redirect writes the HTML wherever you point it, and image paths inside the
@@ -235,82 +228,51 @@ page are relative to the JSON report — so write it into the same directory as
 `report.json` and keep the image directory beside it when you copy the pair into
 a CI artifact. The page needs no server and no account.
 
-The page shows one card per subject that needs a decision. Each card puts the
-subject id in its heading, the changed region with its component and
-`file:line`, and a paste-ready command block showing that id already filled in:
+Open the HTML report and find the candidate by subject id. A changed
+region can include a component and source location when the collector
+supplied that evidence. On a first capture, inspect the candidate itself.
 
-```
-variance accept checkout/empty
-variance report --subject checkout/empty
-```
-
-Copy the id — it is the same id your collector planned, `checkout/empty` here —
-and promote it:
+Check that the state has finished loading and shows the right data. If it
+does, use the id on its card (`checkout/empty` here). Keep the reviewed JSON
+and its files in place. A fresh run can overwrite them.
 
 ```bash
-variance accept --config variance.config.json checkout/empty
-variance run --config variance.config.json
+npm exec -- variance accept --config variance.config.json checkout/empty
 ```
+
+Check for `[accepted] checkout/empty`. On a refusal, use the reason it prints.
+If the files are missing, restore that run's files or review a new capture.
 
 `accept` copies the image the reviewed run produced, together with its
 **sidecar** — the `.json` written beside it recording that image's width,
 height, document digest, renderer identity, missing fonts and component
-hashes — into the baseline store, under the key that digest and identity make.
-That is why a later run can settle an unchanged subject on 32 hex characters
-without painting anything. `accept` opens no browser and reads no document: its
+hashes — into the baseline store. An unchanged document can then avoid
+repainting. `accept` opens no browser. Its
 inputs are the report and the files it points at, and a candidate whose sidecar
 cannot be read is refused by name rather than replaced.
 
-The rerun exits `0` once the subject is `unchanged` and nothing else is open.
+Run the same comparison again with the state unchanged.
 
-`accept --all` promotes every candidate in the report with one command —
-subjects that are `new` and subjects that are `changed`, whatever moved them,
-identically, whether or not anyone opened the page. Name ids explicitly in
-anything unattended, and keep `--all` for the moment you have just reviewed the
-whole report yourself.
-`accept --message-file` writes a commit message describing the promotion, which
-`variance changelog` reads back later.
+```bash
+npm exec -- variance run --config variance.config.json
+```
+
+Expect `1 unchanged`. If it still says `new`, check the subject id and
+the store your configuration names.
+
+`accept --all` tries every observation in the report. Use it only after
+reviewing the entire report and deciding to adopt every eligible candidate.
+Check the accepted and refused ids separately.
+
+For a run with an id and commit, [record why you accepted the change](changelog.md#in-a-repository-the-commit-message)
+with `--message-file`.
 
 ## Read what came back
 
-A run gives every subject one verdict:
-
-| verdict | what it means |
-| --- | --- |
-| `unchanged` | the stored baseline and the new capture were compared, and nothing differs beyond the default policy's tolerance: antialiasing, and a colour change of up to 1%. |
-| `changed` | pixels moved. The report names the region, the component and the `file:line`. |
-| `new` | the subject was captured and no approved baseline exists. |
-| `ignored` | pixels moved, and every one of them fell inside a subtree your `ignore` rules excluded. |
-
-A subject the run could not observe at all gets no verdict. It is listed
-separately as excluded, failed or unreached, with a sentence saying why.
-
-Three exit codes, and a verdict never shares one with a crash:
-
-| exit | meaning |
-| --- | --- |
-| `0` | nothing needs review, and the run accounted for every subject. |
-| `1` | the run completed and found something a person must decide about. |
-| `2` | the run did not happen as configured — bad config, missing browser, a store the run could not connect to. Never a statement about your UI. |
-
-Five things take a completed run to `1`:
-
-- a `changed` verdict, whatever its cause;
-- a `new` verdict;
-- a subject the run meant to observe and could not;
-- a subject that was read twice with nothing changed in between and disagreed
-  with itself, outside what it declared it asserts on;
-- **an `error` diagnostic**, which means the run looked at less than the whole
-  subject — a stylesheet served cross-origin and skipped on both sides compares
-  clean while the styling was missing from both images.
-
-`--exit-zero-on-changes` turns a change into `0` on `run` and `report`, for a
-job that reports rather than blocks a merge, and says so on stderr. A subject
-the run could not observe, an `error` diagnostic and a report that does not say
-what it skipped still exit `1`: those are holes in what the run says, not
-changes for a reviewer. It leaves `2` alone, which `|| true` does not: a job
-whose browser never launched observed nothing, and `|| true` reports it as
-passed anyway.
+Read the [verdict for each observed subject](information.md#verdicts).
+A subject the run could not observe has no verdict. Check `notObserved`
+for its reason. The [build gate](gates.md#the-gate) covers exit codes and
+what still fails with `--exit-zero-on-changes`.
 
 ## Go deeper
 

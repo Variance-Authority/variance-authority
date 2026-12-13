@@ -7,7 +7,7 @@ when both match their own baselines.
 A **subject** is one named UI state you can capture again under a stable id,
 such as `story:checkout--empty`. In a [route run with durable baselines](start-routes.md#run-the-first-review-loop),
 the first capture of a subject with no approved baseline is `new`.
-Review the candidate and save it with `variance accept`. Later runs compare
+Review the candidate and [accept its id](start.md#run-the-first-review-loop). Later runs compare
 each subject with its own approved baseline. Linking the subjects adds the
 comparison between them.
 
@@ -29,11 +29,10 @@ edit that turns the whole suite red leaves it exactly where it was — and it
 changes when the variation gains or loses something its parent does not
 have.
 
-That distinguishes two events a reviewer currently has to distinguish by hand:
-
-- **everything changed**, and the flag still does what it did — already
-  approved, nothing new to look at;
-- **the flag now does something else**, which is a review nobody has done.
+A stable digest means the measured difference between the designs stayed
+the same. Both designs may have changed together. Check their individual
+verdicts before approving either one. A different digest is a reason to
+inspect what changed between the two designs.
 
 A variation that renders identically to its parent is reported as identical. It
 means the flag changed nothing this run could read, which is a finding when the

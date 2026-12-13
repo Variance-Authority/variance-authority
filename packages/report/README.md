@@ -44,9 +44,8 @@ and so can your own runner — and this reads it.
 npm install --save-dev @variance-authority/report @variance-authority/cli
 ```
 
-The CLI is here because it is what writes the report the examples below read.
-It is a devDependency, so every command on this page is run as
-`variance <command>`.
+Use `npm exec -- variance run` with an existing collector and configuration
+to produce the report these examples read.
 
 ## Turn a run into a review plan
 
@@ -313,54 +312,59 @@ viewport` instead of reporting `delivered` about something nothing looked at.
 
 ## Record why a baseline is what it is
 
-A baseline update lands in a run of its own, and the artifact that lands records
-*what* the new baseline is and nothing about what the change was. A month later,
-at the twelfth 2px approval, the report that could have recorded it left with
-the CI job.
+Use the report you reviewed and the result of the **completed** approval.
+A shape identifies candidates for review. It cannot tell you which writes
+succeeded. For the [CLI workflow](https://variance-authority.dev/docs/changelog#in-a-repository-the-commit-message),
+`accept --message-file` writes the message for you.
 
-`changelogOf` folds a report and the subjects actually accepted into one record,
-and `renderCommitMessage` puts it where the baseline is — in the commit message,
-as prose a reviewer reads plus trailers a parser reads:
+For a programmatic integration, pass the `AcceptResult` returned by
+`await accept(options)` from `@variance-authority/cli`, the same report,
+the actual selection mode and the time of acceptance. Only `accepted`
+contains the ids for the changelog. The result lists refusals separately
+and counts unchanged subjects whose metadata was refreshed.
 
 ```ts
-// changelog.ts — node --experimental-strip-types changelog.ts
+import type { AcceptResult } from '@variance-authority/cli';
 import {
   changelogOf,
-  clusterChanges,
   isRecorded,
-  parseCommitMessage,
   renderCommitMessage,
+  type ChangelogSelection,
+  type RunReport,
 } from '@variance-authority/report';
-import { readRunReport } from '@variance-authority/report/file';
 
-const report = await readRunReport('.variance/report.json');
-// What `variance accept --shape <fingerprint>` would have promoted for every
-// shape in the run: the subjects each shape settles on its own.
-const accepted = clusterChanges(report.observations).changes.flatMap(
-  (change) => change.settles,
-);
+export function messageFor(
+  report: RunReport,
+  result: AcceptResult,
+  selection: ChangelogSelection,
+  at: string,
+  by: string,
+) {
+  const record = changelogOf({
+    report,
+    accepted: result.accepted.map(({ subject }) => subject),
+    selection,
+    at,
+    by,
+  });
+  if (!isRecorded(record)) throw new Error(record.because);
+  return renderCommitMessage({
+    message: 'chore(variance): regenerate baselines',
+    record,
+  });
+}
+```
 
-const record = changelogOf({
-  report,
-  accepted,
-  selection: 'shape',
-  at: new Date().toISOString(),
-  project: 'design-system',
-  by: 'marina',
-});
+If `result.accepted` is empty, this helper throws with the following
+reason. Do not use an earlier message in its place.
 
-if (!isRecorded(record)) throw new Error(record.because);
-
-const text = renderCommitMessage({
-  message: 'chore(variance): regenerate baselines',
-  record,
-});
-console.log(text);
-// The same record, back out of a commit somebody squash-merged:
-console.log(parseCommitMessage(text));
+```text
+nothing was accepted, so there is no baseline update to explain. A record written here would say a change landed that did not
 ```
 
 ### What you get
+For a shape approval by `marina` that promoted two of three subjects, the
+message includes the following trailers.
 
 ```
 chore(variance): regenerate baselines

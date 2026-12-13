@@ -21,82 +21,78 @@ Two deployments ship. The first needs no account.
 
 ## Run it on your own machine
 
-```bash
-npm install @variance-authority/tribunal
-```
+Start with an existing [CLI project](https://variance-authority.dev/docs/start-cli)
+on a named Git branch. This example uses `shop`, a writable directory and
+Node 22.15 or later. Open two terminals on the same computer. In both,
+use your secret manager to set `VARIANCE_TRIBUNAL_INGEST_TOKEN` to the
+same random value of at least 16 characters.
+
+In the first terminal, start the service and leave it running.
 
 ```bash
-VARIANCE_TRIBUNAL_PROJECT=todomvc \
-VARIANCE_TRIBUNAL_INGEST_TOKEN=ingest-token-0123456789 \
-variance-authority-tribunal
+npm install @variance-authority/tribunal
+VARIANCE_TRIBUNAL_PROJECT=shop npm exec -- variance-authority-tribunal
 ```
 
 ```
 variance-authority tribunal listening on http://127.0.0.1:7789
-  project:  todomvc
+  project:  shop
   database: /home/you/variance-tribunal.db (schema version 22)
   objects:  /home/you/variance-tribunal-objects
   review:   served at http://127.0.0.1:7789 to loopback
   ingest:   token
 ```
 
-Open `http://127.0.0.1:7789` and you are on the review page. The SQLite file and
-the image directory are created and migrated on start; the token is invented
-above and is long enough — the service refuses a token under 16 characters.
+Open `http://127.0.0.1:7789` and check the project printed at startup.
+In the second terminal, add `review` to the suite's `variance.config.json`.
+Keep its collector, report and baseline settings. The local example uses
+the same project name as the service.
 
-Then point a suite at it. In your `variance.config.json`, `review.endpoint` is
-where `variance push` sends a finished run, and the token it presents is the
-**ingest** token:
-
-```jsonc
-// variance.config.json — `review` is the part this page is about; the rest is
-// your suite's, and is what it already was.
+```json
 {
-  "project": "snkr-shop",
-  "profile": "chromium",
-  "retention": "durable",
-  "viewport": { "width": 1280, "height": 800 },
-  "subjects": { "kind": "collector", "collector": "variance/collector.mjs" },
-  "baselines": { "kind": "directory", "root": "baselines" },
-  "report": "out/report.json",
+  "project": "shop",
   "review": {
     "endpoint": "http://127.0.0.1:7789",
-    "token": { "env": "VARIANCE_INGEST_TOKEN" }
+    "token": { "env": "VARIANCE_TRIBUNAL_INGEST_TOKEN" }
   }
 }
 ```
 
+Run the configured suite from a clean checkout. Give each run a unique id.
+
 ```bash
-variance run
-variance push --branch "$(git branch --show-current)"
+npm exec -- variance run --run local-1 --commit "$(git rev-parse HEAD)"
 ```
 
-Reload the page and the build is there.
+Inspect the finished report. Confirm it describes the intended run before
+uploading its candidates to the local service.
 
-To keep approved images in this service too — so approval stops being a commit —
-add `baselines` beside it:
+```bash
+npm exec -- variance push --branch "$(git branch --show-current)"
+```
 
-```jsonc
-// variance.config.json — `retention` and `baselines` are what changed; the
-// `review` section above stays as it is.
+Reload the review page and check the branch, build and subject ids.
+[Approval](#review-invariants) promotes the uploaded candidate in the
+service. It leaves a directory of local baselines unchanged.
+
+To compare against the service's approved images on the next run, keep
+`review` and use this baseline configuration in the same project.
+
+```json
 {
-  "project": "snkr-shop",
-  "profile": "chromium",
-  "viewport": { "width": 1280, "height": 800 },
-  "subjects": { "kind": "collector", "collector": "variance/collector.mjs" },
-  "report": "out/report.json",
   "retention": "durable",
   "baselines": {
     "kind": "remote",
     "endpoint": "http://127.0.0.1:7789",
-    "token": { "env": "VARIANCE_INGEST_TOKEN" }
-  },
-  "review": {
-    "endpoint": "http://127.0.0.1:7789",
-    "token": { "env": "VARIANCE_INGEST_TOKEN" }
+    "token": { "env": "VARIANCE_TRIBUNAL_INGEST_TOKEN" }
   }
 }
 ```
+
+With one approved candidate already in this service, run again with
+a fresh id and the same checkout. Expect `unchanged` for that subject
+if the inputs match. If it still reports `new`, check the service address,
+project, subject id and the recorded decision.
 
 ### What the environment sets
 
@@ -107,7 +103,7 @@ under this prefix, as `VARIANCE_TRIBUNAL_GITHUB_REPOSITORY`.
 
 | variable | default | what it decides |
 |---|---|---|
-| `VARIANCE_TRIBUNAL_PROJECT` | required | scopes every row and every object key, so one deployment serves several repositories without their `story:card` colliding. There is no default: an invented one puts two projects' baselines in one namespace and the first symptom is a mass `changed` |
+| `VARIANCE_TRIBUNAL_PROJECT` | required | Names the project this deployment serves. It scopes every row and object key. Use the same name in the suite configuration. |
 | `VARIANCE_TRIBUNAL_INGEST_CREDENTIALS` | `token` | what may write a run: `token`, `github-actions`, or both, separated by a comma |
 | `VARIANCE_TRIBUNAL_INGEST_TOKEN` | required with `token` | written into CI. Writes builds, baselines and history. 16 characters or more |
 | `VARIANCE_TRIBUNAL_REVIEW_CREDENTIALS` | `loopback` on a loopback bind, otherwise unset | who may decide: `loopback`, `github`, `access`, or several, separated by a comma. `loopback` refuses to start on a network bind |
@@ -167,9 +163,14 @@ The package ships the deployable Worker, its review page and its migrations.
 **The one file you edit is yours and lives in your repository, not in
 `node_modules`** — a project of your own, with the package installed into it.
 
+Provisioning can create remote resources, apply migrations and deploy
+the Worker. First check the repository, the Cloudflare account and the
+GitHub permissions you intend to use. Sign in to `gh`. An account owner
+may need to enable R2 or install the GitHub App.
+
 ```bash
 npm install @variance-authority/tribunal wrangler
-variance-authority-tribunal-provision --config wrangler.jsonc
+npm exec -- variance-authority-tribunal-provision --config wrangler.jsonc
 ```
 
 When `wrangler.jsonc` is absent the command writes it, named for the repository:

@@ -260,10 +260,10 @@ either way — the verdict is the one word a run reports per subject,
 `unchanged`, `changed`, `new` or `ignored`, and it is decided
 by the comparison rather than by how many requests fetched the baseline.
 
-Anything else the store cannot answer — an endpoint it cannot call, a refused
-token, a 500, a body that is not an answer — **throws**. It is never a miss,
-because `new` re-records what is on screen and a network blip read as a miss
-destroys the thing the check was against while reporting success.
+An unavailable endpoint, a rejected request or an invalid response raises
+an error. A successful lookup with no baseline gives `new`. A capture
+alone leaves it unapproved. Treating an outage as a miss could lead a
+reviewer to approve a replacement for a baseline that still exists.
 
 The serving half is `serveRasterStore` from
 [`@variance-authority/remote/store`](../packages/remote/README.md), which binds
@@ -754,12 +754,11 @@ differ, and `remote` has no paths at all. What is portable is the verdict: every
 placement answers the same comparison the same way, so moving changes where the
 bytes live and nothing about what a run reports.
 
-Switching backends, or editing `baselines.path`, is a re-record. Run the suite
-once against the new placement on a commit you already trust, rather than
-copying files between them. Until you do, every subject reads `new`, and the
-files the old template wrote are listed as baselines no planned subject has.
-Renaming a story file or a `describe` block is the same move for the subjects in
-it, so commit the baseline's rename with the code's.
+After switching to an empty store, run the suite on a commit you trust.
+[Review and approve the candidates](start.md#run-the-first-review-loop),
+then rerun against the new store. Without approval they remain `new`.
+When you change `baselines.path`, check which old files no planned subject
+uses. Commit any baseline renames with the corresponding code.
 
 A root written before `baselines.path` existed is the one exception. A run
 still finds a baseline kept under a directory per renderer identity, such as

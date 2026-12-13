@@ -47,8 +47,9 @@ machine-bound as well. A content hash has neither problem.
 
 ## Start the service and point your config at it
 
-For a local setup, run the service and the CLI on the same machine.
-Before starting either, use your secret manager to set
+Use a writable directory, Node 22.15 or later, and an existing
+[CLI project](start-cli.md) with durable baselines. Open two terminals on
+the same machine. Before starting either process, use your secret manager to set
 `VARIANCE_HISTORY_TOKEN` to the same random secret in both environments.
 Use at least 16 characters. Keep the value out of the config and logs.
 
@@ -81,16 +82,10 @@ service printed.
 }
 ```
 
-Those two keys go alongside the `subjects` and `baselines` keys your run
-already has; [run visual review from the command line](start-cli.md) is where
-the rest of the file is set up. `project` is the name your rows are filed
-under, and is required whether or not you configure `history`. The token is the one setting that does not belong in
-this file: the config is in your repository, so a literal here is a credential
-shared with everyone who can read it, and `{ "env": "NAME" }` names the variable
-it is read from instead. Nothing is read from the environment that the file did
-not name, and a variable that is unset is refused by *its* name, so an operator
-whose config is right and whose CI secret is missing is sent to the secret. A
-literal string is still accepted, for a token that is not a secret.
+Merge those keys into the existing configuration. Keep the same project
+name on every run. `shop` is the example here. The `env` object reads
+the service credential from the client process. A literal string would
+send that string unchanged.
 
 Give each run a unique id and the commit it captures. In a clean local
 checkout, replace `local-1` with a new id for each run:
@@ -99,30 +94,41 @@ checkout, replace `local-1` with a new id for each run:
 npm exec -- variance run --config variance.config.json --run local-1 --commit "$(git rev-parse HEAD)"
 ```
 
-Inside GitHub Actions, GitLab CI or Bitbucket Pipelines you can leave both off:
-the pair is read whole from `GITHUB_RUN_ID` and `GITHUB_SHA`, `CI_PIPELINE_ID`
-and `CI_COMMIT_SHA`, or `BITBUCKET_BUILD_NUMBER` and `BITBUCKET_COMMIT`. A run
-id and a commit are never taken from two different sources. Anywhere else, a run
-with no identity records **nothing** and prints that in its warnings — an id
-invented on your behalf would attach every later answer to a build that never
-happened.
+Check the run for warnings about the history service. For GitHub Actions,
+GitLab CI and Bitbucket Pipelines the CLI can read the id and commit as
+a pair from the job. Without a pair it records nothing.
+
+To check one approval, use a new or changed id from this report that
+you have [reviewed](start.md#run-the-first-review-loop). For example,
+if the report shows the intended empty checkout, run the following
+in the second terminal.
+
+```bash
+npm exec -- variance accept checkout/empty
+```
+
+Look for `[accepted] checkout/empty` and `recorded 1 acceptance(s) in the history record`.
+The configured baseline store holds the approved image. The history database
+in the first terminal holds the approval for `shop` and `local-1`. A
+`history:` warning can mean the image was saved without a matching history
+entry. Check the service and the run id before relying on drift totals.
 
 ## What a run writes
 
 | | when | roughly |
 |---|---|---|
-| The run itself | always, including runs where nothing changed | one row |
-| A component hash | when it changes | one row per `(subject, component, band, profile)` that changed — a **band** is the kind of difference (`a11y`, `geometry`, `token`, `content`, `texture`), a **profile** is the named browser and engine setup the run captured it under |
-| A resolved token | when a token's value changed | one row per token |
+| The run itself | when the configured service receives a run with an id and commit, even if nothing changed | one row |
+| A component hash | when it changes | one row per subject, component, band (`structure`, `style` or `geometry`) and profile |
+| A resolved token | when the run resolves one unambiguous value for that token | one row per token |
 | An instability | every time a subject fails to read the same way twice | one row per named cause |
 
 **Quiet runs are recorded.** Churn is a fraction, and a store that only hears
 from runs in which something changed has no denominator — it would report
 "changed in 4 of 4 runs" for a component that changed in 4 of 40.
 
-A row is roughly a hundred bytes. A 300-subject run in which two components
-changed writes two of them, plus the run: each run reads what is already
-recorded before it writes, and sends only what changed.
+The CLI skips conflicting values for the same token. It only looks up
+drift when the value changes. The number of rows therefore depends on
+the evidence available, even on runs with no component changes.
 
 ## What you get back
 

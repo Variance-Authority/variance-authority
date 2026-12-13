@@ -94,8 +94,17 @@ no approved baseline yet.
 The update runs the test again and saves a fresh capture. Inspect the files
 it wrote, then run that test without the update flag.
 
-**In a CLI report**, keep the report and its images together and go
-straight to the HTML step below. A new capture can replace them.
+**In [Vitest Browser](start-vitest-browser.md#run-the-first-review-loop)**,
+an update saves a fresh capture. The assertion can still fail on that run.
+Check the saved files and run the test without the update flag.
+
+**In [Rstest with a live page](start-rstest.md#in-place-observe-the-page-the-test-is-already-driving)**, inspect the
+page before running the scoped snapshot update. It takes a fresh capture.
+Check the files and rerun normally.
+
+**In a durable CLI report**, including one from deferred unit or Rstest
+captures, keep the report and its images together and go straight to the
+HTML step below. A new run can replace them.
 
 To produce your first report, run these commands from the project where you
 [installed the CLI](../packages/cli/README.md#install) and configured the
@@ -107,8 +116,9 @@ npm exec -- variance doctor
 npm exec -- variance run
 ```
 
-A first run with only new states can exit `0` before you approve anything.
-Write the HTML file beside the JSON report.
+With one new subject, expect `1 new`. The [build gate](gates.md#the-gate)
+can return `0` before you approve anything. Write the HTML beside the JSON
+report.
 
 ```bash
 npm exec -- variance report --format html > .variance/report.html

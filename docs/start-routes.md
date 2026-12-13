@@ -102,7 +102,7 @@ change what the run sees.
 | `profile` | Not a browser name — what the collector is *able* to observe. `chromium` resolves layout, computed style and pixels; `jsdom` sees structure, ARIA and declared style only, and cannot produce an image. A route run needs `chromium`. The engine is a separate optional `browser` key, one of `chromium`, `firefox` or `webkit`, defaulting to `chromium`. |
 | `viewport` | `width` and `height` are required; `deviceScaleFactor` and `colorScheme` (`light` or `dark`, default `light`) are optional. Both compare against the same baseline when you switch them. The scale factor is part of the renderer identity the baseline records, so a change reports the scale as its cause; the colour scheme, like the size, is not, and reports `changed`. |
 | `timezoneId`, `locale` | The IANA timezone and BCP 47 language for each route default to `UTC` and `en-US`. If you change either, [review the affected routes](#run-the-first-review-loop) before approving each id. |
-| `retention` | `durable` stores the approved image and compares a later run against it. `ephemeral` renders both sides inside one run and keeps neither, so there is nothing to store and nothing to approve. Durable is what makes a first run report `new` and a second report `unchanged`. |
+| `retention` | With `durable`, a missing baseline gives `new` until you accept the candidate. With `ephemeral`, the collector must supply both sides in one run and there is nothing to approve. |
 | `subjects.kind` | Where the subject list comes from. `list` means the ids are written here; `collector` means the collector plans them (used by the sitemap and directory forms below); `storybook` reads a built Storybook index. |
 | `baselines.kind` | Where approved images live: `directory` (files you commit), `lfs` (the same files through the Git LFS filter), or `remote` (a store behind an endpoint and a token). Required under `durable`, and no default — the three fail in different directions. [Baseline placement](placement.md) chooses between them. |
 | `fonts` | Fonts you assert the rendering machine has, each written `family/weight/style/hash`; a bare family name is refused, because two cuts of one family paint differently. The list is part of the renderer identity a baseline records, so editing it compares every subject with the font list named as the cause, and the renderer reports any family you asserted that it could not resolve. `[]` asserts nothing and is a complete config — you then have no font check, and `variance doctor` is what shows you what the machine actually resolves. |
@@ -259,8 +259,8 @@ npm exec -- variance doctor
 npm exec -- variance run
 ```
 
-Expect `[new] checkout/empty` on a first capture. A run with just that new
-route exits `0` even though nobody has approved an image yet.
+With this one route and no baseline, look for `1 new`. A complete run can
+exit `0` while `checkout/empty` still awaits approval.
 
 Write the HTML report beside the JSON file so its image links work.
 
