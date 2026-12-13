@@ -1,9 +1,9 @@
 # Check an edit you made
 
-You changed UI code and the suite ran. Before anybody opens a screenshot, you
-can know whether the edit landed, what else it moved, which declaration moved
-it and by how many pixels, and settle the part that was intended. This is the
-order. Each step reads what the run already left; none of them re-renders.
+You changed UI code and the suite ran. You can inspect whether the edit landed,
+what else it moved, which declaration moved it and by how many pixels before
+opening a screenshot. Each question reads what the run already left; none of
+them re-renders. A decision about visible appearance also needs the capture.
 
 ## 1. Declare, then edit
 
@@ -55,8 +55,8 @@ variance ask describe --subject story:case-surface--card-with-actions
 ```
 
 `changes` prints how many distinct changes there are and which subjects each one
-reaches, and ends each change with the `variance accept --shape` line that
-settles it. Ask `describe` for one subject per change. It prints the
+reaches, and ends each change with a candidate `variance accept --shape` line.
+Ask `describe` for one subject per change. It prints the
 components that moved, then the regions — the rectangles where pixels differ —
 each with the component and `file:line` it was traced to. The components are
 read from the two runs' component hashes, not from pixels, so they hold when a
@@ -123,14 +123,23 @@ you cannot name a reason for.
 
 ```bash
 variance ask changelog --shape v1:2eca3d781412be67b07b3777f9dd7784
+```
+
+Read every subject the shape covers in `changes`, and the subjects the
+`changelog` preview would refuse. The shape can select every subject where it
+is the whole recorded change. Make sure the evidence and your authorization
+cover that entire selection. Inspect the capture when visible appearance is the
+decision or the project's approval path calls for it. If only some subjects are
+ready, accept those by subject id instead.
+
+When the whole selection is authorized, run:
+
+```bash
 variance accept --shape v1:2eca3d781412be67b07b3777f9dd7784
 ```
 
-Ask `changelog` before you accept: it previews what accepting that shape would
-write into the baseline changelog. Accepting by shape promotes every subject
-where that shape is the whole change, and lists each subject it refused because
-something else moved there too. Those need a `describe` of their own, and an
-accept by subject id once you know what the other change is.
-
-Whether an agent may accept here is the project's policy, not this tool's. If
-nobody has told you that you may, propose the command instead of running it.
+Read the accepted and refused subjects in the result. A subject refused
+because another change is present needs its own `describe` and decision before
+accepting it by id. Whether an agent may accept is the project's policy, not
+this tool's. If nobody has told you that you may, propose the command instead
+of running it.

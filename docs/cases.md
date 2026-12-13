@@ -8,14 +8,23 @@ already trust. New to [Variance Authority](README.md)?
 [Your first run](start.md) takes one UI state through capture, review and
 acceptance end to end.
 
-Every path below shares one CLI, installed as a devDependency and run through
-your package manager:
+For a CLI-driven path, set up the host and configuration first, then install
+and run the CLI through your package manager:
 
 ```bash
 npm install --save-dev @variance-authority/cli
-variance run --config variance.config.json
-variance accept --config variance.config.json cart/empty
+npm exec -- variance run --config variance.config.json
 ```
+
+Review the report and the `cart/empty` capture before approving that subject:
+
+```bash
+npm exec -- variance accept --config variance.config.json cart/empty
+```
+
+Run again with the same inputs to check the approved subject is unchanged.
+In-test assertions and direct API calls have their own approval paths; the
+[first review loop](start.md#run-the-first-review-loop) routes each one.
 
 Start with the harness that already gets the app into that state
 and declare it ready. Keep that lifecycle where it works, then choose what to
@@ -30,10 +39,10 @@ local rendering, and a Playwright host does not require in-place pixels.
 | What travels from your test into the run? | A document — the serialized DOM with the styles and resources it needs, either pointing at your server or embedding them — or a PNG the test already painted | Selects portability, what leaves the test environment, and how much source evidence survives the trip |
 | Where are pixels made? | Caller browser, local renderer, operator-owned remote renderer | Selects latency, reproducibility, infrastructure, and renderer identity |
 
-Whatever you answer, the rest of the loop is the same: the image is looked up
-against the baseline you approved, what moved is
-[attributed to a component and a `file:line`](attribution.md), and you accept or
-reject the result.
+A comparison against an approved baseline reports what changed. Where the
+capture supplies the necessary source evidence, a changed region can be
+[attributed to a component and a `file:line`](attribution.md). Review the
+available evidence before deciding whether to approve it.
 
 ## Built or served Storybook
 
@@ -151,8 +160,9 @@ lookup and the verdict are the same.
 - Choose remote when one pinned machine, placement next to your data, or
   several renderers in parallel is worth the network hop.
 
-A document that carries its own resource bytes paints identically anywhere; one
-that still points at your server needs an endpoint that can call that server.
+A document that includes its resource bytes does not need the renderer to fetch
+them from your server. A document that points at your server needs an endpoint
+that can call it. The browser and its environment still affect the pixels.
 
 ## Where the baseline lives between runs
 
@@ -166,9 +176,10 @@ Every path above works with every row here.
 | Git LFS | repository plus LFS service | Baselines travel with source workflow while large bytes stay out of ordinary blobs |
 | Remote store | operator service | Shared baselines across workers or repositories |
 
-Moving between these stores changes nothing about the verdicts you get. A store
-the run cannot open fails the run as a store error; it is never reported as a
-subject with no baseline.
+Copy the approved baselines when changing stores if the next run needs the same
+comparison. An empty store has no approved baseline, so a first capture is
+`new`. A store the run cannot open fails the run as a store error; it is never
+reported as a subject with no baseline.
 
 ## When the answer is a managed product
 
