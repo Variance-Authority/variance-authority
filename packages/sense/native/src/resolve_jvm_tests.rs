@@ -1,4 +1,4 @@
-//! `where a JVM import lands` in `jvm.test.ts`, case for case.
+//! Where a JVM import lands, against a world read from these files.
 
 use std::collections::HashMap;
 
@@ -58,6 +58,46 @@ fn lands_an_item_only_on_the_file_it_names_exactly() {
     assert!(landed_as(&FILES, far, "a.b.Thing.Inner", true).is_empty());
     assert!(landed_as(&FILES, far, "a.b.parse", true).is_empty());
     assert!(landed_as(&FILES, far, "a.b", true).is_empty());
+}
+
+#[test]
+fn lands_a_type_import_on_demand_on_the_file_of_its_type() {
+    assert_eq!(landed("src/main/java/a/c/Far.java", "a.b.Thing.*"), ["src/main/java/a/b/Thing.java"]);
+}
+
+#[test]
+fn lands_a_type_import_on_demand_of_a_nested_type_on_its_outermost_file() {
+    assert_eq!(landed("src/main/java/a/c/Far.java", "a.b.Thing.Inner.*"), ["src/main/java/a/b/Thing.java"]);
+}
+
+#[test]
+fn keeps_a_package_import_on_demand_to_the_package() {
+    assert_eq!(
+        landed("src/main/java/a/c/Far.java", "a.b.*"),
+        ["src/main/java/a/b/Other.java", "src/main/java/a/b/Thing.java", "src/test/java/a/b/ThingTest.java", "src/main/kotlin/a/b/helpers.kt"]
+    );
+}
+
+#[test]
+fn is_silent_about_a_type_import_on_demand_that_names_no_file() {
+    assert!(landed("src/main/java/a/c/Far.java", "a.b.parse.*").is_empty());
+}
+
+#[test]
+fn is_silent_about_a_package_of_one_segment_no_root_holds() {
+    assert!(landed("src/main/java/a/c/Far.java", "Thing.*").is_empty());
+}
+
+#[test]
+fn witnesses_the_type_file_a_type_import_on_demand_missed() {
+    let held: HashMap<&str, &str> = FILES.iter().copied().collect();
+    let known: HashMap<String, u32> = FILES.iter().map(|(path, _)| (*path).to_owned()).zip(0..).collect();
+    let parsing = |paths: &[&str]| paths.iter().map(|_| None).collect();
+    let texting = |path: &str| held.get(path).map(|text| (*text).to_owned());
+    let world = World::new(Some(&known), None).reading(&parsing, &texting);
+    let mut tried = Vec::new();
+    assert!(resolve(&world, "src/main/java/a/c/Far.java", "a.b.Missing.*", false, &mut tried).is_empty());
+    assert!(tried.contains(&"src/main/java/a/b/Missing.java".to_owned()), "{tried:?}");
 }
 
 #[test]
