@@ -18,10 +18,10 @@ given.
 Skip it if there is no MCP client in the loop. Running the suite and reading its
 output yourself is [`@variance-authority/cli`](https://variance-authority.dev/reference/packages/cli)
 (`variance run`, `variance accept`), with no server or protocol involved. That
-same CLI also offers the report questions below as shell commands — `variance ask
-<question>` — so nothing here is available only through a client. What a
-connection adds is the other evidence an agent can be handed: an execution index,
-a suite still running, a record of what each test touched.
+same CLI also offers report and read-only watcher questions as shell commands —
+`variance ask <question>`. An MCP connection can also release a stopped test
+with `variance_continue`. The evidence depends on the producer: an execution
+index, a suite still running, or a record of what each test touched.
 
 ## Produce a report first
 
@@ -512,10 +512,11 @@ conclusion.
 `variance_diff` is served here too, so *what changed since I last asked* works
 against a suite in flight the same way it works against a report.
 
-The same three questions, and `variance_diff` with them, are on the command line
-without a client: `variance watch` hosts the run and `variance ask <question>
---at <address>` reads it. Same functions, same text, no client configuration to
-edit — see [ask a run from the command line](https://variance-authority.dev/agents/cli).
+The read-only watcher questions, including `waiting` and `ran`, are also on the
+command line: `variance watch` hosts the run and `variance ask <question> --at
+<address>` reads it. `ask diff --at` also needs `variance.config.json`.
+[Ask a run from the command line](https://variance-authority.dev/agents/cli)
+shows the commands.
 
 ## Serve several kinds of evidence at once
 

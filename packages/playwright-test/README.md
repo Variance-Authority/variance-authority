@@ -8,9 +8,11 @@ Part of [Variance Authority](https://variance-authority.dev).
 Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt).
 
 Your Playwright test already navigates, authenticates, mounts data and
-waits for the application. This package adds one call to that test. The call
-screenshots a locator, compares the image against the baseline you approved, and
-fails with the components behind the changed pixels:
+waits for the application. `observe` captures a locator's document, repaints it
+with a separate renderer by default, compares it with the approved baseline and
+returns an observation. In-place capture screenshots the live locator instead.
+`assertUnchanged` fails on a different verdict; where source evidence is
+available, the result can name components behind changed pixels:
 
 ```
 cart/empty: changed — 1530 pixels differ

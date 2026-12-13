@@ -181,7 +181,7 @@ does one extra thing at teardown.
 - **Extra artifacts.** A run in progress keeps a `.run-<pid>-<uuid>`
   directory in [the cache](cache.md) until the reporter folds the journals into
   the snapshot and removes it. The instrumenting build writes nothing beside
-  its own output, and nothing lands in your work tree.
+  its own output. The cache defaults to a directory inside the checkout.
 - **Extra wall clock, at teardown.** Nothing in a head or a page writes a file
   during the run; the driver merges every journal into one snapshot after the
   suite finishes. [The execution record](execution-record.md) gives the cost of a
@@ -391,8 +391,8 @@ which defaults to `node_modules/.cache/variance-authority` inside the checkout:
 `<repository-digest>` is a digest of the checkout's path as seen from the cache directory, so two
 checkouts never write one another's records. The only files both write are the
 lock that lets [one checkout of a repository index at a time](source-index.md) and the file that
-names its holder. At the default location `git status`
-never sees it and it can never land in a pull request. Nothing in a head or a page writes a file; the
+names its holder. At the default location, check that the cache path is ignored
+before committing. Nothing in a head or a page writes a file; the
 driver merges into this one snapshot at teardown. [The execution
 record](execution-record.md) gives the reader to import and the cost of a
 lookup, a merge and a fold across shards.
