@@ -205,22 +205,22 @@ export const NAVIGATION = [
     items: [
       { href: "/docs/source-index", label: "Source index format", cluster: "Source and execution records" },
       { href: "/docs/source-structures", label: "Source structures", cluster: "Source and execution records" },
-      { href: "/docs/source", label: "Source scan", cluster: "Source and execution records" },
+      { href: "/docs/source", label: "Source scan", cluster: "Supported inputs and integrations" },
       { href: "/docs/execution-record", label: "Execution record", cluster: "Source and execution records" },
       { href: "/docs/trace", label: "Trace", cluster: "Source and execution records" },
       { href: "/docs/view", label: "View", cluster: "Source and execution records" },
       { href: "/docs/how-selection-scales", label: "How the test-to-code map stays small", cluster: "Source and execution records" },
-      { href: "/docs/polyglot", label: "How different languages are handled", cluster: "Source and execution records" },
+      { href: "/docs/polyglot", label: "How different languages are handled", cluster: "Supported inputs and integrations" },
       { href: "/docs/presentation-reference", label: "Presentation evidence", cluster: "UI and runtime evidence" },
       { href: "/docs/framework-reference", label: "React framework evidence", cluster: "UI and runtime evidence" },
       { href: "/docs/observability", label: "Observability contracts", cluster: "UI and runtime evidence" },
       { href: "/docs/surface", label: "Connect a suite", cluster: "UI and runtime evidence" },
-      { href: "/docs/information", label: "Records and retention", cluster: "System and package contracts" },
+      { href: "/docs/information", label: "Records and retention", cluster: "UI and runtime evidence" },
       { href: "/docs/architecture", label: "Architecture", cluster: "System and package contracts" },
       { href: "/docs/metrics", label: "Metric definitions", cluster: "System and package contracts" },
       { href: "/docs/scale", label: "Repository scale", cluster: "System and package contracts" },
       { href: "/docs/performance", label: "Repository scanning performance", cluster: "System and package contracts" },
-      { href: "/docs/native-code", label: "Native code", cluster: "System and package contracts" },
+      { href: "/docs/native-code", label: "Native code", cluster: "Supported inputs and integrations" },
       { href: "/reference/packages", label: "Package reference", cluster: "System and package contracts" },
     ],
   },
@@ -307,7 +307,7 @@ interface ReferenceTarget {
   readonly fragment?: string;
 }
 
-/** Reference views reuse the published entries and their captions. */
+/** Reference views add only entries owned by other sections. */
 const REFERENCE_GROUPS: readonly { label: string; targets: readonly ReferenceTarget[] }[] = [
   { label: 'Commands and inputs', targets: [
     { href: '/agents/questions' }, { href: '/agents/cli' }, { href: '/agents/workspace-api' },
@@ -315,37 +315,20 @@ const REFERENCE_GROUPS: readonly { label: string; targets: readonly ReferenceTar
   ] },
   { label: 'Supported inputs and integrations', targets: [
     { href: '/docs/supported-frameworks', fragment: '#what-each-runner-does' },
-    { href: '/docs/source', fragment: '#limits' }, { href: '/docs/polyglot' },
-    { href: '/docs/native-code' }, { href: '/docs/cache' },
+    { href: '/docs/cache' },
   ] },
-  { label: 'Source and execution records', targets: [
-    { href: '/docs/source-index' }, { href: '/docs/source-structures' },
-    { href: '/docs/execution-record' }, { href: '/docs/trace' }, { href: '/docs/view' },
-    { href: '/docs/how-selection-scales' },
-  ] },
-  { label: 'UI and runtime evidence', targets: [
-    { href: '/docs/information', fragment: '#verdicts' }, { href: '/docs/observability' },
-    { href: '/docs/presentation-reference' }, { href: '/docs/framework-reference' },
-    { href: '/docs/surface' },
-  ] },
-  { label: 'System and packages', targets: [
-    { href: '/reference/packages' }, { href: '/docs/architecture' }, { href: '/docs/metrics' },
-    { href: '/docs/scale' }, { href: '/docs/performance' },
-  ] },
+  { label: 'Source and execution records', targets: [] },
+  { label: 'UI and runtime evidence', targets: [] },
+  { label: 'System and package contracts', targets: [] },
 ];
+
+const REFERENCE_FRAGMENTS: Readonly<Record<string, Pick<NavigationItem, 'fragment'>>> = {
+  '/docs/source': { fragment: '#limits' },
+  '/docs/information': { fragment: '#verdicts' },
+};
 
 /** One grouping owner for the index content and the complete secondary navigation. */
 function collectionSections(href: string): readonly NavigationSection[] | undefined {
-  if (href === '/docs/reference') {
-    return REFERENCE_GROUPS.map(({ label, targets }) => ({
-      label,
-      items: targets.map((target) => {
-        const entry = navigationItem(target.href);
-        if (!entry) throw new Error(`Reference target is not published: ${target.href}`);
-        return { ...entry, ...target };
-      }),
-    }));
-  }
   const index = DOCUMENTATION_INDEXES.find((entry) => entry.href === href);
   const sectionLabels: readonly string[] | undefined = index?.sectionLabels ?? ENTRY_SECTIONS[href];
   if (!sectionLabels) return undefined;
@@ -360,6 +343,16 @@ function collectionSections(href: string): readonly NavigationSection[] | undefi
       items: section.items.filter((item) => item.cluster === cluster && !item.unlisted),
     }));
   });
+  if (href === '/docs/reference') {
+    return REFERENCE_GROUPS.map(({ label, targets }) => ({
+      label,
+      items: [
+        ...targets.map((target) => ({ ...navigationItem(target.href)!, ...target })),
+        ...(sections.find((section) => section.label === label)?.items ?? [])
+          .map((item) => ({ ...item, ...REFERENCE_FRAGMENTS[item.href] })),
+      ],
+    }));
+  }
   if (href === '/docs/theory') {
     sections.push({ label: 'Theory in practice', items: NAVIGATION_ITEMS.filter((item) => item.theory) });
   }

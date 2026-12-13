@@ -97,8 +97,8 @@ npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
 npm exec -- variance share --publish "$RUNNER_TEMP/records" --collected "$RUNNER_TEMP/collected.txt"
 ```
 
-The publish job needs write access to the Git share. A selected or incomplete
-run cannot publish a mainline record. The [publishing guide](sharing.md#publishing)
+The publish job needs write access to the Git share. This publication step
+refuses an incomplete run. The [publishing guide](sharing.md#publishing)
 explains the job permissions and how records from shards are combined.
 
 ### Confirm the record from a fresh checkout

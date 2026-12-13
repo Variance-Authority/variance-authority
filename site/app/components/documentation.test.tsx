@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 import { routedDocument } from "../content/routed-docs";
-import { documentationIndex } from "../navigation";
+import { documentationIndex, navigationItem, NAVIGATION } from "../navigation";
 import DocsPage from "./DocsPage";
 import DocumentationIndex from "./DocumentationIndex";
 import MarkdownDocument from "./MarkdownDocument";
@@ -54,7 +54,7 @@ it("groups reference lookups by the answer a reader needs", () => {
   const sections = documentationIndex("/docs/reference")!.sections;
   expect(sections.map(({ label }) => label)).toEqual([
     "Commands and inputs", "Supported inputs and integrations", "Source and execution records",
-    "UI and runtime evidence", "System and packages",
+    "UI and runtime evidence", "System and package contracts",
   ]);
   const links = (label: string) => sections.find((section) => section.label === label)!.items.map(({ href }) => href);
   expect(links("Commands and inputs")).toContain("/agents/live-run");
@@ -65,6 +65,12 @@ it("groups reference lookups by the answer a reader needs", () => {
   expect(rendered.querySelector('a[href="/docs/supported-frameworks#what-each-runner-does"]')).not.toBeNull();
   expect(rendered.querySelector('a[href="/docs/source#limits"]')).not.toBeNull();
   expect(rendered.querySelector('a[href="/docs/information#verdicts"]')).not.toBeNull();
+  expect(rendered.querySelector("#system-and-package-contracts")).not.toBeNull();
+
+  const listed = sections.flatMap(({ items }) => items.map(({ href }) => href));
+  const canonical = NAVIGATION.find(({ label }) => label === "Reference")!.items;
+  for (const item of canonical) expect(listed.filter((href) => href === item.href)).toHaveLength(1);
+  for (const href of listed) expect(navigationItem(href), href).toBeDefined();
 
   const all = documentationIndex("/docs/all")!.sections.flatMap(({ items }) => items.map(({ href }) => href));
   expect(new Set(all).size).toBe(all.length);
