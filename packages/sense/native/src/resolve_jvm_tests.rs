@@ -99,6 +99,46 @@ fn lands_a_main_import_on_nothing_when_its_only_copy_is_another_modules_test() {
 }
 
 #[test]
+fn lands_a_main_wildcard_import_on_nothing_when_its_package_is_only_in_another_modules_test() {
+    assert!(landed_in(&STUB, "app/src/main/java/com/acme/app/Controller.java", "org.vendor.web.*").is_empty());
+}
+
+#[test]
+fn lands_a_main_wildcard_import_on_the_main_files_of_a_package_a_test_root_holds_too() {
+    let files = [
+        ("app/pom.xml", ""),
+        ("web/pom.xml", ""),
+        ("checks/pom.xml", ""),
+        ("web/src/main/java/org/vendor/web/Route.java", "package org.vendor.web;\npublic @interface Route {}\n"),
+        ("checks/src/test/java/org/vendor/web/FakeRoute.java", "package org.vendor.web;\nclass FakeRoute {}\n"),
+        ("app/src/main/java/com/acme/app/Controller.java", "package com.acme.app;\nimport org.vendor.web.*;\nclass Controller {}\n"),
+    ];
+    assert_eq!(
+        landed_in(&files, "app/src/main/java/com/acme/app/Controller.java", "org.vendor.web.*"),
+        ["web/src/main/java/org/vendor/web/Route.java"]
+    );
+}
+
+#[test]
+fn lands_a_main_kotlin_name_on_nothing_when_its_package_is_only_in_another_modules_test() {
+    let files = [
+        ("app/pom.xml", ""),
+        ("checks/pom.xml", ""),
+        ("checks/src/test/kotlin/org/vendor/web/routes.kt", "package org.vendor.web\n\nfun route() {}\n"),
+        ("app/src/main/java/com/acme/app/Controller.java", "package com.acme.app;\nimport org.vendor.web.route;\nclass Controller {}\n"),
+    ];
+    assert!(landed_in(&files, "app/src/main/java/com/acme/app/Controller.java", "org.vendor.web.route").is_empty());
+}
+
+#[test]
+fn lands_a_test_wildcard_import_on_its_own_modules_test_files() {
+    assert_eq!(
+        landed_in(&STUB, "checks/src/test/java/com/acme/checks/RouteCheckTest.java", "org.vendor.web.*"),
+        ["checks/src/test/java/org/vendor/web/Route.java"]
+    );
+}
+
+#[test]
 fn lands_a_test_import_on_the_only_copy_in_its_own_modules_tests() {
     assert_eq!(
         landed_in(&STUB, "checks/src/test/java/com/acme/checks/RouteCheckTest.java", "org.vendor.web.Route"),
@@ -339,8 +379,9 @@ fn a_package_is_asked_only_of_the_roots_whose_directory_for_it_holds_a_jvm_file(
 }
 
 /// A nested name that matches no file is witnessed at each prefix a file
-/// could take, in the roots that hold that prefix's package: an `Outer.java`
-/// added beside the importer's package would be the file `a.b.Outer.Inner` means.
+/// could take, in the roots that hold that prefix's package and the importer
+/// compiles against: an `Outer.java` added beside the importer's package would
+/// be the file `a.b.Outer.Inner` means, and one added to a test root would not.
 /// A root's own directory is never asked for a dotted name, since a type in
 /// the unnamed package cannot be imported.
 #[test]
@@ -356,5 +397,5 @@ fn a_nested_name_that_matches_no_file_is_witnessed_at_each_prefix_in_the_roots_h
     let world = World::new(Some(&known), None).reading(&parsing, &texting);
     let mut tried = Vec::new();
     assert!(resolve(&world, "src/main/java/a/b/Thing.java", "a.b.Outer.Inner", &mut tried).is_empty());
-    assert_eq!(tried, ["src/main/java/a/b/Outer.java", "src/test/java/a/b/Outer.java"]);
+    assert_eq!(tried, ["src/main/java/a/b/Outer.java"]);
 }
