@@ -142,8 +142,9 @@ pub(crate) fn index(world: &World) -> Index {
     Index { roots, root_of, modules, tests }
 }
 
-/// Every file a JVM import could mean: a whole package, the file the longest
-/// prefix names, or, for a Kotlin name that is no file, every Kotlin file of its package.
+/// Every file a JVM import could mean: a whole package, the file of the type
+/// whose members an on-demand import takes, the file the longest prefix names,
+/// or, for a Kotlin name that is no file, every Kotlin file of its package.
 /// An `item` is one prefix of a qualified name a body writes, asked beside the
 /// others, so it lands only on the file it names exactly: a longer prefix is a
 /// member of that file, and a shorter one a package.
@@ -152,39 +153,34 @@ pub(crate) fn index(world: &World) -> Index {
 /// count. A file appearing where a probe found none can change the answer, so
 /// each probe that missed goes to `tried`: each prefix's file, in the roots
 /// that hold that prefix's package and the importer compiles against. A
-/// package no such root holds is not witnessed.
+/// package directory no such root holds is not witnessed: a name asked for as
+/// a type's file is witnessed as that file.
 pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool, tried: &mut Vec<String>) -> Vec<String> {
     let index = world.jvm_index();
-    // The root the importer's own directory declares itself under.
-    let own = from.rfind('/').and_then(|cut| index.root_of.get(&from[..cut])).map_or("", String::as_str);
-    let importer_tests = index.tests(own);
+    let (_, importer_tests) = importer(index, from);
     let holding = |package: &str| compiled(index, package, importer_tests);
     if let Some(package) = request.strip_suffix(WHOLE_PACKAGE) {
         let directory = package.replace('.', "/");
         let roots: Vec<&str> = holding(&directory).collect();
-        tried.extend(roots.iter().map(|root| at(root, &directory)));
-        return sources_in(world, roots.into_iter(), &directory).filter(|path| *path != from).map(str::to_owned).collect();
+        if !roots.is_empty() {
+            tried.extend(roots.iter().map(|root| at(root, &directory)));
+            return sources_in(world, roots.into_iter(), &directory).filter(|path| *path != from).map(str::to_owned).collect();
+        }
+        // `import a.B.*` and `import static a.B.*` take a package's types or a type's members, and in
+        // one compilation a name is a package or a type, never both, so a
+        // name no root holds as a package is asked for as the type's file.
+        // Kotlin's package fallback is not taken: the name was a type's, never
+        // a function's in a file of another name. A name of one segment is
+        // no type's: a type in the unnamed package cannot be imported.
+        let segments: Vec<&str> = package.split('.').collect();
+        if segments.len() < 2 {
+            return Vec::new();
+        }
+        return in_file(world, index, from, &segments, false, tried).unwrap_or_default();
     }
     let segments: Vec<&str> = request.split('.').collect();
-    // The longest prefix that is a file: `a.b.C.Inner` is the file `a/b/C`.
-    // A dotted name never means a file in a root's own directory: a type in
-    // the unnamed package cannot be imported.
-    let shallowest = if item { segments.len() } else if segments.len() > 1 { 2 } else { 1 };
-    for depth in (shallowest..=segments.len()).rev() {
-        let relative = segments[..depth].join("/");
-        let mut copies: Vec<(&str, String)> = Vec::new();
-        for root in holding(&segments[..depth - 1].join("/")) {
-            // One file per root: Java's filename rule makes the `.java` the class.
-            // A miss is witnessed by its `.java` name: a witness is the directory, which a `.kt` shares.
-            match JVM_FILES.iter().map(|extension| at(root, &format!("{relative}{extension}"))).find(|path| world.has(path)) {
-                Some(path) if path != from => copies.push((root, path)),
-                Some(_) => {}
-                None => tried.push(at(root, &format!("{relative}{}", JVM_FILES[0]))),
-            }
-        }
-        if !copies.is_empty() {
-            return nearest(index, own, importer_tests, copies);
-        }
+    if let Some(found) = in_file(world, index, from, &segments, item, tried) {
+        return found;
     }
     // Kotlin's exception: the name was never a filename. Its package is.
     if !item && segments.len() > 1 {
@@ -195,6 +191,39 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool, trie
         }
     }
     Vec::new()
+}
+
+/// The file the longest prefix of `segments` names: `a.b.C.Inner` is the file
+/// `a/b/C`, or for an `item` the file the whole name names alone. A dotted name
+/// never means a file in a root's own directory: a type in the unnamed package
+/// cannot be imported. Each probe that missed goes to `tried`.
+fn in_file(world: &World, index: &Index, from: &str, segments: &[&str], item: bool, tried: &mut Vec<String>) -> Option<Vec<String>> {
+    let (own, importer_tests) = importer(index, from);
+    let shallowest = if item { segments.len() } else if segments.len() > 1 { 2 } else { 1 };
+    for depth in (shallowest..=segments.len()).rev() {
+        let relative = segments[..depth].join("/");
+        let mut copies: Vec<(&str, String)> = Vec::new();
+        for root in compiled(index, &segments[..depth - 1].join("/"), importer_tests) {
+            // One file per root: Java's filename rule makes the `.java` the class.
+            // A miss is witnessed by its `.java` name: a witness is the directory, which a `.kt` shares.
+            match JVM_FILES.iter().map(|extension| at(root, &format!("{relative}{extension}"))).find(|path| world.has(path)) {
+                Some(path) if path != from => copies.push((root, path)),
+                Some(_) => {}
+                None => tried.push(at(root, &format!("{relative}{}", JVM_FILES[0]))),
+            }
+        }
+        if !copies.is_empty() {
+            return Some(nearest(index, own, importer_tests, copies));
+        }
+    }
+    None
+}
+
+/// The root the importer's own directory declares itself under, and whether
+/// that root holds tests.
+fn importer<'s>(index: &'s Index, from: &str) -> (&'s str, bool) {
+    let own = from.rfind('/').and_then(|cut| index.root_of.get(&from[..cut])).map_or("", String::as_str);
+    (own, index.tests(own))
 }
 
 /// The roots holding `package` that the importer compiles against. Main code
