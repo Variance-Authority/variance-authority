@@ -767,8 +767,9 @@ read with tree-sitter grammars, for their imports and their top-level
 declarations, and Rust files also for the declarations inside inline modules. A types target under an output directory is mapped back to that
 package's source. A consumer is a workspace package whose source imports the
 symbol; it is not a claim about runtime execution or external adoption. For a
-top-level name, a site in another file is an import of the name, or a read of
-it off a module the file holds whole; neither establishes that code ran.
+JavaScript or TypeScript top-level name, a site in another file is an import
+of the name or a read from an imported module. Java can also list a type named
+by its full package path without an import. Neither establishes that code ran.
 `docs_uses` lists lines that use a named import, including a local alias. Use
 your editor's language server for references that depend on an inferred type.
 A member has no import, so its sites are the typed lines described

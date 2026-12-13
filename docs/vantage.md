@@ -168,18 +168,17 @@ answered. The watcher lists each thing you did as its own **execution**, with
 the functions and branches it ran. For a server alone an execution is one
 request. For a page that reports as well, it is one load or one click, and
 [the click's listing](#one-click-the-page-and-the-server) holds the page and
-the server together. Use the application, then run `variance ask ran` from
-the repository it was built from. For when each step of an execution ran, start
-the server as below, then go to [what each function was handed, and when it
-ran](#what-each-function-was-handed-and-when-it-ran): it needs nothing from the
-sections about the page. This is the answer after two requests to a pricing
-service:
+the server together.
 
-```bash
-npm exec -- variance ask ran --at http://127.0.0.1:53393
-```
+[Set up the watcher and the application](#set-up-the-watcher-and-the-application)
+before making a request. For timing, see [what each function was handed,
+and when it ran](#what-each-function-was-handed-and-when-it-ran).
 
-```
+**Example transcript** after two requests to a pricing service. The address
+and execution ids belong to this example.
+
+```text
+$ npm exec -- variance ask ran --at http://127.0.0.1:53393
 2 execution(s) at http://127.0.0.1:53393.
 
   b4128c59-ac7c-45d3-abdd-882e39f0e906
@@ -207,11 +206,11 @@ line, the function declared there, and the branch inside it. Both requests ran
 `quote`, and each took a different side of its first `if`. What the process ran
 before any request arrived is listed once, at the end.
 
-Four steps get you there: three for the server, and one more for the page.
-A **watcher** is a small process on your machine that the application reports
-to as it runs, and that you ask from any other shell. Start it in its own
-terminal; it prints the address the later steps use. Replace the sample address
-in each command with the one your watcher prints:
+### Set up the watcher and the application
+
+Start the watcher in its own terminal. Replace the sample address in each
+command with the one your watcher prints. Run `variance ask ran` from the
+repository you built the application from.
 
 ```bash
 npm install --save-dev @variance-authority/cli @variance-authority/sense

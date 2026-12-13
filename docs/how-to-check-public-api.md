@@ -15,6 +15,12 @@ the relevant script in that checkout:
 npm install --save-dev @variance-authority/package @variance-authority/core
 ```
 
+Before running either script, [check how the entrypoints resolve](../packages/package/README.md#requirements).
+An entrypoint that resolves directly to `src/index.ts` needs no build. If
+`readSurface` reads generated declarations such as `dist/index.d.ts` from
+disk, rebuild them in each checkout before reading that revision. The
+reader does not run a build. Stale declarations can hide a removed export.
+
 Record the revision you want to compare against. If the edit already exists,
 use a checkout of that baseline revision, then carry the resulting
 `surface.json` to the edited checkout. Save this code as `save-surface.mjs`:

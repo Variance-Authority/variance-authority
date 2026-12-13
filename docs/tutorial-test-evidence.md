@@ -4,7 +4,14 @@ You can read this pinned shop example without installing the CLI. It answers one
 
 ## Choose a case to open
 
-Imagine changing the cap in `applyDiscount`. Before reading the report, decide which one case would show what the cap does.
+Imagine changing the cap in `applyDiscount`. The coverage report lists four cases for the part of the function on lines 21–24.
+
+- a coupon code is read whatever its case and spacing
+- a coupon over its minimum takes its share off the total
+- no coupon takes more than the policy allows
+- a receipt names the coupon and the amount it took off
+
+Which case would you open first to check how the cap works?
 
 ## Read the recorded cases
 

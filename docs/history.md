@@ -47,35 +47,35 @@ machine-bound as well. A content hash has neither problem.
 
 ## Start the service and point your config at it
 
-The service is `@variance-authority/server`. Install it on the host that will
-store the record, and start it with a token:
+For a local setup, run the service and the CLI on the same machine.
+Before starting either, use your secret manager to set
+`VARIANCE_HISTORY_TOKEN` to the same random secret in both environments.
+Use at least 16 characters. Keep the value out of the config and logs.
+
+Install and start the service in one terminal.
 
 ```bash
 npm install @variance-authority/server
+npm exec -- variance-authority-server
 ```
 
-```bash
-VARIANCE_HISTORY_TOKEN=$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))") \
-  variance-authority-server
-```
-
-It refuses to start without that token, and refuses one shorter than 16
-characters: an unauthenticated history accepts writes it cannot attribute to any
-run, and answers every question asked of it. `VARIANCE_HISTORY_DB` chooses the
+Check that the startup message lists `http://127.0.0.1:7788` and the
+database path. Leave the service running. `VARIANCE_HISTORY_DB` chooses the
 database file — `variance-history.db` in the working directory by default —
 `VARIANCE_HISTORY_PORT` the port (`7788`), and `VARIANCE_HISTORY_HOST` the
 interface it binds (`127.0.0.1`). The
 [`@variance-authority/server` reference](https://variance-authority.dev/reference/packages/server)
 has the HTTP surface and the backend interface.
 
-Then give `variance.config.json` — the file
-[`variance run`](start-cli.md) reads — a `history` key naming that endpoint:
+In a second terminal, open the project's
+[`variance.config.json`](start-cli.md). Point `history` at the address the
+service printed.
 
 ```json
 {
   "project": "shop",
   "history": {
-    "endpoint": "http://history.internal:7788",
+    "endpoint": "http://127.0.0.1:7788",
     "token": { "env": "VARIANCE_HISTORY_TOKEN" }
   }
 }
@@ -92,11 +92,11 @@ not name, and a variable that is unset is refused by *its* name, so an operator
 whose config is right and whose CI secret is missing is sent to the secret. A
 literal string is still accepted, for a token that is not a secret.
 
-A run also has to be able to **name itself**, because a row that cannot be
-joined to a build is a row no query can find:
+Give each run a unique id and the commit it captures. In a clean local
+checkout, replace `local-1` with a new id for each run:
 
 ```bash
-variance run --config variance.config.json --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA"
+npm exec -- variance run --config variance.config.json --run local-1 --commit "$(git rev-parse HEAD)"
 ```
 
 Inside GitHub Actions, GitLab CI or Bitbucket Pipelines you can leave both off:

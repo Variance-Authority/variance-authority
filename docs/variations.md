@@ -1,22 +1,15 @@
 # Measure what a variant changes, not just that it changed
 
-Your suite has variants: a feature flag's second version, the same page in the dark
-scheme, a story at a narrow viewport, a route whose backend answers with the empty
-state. What each of them does to the page is the difference you care about, and it
-is the one difference an ordinary run never reports. This page is for making a run
-measure it instead.
+To check what a feature flag changes on screen, link the variant to its
+control. The run compares the two designs and reports the difference even
+when both match their own baselines.
 
-A **subject** is one named UI state you asked for and can ask for again,
-identified by a stable id like `story:checkout--empty`. Each variant is an
-ordinary subject with its own baseline, and every run compares it only to
-itself. So the difference the variant exists **for** is the one difference
-nothing measures: a story added behind `checkout-v2` is `new` on its first run —
-one baseline written, an empty diff, nothing reported — and green from then on
-until somebody edits it. What the flag *does to the page* is visible by opening
-two pictures and using your eyes, and is recorded nowhere.
-
-Link the variant to the subject it varies and the run reads both, compares them to
-each other, and reports that difference with an identity of its own.
+A **subject** is one named UI state you can capture again under a stable id,
+such as `story:checkout--empty`. In a [route run with durable baselines](start-routes.md#run-the-first-review-loop),
+the first capture of a subject with no approved baseline is `new`.
+Review the candidate and save it with `variance accept`. Later runs compare
+each subject with its own approved baseline. Linking the subjects adds the
+comparison between them.
 
 ## What a linked pair reports
 
