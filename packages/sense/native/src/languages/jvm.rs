@@ -34,9 +34,12 @@ struct Gathering {
     package: Option<String>,
     /// The simple names single-type imports bind, which hide a same-package type.
     imported: HashSet<String>,
+    /// Whether the file is Java, whose top-level type without `public` only
+    /// its package can name.
+    java: bool,
 }
 
-pub fn read(source: &str, tree: &Tree, id: &str) -> Read {
+pub fn read(source: &str, tree: &Tree, java: bool) -> Read {
     let root = tree.root_node();
     let mut held = Gathering {
         requests: Vec::new(),
@@ -45,6 +48,7 @@ pub fn read(source: &str, tree: &Tree, id: &str) -> Read {
         broken: false,
         package: None,
         imported: HashSet::new(),
+        java,
     };
 
     walk(root, source, &mut held);
@@ -62,7 +66,7 @@ pub fn read(source: &str, tree: &Tree, id: &str) -> Read {
             Some(held.exports)
         },
         unknown: held.broken.then(|| {
-            format!("did not parse cleanly as {id}, so what it imports may be incomplete.")
+            format!("did not parse cleanly as {}, so what it imports may be incomplete.", if java { "java" } else { "kotlin" })
         }),
         ..Read::default()
     }
@@ -118,7 +122,7 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
             }
 
             _ => {
-                if let Some(name) = declared(child, source).filter(|_| !file_private(child, source, &FILE_PRIVATE)) {
+                if let Some(name) = declared(child, source).filter(|_| reach(child, source, held.java).is_none()) {
                     held.exports.push(Export {
                         exported: Some(name.clone()),
                         local: Some(name),
@@ -133,16 +137,14 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
 }
 
 /// Every top-level declaration, each with the `/** */` block above it.
-pub fn declarations(tree: &Tree, source: &str) -> Vec<SourceSymbol> {
+pub fn declarations(tree: &Tree, source: &str, java: bool) -> Vec<SourceSymbol> {
     let children = named_children(tree.root_node());
     (0..children.len())
         .filter_map(|at| {
             let node = children[at];
             let name = declared(node, source)?;
             let mut symbol = declaration(&children, at, name, kind_of(node.kind())?, source, |_| false);
-            if file_private(node, source, &FILE_PRIVATE) {
-                symbol.reach = Some("file");
-            }
+            symbol.reach = reach(node, source, java);
             symbol.supertypes = supertypes(node, source);
             Some(symbol)
         })
@@ -204,6 +206,29 @@ pub(super) fn type_name(written: Node, source: &str) -> Option<String> {
 /// such thing: a top-level `private` does not compile, and its grammar writes
 /// the keyword as an anonymous node that is no `visibility_modifier`.
 const FILE_PRIVATE: [&str; 1] = ["private"];
+
+/// The Java declarations a top-level `public` publishes; without it, JLS
+/// §6.6.1 leaves the type to the files of its package.
+const JAVA_TYPES: [&str; 5] = ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"];
+
+/// How far a top-level declaration reaches when it is not published: `file`
+/// for a Kotlin `private`, `package` for a Java type without `public`, and
+/// none for one any importer can name.
+fn reach(node: Node, source: &str, java: bool) -> Option<&'static str> {
+    if !java {
+        return file_private(node, source, &FILE_PRIVATE).then_some("file");
+    }
+    if !JAVA_TYPES.contains(&node.kind()) {
+        return None;
+    }
+    // Java's grammar writes `public` as an anonymous token of `modifiers`.
+    let public = named_children(node).into_iter().filter(|child| child.kind() == "modifiers").any(|modifiers| {
+        let mut cursor = modifiers.walk();
+        let found = modifiers.children(&mut cursor).any(|token| token.kind() == "public");
+        found
+    });
+    (!public).then_some("package")
+}
 
 fn want(held: &mut Gathering, value: &str, local: &str, line: u32) {
     if value.is_empty() || !held.seen.insert(value.to_string()) {
@@ -303,7 +328,8 @@ fn ends_wide(text: &str) -> bool {
 }
 
 /// Declarations a file publishes to its package and to anything importing it,
-/// unless [`FILE_PRIVATE`] keeps one.
+/// unless [`FILE_PRIVATE`] keeps one to its file, or a missing Java `public`
+/// to its package.
 pub(super) const DECLARATIONS: [&str; 9] = [
     "class_declaration",
     "interface_declaration",

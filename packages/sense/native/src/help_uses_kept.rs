@@ -260,6 +260,7 @@ fn private_reach(held: &DeclaredName, surface: Surface<'_>) -> String {
     match held.reach.as_deref() {
         Some("file") => ", so nothing outside that file can import it".into(),
         Some("module") => ", so only its module and the modules inside it can name it".into(),
+        Some("package") => ", so only its package can name it".into(),
         Some("underscore" | "all") => {
             let file = &held.at;
             let query = format!(r"\b{}\b", held.name);
