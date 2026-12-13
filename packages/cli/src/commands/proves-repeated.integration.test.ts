@@ -145,7 +145,7 @@ describe.each<[string, readonly [string, ...string[]]]>([
       '  src/fine.ts:3  function admit  returns nothing  1/1 failed: 1 at test/fine.case.ts:11',
       '  src/fine.ts:3  function admit  `===` → `!==` at column 74  1/1 proven: 1 at test/fine.case.ts:11',
       '  src/fine.ts:3  function admit  `0` → `1` at column 78  1/1 proven: 1 at test/fine.case.ts:11',
-      '  src/fine.ts:3  function admit  `&&` → `||` at column 80  0/1 proven; survived: admits a cheap call',
+      '  src/fine.ts:3  function admit  `&&` → `||` at column 80, replace "cut === 0 && cheap" with "(cut === 0 || cheap)"  0/1 proven; survived: admits a cheap call',
       '  src/fine.ts:4  function later  returns nothing  1/1 failed: 1 at test/fine.case.ts:16',
       '  src/fine.ts:4  function later  `&&` → `||` at column 101  not broken: its right side awaits or yields, which a switch cannot hold back',
     ]);
