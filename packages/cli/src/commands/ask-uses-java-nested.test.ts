@@ -88,7 +88,7 @@ describe('variance ask uses over a Java type declared in another', () => {
     expect(out).toMatch(new RegExp(`^${QUALIFIED_USER.replaceAll('.', '\\.')}:6 — read$`, 'm'));
   });
 
-  it('keeps the outer type its own answer: its member of another name is not read through the nested type', async () => {
+  it('reads a member of the outer type through the outer type alone, not through the nested type', async () => {
     checkout(NESTED);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
