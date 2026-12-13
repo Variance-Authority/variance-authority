@@ -198,7 +198,7 @@ impl<'a> World<'a> {
             Language::Python => crate::resolve_python::resolve(self, from, request),
             Language::Rust => crate::resolve_rust::resolve(self, from, request, item),
             Language::Swift => crate::resolve_swift::resolve(self, from, request),
-            Language::Java | Language::Kotlin => crate::resolve_jvm::resolve(self, from, request, tried),
+            Language::Java | Language::Kotlin => crate::resolve_jvm::resolve(self, from, request, item, tried),
             _ => Vec::new(),
         }
     }

@@ -27,7 +27,7 @@ describe('what a JVM file asks for', () => {
     ].join('\n'));
 
     // `Shadow` is imported, `T` and `Inner` are the file's own, and each hides a same-package type of its name.
-    expect(java.requests.map((request) => request.value)).toEqual([
+    expect(java.requests.filter((request) => request.item !== true).map((request) => request.value)).toEqual([
       'a.c.Shadow', 'a.b.Base', 'a.b.Helper', 'a.b.Mark', 'a.b.Util', 'a.b.Runnable', 'a.b.Ref', 'a.b.Clock',
     ]);
     expect(java.requests.find((request) => request.value === 'a.b.Util')?.line).toBe(6);
@@ -42,7 +42,34 @@ describe('what a JVM file asks for', () => {
       '',
     ].join('\n'));
 
-    expect(java.requests.map((request) => request.value)).toEqual(['a.b.Config', 'a.b.Object', 'a.b.Point']);
+    expect(java.requests.filter((request) => request.item !== true).map((request) => request.value)).toEqual(['a.b.Config', 'a.b.Object', 'a.b.Point']);
+  });
+
+  it('asks for each prefix of a qualified name a Java body writes, as an item bound to its last part, unless a value or an imported type heads it', () => {
+    const java = readJava([
+      'package com.example.app;',
+      'import a.c.Shadow;',
+      'public class Inline {',
+      '    private final int first = com.example.util.Numbers.one();',
+      '    private com.example.util.Counter counter = new com.example.util.Counter();',
+      '    private Ledger ledger; private Shadow.Inner held;',
+      '    int two() {',
+      '        ledger.books.post(); this.counter.add(); switch (held) { case Shadow.Inner p -> p.x.y(); default -> {} }',
+      '        return com.example.util.Numbers.TWO;',
+      '    }',
+      '}',
+      '',
+    ].join('\n'));
+
+    const items = java.requests.filter((request) => request.item === true);
+    expect(items.map((request) => [request.value, request.bindings[0]?.local, request.line])).toEqual([
+      ['com.example', 'example', 4],
+      ['com.example.util', 'util', 4],
+      ['com.example.util.Numbers', 'Numbers', 4],
+      ['com.example.util.Counter', 'Counter', 5],
+      ['com.example.util.Numbers.TWO', 'TWO', 9],
+    ]);
+    expect(items.every((request) => request.guessed === true)).toBe(true);
   });
 
   it('reads the annotation a package-info file puts on its package', () => {
