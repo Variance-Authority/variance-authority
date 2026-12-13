@@ -163,7 +163,7 @@ export async function answerConfigless(
     // flag long and needs nothing configured. Naming the file is still allowed,
     // for the run that happened somewhere else.
     case 'covering': {
-      const [{ answerGaps, answerSays, coveringAnswer, formatCoveringAnswer }, { evidenceGapText, GapRefusal }] = await Promise.all([
+      const [{ answerGaps, answerSays, coveringAnswer, formatCoveringAnswer }, { evidenceGapText }] = await Promise.all([
         import('./covering-suites.js'),
         import('./evidence-gap.js'),
       ]);
@@ -176,18 +176,7 @@ export async function answerConfigless(
           for (const gap of answerGaps(answer)) streams.err(`${evidenceGapText(gap)}\n`);
         }
       } catch (error) {
-        // A program reading JSON is told which refusal this is on the stream it
-        // parses; the sentence still goes to stderr, for the person.
-        const gap = error instanceof GapRefusal ? error.gap : undefined;
-        if (parsed.format === 'json' && error instanceof OperatorError && error.kind !== undefined) {
-          streams.out(`${JSON.stringify({ refused: error.kind, ...(gap === undefined ? {} : { gap }) })}\n`);
-        }
-        // The person reads the run that would answer it under the sentence.
-        if (gap !== undefined) {
-          const kind = (error as OperatorError).kind;
-          throw new OperatorError(`${(error as Error).message}\n${evidenceGapText(gap)}`, { ...(kind === undefined ? {} : { kind }), cause: error });
-        }
-        throw error;
+        return reportRefusal(error, parsed, streams);
       }
       return EXIT_CLEAN;
     }
@@ -233,18 +222,7 @@ export async function answerConfigless(
       try {
         streams.out(formatCoverage(await coverage(parsed, textOver), parsed.format));
       } catch (error) {
-        if (parsed.format === 'json' && error instanceof OperatorError && error.kind !== undefined) {
-          streams.out(`${JSON.stringify({ refused: error.kind })}\n`);
-        }
-        const { GapRefusal, evidenceGapText } = await import('./evidence-gap.js');
-        if (error instanceof GapRefusal) {
-          const directory = parsed.root === process.cwd() ? '' : ` from \`${parsed.root}\``;
-          throw new OperatorError(
-            `${error.message}\n${evidenceGapText(error.gap)}\nRun the commands${directory} and then ask coverage again.`,
-            { kind: 'unrecorded', cause: error },
-          );
-        }
-        throw error;
+        return reportRefusal(error, parsed, streams);
       }
       return EXIT_CLEAN;
     }
@@ -422,4 +400,24 @@ export async function answerConfigless(
 /** One JSON line a row, each written as it is reached. */
 function* linesOf(rows: Iterable<unknown>): Generator<string, void, undefined> {
   for (const row of rows) yield `${JSON.stringify(row)}\n`;
+}
+
+/** Both commands print the gap on stderr. Covering also gives it in JSON. */
+async function reportRefusal(
+  error: unknown,
+  { command, format, root }: Pick<Extract<Configless, { command: 'covering' | 'coverage' }>, 'command' | 'format' | 'root'>,
+  streams: Pick<Streams, 'out'>,
+): Promise<never> {
+  if (!(error instanceof OperatorError)) throw error;
+  const { GapRefusal, evidenceGapText } = await import('./evidence-gap.js');
+  const { kind } = error;
+  const gap = error instanceof GapRefusal ? error.gap : undefined;
+  if (format === 'json' && kind !== undefined) {
+    const detail = command === 'covering' && gap !== undefined ? { gap } : {};
+    streams.out(`${JSON.stringify({ refused: kind, ...detail })}\n`);
+  }
+  if (gap === undefined) throw error;
+  const directory = root === process.cwd() ? '' : ` from \`${root}\``;
+  const retry = command === 'coverage' ? `\nRun the fetch commands${directory} and then ask coverage again.` : '';
+  throw new OperatorError(`${error.message}\n${evidenceGapText(gap)}${retry}`, { ...(kind === undefined ? {} : { kind }), cause: error });
 }

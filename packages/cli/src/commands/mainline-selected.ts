@@ -58,6 +58,16 @@ export async function selectMainline(
   return { share, cacheRoot, ...(named === undefined ? {} : { named }) };
 }
 
+/** The explicit command used when reading a suite's published record. */
+export function shareFetchCommand(suite: string): string {
+  return `variance share --suite ${suite}`;
+}
+
+/** A fetch can ask the share when its configuration and mainline have both resolved. */
+export function selectedShareFetch(suite: string, selection: MainlineSelection): string | undefined {
+  return selection.share === undefined || selection.named === undefined ? undefined : shareFetchCommand(suite);
+}
+
 /**
  * {@link selectMainline} for a read that goes to a fetched record without
  * `mainlineBase`: the mainline's name, to hand it. Nothing when none was chosen
@@ -71,11 +81,12 @@ export async function selectedMainline(root: string, declared: DeclaredSuite | u
 
 async function mainlineForRecord(
   root: string, declared: DeclaredSuite | undefined,
-): Promise<{ readonly selected: string | null | undefined; readonly shareConfigured: boolean }> {
-  if (declared?.carry !== 'share') return { selected: undefined, shareConfigured: false };
+): Promise<{ readonly selected: string | null | undefined; readonly fetchCommand?: string }> {
+  if (declared?.carry !== 'share') return { selected: undefined };
   const mainline = await selectMainline(root);
-  if ('unconfigured' in mainline) return { selected: null, shareConfigured: false };
-  return { selected: mainline.named?.name, shareConfigured: mainline.share !== undefined };
+  if ('unconfigured' in mainline) return { selected: null };
+  const fetchCommand = selectedShareFetch(declared.name, mainline);
+  return { selected: mainline.named?.name, ...(fetchCommand === undefined ? {} : { fetchCommand }) };
 }
 
 /**
@@ -112,21 +123,21 @@ export async function selectedRecord(root: string, suite: string | undefined, de
 }
 
 /**
- * {@link selectedRecord}, its origin when a layer holds it, and whether a
- * configured share can be asked for the suite. A checkout's own record
- * answers first, so that path has no share to ask.
+ * {@link selectedRecord}, its origin when a layer holds it, and the command
+ * to fetch a configured share. A checkout's own record answers first.
  */
 export async function selectedRecordOf(
   root: string,
   suite: string | undefined,
   declared: DeclaredSuite | undefined,
   options: { readonly beneath?: boolean } = {},
-): Promise<{ readonly file: string; readonly origin?: RecordOrigin; readonly shareConfigured: boolean }> {
+): Promise<{ readonly file: string; readonly origin?: RecordOrigin; readonly fetchCommand?: string }> {
   const selection = await import('@variance-authority/sense/test-selection');
   const own = selection.testCoverageFile(root, { suite });
   const beneath = options.beneath === true && selection.mainlineHanded(root, suite);
-  if (!beneath && (await recordHeld(own))) return { file: own, origin: 'own', shareConfigured: false };
-  const { selected, shareConfigured } = await mainlineForRecord(root, declared);
+  if (!beneath && (await recordHeld(own))) return { file: own, origin: 'own' };
+  const { selected, fetchCommand } = await mainlineForRecord(root, declared);
   const nearest = selection.nearestRecord(root, { suite, selected, beneath: options.beneath });
-  return nearest.origin === 'own' ? { file: nearest.file, shareConfigured } : { ...nearest, shareConfigured };
+  const held = nearest.origin === 'own' ? { file: nearest.file } : nearest;
+  return fetchCommand === undefined ? held : { ...held, fetchCommand };
 }

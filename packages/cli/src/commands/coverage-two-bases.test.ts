@@ -10,7 +10,7 @@ import { main } from '../bin.js';
 import type { Config } from '../config.js';
 import { frame, suiteEntry } from '../share-entries.js';
 import { lineCellOf } from '../share-lines.js';
-import type { Coverage } from './coverage.js';
+import { coverage, type Coverage } from './coverage.js';
 import { BEFORE, DISCOUNTS, cloneOf, git } from './mainline-fixture.js';
 
 /**
@@ -164,6 +164,11 @@ describe('coverage in a checkout with no record', () => {
         expect(none.code).toBe(2);
         expect(JSON.parse(none.out)).toEqual({ refused: 'unrecorded' });
         expect(none.err).not.toContain('variance share --suite');
+
+        const covering = await ask(['covering', '--root', checkout, '--file', 'src/total.ts', '--suite', 'unit', '--format', 'json']);
+        expect(covering.code).toBe(2);
+        expect(JSON.parse(covering.out)).toMatchObject({ refused: 'unrecorded', gap: { next: [] } });
+        expect(covering.err).not.toContain('variance share --suite');
       }
       await writeFile(settings, JSON.stringify({ suites, share: share() }));
 
@@ -179,10 +184,15 @@ describe('coverage in a checkout with no record', () => {
       expect(elsewhere.code).toBe(2);
       expect(elsewhere.err).toContain(`from \`${cold}\``);
       expect(commands(elsewhere.err)).toEqual(['variance share --suite unit']);
+      const usedByReview = await coverage({ command: 'coverage', root: cold, suite: 'unit', format: 'json' }, undefined)
+        .catch((error: unknown) => error);
+      expect(usedByReview).toMatchObject({ kind: 'unrecorded' });
+      expect((usedByReview as Error).message).not.toContain('Run the fetch commands');
 
       process.chdir(cold);
-      const all = await ask(['coverage', '--packages']);
+      const all = await ask(['coverage', '--packages', '--format', 'json']);
       expect(all.code).toBe(2);
+      expect(JSON.parse(all.out)).toEqual({ refused: 'unrecorded' });
       expect(commands(all.err).sort()).toEqual(['variance share --suite e2e', 'variance share --suite unit']);
 
       const shared = await ask(['coverage', '--suite', 'unit']);

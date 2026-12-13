@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { parseExecutionIndex } from '@variance-authority/distill';
 import { OperatorError } from '../exit.js';
+import { shareFetchCommand } from './mainline-selected.js';
 import { suiteRecord } from './suite-record.js';
 import {
   caseSectionsAt,
@@ -103,12 +104,14 @@ export async function defaultExecutionFile(
 export async function recordedExecutionFile(
   root: string,
   suite?: string,
-  record?: string,
+  record?: string | { readonly at: string; readonly fetchCommand?: string },
 ): Promise<string> {
-  const file = await defaultExecutionFile(root, suite, record);
+  const selected = typeof record === 'object' ? record : undefined;
+  const file = selected?.at ?? (await defaultExecutionFile(root, suite, typeof record === 'string' ? record : undefined));
   if (keepsCases(file)) return file;
+  const command = selected === undefined ? await shareCommand(root, suite) : selected.fetchCommand;
   throw new OperatorError(
-    `nothing is recorded in \`${root}\`: no run left a per-case index in \`${file}\`, so no case can be named.${await fetchable(root, suite)}`,
+    `nothing is recorded in \`${root}\`: no run left a per-case index in \`${file}\`, so no case can be named.${fetchAdvice(command)}`,
     { kind: 'unrecorded' },
   );
 }
@@ -121,18 +124,17 @@ export async function recordedExecutionFile(
  * is asked, and which the reader knows of already.
  */
 export async function fetchable(root: string, suite: string | undefined): Promise<string> {
-  const command = await shareCommand(root, suite);
+  return fetchAdvice(await shareCommand(root, suite));
+}
+
+function fetchAdvice(command: string | undefined): string {
   return command === undefined ? '' : ` \`${command}\` fetches the mainline's record of it.`;
 }
 
-/** The command that fetches the mainline's record of `suite`, when the root config gives it to the share. */
-export async function shareCommand(root: string, suite: string | undefined): Promise<string | undefined> {
-  return shareCommandFor(await declaredSuite(root, suite));
-}
-
-/** The fetch command for a suite the reader has already resolved. */
-export function shareCommandFor(suite: DeclaredSuite | undefined): string | undefined {
-  return suite?.carry === 'share' ? `variance share --suite ${suite.name}` : undefined;
+/** The explicit fetch when the suite's declaration gives it to the share. */
+async function shareCommand(root: string, suite: string | undefined): Promise<string | undefined> {
+  const declared = await declaredSuite(root, suite);
+  return declared?.carry === 'share' ? shareFetchCommand(declared.name) : undefined;
 }
 
 /**
