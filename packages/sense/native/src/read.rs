@@ -346,7 +346,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         members,
         binding_members,
         member_declarations,
-        member_uses: member_uses_in(&parsed.program, &lines),
+        member_uses: member_uses_in(&parsed.program, scoping, &lines),
         own_uses: own_uses_in(&parsed.program, scoping, &lines),
         unknown: (!reasons.is_empty()).then(|| reasons.join("; ")),
         not_held: false,
