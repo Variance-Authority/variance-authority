@@ -123,7 +123,7 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[Member]) -> Vec<St
         if site.is_type {
             let file = BTreeSet::from([site.at.as_str()]);
             let home = (!site.by.is_empty()).then_some(site.by.as_str());
-            if let Some(Imported { imports, own }) = imported(asking, member, home, &file, &file).filter(|found| !found.imports.is_empty()) {
+            if let Some(Imported { imports, own }) = imported(asking, "Imported", member, home, &file, &file).filter(|found| !found.imports.is_empty()) {
                 lines.extend([String::new(), format!("`{}.{member}`, declared at {}:{}, is imported by its own name:", site.on, site.at, site.line)]);
                 lines.extend(imports.into_iter().chain(own));
             }
@@ -207,7 +207,9 @@ fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
     let (bound, declaring): (Vec<_>, Vec<_>) = selected.iter().copied().partition(|held| is_bound(&held.kind));
     let (opening, mut rest) = if declaring.is_empty() { (kept_lines(name, &bound, surface), Vec::new()) } else { (kept_lines(name, &declaring, surface), kept_lines(name, &bound, surface)) };
     let home = (!first.by.is_empty()).then_some(first.by.as_str());
-    let Imported { imports, own } = imported(asking, name, home, &files, &files_of(&declaring))?;
+    // Java's own package names its type with no import, so its uses are not called imports.
+    let verb = if first.reach.as_deref() == Some("package") { "Named" } else { "Imported" };
+    let Imported { imports, own } = imported(asking, verb, name, home, &files, &files_of(&declaring))?;
     rest.extend(imports.into_iter().chain(own));
     Some(Keeping { first: opening, rest })
 }
@@ -219,9 +221,9 @@ struct Imported {
     own: Vec<String>,
 }
 
-/// The imports of `name` from `files`, and each line of a file that uses it
-/// where it is declared, or where it is bound.
-fn imported(asking: &Asking<'_>, name: &str, home: Option<&str>, files: &BTreeSet<&str>, declaring: &BTreeSet<&str>) -> Option<Imported> {
+/// The imports of `name` from `files`, headed by `verb`, and each line of a
+/// file that uses it where it is declared, or where it is bound.
+fn imported(asking: &Asking<'_>, verb: &str, name: &str, home: Option<&str>, files: &BTreeSet<&str>, declaring: &BTreeSet<&str>) -> Option<Imported> {
     let &Asking { owners, layers, .. } = asking;
     let asked = files.iter().map(|&file| Asked { file: file.to_owned(), name: name.to_owned() }).collect();
     let read = importers(owners, layers, &[asked]);
@@ -231,7 +233,7 @@ fn imported(asking: &Asking<'_>, name: &str, home: Option<&str>, files: &BTreeSe
         let sites = joined_sites(&[], [], &group.uses, &group.through);
         let count = Counts::of(&sites, home.unwrap_or(""));
         let split = home.map_or_else(String::new, |home| count.split(home));
-        imports.push(format!("\nImported in {}{split}.{}", places(count.certain), count.may_read(name)));
+        imports.push(format!("\n{verb} in {}{split}.{}", places(count.certain), count.may_read(name)));
         list_kinds(&mut imports, asking, home, sites);
     }
     let mut own = Vec::new();
@@ -286,6 +288,7 @@ fn private_reach(held: &DeclaredName, surface: Surface<'_>) -> String {
     match held.reach.as_deref() {
         Some("file") => ", so nothing outside that file can import it".into(),
         Some("module") => ", so only its module and the modules inside it can name it".into(),
+        Some("package") => ", so only its package can name it".into(),
         Some("underscore" | "all") => {
             let file = &held.at;
             let query = format!(r"\b{}\b", held.name);

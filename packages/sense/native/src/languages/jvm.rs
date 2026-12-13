@@ -10,6 +10,8 @@
 //!
 //! A Java file's own package is asked for one name at a time: each name the
 //! body uses where a type can stand, which Java's filename rule makes a file.
+//! A package it imports on demand, `import p.*;`, is asked for the same names,
+//! each as an item, so a name the package does not hold finds nothing.
 //! A Kotlin file asks for its whole package, because a top-level function or
 //! property it calls may live in any file there, and which one says only that
 //! file's declarations, which no reader of this file sees.
@@ -20,6 +22,7 @@ use tree_sitter::{Node, Tree};
 
 use super::shape::{Binding, Export, Kind, Read, Request};
 use super::{declaration, file_private, kind_of, line_of, named_children, preorder, text_of};
+use crate::grammar::Grammar;
 use crate::harvest::SourceSymbol;
 
 /// The suffix that makes a request name a package directory rather than a file.
@@ -34,9 +37,15 @@ struct Gathering {
     package: Option<String>,
     /// The simple names single-type imports bind, which hide a same-package type.
     imported: HashSet<String>,
+    /// What a Java file imports on demand, `p` for `import p.*;`, asked for each
+    /// simple name the body uses once the body is read.
+    on_demand: Vec<String>,
+    /// The file's language, which says how far a declaration it does not
+    /// publish reaches.
+    grammar: Grammar,
 }
 
-pub fn read(source: &str, tree: &Tree, id: &str) -> Read {
+pub fn read(source: &str, tree: &Tree, grammar: Grammar) -> Read {
     let root = tree.root_node();
     let mut held = Gathering {
         requests: Vec::new(),
@@ -45,19 +54,29 @@ pub fn read(source: &str, tree: &Tree, id: &str) -> Read {
         broken: false,
         package: None,
         imported: HashSet::new(),
+        on_demand: Vec::new(),
+        grammar,
     };
 
     walk(root, source, &mut held);
-    if id == "java" {
+    if grammar == Grammar::Java {
         let body = named_types(root, source, &held.imported);
         if let Some(package) = held.package.take() {
-            for (name, line) in body.types {
-                want(&mut held, &format!("{package}.{name}"), &name, line, false);
+            for (name, line) in &body.types {
+                want(&mut held, &format!("{package}.{name}"), name, *line, false, false);
+            }
+        }
+        // An on-demand import brings in the types of its package the body names,
+        // as the file's own package does. Each is an item, so it lands only on
+        // the file of that name: `String` or a type of another import is silence.
+        for package in std::mem::take(&mut held.on_demand) {
+            for (name, line) in &body.types {
+                want(&mut held, &format!("{package}.{name}"), name, *line, true, true);
             }
         }
         for (parts, line) in body.qualified {
             for depth in 2..=parts.len() {
-                want(&mut held, &parts[..depth].join("."), &parts[depth - 1], line, true);
+                want(&mut held, &parts[..depth].join("."), &parts[depth - 1], line, true, false);
             }
         }
     }
@@ -70,6 +89,7 @@ pub fn read(source: &str, tree: &Tree, id: &str) -> Read {
             Some(held.exports)
         },
         unknown: held.broken.then(|| {
+            let id = if grammar == Grammar::Java { "java" } else { "kotlin" };
             format!("did not parse cleanly as {id}, so what it imports may be incomplete.")
         }),
         ..Read::default()
@@ -93,7 +113,7 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
             "package_declaration" => held.package = dotted(child, source),
             "package_header" => {
                 if let Some(name) = dotted(child, source) {
-                    want(held, &format!("{name}{WHOLE_PACKAGE}"), "*", line, false);
+                    want(held, &format!("{name}{WHOLE_PACKAGE}"), "*", line, false, false);
                 }
             }
 
@@ -117,16 +137,19 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
                     .map(|part| text_of(part, source).to_string());
                 let last = name[name.rfind('.').map_or(0, |at| at + 1)..].to_string();
                 let value = if wide {
+                    if held.grammar == Grammar::Java {
+                        held.on_demand.push(name.clone());
+                    }
                     format!("{name}{WHOLE_PACKAGE}")
                 } else {
                     held.imported.insert(alias.clone().unwrap_or_else(|| last.clone()));
                     name.clone()
                 };
-                want(held, &value, alias.as_deref().unwrap_or(&last), line, false);
+                want(held, &value, alias.as_deref().unwrap_or(&last), line, false, false);
             }
 
             _ => {
-                if let Some(name) = declared(child, source).filter(|_| !file_private(child, source, &FILE_PRIVATE)) {
+                if let Some(name) = declared(child, source).filter(|_| reach(child, source, held.grammar).is_none()) {
                     held.exports.push(Export {
                         exported: Some(name.clone()),
                         local: Some(name),
@@ -141,16 +164,14 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
 }
 
 /// Every top-level declaration, each with the `/** */` block above it.
-pub fn declarations(tree: &Tree, source: &str) -> Vec<SourceSymbol> {
+pub fn declarations(tree: &Tree, source: &str, grammar: Grammar) -> Vec<SourceSymbol> {
     let children = named_children(tree.root_node());
     (0..children.len())
         .filter_map(|at| {
             let node = children[at];
             let name = declared(node, source)?;
             let mut symbol = declaration(&children, at, name, kind_of(node.kind())?, source, |_| false);
-            if file_private(node, source, &FILE_PRIVATE) {
-                symbol.reach = Some("file");
-            }
+            symbol.reach = reach(node, source, grammar);
             symbol.supertypes = supertypes(node, source);
             Some(symbol)
         })
@@ -213,7 +234,31 @@ pub(super) fn type_name(written: Node, source: &str) -> Option<String> {
 /// the keyword as an anonymous node that is no `visibility_modifier`.
 const FILE_PRIVATE: [&str; 1] = ["private"];
 
-fn want(held: &mut Gathering, value: &str, local: &str, line: u32, item: bool) {
+/// The Java declarations a top-level `public` publishes; without it, JLS
+/// §6.6.1 leaves the type to the files of its package.
+const JAVA_TYPES: [&str; 5] = ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"];
+
+/// How far a top-level declaration reaches when it is not published: `file`
+/// for a Kotlin `private`, `package` for a Java type without `public`, and
+/// none for one any importer can name.
+fn reach(node: Node, source: &str, grammar: Grammar) -> Option<&'static str> {
+    match grammar {
+        Grammar::Java => (JAVA_TYPES.contains(&node.kind()) && !modified(node, &["public"])).then_some("package"),
+        _ => file_private(node, source, &FILE_PRIVATE).then_some("file"),
+    }
+}
+
+/// Whether a Java `declaration` carries any of `words` among its modifiers,
+/// which Java's grammar writes as anonymous tokens of `modifiers`.
+pub(super) fn modified(declaration: Node, words: &[&str]) -> bool {
+    named_children(declaration).into_iter().filter(|child| child.kind() == "modifiers").any(|modifiers| {
+        let mut cursor = modifiers.walk();
+        let found = modifiers.children(&mut cursor).any(|modifier| words.contains(&modifier.kind()));
+        found
+    })
+}
+
+fn want(held: &mut Gathering, value: &str, local: &str, line: u32, item: bool, binds: bool) {
     if value.is_empty() || !held.seen.insert(value.to_string()) {
         return;
     }
@@ -231,6 +276,7 @@ fn want(held: &mut Gathering, value: &str, local: &str, line: u32, item: bool) {
         // repository's packages from the platform's.
         guessed: true,
         item,
+        binds,
     });
 }
 
@@ -390,7 +436,8 @@ fn ends_wide(text: &str) -> bool {
 }
 
 /// Declarations a file publishes to its package and to anything importing it,
-/// unless [`FILE_PRIVATE`] keeps one.
+/// unless [`FILE_PRIVATE`] keeps one to its file, or a missing Java `public`
+/// to its package.
 pub(super) const DECLARATIONS: [&str; 9] = [
     "class_declaration",
     "interface_declaration",
