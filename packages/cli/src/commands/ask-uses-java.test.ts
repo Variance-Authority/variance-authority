@@ -78,6 +78,45 @@ const LEDGERS = {
   ].join('\n'),
 };
 
+const STATIC_WILD = 'app/src/main/java/q/StaticWild.java';
+const NESTED_WILD = 'app/src/main/java/q/NestedWild.java';
+
+/** Two on-demand imports of a type's members, which are not packages. */
+const ON_DEMAND = {
+  'settings.gradle': "include 'lib', 'app'\n",
+  'lib/build.gradle': "plugins { id 'java' }\n",
+  'app/build.gradle': "plugins { id 'java' }\n",
+  'lib/src/main/java/p/Units.java': 'package p;\n\npublic final class Units {\n    public static int toCm(int inches) { return inches * 254 / 100; }\n}\n',
+  'lib/src/main/java/p/Limits.java':
+    'package p;\n\npublic final class Limits {\n    public static final class PagedReadLimits {\n        public static final int MAX_PAGE = 100;\n    }\n}\n',
+  [STATIC_WILD]: 'package q;\nimport static p.Units.*;\nclass StaticWild { int n = toCm(3); }\n',
+  [NESTED_WILD]: 'package q;\nimport p.Limits.*;\nclass NestedWild { int n = PagedReadLimits.MAX_PAGE; }\n',
+};
+
+describe('variance ask over an on-demand import of a Java type', () => {
+  it('reaches the type from a static and a type import on demand of its members', async () => {
+    checkout(ON_DEMAND);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const statics = await run(['ask', 'discover', '--from', STATIC_WILD]);
+    expect(statics.code).toBe(EXIT_CLEAN);
+    expect(statics.out).toMatch(/^1 lib\/src\/main\/java\/p\/Units\.java$/m);
+
+    const nested = await run(['ask', 'discover', '--from', NESTED_WILD]);
+    expect(nested.code).toBe(EXIT_CLEAN);
+    expect(nested.out).toMatch(/^1 lib\/src\/main\/java\/p\/Limits\.java$/m);
+  });
+
+  it('lists a static import on demand as an import of its type', async () => {
+    checkout(ON_DEMAND);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Units']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toMatch(new RegExp(`^${STATIC_WILD.replaceAll('.', '\\.')}:2\\b`, 'm'));
+  });
+});
+
 describe('variance ask uses over a Java type', () => {
   it('lists the lines of a Java consumer that name an imported class, and not its comment, its string or its import', async () => {
     checkout(LEDGERS);

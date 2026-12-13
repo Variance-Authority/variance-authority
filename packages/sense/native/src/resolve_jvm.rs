@@ -133,24 +133,55 @@ pub(crate) fn index(world: &World) -> Index {
     Index { roots, root_of, modules }
 }
 
-/// Every file a JVM import could mean: a whole package, the file the longest
-/// prefix names, or, for a Kotlin name that is no file, every Kotlin file of its package.
+/// Every file a JVM import could mean: a whole package, the file of the type
+/// whose members an on-demand import takes, the file the longest prefix names,
+/// or, for a Kotlin name that is no file, every Kotlin file of its package.
 /// Only a root whose directory for a package holds a JVM file is asked for a
 /// file there, so a lookup costs the package's copies, never the world's root
 /// count. A file appearing where a probe found none can change the answer, so
 /// each probe that missed goes to `tried`: each prefix's file, in the roots
-/// that hold that prefix's package. A package no root holds is not witnessed.
+/// that hold that prefix's package. A package directory no root holds is not
+/// witnessed: a name asked for as a type's file is witnessed as that file.
 pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<String>) -> Vec<String> {
     let index = world.jvm_index();
     if let Some(package) = request.strip_suffix(WHOLE_PACKAGE) {
         let directory = package.replace('.', "/");
-        tried.extend(index.holding_package(&directory).map(|root| at(root, &directory)));
-        return sources_in(world, index.holding_package(&directory), &directory).filter(|path| *path != from).map(str::to_owned).collect();
+        let roots: Vec<&str> = index.holding_package(&directory).collect();
+        if !roots.is_empty() {
+            tried.extend(roots.iter().map(|root| at(root, &directory)));
+            return sources_in(world, roots.into_iter(), &directory).filter(|path| *path != from).map(str::to_owned).collect();
+        }
+        // `import a.B.*` and `import static a.B.*` take a package's types or a type's members, and in
+        // one compilation a name is a package or a type, never both, so a
+        // name no root holds as a package is asked for as the type's file.
+        // Kotlin's package fallback is not taken: the name was a type's, never
+        // a function's in a file of another name. A name of one segment is
+        // no type's: a type in the unnamed package cannot be imported.
+        let segments: Vec<&str> = package.split('.').collect();
+        if segments.len() < 2 {
+            return Vec::new();
+        }
+        return in_file(world, index, from, &segments, tried).unwrap_or_default();
     }
     let segments: Vec<&str> = request.split('.').collect();
-    // The longest prefix that is a file: `a.b.C.Inner` is the file `a/b/C`.
-    // A dotted name never means a file in a root's own directory: a type in
-    // the unnamed package cannot be imported.
+    if let Some(found) = in_file(world, index, from, &segments, tried) {
+        return found;
+    }
+    // Kotlin's exception: the name was never a filename. Its package is.
+    if segments.len() > 1 {
+        let directory = segments[..segments.len() - 1].join("/");
+        let kotlin: Vec<&str> = sources_in(world, index.holding_package(&directory), &directory).filter(|path| path.ends_with(".kt")).collect();
+        if !kotlin.is_empty() {
+            return kotlin.into_iter().filter(|path| *path != from).map(str::to_owned).collect();
+        }
+    }
+    Vec::new()
+}
+
+/// The file the longest prefix of `segments` names: `a.b.C.Inner` is the file
+/// `a/b/C`. A dotted name never means a file in a root's own directory: a type
+/// in the unnamed package cannot be imported. Each probe that missed goes to `tried`.
+fn in_file(world: &World, index: &Index, from: &str, segments: &[&str], tried: &mut Vec<String>) -> Option<Vec<String>> {
     let shallowest = if segments.len() > 1 { 2 } else { 1 };
     for depth in (shallowest..=segments.len()).rev() {
         let relative = segments[..depth].join("/");
@@ -165,18 +196,10 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<
             }
         }
         if !copies.is_empty() {
-            return nearest(index, from, copies);
+            return Some(nearest(index, from, copies));
         }
     }
-    // Kotlin's exception: the name was never a filename. Its package is.
-    if segments.len() > 1 {
-        let directory = segments[..segments.len() - 1].join("/");
-        let kotlin: Vec<&str> = sources_in(world, index.holding_package(&directory), &directory).filter(|path| path.ends_with(".kt")).collect();
-        if !kotlin.is_empty() {
-            return kotlin.into_iter().filter(|path| *path != from).map(str::to_owned).collect();
-        }
-    }
-    Vec::new()
+    None
 }
 
 /// The copies of one name the importer would compile against. A build puts a
