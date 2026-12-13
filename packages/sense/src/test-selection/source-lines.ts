@@ -37,6 +37,8 @@ export interface TransformSourceMap {
   readonly sources: readonly (string | null)[];
   /** Prefixed to every relative entry in `sources`, when the producer set one. */
   readonly sourceRoot?: string;
+  /** The source text the build used, when it was embedded in the map. */
+  readonly sourcesContent?: readonly (string | null)[];
 }
 
 /**
@@ -176,7 +178,7 @@ export function recordedFrame(
     const whole = wholeFile(file, original);
     if (whole !== undefined) return whole;
   }
-  const candidate = originalFile(map, file) ?? file;
+  const candidate = originalFile(map, file)?.file ?? file;
   const text = translated && sourcesOf(map, file, candidate).size > 0 ? readable(original, candidate) : undefined;
   if (text === undefined) {
     return { file, extentOf: sourceLines(code, undefined, file), sourceDigest: digestString(code), text: code };
@@ -237,10 +239,17 @@ export function rawFrame(
   const read = onDisk(file, original);
   const disk = read !== undefined && handedTexts(read).includes(code) ? read : undefined;
   const map = disk === undefined ? undefined : builtMap(disk, file, original);
-  const source = map === undefined ? undefined : originalFile(map, file);
-  if (source !== undefined && !NODE_MODULES.test(source) && include(source)) {
+  const source = originalFile(map, file);
+  if (map !== undefined && source !== undefined && !NODE_MODULES.test(source.file) && include(source.file)) {
     const frame = recordedFrame(code, map, file, original);
-    if (frame.file === source) return frame;
+    const embedded = Array.isArray(map.sourcesContent) ? map.sourcesContent[source.index] : undefined;
+    if (frame.file === source.file) {
+      if (typeof embedded !== 'string') return frame;
+      if (embedded === frame.text) {
+        const verifiedSource = digestString(JSON.stringify([map.mappings, map.sources, map.sourceRoot, frame.sourceDigest]));
+        return { ...frame, verifiedSource };
+      }
+    }
   }
   if (!include(file)) return undefined;
   // `onDisk` reads no file under `node_modules`: that one is read here only to see it is there.
@@ -253,6 +262,8 @@ export function rawFrame(
 
 /** A {@link RecordedFrame} as {@link rawFrame} cuts it. */
 export interface RawFrame extends RecordedFrame {
+  /** The map's identity when it embeds exactly the authored text this frame names. */
+  readonly verifiedSource?: string;
   /** The file is on disk, and the text handed over is not it: something changed it first. */
   readonly changed?: true;
 }
@@ -326,7 +337,7 @@ function wholeFile(file: string, original: (path: string) => string): RecordedFr
 }
 
 /**
- * The file a map says the text was written in, when it says one and only one.
+ * The authored file and its source slot when a map names one file.
  *
  * For a package consumed as a build the host names `dist/thing.js`, and its
  * map leads {@link sourceLines} to lines of `src/thing.ts`. Following it for
@@ -346,11 +357,16 @@ function wholeFile(file: string, original: (path: string) => string): RecordedFr
  * case: a TypeScript or JSX transform emits a map whose one source is the
  * module itself, and there is nothing to follow.
  */
-function originalFile(map: TransformSourceMap | undefined, file: string): string | undefined {
+function originalFile(
+  map: TransformSourceMap | undefined,
+  file: string,
+): { readonly file: string; readonly index: number } | undefined {
   if (map === undefined || map.mappings === '') return undefined;
-  const named = map.sources.filter((source): source is string => source !== null && source !== '');
-  const path = named.length === 1 ? sourcePath(map, file, named[0]!) : undefined;
-  return path === file ? undefined : path;
+  const named = map.sources.flatMap((source, index) => source === null || source === '' ? [] : [{ source, index }]);
+  if (named.length !== 1) return undefined;
+  const { source, index } = named[0]!;
+  const path = sourcePath(map, file, source);
+  return path === undefined || path === file ? undefined : { file: path, index };
 }
 
 /** The indexes of `map.sources` that resolve to `file`, read beside `generated`. */

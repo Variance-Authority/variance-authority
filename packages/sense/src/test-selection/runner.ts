@@ -252,7 +252,7 @@ export interface RegisterRecordingOptions {
   /**
    * Which loaded files are product source. When absent: JavaScript and
    * TypeScript inside the checkout, less test and spec files and dependencies.
-   * Output the filter would exclude can still be accepted when its map identifies a product source.
+   * Output the filter would exclude can be accepted when its map embeds the current product source.
    */
   readonly include?: (file: string) => boolean;
   /**
@@ -297,9 +297,10 @@ export function registerRecording(options: RegisterRecordingOptions = {}): Modul
       if (!mayTake(file, () => acceptsLoaded)) return loaded;
       const code = textOf(loaded.source);
       const original = (at: string) => (at === file ? code : readFileSync(at, 'utf8'));
-      // A loaded path the caller already includes keeps its existing map behavior.
+      // The map alone can admit output only when it proves the current source text.
       const captured = placeModule(
-        recording.root, file, code, (source) => acceptsLoaded || include(source), options.unprobed, recording.mode, original,
+        recording.root, file, code, (source) => acceptsLoaded || include(source),
+        options.unprobed, recording.mode, original, !acceptsLoaded,
       );
       return captured === undefined ? loaded : { ...loaded, source: captured.code };
     },

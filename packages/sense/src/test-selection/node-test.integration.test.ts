@@ -36,7 +36,7 @@ async function record(asked: Readonly<Record<string, string>> = {}): Promise<{ c
   return { coverageFile, stderr, passed };
 }
 
-async function compileMappedLabel(): Promise<string> {
+async function compileMappedLabel(source = resolve(fixture, 'src/mapped-label.ts'), inlineSources = true): Promise<string> {
   const dist = resolve(fixture, 'dist');
   await mkdir(dist, { recursive: true });
   const output = await mkdtemp(resolve(dist, 'mapped-'));
@@ -44,7 +44,7 @@ async function compileMappedLabel(): Promise<string> {
   await execute(process.execPath, [
     resolve(repository, 'node_modules/typescript/bin/tsc'),
     '--ignoreConfig', '--target', 'ES2022', '--module', 'ESNext', '--sourceMap', '--outDir', output,
-    resolve(fixture, 'src/mapped-label.ts'),
+    ...(inlineSources ? ['--inlineSources'] : []), source,
   ]);
   return resolve(output, 'mapped-label.js');
 }
@@ -100,6 +100,38 @@ describe('node:test, through @variance-authority/sense/node-test', () => {
   ])('runs a test whose build map names %s', async (_label, map) => {
     const built = await compileMappedLabel();
     await writeFile(`${built}.map`, JSON.stringify({ version: 3, mappings: 'AAAA', ...map }));
+    const { coverageFile, stderr, passed } = await record({ FIXTURE_MAPPED: built });
+    expect(passed, stderr).toBe(true);
+    const index = decodeExecutionIndex(await readFile(coverageFile));
+    expect(coveringTests(index, { file: at('src/mapped-label.ts'), line: 2 })).toEqual([]);
+  });
+
+  it.each([
+    ['before the run', false, undefined],
+    ['during the run', true, undefined],
+    ['with its embedded map text removed during the run', true, 'remove'],
+    ['with newer text in its map during the run', true, 'replace'],
+  ])('refuses mapped attribution when source moves %s', async (_label, inFlight, changeMap) => {
+    const directory = await mkdtemp(resolve(fixture, 'src/stale-'));
+    temporary.push(directory);
+    const input = resolve(directory, 'mapped-label.ts');
+    const original = await readFile(resolve(fixture, 'src/mapped-label.ts'), 'utf8');
+    await writeFile(input, original);
+    const built = await compileMappedLabel(input);
+    if (!inFlight) await writeFile(input, `export function unrelated() { return 'other'; }\n${original}`);
+
+    const { coverageFile, stderr, passed } = await record({
+      FIXTURE_MAPPED: built,
+      ...(inFlight ? { FIXTURE_CHANGE_SOURCE: input } : {}),
+      ...(changeMap === undefined ? {} : { FIXTURE_CHANGE_MAP: `${built}.map`, FIXTURE_MAP_CHANGE: changeMap }),
+    });
+    expect(passed, stderr).toBe(true);
+    const index = decodeExecutionIndex(await readFile(coverageFile));
+    expect(coveringTests(index, { file: at(relative(fixture, input)), line: 2 })).toEqual([]);
+  });
+
+  it('leaves excluded output with no embedded source text unrecorded', async () => {
+    const built = await compileMappedLabel(undefined, false);
     const { coverageFile, stderr, passed } = await record({ FIXTURE_MAPPED: built });
     expect(passed, stderr).toBe(true);
     const index = decodeExecutionIndex(await readFile(coverageFile));

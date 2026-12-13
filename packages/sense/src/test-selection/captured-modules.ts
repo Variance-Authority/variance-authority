@@ -64,6 +64,7 @@ export function planModule(
   include: (file: string) => boolean,
   original: (path: string) => string = readOriginal,
   unprobed?: (file: string) => boolean,
+  requireSourceProof = false,
 ): PlannedModule | undefined {
   // A module outside the checkout has no project path to be marked under.
   const marks = unprobed && ((file: string) => insideRoot(root, file) && unprobed(file));
@@ -75,12 +76,15 @@ export function planModule(
       ? include
       : (file: string) => (marks(file) || include(file)) && (!pathMarked || insideRoot(root, file));
   const frame = rawFrame(code, path, accepts, original);
-  if (frame === undefined) return undefined;
+  const proof = requireSourceProof ? frame?.verifiedSource : undefined;
+  if (frame === undefined || (requireSourceProof && proof === undefined)) return undefined;
   const at = projectPath(root, path);
   // `unprobed` wins, because a probe in a module whose functions leave the
   // process throws where it lands.
   const marked = marks !== undefined && (marks(frame.file) || marks(path));
-  return { frame, file: projectPath(root, frame.file), id: marked ? markedId(at, code) : moduleId(at, code), marked };
+  // For a module admitted through its map, the map is part of the text identity.
+  const identity = proof === undefined ? code : `${code}\0${proof}`;
+  return { frame, file: projectPath(root, frame.file), id: marked ? markedId(at, identity) : moduleId(at, identity), marked };
 }
 
 /** What {@link planModule} decided: the file the regions are read under, the id the probes report, and whether it is marked rather than probed. */
@@ -137,10 +141,16 @@ export function placeModule(
   unprobed: ((file: string) => boolean) | undefined,
   mode: InstrumentMode | undefined,
   original: (path: string) => string = readOriginal,
+  requireSourceProof = false,
 ): Captured | undefined {
-  if (mode === 'loads') return placeModule(root, path, code, never, loadsAll(root, include, unprobed), undefined, original);
-  const plan = planModule(root, path, code, include, original, unprobed);
-  if (plan === undefined) return undefined;
+  if (mode === 'loads') {
+    return placeModule(root, path, code, never, loadsAll(root, include, unprobed), undefined, original, requireSourceProof);
+  }
+  const plan = planModule(root, path, code, include, original, unprobed, requireSourceProof);
+  return plan === undefined ? undefined : placePlan(code, plan, mode);
+}
+
+function placePlan(code: string, plan: PlannedModule, mode: Exclude<InstrumentMode, 'loads'> | undefined): Captured {
   const { frame, file, id } = plan;
   const { sourceDigest } = frame;
   const changed = frame.changed === undefined ? {} : { changed: frame.changed };
@@ -301,15 +311,14 @@ async function deriveModule(
     if (isMissing(error)) return undefined;
     throw error;
   }
-  const code = handedTexts(disk).find((text) => digestOf(text) === digest);
-  if (code === undefined) {
-    return { file, id, sourceDigest: digestString(disk), instrumented: false, blocks: [] };
-  }
-  // Every name the transform could have accepted, because it did accept one:
-  // the module reported, so it was instrumented or marked under one of them.
+  // The reporting module was accepted under one of the names its frame reads.
   const original = heldOriginal(path, disk);
-  const captured = marked === MARKED
-    ? markModule(root, path, code, () => true, original)
-    : captureModule(root, path, code, () => true, mode, original);
-  return captured?.module;
+  const unprobed = marked === MARKED ? () => true : undefined;
+  const texts = handedTexts(disk);
+  const sameText = texts.find((code) => digestOf(code) === digest);
+  for (const code of sameText === undefined ? texts : [sameText]) {
+    const plan = planModule(root, path, code, () => true, original, unprobed, sameText === undefined);
+    if (plan?.id === id) return placePlan(code, plan, mode === 'loads' ? undefined : mode).module;
+  }
+  return { file, id, sourceDigest: digestString(disk), instrumented: false, blocks: [] };
 }

@@ -1139,7 +1139,7 @@ Each function has one place in your runner:
   newer. `include` narrows which files count as product source. The default
   includes JavaScript and TypeScript inside the checkout and excludes test
   files and dependencies. Output the filter would otherwise exclude can still
-  be recorded when its source map identifies an accepted source file.
+  be recorded when its source map embeds the matching text of an accepted source file.
   `unprobed` names the files a probe cannot sit in, as it does on the Vitest seam.
   It also cuts the test file being observed, statement by statement, so each
   case records [which of its lines reached each region](#record-which-test-line-reached-a-region).
@@ -1309,7 +1309,9 @@ that map, so what they hand back maps to its sources rather than to the file. A
 transforms' map leads back to the file; a Jest transformer that composed the
 build's map instead has the file probed before it, without a warning. The
 `node:test` recorder and `registerRecording` probe the JavaScript that Node
-evaluates and record its cases on the authored source lines.
+evaluates and record its cases on the authored source lines. To record output
+the Node filter otherwise excludes, emit maps with their source text. For
+TypeScript, enable `sourceMap` and `inlineSources`.
 
 A module reports the id it was instrumented under: its repository-relative path
 and a digest of the text the regions were cut from, `src/cart/total.ts@<digest>`.
