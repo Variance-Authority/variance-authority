@@ -13,6 +13,12 @@
 //! A Kotlin file asks for its whole package, because a top-level function or
 //! property it calls may live in any file there, and which one says only that
 //! file's declarations, which no reader of this file sees.
+//!
+//! A Java body may also name a type by its package, `com.example.Foo.bar()`,
+//! with no import. Nothing in the text says which part is the type, so every
+//! prefix of two parts or more is asked for as an item, bound to its last
+//! part, and lands only on the file it names exactly. A name a value, a type
+//! of the file's own or an import heads is no package, so it asks for nothing.
 
 use std::collections::HashSet;
 
@@ -48,9 +54,17 @@ pub fn read(source: &str, tree: &Tree, id: &str) -> Read {
     };
 
     walk(root, source, &mut held);
-    if let Some(package) = held.package.take() {
-        for (name, line) in named_types(root, source, &held.imported) {
-            want(&mut held, &format!("{package}.{name}"), &name, line);
+    if id == "java" {
+        let body = named_types(root, source, &held.imported);
+        if let Some(package) = held.package.take() {
+            for (name, line) in body.types {
+                want(&mut held, &format!("{package}.{name}"), &name, line, false);
+            }
+        }
+        for (parts, line) in body.qualified {
+            for depth in 2..=parts.len() {
+                want(&mut held, &parts[..depth].join("."), &parts[depth - 1], line, true);
+            }
         }
     }
 
@@ -85,7 +99,7 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
             "package_declaration" => held.package = dotted(child, source),
             "package_header" => {
                 if let Some(name) = dotted(child, source) {
-                    want(held, &format!("{name}{WHOLE_PACKAGE}"), "*", line);
+                    want(held, &format!("{name}{WHOLE_PACKAGE}"), "*", line, false);
                 }
             }
 
@@ -114,7 +128,7 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
                     held.imported.insert(alias.clone().unwrap_or_else(|| last.clone()));
                     name.clone()
                 };
-                want(held, &value, alias.as_deref().unwrap_or(&last), line);
+                want(held, &value, alias.as_deref().unwrap_or(&last), line, false);
             }
 
             _ => {
@@ -205,7 +219,7 @@ pub(super) fn type_name(written: Node, source: &str) -> Option<String> {
 /// the keyword as an anonymous node that is no `visibility_modifier`.
 const FILE_PRIVATE: [&str; 1] = ["private"];
 
-fn want(held: &mut Gathering, value: &str, local: &str, line: u32) {
+fn want(held: &mut Gathering, value: &str, local: &str, line: u32, item: bool) {
     if value.is_empty() || !held.seen.insert(value.to_string()) {
         return;
     }
@@ -222,30 +236,108 @@ fn want(held: &mut Gathering, value: &str, local: &str, line: u32) {
         // Always. See the module doc: nothing in the statement separates this
         // repository's packages from the platform's.
         guessed: true,
-        item: false,
+        item,
     });
 }
 
+/// What a Java body names, as [`named_types`] reads it.
+struct Body {
+    /// Each simple name used where a type can stand, once, with its first line.
+    types: Vec<(String, u32)>,
+    /// Each qualified name a package may head, as its parts, with its line.
+    qualified: Vec<(Vec<String>, u32)>,
+}
+
 /// Each name a Java file uses where a type can stand, once, with the line it
-/// is first used on, as [`typed_names`] reads them. A name the file declares, as a type or a type
-/// parameter, or binds by a single-type import is left out: either hides a
-/// same-package type of that name.
-fn named_types(root: Node, source: &str, imported: &HashSet<String>) -> Vec<(String, u32)> {
+/// is first used on, as [`typed_names`] reads them, and each qualified name it
+/// writes, as [`qualified_at`] finds them. A name the file declares, as a type
+/// or a type parameter, or binds by a single-type import is left out of the
+/// first: either hides a same-package type of that name. Those, and a value
+/// the file declares, are left out of the second where they head a name:
+/// a name in scope is no package.
+fn named_types(root: Node, source: &str, imported: &HashSet<String>) -> Body {
     let mut used: Vec<Node> = Vec::new();
+    let mut chains: Vec<Node> = Vec::new();
     let mut own: HashSet<String> = HashSet::new();
+    let mut values: HashSet<String> = HashSet::new();
     preorder(root, |node| {
         own.extend(declared(node, source));
         if node.kind() == "type_parameter" {
             own.extend(named_children(node).into_iter().filter(|child| child.kind() == "type_identifier").map(|name| text_of(name, source).to_owned()));
         }
-        typed_names(node, &mut used)
+        values.extend(valued(node).into_iter().map(|name| text_of(name, source).to_owned()));
+        let entered = typed_names(node, &mut used);
+        if entered {
+            chains.extend(named_children(node).into_iter().filter(|child| qualified_at(node, *child)));
+        }
+        entered
     });
     let mut seen = HashSet::new();
-    used.into_iter()
+    let types = used
+        .into_iter()
         .map(|node| (text_of(node, source), node))
         .filter(|(name, _)| !own.contains(*name) && !imported.contains(*name) && seen.insert(*name))
         .map(|(name, node)| (name.to_owned(), line_of(node)))
-        .collect()
+        .collect();
+    let qualified = chains
+        .into_iter()
+        .filter_map(|chain| {
+            let mut parts = Vec::new();
+            parted(chain, source, &mut parts).then_some((parts, line_of(chain)))
+        })
+        .filter(|(parts, _)| {
+            let head = parts[0].as_str();
+            !own.contains(head) && !imported.contains(head) && !values.contains(head)
+        })
+        .collect();
+    Body { types, qualified }
+}
+
+/// Whether `child` of `parent` is a whole qualified name: a type, a field
+/// access, which a call's receiver also is, or an annotation's name, and not
+/// the left part of a longer one.
+fn qualified_at(parent: Node, child: Node) -> bool {
+    match child.kind() {
+        "scoped_type_identifier" => parent.kind() != "scoped_type_identifier",
+        "field_access" => parent.kind() != "field_access" || parent.child_by_field_name("object").map(|object| object.id()) != Some(child.id()),
+        "scoped_identifier" => matches!(parent.kind(), "marker_annotation" | "annotation"),
+        _ => false,
+    }
+}
+
+/// The parts of a qualified name, pushed onto `parts`, when each is a plain
+/// name: `this`, a call or a type argument inside one makes it no package's.
+fn parted(node: Node, source: &str, parts: &mut Vec<String>) -> bool {
+    let (left, right) = match node.kind() {
+        "identifier" | "type_identifier" => {
+            parts.push(text_of(node, source).to_owned());
+            return true;
+        }
+        "field_access" => (node.child_by_field_name("object"), node.child_by_field_name("field")),
+        "scoped_identifier" => (node.child_by_field_name("scope"), node.child_by_field_name("name")),
+        "scoped_type_identifier" => {
+            let plain: Vec<Node> = named_children(node).into_iter().filter(|part| !matches!(part.kind(), "marker_annotation" | "annotation")).collect();
+            (plain.first().copied(), plain.get(1).copied().filter(|_| plain.len() == 2))
+        }
+        _ => return false,
+    };
+    match (left, right) {
+        (Some(left), Some(right)) => parted(left, source, parts) && parted(right, source, parts),
+        _ => false,
+    }
+}
+
+/// The names `node` declares as values: a field, a local, a parameter, an
+/// enum constant, a resource or a pattern variable.
+fn valued(node: Node) -> Vec<Node> {
+    match node.kind() {
+        "variable_declarator" | "formal_parameter" | "catch_formal_parameter" | "enum_constant" | "resource" | "enhanced_for_statement" | "instanceof_expression" => {
+            node.child_by_field_name("name").into_iter().collect()
+        }
+        "inferred_parameters" => named_children(node).into_iter().filter(|child| child.kind() == "identifier").collect(),
+        "lambda_expression" => identifier(node.child_by_field_name("parameters")).into_iter().collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// The nodes of `node`'s own children that name a type where a Java body can
