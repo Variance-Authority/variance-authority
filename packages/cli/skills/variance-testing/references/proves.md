@@ -13,12 +13,14 @@ condition made `true` or `false`; a continuation or handler is skipped. Each
 condition, operator and value of a function's own code is broken on its own
 too, a fine break: a condition negated, `&&` and `||` swapped, a comparison at
 its edge, a number bumped, a call statement or an object's property removed.
+An `always taken` break considers the cases that took the branch and those that
+entered the nearest enclosing region with a unique match in the recording.
+This includes cases that reached the condition and took the other side.
 `--name <name>` asks one test of the file, and `--source <path>` breaks only the
 regions of one source file; `--function <name>` breaks only one function, or the functions inside a scope as `covering --function` reads it, and gives that function the whole cap of 20; the three compose. Under Vitest and Jest the breaks share a few
 runs: the file is served with each break behind a switch of its own, its tests
-are split across as many runs as go at once, and each test that entered a
-break is repeated in its run once per break its attempt with nothing broken
-reached, with that switch on alone, and once more with nothing broken after
+are split across as many runs as go at once, and each candidate test is
+repeated in its run once per break its attempt with nothing broken reached, with that switch on alone, and once more with nothing broken after
 each group of those and after the last. A break
 those runs cannot judge gets a run of its own, fewest other tests first, up to
 20 breaks: one reached as its module loads, in a hook outside any test or in a
@@ -42,9 +44,9 @@ passes there with its function entered reads `not judged`, one that never
 entered it reads `not reached`, and only a stop gives a verdict. A fine break a
 shared run went quiet or exited under was reached there, so a pass in its run
 of its own reads as a region's does. Under a runner without the seam a line under the rows counts the
-fine breaks not tried. A run of its own serves every
-test that entered the region, and four such runs go at once, and the run with
-nothing broken goes as wide. Runs at once that collide, as a Playwright
+fine breaks not tried. A run of its own serves the break under the same command
+and reads what happened to that break's candidate tests. Up to four such runs go
+at once, and the run with nothing broken goes as wide. Runs at once that collide, as a Playwright
 `webServer` on a fixed port or one build folder does, leave a test stopped, or
 with no record, in some of its copies. The run with nothing broken then goes once more, alone, and
 when that run keeps more tests, every run of the ask goes one at a time, and so
@@ -73,9 +75,10 @@ ran to its deadline, and the answer says so under its rows.
 
 ## What each row says
 
-Each row is one break, named by what it changed: how many of the tests that
-entered its region failed under it or proved it, and the names of those that
-survived it. Which of the two it counts depends on how much the break took.
+Each row names one break and shows how many of its candidate tests failed or
+proved it, along with the names of those that survived. A passing candidate
+reads `not reached` when the run records that it missed the break. Which
+failure count the row shows depends on what the break changes.
 
 The break of a whole region, `returns nothing`, `skipped` or `always taken`,
 counts the tests that `failed`, wherever they stopped, as
