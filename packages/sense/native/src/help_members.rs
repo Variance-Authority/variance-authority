@@ -315,27 +315,25 @@ fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [Member]) 
     // A container nested in another, `Outer.Middle`, is written as the name an
     // import of any of its parts binds, followed by the parts after it: as
     // `Outer.Middle` through `Outer`, and as `Middle` through `Middle`. Each
-    // part is asked once, with its origin, the path up to it and the parts
-    // after it. A binding answers a part only when the types its import
-    // reaches, as the resolver reads them, are that path, so
+    // part is asked once, with its origin, the types around it and the parts
+    // after it. A binding answers a part only when the types its import passes
+    // through, as the resolver reads them, are the types around it, so
     // `import p.Outer.Foo.Builder;` binds `Outer.Foo.Builder` and never a
-    // sibling `Outer.Bar.Builder` that shares the simple name.
+    // sibling `Outer.Bar.Builder` that shares the simple name. The part itself
+    // is the walk's to match, through any name a re-export gives it.
     let mut parts: Vec<(usize, String, String)> = Vec::new();
     let mut asked: HashMap<String, HashMap<String, HashSet<usize>>> = HashMap::new();
     for (origin, (at, on)) in origins.iter().enumerate() {
         let names: Vec<&str> = on.split('.').collect();
         for (index, part) in names.iter().enumerate() {
-            let path = names[..=index].join(".");
-            parts.push((origin, path, names[index + 1..].iter().map(|after| format!(".{after}")).collect()));
+            parts.push((origin, names[..index].join("."), names[index + 1..].iter().map(|after| format!(".{after}")).collect()));
             asked.entry(at.clone()).or_default().entry((*part).to_owned()).or_default().insert(parts.len() - 1);
         }
     }
     let mut unread: Vec<BTreeSet<String>> = vec![BTreeSet::new(); origins.len()];
     for one in importers_from(owners, layers, asked).taken {
-        let (origin, path, after) = &parts[one.origin];
-        let mut reached = enclosing_types(&one.taken.key, &origins[*origin].0);
-        reached.push(&one.taken.name);
-        if reached.join(".") != *path { continue; }
+        let (origin, around, after) = &parts[one.origin];
+        if enclosing_types(&one.taken.key, &origins[*origin].0).join(".") != *around { continue; }
         if !uses_read(&one.taken.at) { unread[*origin].insert(one.taken.at); continue; }
         // A name read off a namespace is `ns.Props`, which no member-use row writes.
         if one.taken.through.is_some() || one.local.is_empty() { continue; }
