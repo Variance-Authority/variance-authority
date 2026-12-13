@@ -337,18 +337,13 @@ to hold still.
 snapshot.environment.inputs.stabilization  // 'v1:…', or undefined
 ```
 
-Every baseline is stored under an environment key: a hash of every render
-input — engine, viewport, fonts, and the rest — that produced it, so two
-captures are only compared when they agree on what made them. That key comes
-in two forms:
+The recipe is part of the recorded rendering inputs. A changed recipe
+can require a new paint. If the store returns a baseline, the run still
+compares the images and names the differing fields.
 
-- **The full key also pins the device's pixel ratio.** It is for the raster
-  baseline only a matching device can reproduce.
-- **The semantic key omits the pixel ratio.** Layout does not change between a
-  retina laptop and a plain CI runner.
-
-The recipe digest is a **render input** itself, in the semantic key as well as
-the full one. So:
+The full environment key includes the device pixel ratio. The semantic
+key omits it because layout uses CSS pixels. An image rendered at a
+different scale can therefore change despite equal layout measurements.
 
 - Comparing a page captured untouched with one captured under stabilization
   can report differences in the recipe, even when the UI looks identical.
@@ -495,7 +490,7 @@ twice about a second apart through the collector you would use.
 |---|---|
 | observed untouched | the render hash **changes** |
 | under the default recipe | the render hash **stays the same** |
-| the two together | different `semanticDigest`, so they are never compared |
+| the two together | the `semanticDigest` values differ because the recipes differ. The visual comparison can still use the stored image. |
 | the injected sheet | appears nowhere in the subject |
 
 And for a page nobody is using, through the route collector and the `variance` fixture:

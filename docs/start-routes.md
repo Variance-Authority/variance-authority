@@ -214,11 +214,11 @@ reported as a collection failure naming the selector it waited for. A root that
 matches nothing fails the same way. Neither becomes an empty or unchanged
 observation, and nothing falls back to capturing the spinner.
 
-**Movement** is what the route keeps doing once it has arrived. Before every
-capture, on every run, animations are pinned, GIFs are frozen, fonts and images
-are waited for, and scrollbars are hidden. There is nothing to switch on, and
-the recipe that did it is recorded with the baseline, so an image collected
-without it is never compared against one collected with it.
+**Movement** is what the route keeps doing after it arrives. By default
+the collector pins animations, freezes GIFs, waits for fonts and images,
+and hides scrollbars. It records the [stabilization recipe](stabilization.md#the-baseline-remembers).
+A later run with a different recipe can still compare the approved image
+and names the recipe change.
 
 What that cannot cover is content whose value is genuinely different each time:
 a clock, a build id, a carousel driven by a timer in JavaScript, a third-party

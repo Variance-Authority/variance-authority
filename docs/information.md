@@ -1,18 +1,14 @@
 # What every record means, and where it is kept
 
-Run `variance run` once and look at what it leaves on disk: a report at
-`.variance/report.json`, PNGs beside it, an approved baseline directory it only
-updates when you accept a change, and entries in [your cache](cache.md).
+Start with the question you need to answer, then check [which producer
+keeps that evidence](#the-named-evidence-producers). A saved CLI report,
+a test recording and a running watcher can describe the same interaction.
+Each needs its own inputs.
 
-A **subject** is one named UI state you asked for and can ask for again — a
-story, a route, a fixture, or a value — under an id that survives a rename. A
-**run** is one execution of `variance run`: it plans the subjects, captures each
-one, compares each against its baseline, and writes a **report**.
-
-Each of those outputs is tracked separately, by its own producer: the report,
-review images, approved baselines, runtime coverage, scenario paths, history
-facts, and disposable caches all keep their own identity, completeness,
-disclosure, retention, and merge rules.
+A **subject** is one named UI state you can ask for again under a stable
+id. A **run** here means one execution of `variance run`. Its report
+defaults to `.variance/report.json`. With durable retention, a separate
+store holds the baselines you approve.
 
 Read this page for the vocabulary the artifacts are written in, the verdict
 values, the keys you will meet in `report.json`, what lives in each store, how
@@ -40,7 +36,7 @@ several sections.
 | Term | What it is |
 | --- | --- |
 | **semantic snapshot** | The normalized tree a verdict is decided from, and the thing a render hash addresses. It records the subject reference, the profile and environment key it was taken under, a `renderHash` identifying the state plus separate `structureHash` and `styleHash`, the tree itself, where each winning style declaration came from, any subtrees your ignore rules excluded, and whatever the collector could not do. Ids have become structural aliases, class attributes are gone, inapplicable CSS is pruned, and the cascade is resolved to winning values — it is meant to be read. |
-| **observation** | One subject's result: its id, the verdict, one sentence saying why, the comparison, the attributed regions with their components and `file:line`, whether the image was painted or came from the cache, fonts the document declared and the renderer lacked, the independently measured signals, and what your ignores absorbed. This is what `report.observations` is a list of. |
+| **observation** | One subject's id, verdict and reason in `report.observations`. Depending on the capture it can include measured signals, image paths, regions, component names, source positions, missing fonts and the effect of ignores. |
 | **block** | One region of a module's text that control runs under exactly one condition — a condition the region around it does not imply. A function body, a branch arm, a loop body, a `catch`, the module's top level. Running a `try` body follows from running the code around it, so it is no block; running its `catch` does not, so it is. Ternaries and short-circuit operators stay inside the region that encloses them. This is not statement coverage under another name. The **block universe** is the whole set the instrument cut for one checkout under one instrumentation recipe. |
 | **crossing** | One test covering one block. The [execution record](execution-record.md) is the whole set of crossings your suite produced, in one binary file. It is a relation, not a chronology. |
 | **verdict** | The one word an observation assigns its subject: `unchanged`, `changed`, `new`, or `ignored`. [Verdicts](#verdicts) below defines each one. |
@@ -82,17 +78,19 @@ own past.
 
 ### The named evidence producers
 
-- **[Sense](../packages/sense)** builds a versioned binary index of your checkout and the execution
-  record beside it. It answers which components and tests a source change
-  reaches. See [source structures](source-structures.md) and the
-  [execution record](execution-record.md).
-- **[Eyes](eyes.md)** records what one test actually witnessed as an authored
-  Arrange–Act–Assert chronology — the UI it operated, the React work that
-  arrived alongside, the source that merely executed. It is this project's
-  own recorder and has nothing to do with any similarly named commercial
-  service.
-- **[Vantage](vantage.md)** keeps a running suite's in-flight signals in a process that
-  outlives the test, so a suite that has not finished is something to look at.
+| What you have | What produces the reading | What to open |
+| --- | --- | --- |
+| A collector and a named UI state | [`variance run`](start-cli.md) compares the captures it receives. | The configured JSON report and the files each observation names. [Searchable fields](locate.md#what-you-need) depend on what the collector supplied. |
+| A page already open in a test | [Playwright](start-playwright.md) or [Vitest Browser](start-vitest-browser.md) returns an observation to the assertion. | Read the observation or test failure. An assertion alone creates no CLI report. [Approval](start.md#run-the-first-review-loop) uses the runner. |
+| A matching checkout | [Sense](../packages/sense) indexes declarations and imports. | The [source index](source-index.md) answers what the code declares. It cannot tell you what ran. |
+| A suite with execution recording enabled | The [runner integration](selecting.md) records which regions each test executed. | The [execution record](execution-record.md) supplies test coverage and selection evidence. |
+| A test using an instrumented adapter | [Eyes](eyes.md) observes the queries and actions the adapter supports. | Read the journal. When recording is enabled and the adapter submits it, the test record keeps it under that attempt. |
+| A running suite or application | [Vantage](vantage.md) receives events from fixtures or a reporting application. | Ask the live watcher at its printed address. Its in-memory answers disappear when it stops. |
+| A live page and a region | [`sensePresentation`](presentation.md) measures relationships in that region. | The caller receives the full reading. An optional comparison signal in a report retains only the measured consequences. |
+| Several identified runs in one project | A configured [history service](history.md) receives observations and approvals. | Query the service for accumulated changes. A saved report keeps the history answers that run requested. |
+
+If a required reading is missing, [check what was collected](#reading-a-missing-section-in-your-own-report)
+before interpreting an empty answer.
 
 ## Verdicts
 
@@ -284,11 +282,11 @@ A presentation reading is taken from one live page at one locator. It is not
 addressed by subject and establishes nothing a later run is measured against,
 and what it measured lasts only as long as the caller has it.
 
-Two readings of the same locator produce relationship effects and a
-presentation-independent content identity. Those, and only those, are written
-into `report.json`, as the presentation signal on the observation you aligned
-the reading with. A pair the tool cannot compare reports its reason and no
-effects: one reading is not a transition.
+A caller comparing two readings of the same region can attach a
+[presentation signal](presentation-reference.md) to the corresponding
+observation. The report then keeps relationship effects and content
+information. A missing side cannot describe a transition. If neither
+side has layout findings, the signal is absent.
 
 ## What crosses process and service boundaries
 
@@ -582,7 +580,7 @@ A suite big enough to split runs `variance run --subjects <glob>` once per CI
 job and ends with N artifacts. Merge them by naming them:
 
 ```bash
-variance report shard-1.json shard-2.json shard-3.json
+npm exec -- variance report shard-1.json shard-2.json shard-3.json
 ```
 
 `variance ask`, `variance push` and `variance comment` take the same list, so a
@@ -612,7 +610,7 @@ subject is in exactly one shard. See [composition](composition.md).
 Execution records fold the same way, from the command line:
 
 ```bash
-variance journeys shard-1.bin shard-2.bin --into .variance/journeys
+npm exec -- variance journeys shard-1.bin shard-2.bin --into .variance/journeys
 ```
 
 The fold unions the records in any order and refuses shards with differing

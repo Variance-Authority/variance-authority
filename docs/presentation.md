@@ -35,8 +35,12 @@ verdict or screenshot approval, use the visual-regression path in
 
 ## Follow one relationship through an edit
 
-Assume a page containing repeated work items, where one item appears out of step
-with the rest.
+Serve the original and edited versions of the queue at two addresses.
+This example uses `http://localhost:5173/queue` and
+`http://localhost:5174/queue`. Replace both with your own URLs. Use the
+same viewport, signed-in state, data and item order on each. Both versions
+need a main landmark named `Work queue`. Use your application's ready
+condition in place of the example's `queue-ready` test id.
 
 ```bash
 npm install --save-dev @variance-authority/presentation @playwright/test
@@ -62,6 +66,7 @@ import {
 
 test('the drifting queue item is brought back to its peers', async ({ page }) => {
   await page.goto('http://localhost:5173/queue');
+  await expect(page.getByTestId('queue-ready')).toBeVisible();
 
   const subject = page.getByRole('main', { name: 'Work queue' });
   const before = await sensePresentation(page, subject, {
@@ -120,14 +125,19 @@ cases.
 
 ### Edit, return to the state, and read again
 
-Remove the overlay before continuing, change your own source, and let Playwright
-return to the same state.
+Clear the overlay, then navigate to the edited version. Navigation also
+removes the previous measurement's stabilization stylesheet. Restore any
+filters or selections your fixture needs before checking readiness.
 
 ```ts
   await clearPresentationPaint(page);
+  await page.goto('http://localhost:5174/queue');
+  await expect(page.getByTestId('queue-ready')).toBeVisible();
+  await expect(subject).toBeVisible();
 ```
 
-Then read the same region again and compare the two reports.
+The locator resolves against the new page. Read it under the same
+subject id and compare the two reports.
 
 ```ts
   const after = await sensePresentation(page, subject, {
@@ -152,8 +162,10 @@ Then read the same region again and compare the two reports.
 });
 ```
 
-The second focus shows the relationship at the same owner after the edit. The
-comparison reports finding counts by rule beside content identity and the
+Run `npx playwright test tests/work-queue-presentation.spec.ts`. The
+second focus assumes the owner still has the same id. If the edit changed
+the structure, identify that owner again before drawing it. The comparison
+reports finding counts by rule beside content identity and the
 element, character, and repeated-object counts. Those counts stay separate from
 the findings, so fewer findings cannot hide missing or substituted information.
 

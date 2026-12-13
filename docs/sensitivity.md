@@ -41,9 +41,11 @@ band absorbs exactly one kind of thing, however large it is. A route declared
 `layout` still reports a navigation region that moved by one pixel and does not
 report a rebrand that repainted every surface on the page.
 
-`a11y` belongs to every level. A control that loses its accessible name repaints
-nothing and moves nothing, but a route test that does not check it would
-assert on the shape of the page while ignoring the shape a screen reader sees.
+Every level keeps the `a11y` band when measured. A policy cannot supply
+a missing observation. A [route capture](tutorial-ui-evidence.md#read-both-signals)
+can keep semantic evidence without comparing the browser's accessibility
+tree. For that comparison, use a [Playwright observation](start-playwright.md)
+and check the accessibility result separately from the pixels.
 
 ## What the run reports
 

@@ -22,11 +22,11 @@ A **watcher** is a small process that outlives your tests. Your suite reports to
 it as it goes; you read it from any other shell while the suite is still in
 flight. Both halves are `@variance-authority/vantage`, which arrives as a
 dependency of the packages below rather than something you install yourself.
-Start the watcher first, in its own terminal:
+Start from a working Playwright suite. Run the watcher in its own terminal.
 
 ```bash
 npm install --save-dev @variance-authority/cli @variance-authority/playwright-test
-variance watch
+npm exec -- variance watch
 ```
 
 It takes an ephemeral port and prints the one line the suite needs:
@@ -37,7 +37,7 @@ variance-authority is watching. Start the suite with this in its environment:
   VARIANCE_AUTHORITY_VANTAGE=http://127.0.0.1:53393
 ```
 
-Your suite reports through `varianceFixtures`, and nothing else:
+In your fixture module, extend the suite’s `test` with `varianceFixtures`.
 
 ```ts
 // tests/fixtures.ts
@@ -48,16 +48,18 @@ export const test = base.extend(varianceFixtures);
 export { expect };
 ```
 
-Start the suite in a second terminal with the address the watcher printed, then
-ask the watcher from a third:
+Import `test` from that module in the specs you want to see. In a second
+terminal, run the suite with the printed address. From a third terminal in
+the project, ask for the tests that reported. Replace the example address
+everywhere and use a test id from the first answer in the second query.
 
 ```bash
 VARIANCE_AUTHORITY_VANTAGE=http://127.0.0.1:53393 npx playwright test
 ```
 
 ```bash
-variance ask run-signals --at http://127.0.0.1:53393
-variance ask test-signals --test f8a1c2d3e4b5 --at http://127.0.0.1:53393
+npm exec -- variance ask run-signals --at http://127.0.0.1:53393
+npm exec -- variance ask test-signals --test f8a1c2d3e4b5 --at http://127.0.0.1:53393
 ```
 
 Questions that only read the watcher need no `variance.config.json`.
@@ -526,7 +528,10 @@ The workflow is in [inspect a live run](agent-live-run.md).
 
 ## Stop a test where you want to look at it
 
-Two calls on the `variance` fixture put a test at your disposal.
+Before pausing, use [an MCP watcher](#reading-it-from-an-agent) with
+`variance_continue` or a custom watcher that can release the test.
+The standalone CLI can list paused tests but cannot resume them.
+Two calls on the `variance` fixture control the pause.
 `variance.snapshot(note?)` sends what is here now and keeps going;
 `variance.observe(note?)` sends it and then pauses the test — page still up,
 network still whatever it was — until somebody releases it. Neither takes a line
@@ -550,7 +555,7 @@ While a test stands still the runner's clock is stopped, and when it goes on it
 has exactly the time it had before. Find the stopped tests from a shell:
 
 ```bash
-variance ask waiting --at http://127.0.0.1:53393
+npm exec -- variance ask waiting --at http://127.0.0.1:53393
 ```
 
 Releasing is the one thing a one-shot shell command cannot do, because the run

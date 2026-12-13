@@ -21,9 +21,12 @@ is affordable at all.
 
 ## Every instrument varies one thing
 
-There is one rule underneath all of them: **hold everything still, vary exactly
-one thing, and read a representation cheap enough to read again.** A semantic
-snapshot is text. In the todomvc Chromium benchmark, reading the document takes
+To isolate one cause, keep the other inputs fixed. With an
+[A/B comparison](a-b-testing.md), give the two arms the same environment.
+With an approved baseline, check whether the renderer or fonts changed
+as well as the code. Repeating a semantic reading costs less than
+repainting in the following measurement. A semantic snapshot is text.
+In the todomvc Chromium benchmark, reading the document takes
 3.0 ms and painting the same page in the same process takes 54.0 ms: **roughly
 eighteen times as much**. Each figure is a per-story mean over one pass of that
 suite's eighteen stories, on one machine and one Chromium. Both the timings and
@@ -42,7 +45,7 @@ style, and Chromium adds geometry and the raster.
 
 | instrument                                                              | varies                  | holds                  | names                                                                         |
 | ----------------------------------------------------------------------- | ----------------------- | ---------------------- | ----------------------------------------------------------------------------- |
-| **baseline comparison**                                                 | the revision            | the subject, the world | a component, a band, a `file:line`                                            |
+| **baseline comparison** | the revision | the subject and the intended rendering environment | a verdict and, when attributed, a component and source location |
 | **[`again`](flakiness.md#what-still-gets-through-and-how-it-is-found)** | time                    | the world              | `unstable`, with the component and band that changed                          |
 | **[`alone`](flakiness.md#test-order-and-shared-state)**                 | the world               | time                   | `order-dependent`, and `accept` refuses it                                    |
 | **[composition](composition.md)**                                       | the subject             | the revision           | echoes, divergences, and why each component changed                           |
@@ -50,10 +53,9 @@ style, and Chromium adds geometry and the raster.
 | **[history](history.md)**                                               | the run                 | the subject            | recurrence, sweeps-since, and [drift](history.md#how-far-a-token-has-drifted) |
 | **the engine**                                                          | the observer            | everything             | which tier can decide, and which cannot see it                                |
 
-Each row is a controlled experiment, and the discipline of one variable is what
-lets the answer be a sentence instead of a probability. It is also why the rows
-compose: `again` and `alone` vary opposite things, so running both on one changed
-subject partitions three causes that arrive identically.
+The table describes the controls to aim for. If the environment also
+changed, a single comparison cannot isolate the revision's effect.
+Use `again` to investigate time and `alone` to check for shared state.
 
 History is the one instrument whose evidence crosses runs. It contributes
 recurrence and drift only when configuration names an endpoint and token and
@@ -136,32 +138,25 @@ on its own.
 
 | instrument                                                | the question                                                  | what it needs                                                         |
 | --------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------- |
-| **[Eyes](eyes.md)**                                       | which elements did this test address, and who rendered them?  | the React Testing Library or Playwright already in the suite          |
-| **[Vantage](vantage.md)**                                 | what is this run reporting, while it is still running?        | one environment variable, and a process to watch from                 |
-| **[scenarios](scenarios.md)**                             | at which Act did two executions stop agreeing?                | a scenario named in the test that already walks it                    |
-| **[journeys](journeys.md)**                               | which path through the source did this execution take?        | a build with the probes compiled in, and nothing else for one process |
-| **[divergence](composition.md#one-input-two-renderings)** | one props digest, more than one rendering — from which input? | two renderings in one run, which a suite is usually already producing |
+| **[Eyes](eyes.md)** | Which elements did this test address? | An installed adapter for React Testing Library or Playwright and a recording run to retain the journal. |
+| **[Vantage](vantage.md)** | What is the live suite reporting? | A listener, reporting fixtures or a custom reporter, and its address in the suite's environment. |
+| **[scenarios](scenarios.md)** | At which act did two executions differ? | Named starting states and authored steps with a semantic snapshot at each stage. |
+| **[journeys](journeys.md)** | Which source regions did this execution cover? | An instrumented build and a runner configured to collect the probes. |
+| **[divergence](composition.md#one-input-two-renderings)** | Did the same props produce different renderings? | Two readings of a component with comparable props and rendering digests. |
 
 None of them writes a baseline, an approval, a history row or an exit code.
 
 ## One vocabulary across all three stages
 
-The stages hand each other the same three things — a **component**, a **band**,
-and a **`file:line`** — which is what makes the chain readable end to end
-rather than three separate tools.
+A component and a band can connect a comparison to a repeated reading.
+For example, `Clock (content)` identifies a difference in the text of
+`Clock`. A component can change position between runs while keeping its
+name, which makes that name useful for tracing recurring changes.
 
-- A verdict resolves to a component and a band, because a document records its
-  component hashes.
-- A second reading that disagrees resolves to the same pair, so
-  `Clock (content)` is what a fix is aimed at rather than _this subject is flaky_.
-- A recurrence key is that pair, which is why it survives a viewport change and a
-  component moving down the page, and why it names a location. A key derived
-  from pixels cannot: **you cannot get from the shape of the pixels that moved
-  back to the component that moved them.**
-- The location is the line the element is _written_ on, resolved on demand
-  through the source map a development server already emits — no plugin, no
-  `jsxImportSource`, no build change of any kind
-  ([`compare-visual-review.md`](compare-visual-review.md#31-a-diff-that-names-a-component-and-a-file)).
+A pixel difference alone cannot establish the component's identity.
+Check the [available attribution](attribution.md). The build can supply
+a declaration without an exact JSX call site. Exact locations may require
+source maps or [JSX instrumentation](../packages/jsx-source).
 
 ## Where each claim is measured
 

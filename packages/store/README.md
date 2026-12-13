@@ -45,8 +45,8 @@ import { keptRaster } from '@variance-authority/store/keep';
 const root = await mkdtemp(join(tmpdir(), 'baselines-'));
 const store = createDurableStore(root);
 
-// Everything about the machine that painted the image. The sidecar keeps it,
-// and a machine that disagrees on any field is told it cannot compare.
+// The sidecar records the painter. A comparison can report which inputs
+// differ between the stored image and the new one.
 const identity = {
   renderer: 'playwright-chromium',
   engine: 'chromium@131.0.0',
