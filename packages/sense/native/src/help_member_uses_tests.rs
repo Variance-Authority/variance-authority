@@ -2,6 +2,7 @@
 
 use oxc_allocator::Allocator;
 use oxc_parser::Parser;
+use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 
 use super::member_uses_in;
@@ -10,7 +11,8 @@ use crate::read::Lines;
 fn uses(text: &str) -> Vec<(String, u32, String, String)> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, text, SourceType::ts()).parse();
-    member_uses_in(&parsed.program, &Lines::new(text))
+    let built = SemanticBuilder::new().build(&parsed.program);
+    member_uses_in(&parsed.program, built.semantic.scoping(), &Lines::new(text))
         .into_iter()
         .map(|found| (found.name, found.line, found.of, found.how))
         .collect()
@@ -78,4 +80,12 @@ fn a_class_that_implements_a_type_implements_each_instance_member_it_names() {
             one("count", 6, "Box", "implement"),
         ]
     );
+}
+
+#[test]
+fn a_type_parameter_or_a_local_type_that_shadows_a_name_names_no_type_of_it() {
+    let found = uses(
+        "import type { Scanner } from './scan';\nfunction f<Scanner>(held: Scanner) {\n  held.resolveThings();\n}\nfunction g() {\n  interface Scanner { resolveThings(): void }\n  const held: Scanner = make();\n  held.resolveThings();\n}\nclass Box<Scanner> {\n  run(held: Scanner) { held.resolveThings(); }\n}\nfunction h(held: Scanner) {\n  held.resolveThings();\n}\n",
+    );
+    assert_eq!(found, vec![one("resolveThings", 14, "Scanner", "read")]);
 }
