@@ -489,9 +489,10 @@ is placed ahead of them so a setup file that loads an instrumented module finds
 the counter factory it needs. A setup entry that names a package
 rather than a file is not a precondition, since no diff mentions it.
 
-Vitest runs `globalSetup` and its teardown in the controller. The setup files
-and product modules the controller records are preconditions. Workers record
-the cases that run the same product code.
+Vitest runs `globalSetup` and its teardown in the controller. A wrapped test
+project records its setup entries and product modules the controller observed
+before test reporting as preconditions. Test configurations that run setup in
+the same controller share those observed modules. Workers record their own cases.
 
 Under `isolate: false` a run still records every file that consumed a module as
 having covered it. A file consumes a module by running something in it: a module

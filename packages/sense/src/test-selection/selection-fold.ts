@@ -143,7 +143,7 @@ export function foldRun(
       unplaced.has(projectPath(root, file.filepath)) || run.cut.has(file.filepath) ? { ...file, complete: false } : file);
     const numbered = crossings.numbered(joined.modules);
 
-    run.collectPreconditions?.();
+    for (const collect of run.collectPreconditions?.values() ?? []) collect();
 
     // One row per path, not per project run of it: two projects that both match
     // a file are two announcements of one test file, and the snapshot is keyed

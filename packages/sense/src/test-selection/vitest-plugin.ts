@@ -196,23 +196,24 @@ export function selectionPlugin(
     configureVitest(context) {
       // Several projects can share this transform and each resolved setup list.
       const setup = context.project.config.globalSetup;
-      for (const file of setup) {
-        globalSetup.add(file);
-        if (insideRoot(root, file)) run.preconditions.add(file);
-      }
+      for (const file of setup) globalSetup.add(file);
       if (setup.length > 0) {
+        const key = configKey(resolved.configFile);
+        const preconditions = run.configs.get(key) ?? new Set<string>();
+        run.configs.set(key, preconditions);
+        for (const file of setup) if (insideRoot(root, file)) preconditions.add(file);
         // Global setup and teardown can import probed source in the controller.
         // Require the built collector as the worker shim does. A static import
         // puts its nested CommonJS requires through Vite's source transform.
         const require = createRequire(import.meta.resolve('@variance-authority/sense/vitest'));
         const collectors = require('./collectors.cjs') as typeof import('./collectors.cjs');
         const controller = collectors.attach(globalThis as { __VA__?: unknown }, false);
-        run.collectPreconditions = () => {
+        (run.collectPreconditions ??= new Map()).set(key, () => {
           for (const id of controller.registered()) {
             const module = modules.get(id);
-            if (module !== undefined) run.preconditions.add(resolve(root, module.file));
+            if (module !== undefined) preconditions.add(resolve(root, module.file));
           }
-        };
+        });
       }
       seedInBanner(context.vitest);
       // At the start and not at `configResolved`, which a project `--project`
