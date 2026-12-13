@@ -290,7 +290,8 @@ pub(crate) fn uses_read(file: &str) -> bool {
 
 /// Each declaration of `name` on a named container given its uses: the
 /// member-use rows of member `name` whose type is written as the container, in
-/// the declaring file, or as the name an import of it binds, in a file that
+/// the declaring file, or as the name an import of it or of a container it is
+/// nested in binds, followed by the parts after that one, in a file that
 /// imports it.
 fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [Member]) {
     // One origin per declaring file and container, which several declarations can share.
@@ -310,12 +311,26 @@ fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [Member]) 
     for (origin, (at, on)) in origins.iter().enumerate() {
         written.entry(at.clone()).or_default().entry(on.clone()).or_default().insert(origin);
     }
+    // A container nested in another, `Outer.Middle`, is written as the name an
+    // import of any of its parts binds, followed by the parts after it: as
+    // `Outer.Middle` through `Outer`, and as `Middle` through `Middle`. Each
+    // part is asked once, with its origin and the parts after it.
+    let mut parts: Vec<(usize, String)> = Vec::new();
+    let mut asked: HashMap<String, HashMap<String, HashSet<usize>>> = HashMap::new();
+    for (origin, (at, on)) in origins.iter().enumerate() {
+        let names: Vec<&str> = on.split('.').collect();
+        for (index, part) in names.iter().enumerate() {
+            parts.push((origin, names[index + 1..].iter().map(|after| format!(".{after}")).collect()));
+            asked.entry(at.clone()).or_default().entry((*part).to_owned()).or_default().insert(parts.len() - 1);
+        }
+    }
     let mut unread: Vec<BTreeSet<String>> = vec![BTreeSet::new(); origins.len()];
-    for one in importers_from(owners, layers, written.clone()).taken {
-        if !uses_read(&one.taken.at) { unread[one.origin].insert(one.taken.at); continue; }
+    for one in importers_from(owners, layers, asked).taken {
+        let (origin, after) = &parts[one.origin];
+        if !uses_read(&one.taken.at) { unread[*origin].insert(one.taken.at); continue; }
         // A name read off a namespace is `ns.Props`, which no member-use row writes.
         if one.taken.through.is_some() || one.local.is_empty() { continue; }
-        written.entry(one.taken.at).or_default().entry(one.local).or_default().insert(one.origin);
+        written.entry(one.taken.at).or_default().entry(format!("{}{after}", one.local)).or_default().insert(*origin);
     }
     let mut crossings: Vec<Crossing> = written
         .keys()
