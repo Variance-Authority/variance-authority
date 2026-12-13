@@ -191,7 +191,7 @@ later runs. The client below uses the same project, `shop`.
 
 The CLI needs a unique run id and its commit to record the run. A later
 `variance accept` against that report records separate approvals. Check
-both the accepted subjects and the count recorded by history. The approved
+the CLI output for the accepted ids and the count history recorded. The approved
 images live in your configured baseline store. Drift totals use the
 approval records in history.
 

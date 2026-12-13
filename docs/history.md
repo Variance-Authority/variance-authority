@@ -64,11 +64,12 @@ Check that the startup message lists `http://127.0.0.1:7788` and the
 database path. Leave the service running. `VARIANCE_HISTORY_DB` chooses the
 database file — `variance-history.db` in the working directory by default —
 `VARIANCE_HISTORY_PORT` the port (`7788`), and `VARIANCE_HISTORY_HOST` the
-interface it binds (`127.0.0.1`). The
-[`@variance-authority/server` reference](https://variance-authority.dev/reference/packages/server)
-has the HTTP surface and the backend interface.
+interface it binds (`127.0.0.1`).
 
-In a second terminal, open the project's
+In the second terminal, [check the connection with a churn query](../packages/server/README.md#check-that-it-is-up).
+On a fresh database, `runs` and `changedRuns` are both zero.
+
+Open the project's
 [`variance.config.json`](start-cli.md). Point `history` at the address the
 service printed.
 
@@ -98,7 +99,7 @@ Check the run for warnings about the history service. For GitHub Actions,
 GitLab CI and Bitbucket Pipelines the CLI can read the id and commit as
 a pair from the job. Without a pair it records nothing.
 
-To check one approval, use a new or changed id from this report that
+To record an approval, use a new or changed id from this report that
 you have [reviewed](start.md#run-the-first-review-loop). For example,
 if the report shows the intended empty checkout, run the following
 in the second terminal.
@@ -112,6 +113,11 @@ The configured baseline store holds the approved image. The history database
 in the first terminal holds the approval for `shop` and `local-1`. A
 `history:` warning can mean the image was saved without a matching history
 entry. Check the service and the run id before relying on drift totals.
+
+The history API counts approved changes in [churn](../packages/server/README.md#write-a-run-and-read-it-back).
+It has no HTTP route to read an individual approval. If your review service
+recorded the decision and you configured `review` and a matching `share` token,
+use [`variance ask decisions --subject checkout/empty`](changelog.md#reading-it-back-from-your-machine).
 
 ## What a run writes
 
@@ -151,15 +157,14 @@ Compare the total with the largest single step. For example, if
 `--va-space-3` increases from 12px to 20px in eight approved changes of
 1px each, the token value has increased by 8px across those reviews.
 
-If you keep [durable baselines](changelog.md#two-homes-because-there-are-two-kinds-of-baseline),
-look up the affected component's approvals. Replace `Card` with its name.
+If you committed the approval message or approved in the review service,
+look up the [baseline changes](changelog.md#two-homes-because-there-are-two-kinds-of-baseline) for your component. Replace `Card` with its name.
 
 ```bash
 npm exec -- variance changelog --component Card --limit 50
 ```
 
-This reads approval messages committed to Git or the review service's
-records. Use deployment records to identify which commits shipped. Check
+Use deployment records to identify which commits shipped. Check
 the released app to confirm what users saw.
 
 ### How often a component changes

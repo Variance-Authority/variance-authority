@@ -13,11 +13,9 @@ change*, *has this page been reading differently from itself for a month*, or
 *what has `--va-space-3` drifted to across eleven approved edits* — those are
 questions about a record, and this is the process that keeps one.
 
-A **run** — one execution of the pipeline, recorded whether or not anything
-changed — posts **observations** (one row per component whose rendered hash
-changed, on a **subject**: one named UI state you asked for and can ask for
-again) and **approvals** (a reviewer accepting one subject's observations for
-one run). It stores both, and answers eight HTTP questions over them.
+Each **run** posts **observations** when a component's hash changes in a
+**subject**, a named UI state. A reviewer can later post an **approval**
+for one subject in that run. The service counts quiet runs too.
 
 You run it: a process, a port, a database file and a token you set. No instance
 is shared between operators, nothing in this package starts it for another
@@ -68,14 +66,12 @@ variance-authority history service listening on http://127.0.0.1:7788
 
 ### Check that it is up
 
-There is no health route and no unauthenticated path: every request is
-authenticated before its path is looked at, so an unknown path and a wrong
-token get the same `401`. Probe it with a real question instead — an empty
-store answers one truthfully.
+There is no health route. Query churn for the example project, `shop`.
+With a new database, expect zero runs and zero approved changes.
 
 ```bash
 curl -sS -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
-  'http://127.0.0.1:7788/v1/churn?component=Button'
+  'http://127.0.0.1:7788/v1/churn?project=shop&component=Button'
 ```
 
 ```json
@@ -100,7 +96,7 @@ curl -sS -X POST -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
 
 ```bash
 curl -sS -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
-  'http://127.0.0.1:7788/v1/last-changed?subject=checkout&component=Button'
+  'http://127.0.0.1:7788/v1/last-changed?project=shop&subject=checkout&component=Button'
 ```
 
 ```json
@@ -114,10 +110,8 @@ curl -sS -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
 }
 ```
 
-That row reads `accepted: false` after a review, and that is the record
-behaving: the run wrote it before anybody looked at it, and accepting a subject
-posts an approval to `/v1/approvals` rather than rewriting the row. `churn`
-joins the two, which is why it can report rejected runs separately.
+The observation keeps `accepted: false` even after review. The next
+request records the approval separately, as `variance accept` does.
 
 ```bash
 curl -sS -X POST -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
@@ -126,7 +120,10 @@ curl -sS -X POST -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
   -d '{"approvals":[{"project":"shop","subject":"checkout","run":"run-2","at":"2026-03-02T10:00:00.000Z","approver":"marina"}]}'
 ```
 
-In a pipeline, `variance accept <subject>` posts that for you.
+Repeat the [churn query](#check-that-it-is-up). With only this example
+in `shop`, expect `runs: 1`, `changedRuns: 1` and `rejectedRuns: 0`.
+`/v1/approvals` accepts POST only. The server reads individual approvals
+through its backend method `approvalsOf`.
 
 ## The words in the answers
 
