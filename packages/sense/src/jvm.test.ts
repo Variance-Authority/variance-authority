@@ -98,28 +98,55 @@ describe('what a JVM file asks for', () => {
     expect(kotlin.requests.map((request) => request.value)).toEqual(['a.c.*', 'a.d.Named']);
   });
 
+  it('asks a Java package imported on demand for each type the body names, as an item whose binding is in scope, not one it declares or imports by name', () => {
+    const java = readJava('package a.b;\nimport a.c.*;\nimport a.d.Named;\nclass Thing {\n  Widget widget; Named named; Thing next;\n}\n');
+
+    const items = java.requests.filter((request) => request.item === true);
+    expect(items.map((request) => [request.value, request.bindings[0]?.local, request.line, request.binds])).toEqual([['a.c.Widget', 'Widget', 5, true]]);
+    expect(java.requests.find((request) => request.value === 'a.c.*')).toBeDefined();
+  });
+
   it('binds a Kotlin import under its alias', () => {
     const read = readKotlin('import a.c.Other as Renamed\n');
 
     expect(read.requests[0]?.bindings[0]?.local).toBe('Renamed');
   });
 
-  it('publishes the top-level declarations of either language', () => {
+  it('publishes the public top-level declarations of either language', () => {
     const java = readJava('package a;\npublic class Thing {}\ninterface Seen {}\n');
     const kotlin = readKotlin(
       'package a\n\nclass Thing\nfun parse() {}\nobject Registry\ntypealias Name = String\nval version = 1\n',
     );
 
-    expect((java.exports ?? []).map((entry) => entry.exported)).toEqual(['Thing', 'Seen']);
+    expect((java.exports ?? []).map((entry) => entry.exported)).toEqual(['Thing']);
     expect((kotlin.exports ?? []).map((entry) => entry.exported))
       .toEqual(['Thing', 'parse', 'Registry', 'Name', 'version']);
   });
 
-  it('publishes a top-level Java class whatever its modifiers, since none keeps one to its file', () => {
-    const read = readJava('package a;\n\nfinal class Thing {}\nabstract class Other {}\n');
+  it('keeps a top-level Java type without `public` to its package, and publishes a `public` one whatever its other modifiers', () => {
+    const read = readJava([
+      'package a;',
+      '',
+      'final class Thing {}',
+      'abstract class Other {}',
+      'interface Port {}',
+      'enum Mode { ON }',
+      'record Point(int x) {}',
+      '@interface Mark {}',
+      '@Deprecated public final class Open {}',
+      '',
+    ].join('\n'));
 
-    expect((read.exports ?? []).map((entry) => entry.exported)).toEqual(['Thing', 'Other']);
-    expect(read.symbols?.map(({ reach }) => reach)).toEqual([undefined, undefined]);
+    expect((read.exports ?? []).map((entry) => entry.exported)).toEqual(['Open']);
+    expect(read.symbols?.map(({ name, reach }) => ({ name, reach }))).toEqual([
+      { name: 'Thing', reach: 'package' },
+      { name: 'Other', reach: 'package' },
+      { name: 'Port', reach: 'package' },
+      { name: 'Mode', reach: 'package' },
+      { name: 'Point', reach: 'package' },
+      { name: 'Mark', reach: 'package' },
+      { name: 'Open', reach: undefined },
+    ]);
   });
 
   it('keeps a top-level Kotlin `private` to its file, and publishes an `internal` one to its module', () => {
