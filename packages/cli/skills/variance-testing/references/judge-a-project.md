@@ -178,6 +178,11 @@ treats it differently, and the cases that ran that line without it.
 
 Ask `variance covering --file <path> --line <n> --format json` for the cases
 of every suite. Use the full range when the edit spans several lines.
+Treat `not loaded` as evidence that no case reached the file when the whole
+suite ran and every expected case passed on the current text, and the recording
+setup would record the file if it ran. If the run was partial, a case stopped
+or failed, or the record's freshness or scope is unknown, mark that layer not
+judged.
 For each other layer, use the plain-run steps from
 [question 4](#4-would-a-test-notice-its-code-broken). Run the original and the
 exact edit under every file `covering --line --suite <suite>` names. Verify
@@ -198,7 +203,7 @@ Write the answer as one of the marks of [the plan's ledger](plan.md#write-every-
 | A case handed over the class without a check of the effect | *Does a test notice?*, with the name of that case |
 | The edited run fails without an assertion rejecting the changed behavior | *Does a test notice?*, with what failed |
 | No other layer runs the line, and the break was not run | *Does a test notice?*, with that evidence |
-| A layer could not be asked, `covering` says not loaded or older, the replay could not establish what ran, or a missing-input check left inputs unobserved | *Does a test notice?*, and why it could not be judged |
+| A layer could not be judged, its record is older, the replay could not establish what ran, or a missing-input check left inputs unobserved | *Does a test notice?*, and why it could not be judged |
 
 Lower layers are the place for classes of input and branches, upper layers for
 wiring, flow and what the user sees.
