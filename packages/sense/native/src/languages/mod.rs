@@ -262,8 +262,7 @@ pub fn read(language: &str, source: &str) -> Option<Read> {
         Grammar::Python => (python::read(source, &tree), python::declarations(&tree, source)),
         Grammar::Rust => (rust::read(source, &tree), rust::declarations(&tree, source)),
         Grammar::Swift => (swift::read(source, &tree), swift::declarations(&tree, source)),
-        Grammar::Java => (jvm::read(source, &tree, "java"), jvm::declarations(&tree, source)),
-        Grammar::Kotlin => (jvm::read(source, &tree, "kotlin"), jvm::declarations(&tree, source)),
+        Grammar::Java | Grammar::Kotlin => (jvm::read(source, &tree, grammar), jvm::declarations(&tree, source, grammar)),
     };
     let mut member_declarations = match grammar {
         Grammar::Java => jvm_members::members(&tree, source),

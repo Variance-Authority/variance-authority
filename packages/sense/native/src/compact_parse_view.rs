@@ -56,6 +56,7 @@ impl<'s, 'a> ParseView<'s, 'a> {
                 republishes: flag(columns.request_republishes, request),
                 guessed: flags & 1 != 0,
                 item: flags & 2 != 0,
+                binds: flags & 4 != 0,
             });
         }
         Some(Read {

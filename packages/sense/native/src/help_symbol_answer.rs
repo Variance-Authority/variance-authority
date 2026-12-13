@@ -472,6 +472,7 @@ fn block(held: &DeclaredName) -> String {
         match held.reach.as_deref() {
             Some("file") => format!("Nothing outside {} can import it: no export of that file names it.", held.at),
             Some("module") => "Only the module it is declared in, and the modules inside that one, can name it: it is not `pub`.".into(),
+            Some("package") => "Only the files of its package can name it: it is not `public`.".into(),
             Some("underscore" | "all") => {
                 let by = if held.reach.as_deref() == Some("underscore") { "a leading underscore" } else { "`__all__`" };
                 format!("Another module can still import it by name: {by} keeps it out of `from … import *` only.")
