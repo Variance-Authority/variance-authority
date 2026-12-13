@@ -145,9 +145,9 @@ A whole-class rerun replaces that class's row. For example, Maven's
 `-Dtest=AddTest` keeps the rows for the other classes. A method or tag replay
 keeps any current whole-class row. If a partial replay is the first
 observation of a class, selection keeps that class eligible to run. The same
-applies when the launcher cannot establish whole-class scope. When more than
-one JUnit engine runs a class, selection reads the reach recorded under each
-engine.
+applies when the launcher cannot establish whole-class scope or when a test
+skips, aborts, or fails. When more than one JUnit engine runs a class,
+selection reads the reach recorded under each engine.
 
 When a file an engine's row read changes, the class stays eligible until that
 engine records it again.

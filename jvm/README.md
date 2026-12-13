@@ -89,7 +89,8 @@ the rows of the classes it ran and keeps the rest, so `-Dtest=AddTest` leaves th
 other classes' rows in place. A method or tag replay keeps any current
 whole-class row. When such a replay is the first observation of a class,
 selection keeps that class eligible to run. The same applies when the launcher
-cannot establish whole-class scope. Each engine refreshes its own observations
+cannot establish whole-class scope or when a test skips, aborts, or fails.
+Each engine refreshes its own observations
 when multiple engines run the same class. After upgrading the jars, use a
 fresh cache and record the whole suite. Earlier rows lack the scope information
 required for selection to exclude a class. A change to a file an engine's row

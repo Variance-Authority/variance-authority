@@ -153,6 +153,14 @@ assert.deepEqual(tagged.entered, negTests, 'tag replay keeps proven reach from t
 assert.deepEqual(tagged.whole, wholeCalc);
 console.log('method and tag filters preserve prior whole observations and cannot establish them');
 
+for (const condition of ['disableNegation', 'abortNegation']) {
+  mvn('-Dtest=MulTest', `-Dfixture.${condition}=true`, '-Dsurefire.failIfNoSpecifiedTests=false');
+  const stopped = await negChange();
+  assert.deepEqual(stopped.entered, negTests, `${condition} cannot retire the prior whole observation`);
+  assert.deepEqual(stopped.whole, wholeCalc);
+}
+console.log('skipped and aborted methods preserve prior whole observations');
+
 // MulTest's record read MulTest.java; nothing else's did.
 const mul = join(modules, test('calc', 'MulTest'));
 writeFileSync(mul, readFileSync(mul, 'utf8').replace('assertEquals(6,', 'assertEquals(3 * 2,'));

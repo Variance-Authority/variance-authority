@@ -76,7 +76,7 @@ public final class PerClassListener implements TestExecutionListener {
     try {
       Files.createDirectories(out);
       if (row != null) {
-        wholeClasses = WholeClassScope.wholeClasses(testPlan);
+        wholeClasses = Collections.synchronizedSet(WholeClassScope.wholeClasses(testPlan));
         String jvm = pid() + "-" + UUID.randomUUID();
         own = Files.createDirectories(out.resolve("records")).resolve(jvm + ".jsonl");
         between = "between-" + jvm + "-";
@@ -109,13 +109,18 @@ public final class PerClassListener implements TestExecutionListener {
   }
 
   @Override
+  public void executionSkipped(TestIdentifier id, String reason) {
+    if (row != null) incomplete(id);
+  }
+
+  @Override
   public void executionFinished(TestIdentifier id, TestExecutionResult result) {
+    if (row != null && result.getStatus() != TestExecutionResult.Status.SUCCESSFUL) incomplete(id);
     String name = topLevelClass(id);
     if (name == null) return;
     if (row != null) {
       UniqueId classId = id.getUniqueIdObject();
-      presence(name, classId.getEngineId().orElse(null),
-          result.getStatus() == TestExecutionResult.Status.SUCCESSFUL && wholeClasses.contains(classId));
+      presence(name, classId.getEngineId().orElse(null), wholeClasses.contains(classId));
     } else {
       dump(name);
     }
@@ -140,6 +145,13 @@ public final class PerClassListener implements TestExecutionListener {
           .invoke(null, own, out);
     } catch (ReflectiveOperationException e) {
       throw new IllegalStateException("presence agent could not write coverage.va", e);
+    }
+  }
+
+  /** A stopped descendant makes the enclosing class's execution incomplete. */
+  private void incomplete(TestIdentifier id) {
+    for (TestIdentifier current = id; current != null; current = plan.getParent(current).orElse(null)) {
+      if (wholeClasses.remove(current.getUniqueIdObject())) return;
     }
   }
 
