@@ -102,10 +102,12 @@ VARIANCE_AUTHORITY_SINCE= npx playwright test
 ```
 
 [Run the tests an edit needs](test-an-edit.md) owns that loop.
-`variance select --format json` prints the same reading for a runner that does
-not [leave tests out itself](supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach),
-or for a program that decides for itself. `select` prints a
-**skip** list, never a run list: stdout is paths and nothing else, and an empty answer runs your whole suite rather than none of it.
+`variance select` prints the same reading for a runner that does not
+[leave tests out itself](supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach),
+or for a program that decides for itself. In plain format, stdout lists paths
+to **skip**, one per line; an empty list runs the whole suite. With
+`--format json`, stdout is an object whose `skip` field contains those paths
+and whose `selected` field and reasons describe the tests that run.
 It needs no `variance.config.json`, so a repository that uses Variance Authority
 for nothing else can still ask; with one, it reads the declared suites and what
 each rests on [before reach](changes-before-and-beyond.md#how-a-change-before-reach-is-declared). The
