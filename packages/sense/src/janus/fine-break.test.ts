@@ -119,6 +119,16 @@ describe('fineSites', () => {
     expect(make(switched.text)(true, true)).toBe('boolean');
   });
 
+  it('refuses direct eval through erased TypeScript syntax', () => {
+    const source = 'function decide(pass: boolean) { return pass && (eval as typeof eval)("local"); }';
+    const functions = (sourceCut(source, 'decide.ts', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const sites = fineSites('decide.ts', source, functions[0]!, functions);
+    const switched = switchedText('decide.ts', source, sites.map((site, id) => ({ span: site, operator: site.operator, on: `on(${id})` })));
+
+    expect(switched.made).toEqual(['its right side calls eval in the surrounding scope']);
+    expect(sites[0]!.replacement).toBeUndefined();
+  });
+
   it('bumps a computed key\'s number and no written key\'s, swaps the operator and not its spelling in a comment beside it, and gives the operand itself when its `!` is dropped', () => {
     const source = 'export function pick(a, b, items) {\n  return [{ [0]: a /* < */ < b, 1: 2 }, !items];\n}\n';
     const functions = (sourceCut(source, 'pick.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
