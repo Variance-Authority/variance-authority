@@ -236,6 +236,14 @@ export async function answerConfigless(
         if (parsed.format === 'json' && error instanceof OperatorError && error.kind !== undefined) {
           streams.out(`${JSON.stringify({ refused: error.kind })}\n`);
         }
+        const { GapRefusal, evidenceGapText } = await import('./evidence-gap.js');
+        if (error instanceof GapRefusal) {
+          const directory = parsed.root === process.cwd() ? '' : ` from \`${parsed.root}\``;
+          throw new OperatorError(
+            `${error.message}\n${evidenceGapText(error.gap)}\nRun the commands${directory} and then ask coverage again.`,
+            { kind: 'unrecorded', cause: error },
+          );
+        }
         throw error;
       }
       return EXIT_CLEAN;

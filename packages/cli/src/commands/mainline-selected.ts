@@ -66,9 +66,16 @@ export async function selectMainline(
  * the share. `declared` is the suite as the caller resolved it.
  */
 export async function selectedMainline(root: string, declared: DeclaredSuite | undefined): Promise<string | null | undefined> {
-  if (declared?.carry !== 'share') return undefined;
-  const selected = await selectMainline(root);
-  return 'unconfigured' in selected ? null : selected.named?.name;
+  return (await mainlineForRecord(root, declared)).selected;
+}
+
+async function mainlineForRecord(
+  root: string, declared: DeclaredSuite | undefined,
+): Promise<{ readonly selected: string | null | undefined; readonly shareConfigured: boolean }> {
+  if (declared?.carry !== 'share') return { selected: undefined, shareConfigured: false };
+  const mainline = await selectMainline(root);
+  if ('unconfigured' in mainline) return { selected: null, shareConfigured: false };
+  return { selected: mainline.named?.name, shareConfigured: mainline.share !== undefined };
 }
 
 /**
@@ -104,17 +111,22 @@ export async function selectedRecord(root: string, suite: string | undefined, de
   return (await selectedRecordOf(root, suite, declared)).file;
 }
 
-/** {@link selectedRecord}, and whose record it is: no origin when no layer holds one, and the file is this checkout's own to write. */
+/**
+ * {@link selectedRecord}, its origin when a layer holds it, and whether a
+ * configured share can be asked for the suite. A checkout's own record
+ * answers first, so that path has no share to ask.
+ */
 export async function selectedRecordOf(
   root: string,
   suite: string | undefined,
   declared: DeclaredSuite | undefined,
   options: { readonly beneath?: boolean } = {},
-): Promise<{ readonly file: string; readonly origin?: RecordOrigin }> {
+): Promise<{ readonly file: string; readonly origin?: RecordOrigin; readonly shareConfigured: boolean }> {
   const selection = await import('@variance-authority/sense/test-selection');
   const own = selection.testCoverageFile(root, { suite });
   const beneath = options.beneath === true && selection.mainlineHanded(root, suite);
-  if (!beneath && (await recordHeld(own))) return { file: own, origin: 'own' };
-  const nearest = selection.nearestRecord(root, { suite, selected: await selectedMainline(root, declared), beneath: options.beneath });
-  return nearest.origin === 'own' ? { file: nearest.file } : nearest;
+  if (!beneath && (await recordHeld(own))) return { file: own, origin: 'own', shareConfigured: false };
+  const { selected, shareConfigured } = await mainlineForRecord(root, declared);
+  const nearest = selection.nearestRecord(root, { suite, selected, beneath: options.beneath });
+  return nearest.origin === 'own' ? { file: nearest.file, shareConfigured } : { ...nearest, shareConfigured };
 }

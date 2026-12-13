@@ -127,8 +127,12 @@ export async function fetchable(root: string, suite: string | undefined): Promis
 
 /** The command that fetches the mainline's record of `suite`, when the root config gives it to the share. */
 export async function shareCommand(root: string, suite: string | undefined): Promise<string | undefined> {
-  const named = await declaredSuite(root, suite);
-  return named?.carry === 'share' ? `variance share --suite ${named.name}` : undefined;
+  return shareCommandFor(await declaredSuite(root, suite));
+}
+
+/** The fetch command for a suite the reader has already resolved. */
+export function shareCommandFor(suite: DeclaredSuite | undefined): string | undefined {
+  return suite?.carry === 'share' ? `variance share --suite ${suite.name}` : undefined;
 }
 
 /**

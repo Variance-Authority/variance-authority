@@ -26,6 +26,7 @@ import {
   coverageFanIn,
   declaredSuites,
   earnedCoverage,
+  keepsCases,
   recordedCommit,
   sharedPreconditions,
   testCoverageFile,
@@ -43,12 +44,12 @@ import {
 } from '@variance-authority/sense/test-selection';
 import type { ParsedCoverage } from '../coverage-args.js';
 import { OperatorError } from '../exit.js';
-import { selectedRecord } from './mainline-selected.js';
+import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
 import { carriedOver, diffFromBase } from './base-diff.js';
 import { baseCommit } from './covering-motion.js';
 import { coverageSource, harnessReach, readSource, within, type CoverageSource, type EntryReading, type MissedEntry, type Scoped } from './coverage-source.js';
-import { readExecutionIndex, recordedExecutionFile } from './execution-input.js';
+import { readExecutionIndex, shareCommandFor } from './execution-input.js';
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
 import { runsOf } from './record-runs.js';
@@ -184,19 +185,22 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const loaded = new Set<string>();
   /** The records counted, for the sessions set beside them. */
   const records: string[] = [];
+  const fetches: string[] = [];
   for (const one of counted) {
     const named = one === undefined ? {} : { suite: one.name, kind: one.kind };
     // The record and everything read beside it come from one cache layer: the
     // nearest that holds it, which in a checkout that has not run is the
     // mainline's as last fetched here, else, in a worktree, the primary
     // checkout's.
-    const record = await selectedRecord(request.root, one?.name, one);
-    const from = await recordOf(request.root, one?.name, record);
-    if (from === undefined) {
+    const { file: record, shareConfigured } = await selectedRecordOf(request.root, one?.name, one);
+    if (!keepsCases(record)) {
+      const fetch = shareConfigured ? shareCommandFor(one) : undefined;
+      if (fetch !== undefined) fetches.push(fetch);
       suites.push(named);
       continue;
     }
     records.push(record);
+    const from = record;
     const whole = await readExecutionIndex(from);
     for (const module of whole.modules) loaded.add(module.file);
     for (const test of whole.tests) loaded.add(test.file);
@@ -231,7 +235,20 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   }
 
   if (now.length === 0) {
-    throw nothingRecorded(request.root, declared === undefined ? undefined : counted.map((one) => one!.name));
+    const refused = nothingRecorded(request.root, declared === undefined ? undefined : counted.map((one) => one!.name));
+    if (fetches.length === 0) throw refused;
+    const { GapRefusal } = await import('./evidence-gap.js');
+    throw new GapRefusal(refused.message, {
+      kind: 'unrecorded',
+      gap: {
+        scope: `\`${request.root}\``,
+        question: 'which tests ran the code',
+        known: 'at least one requested suite has a configured share',
+        reason: 'absent',
+        remedy: 'record',
+        next: fetches,
+      },
+    });
   }
   // Every suite at once: a region is in the band of its nearest test in any of them.
   const walked: TestHops | undefined = relations === undefined ? undefined : testHops(now.map((one) => one.index), { relations });
@@ -311,16 +328,6 @@ function restsOn(file: string): readonly string[] {
     return askCoverageFile(file, sharedPreconditions);
   } catch {
     return [];
-  }
-}
-
-/** The per-case index a run left for a suite, or `undefined` when none did. */
-async function recordOf(root: string, suite: string | undefined, record: string): Promise<string | undefined> {
-  try {
-    return await recordedExecutionFile(root, suite, record);
-  } catch (error) {
-    if (error instanceof OperatorError && error.kind === 'unrecorded') return undefined;
-    throw error;
   }
 }
 

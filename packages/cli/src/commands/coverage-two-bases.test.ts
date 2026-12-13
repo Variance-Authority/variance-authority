@@ -138,3 +138,74 @@ describe('coverage of a change no suite loads, against bases published at two co
     expect(said.unloadedChange).toBeUndefined();
   });
 });
+
+describe('coverage in a checkout with no record', () => {
+  it('names the fetch for the requested shared suite, whose record then answers', async () => {
+    const coldHome = join(home, 'cold');
+    await mkdir(coldHome);
+    const cold = await cloneOf(coldHome, join(home, 'origin.git'));
+    const settings = join(cold, 'variance.config.json');
+    const suites = {
+      unit: { kind: 'unit', carry: 'share' },
+      e2e: { kind: 'e2e', carry: 'share' },
+      local: { kind: 'e2e' },
+    };
+    const commands = (output: string) => output.split('\n').map((line) => line.trim()).filter((line) => line.startsWith('variance share '));
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(coldHome, 'cache'));
+    try {
+      for (const [label, unconfigured] of [
+        ['missing', { suites }], ['invalid', { suites, share: { kind: 'bogus' } }],
+      ] as const) {
+        const fixture = join(coldHome, label);
+        await mkdir(fixture);
+        const checkout = await cloneOf(fixture, join(home, 'origin.git'));
+        await writeFile(join(checkout, 'variance.config.json'), JSON.stringify(unconfigured));
+        const none = await ask(['coverage', '--root', checkout, '--suite', 'unit', '--format', 'json']);
+        expect(none.code).toBe(2);
+        expect(JSON.parse(none.out)).toEqual({ refused: 'unrecorded' });
+        expect(none.err).not.toContain('variance share --suite');
+      }
+      await writeFile(settings, JSON.stringify({ suites, share: share() }));
+
+      const oldRecord = testCoverageFile(cold, { suite: 'unit' });
+      await mkdir(dirname(oldRecord), { recursive: true });
+      await writeTestCoverage(oldRecord, { version: 3, instrumentation: 'fixture', tests: [], modules: [] }, {});
+      const old = await ask(['coverage', '--root', cold, '--suite', 'unit']);
+      expect(old.code).toBe(2);
+      expect(old.err).not.toContain('variance share --suite');
+      await rm(oldRecord);
+
+      const elsewhere = await ask(['coverage', '--root', cold, '--suite', 'unit']);
+      expect(elsewhere.code).toBe(2);
+      expect(elsewhere.err).toContain(`from \`${cold}\``);
+      expect(commands(elsewhere.err)).toEqual(['variance share --suite unit']);
+
+      process.chdir(cold);
+      const all = await ask(['coverage', '--packages']);
+      expect(all.code).toBe(2);
+      expect(commands(all.err).sort()).toEqual(['variance share --suite e2e', 'variance share --suite unit']);
+
+      const shared = await ask(['coverage', '--suite', 'unit']);
+      expect(shared.code).toBe(2);
+      const printed = commands(shared.err);
+      expect(printed).toEqual(['variance share --suite unit']);
+
+      const local = await ask(['coverage', '--suite', 'local']);
+      expect(local.code).toBe(2);
+      expect(commands(local.err)).toEqual([]);
+
+      expect((await ask(printed[0]!.split(' ').slice(1))).code).toBe(0);
+      const answer = await ask(['coverage', '--packages', '--format', 'json']);
+      expect(answer.code).toBe(0);
+      const said = JSON.parse(answer.out) as Coverage;
+      expect(said.suites).toEqual(expect.arrayContaining([
+        expect.objectContaining({ suite: 'unit', recorded: first }),
+        { suite: 'e2e', kind: 'e2e' },
+        { suite: 'local', kind: 'e2e' },
+      ]));
+    } finally {
+      process.chdir(clone);
+      vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'laptop-cache'));
+    }
+  });
+});
