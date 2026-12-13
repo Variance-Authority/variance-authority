@@ -33,7 +33,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::{Node, Tree};
 
-use super::jvm::{declared, supertypes, type_name, typed_names};
+use super::jvm::{declared, modified, supertypes, type_name, typed_names};
 use super::{line_of, named_children, text_of};
 use crate::help_member_uses::{MemberUse, IMPLEMENT, READ, WRITE};
 use crate::help_own_uses::OwnUse;
@@ -177,7 +177,8 @@ impl<'a> Walker<'a> {
                             walker.declare(declarator.child_by_field_name("name"), declared_as(declarator, written.clone()));
                         }
                     }
-                    "method_declaration" if !walker.modified(child, &["static", "private"]) => {
+                    // A static or private method overrides nothing.
+                    "method_declaration" if !modified(child, &["static", "private"]) => {
                         if let Some(name) = child.child_by_field_name("name") {
                             for of in of { walker.member(name, of, IMPLEMENT); }
                         }
@@ -187,16 +188,6 @@ impl<'a> Walker<'a> {
             }
             walker.each(body);
         });
-    }
-
-    /// Whether `declaration` carries any of `words` among its modifiers: a
-    /// static or private method overrides nothing.
-    fn modified(&self, declaration: Node, words: &[&str]) -> bool {
-        named_children(declaration).into_iter().filter(|child| child.kind() == "modifiers").any(|modifiers| {
-            let mut cursor = modifiers.walk();
-            let found = modifiers.children(&mut cursor).any(|modifier| words.contains(&modifier.kind()));
-            found
-        })
     }
 
     fn each(&mut self, node: Node<'a>) {
@@ -345,6 +336,18 @@ impl<'a> Walker<'a> {
                         let how = if self.written.contains(&node.id()) { WRITE } else { READ };
                         if let Some(of) = self.typed(object) { self.member(field, &of, how); }
                     }
+                }
+                self.each(node);
+            }
+            // `Limits.Paged` and `Limits<T>.Paged` read the type `Paged` of
+            // `Limits`. A longer name may start at a package, which only a
+            // resolver tells from a type: `java.util.List` reads nothing here.
+            "scoped_type_identifier" => {
+                let whole = node.parent().is_none_or(|parent| parent.kind() != "scoped_type_identifier");
+                let parts = if whole { named_children(node) } else { Vec::new() };
+                let outer = self.visible(plain(parts.first().copied(), self.source));
+                if let (Some(outer), Some(name)) = (outer, parts.last().filter(|name| parts.len() == 2 && name.kind() == "type_identifier")) {
+                    self.member(*name, &outer, READ);
                 }
                 self.each(node);
             }

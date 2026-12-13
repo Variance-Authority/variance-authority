@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{enclosing_type, resolve};
+use super::{enclosing_types, resolve};
 use crate::world::World;
 
 /// Read, because a source root is derived from what a file says its package is.
@@ -74,7 +74,7 @@ fn lands_a_type_import_on_demand_of_a_nested_type_on_its_outermost_file() {
 fn keeps_a_package_import_on_demand_to_the_package() {
     assert_eq!(
         landed("src/main/java/a/c/Far.java", "a.b.*"),
-        ["src/main/java/a/b/Other.java", "src/main/java/a/b/Thing.java", "src/test/java/a/b/ThingTest.java", "src/main/kotlin/a/b/helpers.kt"]
+        ["src/main/java/a/b/Other.java", "src/main/java/a/b/Thing.java", "src/main/kotlin/a/b/helpers.kt"]
     );
 }
 
@@ -151,6 +151,68 @@ const STUB: [(&str, &str); 5] = [
 #[test]
 fn lands_a_main_import_on_nothing_when_its_only_copy_is_another_modules_test() {
     assert!(landed_in(&STUB, "app/src/main/java/com/acme/app/Controller.java", "org.vendor.web.Route").is_empty());
+}
+
+#[test]
+fn lands_a_main_wildcard_import_on_nothing_when_its_package_is_only_in_another_modules_test() {
+    assert!(landed_in(&STUB, "app/src/main/java/com/acme/app/Controller.java", "org.vendor.web.*").is_empty());
+}
+
+#[test]
+fn lands_a_main_wildcard_import_on_the_main_files_of_a_package_a_test_root_holds_too() {
+    let files = [
+        ("app/pom.xml", ""),
+        ("web/pom.xml", ""),
+        ("checks/pom.xml", ""),
+        ("web/src/main/java/org/vendor/web/Route.java", "package org.vendor.web;\npublic @interface Route {}\n"),
+        ("checks/src/test/java/org/vendor/web/FakeRoute.java", "package org.vendor.web;\nclass FakeRoute {}\n"),
+        ("app/src/main/java/com/acme/app/Controller.java", "package com.acme.app;\nimport org.vendor.web.*;\nclass Controller {}\n"),
+    ];
+    assert_eq!(
+        landed_in(&files, "app/src/main/java/com/acme/app/Controller.java", "org.vendor.web.*"),
+        ["web/src/main/java/org/vendor/web/Route.java"]
+    );
+}
+
+#[test]
+fn lands_a_main_kotlin_name_on_nothing_when_its_package_is_only_in_another_modules_test() {
+    let files = [
+        ("app/pom.xml", ""),
+        ("checks/pom.xml", ""),
+        ("checks/src/test/kotlin/org/vendor/web/routes.kt", "package org.vendor.web\n\nfun route() {}\n"),
+        ("app/src/main/java/com/acme/app/Controller.java", "package com.acme.app;\nimport org.vendor.web.route;\nclass Controller {}\n"),
+    ];
+    assert!(landed_in(&files, "app/src/main/java/com/acme/app/Controller.java", "org.vendor.web.route").is_empty());
+}
+
+#[test]
+fn lands_a_main_kotlin_files_own_package_on_its_main_files_and_not_on_its_tests() {
+    let files = [
+        ("app/build.gradle.kts", ""),
+        ("app/src/main/kotlin/a/b/Foo.kt", "package a.b\n\nclass Foo\n"),
+        ("app/src/main/kotlin/a/b/Bar.kt", "package a.b\n\nclass Bar\n"),
+        ("app/src/test/kotlin/a/b/FooTest.kt", "package a.b\n\nclass FooTest\n"),
+    ];
+    assert_eq!(landed_in(&files, "app/src/main/kotlin/a/b/Foo.kt", "a.b.*"), ["app/src/main/kotlin/a/b/Bar.kt"]);
+}
+
+#[test]
+fn lands_a_main_name_whose_only_file_is_in_a_test_root_on_its_packages_main_kotlin_files() {
+    let files = [
+        ("app/pom.xml", ""),
+        ("app/src/test/java/a/b/parse.java", "package a.b;\nclass parse {}\n"),
+        ("app/src/main/kotlin/a/b/helpers.kt", "package a.b\n\nfun parse() {}\n"),
+        ("app/src/main/java/c/Far.java", "package c;\nimport a.b.parse;\nclass Far {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "app/src/main/java/c/Far.java", "a.b.parse"), ["app/src/main/kotlin/a/b/helpers.kt"]);
+}
+
+#[test]
+fn lands_a_test_wildcard_import_on_its_own_modules_test_files() {
+    assert_eq!(
+        landed_in(&STUB, "checks/src/test/java/com/acme/checks/RouteCheckTest.java", "org.vendor.web.*"),
+        ["checks/src/test/java/org/vendor/web/Route.java"]
+    );
 }
 
 #[test]
@@ -394,8 +456,9 @@ fn a_package_is_asked_only_of_the_roots_whose_directory_for_it_holds_a_jvm_file(
 }
 
 /// A nested name that matches no file is witnessed at each prefix a file
-/// could take, in the roots that hold that prefix's package: an `Outer.java`
-/// added beside the importer's package would be the file `a.b.Outer.Inner` means.
+/// could take, in the roots that hold that prefix's package and the importer
+/// compiles against: an `Outer.java` added beside the importer's package would
+/// be the file `a.b.Outer.Inner` means, and one added to a test root would not.
 /// A root's own directory is never asked for a dotted name, since a type in
 /// the unnamed package cannot be imported.
 #[test]
@@ -411,21 +474,22 @@ fn a_nested_name_that_matches_no_file_is_witnessed_at_each_prefix_in_the_roots_h
     let world = World::new(Some(&known), None).reading(&parsing, &texting);
     let mut tried = Vec::new();
     assert!(resolve(&world, "src/main/java/a/b/Thing.java", "a.b.Outer.Inner", false, &mut tried).is_empty());
-    assert_eq!(tried, ["src/main/java/a/b/Outer.java", "src/test/java/a/b/Outer.java"]);
+    assert_eq!(tried, ["src/main/java/a/b/Outer.java"]);
 }
 
 #[test]
-fn a_member_import_reaches_the_type_whose_file_a_proper_prefix_names() {
-    assert_eq!(enclosing_type("p.Flags.GREEN_BUTTON", "lib/src/main/java/p/Flags.java"), Some("Flags"));
-    assert_eq!(enclosing_type("p.Limits.Paged.Deep", "lib/src/main/java/p/Limits.java"), Some("Limits"));
-    assert_eq!(enclosing_type("p.Box.Lid", "lib/src/main/kotlin/p/Box.kt"), Some("Box"));
+fn a_member_import_reaches_the_type_whose_file_a_proper_prefix_names_and_each_type_nested_down_to_the_member() {
+    assert_eq!(enclosing_types("p.Flags.GREEN_BUTTON", "lib/src/main/java/p/Flags.java"), ["Flags"]);
+    assert_eq!(enclosing_types("p.Limits.Paged.MAX", "lib/src/main/java/p/Limits.java"), ["Limits", "Paged"]);
+    assert_eq!(enclosing_types("p.Limits.Paged.Deep.MAX", "lib/src/main/java/p/Limits.java"), ["Limits", "Paged", "Deep"]);
+    assert_eq!(enclosing_types("p.Box.Lid", "lib/src/main/kotlin/p/Box.kt"), ["Box"]);
 }
 
 #[test]
 fn an_import_of_a_file_or_of_a_package_function_reaches_no_type() {
-    assert_eq!(enclosing_type("p.Flags", "lib/src/main/java/p/Flags.java"), None);
-    assert_eq!(enclosing_type("p.log.log", "lib/src/main/kotlin/p/log/log.kt"), None);
-    assert_eq!(enclosing_type("p.util.parse", "lib/src/main/kotlin/p/util/Helpers.kt"), None);
-    assert_eq!(enclosing_type("a.Foo.Foo", "src/main/java/a/Foo/Foo.java"), None);
-    assert_eq!(enclosing_type("p.Flags.GREEN", "lib/src/main/python/p/Flags.py"), None);
+    assert_eq!(enclosing_types("p.Flags", "lib/src/main/java/p/Flags.java"), [] as [&str; 0]);
+    assert_eq!(enclosing_types("p.log.log", "lib/src/main/kotlin/p/log/log.kt"), [] as [&str; 0]);
+    assert_eq!(enclosing_types("p.util.parse", "lib/src/main/kotlin/p/util/Helpers.kt"), [] as [&str; 0]);
+    assert_eq!(enclosing_types("a.Foo.Foo", "src/main/java/a/Foo/Foo.java"), [] as [&str; 0]);
+    assert_eq!(enclosing_types("p.Flags.GREEN", "lib/src/main/python/p/Flags.py"), [] as [&str; 0]);
 }

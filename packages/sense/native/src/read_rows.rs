@@ -61,6 +61,9 @@ pub struct Request {
     /// A Rust path asked for as an item past its modules: `item` in `read.ts`.
     #[serde(skip_serializing_if = "is_false")]
     pub(crate) item: bool,
+    /// An item whose binding the file's scope holds: `binds` in `read.ts`.
+    #[serde(skip_serializing_if = "is_false")]
+    pub(crate) binds: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

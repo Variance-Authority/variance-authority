@@ -49,6 +49,7 @@ impl HeldParse {
                     line: columns.request_line.at(request),
                     guessed: flags & 1 != 0,
                     item: flags & 2 != 0,
+                    binds: flags & 4 != 0,
                     republishes: flag(columns.request_republishes, request),
                 }
             })
