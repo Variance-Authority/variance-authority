@@ -142,6 +142,20 @@ interface AttemptEnd {
   readonly thrown?: unknown;
 }
 
+/** The serializable fields from a runner's first thrown value. */
+function errorFields(thrown: unknown): { name?: string; message?: string; stack?: string } {
+  const first = thrown as { name?: unknown; message?: unknown; stack?: unknown } | null | undefined;
+  const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+  const name = text(first?.name);
+  const message = text(first?.message);
+  const stack = text(first?.stack);
+  return {
+    ...(name === undefined ? {} : { name }),
+    ...(message === undefined ? {} : { message }),
+    ...(stack === undefined ? {} : { stack }),
+  };
+}
+
 /** The line an attempt of `own` ends in, undefined for one that judges nothing. A clean one settles what the case tries next. */
 function lineOfEnd(own: PlannedCase, ended: Attempt, repeat: number, { failed, skipped, thrown }: AttemptEnd): AttemptLine | undefined {
   const name = own.name;
@@ -151,9 +165,7 @@ function lineOfEnd(own: PlannedCase, ended: Attempt, repeat: number, { failed, s
     return { name, repeat, ...(ended.kind === 'control' ? { control: true } : {}), hit: [...ended.hit], failed, ...(skipped ? { skipped } : {}) };
   }
   if (ended.kind !== 'break') return undefined;
-  const first = thrown as { name?: unknown; message?: unknown; stack?: unknown } | null | undefined;
-  const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
-  const [error, message, stack] = [text(first?.name), text(first?.message), text(first?.stack)];
+  const { name: error, message, stack } = errorFields(thrown);
   return {
     name,
     repeat,
@@ -278,4 +290,4 @@ function linesOf(text: string): AttemptLine[] {
 // `proves` requires this first in every Node process a shared run starts, so a process that opens no attempt, such as one a case starts, still has the switch. Without the plan it installs nothing, so served code runs as written.
 switchboard();
 
-export = { PLAN_VARIABLE, SWITCH, askerIn, deadlineAfter, groupOf, repeatsOf, attemptAfter, lineOfEnd, asks, now, stopHung, thenable, ownersOf, switchboard, linesOf };
+export = { PLAN_VARIABLE, SWITCH, askerIn, deadlineAfter, groupOf, repeatsOf, attemptAfter, errorFields, lineOfEnd, asks, now, stopHung, thenable, ownersOf, switchboard, linesOf };

@@ -35,6 +35,7 @@ import { keepVerdicts, keptVerdicts } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { servedRun } from './serve-base.js';
+import { standaloneEndEnv, stoppedEnds } from './standalone-ends.js';
 
 /** One break of a region, and what each asked test that entered it did under it. */
 export interface ProtectedRegion {
@@ -392,14 +393,18 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
       const broken = switched.get(id) ?? text;
-      const { served, cache } = await ran({ [cut.path]: broken }, deadline);
+      const { served, cache } = await ran({ [cut.path]: broken }, deadline, { standalone: true });
       if (served === undefined) return unread('the command could not be started');
       // A run that read no broken file says nothing of the break, however it ended.
       if (served.unread.length > 0) unread('no process the command started read the file, so the break was not run');
       else {
+        const finished = served.late ? await stoppedEnds(cache, root, file) : undefined;
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
-          if (served.late) return [testName, { verdict: 'hung' }];
-          const end = judgedBy(root, file, test, cache, unbroken.cases.get(testName), { module: each.region.file, key: identity.key, apart: at.apart });
+          const count = unbroken.cases.get(testName);
+          const recorded = judgedBy(root, file, test, cache, count, { module: each.region.file, key: identity.key, apart: at.apart });
+          const early = count === 1 && !recorded.cases ? finished?.get(testName) : undefined;
+          const end = early ?? recorded;
+          if (served.late && end.stopped === undefined) return [testName, { verdict: 'hung' }];
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, so only a fine break the shared runs left unjudged is unseen.
           const verdict = judging.verdict({ ...end, unseen: !own(item), fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
@@ -450,10 +455,10 @@ function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
  */
 function runIn(scratch: string, command: readonly [string, ...string[]], cwd: string) {
   const stdio: StdioOptions = 'ignore';
-  return async (files: Readonly<Record<string, string>>, deadline: number, extra: { readonly env?: Readonly<Record<string, string>>; readonly preload?: string; readonly signal?: AbortSignal } = {}) => {
+  return async (files: Readonly<Record<string, string>>, deadline: number, extra: { readonly env?: Readonly<Record<string, string>>; readonly preload?: string; readonly signal?: AbortSignal; readonly standalone?: boolean } = {}) => {
     const cache = await mkdtemp(join(scratch, 'run-'));
     const supervision = { stdio, deadline, ...(extra.signal === undefined ? {} : { signal: extra.signal }) };
-    const served = await servedRun(files, new Set(), command, cwd, { env: { ...extra.env, [CACHE_VARIABLE]: cache }, ...(extra.preload === undefined ? {} : { preload: extra.preload }), supervision });
+    const served = await servedRun(files, new Set(), command, cwd, { env: { ...extra.env, ...(extra.standalone ? standaloneEndEnv(cache) : {}), [CACHE_VARIABLE]: cache }, ...(extra.preload === undefined ? {} : { preload: extra.preload }), supervision });
     return { served, cache };
   };
 }
