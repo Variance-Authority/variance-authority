@@ -178,19 +178,18 @@ function logicalRightRefusal(node: unknown): string | undefined {
   if (node === null || typeof node !== 'object' || 'params' in node) return undefined;
   const each = node as Node;
   if (each.type === 'AwaitExpression' || each.type === 'YieldExpression') return 'its right side awaits or yields, which a switch cannot hold back';
-  if (each.type === 'CallExpression' && !each.optional && directEval(each.callee as Node)) return 'its right side calls eval in the surrounding scope';
+  if (each.type === 'CallExpression' && !each.optional) {
+    // Parentheses and erased TypeScript syntax preserve a direct call. A local
+    // binding named eval can hold the intrinsic, so lexical shadowing cannot clear a switch.
+    let callee = unwrapped(each.callee as Node);
+    while (TYPED.has(callee.type)) callee = unwrapped(callee.expression as Node);
+    if (callee.type === 'Identifier' && callee.name === 'eval') return 'its right side calls eval in the surrounding scope';
+  }
   for (const child of Object.values(each)) {
     const refusal = logicalRightRefusal(child);
     if (refusal !== undefined) return refusal;
   }
   return undefined;
-}
-
-/** Parentheses and erased TypeScript syntax preserve a direct call to eval. */
-function directEval(callee: Node): boolean {
-  const expression = unwrapped(callee);
-  if (TYPED.has(expression.type)) return directEval(expression.expression as Node);
-  return expression.type === 'Identifier' && expression.name === 'eval';
 }
 
 /** Text to name in a change, on one line and short. */
