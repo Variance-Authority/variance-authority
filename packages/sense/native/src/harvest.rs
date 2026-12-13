@@ -117,8 +117,8 @@ pub fn kind_named(word: &str) -> Option<&'static str> {
 /// its file alone (an ES module, a Swift or Kotlin `private`), its module and
 /// the modules inside it (a Rust item that is not `pub`), and any module that
 /// imports it by name, kept out of `from … import *` by a leading underscore or
-/// by `__all__` (Python).
-pub const REACHES: [&str; 4] = ["file", "module", "underscore", "all"];
+/// by `__all__` (Python), and its package (a Java type without `public`).
+pub const REACHES: [&str; 5] = ["file", "module", "underscore", "all", "package"];
 
 /// A reach as the index stores it; 0 is none.
 pub fn reach_code(reach: Option<&str>) -> u8 {

@@ -78,6 +78,59 @@ const LEDGERS = {
   ].join('\n'),
 };
 
+const SHAPES = 'lib/src/main/java/org/example/shapes';
+
+/** A package-private class and a public interface, each named from its own package with no import, in two roots of one module and a test root of another. */
+const OWN_PACKAGE = {
+  'settings.gradle': "include 'lib', 'app'\n",
+  'lib/build.gradle': "plugins { id 'java' }\n",
+  'app/build.gradle': "plugins { id 'java' }\n",
+  [`${SHAPES}/Area.java`]: 'package org.example.shapes;\n\nclass Area {\n    static double of(double w, double h) { return w * h; }\n}\n',
+  [`${SHAPES}/Rect.java`]: 'package org.example.shapes;\n\npublic class Rect {\n    public double area(double w, double h) { return Area.of(w, h); }\n}\n',
+  [`${SHAPES}/Resolver.java`]: 'package org.example.shapes;\n\npublic interface Resolver { String resolve(String key); }\n',
+  [`${SHAPES}/CachingResolver.java`]: 'package org.example.shapes;\n\npublic interface CachingResolver extends Resolver { void clear(); }\n',
+  'lib/src/test/java/org/example/shapes/AreaTest.java': 'package org.example.shapes;\n\nclass AreaTest {\n    void squares() { assert Area.of(2, 2) == 4; }\n}\n',
+  'app/src/test/java/org/example/shapes/SplitTest.java': 'package org.example.shapes;\n\nclass SplitTest {\n    void twice() { assert Area.of(1, 2) == 2; }\n}\n',
+};
+
+describe('variance ask over a Java type its own package names without an import', () => {
+  it('calls a class without `public` declared, not exported, and lists each file of its package that names it', async () => {
+    checkout(OWN_PACKAGE);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const uses = await run(['ask', 'uses', '--name', 'Area']);
+    expect(uses.code).toBe(EXIT_CLEAN);
+    expect(uses.out.split('\n')[0]).toBe(`\`Area\` [class] is declared, not exported, at ${SHAPES}/Area.java:3, so only its package can name it.`);
+    for (const at of [`${SHAPES}/Rect.java:4`, 'lib/src/test/java/org/example/shapes/AreaTest.java:4', 'app/src/test/java/org/example/shapes/SplitTest.java:4']) {
+      expect(uses.out).toMatch(new RegExp(`^${at.replaceAll('.', '\\.')}\\b`, 'm'));
+    }
+    expect(uses.out).toContain('\n\nNamed in 3 places.\n');
+    expect(uses.out).not.toMatch(/\bexported at\b|without being published|\bimported\b/i);
+
+    const symbol = await run(['ask', 'symbol', '--name', 'Area']);
+    expect(symbol.code).toBe(EXIT_CLEAN);
+    expect(symbol.out).toContain(`Area [class]\ndeclared, not exported, at ${SHAPES}/Area.java:3\n`);
+    expect(symbol.out).toContain('Only the files of its package can name it: it is not `public`.');
+    expect(symbol.out).not.toContain('without being published');
+
+    const search = await run(['ask', 'search', '--query', 'area']);
+    expect(search.code).toBe(EXIT_CLEAN);
+    const kept = search.out.indexOf('declared somewhere in the repository without being exported:');
+    expect(kept).toBeGreaterThanOrEqual(0);
+    expect(search.out.indexOf(`Area [class] — the repository · ${SHAPES}/Area.java:3`)).toBeGreaterThan(kept);
+  });
+
+  it('lists the file of its package that extends a public interface, which stays exported', async () => {
+    checkout(OWN_PACKAGE);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Resolver']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(`it is exported at ${SHAPES}/Resolver.java:3.`);
+    expect(out).toMatch(new RegExp(`^${SHAPES}/CachingResolver\\.java:3\\b`, 'm'));
+  });
+});
+
 const STATIC_WILD = 'app/src/main/java/q/StaticWild.java';
 const NESTED_WILD = 'app/src/main/java/q/NestedWild.java';
 

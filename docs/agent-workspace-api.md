@@ -587,7 +587,8 @@ calls, is answered from the source index. Not exported means no export of a
 JavaScript or TypeScript file names it, a Rust item at the top of the file is
 not `pub` or is `pub(self)`, a Rust item inside an inline module is not `pub`
 or sits in a module that is not, a Swift declaration is `private` or
-`fileprivate`, a Kotlin one is `private`, or a Python name has a leading
+`fileprivate`, a Kotlin one is `private`, a top-level Java type has no
+`public`, or a Python name has a leading
 underscore or is left out of `__all__`. A `pub` Rust item whose inline modules
 are all `pub` is not declared on its own: the file exports the outermost of
 them, and you ask for that module by name. `docs_symbol` gives its kind, the
@@ -600,7 +601,8 @@ when nothing else answers the name, says first that no file declares it. `docs_u
 another declaration. A name
 in a JavaScript or TypeScript module, a Swift `private` or `fileprivate` one
 and a Kotlin `private` one are that file's alone: no other file can import
-them. Another Python module can still import the name by spelling it. A Rust
+them. A Java type without `public` is named only by the files of its
+package. Another Python module can still import the name by spelling it. A Rust
 item is named only by its module and the modules inside it. A Rust item inside
 an inline module, such as a helper in `mod tests`, is declared on its module
 path inside the file, `tests::helper`, and answers to that path or to its own
