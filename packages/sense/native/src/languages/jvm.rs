@@ -13,12 +13,6 @@
 //! A Kotlin file asks for its whole package, because a top-level function or
 //! property it calls may live in any file there, and which one says only that
 //! file's declarations, which no reader of this file sees.
-//!
-//! A Java body may also name a type by its package, `com.example.Foo.bar()`,
-//! with no import. Nothing in the text says which part is the type, so every
-//! prefix of two parts or more is asked for as an item, bound to its last
-//! part, and lands only on the file it names exactly. A name a value, a type
-//! of the file's own or an import heads is no package, so it asks for nothing.
 
 use std::collections::HashSet;
 
@@ -254,7 +248,8 @@ struct Body {
 /// or a type parameter, or binds by a single-type import is left out of the
 /// first: either hides a same-package type of that name. Those, and a value
 /// the file declares, are left out of the second where they head a name:
-/// a name in scope is no package.
+/// a name in scope is no package. Nothing in the text says which part of a
+/// qualified name is the type, so `read` asks for each prefix as an item.
 fn named_types(root: Node, source: &str, imported: &HashSet<String>) -> Body {
     let mut used: Vec<Node> = Vec::new();
     let mut chains: Vec<Node> = Vec::new();
@@ -334,7 +329,7 @@ fn valued(node: Node) -> Vec<Node> {
         "variable_declarator" | "formal_parameter" | "catch_formal_parameter" | "enum_constant" | "resource" | "enhanced_for_statement" | "instanceof_expression" => {
             node.child_by_field_name("name").into_iter().collect()
         }
-        "inferred_parameters" => named_children(node).into_iter().filter(|child| child.kind() == "identifier").collect(),
+        "inferred_parameters" | "type_pattern" | "record_pattern_component" => named_children(node).into_iter().filter(|child| child.kind() == "identifier").collect(),
         "lambda_expression" => identifier(node.child_by_field_name("parameters")).into_iter().collect(),
         _ => Vec::new(),
     }

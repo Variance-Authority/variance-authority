@@ -54,7 +54,7 @@ describe('what a JVM file asks for', () => {
       '    private com.example.util.Counter counter = new com.example.util.Counter();',
       '    private Ledger ledger; private Shadow.Inner held;',
       '    int two() {',
-      '        ledger.books.post(); this.counter.add();',
+      '        ledger.books.post(); this.counter.add(); switch (held) { case Shadow.Inner p -> p.x.y(); default -> {} }',
       '        return com.example.util.Numbers.TWO;',
       '    }',
       '}',

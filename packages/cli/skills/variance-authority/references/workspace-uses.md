@@ -275,7 +275,7 @@ overload whose parameters match no member is listed too. A type the file
 names by its package with no import, `new com.example.util.Counter()`, makes
 the file its importer, and only the first line that names it is listed; a
 member reached through that name is not read. A value declared
-`var` or as an array, a generic's type argument, a dotted type name, and,
+`var` or as an array or as a dotted type name, a generic's type argument, and,
 inside the class or method that declares it, a nested type or a type parameter
 are not read.
 
