@@ -32,11 +32,13 @@ renders those subjects.
 `select` is the one written for a runner this tool never drives — a plain
 `vitest`, a `jest`, a CI shell script. It emits a skip list of test files and
 never a run list: a test the journal has never recorded is absent from it and
-stays in the suite. It reads no project configuration, and with no recording it
-skips nothing and prints that on stderr.
+stays in the suite. No visual configuration is required. When the root config
+declares suites, `select` reads their settings and needs `--suite` if there is
+more than one. With no recording it skips nothing and prints that on stderr.
 
 `run --flakes` reads every subject twice instead of only the ones a comparison
-already called `changed`, and exits `1` even when every verdict is green.
+already called `changed`. Unabsorbed instability exits `1` even when the subject
+verdicts are green.
 
 A first pass through the loop is three commands:
 

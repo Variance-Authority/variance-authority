@@ -327,8 +327,10 @@ service an adopter has to operate.
 Text search remains the shorter route when text is the answer. It has to scan
 content again for the next word, and it does not resolve the imports it finds.
 The workspace producer pays for parsing and resolution, then publishes an
-answerable generation outside the checkout. The question path reads that value
-without scanning the repository again. Producing and answering are separate operations:
+answerable generation in [the cache](cache.md). By default it is inside the
+checkout under `node_modules/.cache/variance-authority`; a clean install or
+ignored-file cleanup can remove it. The question path reads that value without
+scanning the repository again. Producing and answering are separate operations:
 a CI step can publish once, then every agent in that step can ask the same dated
 facts.
 

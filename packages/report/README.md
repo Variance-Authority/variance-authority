@@ -72,8 +72,8 @@ for (const change of clustering.changes) {
     `${where}: ${change.subjects.length} subject(s) touched, ` +
       `${change.settles.length} settled by one decision`,
   );
-  // `settles` is the set where this shape is the *whole* difference, so one
-  // approval promotes nothing unreviewed alongside it.
+  // `settles` names subjects where this shape is the *whole* recorded
+  // difference. Acceptance still checks each candidate before writing it.
   if (change.settles.length > 0) {
     console.log(`  variance accept --shape ${change.fingerprint}`);
   }
@@ -88,8 +88,9 @@ Each **change** in `clustering.changes` is one fingerprint — a digest of the
 shape of the difference, stamped on every region of the diff and built from the
 changed pixels alone: the region cropped to its box, resampled onto a fixed
 grid, with its aspect and size bucketed beside it. The component is not part of
-it, so the same-looking change in `Avatar` and in `Badge` is one change, and
-`accept --shape` on it promotes both. `change.component` names the first
+it, so the same-looking change in `Avatar` and in `Badge` is one change. An
+`accept --shape` selection can include both; the command's accepted results
+name which candidates were actually promoted. `change.component` names the first
 component a region in the change was attributed to. `ungrouped` lists subjects
 that changed and produced no fingerprint at all; they are never folded into a
 catch-all.
@@ -106,18 +107,19 @@ Button: 3 subject(s) touched, 2 settled by one decision
 Card: 1 subject(s) touched, 0 settled by one decision
 ```
 
-`variance accept` promotes the images that run already produced; it never
+`variance accept` uses the images that run already produced; it never
 re-renders. It takes subject ids, `--all`, or `--shape <fingerprint>` as printed
-above, and it refuses by name any subject where something the shape does not
-account for also moved — which is why the checkout route is in `subjects` and
-not in `settles`.
+above. Shape selection refuses by name a subject with another change, which is
+why the checkout route is in `subjects` and not in `settles`. Eligibility,
+instability or an unreadable candidate can also prevent a write. Read the
+accepted and refused results after [reviewing the selection](https://variance-authority.dev/docs/start#run-the-first-review-loop).
 
 `promotionOf(observation)` is the same rule as a function, for a caller that has
 to answer what accepting a subject would do without promoting it. A subject
 painted under another identity whose pixels changed is a change like any other:
-`--all` adopts it, and its `because` names what moved. One whose pixels did not
-change is promotable too, and accepting it re-stamps the image under the run's
-identity without recording a change.
+`--all` can select it, and its `because` names what moved. An eligible subject
+whose pixels did not change can be re-stamped under the run's identity without
+recording a change.
 
 ## The shape
 

@@ -403,8 +403,9 @@ built to answer:
   `variance ask locate --to <path>` what rests on it, both at any depth.
   Details in [locate](locate.md).
 - `variance run --since <ref>` prints the selection and the chain behind each
-  reached component. `variance select` reads no configuration and scans the
-  whole checkout instead: it walks a changed file with no row — a stylesheet,
+  reached component. `variance select` needs no visual configuration; when the
+  root config declares suites, it reads the selected suite's settings. It walks
+  a changed file with no row — a stylesheet,
   a module the record never measured — to the nearest measured files that
   import it, and a changed file neither the graph nor the record lists keeps no
   test in the run and is named in the answer.

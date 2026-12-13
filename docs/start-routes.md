@@ -123,8 +123,8 @@ directory, so git still descends into it:
 !.variance/baselines/
 ```
 
-A run that cannot read what the last run wrote does not stop. It reports every
-subject `new` again, every time.
+A successful lookup with no baseline reports that subject as `new`. A partial
+or unreadable baseline pair is a store error, not a new subject.
 
 ## Take the list from a sitemap instead
 

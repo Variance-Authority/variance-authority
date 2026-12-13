@@ -325,7 +325,9 @@ can also release them with `variance_continue`.
 `ask diff --at` requires `variance.config.json` and compares the current
 reading with the previous one in the watcher's memory.
 
-The suite reports to the watcher only if it extends `varianceFixtures`. That
+The specs must import a test extended with `varianceFixtures` or
+`varianceVantageFixtures`, and the watcher must be listening before the suite
+starts. The environment variable alone does not install the fixture. That
 instrumentation, the ordering rule, and what the answers may be read to mean are
 one boundary, whichever transport carries the question: [inspect a live
 run](agent-live-run.md).

@@ -236,10 +236,12 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `serve` | exposes the last run's report, and the source questions `ask` answers, to an MCP client over stdio |
 | `ask` | the same questions `serve` answers, without an MCP client |
 
-`--shape` accepts a difference **shape**: a fingerprint computed from the diff
-itself, which identifies a category of visual difference so it can be matched
-across subjects. It promotes a subject wherever that shape accounts for the
-whole change, and refuses by name any subject where something else changed too.
+`--shape` selects subjects where that difference **shape** accounts for the
+whole recorded change. A shape is a fingerprint computed from the diff and can
+match more than one subject. The command refuses subjects with other changes or
+ineligible or unreadable candidates. Inspect its accepted and refused results;
+they identify what was actually promoted. [Review the selection](https://variance-authority.dev/docs/start#run-the-first-review-loop)
+before accepting it.
 
 `--by <name>` writes who accepted on each approval row, as `by`, where a history
 is kept. It is for a caller that knows; the action passes the person who ticked.
@@ -2485,7 +2487,8 @@ A stage can print more than once: a directory git does not list prints git's
 listing and then the disk's, and a writer that lost a race opens and walks
 again.
 
-No `variance.config.json` is read.
+No visual run configuration is required. The root config's cache and suite
+settings are read when present.
 
 ### `select`: what your own runner may skip
 
@@ -2698,8 +2701,8 @@ It is named rather than selected, because the missing edge is what you fix.
 The journal's own commit is what the diff is measured from, because its line
 numbers are coordinates in that commit's text. `--since <ref>` names a base only
 for a journal recorded outside a checkout, which names no commit of its own.
-No `variance.config.json` is read, so a repository that uses this tool for
-nothing else can still ask.
+No visual run configuration is required. When the root config declares suites,
+`select` reads their settings and needs `--suite` if more than one is declared.
 
 #### Selecting a merge queue's group of one
 
@@ -2990,16 +2993,21 @@ single-file component, not the files an Angular component names in `templateUrl`
 and `styleUrls`, and not an alias declared only in a bundler's configuration.
 [The source scan's
 limits](https://variance-authority.dev/docs/source#limits) say what each leaves
-out. It prints the files a diff reaches, one per line, and it is meant to be
-piped:
+out. Print the reached files before choosing a runner:
 
 ```bash
-variance reach --since origin/main | grep '_test\.py$' | xargs pytest
-variance reach --since origin/main | grep '\.rs$' | xargs -r cargo check --
+npm exec -- variance reach --since origin/main
 ```
 
-What counts as a test, and how your runner takes a list of them, stays in your
-shell — where it is already written, in a form matching the repository you have.
+For example, if the answer includes files in a crate at `crates/pricing`, check
+that crate by its manifest, not by passing Rust source paths to Cargo:
+
+```bash
+cargo check --manifest-path crates/pricing/Cargo.toml
+```
+
+[Run a mixed-language change](https://variance-authority.dev/docs/polyglot#run-the-tests-a-mixed-language-change-reaches)
+shows a script that checks `reach` succeeded before handing paths to runners.
 
 An import over-approximates: `import x` means this file *may* depend on that one,
 so the list is a superset of everything affected. That is what makes the graph
@@ -3039,9 +3047,9 @@ the same facts for a program that decides for itself.
 which is the list a file-by-file import graph gives. It is never shorter than
 the default list, so running both shows what the reading left out.
 
-No `variance.config.json` is read, and there is no default for `--since`: without
-a ref there is no diff, and the honest answer would be every file in the
-checkout.
+No visual run configuration is required; the root cache settings are read when
+present. There is no default for `--since`: without a ref there is no diff, and
+the honest answer would be every file in the checkout.
 
 ### `collect`: the suite index without a visual run
 

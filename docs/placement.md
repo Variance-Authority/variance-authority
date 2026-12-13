@@ -34,10 +34,10 @@ neither past it, so there is nothing to place. Everything below is about
 
 `directory` and `lfs` both put baselines in your work tree, and both depend on
 one thing nothing in this tool can check for you: **the root is tracked, and it
-is pushed**, or your CI restores it from its cache before every run. A run that
-cannot read what the last run wrote does not stop. It finds no baseline and
-reports every subject `new`, which looks the same as a first run. Whoever
-accepts it records what is on screen as the new truth, compared with nothing.
+is pushed**, or your CI restores it from its cache before every run. A successful
+lookup with no baseline reports that subject as `new`. A partial or unreadable
+pair is a store error. Accepting a new subject records the reviewed capture as
+its first baseline.
 
 The trap is a wildcard. `.variance/` is the conventional output directory, it
 contains a report and images that genuinely are per-run junk, and a repository
@@ -677,11 +677,11 @@ the bound below to it.
 
 ### The cache prunes itself
 
-By default that directory is outside the work tree, so `git clean` never
-touches it, and it is under a dot-directory nobody browses. Every edit to a document mints a new
-key and kills the old one — a run against a changed file never requests the
-previous document's image again — so left alone it is a directory that only
-grows, in a place you have no reason to look.
+By default [the cache](cache.md) is inside the checkout under
+`node_modules/.cache/variance-authority`; a clean install or ignored-file
+cleanup can remove it. Every edit to a document mints a new key — a run against
+a changed file never requests the previous document's image again — so left
+alone the directory grows.
 
 Every run sweeps it, and prints what is left:
 

@@ -1036,11 +1036,15 @@ and what it heard is discarded. That is right for a wait and useless to anybody 
 a person or an agent — trying to understand a suite that is *still going*.
 
 `varianceVantageFixtures` reports the run to a watching process, and
-`varianceFixtures` already includes it. One variable is the whole of the setup:
+`varianceFixtures` already includes it. Extend the `test` your specs import with
+one of those fixtures. Start the watcher first, then use the address it prints:
 
 ```bash
 VARIANCE_AUTHORITY_VANTAGE=http://127.0.0.1:54321 npx playwright test
 ```
+
+The variable routes the installed fixture to that listener; it does not install
+the fixture or start the watcher.
 
 With it unset, nothing happens and the run pays one environment read per worker
 — the same bargain the heads make above. With it set, the watcher receives each

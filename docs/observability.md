@@ -380,8 +380,8 @@ subject; [the lexicon](lexicon.md) is the field reference, and
 [start with the CLI](start-cli.md) covers the config keys and the `accept` flow.
 
 **The [execution record](execution-record.md)** is what every run so far has
-seen, and it is what `--since` reads. It is a binary snapshot outside your work
-tree:
+seen, and it is what `--since` reads. It is a binary snapshot in the cache,
+which defaults to `node_modules/.cache/variance-authority` inside the checkout:
 
 ```
 <cache>/test-selection/<repository-digest>/coverage.bin

@@ -39,13 +39,12 @@ own cache, which is inside the worktree at the default location, and reads the
 primary checkout's as a fallback, so a worktree cut this morning inherits what
 the repository already recorded instead of re-transforming it.
 
-**Do not commit it.** The default path is outside your work tree: `git status`
-never sees it, `git clean` never takes it, and it never lands in a pull request.
-Two cases need an ignore entry, and you create both. Set `cacheRoot` to a path
-inside the checkout, and ignore that directory as [the cache](cache.md) page
-shows. Or pass `coverageFile` to a runner integration to put the snapshot at a
-path you name, typically inside the repository so CI can upload it as an
-artifact, and ignore that path. The record carries the run's cases too, so
+**Do not commit it.** By default [the cache](cache.md) is inside the checkout
+under `node_modules/.cache/variance-authority`, which is normally ignored. A
+clean install or ignored-file cleanup can remove it. If you set `cacheRoot` to
+a path that is not already ignored, add an ignore entry. Or pass `coverageFile`
+to a runner integration to put the snapshot at a path you name, typically
+inside the repository so CI can upload it as an artifact, and ignore that path. The record carries the run's cases too, so
 there is no second file to upload.
 
 One more thing lives under that directory: a run in progress keeps a

@@ -97,8 +97,10 @@ summed over every approval that changed it — and one line for the run.
 **A change line leads with the fingerprint** because that string is the argument
 `accept --shape` takes. A **shape** is a fingerprint computed from the diff
 itself; it identifies one category of visual difference so the same difference
-can be matched across subjects, and `accept --shape` promotes a subject wherever
-that shape accounts for the whole change. The line is something to copy, not
+can be matched across subjects. `accept --shape` selects subjects where it
+accounts for the whole recorded change; eligibility and readable candidates
+still decide what is written. The accepted result names what was promoted. The
+line is something to copy, not
 something to read and then translate. After it comes where the change was — the
 component, and the file if the run could attribute one — and then `11/14`:
 promoted in eleven of the fourteen subjects the shape reached. A bare `11`

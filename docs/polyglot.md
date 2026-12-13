@@ -32,11 +32,19 @@ services/pricing/rules.py
 services/pricing/tests/test_rules.py
 ```
 
-One list, two runners:
+One list, two runners. In a shell script, stop if `reach` fails before using
+its output. Run each matched test with its own runner:
 
-```bash
-npm exec -- variance reach --since origin/main | grep '\.test\.tsx$' | xargs -r vitest run
-npm exec -- variance reach --since origin/main | grep '/test_.*\.py$' | xargs -r pytest
+```sh
+#!/bin/sh
+set -eu
+reached=$(npm exec -- variance reach --since origin/main)
+printf '%s\n' "$reached" | while IFS= read -r file; do
+  case "$file" in
+    *.test.tsx) npm exec -- vitest run "$file" ;;
+    */test_*.py) pytest "$file" ;;
+  esac
+done
 ```
 
 The list includes the changed files when their edits can change what runs.

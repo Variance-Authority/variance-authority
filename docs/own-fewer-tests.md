@@ -66,8 +66,9 @@ known. `--format json` hands the same reading to whatever reads it next,
 which is the form an agent needs when it is about to change a line and needs the
 tests to run after.
 
-The command reads no project configuration and finds the index where the
-recorded run wrote it, so the question is one flag long; `--execution <path>`
+The command needs no visual configuration. It reads suite and cache settings
+from the root config when present and finds the index where the recorded run
+wrote it; `--execution <path>`
 names an index recorded somewhere else. A missing index is refused rather than
 answered empty, because an empty list here reads as *no test covers this line* —
 the sentence that gets a test deleted. `coveringTests` and `coveringTestsInFile`

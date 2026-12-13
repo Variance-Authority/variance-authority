@@ -29,8 +29,9 @@ in that test's file, and why. How to write the mock is your runner's, so the
 reading names no runner's call.
 
 `distill` reads files and prints. It does not open a browser, run a test, or
-edit your source, and it reads no project configuration. Rerunning the test
-after you make a substitution is what settles whether the boundary can go.
+edit your source. The CLI needs no visual configuration; it reads root suite
+and cache settings when present. Rerunning the test after you make a
+substitution is what settles whether the boundary can go.
 
 ## Install
 
