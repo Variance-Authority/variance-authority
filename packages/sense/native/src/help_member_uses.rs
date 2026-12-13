@@ -11,7 +11,10 @@
 //! query's join (`help_members.rs`), the same one `uses` makes for an import.
 //!
 //! Bindings are scoped as oxc's walk enters and leaves scopes, so a parameter
-//! that shadows an annotated one, `(props) => props.size`, is no use. What a
+//! that shadows an annotated one, `(props) => props.size`, is no use. A type
+//! name is read through the file's scope tree: one a type parameter or a type
+//! declared inside a function, a block or a class binds is not the name the
+//! file imports or declares at its top, and names no type here. What a
 //! checker infers — a value returned by a call, a generic, a mapped type, a
 //! value narrowed or aliased without an annotation — names no type here, and
 //! is no use of any declaration.
@@ -23,6 +26,7 @@ use std::collections::{HashMap, HashSet};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::GetSpan;
+use oxc_semantic::Scoping;
 use oxc_syntax::scope::{ScopeFlags, ScopeId};
 use serde::Serialize;
 use std::cell::Cell;
@@ -47,39 +51,15 @@ pub struct MemberUse {
 
 /// Every use `program` writes of a member through a value whose type it
 /// names, once per name, line, type and kind, in source order.
-pub(crate) fn member_uses_in(program: &Program<'_>, lines: &Lines) -> Vec<MemberUse> {
-    let mut walker = Walker { lines, scopes: vec![HashMap::new()], written: HashSet::new(), seen: HashSet::new(), found: Vec::new() };
+pub(crate) fn member_uses_in(program: &Program<'_>, scoping: &Scoping, lines: &Lines) -> Vec<MemberUse> {
+    let mut walker = Walker { lines, scoping, scopes: vec![HashMap::new()], written: HashSet::new(), seen: HashSet::new(), found: Vec::new() };
     walker.visit_program(program);
     walker.found
 }
 
-/// The name of the one type `annotation` writes: a reference by a plain name,
-/// with or without type arguments, alone or in a union with `undefined` or
-/// `null`.
-fn named(annotation: &TSType) -> Option<String> {
-    match annotation {
-        TSType::TSTypeReference(it) => match &it.type_name {
-            TSTypeName::IdentifierReference(name) => Some(name.name.to_string()),
-            _ => None,
-        },
-        TSType::TSParenthesizedType(it) => named(&it.type_annotation),
-        TSType::TSUnionType(it) => {
-            let mut left = it.types.iter().filter(|one| !matches!(one, TSType::TSUndefinedKeyword(_) | TSType::TSNullKeyword(_)));
-            match (left.next(), left.next()) {
-                (Some(one), None) => named(one),
-                _ => None,
-            }
-        }
-        _ => None,
-    }
-}
-
-fn annotated(annotation: Option<&TSTypeAnnotation>) -> Option<String> {
-    annotation.and_then(|it| named(&it.type_annotation))
-}
-
 struct Walker<'n> {
     lines: &'n Lines,
+    scoping: &'n Scoping,
     /// Each binding in scope and the type its annotation names, innermost last;
     /// `None` for a binding written without one.
     scopes: Vec<HashMap<String, Option<String>>>,
@@ -90,6 +70,40 @@ struct Walker<'n> {
 }
 
 impl Walker<'_> {
+    /// The name of the one type `annotation` writes: a reference by a plain name,
+    /// with or without type arguments, alone or in a union with `undefined` or
+    /// `null`.
+    fn named(&self, annotation: &TSType) -> Option<String> {
+        match annotation {
+            TSType::TSTypeReference(it) => match &it.type_name {
+                TSTypeName::IdentifierReference(name) => self.spelled(name),
+                _ => None,
+            },
+            TSType::TSParenthesizedType(it) => self.named(&it.type_annotation),
+            TSType::TSUnionType(it) => {
+                let mut left = it.types.iter().filter(|one| !matches!(one, TSType::TSUndefinedKeyword(_) | TSType::TSNullKeyword(_)));
+                match (left.next(), left.next()) {
+                    (Some(one), None) => self.named(one),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn annotated(&self, annotation: Option<&TSTypeAnnotation>) -> Option<String> {
+        annotation.and_then(|it| self.named(&it.type_annotation))
+    }
+
+    /// A type's name as the file writes it, unless a scope below the program
+    /// binds it: a type parameter or an inner type is not the import or the
+    /// top-level type of that name. A name nothing binds is a global's.
+    fn spelled(&self, name: &IdentifierReference) -> Option<String> {
+        let symbol = name.reference_id.get().and_then(|reference| self.scoping.get_reference(reference).symbol_id());
+        let inner = symbol.is_some_and(|symbol| self.scoping.symbol_scope_id(symbol) != self.scoping.root_scope_id());
+        (!inner).then(|| name.name.to_string())
+    }
+
     fn add(&mut self, name: &str, at: u32, of: &str, how: &str) {
         let found = MemberUse { name: name.to_owned(), line: self.lines.at(at), of: of.to_owned(), how: how.to_owned() };
         if self.seen.insert(found.clone()) { self.found.push(found); }
@@ -100,9 +114,9 @@ impl Walker<'_> {
     fn typed(&self, expression: &Expression) -> Option<String> {
         match expression.without_parentheses() {
             Expression::Identifier(it) => self.scopes.iter().rev().find_map(|scope| scope.get(it.name.as_str())).cloned().flatten(),
-            Expression::TSAsExpression(it) => named(&it.type_annotation),
-            Expression::TSSatisfiesExpression(it) => named(&it.type_annotation),
-            Expression::TSTypeAssertion(it) => named(&it.type_annotation),
+            Expression::TSAsExpression(it) => self.named(&it.type_annotation),
+            Expression::TSSatisfiesExpression(it) => self.named(&it.type_annotation),
+            Expression::TSTypeAssertion(it) => self.named(&it.type_annotation),
             Expression::TSNonNullExpression(it) => self.typed(&it.expression),
             _ => None,
         }
@@ -162,12 +176,12 @@ impl<'a> Visit<'a> for Walker<'_> {
     }
 
     fn visit_formal_parameter(&mut self, it: &FormalParameter<'a>) {
-        if let Some(of) = annotated(it.type_annotation.as_deref()) { self.bind(&it.pattern, &of); }
+        if let Some(of) = self.annotated(it.type_annotation.as_deref()) { self.bind(&it.pattern, &of); }
         walk::walk_formal_parameter(self, it);
     }
 
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
-        let of = annotated(it.type_annotation.as_deref()).or_else(|| match &it.id {
+        let of = self.annotated(it.type_annotation.as_deref()).or_else(|| match &it.id {
             // `const { size } = props` destructures what `props` is written as.
             BindingPattern::ObjectPattern(_) => it.init.as_ref().and_then(|init| self.typed(init)),
             _ => None,
@@ -180,12 +194,12 @@ impl<'a> Visit<'a> for Walker<'_> {
     }
 
     fn visit_ts_as_expression(&mut self, it: &TSAsExpression<'a>) {
-        if let Some(of) = named(&it.type_annotation) { self.literal(&it.expression, &of); }
+        if let Some(of) = self.named(&it.type_annotation) { self.literal(&it.expression, &of); }
         walk::walk_ts_as_expression(self, it);
     }
 
     fn visit_ts_satisfies_expression(&mut self, it: &TSSatisfiesExpression<'a>) {
-        if let Some(of) = named(&it.type_annotation) { self.literal(&it.expression, &of); }
+        if let Some(of) = self.named(&it.type_annotation) { self.literal(&it.expression, &of); }
         walk::walk_ts_satisfies_expression(self, it);
     }
 
@@ -195,6 +209,7 @@ impl<'a> Visit<'a> for Walker<'_> {
     fn visit_class(&mut self, it: &Class<'a>) {
         for implemented in &it.implements {
             let TSTypeName::IdentifierReference(of) = &implemented.expression else { continue };
+            let Some(of) = self.spelled(of) else { continue };
             for element in &it.body.body {
                 let (key, computed, is_static) = match element {
                     ClassElement::MethodDefinition(method) if method.kind != MethodDefinitionKind::Constructor => (&method.key, method.computed, method.r#static),
@@ -203,7 +218,7 @@ impl<'a> Visit<'a> for Walker<'_> {
                     _ => continue,
                 };
                 if computed || is_static || matches!(key, PropertyKey::PrivateIdentifier(_)) { continue; }
-                if let Some(name) = key.static_name().and_then(|name| name.into_cow_str()) { self.add(&name, key.span().start, &of.name, IMPLEMENT); }
+                if let Some(name) = key.static_name().and_then(|name| name.into_cow_str()) { self.add(&name, key.span().start, &of, IMPLEMENT); }
             }
         }
         walk::walk_class(self, it);
