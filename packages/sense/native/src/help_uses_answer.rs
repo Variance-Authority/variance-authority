@@ -172,6 +172,9 @@ pub(crate) fn uses(asking: &Asking<'_>, store: &mut impl crate::help_symbol_rows
     if (published.is_empty() && paths.is_empty() && exported.is_empty()) || elsewhere {
         // A file named that declares nothing by the name is answered by the files that do, before any of theirs is read.
         if let Some(undeclared) = undeclared { return Ok(Err(undeclared)) }
+        if let Some(consumer) = asking.consumer.filter(|_| kept_here.iter().any(|held| !is_bound(&held.kind))) {
+            return Ok(Ok(kept::consumer_uses(asking, consumer, &kept_here)));
+        }
         if asking.consumer.is_some() && (!members.is_empty() || !kept_here.is_empty()) {
             return Ok(Ok(format!("A consumer selects uses of an exported binding. Ask {} for the local or member name `{name}` without a consumer.", asking.surface.tool("uses"))));
         }

@@ -58,6 +58,16 @@ describe('variance ask over the imports of a name within its own package', () =>
     expect(changed.out).not.toContain("2: export");
   });
 
+  it('reads the lines of the file that keeps a name to itself, as its consumer', async () => {
+    const consumer = 'packages/lib/src/calc.ts';
+    checkout({ [consumer]: 'function helper(n: number) { return n + 1; }\n\nexport const two = helper(1);\nexport const three = helper(2);\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'helper', '--consumer', consumer]);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(`\`helper\` from ${consumer}:1 in ${consumer}:\n  3: export const two = helper(1);\n  4: export const three = helper(2);\n`);
+  });
+
   it('shows both bindings of the same export imported on one line', async () => {
     const consumer = 'apps/app/src/hello.ts';
     checkout({ [consumer]: "import { greet as first, greet as second } from '@acme/lib';\nexport const a = first('a');\nexport const b = second('b');\n" });
