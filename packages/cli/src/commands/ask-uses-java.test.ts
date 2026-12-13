@@ -137,7 +137,35 @@ const QUALIFIED = {
   ].join('\n'),
 };
 
+const NAMESAKE = 'lib/src/main/java/r/Config.java';
+const BASE = 'lib/src/main/java/p/sub/Config.java';
+const USER = 'app/src/main/java/q/User.java';
+
+/** A class that extends a type of its own name, written by its package, and a consumer importing it. */
+const NAMESAKES = {
+  'settings.gradle': "include 'lib', 'app'\n",
+  'lib/build.gradle': "plugins { id 'java-library' }\n",
+  'app/build.gradle': "plugins { id 'java' }\ndependencies { implementation project(':lib') }\n",
+  [BASE]: 'package p.sub;\n\npublic class Config {}\n',
+  [NAMESAKE]: 'package r;\n\npublic class Config extends p.sub.Config {}\n',
+  [USER]: 'package q;\n\nimport r.Config;\n\nclass User {\n    Object make() { return new Config(); }\n}\n',
+};
+
 describe('variance ask uses over a Java type', () => {
+  it('answers for a class that extends a type of its own name by its package, and lists it as that type\'s use', async () => {
+    checkout(NAMESAKES);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const own = await run(['ask', 'uses', '--name', 'Config', '--file', NAMESAKE]);
+    expect(own.code).toBe(EXIT_CLEAN);
+    expect(own.out).toContain('`Config` [class] is imported in 1 place');
+    expect(own.out).toContain(USER);
+
+    const base = await run(['ask', 'uses', '--name', 'Config', '--file', BASE]);
+    expect(base.code).toBe(EXIT_CLEAN);
+    expect(base.out).toContain(`${NAMESAKE}:3`);
+  });
+
   it('lists the line of a Java consumer that names a type by its package, with no import', async () => {
     checkout(QUALIFIED);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
