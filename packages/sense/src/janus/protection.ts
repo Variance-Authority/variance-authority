@@ -393,7 +393,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
       const broken = switched.get(id) ?? text;
-      const { served, cache } = await ran({ [cut.path]: broken }, deadline, { standalone: true });
+      const { served, cache } = await ran({ [cut.path]: broken }, deadline, { cacheEnv: standaloneEndEnv });
       if (served === undefined) return unread('the command could not be started');
       // A run that read no broken file says nothing of the break, however it ended.
       if (served.unread.length > 0) unread('no process the command started read the file, so the break was not run');
@@ -455,10 +455,10 @@ function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
  */
 function runIn(scratch: string, command: readonly [string, ...string[]], cwd: string) {
   const stdio: StdioOptions = 'ignore';
-  return async (files: Readonly<Record<string, string>>, deadline: number, extra: { readonly env?: Readonly<Record<string, string>>; readonly preload?: string; readonly signal?: AbortSignal; readonly standalone?: boolean } = {}) => {
+  return async (files: Readonly<Record<string, string>>, deadline: number, extra: { readonly env?: Readonly<Record<string, string>>; readonly preload?: string; readonly signal?: AbortSignal; readonly cacheEnv?: (cache: string) => Readonly<Record<string, string>> } = {}) => {
     const cache = await mkdtemp(join(scratch, 'run-'));
     const supervision = { stdio, deadline, ...(extra.signal === undefined ? {} : { signal: extra.signal }) };
-    const served = await servedRun(files, new Set(), command, cwd, { env: { ...extra.env, ...(extra.standalone ? standaloneEndEnv(cache) : {}), [CACHE_VARIABLE]: cache }, ...(extra.preload === undefined ? {} : { preload: extra.preload }), supervision });
+    const served = await servedRun(files, new Set(), command, cwd, { env: { ...extra.env, ...extra.cacheEnv?.(cache), [CACHE_VARIABLE]: cache }, ...(extra.preload === undefined ? {} : { preload: extra.preload }), supervision });
     return { served, cache };
   };
 }

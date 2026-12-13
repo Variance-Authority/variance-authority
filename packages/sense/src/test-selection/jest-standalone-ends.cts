@@ -24,7 +24,6 @@ interface Event {
 
 type Row = Parameters<ReturnType<typeof ends.failureWriter>>[0];
 
-const RETRY_TIMES = Symbol.for('RETRY_TIMES');
 const count = (value: unknown): number => Number.parseInt(String(value), 10) || 0;
 
 function within(block: Block | undefined, ancestor: Block): boolean {
@@ -55,6 +54,7 @@ function keepStandaloneFailures(
   const directory = process.env[ends.ENDS_VARIABLE];
   if (directory === undefined) return;
   const { errorFields } = require('./case-breaks.cjs') as typeof import('./case-breaks.cjs');
+  const { retryLimit } = require('./jest-case-breaks.cjs') as typeof import('./jest-case-breaks.cjs');
   const write = ends.failureWriter(directory);
   const retryLimits = new WeakMap<Block, number>();
   const used = new Map<Block, number>();
@@ -64,7 +64,7 @@ function keepStandaloneFailures(
 
   const rememberLimit = (block: Block | undefined): void => {
     if (block == null || retryLimits.has(block)) return;
-    retryLimits.set(block, count((globalThis as Record<symbol, unknown>)[RETRY_TIMES]));
+    retryLimits.set(block, retryLimit());
   };
 
   register(({ name, test, describeBlock, hook }, state) => {

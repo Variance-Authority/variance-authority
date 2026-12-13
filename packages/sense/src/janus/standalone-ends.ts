@@ -9,7 +9,7 @@ const endedIn = (cache: string): string => join(cache, 'standalone-ends');
 
 type FailureRow = Parameters<ReturnType<typeof standalone.failureWriter>>[0];
 
-/** Arm early evidence only in the scratch cache of a standalone break. */
+/** Give a standalone break a private directory for early outcomes. Jest writes its terminal failures here. */
 export function standaloneEndEnv(cache: string): Record<string, string> {
   return { [standalone.ENDS_VARIABLE]: endedIn(cache) };
 }
