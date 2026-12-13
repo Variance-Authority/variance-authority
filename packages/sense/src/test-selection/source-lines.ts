@@ -276,7 +276,11 @@ export function builtMap(disk: string, file: string, original: (path: string) =>
     const pointer = SOURCE_MAPPING_URL.exec(disk);
     if (pointer === null) return undefined;
     const map = JSON.parse(original(resolve(dirname(file), pointer[1]!))) as Partial<TransformSourceMap> | null;
-    return typeof map?.mappings === 'string' && Array.isArray(map.sources) ? map as TransformSourceMap : undefined;
+    if (typeof map?.mappings !== 'string' || !Array.isArray(map.sources)) return undefined;
+    if (!map.sources.every((source: unknown) => source === null || typeof source === 'string')) return undefined;
+    const root = map.sourceRoot;
+    if (root !== undefined && root !== null && typeof root !== 'string') return undefined;
+    return map as TransformSourceMap;
   } catch {
     return undefined;
   }

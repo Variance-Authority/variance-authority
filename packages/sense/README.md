@@ -1136,10 +1136,11 @@ Each function has one place in your runner:
   before it loads any. It instruments what Node evaluates through its own
   module hooks: ES modules, CommonJS, TypeScript that Node strips itself, and
   whatever a loader registered before it hands on. It needs Node 22.15 or
-  newer. `include` narrows which files count as product source; the default
-  is JavaScript and TypeScript inside the checkout, without test files,
-  dependencies or built output. `unprobed` names the ones a probe cannot sit
-  in, as it does on the Vitest seam.
+  newer. `include` narrows which files count as product source. The default
+  includes JavaScript and TypeScript inside the checkout and excludes test
+  files and dependencies. Output the filter would otherwise exclude can still
+  be recorded when its source map identifies an accepted source file.
+  `unprobed` names the files a probe cannot sit in, as it does on the Vitest seam.
   It also cuts the test file being observed, statement by statement, so each
   case records [which of its lines reached each region](#record-which-test-line-reached-a-region).
 - **`instrumentModule` replaces it if your runner already transforms
@@ -1306,7 +1307,9 @@ module that names its own map is probed before your transforms: they compose
 that map, so what they hand back maps to its sources rather than to the file. A
 `vite build` and Jest probe it after them, like any other module, where the
 transforms' map leads back to the file; a Jest transformer that composed the
-build's map instead has the file probed before it, without a warning.
+build's map instead has the file probed before it, without a warning. The
+`node:test` recorder and `registerRecording` probe the JavaScript that Node
+evaluates and record its cases on the authored source lines.
 
 A module reports the id it was instrumented under: its repository-relative path
 and a digest of the text the regions were cut from, `src/cart/total.ts@<digest>`.

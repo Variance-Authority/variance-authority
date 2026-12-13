@@ -38,13 +38,13 @@ import { probesRegions } from '../instrument/identity.js';
 import { askedForStories } from '../story/directory.js';
 import storyFormat from '../story/format.cjs';
 import caseOwner from './case-owner.cjs';
-import { captureModule, markModule } from './captured-modules.js';
+import { captureModule, placeModule } from './captured-modules.js';
 import { saidSite } from './case-said.js';
 import collectors from './collectors.cjs';
 import { evaluatedCut } from './cut-map.js';
 import journalFormat from './journal-format.cjs';
 import { recordFileFor } from './record-location.js';
-import { defaultInclude, insideRoot } from './instrumented-modules.js';
+import { defaultInclude, insideRoot, mayTake } from './instrumented-modules.js';
 import { repositoryRoot } from './repository-root.js';
 import { reportedDuration } from './reported-time.js';
 import { finishedCase } from './case-durations.js';
@@ -251,8 +251,8 @@ export function cutTestFile(code: string, file: string): string {
 export interface RegisterRecordingOptions {
   /**
    * Which loaded files are product source. When absent: JavaScript and
-   * TypeScript inside the checkout, less test and spec files, dependencies and
-   * built output.
+   * TypeScript inside the checkout, less test and spec files and dependencies.
+   * Output the filter would exclude can still be accepted when its map identifies a product source.
    */
   readonly include?: (file: string) => boolean;
   /**
@@ -293,11 +293,15 @@ export function registerRecording(options: RegisterRecordingOptions = {}): Modul
       // carries no probes, only the cut that says which of its lines ran.
       if (file === observing) return { ...loaded, source: cutTestFile(textOf(loaded.source), file) };
       const marked = insideRoot(recording.root, file) && options.unprobed?.(file) === true;
-      if (!marked && !include(file)) return loaded;
+      const acceptsLoaded = marked || include(file);
+      if (!mayTake(file, () => acceptsLoaded)) return loaded;
       const code = textOf(loaded.source);
-      if (!marked) return { ...loaded, source: instrumentModule(code, file) };
       const original = (at: string) => (at === file ? code : readFileSync(at, 'utf8'));
-      return { ...loaded, source: markModule(recording.root, file, code, () => true, original)?.code ?? code };
+      // A loaded path the caller already includes keeps its existing map behavior.
+      const captured = placeModule(
+        recording.root, file, code, (source) => acceptsLoaded || include(source), options.unprobed, recording.mode, original,
+      );
+      return captured === undefined ? loaded : { ...loaded, source: captured.code };
     },
   });
 }

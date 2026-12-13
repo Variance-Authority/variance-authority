@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { decodeExecutionIndex } from './execution-format.js';
-import { narrowByExecution, selectTestFiles } from './index.js';
+import { coveringTests, narrowByExecution, selectTestFiles } from './index.js';
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -20,17 +20,33 @@ afterEach(async () => {
 });
 
 /** Runs the fixture's own `run.mjs`, which is the whole wiring a `node:test` project writes. */
-async function record(asked: Readonly<Record<string, string>> = {}): Promise<{ coverageFile: string; stderr: string }> {
+async function record(asked: Readonly<Record<string, string>> = {}): Promise<{ coverageFile: string; stderr: string; passed: boolean }> {
   const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-node-test-'));
   temporary.push(directory);
   const coverageFile = resolve(directory, 'coverage.bin');
   const { VARIANCE_AUTHORITY_RECORDING: _open, ...environment } = process.env;
   // A run with a failing case exits non-zero; what it recorded is still the answer.
-  const { stderr } = await execute(process.execPath, [resolve(fixture, 'run.mjs')], {
+  const { stderr, passed } = await execute(process.execPath, [resolve(fixture, 'run.mjs')], {
     cwd: fixture,
     env: { ...environment, ...asked, VARIANCE_AUTHORITY_COVERAGE: coverageFile, VARIANCE_AUTHORITY_CACHE: directory },
-  }).catch((error: { stderr: string }) => ({ stderr: error.stderr }));
-  return { coverageFile, stderr };
+  }).then(
+    ({ stderr }) => ({ stderr, passed: true }),
+    (error: { stderr: string }) => ({ stderr: error.stderr, passed: false }),
+  );
+  return { coverageFile, stderr, passed };
+}
+
+async function compileMappedLabel(): Promise<string> {
+  const dist = resolve(fixture, 'dist');
+  await mkdir(dist, { recursive: true });
+  const output = await mkdtemp(resolve(dist, 'mapped-'));
+  temporary.push(output);
+  await execute(process.execPath, [
+    resolve(repository, 'node_modules/typescript/bin/tsc'),
+    '--ignoreConfig', '--target', 'ES2022', '--module', 'ESNext', '--sourceMap', '--outDir', output,
+    resolve(fixture, 'src/mapped-label.ts'),
+  ]);
+  return resolve(output, 'mapped-label.js');
 }
 
 describe('node:test, through @variance-authority/sense/node-test', () => {
@@ -51,6 +67,43 @@ describe('node:test, through @variance-authority/sense/node-test', () => {
 
     await expect(selectTestFiles(coverageFile, `--- a/${at('src/label.cjs')}\n+++ b/${at('src/label.cjs')}\n@@ -${line},1 +${line},1 @@\n-    return 'took A';\n+    return 'went A';`))
       .resolves.toEqual([at('test/alpha.test.mjs'), at('test/gamma.test.mjs')]);
+  });
+
+  it('records a case reaching an authored TypeScript line through mapped workspace output', async () => {
+    const built = await compileMappedLabel();
+    const settings = { FIXTURE_MAPPED: built };
+    const { VARIANCE_AUTHORITY_RECORDING: _open, ...environment } = process.env;
+    const { stdout } = await execute(process.execPath, ['--test', '--test-reporter=tap', resolve(fixture, 'test/mapped.test.mjs')], {
+      cwd: fixture,
+      env: { ...environment, ...settings },
+    });
+    expect(stdout).toContain('# pass 1');
+
+    const { coverageFile, stderr, passed } = await record(settings);
+    expect(passed, stderr).toBe(true);
+    const index = decodeExecutionIndex(await readFile(coverageFile));
+    const named = coveringTests(index, { file: at('src/mapped-label.ts'), line: 2 });
+    expect(named.map((entry) => entry.id)).toEqual([`${at('test/mapped.test.mjs')} > takes the mapped branch`]);
+
+    await expect(selectTestFiles(coverageFile, [
+      `--- a/${at('src/mapped-label.ts')}`,
+      `+++ b/${at('src/mapped-label.ts')}`,
+      '@@ -2,1 +2,1 @@',
+      "-  if (active) return 'mapped';",
+      "+  if (active) return 'changed';",
+    ].join('\n'))).resolves.toEqual([at('test/mapped.test.mjs')]);
+  });
+
+  it.each([
+    ['a non-string source', { sources: [42] }],
+    ['a non-string source root', { sources: ['mapped-label.ts'], sourceRoot: 42 }],
+  ])('runs a test whose build map names %s', async (_label, map) => {
+    const built = await compileMappedLabel();
+    await writeFile(`${built}.map`, JSON.stringify({ version: 3, mappings: 'AAAA', ...map }));
+    const { coverageFile, stderr, passed } = await record({ FIXTURE_MAPPED: built });
+    expect(passed, stderr).toBe(true);
+    const index = decodeExecutionIndex(await readFile(coverageFile));
+    expect(coveringTests(index, { file: at('src/mapped-label.ts'), line: 2 })).toEqual([]);
   });
 
   it('leaves out the files a selection skips, and counts them against the files it was given', async () => {
