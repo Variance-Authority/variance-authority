@@ -77,7 +77,7 @@ describe('what a JVM file asks for', () => {
     expect(read.requests[0]?.bindings[0]?.local).toBe('Renamed');
   });
 
-  it('publishes the top-level declarations of either language', () => {
+  it('publishes the public top-level declarations of either language', () => {
     const java = readJava('package a;\npublic class Thing {}\ninterface Seen {}\n');
     const kotlin = readKotlin(
       'package a\n\nclass Thing\nfun parse() {}\nobject Registry\ntypealias Name = String\nval version = 1\n',

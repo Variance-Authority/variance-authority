@@ -111,6 +111,12 @@ describe('variance ask over a Java type its own package names without an import'
     expect(symbol.out).toContain(`Area [class]\ndeclared, not exported, at ${SHAPES}/Area.java:3\n`);
     expect(symbol.out).toContain('Only the files of its package can name it: it is not `public`.');
     expect(symbol.out).not.toContain('without being published');
+
+    const search = await run(['ask', 'search', '--query', 'area']);
+    expect(search.code).toBe(EXIT_CLEAN);
+    const kept = search.out.indexOf('declared somewhere in the repository without being exported:');
+    expect(kept).toBeGreaterThanOrEqual(0);
+    expect(search.out.indexOf(`Area [class] — the repository · ${SHAPES}/Area.java:3`)).toBeGreaterThan(kept);
   });
 
   it('lists the file of its package that extends a public interface, which stays exported', async () => {

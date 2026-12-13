@@ -9,8 +9,8 @@
  * declares, so the declaration is read from there,
  * with who can reach it, as the reader of its language recorded: an ES
  * module's own name, and a Swift or Kotlin `private` one, is its file's alone,
- * a Rust item that is not `pub` is its module's and the modules inside it, a
- * Java type without `public` is its package's, and a Python module keeps no name from an import that spells it, and a closure is
+ * a Rust item that is not `pub` is its module's and the modules inside it, and
+ * a Python module keeps no name from an import that spells it, and a closure is
  * its holder's alone. A reader that
  * cannot tell — a script, a `macro_rules!` — records nothing, and the answer
  * says that.
@@ -100,11 +100,6 @@ export function reachSentences(
       return {
         block: 'Only the module it is declared in, and the modules inside that one, can name it: it is not `pub`.',
         clause: ', so only its module and the modules inside it can name it',
-      };
-    case 'package':
-      return {
-        block: 'Only the files of its package can name it: it is not `public`.',
-        clause: ', so only its package can name it',
       };
     case 'underscore':
     case 'all': {

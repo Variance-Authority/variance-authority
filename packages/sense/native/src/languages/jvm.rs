@@ -20,6 +20,7 @@ use tree_sitter::{Node, Tree};
 
 use super::shape::{Binding, Export, Kind, Read, Request};
 use super::{declaration, file_private, kind_of, line_of, named_children, preorder, text_of};
+use crate::grammar::Grammar;
 use crate::harvest::SourceSymbol;
 
 /// The suffix that makes a request name a package directory rather than a file.
@@ -34,12 +35,12 @@ struct Gathering {
     package: Option<String>,
     /// The simple names single-type imports bind, which hide a same-package type.
     imported: HashSet<String>,
-    /// Whether the file is Java, whose top-level type without `public` only
-    /// its package can name.
-    java: bool,
+    /// The file's language, which says how far a declaration it does not
+    /// publish reaches.
+    grammar: Grammar,
 }
 
-pub fn read(source: &str, tree: &Tree, java: bool) -> Read {
+pub fn read(source: &str, tree: &Tree, grammar: Grammar) -> Read {
     let root = tree.root_node();
     let mut held = Gathering {
         requests: Vec::new(),
@@ -48,7 +49,7 @@ pub fn read(source: &str, tree: &Tree, java: bool) -> Read {
         broken: false,
         package: None,
         imported: HashSet::new(),
-        java,
+        grammar,
     };
 
     walk(root, source, &mut held);
@@ -66,7 +67,8 @@ pub fn read(source: &str, tree: &Tree, java: bool) -> Read {
             Some(held.exports)
         },
         unknown: held.broken.then(|| {
-            format!("did not parse cleanly as {}, so what it imports may be incomplete.", if java { "java" } else { "kotlin" })
+            let id = if grammar == Grammar::Java { "java" } else { "kotlin" };
+            format!("did not parse cleanly as {id}, so what it imports may be incomplete.")
         }),
         ..Read::default()
     }
@@ -122,7 +124,7 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
             }
 
             _ => {
-                if let Some(name) = declared(child, source).filter(|_| reach(child, source, held.java).is_none()) {
+                if let Some(name) = declared(child, source).filter(|_| reach(child, source, held.grammar).is_none()) {
                     held.exports.push(Export {
                         exported: Some(name.clone()),
                         local: Some(name),
@@ -137,14 +139,14 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
 }
 
 /// Every top-level declaration, each with the `/** */` block above it.
-pub fn declarations(tree: &Tree, source: &str, java: bool) -> Vec<SourceSymbol> {
+pub fn declarations(tree: &Tree, source: &str, grammar: Grammar) -> Vec<SourceSymbol> {
     let children = named_children(tree.root_node());
     (0..children.len())
         .filter_map(|at| {
             let node = children[at];
             let name = declared(node, source)?;
             let mut symbol = declaration(&children, at, name, kind_of(node.kind())?, source, |_| false);
-            symbol.reach = reach(node, source, java);
+            symbol.reach = reach(node, source, grammar);
             symbol.supertypes = supertypes(node, source);
             Some(symbol)
         })
@@ -214,20 +216,21 @@ const JAVA_TYPES: [&str; 5] = ["class_declaration", "interface_declaration", "en
 /// How far a top-level declaration reaches when it is not published: `file`
 /// for a Kotlin `private`, `package` for a Java type without `public`, and
 /// none for one any importer can name.
-fn reach(node: Node, source: &str, java: bool) -> Option<&'static str> {
-    if !java {
-        return file_private(node, source, &FILE_PRIVATE).then_some("file");
+fn reach(node: Node, source: &str, grammar: Grammar) -> Option<&'static str> {
+    match grammar {
+        Grammar::Java => (JAVA_TYPES.contains(&node.kind()) && !modified(node, &["public"])).then_some("package"),
+        _ => file_private(node, source, &FILE_PRIVATE).then_some("file"),
     }
-    if !JAVA_TYPES.contains(&node.kind()) {
-        return None;
-    }
-    // Java's grammar writes `public` as an anonymous token of `modifiers`.
-    let public = named_children(node).into_iter().filter(|child| child.kind() == "modifiers").any(|modifiers| {
+}
+
+/// Whether a Java `declaration` carries any of `words` among its modifiers,
+/// which Java's grammar writes as anonymous tokens of `modifiers`.
+pub(super) fn modified(declaration: Node, words: &[&str]) -> bool {
+    named_children(declaration).into_iter().filter(|child| child.kind() == "modifiers").any(|modifiers| {
         let mut cursor = modifiers.walk();
-        let found = modifiers.children(&mut cursor).any(|token| token.kind() == "public");
+        let found = modifiers.children(&mut cursor).any(|modifier| words.contains(&modifier.kind()));
         found
-    });
-    (!public).then_some("package")
+    })
 }
 
 fn want(held: &mut Gathering, value: &str, local: &str, line: u32) {
