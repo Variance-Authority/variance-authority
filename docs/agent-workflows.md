@@ -1,74 +1,41 @@
 # Choose an agent workflow
 
-Three questions with three different owners: a hung test, a screenshot that
-changed, and a symbol you cannot name. Only the last can be answered without
-a run behind it. Each is matched below to the reading it needs and the guide
-that sets that reading up.
+A source declaration, a failing test, and a changed screen each need different
+evidence. Start with the CLI, then prepare the source or run that can answer
+your question. If your client uses MCP, connect it as well.
 
-The CLI and MCP expose the readings. The shipped skill guides how an agent
-uses them alongside its own editor, shell, and test runner. In the
-[test reduction workflow](distill.md#the-agent-loop), the agent tries one
-reversible substitution, reruns the exact test, and compares what it still
-exercises before keeping the change.
-
-## Get a shell entrance in three commands
+## Check the CLI installation
 
 ```bash
 npm install --save-dev @variance-authority/cli
-npx playwright install chromium
-variance ask
+npm exec -- variance ask
 ```
 
-The CLI installs as a devDependency, so every invocation is `variance`.
-`variance ask` with no question lists each question a finished run can be
-asked, the arguments it takes, and what it answers; it reads no configuration,
-so it works before any run exists. Producing the run those questions read is
-[your first run](start.md).
+Bare `ask` lists the questions and the arguments they take. It works before
+any configuration, index, suite recording, or report exists. Use
+`yarn variance` or `pnpm exec variance` in a project that uses one of those
+package managers.
 
-For an agent that speaks MCP rather than a shell, the server is a second
-package:
+## Set up the evidence for your question
 
-```bash
-npm install --save-dev @variance-authority/mcp
-```
-
-It installs a `variance-authority-mcp` binary that your client launches with the
-path to a report. The client configuration is in
-[ask an agent about a finished run over MCP](agent-mcp.md).
-
-## Pick the question you are asking
-
-A finished run, a suite that is still executing, and your current TypeScript
-source have different owners and different lifetimes, so each is read by a
-different path.
-
-| Your question | What the agent reads | Guide |
+| When your agent needs to know | What it reads | Where to start |
 | --- | --- | --- |
-| What changed in my UI on the last run, and what changed it? | The report `variance run` wrote, read from a shell | [Ask a run from the command line](agent-cli.md) |
-| What does a report I did not produce say — a CI artifact, an archive, a colleague's run? | A report handed to the server, plus any [execution record](execution-record.md) — the file a run writes naming which source each test covered — or archive supplied with it | [Ask about a finished run over MCP](agent-mcp.md) |
-| My suite is running now and one test is not finishing — what is it waiting on? | A watcher process tracking what each test has opened and announced, in memory only | [Inspect a suite while it is running](agent-live-run.md) |
-| What is on the page at this exact line of my test, while it is still up? | A test stopped at a call its author wrote into the spec, and what it sent from there | [Interrogate a test where it stands](agent-interrogate.md) |
-| Why does this test fail, or fail only on some runs, and which value separates the runs? | A story of that one test, recorded by your [wrapped run](supported-frameworks.md#record-a-test-story), with the lines your code printed under each step | [Read what one test ran](test-stories.md) |
-| Which tests does my edit need to run, and which first? | The [execution record](execution-record.md) your wrapped runs keep, read by the run itself when `VARIANCE_AUTHORITY_SINCE` is set, or by `variance select`, per [supported frameworks](supported-frameworks.md#leave-out-the-tests-a-change-did-not-reach) | [Run the tests an edit needs](test-an-edit.md) |
-| How much of this test can I delete without losing the behavior it witnesses? | One test's authored Arrange–Act–Assert attention from [Eyes](eyes.md) and its covered source from [Sense](../packages/sense), then a rerun that checks the cut | [Distil a test](distill.md) |
-| What do my packages publish, and where is a given symbol declared? | My manifests and current TypeScript source | [Inspect the workspace public API](agent-workspace-api.md) |
-| Where in my codebase is this symbol already imported, and which story or test shows how to call it? | The imports in my current TypeScript source | [Inspect the workspace public API](agent-workspace-api.md) |
+| Where a name is declared, what imports it, or which code handles a task | The index published from the checkout by `variance index` | [Connect the workspace API](agent-workspace-api.md#connect-your-agent). The source setup needs no browser or test run. |
+| Whether another worktree or pull request is changing the same lines | Git with a mainline ref and, for open pull requests, a signed-in `gh` | [Check concurrent work](agent-questions.md#route-from-the-evidence). |
+| Which tests went through the changed code, and which to run | The [execution record](execution-record.md) your runner writes | [Record a suite](supported-frameworks.md#record-which-tests-ran-each-line), then [test an edit](test-an-edit.md). |
+| Where a finished test diverged, or whether a smaller test still serves its purpose | Recorded paths or [Eyes](eyes.md) journals paired with the cases that ran | [Compare test stories](test-stories.md) or [distil a test](distill.md). |
+| What a running suite is waiting for, or what a manual interaction ran | Signals from a watcher started before the instrumented suite or application | [Inspect a live run](vantage.md) or [interrogate a paused Playwright test](agent-interrogate.md). |
+| What changed in an interface and which declaration accounts for it | A completed report produced with a UI harness you already use | [Choose a visual integration](start.md), then [ask about the report](agent-cli.md). |
+| What the checks establish for a reviewer | A recorded run and the diff it is being compared with | [Review a pull request](path-code-review.md). |
 
-These are alternate entrances, not stages of one workflow. A live signal never
-becomes a stored report, and a reading of what your workspace publishes holds
-nothing about what a test executed. The whole list, in the order the shipped
-skill works through it, is [everything an agent can ask](agent-questions.md).
+Start with the evidence you already have. A question about a recorded case
+can name the function to find in the [source index](source-index.md). A source location can name
+the test to check next in the execution record. When an answer names a missing
+reading, use the producer for that reading. [Everything an agent can ask](agent-questions.md)
+links questions to their inputs.
 
-## What these workflows will not do
+## Add MCP if your client uses it
 
-The agent reads evidence or source that something else owns. None of these
-paths runs your tests, renders a subject, approves a baseline, invents a reading
-that is missing, or reports unavailable evidence as a measurement of zero — an
-absent domain comes back named as absent. Whatever produced the run stays
-canonical for what was observed; your workspace stays canonical for what it
-publishes.
-
-If your question needs an observation and none exists yet, start from the state
-you already have in [choose from the state you already have](cases.md), or take
-the shortest path through [your first run](start.md). A question about source
-needs no rendered observation at all.
+For workspace source, [add the workspace API server](agent-workspace-api.md#add-the-mcp-server).
+To share a completed report, [connect the report server](agent-mcp.md). A live
+suite can expose its [watcher through MCP](agent-live-run.md) while it runs.

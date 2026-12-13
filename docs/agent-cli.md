@@ -1,9 +1,9 @@
 # Ask about the code and its runs from the command line
 
 `variance ask` answers an agent's questions from a shell, with no client
-configuration. Questions about the code read the checkout and need nothing
-else: with no run yet, start with `variance ask packages`, which lists what each
-package publishes and how much of it other packages import. Questions about a
+configuration. Questions about the code read the published [source index](source-index.md).
+Build it with `variance index`, then ask `variance ask packages` to see what
+each package publishes and how much of it other packages import. Questions about a
 run read the report it wrote, or the report CI published for your branch or
 mainline when none is on disk: start with `variance ask summary`. Other
 questions read a suite that is still running, or how long each part of the suite
@@ -21,6 +21,9 @@ The listing names each question, the arguments it takes, and what it answers.
 It reads no configuration, so it is available before a run exists.
 
 ## Start with the code: no run needed
+
+[Install the CLI and build the index](agent-workspace-api.md#connect-your-agent)
+before asking a source question.
 
 ```bash
 variance ask packages

@@ -2,49 +2,53 @@
 
 # @variance-authority/cli
 
-> Run the Variance Authority workflow from a project config: collect subjects, compare, render what changed, report, accept.
-
-Part of [Variance Authority](https://variance-authority.dev).
-Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt).
-
-`variance` is the executable. It captures every **subject** your project
-declares — one named UI state you asked for and can ask for again: one story,
-one route at one viewport, one component mounted in a test, under an id you
-choose such as `cart/empty` — compares each against the baseline you approved,
-writes one report, and returns the exit code CI gates on. When pixels moved, the
-report names the component that drew them and the `file:line` it was written at.
-
-Use this package when a command reading a config file in your repository is the
-integration you want. If navigation and readiness already live in Playwright
-tests, use
-[`@variance-authority/playwright-test`](https://variance-authority.dev/reference/packages/playwright-test)
-instead — it runs the same comparison from inside a test rather than from a
-separate command.
+Query your source, investigate recorded tests and live runs, and review rendered
+changes from the shell. [Choose a workflow](https://variance-authority.dev/agents)
+for the question you need to answer or to connect your MCP client. Point your coding agent at
+[`llms.txt`](https://variance-authority.dev/llms.txt).
 
 ## Install
 
-The CLI never mounts your application. A **collector** — the module that mounts
-a subject and reports when it is ready to be captured — owns that boundary, so
-you install one beside the executable. For a Storybook:
+Use Node 22.15 or newer.
 
 ```bash
-npm install --save-dev @variance-authority/cli @variance-authority/storybook-collector
+npm install --save-dev @variance-authority/cli
+npm exec -- variance ask
+```
+
+Bare `ask` lists the questions and what they take. For source questions,
+run `npm exec -- variance index`, then ask about a symbol or start from
+`npm exec -- variance ask orient`. This setup needs a checkout and no browser
+or test recording. Use `yarn variance` or `pnpm exec variance` in a project
+that uses one of those package managers.
+
+To inspect recorded tests, start with the
+[supported runner setup](https://variance-authority.dev/docs/supported-frameworks#record-which-tests-ran-each-line).
+A running suite or application can report to a
+[watcher](https://variance-authority.dev/docs/vantage).
+
+## Integrate the CLI
+
+Use the steps below when you want a configured visual run. The CLI asks a
+collector to reach and capture the UI states you name, compares them with
+approved baselines, and writes the report that CI can check. The report can
+name the component and the source line behind a rendered change.
+
+For Storybook, install its collector and a browser. The commands below assume
+that the CLI is already installed.
+
+```bash
+npm install --save-dev @variance-authority/storybook-collector
 npx playwright install chromium
 ```
 
-Playwright's browser binaries do not arrive with an `npm install`, which is what
-the second command is for.
-[`@variance-authority/route-collector`](https://variance-authority.dev/reference/packages/route-collector)
-is the other shipped adapter, for served routes, a sitemap or a static build.
-Anything else is a module you write, and step 1 has its shape.
-
-The package installs one command, `variance`. Run it through your package
-manager (`yarn variance`, `pnpm exec variance`, or a `package.json` script),
-which finds the installed copy and never fetches another. A workflow step has no
-package manager in front, so the steps on this page run `npx --no-install
-variance`.
-
-## Integrate the CLI
+For served routes, a sitemap, or a static build, use
+[`@variance-authority/route-collector`](https://variance-authority.dev/reference/packages/route-collector).
+If an existing Playwright test owns navigation and readiness, use
+[`@variance-authority/playwright-test`](https://variance-authority.dev/reference/packages/playwright-test)
+to compare from the test. The next step shows the module shape for your own
+collector. Workflow steps below use `npx --no-install variance` to call the
+installed CLI.
 
 ### 1. Write the collector module
 

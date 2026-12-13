@@ -32,6 +32,7 @@ A missing domain is unavailable, never an empty measurement.
 | current workspace source | What do these files declare and on which lines, which declarations is a line in, which packages are they in, what crosses their edges, which tests ran them, and what calls into them? | `variance ask orient --files <path>[:<line>][,...]` | `docs_orient` on the workspace API server |
 | current workspace source | Which third-party packages can this file already use, does the code import them, and which [agent skills](tech-stack.md#read-the-skills-a-package-ships) do they ship? | `variance ask stack --from <path> [--limit <n>] [--offset <n>]` | `docs_stack` on the workspace API server |
 | a recorded test run | Which test has this title, however its file registers it? | `variance ask search --query <words>` | `docs_search` on the workspace API server |
+| worktrees and a Git mainline ref, with `gh` for open pull requests | What else is changing these files or lines? | `variance ask concurrent --files <path>:<line>` | `docs_concurrent` on the workspace API server |
 | a recorded test run | Which lines that write this text did one test run, and in which branch or function did it go elsewhere from the others? | `variance ask grep --query <pattern> --test <file> [--name <words>]` | `docs_grep` with `test` on the workspace API server |
 | a recorded test run | Which test cases are closest to their limit, and which test files and cases did the runner spend longest in, under these tests or in the tests that ran this code? | `variance ask slowest-tests [--from <path>[,...]] [--to <path>[,...]] [--over <time>] [--limit <n>]` | `docs_slowest_tests` on the workspace API server |
 | a recorded test run | Which test cases did the runner retry in the recorded run, and which of them failed on one attempt and passed on another? | `variance ask retried-tests [--limit <n>]` | `docs_retried_tests` on the workspace API server |
@@ -85,10 +86,11 @@ find-references. Use `variance` for
 declarations, imports, the module graph and the recording, and the language's
 type checker for anything that needs a value's type.
 
-Bare `variance ask` lists every report, watcher and source question
-and its arguments. The source questions read the index `variance index`
-published for the working directory and need no `variance.config.json`; the same nine are on the
-`variance-authority-help` binary for a workspace that installs nothing else. `variance_observability` inventories the domains supplied to a
+Bare `variance ask` lists the questions and the arguments each takes. The source questions read the index `variance index`
+published for the working directory and need no `variance.config.json`; the
+`variance-authority-help` binary also serves workspace questions. The
+[workspace setup](agent-workspace-api.md#add-the-mcp-server) shows how to list
+the tools your client sees. `variance_observability` inventories the domains supplied to a
 combined MCP connection before an agent asks from one of them. For every
 unavailable domain it also names the producer and integration guide.
 

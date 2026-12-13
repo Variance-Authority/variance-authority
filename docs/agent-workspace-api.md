@@ -5,7 +5,7 @@ coding agent, which name matches your words in the part of the import graph you
 are working in — an exported name first, then one a file keeps to itself — then
 gives you its declaration, signature and documentation, and for an exported name
 its import line and existing import sites. `variance index` reads your source
-into it once, outside your tracked files. Your code is not built or run, and no
+into it, outside your tracked files. Your code is not built or run, and no
 generated API site or `variance.config.json` is involved.
 
 ## Connect your agent
@@ -13,18 +13,15 @@ generated API site or `variance.config.json` is involved.
 You need a git repository and Node 22.15 or newer. You do not need a
 `variance.config.json` or a run.
 
-Your agent asks the same questions by either of two routes: the shell, `npx
-variance ask`, for an agent that runs commands, and MCP, for a client that reaches
-tools only through a server. Both start here: `@variance-authority/cli` builds
-the index and `@variance-authority/help` is the server. Install them, build the
-index and ask about a name, with one your code exports in place of `price`, then
-read the code map:
+Install `@variance-authority/cli`, build the index, and ask about a name.
+Use one your code exports in place of `price`, then read the code map.
+If your client uses MCP, add its server after this check.
 
 ```bash
-npm install --save-dev @variance-authority/cli @variance-authority/help
-variance index
-variance ask symbol --name price
-variance ask orient
+npm install --save-dev @variance-authority/cli
+npm exec -- variance index
+npm exec -- variance ask symbol --name price
+npm exec -- variance ask orient
 ```
 
 The index lives in `node_modules/.cache`, so it adds no tracked file. `ask symbol`
@@ -67,8 +64,14 @@ through a server adds the server first.
 
 ### Add the MCP server
 
-Add this entry to the file your client keeps its servers in, `.mcp.json` at the
-repository root for Claude Code:
+Install the workspace MCP server in the same project.
+
+```bash
+npm install --save-dev @variance-authority/help
+```
+
+Add this entry to the file your client keeps its servers in. Claude Code uses
+`.mcp.json` at the repository root.
 
 ```json
 {

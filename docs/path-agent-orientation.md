@@ -16,8 +16,8 @@ the page that owns each one.
 Install the CLI as a devDependency and the agent asks with `variance ask`;
 an agent that speaks MCP gets a second package. With no question, `ask` lists
 every question it can answer and works before anything has run. Questions about
-the source answer from the checkout alone; questions about what the tests did
-need [a first run](start.md) to read.
+the source read an index of the checkout. Questions about what the tests did need
+[a runner that records execution](supported-frameworks.md#record-which-tests-ran-each-line).
 
 [Choose an agent workflow](agent-workflows.md)
 
@@ -27,7 +27,9 @@ Orientation turns a question about the codebase into an address the agent can
 read: a source name, a file, an import neighbourhood or a captured UI subject.
 It says where to read next, not that the code there is right.
 
-[Find where to start](orientation.md)
+[Find where to start](orientation.md). Once you have a file and lines, ask
+[what else is changing them](agent-questions.md#route-from-the-evidence)
+before editing on a shared repository.
 
 ## 3. Build on what is already installed
 

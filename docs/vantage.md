@@ -62,8 +62,9 @@ variance ask run-signals --at http://127.0.0.1:53393
 variance ask test-signals --test f8a1c2d3e4b5 --at http://127.0.0.1:53393
 ```
 
-A question only the watcher answers reads no `variance.config.json`; `diff`
-also reads a finished run, so ask it from your project root. With
+Questions that only read the watcher need no `variance.config.json`.
+`variance ask diff --at <address>` uses your project config and compares the
+watcher with its previous reading. With
 `VARIANCE_AUTHORITY_VANTAGE` unset, `varianceFixtures` costs one environment read
 per worker and reports nothing, so the fixtures stay in place in CI.
 
