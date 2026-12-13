@@ -1,6 +1,9 @@
+export type DocumentPurpose = "Tutorial" | "How-to" | "Reference" | "Explanation" | "Index";
+
 export interface NavigationItem {
   readonly href: string;
   readonly label: string;
+  readonly purpose?: DocumentPurpose;
   /** Optional section link for a view of the canonical page. */
   readonly fragment?: string;
   readonly description?: string;
@@ -14,6 +17,7 @@ export interface NavigationItem {
 
 export interface NavigationSection {
   readonly label: string;
+  readonly purpose?: DocumentPurpose;
   readonly items: readonly NavigationItem[];
 }
 
@@ -22,7 +26,7 @@ export const DOCUMENTATION_INDEXES = [
   { href: "/docs/theory", label: "Explanation", description: "Read the ideas behind testing, dependencies, and reasoning from recorded evidence.", sectionLabels: ["Theory"] },
   { href: "/docs/reference", label: "Reference", description: "Look up formats, evidence contracts, and package APIs.", sectionLabels: ["Reference"] },
   { href: "/docs/comparisons", label: "Comparisons and case studies", description: "Compare operating models and read measurements from real test suites.", sectionLabels: ["Comparisons", "Case studies"] },
-  { href: "/docs/all", label: "All pages", description: "Browse every documentation page by its name and opening description.", sectionLabels: [] },
+  { href: "/docs/all", label: "All pages", description: "Browse every documentation page by its name, purpose, and opening description.", sectionLabels: [] },
 ] as const;
 
 /** The complete publication order. Sidebars expose the selected top-level section. */
@@ -37,8 +41,9 @@ export const NAVIGATION = [
   },
   {
     label: "Tutorials",
+    purpose: "Tutorial",
     items: [
-      { href: "/docs/tutorials", label: "Tutorials" },
+      { href: "/docs/tutorials", label: "Tutorials" , purpose: "Index" },
       { href: "/docs/tutorial-source", label: "Follow a function's imports" },
       { href: "/docs/tutorial-test-evidence", label: "Read recorded test evidence" },
       { href: "/docs/tutorial-ui-evidence", label: "Read a visual report" },
@@ -46,6 +51,7 @@ export const NAVIGATION = [
   },
   {
     label: "Golden paths",
+    purpose: "How-to",
     items: [
       { href: "/docs/path-faster-ci", label: "Make CI faster" },
       { href: "/docs/path-visual-review", label: "Review a visual change" },
@@ -57,6 +63,7 @@ export const NAVIGATION = [
   },
   {
     label: "Theory",
+    purpose: "Explanation",
     items: [
       { href: "/docs/first-principles", label: "First principles", cluster: "Testing and dependencies" },
       { href: "/docs/tests", label: "Tests preserve the paths we care about", cluster: "Testing and dependencies" },
@@ -67,7 +74,7 @@ export const NAVIGATION = [
       { href: "/docs/reasoning", label: "Follow the reasoning loop", cluster: "Changes and evidence" },
       { href: "/docs/evidence-field", label: "Why Variance answers can differ", cluster: "Changes and evidence" },
       { href: "/docs/great-data", label: "What one run leaves you", cluster: "Changes and evidence" },
-      { href: "/docs/instruments", label: "Evidence instruments", cluster: "Changes and evidence" },
+      { href: "/docs/instruments", label: "Evidence instruments", cluster: "Changes and evidence" , purpose: "Reference" },
       { href: "/docs/adjacent-possible", label: "Why it does so many things", cluster: "Changes and evidence" },
       { href: "/docs/visual-review-cost", label: "Why visual review costs less here", cluster: "Changes and evidence" },
       { href: "/docs/extend-what-you-use", label: "Extend what you already use", cluster: "Changes and evidence" },
@@ -75,20 +82,22 @@ export const NAVIGATION = [
   },
   {
     label: "Code exploration",
+    purpose: "How-to",
     items: [
-      { href: "/docs/orientation", label: "Find where to start", cluster: "Orient in a codebase" },
-      { href: "/agents/workspace-api", label: "Find a name in source", cluster: "Orient in a codebase" },
+      { href: "/docs/orientation", label: "Find where to start", cluster: "Orient in a codebase" , purpose: "Explanation" },
+      { href: "/agents/workspace-api", label: "Find a name in source", cluster: "Orient in a codebase" , purpose: "Reference" },
       { href: "/docs/tech-stack", label: "Use the packages your project already installed", cluster: "Orient in a codebase" },
       { href: "/docs/locate", label: "Find the subject you mean", cluster: "Orient in a codebase" },
-      { href: "/docs/lexicon", label: "How subject search works", cluster: "Orient in a codebase" },
-      { href: "/docs/boundaries", label: "See the structure your imports build", cluster: "Orient in a codebase" },
+      { href: "/docs/lexicon", label: "How subject search works", cluster: "Orient in a codebase" , purpose: "Explanation" },
+      { href: "/docs/boundaries", label: "See the structure your imports build", cluster: "Orient in a codebase" , purpose: "Reference" },
       { href: "/docs/how-to-check-public-api", label: "Compare a package’s public API", cluster: "Review a package" },
     ],
   },
   {
     label: "Your test suite",
+    purpose: "How-to",
     items: [
-      { href: "/docs/supported-frameworks", label: "Supported frameworks", cluster: "Test coverage and scope" },
+      { href: "/docs/supported-frameworks", label: "Supported frameworks", cluster: "Test coverage and scope" , purpose: "Reference" },
       { href: "/docs/vitest", label: "Vitest", cluster: "Your test runner" },
       { href: "/docs/jest", label: "Jest", cluster: "Your test runner" },
       { href: "/docs/rstest", label: "Rstest", cluster: "Your test runner" },
@@ -98,31 +107,32 @@ export const NAVIGATION = [
       { href: "/docs/jvm", label: "A JVM on the JUnit Platform", cluster: "Your test runner" },
       { href: "/docs/python", label: "pytest", cluster: "Your test runner" },
       { href: "/docs/rust", label: "Cargo", cluster: "Your test runner" },
-      { href: "/docs/node-test-reference", label: "node:test reference", cluster: "Your test runner" },
-      { href: "/docs/jvm-reference", label: "JVM reference", cluster: "Your test runner" },
-      { href: "/docs/python-reference", label: "pytest reference", cluster: "Your test runner" },
-      { href: "/docs/rust-reference", label: "Cargo reference", cluster: "Your test runner" },
-      { href: "/docs/better-tests", label: "Make a test suite faster and more reliable", cluster: "Test coverage and scope" },
+      { href: "/docs/node-test-reference", label: "node:test reference", cluster: "Your test runner" , purpose: "Reference" },
+      { href: "/docs/jvm-reference", label: "JVM reference", cluster: "Your test runner" , purpose: "Reference" },
+      { href: "/docs/python-reference", label: "pytest reference", cluster: "Your test runner" , purpose: "Reference" },
+      { href: "/docs/rust-reference", label: "Cargo reference", cluster: "Your test runner" , purpose: "Reference" },
+      { href: "/docs/better-tests", label: "Make a test suite faster and more reliable", cluster: "Test coverage and scope" , purpose: "Explanation" },
       { href: "/docs/review-coverage", label: "Review coverage on every pull request", cluster: "Test coverage and scope" },
       { href: "/docs/own-fewer-tests", label: "Own fewer tests", cluster: "Test coverage and scope" },
-      { href: "/docs/test-level-coverage", label: "Test-level coverage", cluster: "Test coverage and scope" },
+      { href: "/docs/test-level-coverage", label: "Test-level coverage", cluster: "Test coverage and scope" , purpose: "Explanation" },
       { href: "/docs/case-preconditions", label: "Record the state each test ran under", cluster: "Test coverage and scope" },
-      { href: "/docs/janus", label: "Run the old tests on the new code", cluster: "Test coverage and scope" },
-      { href: "/docs/run-relevant-work", label: "Run relevant work", cluster: "Run less of the suite" },
+      { href: "/docs/janus", label: "Run the old tests on the new code", cluster: "Test coverage and scope" , purpose: "Explanation" },
+      { href: "/docs/run-relevant-work", label: "Run relevant work", cluster: "Run less of the suite" , purpose: "Explanation" },
       { href: "/docs/how-to-choose-tests", label: "Choose tests for an edit", cluster: "Run less of the suite" },
       { href: "/docs/test-an-edit", label: "Run the tests an edit needs", cluster: "Run less of the suite" },
-      { href: "/docs/selecting", label: "How test selection works", cluster: "Run less of the suite" },
-      { href: "/docs/selection-safety", label: "What a skipped test promises", cluster: "Run less of the suite" },
+      { href: "/docs/selecting", label: "How test selection works", cluster: "Run less of the suite" , purpose: "Explanation" },
+      { href: "/docs/selection-safety", label: "What a skipped test promises", cluster: "Run less of the suite" , purpose: "Explanation" },
       { href: "/docs/sharding", label: "Split a suite across CI jobs", cluster: "Run less of the suite" },
-      { href: "/docs/file-tracer", label: "Skip a build by what it read", cluster: "Run less of the suite" },
+      { href: "/docs/file-tracer", label: "Skip a build by what it read", cluster: "Run less of the suite" , purpose: "Explanation" },
       { href: "/docs/changes-before-and-beyond", label: "Changes before and beyond", cluster: "Run less of the suite", theory: true, description: "Changes before execution begins, and dependencies beyond the code being tested." },
-      { href: "/docs/distance", label: "Measure test distance", cluster: "Run less of the suite" },
+      { href: "/docs/distance", label: "Measure test distance", cluster: "Run less of the suite" , purpose: "Reference" },
       { href: "/docs/optimize-a-test", label: "Make one test cost less", cluster: "Make one test cost less" },
-      { href: "/docs/distill", label: "Distil a test to what it witnesses", cluster: "Make one test cost less" },
+      { href: "/docs/distill", label: "Distil a test to what it witnesses", cluster: "Make one test cost less" , purpose: "Explanation" },
     ],
   },
   {
     label: "Visual review integrations",
+    purpose: "How-to",
     items: [
       { href: "/start", label: "Visual review integrations" },
       { href: "/start/playwright", label: "Playwright", alternative: true },
@@ -137,48 +147,50 @@ export const NAVIGATION = [
   },
   {
     label: "Investigate a run",
+    purpose: "Explanation",
     items: [
-      { href: "/docs/understand-execution", label: "Understand an execution", cluster: "Understand an execution" },
-      { href: "/docs/vantage", label: "Watch a run that has not finished", cluster: "Understand an execution" },
+      { href: "/docs/understand-execution", label: "Understand an execution", cluster: "Understand an execution" , purpose: "Index" },
+      { href: "/docs/vantage", label: "Watch a run that has not finished", cluster: "Understand an execution" , purpose: "How-to" },
       { href: "/docs/eyes", label: "See what a test addressed", cluster: "Understand an execution" },
       { href: "/docs/journeys", label: "Read the path an execution took", cluster: "Understand an execution" },
       { href: "/docs/across-dimensions", label: "Follow a test into other services", cluster: "Understand an execution" },
       { href: "/docs/scenarios", label: "Compare state transitions", cluster: "Understand an execution" },
       { href: "/docs/understand-interface", label: "Understand an interface", cluster: "Understand an interface" },
-      { href: "/docs/presentation", label: "Inspect presentation relationships", cluster: "Understand an interface" },
-      { href: "/docs/framework", label: "React state and effects", cluster: "Understand an interface" },
-      { href: "/docs/explain-variance", label: "Explain variance", cluster: "Explain a change" },
+      { href: "/docs/presentation", label: "Inspect presentation relationships", cluster: "Understand an interface" , purpose: "How-to" },
+      { href: "/docs/framework", label: "React state and effects", cluster: "Understand an interface" , purpose: "How-to" },
+      { href: "/docs/explain-variance", label: "Explain variance", cluster: "Explain a change" , purpose: "How-to" },
       { href: "/docs/attribution", label: "Trace a visible change to source", cluster: "Explain a change" },
-      { href: "/docs/a-b-testing", label: "Compare A with B", cluster: "Explain a change" },
-      { href: "/docs/parting", label: "Which input changed, not just which pixels", cluster: "Explain a change" },
-      { href: "/docs/variations", label: "Compare related states", cluster: "Explain a change" },
+      { href: "/docs/a-b-testing", label: "Compare A with B", cluster: "Explain a change" , purpose: "How-to" },
+      { href: "/docs/parting", label: "Which input changed, not just which pixels", cluster: "Explain a change" , purpose: "How-to" },
+      { href: "/docs/variations", label: "Compare related states", cluster: "Explain a change" , purpose: "Reference" },
       { href: "/docs/composition", label: "Group repeated changes", cluster: "Explain a change" },
-      { href: "/docs/flakiness", label: "Trace instability to its owner", cluster: "Keep comparisons reliable" },
+      { href: "/docs/flakiness", label: "Trace instability to its owner", cluster: "Keep comparisons reliable" , purpose: "How-to" },
       { href: "/docs/isolation", label: "Give module state one value per test", cluster: "Keep comparisons reliable" },
-      { href: "/docs/stabilization", label: "Page stabilization", cluster: "Keep comparisons reliable" },
-      { href: "/docs/late-content", label: "Wait for content that loads late", cluster: "Keep comparisons reliable" },
-      { href: "/docs/sensitivity", label: "Choose which changes matter", cluster: "Keep comparisons reliable" },
-      { href: "/docs/ignores", label: "Exclude noise without hiding it", cluster: "Keep comparisons reliable" },
+      { href: "/docs/stabilization", label: "Page stabilization", cluster: "Keep comparisons reliable" , purpose: "Reference" },
+      { href: "/docs/late-content", label: "Wait for content that loads late", cluster: "Keep comparisons reliable" , purpose: "How-to" },
+      { href: "/docs/sensitivity", label: "Choose which changes matter", cluster: "Keep comparisons reliable" , purpose: "Reference" },
+      { href: "/docs/ignores", label: "Exclude noise without hiding it", cluster: "Keep comparisons reliable" , purpose: "Reference" },
       { href: "/docs/compose-observation", label: "Compose an observation", cluster: "Compose an observation" },
       { href: "/docs/cases", label: "Start from the state you have", cluster: "Compose an observation" },
       { href: "/docs/flows", label: "Compose the evidence flow", cluster: "Compose an observation" },
-      { href: "/docs/placement", label: "Place and compare baselines", cluster: "Compose an observation" },
-      { href: "/docs/changelog", label: "Record why a baseline changed", cluster: "Decide and retain" },
-      { href: "/docs/history", label: "Find changes that keep returning", cluster: "Decide and retain" },
-      { href: "/docs/sharing", label: "Share evidence across systems", cluster: "Decide and retain", description: "Share run reports, execution records, and derived evidence across systems." },
+      { href: "/docs/placement", label: "Place and compare baselines", cluster: "Compose an observation" , purpose: "Reference" },
+      { href: "/docs/changelog", label: "Record why a baseline changed", cluster: "Decide and retain" , purpose: "Reference" },
+      { href: "/docs/history", label: "Find changes that keep returning", cluster: "Decide and retain" , purpose: "How-to" },
+      { href: "/docs/sharing", label: "Share evidence across systems", cluster: "Decide and retain", description: "Share run reports, execution records, and derived evidence across systems." , purpose: "Reference" },
       { href: "/docs/record-lifecycle", label: "Where each checkout's record comes from", cluster: "Decide and retain" },
-      { href: "/docs/cache", label: "Choose where the cache lives", cluster: "Decide and retain" },
-      { href: "/docs/replacing", label: "Fit into a screenshot suite", cluster: "Adopt visual review" },
-      { href: "/docs/gates", label: "Build gates and execution", cluster: "Adopt visual review" },
+      { href: "/docs/cache", label: "Choose where the cache lives", cluster: "Decide and retain" , purpose: "Reference" },
+      { href: "/docs/replacing", label: "Fit into a screenshot suite", cluster: "Adopt visual review" , purpose: "How-to" },
+      { href: "/docs/gates", label: "Build gates and execution", cluster: "Adopt visual review" , purpose: "Reference" },
     ],
   },
   {
     label: "Agents",
+    purpose: "How-to",
     items: [
       { href: "/agents", label: "Choose an agent workflow" },
-      { href: "/agents/questions", label: "Everything an agent can ask" },
+      { href: "/agents/questions", label: "Everything an agent can ask" , purpose: "Reference" },
       { href: "/agents/code-review", label: "Review a change against what the code did" },
-      { href: "/docs/test-stories", label: "Read what one test ran" },
+      { href: "/docs/test-stories", label: "Read what one test ran" , purpose: "Explanation" },
       { href: "/agents/cli", label: "Ask about the code and its runs from the command line", alternative: true },
       { href: "/agents/mcp", label: "Query evidence over MCP", alternative: true },
       { href: "/agents/live-run", label: "Inspect a live run", alternative: true },
@@ -187,14 +199,16 @@ export const NAVIGATION = [
   },
   {
     label: "Comparisons",
+    purpose: "Explanation",
     items: [
-      { href: "/reference/comparison", label: "Compare with the tool you have", cluster: "Tool comparisons" },
+      { href: "/reference/comparison", label: "Compare with the tool you have", cluster: "Tool comparisons" , purpose: "Index" },
       { href: "/reference/compare-visual-review", label: "Compare visual review tools", cluster: "Tool comparisons" },
       { href: "/docs/compare-coverage", label: "Compare coverage services", cluster: "Tool comparisons" },
     ],
   },
   {
     label: "Case studies",
+    purpose: "Explanation",
     items: [
       { href: "/docs/selection-zod", label: "Zod: 57% fewer test file runs", cluster: "Test selection case studies" },
       { href: "/docs/selection-tanstack-query", label: "TanStack Query: 78% fewer test file runs than Nx", cluster: "Test selection case studies" },
@@ -202,6 +216,7 @@ export const NAVIGATION = [
   },
   {
     label: "Reference",
+    purpose: "Reference",
     items: [
       { href: "/docs/source-index", label: "Source index format", cluster: "Source and execution records" },
       { href: "/docs/source-structures", label: "Source structures", cluster: "Source and execution records" },
@@ -209,19 +224,19 @@ export const NAVIGATION = [
       { href: "/docs/execution-record", label: "Execution record", cluster: "Source and execution records" },
       { href: "/docs/trace", label: "Trace", cluster: "Source and execution records" },
       { href: "/docs/view", label: "View", cluster: "Source and execution records" },
-      { href: "/docs/how-selection-scales", label: "How the test-to-code map stays small", cluster: "Source and execution records" },
-      { href: "/docs/polyglot", label: "How different languages are handled", cluster: "Supported inputs and integrations" },
+      { href: "/docs/how-selection-scales", label: "How the test-to-code map stays small", cluster: "Source and execution records" , purpose: "Explanation" },
+      { href: "/docs/polyglot", label: "How different languages are handled", cluster: "Supported inputs and integrations" , purpose: "Explanation" },
       { href: "/docs/presentation-reference", label: "Presentation evidence", cluster: "UI and runtime evidence" },
       { href: "/docs/framework-reference", label: "React framework evidence", cluster: "UI and runtime evidence" },
       { href: "/docs/observability", label: "Observability contracts", cluster: "UI and runtime evidence" },
       { href: "/docs/surface", label: "Connect a suite", cluster: "UI and runtime evidence" },
       { href: "/docs/information", label: "Records and retention", cluster: "UI and runtime evidence" },
-      { href: "/docs/architecture", label: "Architecture", cluster: "System and package contracts" },
+      { href: "/docs/architecture", label: "Architecture", cluster: "System and package contracts" , purpose: "Explanation" },
       { href: "/docs/metrics", label: "Metric definitions", cluster: "System and package contracts" },
-      { href: "/docs/scale", label: "Repository scale", cluster: "System and package contracts" },
-      { href: "/docs/performance", label: "Repository scanning performance", cluster: "System and package contracts" },
+      { href: "/docs/scale", label: "Repository scale", cluster: "System and package contracts" , purpose: "Explanation" },
+      { href: "/docs/performance", label: "Repository scanning performance", cluster: "System and package contracts" , purpose: "Explanation" },
       { href: "/docs/native-code", label: "Native code", cluster: "Supported inputs and integrations" },
-      { href: "/reference/packages", label: "Package reference", cluster: "System and package contracts" },
+      { href: "/reference/packages", label: "Package reference", cluster: "System and package contracts" , purpose: "Index" },
     ],
   },
 ] as const satisfies readonly NavigationSection[];
@@ -337,7 +352,8 @@ function collectionSections(href: string): readonly NavigationSection[] | undefi
     const clusters = [...new Set(section.items.map((item) => item.cluster))];
     return clusters.map((cluster) => ({
       label: href === '/docs/all' ? `${section.label}${cluster ? ` — ${cluster}` : ''}` : cluster ?? section.label,
-      items: section.items.filter((item) => item.cluster === cluster && !item.unlisted),
+      items: section.items.filter((item) => item.cluster === cluster && !item.unlisted)
+        .map((item) => ({ ...item, purpose: item.purpose ?? section.purpose })),
     }));
   });
   if (href === '/docs/reference') {

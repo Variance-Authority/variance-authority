@@ -50,6 +50,39 @@ describe("documentation index presentation", () => {
   });
 });
 
+it("labels every all-pages entry by its primary purpose without changing its links or headings", () => {
+  const index = documentationIndex("/docs/all")!;
+  const items = index.sections.flatMap(({ items }) => items);
+  const document = documentOf(renderToStaticMarkup(<DocumentationIndex index={index} />));
+  const rows = [...document.querySelectorAll("article section li a")];
+  expect(items).toHaveLength(134);
+  expect(rows.map((row) => row.getAttribute("href"))).toEqual(items.map((item) => `${item.href}${item.fragment ?? ""}`));
+  expect(new Set(rows.map((row) => row.getAttribute("href"))).size).toBe(rows.length);
+  expect([...document.querySelectorAll("article section h2")].map((heading) => heading.id)).toEqual([
+    "tutorials", "golden-paths", "theory--testing-and-dependencies", "theory--changes-and-evidence",
+    "code-exploration--orient-in-a-codebase", "code-exploration--review-a-package",
+    "your-test-suite--test-coverage-and-scope", "your-test-suite--your-test-runner",
+    "your-test-suite--run-less-of-the-suite", "your-test-suite--make-one-test-cost-less",
+    "visual-review-integrations", "investigate-a-run--understand-an-execution",
+    "investigate-a-run--understand-an-interface", "investigate-a-run--explain-a-change",
+    "investigate-a-run--keep-comparisons-reliable", "investigate-a-run--compose-an-observation",
+    "investigate-a-run--decide-and-retain", "investigate-a-run--adopt-visual-review", "agents",
+    "comparisons--tool-comparisons", "case-studies--test-selection-case-studies",
+    "reference--source-and-execution-records", "reference--supported-inputs-and-integrations",
+    "reference--ui-and-runtime-evidence", "reference--system-and-package-contracts",
+  ]);
+  const purposes = new Map(rows.map((row) => [row.getAttribute("href"), row.querySelector("small")?.textContent]));
+  for (const [href, purpose] of purposes) {
+    expect(["Tutorial", "How-to", "Reference", "Explanation", "Index"], href ?? "").toContain(purpose);
+  }
+  expect(purposes.get("/docs/tutorial-source")).toBe("Tutorial");
+  expect(purposes.get("/docs/how-to-choose-tests")).toBe("How-to");
+  expect(purposes.get("/docs/source-index")).toBe("Reference");
+  expect(purposes.get("/docs/on-testing")).toBe("Explanation");
+  expect(purposes.get("/docs/tutorials")).toBe("Index");
+  expect(purposes.get("/reference/packages")).toBe("Index");
+});
+
 it("groups reference lookups by the answer a reader needs", () => {
   const sections = documentationIndex("/docs/reference")!.sections;
   expect(sections.map(({ label }) => label)).toEqual([
