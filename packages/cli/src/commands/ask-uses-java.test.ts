@@ -118,3 +118,82 @@ describe('variance ask uses over a Java type', () => {
     expect(out).not.toContain('read from JavaScript and TypeScript files only');
   });
 });
+
+const STATIC_USER = 'app/src/main/java/q/StaticUser.java';
+
+const ENCLOSING = {
+  'settings.gradle': "include 'lib', 'app'\n",
+  'lib/build.gradle': "plugins { id 'java' }\n",
+  'app/build.gradle': "plugins { id 'java' }\ndependencies { implementation project(':lib') }\n",
+  'lib/src/main/java/p/Flags.java': 'package p;\n\npublic final class Flags {\n    public static final String GREEN_BUTTON = "green-button";\n}\n',
+  'lib/src/main/java/p/Limits.java': 'package p;\n\npublic final class Limits {\n    public static final int MAX_PAGE = 50;\n    public static final class PagedReadLimits {\n        public static final int MAX_PAGE = 100;\n    }\n}\n',
+  'lib/src/main/java/p/Units.java': 'package p;\n\npublic final class Units {\n    public static int toCm(int inches) { return inches; }\n}\n',
+  'app/src/main/java/q/PlainUser.java': 'package q;\nimport p.Flags;\nclass PlainUser { String on = Flags.GREEN_BUTTON; }\n',
+  [STATIC_USER]: 'package q;\nimport static p.Flags.GREEN_BUTTON;\nclass StaticUser { String on = GREEN_BUTTON; }\n',
+  'app/src/main/java/q/NestedUser.java': 'package q;\nimport p.Limits.PagedReadLimits;\nclass NestedUser { int most = PagedReadLimits.MAX_PAGE; }\n',
+  'app/src/main/java/q/StaticOne.java': 'package q;\nimport static p.Units.toCm;\nclass StaticOne { int cm = toCm(3); }\n',
+  'lib/src/main/kotlin/p/util/Helpers.kt': 'package p.util\n\nfun parse(text: String): Int = text.length\n',
+  'app/src/main/kotlin/q/KtUser.kt': 'package q\n\nimport p.util.parse\n\nval n = parse("1")\n',
+  'lib/src/main/kotlin/p/Box.kt': 'package p\n\nclass Box {\n    class Lid\n}\n',
+  'app/src/main/kotlin/q/KtLid.kt': 'package q\n\nimport p.Box.Lid\n\nval lid = Lid()\n',
+};
+
+describe('variance ask uses over an import of a member of a Java type', () => {
+  it('lists a static import of a member and an import of a nested type as uses of the enclosing type', async () => {
+    checkout(ENCLOSING);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const flags = await run(['ask', 'uses', '--name', 'Flags']);
+    expect(flags.code).toBe(EXIT_CLEAN);
+    expect(flags.out).toMatch(/^app\/src\/main\/java\/q\/PlainUser\.java:2\b/m);
+    expect(flags.out).toMatch(/^app\/src\/main\/java\/q\/StaticUser\.java:2\b/m);
+
+    const limits = await run(['ask', 'uses', '--name', 'Limits']);
+    expect(limits.code).toBe(EXIT_CLEAN);
+    expect(limits.out).toMatch(/^app\/src\/main\/java\/q\/NestedUser\.java:2; used on line 3$/m);
+
+    const units = await run(['ask', 'uses', '--name', 'Units']);
+    expect(units.code).toBe(EXIT_CLEAN);
+    expect(units.out).toMatch(/^app\/src\/main\/java\/q\/StaticOne\.java:2\b/m);
+  });
+
+  it('lists a Kotlin import of a nested class as a use of the enclosing class', async () => {
+    checkout(ENCLOSING);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Box']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toMatch(/^app\/src\/main\/kotlin\/q\/KtLid\.kt:3\b/m);
+  });
+
+  it('counts a Kotlin import of a top-level function from a file of another name for the function, as before', async () => {
+    checkout(ENCLOSING);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'parse']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toMatch(/^app\/src\/main\/kotlin\/q\/KtUser\.kt:3$/m);
+  });
+
+  it('does not count a member read through an imported nested type for the enclosing type', async () => {
+    checkout(ENCLOSING);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'MAX_PAGE', '--file', 'lib/src/main/java/p/Limits.java']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain('lib/src/main/java/p/Limits.java:4 — Limits\n');
+    expect(out).not.toContain('NestedUser.java');
+  });
+
+  it('does not call a static import of a member unused when its lines are not indexed', async () => {
+    checkout(ENCLOSING);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Flags', '--consumer', STATIC_USER]);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(`\`Flags\` from lib/src/main/java/p/Flags.java:3 in ${STATIC_USER}`);
+    expect(out).toContain('Import on line 2 has no local use lines in the index.');
+    expect(out).not.toContain('No indexed import');
+    expect(out).not.toContain('no indexed local use');
+  });
+});
