@@ -238,7 +238,7 @@ docs_search  query: order  from: src/fulfilment/
 Spelled `--from` on the command line, and the same on `variance ask search`:
 
 ```bash
-variance-authority-help search order --from src/fulfilment/
+npm exec -- variance-authority-help search order --from src/fulfilment/
 ```
 
 `from` follows the imports at any depth, then answers with published names those
@@ -339,7 +339,7 @@ above: it is not a start point, it filters nothing, and every site of the name
 still comes back. It only decides which of them you read first.
 
 ```bash
-variance-authority-help uses collect --from packages/cli/src/index.ts
+npm exec -- variance-authority-help uses collect --from packages/cli/src/index.ts
 ```
 
 ```
@@ -414,12 +414,13 @@ both the workspace and the report tools.
 
 ## Write the answers to files
 
-For readers that cannot call a tool — a chat window with a URL box, a crawler, a
-person:
+For readers who cannot call a tool, publish the source index and generate
+the files from the project root.
 
 ```bash
-npm install --save-dev @variance-authority/help
-variance-authority-help write . --out docs/api
+npm install --save-dev @variance-authority/cli @variance-authority/help
+npm exec -- variance index --wait
+npm exec -- variance-authority-help write . --out docs/api
 ```
 
 Four files, and the command prints each with its size:

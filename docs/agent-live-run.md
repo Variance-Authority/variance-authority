@@ -102,7 +102,15 @@ address. An address added after worker startup belongs to the next run.
 
 ## Ask the same questions from either entrance
 
-Start with identity, then narrow to the test:
+In another shell, use the address the watcher printed. The assignment on
+the suite command applies only to that process and its children.
+
+```bash
+npm exec -- variance ask self --at http://127.0.0.1:54321
+```
+
+Use the same `--at` on each query or export `VARIANCE_AUTHORITY_VANTAGE`
+in this shell. The table abbreviates `npm exec -- variance` to `variance`.
 
 | Question | Shell | MCP |
 | --- | --- | --- |
@@ -114,9 +122,8 @@ Start with identity, then narrow to the test:
 | Which tests have stopped for me to look at them? | `variance ask waiting` | `variance_waiting` |
 | Let a stopped test go on. | — | `variance_continue` |
 
-`--at <address>` selects a watcher and defaults to
-`VARIANCE_AUTHORITY_VANTAGE`. Ask `self` first: a suite reporting to a different
-address and a suite that never started both look quiet to every other question.
+Check `self` before looking for a missing test. A suite reporting to a
+different watcher and one that never started both look quiet here.
 
 In the shell, `variance ask diff` also requires `variance.config.json`.
 The other watcher questions need no configuration file. For `ran`, use the

@@ -6,13 +6,12 @@ counts, in one answer under 5,000 characters. Of the root
 `variance.config.json` it reads only `suites` and `cacheRoot`, to find where
 stories are kept.
 
-Named with `--name` (and `--file`) for a test no story is recorded for, it
-explains the test from the coverage record every run keeps: each line of the
-test's body in the order first reached, its source, its time and share of the
-test, and the functions it was the first to run, by package, with a hook's
-apart. It has no order beyond first visits and no counts. Ask it before you
-record: it answers "what does this line of the test reach" and "which line is
-slow" with no run.
+Before recording a new story, ask with `--name` and `--file`. If no story
+exists and the coverage record includes first visits for that case, the
+answer lists the test lines in the order first reached and the functions
+each first ran, by package. Hook visits are separate. Use any recorded
+timings to find slow steps. First visits alone give no repeat counts or
+order for later visits.
 
 It is for a close look at a few tests, never at a suite. Record one only when
 you can write the question in one line about named tests: which path does this
@@ -24,9 +23,9 @@ question open:
   runs**: a call through an interface, a plugin, a handler registered
   elsewhere. Ask `covering --file <path> --function <name> --hops` for the
   tests that run it. `--hops` lists the nearest test files first; record the
-  first three tests it lists, and no more. Their steps
-  name the files and lines to open. A branch marked `✗` is code they never ran,
-  so they pass whatever an edit there does.
+  first three tests it lists, and no more. Open the files and lines the
+  steps name. A `✗` marks a branch the reading did not observe. Rerun
+  after an edit before drawing conclusions about whether the tests pass.
 - **A test's result surprises you and nothing names the cause**: an assertion
   failed on a value made elsewhere, or a test passes when it should not. Find
   the step where the route left the path you expected, or the `✗` on the
