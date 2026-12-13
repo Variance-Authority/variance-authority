@@ -44,6 +44,8 @@ export interface SelectionRun {
   readonly modules: Map<ModuleId, CapturedModule>;
   /** Every file whose text every observation depended on, whichever configuration ran it. */
   readonly preconditions: Set<string>;
+  /** A controller can report files it read after the run started. */
+  collectPreconditions?: () => void;
   /**
    * What each configuration's own tests depended on, keyed by the config file
    * Vite loaded — see `governing-config.ts`.

@@ -5,11 +5,12 @@
  */
 
 import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { cadence, type CutSourceMap } from '../instrument/cadence.js';
 import type { InstrumentMode } from '../instrument/index.js';
 import { heldOriginal, pathOf, type Captured, type CapturedAfter, type ComposedMap } from './captured-modules.js';
-import { cleanId, fileOrNone, mayTake, projectPath, type ProbePlacement } from './instrumented-modules.js';
+import { cleanId, fileOrNone, insideRoot, mayTake, projectPath, type ProbePlacement } from './instrumented-modules.js';
 import { readFinished, type FinishedFile } from './finished-files.js';
 import { pageTaping } from './carried-stories.js';
 import { browserSetupSource } from './worker-source.js';
@@ -195,14 +196,23 @@ export function selectionPlugin(
     configureVitest(context) {
       // Several projects can share this transform and each resolved setup list.
       const setup = context.project.config.globalSetup;
-      for (const file of setup) globalSetup.add(file);
+      for (const file of setup) {
+        globalSetup.add(file);
+        if (insideRoot(root, file)) run.preconditions.add(file);
+      }
       if (setup.length > 0) {
         // Global setup and teardown can import probed source in the controller.
         // Require the built collector as the worker shim does. A static import
         // puts its nested CommonJS requires through Vite's source transform.
         const require = createRequire(import.meta.resolve('@variance-authority/sense/vitest'));
         const collectors = require('./collectors.cjs') as typeof import('./collectors.cjs');
-        collectors.attach(globalThis as { __VA__?: unknown }, false);
+        const controller = collectors.attach(globalThis as { __VA__?: unknown }, false);
+        run.collectPreconditions = () => {
+          for (const id of controller.registered()) {
+            const module = modules.get(id);
+            if (module !== undefined) run.preconditions.add(resolve(root, module.file));
+          }
+        };
       }
       seedInBanner(context.vitest);
       // At the start and not at `configResolved`, which a project `--project`

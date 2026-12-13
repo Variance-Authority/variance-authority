@@ -7,6 +7,8 @@ import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import { caseIndexOf } from './case-record.js';
 import { decodeExecutionIndex } from './execution-format.js';
+import { selectTestFiles } from './file-readers.js';
+import { decodeTestCoverage } from './format.js';
 import { coveringTests } from './reverse.js';
 
 const execute = promisify(execFile);
@@ -35,6 +37,18 @@ it('records worker cases when global setup and teardown import probed product co
   );
 
   expect(await readFile(marker, 'utf8')).toBe('AG');
+  const coverage = decodeTestCoverage(await readFile(coverageFile));
+  const setupInput = relative(repository, resolve(fixture, 'src/setup-input.ts'));
+  const setupEntry = relative(repository, resolve(fixture, 'test/global-setup.ts'));
+  expect(coverage.tests[0]?.preconditions.map(({ name }) => name)).toEqual(expect.arrayContaining([setupEntry, setupInput]));
+  const diff = `--- a/${setupInput}
++++ b/${setupInput}
+@@ -2,1 +2,1 @@
+-  return 'alpha';
++  return 'gamma';`;
+  await expect(selectTestFiles(coverageFile, diff)).resolves.toEqual([
+    relative(repository, resolve(fixture, 'test/beta.case.ts')),
+  ]);
   const index = await caseIndexOf(coverageFile);
   if (index === undefined) throw new Error('the run wrote no execution index');
   const record = decodeExecutionIndex(index);
