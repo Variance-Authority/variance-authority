@@ -16,7 +16,7 @@ use crate::help_origin::star_passes;
 use crate::chain_lookup::importers;
 use crate::package_graph::{join_parses, passed_on, Crossing};
 use crate::package_owners::{Ownership, NO_OWNER};
-use crate::resolve_jvm::enclosing_type;
+use crate::resolve_jvm::enclosing_types;
 
 /// One use `importers_from` found, of the `origin` it was asked for, with the
 /// name the import binds in the file, empty for a member read.
@@ -210,11 +210,12 @@ fn importers_of(owners: &Ownership, layers: &[Layer], wanted: &Wanted, deepest: 
                             (taken.lines, implements) = (Some(lines), methods);
                         }
                         // `import p.Flags.GREEN_BUTTON` landed on `p/Flags.java` uses `Flags`
-                        // too. A member's lines are the local's own, and a static
+                        // too, and `p.Limits.Paged.MAX` uses `Limits` and `Paged`.
+                        // A member's lines are the local's own, and a static
                         // member's unrecorded lines are unknown, never none. The
                         // local binds the member, not the type, so the type's use
                         // binds none: a member read through it is the member's.
-                        if let Some(enclosing) = enclosing_type(written, from).filter(|enclosing| *enclosing != taken.name) {
+                        for enclosing in enclosing_types(written, from).into_iter().filter(|enclosing| *enclosing != taken.name) {
                             let lines = taken.lines.clone().filter(|lines| !lines.is_empty());
                             let outer = NameUse { name: enclosing.to_owned(), local: None, lines, ..taken.clone() };
                             found.extend(answered(names, outer, "", &[]));

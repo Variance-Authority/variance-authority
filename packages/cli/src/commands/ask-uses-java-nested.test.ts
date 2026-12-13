@@ -99,3 +99,45 @@ describe('variance ask uses over a Java type declared in another', () => {
     expect(out).not.toMatch(new RegExp(`${TYPE_USER.replaceAll('.', '\\.')}:6\\b`));
   });
 });
+
+const STATIC_NESTED_USER = 'app/src/main/java/q/StaticNestedUser.java';
+const STATIC_TOP_USER = 'app/src/main/java/q/StaticTopUser.java';
+const STATIC_QUALIFIED_USER = 'app/src/main/java/q/StaticQualifiedUser.java';
+const STATIC_WIDE_USER = 'app/src/main/java/q/StaticWideUser.java';
+const STATIC_COMMENTED_USER = 'app/src/main/java/q/StaticCommentedUser.java';
+const STATIC_USERS = [STATIC_NESTED_USER, STATIC_QUALIFIED_USER, STATIC_WIDE_USER, STATIC_COMMENTED_USER];
+
+/** Static imports of a member of the nested type, beside other uses of it, and of a member of the outer type. */
+const STATIC_NESTED = {
+  'settings.gradle': NESTED['settings.gradle'],
+  'lib/build.gradle': NESTED['lib/build.gradle'],
+  'app/build.gradle': NESTED['app/build.gradle'],
+  [LIMITS]: NESTED[LIMITS],
+  [STATIC_NESTED_USER]: 'package q;\n\nimport static p.Limits.Paged.MAX;\n\nclass StaticNestedUser { int max() { return MAX; } }\n',
+  [STATIC_TOP_USER]: 'package q;\n\nimport static p.Limits.SIZE;\n\nclass StaticTopUser { int size() { return SIZE; } }\n',
+  [STATIC_QUALIFIED_USER]:
+    'package q;\n\nimport static p.Limits.Paged.MAX;\n\nclass StaticQualifiedUser { int m() { return p.Limits.Paged.MAX + MAX; } }\n',
+  [STATIC_WIDE_USER]:
+    'package q;\n\nimport static p.Limits.Paged.MAX;\nimport p.Limits.*;\n\nclass StaticWideUser { int m() { return Paged.MAX + MAX; } }\n',
+  [STATIC_COMMENTED_USER]:
+    'package q;\n\nimport /* c */ static p.Limits.Paged.MAX;\n\nclass StaticCommentedUser { int max() { return MAX; } }\n',
+};
+
+const at = (file: string) => new RegExp(`^${file.replaceAll('.', '\\.')}:3\\b`, 'm');
+const rows = (out: string, file: string) => out.split('\n').filter((row) => at(file).test(row)).length;
+
+describe('variance ask uses over a static import of a member of a Java nested type', () => {
+  it('lists the import as a use of the nested type and of its outer type, once each, and a member of the outer type as no use of the nested type', async () => {
+    checkout(STATIC_NESTED);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const paged = await run(['ask', 'uses', '--name', 'Paged', '--file', LIMITS]);
+    expect(paged.code).toBe(EXIT_CLEAN);
+    for (const user of STATIC_USERS) expect(rows(paged.out, user), user).toBe(1);
+    expect(paged.out).not.toContain(STATIC_TOP_USER);
+
+    const limits = await run(['ask', 'uses', '--name', 'Limits']);
+    expect(limits.code).toBe(EXIT_CLEAN);
+    for (const user of [...STATIC_USERS, STATIC_TOP_USER]) expect(rows(limits.out, user), user).toBe(1);
+  });
+});

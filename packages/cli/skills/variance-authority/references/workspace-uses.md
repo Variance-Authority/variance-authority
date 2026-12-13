@@ -282,7 +282,9 @@ import of it by name would; a file that names no type of `p` imports none, and
 a name both the file's own package and `p` hold is listed for both, though Java
 takes its own package's. A type declared in another,
 `Limits.Paged`, is answered with the files that import it by its own name,
-`import p.Limits.Paged;`, and the lines there that use it, then with each line
+`import p.Limits.Paged;`, and the lines there that use it, with each file that
+imports through it, `import static p.Limits.Paged.MAX;` or
+`import p.Limits.Paged.Deep;`, on its import line, then with each line
 that writes it through its outer type, `Limits.Paged` or `new Limits.Paged()`,
 as a read; a longer name, `p.Limits.Paged`, is not read for it, since its
 first part may be a package, which only a resolver tells from a type. A value declared

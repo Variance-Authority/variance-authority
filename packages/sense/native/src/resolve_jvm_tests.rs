@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{enclosing_type, resolve};
+use super::{enclosing_types, resolve};
 use crate::world::World;
 
 /// Read, because a source root is derived from what a file says its package is.
@@ -478,17 +478,18 @@ fn a_nested_name_that_matches_no_file_is_witnessed_at_each_prefix_in_the_roots_h
 }
 
 #[test]
-fn a_member_import_reaches_the_type_whose_file_a_proper_prefix_names() {
-    assert_eq!(enclosing_type("p.Flags.GREEN_BUTTON", "lib/src/main/java/p/Flags.java"), Some("Flags"));
-    assert_eq!(enclosing_type("p.Limits.Paged.Deep", "lib/src/main/java/p/Limits.java"), Some("Limits"));
-    assert_eq!(enclosing_type("p.Box.Lid", "lib/src/main/kotlin/p/Box.kt"), Some("Box"));
+fn a_member_import_reaches_the_type_whose_file_a_proper_prefix_names_and_each_type_nested_down_to_the_member() {
+    assert_eq!(enclosing_types("p.Flags.GREEN_BUTTON", "lib/src/main/java/p/Flags.java"), ["Flags"]);
+    assert_eq!(enclosing_types("p.Limits.Paged.MAX", "lib/src/main/java/p/Limits.java"), ["Limits", "Paged"]);
+    assert_eq!(enclosing_types("p.Limits.Paged.Deep.MAX", "lib/src/main/java/p/Limits.java"), ["Limits", "Paged", "Deep"]);
+    assert_eq!(enclosing_types("p.Box.Lid", "lib/src/main/kotlin/p/Box.kt"), ["Box"]);
 }
 
 #[test]
 fn an_import_of_a_file_or_of_a_package_function_reaches_no_type() {
-    assert_eq!(enclosing_type("p.Flags", "lib/src/main/java/p/Flags.java"), None);
-    assert_eq!(enclosing_type("p.log.log", "lib/src/main/kotlin/p/log/log.kt"), None);
-    assert_eq!(enclosing_type("p.util.parse", "lib/src/main/kotlin/p/util/Helpers.kt"), None);
-    assert_eq!(enclosing_type("a.Foo.Foo", "src/main/java/a/Foo/Foo.java"), None);
-    assert_eq!(enclosing_type("p.Flags.GREEN", "lib/src/main/python/p/Flags.py"), None);
+    assert_eq!(enclosing_types("p.Flags", "lib/src/main/java/p/Flags.java"), [] as [&str; 0]);
+    assert_eq!(enclosing_types("p.log.log", "lib/src/main/kotlin/p/log/log.kt"), [] as [&str; 0]);
+    assert_eq!(enclosing_types("p.util.parse", "lib/src/main/kotlin/p/util/Helpers.kt"), [] as [&str; 0]);
+    assert_eq!(enclosing_types("a.Foo.Foo", "src/main/java/a/Foo/Foo.java"), [] as [&str; 0]);
+    assert_eq!(enclosing_types("p.Flags.GREEN", "lib/src/main/python/p/Flags.py"), [] as [&str; 0]);
 }

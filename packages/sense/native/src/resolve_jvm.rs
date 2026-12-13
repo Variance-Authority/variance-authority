@@ -283,19 +283,21 @@ fn sources_in<'w, 'r>(world: &World<'w>, roots: impl Iterator<Item = &'r str>, d
     sources.into_iter()
 }
 
-/// The type a JVM import reaches a member of: the file the `written` name
+/// The types a JVM import reaches a member of: the file the `written` name
 /// `landed` on is the one a proper prefix of it names, as the resolver's own
-/// longest-prefix rule chose it, so `p.Limits.PagedReadLimits` on
-/// `…/p/Limits.java` is `Limits`. A name that landed on the file its whole name
-/// names, or on a file of its package by Kotlin's fallback, reaches none.
-pub(crate) fn enclosing_type<'a>(written: &str, landed: &'a str) -> Option<&'a str> {
-    let stem = JVM_FILES.iter().find_map(|extension| landed.strip_suffix(extension))?;
+/// longest-prefix rule chose it, and each segment after that prefix but the
+/// last is a type nested in the one before. So `p.Limits.Paged.MAX` on
+/// `…/p/Limits.java` reaches `Limits` and `Paged`. A name that landed on the
+/// file its whole name names, or on a file of its package by Kotlin's
+/// fallback, reaches none.
+pub(crate) fn enclosing_types<'a>(written: &'a str, landed: &str) -> Vec<&'a str> {
+    let Some(stem) = JVM_FILES.iter().find_map(|extension| landed.strip_suffix(extension)) else { return Vec::new() };
     let segments: Vec<&str> = written.split('.').collect();
-    let named = |count: usize| {
-        let prefix = segments[..count].join("/");
+    let named = |count: &usize| {
+        let prefix = segments[..*count].join("/");
         stem.strip_suffix(prefix.as_str()).is_some_and(|root| root.is_empty() || root.ends_with('/'))
     };
-    (2..segments.len()).any(named).then(|| stem.rsplit('/').next()).flatten()
+    (2..segments.len()).rev().find(named).map_or_else(Vec::new, |count| segments[count - 1..segments.len() - 1].to_vec())
 }
 
 fn is_jvm(path: &str) -> bool {
