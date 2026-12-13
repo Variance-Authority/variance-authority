@@ -256,7 +256,7 @@ followed through the import that binds it, renamed or passed on by `export *`
 or `export { … } from`, to the file that declares it, so `Props.size` and
 `Other.size` are listed apart and a same-named type of another file is neither.
 A binding that shadows an annotated one is no use, and neither is a type
-parameter or a type declared inside a function, a block or a class that
+parameter or a type declared inside a function, a block, a class or a namespace that
 shares the name. A member of a class that
 writes `implements Props` is listed under `Props.size` as an `implement`; a
 static member is not, since `implements` types the instance.

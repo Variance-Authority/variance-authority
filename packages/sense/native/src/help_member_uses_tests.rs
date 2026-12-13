@@ -85,7 +85,7 @@ fn a_class_that_implements_a_type_implements_each_instance_member_it_names() {
 #[test]
 fn a_type_parameter_or_a_local_type_that_shadows_a_name_names_no_type_of_it() {
     let found = uses(
-        "function f<Scanner>(held: Scanner) {\n  held.resolveThings();\n}\nfunction g() {\n  interface Scanner { resolveThings(): void }\n  const held: Scanner = make();\n  held.resolveThings();\n}\nclass Box<Scanner> {\n  run(held: Scanner) { held.resolveThings(); }\n}\nfunction h(held: Scanner) {\n  held.resolveThings();\n}\n",
+        "import type { Scanner } from './scan';\nfunction f<Scanner>(held: Scanner) {\n  held.resolveThings();\n}\nfunction g() {\n  interface Scanner { resolveThings(): void }\n  const held: Scanner = make();\n  held.resolveThings();\n}\nclass Box<Scanner> {\n  run(held: Scanner) { held.resolveThings(); }\n}\nfunction h(held: Scanner) {\n  held.resolveThings();\n}\n",
     );
-    assert_eq!(found, vec![one("resolveThings", 13, "Scanner", "read")]);
+    assert_eq!(found, vec![one("resolveThings", 14, "Scanner", "read")]);
 }
