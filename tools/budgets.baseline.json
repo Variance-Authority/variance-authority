@@ -120,9 +120,6 @@
   "cases/storybook-case/src/suspense.chromium.test.js overview": [
     21
   ],
-  "docs/a-b-testing.md lead": [
-    16
-  ],
   "docs/agent-interrogate.md lead": [
     16
   ],
@@ -233,9 +230,6 @@
   ],
   "docs/start-custom.md lead": [
     16
-  ],
-  "docs/start-routes.md lead": [
-    25
   ],
   "docs/surface.md lead": [
     20
