@@ -206,7 +206,9 @@ fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
         let sites = joined_sites(&[], [], &group.uses, &group.through);
         let count = Counts::of(&sites, home.unwrap_or(""));
         let split = home.map_or_else(String::new, |home| count.split(home));
-        rest.push(format!("\nImported in {}{split}.{}", places(count.certain), count.may_read(name)));
+        // Java's own package names its type with no import, so its uses are not called imports.
+        let verb = if first.reach.as_deref() == Some("package") { "Named" } else { "Imported" };
+        rest.push(format!("\n{verb} in {}{split}.{}", places(count.certain), count.may_read(name)));
         list_kinds(&mut rest, asking, home, sites);
     }
     let mut at = None;

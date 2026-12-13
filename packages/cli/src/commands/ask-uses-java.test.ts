@@ -104,7 +104,8 @@ describe('variance ask over a Java type its own package names without an import'
     for (const at of [`${SHAPES}/Rect.java:4`, 'lib/src/test/java/org/example/shapes/AreaTest.java:4', 'app/src/test/java/org/example/shapes/SplitTest.java:4']) {
       expect(uses.out).toMatch(new RegExp(`^${at.replaceAll('.', '\\.')}\\b`, 'm'));
     }
-    expect(uses.out).not.toMatch(/\bexported at\b|without being published|imported in/);
+    expect(uses.out).toContain('\n\nNamed in 3 places.\n');
+    expect(uses.out).not.toMatch(/\bexported at\b|without being published|\bimported\b/i);
 
     const symbol = await run(['ask', 'symbol', '--name', 'Area']);
     expect(symbol.code).toBe(EXIT_CLEAN);
