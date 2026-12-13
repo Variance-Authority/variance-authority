@@ -225,17 +225,18 @@ Include both tables in the report you give the reader.
   when it shares a runner. Mark each cell judged, sampled or not judged, and give
   the reason.
 - **How the places were chosen**: each place with the row that chose it and its number.
-- **Weak tests**, one row each, by package and layer:
+- **Weak tests**, grouped by package and layer, with one row per finding.
 
-  | Test file › case | Source line | Break or missing input | Other layers |
-  |---|---|---|---|
+  | Test path and exact case title or ID | Source path and line | Exact before and after text or missing input | Commands and results | Other layers |
+  |---|---|---|---|---|
 
   Include a break or missing input once question 6 marks it Confirmed.
-  Give the test's path and its exact case title or ID as the runner prints it.
-  For a break, give the source path and line, the text before and after the edit,
-  and the runner commands and results in the report.
+  Use the case title or ID the runner prints. For a break, give the literal
+  before and after text and the exact commands and results for the baseline,
+  the reach checks and the edited run. When findings share a command, give it
+  once in the report and name its file and case arguments in each finding's row.
   For a missing input, name the line that treats it differently, a case that
-  ran the line without it, and the commands and observations for each layer.
+  ran it without that input, and the commands and observations for each layer.
   Give question 6's verdict and its evidence in the last column.
   Keep a candidate marked Held elsewhere or *Does a test notice?* beside the
   place it concerns, with that mark and the evidence for it. Put a source
