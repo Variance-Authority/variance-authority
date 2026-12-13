@@ -150,13 +150,8 @@ export function withTestSelection(
   const run = runFor(coverageFile, root, mode);
   const setupId = seamModuleId(configRoot, run, 'setup');
   const runnerId = seamModuleId(configRoot, run, 'case-runner');
-  // A `globalSetup` file runs once, in the Vitest process, before any test
-  // environment exists — the setup shim that installs `globalThis.__VA__` is a
-  // `setupFiles` entry and has never run there. Instrumented, such a file
-  // throws at its first probe and takes the whole suite with it before a single
-  // test loads. The resolved config names these files, so they are excluded by
-  // path rather than guessed at from their names; `defaultInclude` carries the
-  // filename-shaped backstop for config files themselves.
+  // Global setup runs outside the worker's case record. Leave its declared
+  // entry unprobed while shared imports stay eligible for recording in workers.
   const globalSetup = new Set(
     array((config.test as { globalSetup?: string | readonly string[] } | undefined)?.globalSetup)
       .filter((file): file is string => typeof file === 'string')

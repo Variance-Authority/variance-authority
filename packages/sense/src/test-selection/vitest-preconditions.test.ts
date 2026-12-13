@@ -57,7 +57,7 @@ function seam(config: UserConfig): Seam {
     plugin,
     resolved: (config) => {
       plugin.configResolved(config);
-      const project = {};
+      const project = { config: { globalSetup: [] } };
       const reporters: Array<{ onTestRunStart(specifications: readonly object[]): void }> = [];
       plugin.configureVitest?.({ vitest: { config: { reporters } }, project });
       for (const pushed of reporters) pushed.onTestRunStart([{ project }]);

@@ -5,6 +5,7 @@
  */
 
 import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { cadence, type CutSourceMap } from '../instrument/cadence.js';
 import type { InstrumentMode } from '../instrument/index.js';
 import { heldOriginal, pathOf, type Captured, type CapturedAfter, type ComposedMap } from './captured-modules.js';
@@ -66,7 +67,7 @@ interface VitePlugin extends ConfigPlugin {
 interface VitestContext {
   readonly vitest: BannerContext & { readonly config: { readonly reporters: unknown[] } };
   /** The project this hook is called for, which a test file's specification names. */
-  readonly project: unknown;
+  readonly project: { readonly config: { readonly globalSetup: readonly string[] } };
   readonly defineCacheKeyGenerator?: (generate: (context: { readonly id: string }) => string | undefined | false) => void;
   readonly experimental_defineCacheKeyGenerator?: VitestContext['defineCacheKeyGenerator'];
 }
@@ -91,7 +92,7 @@ export function selectionPlugin(
   root: string,
   setupId: string,
   runnerId: string,
-  globalSetup: ReadonlySet<string>,
+  globalSetup: Set<string>,
   run: SelectionRun,
   taken: { readonly include: (file: string) => boolean; readonly unprobed: ((file: string) => boolean) | undefined },
   { capture, after }: {
@@ -192,6 +193,17 @@ export function selectionPlugin(
     // Vitest 3.1 and on, before any reporter starts: a command-line
     // `--reporter` leaves plugins in place, so the banner still names the seed.
     configureVitest(context) {
+      // Several projects can share this transform and each resolved setup list.
+      const setup = context.project.config.globalSetup;
+      for (const file of setup) globalSetup.add(file);
+      if (setup.length > 0) {
+        // Global setup and teardown can import probed source in the controller.
+        // Require the built collector as the worker shim does. A static import
+        // puts its nested CommonJS requires through Vite's source transform.
+        const require = createRequire(import.meta.resolve('@variance-authority/sense/vitest'));
+        const collectors = require('./collectors.cjs') as typeof import('./collectors.cjs');
+        collectors.attach(globalThis as { __VA__?: unknown }, false);
+      }
       seedInBanner(context.vitest);
       // At the start and not at `configResolved`, which a project `--project`
       // left out still reaches: a project none of whose files run reads nothing.
