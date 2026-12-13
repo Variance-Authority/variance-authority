@@ -1,6 +1,8 @@
 export interface NavigationItem {
   readonly href: string;
   readonly label: string;
+  /** Optional section link for a view of the canonical page. */
+  readonly fragment?: string;
   readonly description?: string;
   readonly cluster?: string;
   readonly alternative?: boolean;
@@ -17,7 +19,7 @@ export interface NavigationSection {
 
 /** Indexes select from the publication catalogue; they own no article text. */
 export const DOCUMENTATION_INDEXES = [
-  { href: "/docs/theory", label: "Theory", description: "Read the ideas behind testing, dependencies, and reasoning from recorded evidence.", sectionLabels: ["Theory"] },
+  { href: "/docs/theory", label: "Explanation", description: "Read the ideas behind testing, dependencies, and reasoning from recorded evidence.", sectionLabels: ["Theory"] },
   { href: "/docs/reference", label: "Reference", description: "Look up formats, evidence contracts, and package APIs.", sectionLabels: ["Reference"] },
   { href: "/docs/comparisons", label: "Comparisons and case studies", description: "Compare operating models and read measurements from real test suites.", sectionLabels: ["Comparisons", "Case studies"] },
   { href: "/docs/all", label: "All pages", description: "Browse every documentation page by its name and opening description.", sectionLabels: [] },
@@ -28,8 +30,18 @@ export const NAVIGATION = [
   {
     label: "Documentation",
     items: [
-      { href: "/docs", label: "Questions", unlisted: true },
+      { href: "/docs", label: "Overview", unlisted: true },
+      { href: "/docs/how-to", label: "How-to guides", unlisted: true },
       ...DOCUMENTATION_INDEXES.map(({ href, label }) => ({ href, label, unlisted: true })),
+    ],
+  },
+  {
+    label: "Tutorials",
+    items: [
+      { href: "/docs/tutorials", label: "Tutorials" },
+      { href: "/docs/tutorial-source", label: "Follow a function's imports" },
+      { href: "/docs/tutorial-test-evidence", label: "Read recorded test evidence" },
+      { href: "/docs/tutorial-ui-evidence", label: "Read a visual report" },
     ],
   },
   {
@@ -53,7 +65,7 @@ export const NAVIGATION = [
       { href: "/docs/coverage-test-selection", label: "Coverage-based test selection", cluster: "Testing and dependencies" },
       { href: "/docs/changed", label: "See what changed", cluster: "Changes and evidence" },
       { href: "/docs/reasoning", label: "Follow the reasoning loop", cluster: "Changes and evidence" },
-      { href: "/docs/evidence-field", label: "Use the evidence you have", cluster: "Changes and evidence" },
+      { href: "/docs/evidence-field", label: "Why Variance answers can differ", cluster: "Changes and evidence" },
       { href: "/docs/great-data", label: "What one run leaves you", cluster: "Changes and evidence" },
       { href: "/docs/instruments", label: "Evidence instruments", cluster: "Changes and evidence" },
       { href: "/docs/adjacent-possible", label: "Why it does so many things", cluster: "Changes and evidence" },
@@ -70,6 +82,7 @@ export const NAVIGATION = [
       { href: "/docs/locate", label: "Find the subject you mean", cluster: "Orient in a codebase" },
       { href: "/docs/lexicon", label: "How subject search works", cluster: "Orient in a codebase" },
       { href: "/docs/boundaries", label: "See the structure your imports build", cluster: "Orient in a codebase" },
+      { href: "/docs/how-to-check-public-api", label: "Compare a package’s public API", cluster: "Review a package" },
     ],
   },
   {
@@ -96,6 +109,7 @@ export const NAVIGATION = [
       { href: "/docs/case-preconditions", label: "Record the state each test ran under", cluster: "Test coverage and scope" },
       { href: "/docs/janus", label: "Run the old tests on the new code", cluster: "Test coverage and scope" },
       { href: "/docs/run-relevant-work", label: "Run relevant work", cluster: "Run less of the suite" },
+      { href: "/docs/how-to-choose-tests", label: "Choose tests for an edit", cluster: "Run less of the suite" },
       { href: "/docs/test-an-edit", label: "Run the tests an edit needs", cluster: "Run less of the suite" },
       { href: "/docs/selecting", label: "How test selection works", cluster: "Run less of the suite" },
       { href: "/docs/selection-safety", label: "What a skipped test promises", cluster: "Run less of the suite" },
@@ -267,8 +281,8 @@ export function navigationSection(href: string): string {
 
 /** Global entry routes remain direct even when an article's neighbours change. */
 export const DOCUMENTATION_ENTRY_POINTS: readonly LocatedNavigationItem[] = [
-  '/docs', '/docs/theory', '/start', '/agents', '/docs/reference',
-  '/docs/comparisons', '/docs/all',
+  '/docs', '/docs/tutorials', '/docs/how-to', '/docs/reference', '/docs/theory',
+  '/start', '/agents', '/docs/comparisons', '/docs/all',
 ].map((href) => navigationItem(href)!);
 
 export interface DocumentationIndex {
@@ -280,24 +294,69 @@ export interface DocumentationIndex {
 
 /** Existing question and integration pages are also top-level browsing entries. */
 const ENTRY_SECTIONS: Readonly<Record<string, readonly string[]>> = {
-  '/docs': ['Golden paths', 'Code exploration', 'Your test suite', 'Investigate a run'],
+  '/docs': [],
+  '/docs/tutorials': ['Tutorials'],
+  '/docs/how-to': ['Golden paths', 'Code exploration', 'Your test suite', 'Investigate a run'],
   '/start': ['Visual review integrations'],
   '/agents': ['Agents'],
 };
 
+interface ReferenceTarget {
+  readonly href: string;
+  readonly label?: string;
+  readonly fragment?: string;
+}
+
+/** Reference views reuse the published entries and their captions. */
+const REFERENCE_GROUPS: readonly { label: string; targets: readonly ReferenceTarget[] }[] = [
+  { label: 'Commands and inputs', targets: [
+    { href: '/agents/questions' }, { href: '/agents/cli' }, { href: '/agents/workspace-api' },
+    { href: '/agents/mcp', label: 'MCP for visual reports' }, { href: '/agents/live-run' },
+  ] },
+  { label: 'Supported inputs and integrations', targets: [
+    { href: '/docs/supported-frameworks', fragment: '#what-each-runner-does' },
+    { href: '/docs/source', fragment: '#limits' }, { href: '/docs/polyglot' },
+    { href: '/docs/native-code' }, { href: '/docs/cache' },
+  ] },
+  { label: 'Source and execution records', targets: [
+    { href: '/docs/source-index' }, { href: '/docs/source-structures' },
+    { href: '/docs/execution-record' }, { href: '/docs/trace' }, { href: '/docs/view' },
+    { href: '/docs/how-selection-scales' },
+  ] },
+  { label: 'UI and runtime evidence', targets: [
+    { href: '/docs/information', fragment: '#verdicts' }, { href: '/docs/observability' },
+    { href: '/docs/presentation-reference' }, { href: '/docs/framework-reference' },
+    { href: '/docs/surface' },
+  ] },
+  { label: 'System and packages', targets: [
+    { href: '/reference/packages' }, { href: '/docs/architecture' }, { href: '/docs/metrics' },
+    { href: '/docs/scale' }, { href: '/docs/performance' },
+  ] },
+];
+
 /** One grouping owner for the index content and the complete secondary navigation. */
 function collectionSections(href: string): readonly NavigationSection[] | undefined {
+  if (href === '/docs/reference') {
+    return REFERENCE_GROUPS.map(({ label, targets }) => ({
+      label,
+      items: targets.map((target) => {
+        const entry = navigationItem(target.href);
+        if (!entry) throw new Error(`Reference target is not published: ${target.href}`);
+        return { ...entry, ...target };
+      }),
+    }));
+  }
   const index = DOCUMENTATION_INDEXES.find((entry) => entry.href === href);
   const sectionLabels: readonly string[] | undefined = index?.sectionLabels ?? ENTRY_SECTIONS[href];
   if (!sectionLabels) return undefined;
   const catalogue: readonly NavigationSection[] = NAVIGATION;
-  const selected = sectionLabels.length
-    ? catalogue.filter((section) => sectionLabels.includes(section.label))
-    : catalogue.filter((section) => section.label !== 'Documentation');
+  const selected = index && !sectionLabels.length
+    ? catalogue.filter((section) => section.label !== 'Documentation')
+    : catalogue.filter((section) => sectionLabels.includes(section.label));
   const sections = selected.flatMap((section) => {
     const clusters = [...new Set(section.items.map((item) => item.cluster))];
     return clusters.map((cluster) => ({
-      label: href === '/docs' || href === '/docs/all' ? `${section.label}${cluster ? ` — ${cluster}` : ''}` : cluster ?? section.label,
+      label: href === '/docs/all' ? `${section.label}${cluster ? ` — ${cluster}` : ''}` : cluster ?? section.label,
       items: section.items.filter((item) => item.cluster === cluster && !item.unlisted),
     }));
   });

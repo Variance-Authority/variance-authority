@@ -18,7 +18,8 @@ variance ask
 ```
 
 The listing names each question, the arguments it takes, and what it answers.
-It reads no configuration, so it is available before a run exists.
+It reads no configuration, so it is available before a run exists. For commands
+outside `ask`, see the [CLI reference](../packages/cli/README.md#commands).
 
 ## Start with the code: no run needed
 
@@ -29,14 +30,15 @@ before asking a source question.
 variance ask packages
 ```
 
-Every other question about the code needs something to ask about: a word, a
-name or a specifier. `packages` is the one that needs nothing, so ask it first
-when you have none of those. It reads the index `variance index` published for
-the checkout under the working directory and nothing else: no report has to
-exist and `variance.config.json` is not opened. After you edit, run `variance
-index`, then ask again. For each specifier, it counts the names that at least one other package
-imports. It does not list where those imports are written: `uses` gives the file
-and line of each. An answer looks like this, abridged:
+With no name or path in hand, use `packages` to count imports by specifier,
+`orient` to see the package map, or `gaps` to find undocumented names other
+packages import. These questions read the published index for the checkout.
+They need no report or configuration. After an edit, run `variance index`,
+then ask again.
+
+For each specifier, `packages` counts the names that at least one other
+package imports. Use `uses` to see the file and line of each import.
+Here is part of a `packages` answer.
 
 ```text
 Published entries, one row per import specifier:
@@ -305,6 +307,7 @@ another shell:
 ```bash
 variance ask self --at http://127.0.0.1:54321
 variance ask run-signals --at http://127.0.0.1:54321
+variance ask waiting --at http://127.0.0.1:54321
 variance ask test-signals --test 'checkout settles' --at http://127.0.0.1:54321
 variance ask ran --at http://127.0.0.1:54321
 ```
@@ -316,9 +319,11 @@ that reported to a different address from one that has not started.
 `ask ran --at` lists what an application reporting to the same address ran for
 each request made by hand; [watch an application you use by
 hand](vantage.md#watch-an-application-you-use-by-hand) covers what it needs.
-`ask diff --at` compares against the reading the watcher handed out last — that
-state lives in the watcher rather than in a file, because these questions write
-nothing down and the run lives in memory that ends with the watcher.
+`ask waiting` lists tests paused at `await variance.observe()`. The
+[MCP watcher](agent-live-run.md#ask-the-same-questions-from-either-entrance)
+can also release them with `variance_continue`.
+`ask diff --at` requires `variance.config.json` and compares the current
+reading with the previous one in the watcher's memory.
 
 The suite reports to the watcher only if it extends `varianceFixtures`. That
 instrumentation, the ordering rule, and what the answers may be read to mean are

@@ -1,16 +1,15 @@
 # Everything an agent can ask
 
-Start from what you kept — a finished report, a watcher still attached to the
-suite, a record that keeps [Eyes](eyes.md) journals, or a checkout alone — and take the entrance
-you have:
+Look up a question by the evidence it needs and find its CLI command or MCP
+tool. A checkout and a published [source index](source-index.md) are enough
+to find a declaration and its importers. To see which tests ran the code, you
+need a recording.
 
-- the CLI reads files and live watchers from a shell;
-- MCP exposes the same readings when a producer already owns a connection;
-- the `variance-authority` skill chooses the next question, runs the
-  counterfactual verification loop for test reduction, and routes the
-  source-reading questions, which need no run and no evidence at all.
-
-A missing domain is unavailable, never an empty measurement.
+[Connect an agent](agent-workflows.md) for the first time, look up
+[commands and flags](../packages/cli/README.md#commands), or check
+[which tool supplies a missing reading](#supply-a-missing-reading).
+The [CLI skills](agent-cli.md#point-an-agent-at-it) help an agent choose a
+question and check a proposed test change.
 
 ## Route from the evidence
 
@@ -18,29 +17,32 @@ A missing domain is unavailable, never an empty measurement.
 | --- | --- | --- | --- |
 | completed visual report | What changed? | `variance ask summary` | `variance_summary` |
 | live watcher | Is this the watcher the suite connected to? | `variance ask self` | `variance_self` |
-| [execution index](execution-record.md) and the [Eyes](eyes.md) journals it keeps | What can this test be distilled to? | `variance distill --test <id> …` | `variance_distill` |
-| current workspace source | What is each package imported for, and which packages are imported past their entry? | `variance ask packages` | `docs_packages` on the workspace API server |
-| a product label and a version or state value | Which source files contain both clues? | `variance ask intersection 'grep --query "<product>" --from <path>' 'grep --query "<version>" --from <path>'` | `docs_intersection` on the workspace API server |
-| any other task text, code names and paths included, or text clues that find no owner | Which words name a package, an entrypoint, an exported or declared name or a file, where on the code map is each, and which question comes next? | `variance ask classify --query <words> [--from <path>]` | `docs_classify` on the workspace API server |
-| current workspace source | What does this package publish, and what do other packages import from it? | `variance ask entrypoint --package <name>` | `docs_entrypoint` on the workspace API server |
-| current workspace source | Where is this symbol already used, and what shows how to call it? | `variance ask uses --name <name>` | `docs_uses` on the workspace API server |
-| current workspace source | What rests on this file or this name through imports, at any depth, and by which chain? | `variance ask discover --to <path>` or `--to <file>#<name>` | `docs_discover` on the workspace API server |
-| current workspace source | Which lines in the files this path reaches match this pattern, or, past 20 of them, which folders and files hold them, below the first 10? Where none does, which does the nearest folder around the path reach? Where neither the path nor any folder around it holds a name as written, which lines hold it in another notation or a letter off? | `variance ask grep --query <pattern> --from <path> [--limit <n>] [--offset <n>]` | `docs_grep` on the workspace API server |
-| current workspace source | What is the name for the thing I can only describe, in the part of the repository I am working in? | `variance ask search --query <word> --from <path>` | `docs_search` on the workspace API server |
-| current workspace source | What are the parts of this repository, and which packages does each one put in front? | `variance ask orient [--area <id>]` | `docs_orient` with no `files` on the workspace API server |
-| current workspace source | Which files under this folder are production, test, support or a loose end, which roots reach them, and which file does nothing reach? | `variance ask orient --roles <folder> [--files <path>[,...]]` | `docs_orient` with `roles` on the workspace API server |
-| current workspace source | What do these files declare and on which lines, which declarations is a line in, which packages are they in, what crosses their edges, which tests ran them, and what calls into them? | `variance ask orient --files <path>[:<line>][,...]` | `docs_orient` on the workspace API server |
-| current workspace source | Which third-party packages can this file already use, does the code import them, and which [agent skills](tech-stack.md#read-the-skills-a-package-ships) do they ship? | `variance ask stack --from <path> [--limit <n>] [--offset <n>]` | `docs_stack` on the workspace API server |
-| a recorded test run | Which test has this title, however its file registers it? | `variance ask search --query <words>` | `docs_search` on the workspace API server |
+| [execution index](execution-record.md) and the [Eyes](eyes.md) journals it keeps | What can this test be distilled to? | `variance distill --test <id> …` | `variance_distill` on a [combined connection](../packages/mcp/README.md#serve-several-kinds-of-evidence-at-once) |
+| indexed source | What is each package imported for, and which packages are imported past their entry? | `variance ask packages` | `docs_packages` on the workspace API server |
+| indexed source, a product label and a version or state value | Which source files contain both clues? | `variance ask intersection 'grep --query "<product>" --from <path>' 'grep --query "<version>" --from <path>'` | `docs_intersection` on the workspace API server |
+| a code map and task text | Which words name a package, an entrypoint, an exported or declared name or a file, where on the code map is each, and which question comes next? | `variance ask classify --query <words> [--from <path>]` | `docs_classify` on the workspace API server |
+| indexed source | What does this package publish, and what do other packages import from it? | `variance ask entrypoint --package <name>` | `docs_entrypoint` on the workspace API server |
+| indexed source | Where is a name declared? | `variance ask symbol --name <name>` | `docs_symbol` |
+| indexed source | Which files import this name? | `variance ask uses --name <name>` | `docs_uses` |
+| indexed source and an importing file | Where does that file use the name, including an alias? | `variance ask uses --name <name> --consumer <path>` | `docs_uses` with `consumer` |
+| indexed source | Which names do other packages import without documentation? | `variance ask gaps` | `docs_gaps` |
+| indexed source | What rests on this file or this name through imports, at any depth, and by which chain? | `variance ask discover --to <path>` or `--to <file>#<name>` | `docs_discover` on the workspace API server |
+| indexed source | Which lines in the files this path reaches match this pattern, or, past 20 of them, which folders and files hold them, below the first 10? Where none does, which does the nearest folder around the path reach? Where neither the path nor any folder around it holds a name as written, which lines hold it in another notation or a letter off? | `variance ask grep --query <pattern> --from <path> [--limit <n>] [--offset <n>]` | `docs_grep` on the workspace API server |
+| indexed source | What is the name for the thing I can only describe, in the part of the repository I am working in? | `variance ask search --query <word> --from <path>` | `docs_search` on the workspace API server |
+| a code map | What are the parts of this repository, and which packages does each one put in front? | `variance ask orient [--area <id>]` | `docs_orient` with no `files` on the workspace API server |
+| indexed source | Which files under this folder are production, test, support or a loose end, which roots reach them, and which file does nothing reach? | `variance ask orient --roles <folder> [--files <path>[,...]]` | `docs_orient` with `roles` on the workspace API server |
+| indexed source and, for test details, a recorded run | What do these files declare and where? Which packages do they use? Which tests and calls did the run record? | `variance ask orient --files <path>[:<line>][,...]` | `docs_orient` on the workspace API server |
+| indexed source | Which third-party packages can this file already use, does the code import them, and which [agent skills](tech-stack.md#read-the-skills-a-package-ships) do they ship? | `variance ask stack --from <path> [--limit <n>] [--offset <n>]` | `docs_stack` on the workspace API server |
+| indexed source and a recorded test run | Which test has this title, however its file registers it? | `variance ask search --query <words>` | `docs_search` on the workspace API server |
 | worktrees and a Git mainline ref, with `gh` for open pull requests | What else is changing these files or lines? | `variance ask concurrent --files <path>:<line>` | `docs_concurrent` on the workspace API server |
 | a recorded test run | Which lines that write this text did one test run, and in which branch or function did it go elsewhere from the others? | `variance ask grep --query <pattern> --test <file> [--name <words>]` | `docs_grep` with `test` on the workspace API server |
 | a recorded test run | Which test cases are closest to their limit, and which test files and cases did the runner spend longest in, under these tests or in the tests that ran this code? | `variance ask slowest-tests [--from <path>[,...]] [--to <path>[,...]] [--over <time>] [--limit <n>]` | `docs_slowest_tests` on the workspace API server |
 | a recorded test run | Which test cases did the runner retry in the recorded run, and which of them failed on one attempt and passed on another? | `variance ask retried-tests [--limit <n>]` | `docs_retried_tests` on the workspace API server |
 | a recorded test run | Which checks did a test declare and an attempt of it pass without executing? | `variance ask not-run` | `docs_not_run` on the workspace API server |
 
-For [source orientation](orientation.md), choose the first question from the
-table. Once an answer names a plausible owner, read its named lines and follow
-its imports with `discover` or `uses`.
+For [source orientation](orientation.md), start with `symbol` if you know
+the name or `search` if you can describe it. Read the named lines and check
+the imports with `discover` or `uses`.
 
 When the editor, ticket or stack trace supplies a path, `search --from` keeps
 candidate names used by files reachable from that path, while `--to` keeps
@@ -86,13 +88,17 @@ find-references. Use `variance` for
 declarations, imports, the module graph and the recording, and the language's
 type checker for anything that needs a value's type.
 
-Bare `variance ask` lists the questions and the arguments each takes. The source questions read the index `variance index`
-published for the working directory and need no `variance.config.json`; the
-`variance-authority-help` binary also serves workspace questions. The
-[workspace setup](agent-workspace-api.md#add-the-mcp-server) shows how to list
-the tools your client sees. `variance_observability` inventories the domains supplied to a
-combined MCP connection before an agent asks from one of them. For every
-unavailable domain it also names the producer and integration guide.
+Bare `variance ask` lists the questions and their arguments. After an edit,
+run `variance index --wait` to refresh the indexed source for CLI questions.
+The [workspace server](agent-workspace-api.md#add-the-mcp-server) offers
+`docs_*` tools. The [report server](agent-mcp.md#serve-the-report-to-a-client)
+and [live watcher](agent-live-run.md#start-the-watcher-before-the-suite)
+offer different sets of `variance_*` tools.
+
+A host that [serves several kinds of evidence](../packages/mcp/README.md#serve-several-kinds-of-evidence-at-once)
+can expose `variance_observability` and `variance_distill`. Ask
+`variance_observability` which readings the host supplied. For missing
+readings it names the producer and integration guide.
 
 ## Supply a missing reading
 
@@ -101,6 +107,7 @@ that instrument or reconstruct its output:
 
 | Missing reading | Producer route | Required boundary |
 | --- | --- | --- |
+| indexed source | [Publish the index](source-index.md#publishing-it) with `variance index --wait` | run from the checkout you plan to query |
 | visual report | `variance run` with a configured report path; see [run an existing collector](start-cli.md) | supply the resulting `RunReport`, not configuration interpreted after the run |
 | full presentation graph | `sensePresentation` from `@variance-authority/presentation/playwright`; see [presentation](presentation.md) | acquire the live subject once and supply its `PresentationReport` |
 | per-test source execution | a Vitest, Jest, Rstest or Playwright run wrapped with `withTestSelection`, [any other runner](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for) through `@variance-authority/sense/runner`, or a debugger or editor integration that owns per-test crossings; see [Sense](../packages/sense/README.md#record-which-case-covered-a-region) | supply stable test ids in an `ExecutionIndex`; the per-file test-selection snapshot cannot substitute |
@@ -134,24 +141,25 @@ screenshot or rerun a test. Follow the dependency between answers:
 7. `changelog` previews what acceptance would record. It is the last reading
    before proposing an accept.
 
-The shell form is `variance ask <question>`; the MCP form prefixes the question
-with `variance_`. Both call the same tool functions. `diff` compares the current
-reading with the preceding successful one.
+For these report questions, use `variance ask <question>` in the shell.
+The MCP tool names start with `variance_` and use underscores, as in
+`variance_explain_verdict`. Both call the same tool functions. `diff`
+compares the current reading with the previous successful one.
 
 ## Inspect a suite in flight
 
 A suite in flight has no completed artifact. Its lifecycle and application
 announcements go to `variance watch` or `variance-authority-mcp --watch`.
-`self`, `run-signals`, `test-signals`, `ran` and `diff` are available through
-both entrances. `ran` answers about an application used by hand rather than a
-suite: one execution per request, with the regions it ran. The connection, address model and lifetime boundary are in
-[inspect a live run](agent-live-run.md).
+Both support `self`, `run-signals`, `waiting`, `test-signals`, `ran` and
+`diff`. For the shell, use `--at <address>` or `VARIANCE_AUTHORITY_VANTAGE`.
+Live `variance ask diff` also requires `variance.config.json`. The
+[live command table](agent-live-run.md#ask-the-same-questions-from-either-entrance)
+lists the MCP equivalents. For an application used by hand, `ran` lists
+the regions each request ran.
 
-`variance_waiting` and `variance_continue` are MCP-only, and answer about a test
-that has stopped at a call its author wrote rather than about the run as a
-whole: where it stopped, what it sent from there, and when it may go on. The
-worked spec and tool sequence are in [interrogate a test where it
-stands](agent-interrogate.md).
+`variance ask waiting` and `variance_waiting` list tests paused at
+`await variance.observe()`. Only the MCP watcher offers `variance_continue`
+to [release a paused test](agent-interrogate.md#ask-the-questions-the-stop-was-for).
 
 Live signals do not report authored AAA attention. They answer where progress
 stopped, not what UI the test owns.

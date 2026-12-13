@@ -1,20 +1,58 @@
 # Choose an agent workflow
 
-A source declaration, a failing test, and a changed screen each need different
-evidence. Start with the CLI, then prepare the source or run that can answer
-your question. If your client uses MCP, connect it as well.
+Give your agent a source question it can answer from your checkout. You can
+find who imports a name before you record a test or configure visual review.
 
 ## Check the CLI installation
+
+Use Node.js 22.15 or newer. From the root of your project, install the
+[CLI](../packages/cli/README.md#install) and list the questions it supports.
 
 ```bash
 npm install --save-dev @variance-authority/cli
 npm exec -- variance ask
 ```
 
-Bare `ask` lists the questions and the arguments they take. It works before
-any configuration, index, suite recording, or report exists. Use
-`yarn variance` or `pnpm exec variance` in a project that uses one of those
-package managers.
+You should see questions grouped by what they read, with arguments for each
+one. This check needs no configuration. Use `yarn variance` or
+`pnpm exec variance` in a project that uses one of those package managers.
+
+## Ask your agent to find one importer
+
+Build the [source index](source-index.md#publishing-it) in the same checkout.
+
+```bash
+npm exec -- variance index --wait
+```
+
+Choose a name your project exports and another file imports. Ask your agent
+to run this command with that name in place of `applyDiscount` and identify
+the importing file and the line that uses the name.
+
+```bash
+npm exec -- variance ask uses --name applyDiscount
+```
+
+In the [source tutorial](tutorial-source.md#find-the-renamed-import), one
+line in the answer looks like this.
+
+```text
+checkout.mjs:1 (as discount); used on line 2
+```
+
+The agent can identify the import on line 1 and the use on line 2 even
+though the file calls the function `discount`. For the exact code, add
+`--consumer` with the importing file’s path. In this example,
+`--consumer checkout.mjs` shows `export const total = discount(600);`.
+
+Check the `Snapshot` time in the answer. After an edit, run
+`npm exec -- variance index --wait` again before asking about the new code.
+For references that depend on an inferred type, use your
+[editor’s language server](agent-workspace-api.md#what-the-answer-shows-and-what-it-does-not).
+
+An agent with shell access can use these commands now. To make them
+available in future sessions, see [project instructions](agent-workspace-api.md#point-an-agent-at-it)
+and the [skills that ship with the CLI](agent-cli.md#point-an-agent-at-it).
 
 ## Set up the evidence for your question
 
@@ -28,14 +66,16 @@ package managers.
 | What changed in an interface and which declaration accounts for it | A completed report produced with a UI harness you already use | [Choose a visual integration](start.md), then [ask about the report](agent-cli.md). |
 | What the checks establish for a reviewer | A recorded run and the diff it is being compared with | [Review a pull request](path-code-review.md). |
 
-Start with the evidence you already have. A question about a recorded case
-can name the function to find in the [source index](source-index.md). A source location can name
-the test to check next in the execution record. When an answer names a missing
-reading, use the producer for that reading. [Everything an agent can ask](agent-questions.md)
-links questions to their inputs.
+If a reading is missing, [look up which tool produces it](agent-questions.md#supply-a-missing-reading).
+An import identifies a dependency. To find which tests ran that code, you
+need a recording from your runner.
 
 ## Add MCP if your client uses it
 
-For workspace source, [add the workspace API server](agent-workspace-api.md#add-the-mcp-server).
-To share a completed report, [connect the report server](agent-mcp.md). A live
-suite can expose its [watcher through MCP](agent-live-run.md) while it runs.
+For source questions, [register the workspace server](agent-workspace-api.md#add-the-mcp-server).
+Ask the agent to call `docs_uses` with the same `name` you used in the shell.
+Check that it identifies the same importer.
+
+For a completed report, [connect the report server](agent-mcp.md#serve-the-report-to-a-client).
+For a running suite, [start the MCP watcher](agent-live-run.md#start-the-watcher-before-the-suite)
+before the suite starts.

@@ -50,6 +50,26 @@ describe("documentation index presentation", () => {
   });
 });
 
+it("groups reference lookups by the answer a reader needs", () => {
+  const sections = documentationIndex("/docs/reference")!.sections;
+  expect(sections.map(({ label }) => label)).toEqual([
+    "Commands and inputs", "Supported inputs and integrations", "Source and execution records",
+    "UI and runtime evidence", "System and packages",
+  ]);
+  const links = (label: string) => sections.find((section) => section.label === label)!.items.map(({ href }) => href);
+  expect(links("Commands and inputs")).toContain("/agents/live-run");
+  expect(links("Supported inputs and integrations")).toContain("/docs/supported-frameworks");
+  expect(links("Supported inputs and integrations")).toContain("/docs/polyglot");
+  expect(links("UI and runtime evidence")).toContain("/docs/information");
+  const rendered = documentOf(renderToStaticMarkup(<DocumentationIndex index={documentationIndex("/docs/reference")!} />));
+  expect(rendered.querySelector('a[href="/docs/supported-frameworks#what-each-runner-does"]')).not.toBeNull();
+  expect(rendered.querySelector('a[href="/docs/source#limits"]')).not.toBeNull();
+  expect(rendered.querySelector('a[href="/docs/information#verdicts"]')).not.toBeNull();
+
+  const all = documentationIndex("/docs/all")!.sections.flatMap(({ items }) => items.map(({ href }) => href));
+  expect(new Set(all).size).toBe(all.length);
+});
+
 describe("what a page says it showed", () => {
   // A recorded page run reads `data-variance-reads` and keeps each file as one
   // the page showed, so an edit to it photographs the pages that show it.
@@ -96,6 +116,23 @@ describe("what a page says it showed", () => {
   });
 });
 
+it.each([["desktop", DocsSidebar], ["mobile", DocsMobileNavigation]] as const)("%s offers learning, tasks, reference and explanation from the documentation home", (_, Component) => {
+  route.pathname = "/docs";
+  const document = documentOf(renderToStaticMarkup(<Component />));
+  const navigation = document.querySelector('nav[aria-label="Documentation"]')!;
+  const primary = [...navigation.querySelectorAll(":scope > ul a")].map((link) => link.getAttribute("href"));
+  expect(primary.slice(0, 5)).toEqual([
+    "/docs", "/docs/tutorials", "/docs/how-to", "/docs/reference", "/docs/theory",
+  ]);
+  expect(primary).toContain("/start");
+  expect(primary).toContain("/agents");
+
+  route.pathname = "/docs/how-to";
+  const tasks = documentOf(renderToStaticMarkup(<Component />));
+  expect(tasks.querySelector('nav[aria-label="Documentation"] a[href="/docs/test-an-edit"]')).not.toBeNull();
+  expect(tasks.querySelector('nav[aria-label="Documentation"] a[href="/docs/flakiness"]')).not.toBeNull();
+});
+
 describe("complete secondary navigation", () => {
   it.each(["/docs/theory", "/docs/tests", "/docs/reasoning"])("shows all theory groups at %s", (path) => {
     route.pathname = path;
@@ -136,7 +173,7 @@ it.each([["desktop", DocsSidebar], ["mobile", DocsMobileNavigation]] as const)("
 
     route.pathname = "/docs/test-an-edit";
     await act(() => root.render(<Component />));
-    expect(container.querySelector('a[href="/docs"]')?.className).toContain("border-orange");
+    expect(container.querySelector('a[href="/docs/how-to"]')?.className).toContain("border-orange");
     expect(container.querySelector('a[href="/docs/flakiness"]')).not.toBeNull();
   } finally {
     await act(() => root.unmount());

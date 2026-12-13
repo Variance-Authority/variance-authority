@@ -639,6 +639,33 @@ for the real join. Run both before treating an older case as redundant: path
 distance can identify candidates, but it cannot show that two assertions detect
 the same failure.
 
+### Turn a reported bug into a regression test
+
+Reproduce the failure with the reported input and state the expected result.
+With [per-case coverage](#ask-which-tests-cover-a-line), ask about the
+function that made the decision. Substitute your file and function here.
+
+```bash
+npm exec -- variance grow --file src/fine.ts --function admit
+```
+
+`grow` reads the record without running tests. Inspect the assertions in
+the cases it lists. For example, if `admit(cut, cheap)` requires both
+`cut === 0` and `cheap`, a test of `admit(0, true)` passes with either
+`&&` or `||`. To catch a call accepted in error, try asserting that
+`admit(0, false)` returns `false`.
+
+Amend a case or add one. Run it on the buggy version and check that the
+assertion fails for the reported reason. Fix the code, rerun the case and
+record the affected suite again. Check that both pass.
+
+For a closer check, [`variance proves`](../packages/cli/README.md#commands)
+can rerun a recording command with individual operators changed under
+Vitest or Jest with `jest-circus`. A `survived` result means the case still
+passed. If the command warns that it could not verify the change ran,
+reproduce it before drawing conclusions. Otherwise, check whether the
+change affects the required behaviour.
+
 ## Fan out where variation is the risk
 
 Some behaviours genuinely need many cases. Parsers, permissions, state

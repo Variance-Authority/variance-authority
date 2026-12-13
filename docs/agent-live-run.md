@@ -45,7 +45,7 @@ From a shell, with the CLI installed as a devDependency:
 
 ```bash
 npm install --save-dev @variance-authority/cli
-variance watch
+npm exec -- variance watch
 ```
 
 From an MCP client, install the server and add it to the client's server list,
@@ -111,17 +111,21 @@ Start with identity, then narrow to the test:
 | What did one test announce, in order? | `variance ask test-signals --test <id>` | `variance_test_signals` |
 | What arrived since the previous reading? | `variance ask diff` | `variance_diff` |
 | What did the application run for each request I made by hand? | `variance ask ran` | `variance_ran` |
-| Which tests have stopped for me to look at them? | — | `variance_waiting` |
+| Which tests have stopped for me to look at them? | `variance ask waiting` | `variance_waiting` |
 | Let a stopped test go on. | — | `variance_continue` |
 
 `--at <address>` selects a watcher and defaults to
 `VARIANCE_AUTHORITY_VANTAGE`. Ask `self` first: a suite reporting to a different
 address and a suite that never started both look quiet to every other question.
 
-The last two answer only under MCP. A shell command owns no run, so there is
-nothing in it to release. They are the pair a test triggers with
-`variance.snapshot()` and `await variance.observe()` — see [interrogate a test
-where it stands](agent-interrogate.md).
+In the shell, `variance ask diff` also requires `variance.config.json`.
+The other watcher questions need no configuration file. For `ran`, use the
+checkout the application was built from.
+
+Both `variance ask waiting` and `variance_waiting` list tests paused at
+`await variance.observe()`. To release one with `variance_continue`,
+[start the watcher through MCP](#start-the-watcher-before-the-suite).
+See [how to inspect a paused test](agent-interrogate.md).
 
 A listed test with no announcements is a measured lifecycle with no application
 signal, not a reconstructed empty trace. `test-signals` names the realm of each

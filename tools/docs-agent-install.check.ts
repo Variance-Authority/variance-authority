@@ -140,7 +140,7 @@ async function connect(entry: Entry, cwd: string): Promise<Pick<Followed, 'tools
     });
     send({ method: 'notifications/initialized' });
     const listed = (await ask(2, 'tools/list', {})) as { tools: readonly { name: string }[] };
-    const called = (await ask(3, 'tools/call', { name: 'docs_orient', arguments: {} })) as {
+    const called = (await ask(3, 'tools/call', { name: 'docs_symbol', arguments: { name: 'price' } })) as {
       content: readonly { text: string }[];
     };
     return {
@@ -220,7 +220,7 @@ describe(`${PAGE} connects an agent with no variance config`, () => {
     expect(shellLines(fences)).toEqual(
       expect.arrayContaining([
         'npm install --save-dev @variance-authority/cli',
-        'npm exec -- variance index',
+        'npm exec -- variance index --wait',
         SYMBOL,
         ORIENT,
         'npm install --save-dev @variance-authority/help',
@@ -259,15 +259,15 @@ describe(`${PAGE} connects an agent with no variance config`, () => {
     expect(printedAnswers).toContain(symbolOf(followed));
   });
 
-  it('docs_orient returns what the shell printed', () => {
-    expect(asPrinted(followed?.answer)).toContain(orientOf(followed));
-    expect(asPrinted(alone?.answer)).toContain(orientOf(alone));
+  it('docs_symbol returns the declaration the shell printed', () => {
+    expect(asPrinted(followed?.answer)).toContain(symbolOf(followed));
+    expect(asPrinted(alone?.answer)).toContain(symbolOf(alone));
   });
 
   it('a use of a name the index holds waits for `variance index`, as the page says', () => {
     expect(edited.reused).toBe(edited.indexed);
     expect(edited.reindexed).toContain('src/use.ts');
-    expect(prose(PAGE)).toContain('after you edit, run `variance index`, then ask');
+    expect(prose(PAGE).replace(/\s+/g, ' ')).toContain('After an edit, run `npm exec -- variance index --wait` again');
   });
 
   // The run keeps the old signature.

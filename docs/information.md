@@ -101,28 +101,34 @@ and no other:
 
 | `verdict` | What it means |
 | --- | --- |
-| `unchanged` | The stored baseline and the new capture were compared, and nothing differs beyond the default policy's tolerance: antialiasing, and a colour change of up to 1%. |
-| `changed` | Pixels moved. The report names the region, the component and the `file:line`. |
+| `unchanged` | The capture matches the baseline under the comparison policy. The default pixel tolerance allows antialiasing and a colour change of up to 1%. |
+| `changed` | The comparison found a difference that needs review. For changed pixels, the report names the region, component and `file:line` when available. A change in browser accessibility alone can produce this verdict. |
 | `new` | The subject was captured and no approved baseline exists. |
-| `ignored` | Pixels moved, and every one of them fell inside a subtree your `ignore` rules excluded. Green, and a separate word from `unchanged`, so a report can be asked how much of its green was earned and how much was declared. |
+| `ignored` | Your rules excluded the differences from review. The report counts these subjects separately from `unchanged`. |
 
 A subject the run could not observe at all gets no verdict. It goes in
 `notObserved` under one of three kinds — `excluded` by configuration, `failed`
 where the run meant to look and could not, or `unreached` by this change — and
 a report whose `notObserved` is absent entirely cannot be read as a clean run.
 
-Beside the verdict, `signals` shows what each boundary independently measured:
-`document` is `unchanged` or `changed`; `pixels` adds `unobservable` for a
-subject that occupies no pixels; `accessibility` is `unchanged` or `changed`.
-When the two images were painted under different identities, `identity` says
-whether only the recipe moved (`recipe`) or anything else did (`machine`), and
-`moved` lists each field with both values, baseline first. For a
-subject that occupies no pixels on either side, `document` is read through the
-component hashes, so a random class name or id your harness puts on each mount
-does not move it; for every other subject it covers every byte of markup.
-These are measurements, not decisions, and they do not override the verdict,
-except for a subject that occupies no pixels on either side, whose verdict is
-its `document` and `accessibility`.
+The `signals` fields describe what the comparison measured.
+
+- `document` and `pixels` can each be `unchanged` or `changed`. When both
+  captures have pixels, a document change alone leaves the verdict unchanged.
+  In the [visual tutorial](tutorial-ui-evidence.md#read-both-signals), the
+  markup changes while every pixel matches.
+- `accessibility.verdict` compares browser accessibility snapshots. If they
+  differ, or only one capture supplied a snapshot, the verdict is `changed`
+  even when the pixels match. If neither capture supplied a snapshot, the
+  comparison omits `signals.accessibility`.
+- When a subject gains or loses all its pixels, `pixels` is `changed`. When it
+  occupies no pixels on either side, `pixels` is `unobservable`. The verdict
+  then depends on the document and any browser accessibility snapshots.
+  The document comparison uses component hashes so a random class name or
+  id on each mount can leave the document signal unchanged.
+- When the two images were painted under different identities, `identity`
+  distinguishes a recipe change (`recipe`) from any other change (`machine`).
+  `moved` lists each differing field with both values, baseline first.
 
 `variance adjudicate --claims <path>` answers a second question — whether the
 change you said you were making is the change that happened — and it uses its
@@ -626,8 +632,8 @@ Each durable output is kept, shared and reused on its own terms:
 | visual run report | configured path; `.variance/report.json` by default | CI artifact, filesystem, or any transport preserving the file | review and acceptance read it; observation does not |
 | run review images | configured directory beside the report; `.variance/images` by default | uploaded with the report | acceptance promotes the exact candidate; otherwise no |
 | approved visual references | configured directory, Git LFS, or remote baseline service | checkout/LFS or authenticated service | yes: comparison, digest settlement, and component-based selection |
-| render cache | local XDG cache or backend cache | machine or backend cache scope | yes: avoids repainting an identical document under one painter |
-| source index | versioned binary generation under the configured root; local XDG scan namespace by default | exact artifact through CI cache, shared volume, or artifact transfer | yes: reuses validated source, name, and graph sections |
+| render cache | [checkout cache](cache.md#where-it-is) or backend cache | machine or backend cache scope | yes: avoids repainting an identical document under one painter |
+| source index | versioned binary files in the [checkout cache](cache.md#where-it-is) | exact artifact through CI cache, shared volume, or artifact transfer | yes: reuses validated source, name, and graph sections |
 | runtime coverage | default `coverage.bin` cache or configured file artifact | restored CI cache, shared volume, or explicit artifact transfer | yes: selects tests for later source changes |
 | Eyes attention | the run's record, `coverage.bin`, beside its case index | the machine that ran it; `variance share` or a configured carry uploads it with the record and names it | no: it explains the test execution that produced it |
 | scenario execution | process memory or opt-in scenario archive root | whoever can read the admitted semantic text | assessment and presentation; not automatic visual selection |

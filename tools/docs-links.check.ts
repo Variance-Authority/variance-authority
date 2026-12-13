@@ -73,6 +73,8 @@ const FOREIGN: Readonly<Record<string, string>> = {
   'cart.ts': "a reader's own module, quoted from a sample test story",
   'price.ts': "a reader's own module, quoted from a sample test story",
   'checkout.mjs': "a reader's own module, quoted from a sample answer of ran --story",
+  'pricing.mjs': "the reader's module in the source tutorial, quoted from its answer",
+  'receipt.mjs': "the reader's module in the source tutorial, quoted from its answer",
   'format.ts': "a reader's own module, quoted from a sample test story",
   'packages/price/src/index.ts': "a reader's own module, quoted from a sample answer of symbol",
   'theme.tsx': "a reader's own component, quoted from a sample test story",

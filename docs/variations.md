@@ -20,11 +20,13 @@ each other, and reports that difference with an identity of its own.
 
 ## What a linked pair reports
 
+This example shows a checkout variant with a different label.
+
 ```text
-story:checkout--new-flow ← story:checkout--default (content, structure)
-  `story:checkout--new-flow` differs from `story:checkout--default` in content
-  and structure, led by `Checkout`. The difference is `v1:9f2a11c4e77b`, and it
-  is unchanged for as long as the two subjects keep moving together.
+story:checkout--new-flow ← story:checkout--default (content)
+  `story:checkout--new-flow` differs from `story:checkout--default` in content,
+  led by `Checkout`. The difference is `v1:9f2a11c4e`, and it is unchanged for
+  as long as the two subjects keep moving together.
   components: Checkout, Button
 ```
 
@@ -248,8 +250,16 @@ after the run is outside this surface.
 
 ## Read it
 
-`variance report --config variance.config.json` prints a run's variations, as
-pairs, when it has any.
+After you [capture both designs](a-b-testing.md#compare-the-two-arms-of-an-experiment),
+list the pairs in the report or ask about one variant by its id.
+
+```bash
+npm exec -- variance ask variations
+npm exec -- variance ask variations --subject story:checkout--new-flow
+```
+
+`variance report --config variance.config.json` includes these pairs in the
+full report.
 
 The same content is in the run artifact — the machine-readable record a run writes —
 and an agent asks for it by name:

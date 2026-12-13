@@ -1844,6 +1844,7 @@ what one that does reports. Start the suite in one shell and ask from another:
 ```bash
 variance ask self --at http://127.0.0.1:54321
 variance ask run-signals --at http://127.0.0.1:54321
+variance ask waiting --at http://127.0.0.1:54321
 variance ask ran --at http://127.0.0.1:54321
 variance ask test-signals --test 'checkout settles' --at http://127.0.0.1:54321
 ```
@@ -1855,7 +1856,8 @@ run that reported somewhere else from one that has not started. `run-signals`
 marks the test still going with `▸`; `test-signals` gives everything one test
 announced, in order, with the realm that announced each and the work that
 started without finishing — the answer a timeout cannot give, because a runner
-reports only the condition a test was waiting for.
+reports only the condition a test was waiting for. `waiting` lists tests paused
+at an observation. Use the address your watcher printed in place of `54321`.
 
 `ask diff --at` works here too, against the reading the watcher handed out last.
 The watcher keeps that state, not a file, because this process exits

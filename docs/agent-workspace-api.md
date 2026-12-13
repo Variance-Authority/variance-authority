@@ -13,20 +13,19 @@ generated API site or `variance.config.json` is involved.
 You need a git repository and Node 22.15 or newer. You do not need a
 `variance.config.json` or a run.
 
-Install `@variance-authority/cli`, build the index, and ask about a name.
-Use one your code exports in place of `price`, then read the code map.
-If your client uses MCP, add its server after this check.
+Install the [CLI](../packages/cli/README.md#install), publish the
+[source index](source-index.md#publishing-it), then ask about a name your
+code exports. Replace `price` with that name.
 
 ```bash
 npm install --save-dev @variance-authority/cli
-npm exec -- variance index
+npm exec -- variance index --wait
 npm exec -- variance ask symbol --name price
-npm exec -- variance ask orient
 ```
 
-The index lives in `node_modules/.cache`, so it adds no tracked file. `ask symbol`
-is the check: it answers with the name, the line that imports it, where it is
-declared and who uses it, above its signature.
+The index lives in the [checkout cache](cache.md#where-it-is).
+Look for the declaration's file and line. For a name another package
+imports, you can also see the import and which package uses it.
 
 ```text
 price [const]
@@ -35,32 +34,33 @@ declared at packages/price/src/index.ts:1
 used by 1 package: @shop/cart — 1 import by published path
 ```
 
-The last line waits for the map the index makes, then prints it. A repository of
-several packages gets them listed, here two:
+To see how the packages fit together, run:
+
+```bash
+npm exec -- variance ask orient
+```
+
+Here is the map for a repository with two packages.
 
 ```text
 # shop: 2 packages in 2 dependency layers (1 takes nothing), 2 source files, 0 areas
   packages: cart, price
 ```
 
-The map is of packages, so a repository of one has none to draw and says so, with
-your own path. That is not a failure: every other question answers, as `ask
-symbol` just did.
+If the root package is the only named package, the index has no package
+map. You can still ask about a name or pass a path to `ask orient --files`.
 
 ```text
 The source index at …/source-index.bin was folded into no code map, because the root's is the only named manifest. With files in hand, `files` reads the graph around them.
 ```
 
-A question answers from the index `variance index` last published, at any age,
-and does nothing else: it does not read the checkout, look at what changed, or
-write the index. So after you edit, run `variance index`, then ask. Until you
-do, a function written since is reported missing, and a name you moved is given
-at the line it held. Every answer's last line names when the index was made and
-says it may miss later changes.
+Check the `Snapshot` time on a source answer. After an edit, run
+`npm exec -- variance index --wait` again. Until then, the CLI can miss new
+names or give you an earlier line number. If no index exists, the source
+question names the command that publishes it.
 
-Your agent can now run any `variance ask` question, and one step is left:
-[point it at them](#point-an-agent-at-it). A client that reaches tools only
-through a server adds the server first.
+An agent with shell access can now ask about your source. You can
+[add project instructions](#point-an-agent-at-it) or connect an MCP client.
 
 ### Add the MCP server
 
@@ -92,9 +92,10 @@ client starts in. A client that starts outside the repository takes its absolute
 path twice: `"args": ["--prefix", "/path/to/repo", "variance-authority-help",
 "/path/to/repo"]`.
 
-A workspace that already has a `variance.config.json` can declare `variance serve`
-instead of this entry: it carries the same tools under the same names, beside the
-ones about a run. With no config it exits 2.
+If you have `variance.config.json` and a readable report, `variance serve`
+offers these workspace tools alongside the report tools. At startup it reads
+the configured report or a [shared report](sharing.md#a-checkout-with-no-run-of-its-own).
+Use the workspace server above for a checkout without a report.
 
 Check the entry before you open the client. This launches it from the same
 file and asks for the tools. It starts the server in the directory you run it
@@ -116,28 +117,26 @@ docs_journey_map docs_test_composition docs_test_claims docs_containment docs_co
 docs_stack docs_gaps
 ```
 
-Then start the client, approve the server if it asks, and have your agent call
-`docs_orient` with no arguments. It returns the answer `ask orient` printed.
+Start the client, approve the server if prompted and ask the agent to call
+`docs_symbol` with the same `name` you used for `ask symbol`. Check the
+declaration's file and line.
 
 ### Point an agent at it
 
-This step finishes setup on either route. Your agent can use these questions
-now, and it reaches for them once something tells it to. It reads `AGENTS.md` at
-the start of every session, and a skill only when its description matches the
-task. Put these lines in `AGENTS.md`, with `npx` changed to however your package
-manager runs a local binary:
+If your agent reads `AGENTS.md`, add guidance there to make the source
+questions easy to find. Adapt the command prefix to your package manager.
 
 ```markdown
 ## Finding your way in the code
 
-Ask before you grep: `variance ask uses --name <name>` lists who imports a
-name, `ask symbol --name <name>` prints what it is and where it is declared, and
-`ask search --query <words>` finds a name by what it does. `ask classify --query
-'<the task text>'` lists the files and names a task's words spell, with what
-those files declare. They answer from the code its index parses; YAML, JSON,
-Markdown and shell are `rg`'s, run beside them, and an empty answer says nothing
-about a file they did not search. The `variance-authority` skill lists what the
-index parses, and has the rest.
+After an edit, run `npm exec -- variance index --wait`. Use
+`npm exec -- variance ask uses --name <name>` for importers,
+`npm exec -- variance ask symbol --name <name>` for declarations, and
+`npm exec -- variance ask search --query <words>` to find a name by what it does.
+Use `npm exec -- variance ask classify --query '<the task text>'` to find names
+and files on a package map. Use `rg` for YAML, JSON, Markdown and shell files too. An empty
+source result says nothing about a file the index did not read. The
+`variance-authority` skill lists the file types the index reads.
 ```
 
 The skill is `variance-authority`. It ships in `@variance-authority/cli` at
@@ -311,9 +310,9 @@ suite's last run: a case added since is missing and one removed since is still
 listed, until a run of that suite writes its record. When the workspace also holds Python, Rust, Kotlin or Swift
 files, or Java files, whose local and anonymous classes are not read, `ask symbol` ends with a sentence that names those languages, whether or
 not it found a member, and `ask search` says it when nothing answered, and each
-sends you to their language server's workspace symbols. The graph does not record that one
-function called another at runtime; open the named file or use a language
-server for that question. Where a recording holds the tests that ran a line,
+sends you to their language server's workspace symbols. An import cannot establish
+which calls ran. For that, check the [execution record](execution-record.md).
+Where a recording lists the tests that ran a line,
 `ask symbol --name <name> --line <file>:<line>` ranks the name's declarations
 by how closely the tests that entered each match those tests. The ranking is
 overlap of recorded tests: it does not establish which declaration the line
@@ -411,18 +410,16 @@ with a few files edited. The index adds the facts
 that neither read supplies — declarations and resolved relations — and keeps
 them for the next question.
 
-A question on `variance ask` answers from the generation `variance index` last
-published, whatever its age, and does nothing else: it reads no Git status,
-looks at no file the answer rests on, and writes no index. The one who edited a
-file knows it did, so the workflow is: edit, run `variance index`, then ask.
-Every answer names the time its generation was made and says it may miss later
-changes; as JSON, `search` carries `compared: false` beside
-`generatedAt`. A function you wrote since, or a package you installed since, is
-reported missing until you run `variance index`. Of a file written after the
-generation's read, the answer gives what the generation recorded, a declaration
-and its members by name, and none of the file's text: its lines are no longer
-the ones that were read. With no generation published, the question refuses in
-one line that names `variance index`.
+By default the source questions in `variance ask` read the last published
+generation at any age. `grep` and `discover --text` match the current file
+contents. `uses --consumer` checks the file against the index before quoting
+its lines. These reads leave the index unchanged.
+An indexed answer gives the generation time and warns that it may miss later
+changes. In JSON, `search` gives `compared: false` beside `generatedAt`.
+Run `variance index` after adding a function or installing a package.
+When a declaration's file has changed, the indexed name and members may
+still be available even when the CLI cannot quote the declaration's text.
+Without a published generation, the refusal names `variance index`.
 
 A server holds a generation across calls, so it keeps an expiry of its own. It
 reuses a generation for one hour, then refreshes it, and reads the one
@@ -470,8 +467,8 @@ The flags are the tool arguments, spelled `--name`, `--package`, `--subpath`,
 `docs_symbol`. [Ask about the code and its runs from the
 command line](agent-cli.md#find-a-name-in-the-source) shows each one.
 
-Without an install, `variance-authority-help` answers the same search on the
-command line, with no client and no server:
+If the target checkout already has a published index, you can run the same
+search without installing `@variance-authority/help` in that project.
 
 ```bash
 npx @variance-authority/help search viewport --root .
@@ -700,8 +697,10 @@ imports the source index resolved. An import it resolved to no file, such as
 not listed; a name no file here declares, such as `parseSync` from
 `oxc-parser`, has no uses to list.
 
-Open those files yourself. The server names the place and the line; it does not
-serve the text, so what you read is the file as it is now.
+Pass `consumer` to `docs_uses` with an importing file's workspace path to
+read its numbered use lines, or use `--consumer` with `variance ask uses`.
+The answer quotes the lines when the file agrees with the index. Open the file
+yourself to read its surrounding code.
 
 Use `docs_search` only when the name is unknown: it performs a
 case-insensitive substring match over names and documentation, not semantic
@@ -769,9 +768,10 @@ declarations, and Rust files also for the declarations inside inline modules. A 
 package's source. A consumer is a workspace package whose source imports the
 symbol; it is not a claim about runtime execution or external adoption. For a
 top-level name, a site in another file is an import of the name, or a read of
-it off a module the file holds whole, not a call to it: where that file uses a
-named import is a question for your editor's language server. A member has no
-import, so its sites are the typed lines described
+it off a module the file holds whole; neither establishes that code ran.
+`docs_uses` lists lines that use a named import, including a local alias. Use
+your editor's language server for references that depend on an inferred type.
+A member has no import, so its sites are the typed lines described
 [above](#search-finds-the-name-the-graph-finds-the-area).
 
 Missing documentation remains missing, and a search with no exact substring

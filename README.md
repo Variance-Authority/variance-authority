@@ -10,21 +10,21 @@ Which tests ran the code you’re about to change? Why did a passing checkout
 start failing? Variance Authority connects source, recorded test runs and
 visual changes so you and your coding agent can investigate an edit and review
 its effects. It works with the runner, editor and CI you already have.
-Start from the question in front of you:
-[which tests to run for an edit](docs/test-an-edit.md),
-[why a running test is stuck](docs/agent-interrogate.md),
-[what changed on screen](#see-a-visual-change-traced-to-source), or
-[another question](docs/README.md#what-do-you-need-to-do).
+Start with a [hands-on tutorial](docs/tutorial-source.md),
+[find a guide for your task](docs/how-to.md),
+[look up a question](docs/agent-questions.md), or
+[understand the evidence](docs/evidence-field.md).
 
 ## Investigate an edit to a checkout
 
 The [checkout example](examples/checkout-case) is a small shop whose Vitest
 suite [records which cases ran each line](docs/supported-frameworks.md#record-which-tests-ran-each-line).
-The commands come from `npm install --save-dev @variance-authority/cli`. Before
-an edit to the discount cap in `applyDiscount`, ask which tests ran it:
+The commands come from `npm install --save-dev @variance-authority/cli`. After
+editing the discount cap in `applyDiscount`, ask which tests ran the changed
+region in the recorded version:
 
 ```text
-$ variance covering --since HEAD
+$ npm exec -- variance covering --since HEAD
   src/pricing/apply-discount.ts
     12-25 function applyDiscount — 6 cases
       …

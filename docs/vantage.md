@@ -1,22 +1,20 @@
 # Watch a run that has not finished
 
-Your suite is still running and one test has been on the same line for longer
-than it should. [Variance Authority](README.md) can show you what that
-test has heard, and from whom, while it is still in flight rather than after
-teardown has thrown all of it away.
+You can click through an application and ask which code each click ran. A
+local watcher lists the page and, when the request carries the page's cookie,
+its service under the same id. See the [service
+guide](../packages/sense/README.md#follow-one-execution-into-a-service) for
+how the cookie joins them. The watcher keeps the run only in memory: stop
+it, and the run is gone. Start with [watch an application you use by
+hand](#watch-an-application-you-use-by-hand).
 
-No suite, and an application you click through by hand? The same watcher lists
-the code each of your clicks ran, in the page and in the server: go to [watch an application you use by
-hand](#watch-an-application-you-use-by-hand), which needs nothing else on this
-page. When one request is slow, it also says [when each step of it
-ran](#what-each-function-was-handed-and-when-it-ran), and so which step the
-time went to.
-
-The rest of this page covers what a Playwright suite reports while it is still
-running. Read it when a test hangs, when you want to
-see which work a test started and never finished, or when you want to stop a
-test and look at the browser it left open. New here? Start with [your first
-run](start.md).
+A Playwright suite that is still running? [Variance Authority](README.md) can
+show what each test has heard, and from whom, while the suite is in flight.
+Read the rest of this page when a test hangs, when you want to see which work a
+test started and never finished, or when you want to stop a test and look at
+the browser it left open. For one slow request, see [when each step of it
+ran](#what-each-function-was-handed-and-when-it-ran). New here? Start with
+[your first run](start.md).
 
 ## Start watching
 
@@ -178,7 +176,7 @@ sections about the page. This is the answer after two requests to a pricing
 service:
 
 ```bash
-variance ask ran --at http://127.0.0.1:53393
+npm exec -- variance ask ran --at http://127.0.0.1:53393
 ```
 
 ```
@@ -212,11 +210,12 @@ before any request arrived is listed once, at the end.
 Four steps get you there: three for the server, and one more for the page.
 A **watcher** is a small process on your machine that the application reports
 to as it runs, and that you ask from any other shell. Start it in its own
-terminal; it prints the address the later steps use:
+terminal; it prints the address the later steps use. Replace the sample address
+in each command with the one your watcher prints:
 
 ```bash
 npm install --save-dev @variance-authority/cli @variance-authority/sense
-variance watch
+npm exec -- variance watch
 ```
 
 ```
@@ -307,11 +306,11 @@ way. This is the answer after a shop page loaded and its one button was
 clicked:
 
 ```bash
-variance ask ran --at http://127.0.0.1:61427
+npm exec -- variance ask ran --at http://127.0.0.1:53393
 ```
 
 ```
-2 execution(s) at http://127.0.0.1:61427.
+2 execution(s) at http://127.0.0.1:53393.
 
   487f52532da13319b43de5752b33e60b
   head page
@@ -345,6 +344,17 @@ submit it causes are one execution.
 file: a file changed since the build is listed with a count of its regions and no
 names, because the names are read from your checkout and would no longer match
 what ran.
+
+If a head is missing from the result, check the producer that should report it:
+
+- **No `head page`.** Check that the page build has `testSelectionProbes()`
+  and that it calls `reportPage` with the watcher's address. See [page
+  setup](../packages/sense/README.md#record-what-a-driven-page-executed).
+- **No service under the click's id.** Confirm the page made a request, then
+  check that the service head is enabled and `enter` receives the request's
+  cookie. [Service setup](../packages/sense/README.md#follow-one-execution-into-a-service)
+  and [the join](across-dimensions.md#what-each-process-writes-and-when-the-join-happens)
+  explain the separate parts.
 
 These limits keep the listing honest:
 
@@ -402,7 +412,7 @@ the arguments each was handed, spelled as
 [a test story spells them](test-stories.md#what-each-function-was-handed).
 
 ```bash
-variance ask ran --at http://127.0.0.1:53393 --story
+npm exec -- variance ask ran --at http://127.0.0.1:53393 --story
 ```
 
 This is one request to a checkout service that reads a basket, prices it and
@@ -582,6 +592,7 @@ bound to a public interface will listen there and no run will report to it.
 
 None of this changes a baseline, a comparison result or an exit code, and a suite
 that never takes a screenshot reports exactly the same sentences as one that
-does. When the
-question has to survive the process, it belongs to a completed artifact instead —
-see [query retained evidence](agent-mcp.md).
+does. This watcher does not save test or CI evidence. For a test record that
+outlives the run, see the
+[Jest record](../packages/sense/README.md#record-jest-journeys-without-selecting-tests).
+To ask about completed evidence, see [query retained evidence](agent-mcp.md).

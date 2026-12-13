@@ -1,49 +1,34 @@
 # Put one served route through review
 
-A server owns your routing and page state here, and the route as it ships —
-not a component mounted alone — is what you want under an approved image. Name
-one URL, run it, approve the first image, and watch the second run come back
-`unchanged`. That loop is the whole of this page.
+Capture one route from a running application, inspect the image and approve
+it as the baseline. Run the same comparison again to verify that the route
+returns `unchanged`.
 
-What you get here that Percy, Argos or Playwright's `toHaveScreenshot` do not
-give you is the two steps after the diff. Those hand back a count of differing
-pixels and two images; somebody opens them, finds the changed region by eye,
-works out which component drew it, and decides whether the change was authored
-or whether the route is unstable. A changed region here resolves to the
-component that drew it and the `file:line` it was written at
-([attribution](attribution.md)), and a route that changed is collected a second
-time in a clean world before it is reported, so a change somebody authored
-arrives separately from a route that disagrees with itself
-([flakiness](flakiness.md)).
+Use the [route collector](../packages/route-collector/README.md) for a URL
+the browser can load directly. If a test already handles login or navigation,
+[observe the state in Playwright](start-playwright.md). For a single static
+page, [try a local comparison](tutorial-ui-evidence.md).
 
-Use this collector when a server already owns routing and page state, and the
-application route — not an isolated component — is what you want to review. It
-navigates the URLs you name and nothing else: it does not crawl links, start
-your application, or log in. For a route that only exists after a login, keep
-the login where it already works and use the [Playwright
-quickstart](start-playwright.md) instead. [Choose a starting
-point](start.md) lists the other harnesses this loop can start from.
-
-The rest of the page rests on two words. A **subject** is one named UI state a
-run captures and compares, under an id you choose; here, one route at one
-viewport. A **collector** is a module you write that gives the CLI the
-subjects that exist and how to open them.
+Each **subject** is one named state, here a route at one viewport. If you
+already have its CLI report, [review the candidate](#run-the-first-review-loop)
+before running another comparison.
 
 ## Before you collect
 
-Start the application from the environment that will run the comparison.
+Use Node.js 22.15 or newer. Start the application and check that you can
+open the route on the machine that will run the comparison. Keep it running.
+Install the CLI and route collector in your project, then install Chromium.
 
 ```bash
 npm install --save-dev @variance-authority/cli @variance-authority/route-collector
 npx playwright install chromium
 ```
 
-The second command is there because Playwright's browser binaries do not arrive
-with an `npm install`.
-
 ## Name and bound the route
 
-Give the state an id and select the part of the page that is the subject:
+Save this module as `variance/routes.mjs`. Set the URL and the root selector
+to match your application. Omit `source` if the application has no component
+source directory.
 
 ```js
 // variance/routes.mjs
@@ -77,18 +62,11 @@ and `main` are both selectors, and which one you want depends on what your
 application puts the route's own content inside. If none of the selectors
 matches, the route is a collection failure, not an empty capture.
 
-**`source.dirs` is what turns a component name into a `file:line`.** It is
-optional, and everything else works without it. The collector walks those
-directories once and builds an index from component name to the file and line
-the component is *declared* on, so a changed region in the report can show a
-source location instead of a bare name. Point it at the directories your
-components live in, absolute or relative to the directory you run `variance`
-from. If it is wrong, you do not get a wrong answer — a path that matches no
-files is refused by name rather than producing a report where every component
-resolves to nothing. One limit worth knowing: a route served by `vite dev`,
-`next dev` or another development server reports the exact line each element was
-written on, while a production build has nothing to read and falls back to the
-component's declaration line.
+**`source.dirs` is optional.** It lets the collector look up a component’s
+declaration when the page supplies its name. Use the directories where
+your components live. An empty match is an error. Where the build exposes
+source locations, a report can identify the line that rendered a changed
+element. See [how attribution works](attribution.md).
 
 ## Declare the same route in the run config
 
@@ -97,7 +75,6 @@ it. Create `variance.config.json`, which is the file every command below is
 pointed at:
 
 ```json
-// variance.config.json
 {
   "project": "checkout-ui",
   "profile": "chromium",
@@ -124,7 +101,7 @@ change what the run sees.
 | `project` | Names this project in a shared history store. Required even with no history configured, because rows written under a project nobody chose cannot be re-attributed later. |
 | `profile` | Not a browser name — what the collector is *able* to observe. `chromium` resolves layout, computed style and pixels; `jsdom` sees structure, ARIA and declared style only, and cannot produce an image. A route run needs `chromium`. The engine is a separate optional `browser` key, one of `chromium`, `firefox` or `webkit`, defaulting to `chromium`. |
 | `viewport` | `width` and `height` are required; `deviceScaleFactor` and `colorScheme` (`light` or `dark`, default `light`) are optional. Both compare against the same baseline when you switch them. The scale factor is part of the renderer identity the baseline records, so a change reports the scale as its cause; the colour scheme, like the size, is not, and reports `changed`. |
-| `timezoneId`, `locale` | The IANA timezone and BCP 47 language every route is read and painted in: `UTC` and `en-US` unless set here, whatever the collecting machine uses. A route painted under another pair names the moved pair as the cause of what it reports, and a route that formats a date or a number moved its document too. Review the changes and adopt them with `accept --all` ([the first review loop](#run-the-first-review-loop)). |
+| `timezoneId`, `locale` | The IANA timezone and BCP 47 language for each route default to `UTC` and `en-US`. If you change either, [review the affected routes](#run-the-first-review-loop) before approving each id. |
 | `retention` | `durable` stores the approved image and compares a later run against it. `ephemeral` renders both sides inside one run and keeps neither, so there is nothing to store and nothing to approve. Durable is what makes a first run report `new` and a second report `unchanged`. |
 | `subjects.kind` | Where the subject list comes from. `list` means the ids are written here; `collector` means the collector plans them (used by the sitemap and directory forms below); `storybook` reads a built Storybook index. |
 | `baselines.kind` | Where approved images live: `directory` (files you commit), `lfs` (the same files through the Git LFS filter), or `remote` (a store behind an endpoint and a token). Required under `durable`, and no default — the three fail in different directions. [Baseline placement](placement.md) chooses between them. |
@@ -270,48 +247,54 @@ get absorbed and which you see as findings.
 
 ## Run the first review loop
 
-With the application still running:
+If you already have a report, go straight to the HTML step below. A new
+capture can replace the report and images you were about to review.
+
+For a first capture, leave your application running. From the directory
+containing `variance.config.json`, check the browser and fonts, then capture
+the route.
 
 ```bash
-variance doctor --config variance.config.json
-variance run --config variance.config.json
+npm exec -- variance doctor
+npm exec -- variance run
 ```
 
-`npx` because you installed the CLI as a devDependency, so `variance` is not on
-your `PATH`. `doctor` reports what *this* machine can observe and nothing else:
-it launches the browser rather than trusting a `playwright` in `node_modules`,
-measures the fonts you asserted rather than consulting a version table, and
-names the baseline root and the render cache. A pass is a machine that can do
-what your config asks for. It touches no network, so a remote store or history
-service is reported as configured, never as one the run can talk to.
+Expect `[new] checkout/empty` on a first capture. A run with just that new
+route exits `0` even though nobody has approved an image yet.
 
-The first durable run exits `0` with `checkout/empty` reported as `new`. `0`
-means nothing needs review, `1` means the run happened and found something a
-person must decide about, and `2` means the run did not happen as configured — a
-bad config, a missing browser, a store the run cannot talk to. The codes are
-separate so a CI job can page whoever owns the runner image on `2` and ask a
-reviewer on `1`. A first run is `0` because nothing moved: there was nothing yet
-to move from. It is not a pass either. A route with no baseline is a candidate
-nobody has approved, it stays `new` on every run until somebody does, and
-nothing accepts on your behalf: accepting an unseen image would record whatever
-was on screen as the truth and report `unchanged` from then on.
-
-Reviewing is you looking at that candidate. Write the report as HTML beside its
-JSON source, so its relative image links work, and open it:
+Write the HTML report beside the JSON file so its image links work.
 
 ```bash
-variance report --config variance.config.json --format html > .variance/report.html
+npm exec -- variance report --format html > .variance/report.html
 ```
 
-If the candidate is the route state you intended, approve that id and rerun:
+Open `.variance/report.html` in a browser and inspect `checkout/empty`.
+Check that it shows the empty checkout at the intended size and that the
+page finished loading. If the page is incomplete, [set a readiness
+condition](#routes-that-will-not-hold-still), capture it again and review
+the new image.
+
+Approve the id you checked. Use the same report and image files you just
+reviewed.
 
 ```bash
-variance accept --config variance.config.json checkout/empty
-variance run --config variance.config.json
+npm exec -- variance accept checkout/empty
 ```
 
-`accept` promotes exactly the image the run under review produced; it never
-renders a replacement. The rerun exits `0` and reports `unchanged`.
+Look for `[accepted] checkout/empty`. The CLI stores the existing candidate
+without repainting the route. If the candidate or its metadata is missing,
+restore the files from the reviewed run or capture and review a new one.
+
+Run the comparison again without changing the application.
+
+```bash
+npm exec -- variance run
+```
+
+Expect `1 unchanged`. If the route still appears as `new`, check the id and
+the configured baseline directory. If it appears as `changed`, inspect the
+difference and [check whether the route is stable](flakiness.md) before
+approving another image.
 
 ## Run it in CI
 
@@ -321,21 +304,17 @@ collector must resolve from the CI machine, not from your laptop — or build th
 static output and point the collector at `directory: './build'`, which the
 collector serves itself.
 
-Then have the job branch on the exit code: `0` merges, `1` means a subject needs
-a decision, `2` means the run did not happen and the reviewer is not the person
-to call. Keep `accept --all` out of an unattended job: it cannot distinguish a
-candidate somebody reviewed from one nobody opened. Publish
-`.variance/report.html` and `.variance/report.json` as build artifacts so the
-reviewer has something to open.
+Read the exit code and the report together. A run with only new routes
+can exit `0`. On `1`, inspect the reported changes or collection failures.
+On `2`, correct the setup before you rely on a comparison. Keep approval
+manual. Publish `.variance/report.html`, `.variance/report.json` and the
+`.variance/images/` directory together so reviewers can see the images.
 
-Approval itself arrives as a commit. With committed baselines, somebody checks
-out the branch, opens the report, runs `variance accept` for the ids they
-intend to keep, and commits the changed `.webp` and `.json` files — so the new
-approved image is a diff in the pull request, reviewed and merged like any other
-change. A remote baseline store moves that approval out of the repository;
-[baseline placement](placement.md) covers what it costs. A third way keeps the
-baselines in the runner's cache, and [the whole job](placement.md#the-whole-job)
-accepts by the tick in its comment.
+With committed baselines, restore those files on the branch under review.
+Inspect the report, accept only the ids you reviewed and commit their
+`.webp` and `.json` baseline files. A remote store keeps approvals outside
+the repository. For other storage options and an example of review through
+a CI comment, see [baseline placement](placement.md#the-whole-job).
 
 ## Go deeper
 

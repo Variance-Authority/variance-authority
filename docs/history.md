@@ -1,12 +1,12 @@
 # Keep a history of what a run changed
 
-Every run writes a report and does not keep the one before it. A history service
-keeps them, so drift that no single comparison was wrong about can still be asked
-about as a sum.
+Use a history service to measure changes that accumulate over several
+approvals. The service stores observations from successive runs. Save a
+separate copy of each report you want to read later.
 
-This page is for the operator who wants those reports to accumulate: how to run
-the history service, what each run writes to it, and which answers come back in
-the report. New here? Start with [your first run](start.md).
+[Configure the service](#start-the-service-and-point-your-config-at-it) before
+you start collecting history. If you have a report from a run with history,
+[check how far a token has drifted](#how-far-a-token-has-drifted).
 
 One run compares a **subject** — one named UI state you asked for and can ask
 for again, identified by a stable id like `story:checkout--empty` — against its
@@ -134,22 +134,27 @@ service.
 
 ### How far a token has drifted
 
-Printed in the run summary, and in the pull-request comment above the **docket**
-— the causes a run leaves for you to decide. It sits above them because a
-reviewer cannot see it in the diff in front of them:
+With the saved report at the path your project config names, run
+`npm exec -- variance ask summary` and look for `DRIFT:`. The report uses
+[recorded history](#start-the-service-and-point-your-config-at-it) from the
+30 days before the run. It covers changes approved through `variance accept`
+for up to ten tokens whose resolved values changed in that run. A missing
+entry cannot rule out drift.
 
-```
-DRIFT: 1 token(s) moved in this run, and the record says what they have
-  drifted to across every approved change in the window. No single review saw these
-  totals, because each of them approved one step:
-    `--va-space-3` drifted 12px → 20px, 8px across 11 approved commit(s)
-    (2026-05-02 → 2026-08-10); the largest single step was 2px, so no per-change
-    review could have seen the total
+Compare the total with the largest single step. For example, if
+`--va-space-3` increases from 12px to 20px in eight approved changes of
+1px each, the token value has increased by 8px across those reviews.
+
+If you keep [durable baselines](changelog.md#two-homes-because-there-are-two-kinds-of-baseline),
+look up the affected component's approvals. Replace `Card` with its name.
+
+```bash
+npm exec -- variance changelog --component Card --limit 50
 ```
 
-The last clause is the finding: `largest single step` is the most any one
-reviewer could have seen, and the ratio between it and the total is how thinly
-the change was spread.
+This reads approval messages committed to Git or the review service's
+records. Use deployment records to identify which commits shipped. Check
+the released app to confirm what users saw.
 
 ### How often a component changes
 
