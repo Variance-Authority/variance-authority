@@ -181,7 +181,8 @@ const DEEPLY_NESTED = {
     'class MiddleUser {', //                                        3
     '    Middle.Inner make() { return null; }', //                  4
     '    int max() { return Middle.Inner.MAX; }', //                5
-    '}', //                                                         6
+    '    int limit() { return Middle.Inner.Deep.LIMIT; }', //       6
+    '}', //                                                         7
     '',
   ].join('\n'),
   [SAME_PACKAGE_USER]: 'package p;\nclass SamePackageUser { int max() { return Outer.Middle.Inner.MAX; } }\n',
@@ -201,6 +202,7 @@ describe('variance ask uses over a Java type nested two deep or more', () => {
     for (const [file, line] of [
       [MIDDLE_USER, 4],
       [MIDDLE_USER, 5],
+      [MIDDLE_USER, 6],
       [OUTER_USER, 4],
       [OUTER_USER, 5],
       [SAME_PACKAGE_USER, 2],
@@ -213,11 +215,37 @@ describe('variance ask uses over a Java type nested two deep or more', () => {
     const deep = await run(['ask', 'uses', '--name', 'Deep', '--file', OUTER]);
     expect(deep.code).toBe(EXIT_CLEAN);
     expect(deep.out).toMatch(read(DEEP_USER, 3));
-    expect(deep.out).not.toContain(MIDDLE_USER);
+    expect(deep.out).toMatch(read(MIDDLE_USER, 6));
 
     const middle = await run(['ask', 'uses', '--name', 'Middle', '--file', OUTER]);
     expect(middle.code).toBe(EXIT_CLEAN);
     expect(middle.out).toMatch(read(OUTER_USER, 4));
     expect(middle.out).toMatch(read(OUTER_USER, 5));
+  });
+
+  it('lists a line that writes a nested type through an import only for the type that import names, not for a sibling of the same name', async () => {
+    checkout({
+      'settings.gradle': NESTED['settings.gradle'],
+      'lib/build.gradle': NESTED['lib/build.gradle'],
+      'app/build.gradle': NESTED['app/build.gradle'],
+      [OUTER]: [
+        'package p;', //                                                                          1
+        'public final class Outer {', //                                                          2
+        '    public static final class Foo { public static final class Builder { public static final int MAX = 1; } }', // 3
+        '    public static final class Bar { public static final class Builder { public static final int MAX = 2; } }', // 4
+        '}', //                                                                                   5
+        '',
+      ].join('\n'),
+      [OUTER_USER]: 'package q;\nimport p.Outer;\nclass OuterUser { int max() { return Outer.Foo.Builder.MAX; } }\n',
+      [MIDDLE_USER]: 'package q;\nimport p.Outer.Foo;\nclass MiddleUser { int max() { return Foo.Builder.MAX; } }\n',
+      [INNER_USER]: 'package q;\nimport p.Outer.Foo.Builder;\nclass InnerUser { int max() { return Builder.MAX; } }\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'MAX', '--file', OUTER]);
+    expect(code).toBe(EXIT_CLEAN);
+    for (const file of [OUTER_USER, MIDDLE_USER, INNER_USER]) expect(out, file).toMatch(read(file, 3));
+    expect(out).toContain('`Outer.Foo.Builder.MAX`, declared at lib/src/main/java/p/Outer.java:3, is used in 3 places:');
+    expect(out).toContain('No line uses `MAX` through a value whose type is written as `Outer.Bar.Builder` at lib/src/main/java/p/Outer.java:4.');
   });
 });

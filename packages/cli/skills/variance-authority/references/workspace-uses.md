@@ -289,7 +289,7 @@ that writes it through a type it is nested in, at any depth, as a read:
 `Limits.Paged` or `new Limits.Paged()` through `import p.Limits;`, and a type
 nested two deep, `Outer.Middle.Inner`, through `import p.Outer;` or the file's
 own package, and `Middle.Inner` through `import p.Outer.Middle;`. A name
-written from its package, `p.Limits.Paged`, is not read for it, since no import
+written from its package, `p.Limits.Paged`, is not listed for it, since no import
 binds its first part. A value declared
 `var` or as an array or as a dotted type name, a generic's type argument, and,
 inside the class or method that declares it, a nested type or a type parameter
