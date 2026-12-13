@@ -336,10 +336,11 @@ impl ParseColumns {
     }
 }
 
-/// A guessed request sets the low bit and an item asked for by its whole path
-/// the next, as `guessed` and `item` on `Request` in `read.ts` say them.
-pub fn request_flags(guessed: bool, item: bool) -> u8 {
-    u8::from(guessed) | (u8::from(item) << 1)
+/// A guessed request sets the low bit, an item asked for by its whole path the
+/// next, and an item whose binding the file's scope holds the third, as
+/// `guessed`, `item` and `binds` on `Request` in `read.ts` say them.
+pub fn request_flags(guessed: bool, item: bool, binds: bool) -> u8 {
+    u8::from(guessed) | (u8::from(item) << 1) | (u8::from(binds) << 2)
 }
 
 #[path = "parse_columns_heap.rs"]

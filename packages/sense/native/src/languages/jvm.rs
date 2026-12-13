@@ -10,6 +10,8 @@
 //!
 //! A Java file's own package is asked for one name at a time: each name the
 //! body uses where a type can stand, which Java's filename rule makes a file.
+//! A package it imports on demand, `import p.*;`, is asked for the same names,
+//! each as an item, so a name the package does not hold finds nothing.
 //! A Kotlin file asks for its whole package, because a top-level function or
 //! property it calls may live in any file there, and which one says only that
 //! file's declarations, which no reader of this file sees.
@@ -61,7 +63,7 @@ pub fn read(source: &str, tree: &Tree, grammar: Grammar) -> Read {
         let body = named_types(root, source, &held.imported);
         if let Some(package) = held.package.take() {
             for (name, line) in &body.types {
-                want(&mut held, &format!("{package}.{name}"), name, *line, false);
+                want(&mut held, &format!("{package}.{name}"), name, *line, false, false);
             }
         }
         // An on-demand import brings in the types of its package the body names,
@@ -69,12 +71,12 @@ pub fn read(source: &str, tree: &Tree, grammar: Grammar) -> Read {
         // the file of that name: `String` or a type of another import is silence.
         for package in std::mem::take(&mut held.on_demand) {
             for (name, line) in &body.types {
-                want(&mut held, &format!("{package}.{name}"), name, *line, true);
+                want(&mut held, &format!("{package}.{name}"), name, *line, true, true);
             }
         }
         for (parts, line) in body.qualified {
             for depth in 2..=parts.len() {
-                want(&mut held, &parts[..depth].join("."), &parts[depth - 1], line, true);
+                want(&mut held, &parts[..depth].join("."), &parts[depth - 1], line, true, false);
             }
         }
     }
@@ -111,7 +113,7 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
             "package_declaration" => held.package = dotted(child, source),
             "package_header" => {
                 if let Some(name) = dotted(child, source) {
-                    want(held, &format!("{name}{WHOLE_PACKAGE}"), "*", line, false);
+                    want(held, &format!("{name}{WHOLE_PACKAGE}"), "*", line, false, false);
                 }
             }
 
@@ -143,7 +145,7 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
                     held.imported.insert(alias.clone().unwrap_or_else(|| last.clone()));
                     name.clone()
                 };
-                want(held, &value, alias.as_deref().unwrap_or(&last), line, false);
+                want(held, &value, alias.as_deref().unwrap_or(&last), line, false, false);
             }
 
             _ => {
@@ -256,7 +258,7 @@ pub(super) fn modified(declaration: Node, words: &[&str]) -> bool {
     })
 }
 
-fn want(held: &mut Gathering, value: &str, local: &str, line: u32, item: bool) {
+fn want(held: &mut Gathering, value: &str, local: &str, line: u32, item: bool, binds: bool) {
     if value.is_empty() || !held.seen.insert(value.to_string()) {
         return;
     }
@@ -274,6 +276,7 @@ fn want(held: &mut Gathering, value: &str, local: &str, line: u32, item: bool) {
         // repository's packages from the platform's.
         guessed: true,
         item,
+        binds,
     });
 }
 

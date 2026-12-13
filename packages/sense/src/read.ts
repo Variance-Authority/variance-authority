@@ -169,9 +169,19 @@ export interface Request {
    *
    * Java asks the same of a name a body writes by its package with no import,
    * `com.example.util.Counter`: a prefix lands only on the file it names
-   * exactly (`native/src/resolve_jvm.rs`).
+   * exactly (`native/src/resolve_jvm.rs`). So does each type name a body uses
+   * through a package imported on demand, `import p.*;`, asked as `p.Name`.
    */
   readonly item?: boolean;
+
+  /**
+   * Whether the item's binding is a name the file's scope holds, as an
+   * import's is. Java asks a package imported on demand, `import p.*;`, for
+   * each type name the body uses, `p.Units` bound to `Units`: it lands only on
+   * the file it names, and every line that uses `Units` is its use. An item
+   * without it is a reference at its own line alone.
+   */
+  readonly binds?: boolean;
 
   /**
    * Set on an `export … from`: what it binds it passes on, and takes for no

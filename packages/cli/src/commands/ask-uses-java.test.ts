@@ -148,7 +148,7 @@ const ON_DEMAND = {
   [STATIC_WILD]: 'package q;\nimport static p.Units.*;\nclass StaticWild { int n = toCm(3); }\n',
   [NESTED_WILD]: 'package q;\nimport p.Limits.*;\nclass NestedWild { int n = PagedReadLimits.MAX_PAGE; }\n',
   'lib/src/main/java/r/Limits.java': 'package r;\n\npublic final class Limits {}\n',
-  [PACKAGE_WILD]: 'package q;\nimport p.*;\nclass PackageWild {\n    Units units;\n}\n',
+  [PACKAGE_WILD]: 'package q;\nimport p.*;\nclass PackageWild {\n    Units units;\n    Units other() { return units; }\n}\n',
   [NAMED_WILD]: 'package q;\nimport p.*;\nimport r.Limits;\nclass NamedWild {\n    Limits limits;\n}\n',
   [BARE_WILD]: 'package q;\nimport p.*;\nclass BareWild {\n    String name;\n}\n',
 };
@@ -182,7 +182,7 @@ describe('variance ask over an on-demand import of a Java type', () => {
 
     const units = await run(['ask', 'uses', '--name', 'Units']);
     expect(units.code).toBe(EXIT_CLEAN);
-    expect(units.out).toMatch(new RegExp(`^${PACKAGE_WILD.replaceAll('.', '\\.')}:4; used on line 4$`, 'm'));
+    expect(units.out).toMatch(new RegExp(`^${PACKAGE_WILD.replaceAll('.', '\\.')}:4; used on lines 4, 5$`, 'm'));
     expect(units.out).not.toContain(BARE_WILD);
     expect(units.out).not.toContain(NAMED_WILD);
 

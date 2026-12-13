@@ -146,8 +146,9 @@ pub(crate) fn index(world: &World) -> Index {
 /// whose members an on-demand import takes, the file the longest prefix names,
 /// or, for a Kotlin name that is no file, every Kotlin file of its package.
 /// An `item` is one prefix of a qualified name a body writes, asked beside the
-/// others, so it lands only on the file it names exactly: a longer prefix is a
-/// member of that file, and a shorter one a package.
+/// others, or a type name a body uses through a package imported on demand, so
+/// it lands only on the file it names exactly: a longer prefix is a member of
+/// that file, and a shorter one a package.
 /// Only a root whose directory for a package holds a JVM file is asked for a
 /// file there, so a lookup costs the package's copies, never the world's root
 /// count. A file appearing where a probe found none can change the answer, so
