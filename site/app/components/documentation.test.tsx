@@ -81,6 +81,12 @@ it("labels every all-pages entry by its primary purpose without changing its lin
   expect(purposes.get("/docs/on-testing")).toBe("Explanation");
   expect(purposes.get("/docs/tutorials")).toBe("Index");
   expect(purposes.get("/reference/packages")).toBe("Index");
+  expect(purposes.get("/agents/cli")).toBe("Reference");
+  expect(purposes.get("/docs/cache")).toBe("Explanation");
+  expect(purposes.get("/docs/distance")).toBe("How-to");
+  expect(purposes.get("/docs/test-stories")).toBe("How-to");
+  expect(purposes.get("/docs/understand-execution")).toBe("Explanation");
+  expect(purposes.get("/docs/vitest")).toBe("Reference");
 });
 
 it("groups reference lookups by the answer a reader needs", () => {
