@@ -148,11 +148,19 @@ serve steps for each source version and check that the runner uses that version.
    collection or shared setup only shows that phase ran, and a file can cover
    the line through another expression.
 3. Remove the probe, apply the exact edit, and rerun the same command as in
-   step 1. Both runs must exit successfully and show that every required file
-   and the named case ran and passed.
+   step 1. Both runs must exit successfully. Every required file and every
+   case that passed at baseline must run and pass with the edit. Match cases
+   by file and exact title, or by runner ID if titles repeat. Mark an ambiguous
+   match not judged. Record any missing case with its file and title beside the
+   replay result.
+4. Check that the named case reaches the edited site under the full edited-run
+   command. Use a trace or a temporary marker that lets the expression proceed.
+   If it needs a separate run, keep the same edit and case scope and require
+   the same passes as in step 3.
 
 Use these steps for hand breaks and `proves` survivors. Mark the candidate
-not judged when the exact edit or source reach could not be established.
+not judged when a baseline-passing case drops out or the exact edit or its
+reach could not be established.
 
 When a break counts, record its source file and line, the exact text before
 and after the edit, and the commands and results for the baseline, the reach
