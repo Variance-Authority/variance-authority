@@ -19,12 +19,16 @@ fn landed(from: &str, request: &str) -> Vec<String> {
 }
 
 fn landed_in(files: &[(&str, &str)], from: &str, request: &str) -> Vec<String> {
+    landed_as(files, from, request, false)
+}
+
+fn landed_as(files: &[(&str, &str)], from: &str, request: &str, item: bool) -> Vec<String> {
     let held: HashMap<&str, &str> = files.iter().copied().collect();
     let known: HashMap<String, u32> = files.iter().map(|(path, _)| (*path).to_owned()).zip(0..).collect();
     let parsing = |paths: &[&str]| paths.iter().map(|_| None).collect();
     let texting = |path: &str| held.get(path).map(|text| (*text).to_owned());
     let world = World::new(Some(&known), None).reading(&parsing, &texting);
-    resolve(&world, from, request, &mut Vec::new())
+    resolve(&world, from, request, item, &mut Vec::new())
 }
 
 #[test]
@@ -43,6 +47,17 @@ fn unions_the_roots_so_a_test_reaches_the_class_it_tests() {
 #[test]
 fn stops_at_the_file_when_a_segment_left_over_is_a_name_inside_it() {
     assert_eq!(landed("src/main/java/a/c/Far.java", "a.b.Thing.Inner"), ["src/main/java/a/b/Thing.java"]);
+}
+
+/// A qualified name in a body asks for each of its prefixes, so only the one
+/// that is exactly a file lands: a longer one is a member, a shorter a package.
+#[test]
+fn lands_an_item_only_on_the_file_it_names_exactly() {
+    let far = "src/main/java/a/c/Far.java";
+    assert_eq!(landed_as(&FILES, far, "a.b.Thing", true), ["src/main/java/a/b/Thing.java"]);
+    assert!(landed_as(&FILES, far, "a.b.Thing.Inner", true).is_empty());
+    assert!(landed_as(&FILES, far, "a.b.parse", true).is_empty());
+    assert!(landed_as(&FILES, far, "a.b", true).is_empty());
 }
 
 #[test]
@@ -81,7 +96,7 @@ fn witnesses_the_type_file_a_type_import_on_demand_missed() {
     let texting = |path: &str| held.get(path).map(|text| (*text).to_owned());
     let world = World::new(Some(&known), None).reading(&parsing, &texting);
     let mut tried = Vec::new();
-    assert!(resolve(&world, "src/main/java/a/c/Far.java", "a.b.Missing.*", &mut tried).is_empty());
+    assert!(resolve(&world, "src/main/java/a/c/Far.java", "a.b.Missing.*", false, &mut tried).is_empty());
     assert!(tried.contains(&"src/main/java/a/b/Missing.java".to_owned()), "{tried:?}");
 }
 
@@ -395,6 +410,6 @@ fn a_nested_name_that_matches_no_file_is_witnessed_at_each_prefix_in_the_roots_h
     let texting = |path: &str| world_files.iter().find(|(file, _)| *file == path).map(|(_, text)| (*text).to_owned());
     let world = World::new(Some(&known), None).reading(&parsing, &texting);
     let mut tried = Vec::new();
-    assert!(resolve(&world, "src/main/java/a/b/Thing.java", "a.b.Outer.Inner", &mut tried).is_empty());
+    assert!(resolve(&world, "src/main/java/a/b/Thing.java", "a.b.Outer.Inner", false, &mut tried).is_empty());
     assert_eq!(tried, ["src/main/java/a/b/Outer.java", "src/test/java/a/b/Outer.java"]);
 }

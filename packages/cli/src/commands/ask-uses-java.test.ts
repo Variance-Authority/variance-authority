@@ -117,7 +117,41 @@ describe('variance ask over an on-demand import of a Java type', () => {
   });
 });
 
+const INLINE = 'app/src/main/java/com/example/app/Inline.java';
+
+/** Two modules, the consumer naming the library's types by their package alone. */
+const QUALIFIED = {
+  'settings.gradle': "include 'library', 'app'\n",
+  'library/build.gradle': "plugins { id 'java-library' }\n",
+  'app/build.gradle': "plugins { id 'java' }\ndependencies { implementation project(':library') }\n",
+  'library/src/main/java/com/example/util/Numbers.java': 'package com.example.util;\n\npublic final class Numbers {\n    public static final int TWO = 2;\n    public static int one() { return 1; }\n}\n',
+  'library/src/main/java/com/example/util/Counter.java': 'package com.example.util;\n\npublic final class Counter {\n    public void add() {}\n}\n',
+  [INLINE]: [
+    'package com.example.app;', //                                                       1
+    '', //                                                                               2
+    'public class Inline {', //                                                          3
+    '    private final int first = com.example.util.Numbers.one();', //                  4
+    '    private com.example.util.Counter counter = new com.example.util.Counter();', // 5
+    '}', //                                                                              6
+    '',
+  ].join('\n'),
+};
+
 describe('variance ask uses over a Java type', () => {
+  it('lists the line of a Java consumer that names a type by its package, with no import', async () => {
+    checkout(QUALIFIED);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const counter = await run(['ask', 'uses', '--name', 'Counter', '--consumer', INLINE]);
+    expect(counter.code).toBe(EXIT_CLEAN);
+    expect(counter.out).toContain(`\`Counter\` from library/src/main/java/com/example/util/Counter.java:3 in ${INLINE}:\n  5: private com.example.util.Counter counter = new com.example.util.Counter();\n`);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Numbers']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(INLINE);
+    expect(out).not.toContain('nothing in this workspace imports it');
+  });
+
   it('lists the lines of a Java consumer that name an imported class, and not its comment, its string or its import', async () => {
     checkout(LEDGERS);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
