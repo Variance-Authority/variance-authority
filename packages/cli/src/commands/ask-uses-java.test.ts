@@ -136,6 +136,7 @@ const NESTED_WILD = 'app/src/main/java/q/NestedWild.java';
 const PACKAGE_WILD = 'app/src/main/java/q/PackageWild.java';
 const NAMED_WILD = 'app/src/main/java/q/NamedWild.java';
 const BARE_WILD = 'app/src/main/java/q/BareWild.java';
+const MEMBER_WILD = 'app/src/main/java/q/MemberWild.java';
 
 /** Two on-demand imports of a type's members, which are not packages, and three of a package. */
 const ON_DEMAND = {
@@ -151,6 +152,7 @@ const ON_DEMAND = {
   [PACKAGE_WILD]: 'package q;\nimport p.*;\nclass PackageWild {\n    Units units;\n    Units other() { return units; }\n}\n',
   [NAMED_WILD]: 'package q;\nimport p.*;\nimport r.Limits;\nclass NamedWild {\n    Limits limits;\n}\n',
   [BARE_WILD]: 'package q;\nimport p.*;\nclass BareWild {\n    String name;\n}\n',
+  [MEMBER_WILD]: 'package q;\nimport p.Units.*;\nclass MemberWild {\n    String name;\n}\n',
 };
 
 describe('variance ask over an on-demand import of a Java type', () => {
@@ -194,6 +196,16 @@ describe('variance ask over an on-demand import of a Java type', () => {
     const named = await run(['ask', 'uses', '--name', 'Limits', '--file', 'lib/src/main/java/r/Limits.java']);
     expect(named.code).toBe(EXIT_CLEAN);
     expect(named.out).toMatch(new RegExp(`^${NAMED_WILD.replaceAll('.', '\\.')}:3\\b`, 'm'));
+  });
+
+  it('lists an on-demand import of a type for its import line alone, not for a name its body uses', async () => {
+    checkout(ON_DEMAND);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Units']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toMatch(new RegExp(`^${MEMBER_WILD.replaceAll('.', '\\.')}:2$`, 'm'));
+    expect(out).not.toContain(`${MEMBER_WILD}:4`);
   });
 });
 

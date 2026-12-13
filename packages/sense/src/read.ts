@@ -158,19 +158,11 @@ export interface Request {
   readonly guessed?: boolean;
 
   /**
-   * Whether the reader asked for the whole specifier as the item it names.
-   *
-   * Rust needs it: `crate::map::JourneyMap::new()` does not say whether `map`
-   * is a module, or whether `new` is a function of the module or of the type,
-   * so the reader asks for every prefix of the path, each bound to its last
-   * segment. A prefix names that item only where the module tree leaves
-   * exactly one segment past the modules; any other prefix names nothing, and
-   * is silent the way a guess is (`native/src/resolve_rust.rs`).
-   *
-   * Java asks the same of a name a body writes by its package with no import,
-   * `com.example.util.Counter`: a prefix lands only on the file it names
-   * exactly (`native/src/resolve_jvm.rs`). So does each type name a body uses
-   * through a package imported on demand, `import p.*;`, asked as `p.Name`.
+   * Whether the reader asked for the whole specifier as the item it names,
+   * one prefix of a path that does not say where its modules end, such as
+   * `crate::map::Map::new` or `com.example.util.Counter`: it lands only on the
+   * file it names exactly, and is silent elsewhere, as a guess is
+   * (`native/src/resolve_rust.rs`, `native/src/resolve_jvm.rs`).
    */
   readonly item?: boolean;
 
