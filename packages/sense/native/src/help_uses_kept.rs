@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use crate::harvest::is_bound;
 use crate::help_declared::DeclaredName;
-use crate::help_members::{MemberSite, A_CLASS, A_TYPE_LITERAL};
+use crate::help_members::{is_member_type, MemberSite, A_CLASS, A_TYPE_LITERAL};
 use crate::help_surface::{Surface, Value};
 use crate::help_member_words::{member_stop, USES_READ_FROM};
 use crate::help_symbol_answer::{declaration_kind_order, kept_as, unread_line};
@@ -119,6 +119,12 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[MemberSite]) -> Ve
     let mut unused = Vec::new();
     let mut unread = Vec::new();
     for site in members {
+        // A Java type declared in another is imported by its own name, `import p.Limits.Paged;`.
+        if is_member_type(layers, &site.at, site.line, member) {
+            let file = BTreeSet::from([site.at.as_str()]);
+            let home = (!site.by.is_empty()).then_some(site.by.as_str());
+            lines.extend(imported(asking, member, home, &file, &file).into_iter().flatten());
+        }
         let Some(uses) = &site.uses else { continue };
         if !site.unread.is_empty() { unread.push(format!("`{}` at {}:{} from {}", site.on, site.at, site.line, site.unread.join(", "))); }
         if uses.is_empty() && site.unread.is_empty() {
@@ -189,7 +195,7 @@ pub(super) fn private_uses(asking: &Asking<'_>, declarations: &[DeclaredName], u
 
 /// What each kept row is and who can reach it, the imports that reach their files, and the lines of those files that use the name.
 fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
-    let &Asking { owners, layers, name, surface, .. } = asking;
+    let &Asking { name, surface, .. } = asking;
     let mut selected = kept.to_vec();
     selected.sort_by_key(|held| declaration_kind_order(held));
     let first = selected.first()?;
@@ -197,25 +203,33 @@ fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
     let files = files_of(&selected);
     let (bound, declaring): (Vec<_>, Vec<_>) = selected.iter().copied().partition(|held| is_bound(&held.kind));
     let (opening, mut rest) = if declaring.is_empty() { (kept_lines(name, &bound, surface), Vec::new()) } else { (kept_lines(name, &declaring, surface), kept_lines(name, &bound, surface)) };
-    let declaring = files_of(&declaring);
+    let home = (!first.by.is_empty()).then_some(first.by.as_str());
+    rest.extend(imported(asking, name, home, &files, &files_of(&declaring))?);
+    Some(Keeping { first: opening, rest })
+}
+
+/// The imports of `name` from `files`, by kind, and each line of a file that
+/// uses it where it is declared, or where it is bound.
+fn imported(asking: &Asking<'_>, name: &str, home: Option<&str>, files: &BTreeSet<&str>, declaring: &BTreeSet<&str>) -> Option<Vec<String>> {
+    let &Asking { owners, layers, .. } = asking;
     let asked = files.iter().map(|&file| Asked { file: file.to_owned(), name: name.to_owned() }).collect();
     let read = importers(owners, layers, &[asked]);
     let group = read.groups.first()?;
+    let mut lines = Vec::new();
     if !group.uses.is_empty() {
-        let home = (!first.by.is_empty()).then_some(first.by.as_str());
         let sites = joined_sites(&[], [], &group.uses, &group.through);
         let count = Counts::of(&sites, home.unwrap_or(""));
         let split = home.map_or_else(String::new, |home| count.split(home));
-        rest.push(format!("\nImported in {}{split}.{}", places(count.certain), count.may_read(name)));
-        list_kinds(&mut rest, asking, home, sites);
+        lines.push(format!("\nImported in {}{split}.{}", places(count.certain), count.may_read(name)));
+        list_kinds(&mut lines, asking, home, sites);
     }
     let mut at = None;
     for site in &read.in_file {
         if at == Some(site.at.as_str()) { continue }
-        list_own(&mut rest, asking, &site.at, if declaring.contains(site.at.as_str()) { "declares" } else { "binds" }, &read.in_file);
+        list_own(&mut lines, asking, &site.at, if declaring.contains(site.at.as_str()) { "declares" } else { "binds" }, &read.in_file);
         at = Some(&site.at);
     }
-    Some(Keeping { first: opening, rest })
+    Some(lines)
 }
 
 fn files_of<'d>(rows: &[&'d DeclaredName]) -> BTreeSet<&'d str> {

@@ -218,6 +218,19 @@ pub(crate) fn members_on(layers: &[Layer], file: &str, on: &str) -> Vec<Containe
     members_of_row(&layers[layer], row).into_iter().filter(|(of, _)| *of == on).map(|(_, member)| member).collect()
 }
 
+/// The kinds a type declared in another's body is recorded as.
+const MEMBER_TYPES: [&str; 5] = ["annotation", "class", "enum", "interface", "record"];
+
+/// Whether the member `name` declared at `file`:`line` is a type, by the
+/// file's newest parse: a Java file imports such a member by its own name.
+pub(crate) fn is_member_type(layers: &[Layer], file: &str, line: u32, name: &str) -> bool {
+    let Some((layer, row)) = newest_parse(layers, file) else { return false };
+    let (stored, parses) = (&layers[layer].stored, &layers[layer].parses);
+    parses.member_declarations.range(row).any(|at| {
+        parses.member_declaration_line.at(at) == line && stored.text(parses.member_declaration_name.at(at)) == name && MEMBER_TYPES.contains(&stored.text(parses.member_declaration_kind.at(at)))
+    })
+}
+
 /// The layer and row of `file`'s newest parse on the chain.
 fn newest_parse(layers: &[Layer], file: &str) -> Option<(usize, usize)> {
     let (file, at) = record(layers, file)?;

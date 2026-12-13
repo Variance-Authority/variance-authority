@@ -348,6 +348,23 @@ impl<'a> Walker<'a> {
                 }
                 self.each(node);
             }
+            // `Limits.Paged` and `Limits<T>.Paged` read the type `Paged` of
+            // `Limits`. A longer name may start at a package, which only a
+            // resolver tells from a type: `java.util.List` reads nothing here.
+            "scoped_type_identifier" => {
+                let whole = node.parent().is_none_or(|parent| parent.kind() != "scoped_type_identifier");
+                let parts = if whole { named_children(node) } else { Vec::new() };
+                let outer = parts.first().and_then(|first| match first.kind() {
+                    "type_identifier" => Some(*first),
+                    "generic_type" => named_children(*first).into_iter().find(|part| part.kind() == "type_identifier"),
+                    _ => None,
+                });
+                if let (Some(outer), Some(name)) = (outer, parts.last().filter(|name| parts.len() == 2 && name.kind() == "type_identifier")) {
+                    let outer = self.text(outer);
+                    if !self.hides(outer) { self.member(*name, outer, READ); }
+                }
+                self.each(node);
+            }
             _ => self.each(node),
         }
     }

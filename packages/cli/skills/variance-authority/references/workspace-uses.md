@@ -276,7 +276,12 @@ it: one it inherits is not listed. A method is matched by its name alone, so an
 overload whose parameters match no member is listed too. A type the file
 names by its package with no import, `new com.example.util.Counter()`, makes
 the file its importer, and only the first line that names it is listed; a
-member reached through that name is not read. A value declared
+member reached through that name is not read. A type declared in another,
+`Limits.Paged`, is answered with the files that import it by its own name,
+`import p.Limits.Paged;`, and the lines there that use it, then with each line
+that writes it through its outer type, `Limits.Paged` or `new Limits.Paged()`,
+as a read; one written from its package, `p.Limits.Paged`, is not read for it,
+since only a resolver tells a package from a type. A value declared
 `var` or as an array or as a dotted type name, a generic's type argument, and,
 inside the class or method that declares it, a nested type or a type parameter
 are not read.
