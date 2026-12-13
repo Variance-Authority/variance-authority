@@ -124,6 +124,35 @@ mvn('-Dtest=AddTest', '-Dsurefire.failIfNoSpecifiedTests=false');
 assert.deepEqual(owners('calc'), calcClasses);
 console.log('-Dtest=AddTest: the other classes keep their rows');
 
+// Both MulTest and NegTest reach neg; a narrowed MulTest run only reaches mul.
+const negChange = () => selects('calc', calc, 'return -a;', 'return a;');
+const negTests = ['MulTest', 'NegTest'].map((name) => test('calc', name));
+const wholeCalc = ['AddTest', 'MulTest', 'NegTest'].map((name) => test('calc', name));
+assert.deepEqual((await negChange()).entered, negTests);
+mvn('-Dtest=MulTest#multiplies', '-Dsurefire.failIfNoSpecifiedTests=false');
+const mixed = await negChange();
+assert.deepEqual(mixed.entered, negTests, 'method replay keeps proven reach from the previous class run');
+assert.deepEqual(mixed.whole, wholeCalc, 'the previous whole observations remain current');
+
+// An otherwise unrecorded filtered class cannot exclude itself from a diff.
+rmSync(join(modules, 'calc', 'target', 'va'), { recursive: true });
+mvn('-Dtest=NegTest,MulTest#multiplies', '-Dsurefire.failIfNoSpecifiedTests=false');
+const firstPartial = await negChange();
+assert.deepEqual(firstPartial.incomplete, [test('calc', 'MulTest')]);
+assert.deepEqual(firstPartial.whole, [test('calc', 'NegTest')]);
+
+mvn();
+const wholeAgain = await negChange();
+assert.deepEqual(wholeAgain.entered, negTests, 'a whole run restores reach omitted by a partial first run');
+assert.deepEqual(wholeAgain.whole, wholeCalc);
+assert.deepEqual(wholeAgain.incomplete, []);
+
+mvn('-Dtest=MulTest', '-Dgroups=multiply', '-Dsurefire.failIfNoSpecifiedTests=false');
+const tagged = await negChange();
+assert.deepEqual(tagged.entered, negTests, 'tag replay keeps proven reach from the previous class run');
+assert.deepEqual(tagged.whole, wholeCalc);
+console.log('method and tag filters preserve prior whole observations and cannot establish them');
+
 // MulTest's record read MulTest.java; nothing else's did.
 const mul = join(modules, test('calc', 'MulTest'));
 writeFileSync(mul, readFileSync(mul, 'utf8').replace('assertEquals(6,', 'assertEquals(3 * 2,'));

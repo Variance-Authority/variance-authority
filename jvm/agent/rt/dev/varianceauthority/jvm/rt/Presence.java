@@ -65,12 +65,24 @@ public final class Presence {
    * makes the row unable to exclude its owner.
    */
   public static String row(String owner) {
-    return row(owner, drain());
+    return row(owner, null, false);
+  }
+
+  /** A test class row, carrying its engine and whether JUnit observed the whole class under it. */
+  public static String row(String owner, String engine, boolean wholeClass) {
+    return row(owner, drain(), engine, wholeClass);
   }
 
   /** The row for methods already drained, which a window credits to several owners. */
   static String row(String owner, int[] hit) {
-    StringBuilder line = new StringBuilder("{\"owner\":").append(quote(owner)).append(",\"methods\":[");
+    return row(owner, hit, null, false);
+  }
+
+  private static String row(String owner, int[] hit, String engine, boolean wholeClass) {
+    StringBuilder line = new StringBuilder("{\"owner\":").append(quote(owner));
+    if (engine != null) line.append(",\"classEngine\":").append(quote(engine));
+    if (wholeClass) line.append(",\"wholeClass\":true");
+    line.append(",\"methods\":[");
     StringBuilder unknown = new StringBuilder();
     boolean first = true;
     for (int i : hit) {

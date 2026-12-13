@@ -82,12 +82,9 @@ declares no suites, leave `-Dva.suite` out and the record is the checkout's one
 record goes to that suite. A suite your configuration does not declare fails the
 JVM before a test runs, and so does no suite once you declare several.
 
-Each top-level test class becomes one row. Every module and fork of the build
-records into the same suite, and the last JVM to finish writes the whole suite,
-whichever module it ran. A rerun replaces the rows of the classes it ran and
-keeps the rest, so `-Dtest=AddTest` leaves the other classes' rows in place. A
-row that read a file whose text has changed since is dropped, and its class runs
-until it is recorded again.
+The selection record has one entry for each top-level test class. Each
+module and fork records its own run. The last JVM to finish publishes the
+merged record using [the rules for reruns](#when-a-rerun-updates-the-record).
 
 | Setting | Where | Default | |
 | --- | --- | --- | --- |
@@ -141,6 +138,19 @@ execution off. Parallel forks are fine, since each fork is a JVM of its own.
 At each class boundary the listener logs to `events.tsv` whether a thread the
 class started is still alive (`survivor`) or the common pool is still busy
 (`pool-busy`). Either one can land that class's work in the next class's row.
+
+#### When a rerun updates the record
+
+A whole-class rerun replaces that class's row. For example, Maven's
+`-Dtest=AddTest` keeps the rows for the other classes. A method or tag replay
+keeps any current whole-class row. If a partial replay is the first
+observation of a class, selection keeps that class eligible to run. The same
+applies when the launcher cannot establish whole-class scope. When more than
+one JUnit engine runs a class, selection reads the reach recorded under each
+engine.
+
+When a file an engine's row read changes, the class stays eligible until that
+engine records it again.
 
 ### Record a service a Jest case calls
 

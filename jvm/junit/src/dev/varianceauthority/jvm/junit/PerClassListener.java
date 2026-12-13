@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
@@ -15,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ForkJoinPool;
 
 import org.junit.platform.engine.TestExecutionResult;
+import org.junit.platform.engine.UniqueId;
 import org.junit.platform.engine.support.descriptor.ClassSource;
 import org.junit.platform.launcher.TestExecutionListener;
 import org.junit.platform.launcher.TestIdentifier;
@@ -49,6 +51,7 @@ import org.junit.platform.launcher.TestPlan;
 public final class PerClassListener implements TestExecutionListener {
   private final Path out = Paths.get(System.getProperty("va.out", "va-exec"));
   private TestPlan plan;
+  private Set<UniqueId> wholeClasses = Collections.emptySet();
   private Object agent;
   private Method getExecutionData;
   private Method setSessionId;
@@ -64,13 +67,16 @@ public final class PerClassListener implements TestExecutionListener {
     plan = testPlan;
     try {
       Class<?> presence = Class.forName("dev.varianceauthority.jvm.rt.Presence", true, null);
-      row = presence.getMethod("row", String.class);
-    } catch (ClassNotFoundException | NoSuchMethodException e) {
+      row = presence.getMethod("row", String.class, String.class, boolean.class);
+    } catch (ClassNotFoundException e) {
       row = null;
+    } catch (NoSuchMethodException e) {
+      throw new IllegalStateException("the JVM agent and JUnit listener jars must come from the same build", e);
     }
     try {
       Files.createDirectories(out);
       if (row != null) {
+        wholeClasses = WholeClassScope.wholeClasses(testPlan);
         String jvm = pid() + "-" + UUID.randomUUID();
         own = Files.createDirectories(out.resolve("records")).resolve(jvm + ".jsonl");
         between = "between-" + jvm + "-";
@@ -106,7 +112,13 @@ public final class PerClassListener implements TestExecutionListener {
   public void executionFinished(TestIdentifier id, TestExecutionResult result) {
     String name = topLevelClass(id);
     if (name == null) return;
-    dump(name);
+    if (row != null) {
+      UniqueId classId = id.getUniqueIdObject();
+      presence(name, classId.getEngineId().orElse(null),
+          result.getStatus() == TestExecutionResult.Status.SUCCESSFUL && wholeClasses.contains(classId));
+    } else {
+      dump(name);
+    }
     audit(name);
     session("between");
     open = null;
@@ -163,7 +175,7 @@ public final class PerClassListener implements TestExecutionListener {
 
   private void dump(String name) {
     if (row != null) {
-      presence(name);
+      presence(name, null, false);
       return;
     }
     try {
@@ -177,9 +189,9 @@ public final class PerClassListener implements TestExecutionListener {
   }
 
   /** One analyzer-format row, formatted by the presence store: the methods whose flag was set in this window. */
-  private void presence(String name) {
+  private void presence(String name, String engine, boolean wholeClass) {
     try {
-      String line = (String) row.invoke(null, name);
+      String line = (String) row.invoke(null, name, engine, wholeClass);
       Files.write(own, line.getBytes(StandardCharsets.UTF_8),
           StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     } catch (ReflectiveOperationException e) {
