@@ -98,6 +98,14 @@ describe('what a JVM file asks for', () => {
     expect(kotlin.requests.map((request) => request.value)).toEqual(['a.c.*', 'a.d.Named']);
   });
 
+  it('asks a Java package imported on demand for each type the body names, as an item bound to it, not one it declares or imports by name', () => {
+    const java = readJava('package a.b;\nimport a.c.*;\nimport a.d.Named;\nclass Thing {\n  Widget widget; Named named; Thing next;\n}\n');
+
+    const items = java.requests.filter((request) => request.item === true);
+    expect(items.map((request) => [request.value, request.bindings[0]?.local, request.line])).toEqual([['a.c.Widget', 'Widget', 5]]);
+    expect(java.requests.find((request) => request.value === 'a.c.*')).toBeDefined();
+  });
+
   it('binds a Kotlin import under its alias', () => {
     const read = readKotlin('import a.c.Other as Renamed\n');
 

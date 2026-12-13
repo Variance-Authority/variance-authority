@@ -35,6 +35,9 @@ struct Gathering {
     package: Option<String>,
     /// The simple names single-type imports bind, which hide a same-package type.
     imported: HashSet<String>,
+    /// What a Java file imports on demand, `p` for `import p.*;`, asked for each
+    /// simple name the body uses once the body is read.
+    on_demand: Vec<String>,
     /// The file's language, which says how far a declaration it does not
     /// publish reaches.
     grammar: Grammar,
@@ -49,6 +52,7 @@ pub fn read(source: &str, tree: &Tree, grammar: Grammar) -> Read {
         broken: false,
         package: None,
         imported: HashSet::new(),
+        on_demand: Vec::new(),
         grammar,
     };
 
@@ -56,8 +60,16 @@ pub fn read(source: &str, tree: &Tree, grammar: Grammar) -> Read {
     if grammar == Grammar::Java {
         let body = named_types(root, source, &held.imported);
         if let Some(package) = held.package.take() {
-            for (name, line) in body.types {
-                want(&mut held, &format!("{package}.{name}"), &name, line, false);
+            for (name, line) in &body.types {
+                want(&mut held, &format!("{package}.{name}"), name, *line, false);
+            }
+        }
+        // An on-demand import brings in the types of its package the body names,
+        // as the file's own package does. Each is an item, so it lands only on
+        // the file of that name: `String` or a type of another import is silence.
+        for package in std::mem::take(&mut held.on_demand) {
+            for (name, line) in &body.types {
+                want(&mut held, &format!("{package}.{name}"), name, *line, true);
             }
         }
         for (parts, line) in body.qualified {
@@ -123,6 +135,9 @@ fn walk(node: Node, source: &str, held: &mut Gathering) {
                     .map(|part| text_of(part, source).to_string());
                 let last = name[name.rfind('.').map_or(0, |at| at + 1)..].to_string();
                 let value = if wide {
+                    if held.grammar == Grammar::Java {
+                        held.on_demand.push(name.clone());
+                    }
                     format!("{name}{WHOLE_PACKAGE}")
                 } else {
                     held.imported.insert(alias.clone().unwrap_or_else(|| last.clone()));
