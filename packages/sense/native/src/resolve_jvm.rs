@@ -144,13 +144,16 @@ pub(crate) fn index(world: &World) -> Index {
 
 /// Every file a JVM import could mean: a whole package, the file the longest
 /// prefix names, or, for a Kotlin name that is no file, every Kotlin file of its package.
+/// An `item` is one prefix of a qualified name a body writes, asked beside the
+/// others, so it lands only on the file it names exactly: a longer prefix is a
+/// member of that file, and a shorter one a package.
 /// Only a root whose directory for a package holds a JVM file is asked for a
 /// file there, so a lookup costs the package's copies, never the world's root
 /// count. A file appearing where a probe found none can change the answer, so
 /// each probe that missed goes to `tried`: each prefix's file, in the roots
 /// that hold that prefix's package and the importer compiles against. A
 /// package no such root holds is not witnessed.
-pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<String>) -> Vec<String> {
+pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool, tried: &mut Vec<String>) -> Vec<String> {
     let index = world.jvm_index();
     // The root the importer's own directory declares itself under.
     let own = from.rfind('/').and_then(|cut| index.root_of.get(&from[..cut])).map_or("", String::as_str);
@@ -166,7 +169,7 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<
     // The longest prefix that is a file: `a.b.C.Inner` is the file `a/b/C`.
     // A dotted name never means a file in a root's own directory: a type in
     // the unnamed package cannot be imported.
-    let shallowest = if segments.len() > 1 { 2 } else { 1 };
+    let shallowest = if item { segments.len() } else if segments.len() > 1 { 2 } else { 1 };
     for depth in (shallowest..=segments.len()).rev() {
         let relative = segments[..depth].join("/");
         let mut copies: Vec<(&str, String)> = Vec::new();
@@ -184,7 +187,7 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<
         }
     }
     // Kotlin's exception: the name was never a filename. Its package is.
-    if segments.len() > 1 {
+    if !item && segments.len() > 1 {
         let directory = segments[..segments.len() - 1].join("/");
         let kotlin: Vec<&str> = sources_in(world, holding(&directory).into_iter(), &directory).filter(|path| path.ends_with(".kt")).collect();
         if !kotlin.is_empty() {
