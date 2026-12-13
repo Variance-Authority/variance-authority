@@ -205,12 +205,12 @@ wiring, flow and what the user sees.
 
 ## 7. The report
 
-The package table and the weak tests are both tables, so a missing name shows
-as an empty cell rather than as a sentence that reads complete.
+Include both tables in the report you give the reader.
 
-- **The table** of question 2, never trimmed. Give each layer its own column,
-  including layers that use the same runner. Mark each cell judged, sampled or
-  not judged, and give the reason.
+- **The table** of question 2. Keep a separate row for every package, or each
+  source area in a single-package project. Give each layer its own column, even
+  when it shares a runner. Mark each cell judged, sampled or not judged, and give
+  the reason.
 - **How the places were chosen**: each place with the row that chose it and its number.
 - **Weak tests**, one row each, by package and layer:
 
@@ -218,8 +218,9 @@ as an empty cell rather than as a sentence that reads complete.
   |---|---|---|---|
 
   Include a break or missing input once question 6 marks it Confirmed.
-  For a break, name the case from question 4 and give the exact edit, runner
-  commands and results in the row or link to a replay included with the report.
+  Give the test's path and its exact case title or ID as the runner prints it.
+  For a break, give the source path and line, the text before and after the edit,
+  and the runner commands and results in the report.
   For a missing input, name the line that treats it differently, a case that
   ran the line without it, and the commands and observations for each layer.
   Give question 6's verdict and its evidence in the last column.
