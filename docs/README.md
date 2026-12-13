@@ -45,8 +45,7 @@ Look up [CLI commands and options](../packages/cli/README.md#commands), a
 [question and its inputs](agent-questions.md), the
 [workspace commands and their answers](agent-workspace-api.md), or a
 [package API](../packages). To connect a client, see the
-[MCP reference](agent-mcp.md). The [question lookup](how-to.md#find-a-question-or-command)
-lists a first action and result for common tasks.
+[MCP reference](agent-mcp.md).
 
 <a id="understand-the-model-when-you-need-it"></a>
 

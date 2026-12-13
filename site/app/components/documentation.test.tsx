@@ -76,6 +76,20 @@ it("groups reference lookups by the answer a reader needs", () => {
   expect(new Set(all).size).toBe(all.length);
 });
 
+it("includes a new canonical reference group without a second list", () => {
+  const item = NAVIGATION.find(({ label }) => label === "Reference")!.items
+    .find(({ href }) => href === "/docs/source-index")! as { cluster: string };
+  const original = item.cluster;
+  try {
+    item.cluster = "Another reference group";
+    const group = documentationIndex("/docs/reference")!.sections
+      .find(({ label }) => label === "Another reference group");
+    expect(group?.items.map(({ href }) => href) ?? []).toContain("/docs/source-index");
+  } finally {
+    item.cluster = original;
+  }
+});
+
 describe("what a page says it showed", () => {
   // A recorded page run reads `data-variance-reads` and keeps each file as one
   // the page showed, so an edit to it photographs the pages that show it.

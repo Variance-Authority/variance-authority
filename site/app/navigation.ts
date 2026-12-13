@@ -317,9 +317,6 @@ const REFERENCE_GROUPS: readonly { label: string; targets: readonly ReferenceTar
     { href: '/docs/supported-frameworks', fragment: '#what-each-runner-does' },
     { href: '/docs/cache' },
   ] },
-  { label: 'Source and execution records', targets: [] },
-  { label: 'UI and runtime evidence', targets: [] },
-  { label: 'System and package contracts', targets: [] },
 ];
 
 const REFERENCE_FRAGMENTS: Readonly<Record<string, Pick<NavigationItem, 'fragment'>>> = {
@@ -344,14 +341,20 @@ function collectionSections(href: string): readonly NavigationSection[] | undefi
     }));
   });
   if (href === '/docs/reference') {
-    return REFERENCE_GROUPS.map(({ label, targets }) => ({
-      label,
-      items: [
-        ...targets.map((target) => ({ ...navigationItem(target.href)!, ...target })),
-        ...(sections.find((section) => section.label === label)?.items ?? [])
-          .map((item) => ({ ...item, ...REFERENCE_FRAGMENTS[item.href] })),
-      ],
+    const canonical = sections.map((section) => ({
+      ...section,
+      items: section.items.map((item) => ({ ...item, ...REFERENCE_FRAGMENTS[item.href] })),
     }));
+    return [
+      ...REFERENCE_GROUPS.map(({ label, targets }) => ({
+        label,
+        items: [
+          ...targets.map((target) => ({ ...navigationItem(target.href)!, ...target })),
+          ...(canonical.find((section) => section.label === label)?.items ?? []),
+        ],
+      })),
+      ...canonical.filter((section) => !REFERENCE_GROUPS.some(({ label }) => label === section.label)),
+    ];
   }
   if (href === '/docs/theory') {
     sections.push({ label: 'Theory in practice', items: NAVIGATION_ITEMS.filter((item) => item.theory) });
