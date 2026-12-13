@@ -12,11 +12,39 @@ an existing project or require a test run or browser. [See all tutorials](tutori
 
 ## Follow one change through
 
-The [checkout example](../examples/checkout-case) shows how a recorded test run
-can inform a later edit. After you change the discount cap, `npm exec -- variance
-covering --since HEAD` identifies four cases that ran the changed region in
-the recorded version at `HEAD`. They are the first to inspect; the earlier run
-alone cannot establish which other tests are safe to skip.
+The [checkout example](../examples/checkout-case) follows a proposed change to
+its discount cap. First, the source index finds code that imports the pricing
+policy and mentions coupons. Among the results, the receipt has a type import
+through checkout; that is an import relationship, not a record of execution:
+
+```text
+src/receipt/receipt.ts (type import) → src/checkout/checkout.ts → …
+```
+
+[See the source answer](../examples/checkout-case/artifacts/orientation.txt).
+Before editing the cap line, the Git answer finds another worktree editing that
+same line. Sharing a line is not a conflict, and this answer did not read open
+pull requests:
+
+```text
+worktree ../shop-coupons (coupons)
+  same lines: src/pricing/apply-discount.ts 21
+Open pull requests were not read: `gh pr list` failed (exit 1).
+```
+
+[See the coordination answer](../examples/checkout-case/artifacts/coordination.txt).
+After the cap edit, the recorded test run identifies the cases that ran the
+changed region at the diff's base:
+
+```text
+12-25 function applyDiscount — 6 cases
+21-24 continuation applyDiscount — 4 cases
+```
+
+[See the cases](../examples/checkout-case/artifacts/change.txt), including the
+policy and receipt tests. Inspect them first, then run tests on the edited code.
+The earlier run shows what ran at the base; it does not establish which other
+tests are safe to skip or what will pass after the edit.
 
 <a id="what-each-answer-needs"></a>
 <a id="what-do-you-need-to-do"></a>
