@@ -190,7 +190,7 @@ pub fn aliases_of(root: String, index: &OpenedIndex, local: String) -> napi::Res
 /// files the chain holds; `None` when there is no index.
 #[napi(catch_unwind)]
 pub fn member_declarations_of(root: String, index: &OpenedIndex, name: String) -> napi::Result<Option<MemberDeclarations>> {
-    opened_chain(index, |layers| MemberDeclarations { sites: member_declarations(&Ownership::indexed(&root, index.path(), layers), layers, &name), extensions: indexed_extensions(layers) })
+    opened_chain(index, |layers| MemberDeclarations { sites: member_declarations(&Ownership::indexed(&root, index.path(), layers), layers, &name).into_iter().map(|member| member.site).collect(), extensions: indexed_extensions(layers) })
 }
 
 /// Every member the interface, type alias or class named `on` declares in
