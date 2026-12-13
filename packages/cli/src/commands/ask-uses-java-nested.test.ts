@@ -82,7 +82,7 @@ describe('variance ask uses over a Java type declared in another', () => {
 
     const { code, out } = await run(['ask', 'uses', '--name', 'Paged', '--file', LIMITS]);
     expect(code).toBe(EXIT_CLEAN);
-    expect(out).toMatch(/^Imported in 1 place\.$/m);
+    expect(out).toMatch(new RegExp(`^\`Limits\\.Paged\`, declared at ${LIMITS.replaceAll('.', '\\.')}:4, is imported by its own name:\\n\\nImported in 1 place\\.$`, 'm'));
     expect(out).toMatch(new RegExp(`^${IMPORT_USER.replaceAll('.', '\\.')}:3; used on line 6$`, 'm'));
     expect(out).toMatch(new RegExp(`^${TYPE_USER.replaceAll('.', '\\.')}:6 — read$`, 'm'));
     expect(out).toMatch(new RegExp(`^${QUALIFIED_USER.replaceAll('.', '\\.')}:6 — read$`, 'm'));

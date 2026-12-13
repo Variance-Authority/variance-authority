@@ -123,7 +123,11 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[MemberSite]) -> Ve
         if is_member_type(layers, &site.at, site.line, member) {
             let file = BTreeSet::from([site.at.as_str()]);
             let home = (!site.by.is_empty()).then_some(site.by.as_str());
-            lines.extend(imported(asking, member, home, &file, &file).into_iter().flatten());
+            let block = imported(asking, member, home, &file, &file).unwrap_or_default();
+            if !block.is_empty() {
+                lines.extend([String::new(), format!("`{}.{member}`, declared at {}:{}, is imported by its own name:", site.on, site.at, site.line)]);
+                lines.extend(block);
+            }
         }
         let Some(uses) = &site.uses else { continue };
         if !site.unread.is_empty() { unread.push(format!("`{}` at {}:{} from {}", site.on, site.at, site.line, site.unread.join(", "))); }
