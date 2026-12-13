@@ -23,6 +23,11 @@ use crate::help_members::MemberDeclaration;
 /// The declarations whose body holds members, at the top level and in a type's body alike.
 const CONTAINERS: [&str; 5] = ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"];
 
+/// Whether a member recorded as `kind` is a type declared in another's body.
+pub(crate) fn declares_type(kind: &str) -> bool {
+    CONTAINERS.iter().any(|container| kind_of(container) == Some(kind))
+}
+
 /// Every member each type of the file declares, in source order.
 /// A doc is spanned in bytes, as [`doc_above`] spans one.
 pub fn members(tree: &Tree, source: &str) -> Vec<MemberDeclaration> {

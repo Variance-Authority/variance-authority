@@ -10,7 +10,7 @@ use crate::help_aliases::aliases;
 use crate::help_declared::{declared, DeclaredName, Matching};
 use crate::help_in_file::InFile;
 use crate::help_key::{can_keep, nearest, Keys, SLOT};
-use crate::help_members::{member_declarations, MemberSite};
+use crate::help_members::{member_declarations, Member};
 use crate::help_name_scope::{owner_of, PackageScope};
 use crate::help_member_words::member_stop;
 use crate::help_symbol_answer::{container_absence, DECLARED_CAP, member_name, nowhere, unread_line};
@@ -36,7 +36,7 @@ mod published;
 /// What an exported name's answer says beside its imports: the kept and member declarations it names under the headline, what follows the imports, and their files.
 struct Beside<'a> {
     kept: Vec<&'a DeclaredName>,
-    members: Vec<&'a MemberSite>,
+    members: Vec<&'a Member>,
     after: Vec<String>,
     files: Vec<&'a str>,
 }
@@ -216,7 +216,7 @@ pub(crate) fn uses(asking: &Asking<'_>, store: &mut impl crate::help_symbol_rows
 
 /// The answer for a `file` that declares no thing by the name: the files that
 /// do, or the ones that only bind it when none does; `None` when no file does either.
-fn not_declared_in(name: &str, file: &str, published: &[crate::help_symbol_published::Declaration<'_>], exported: &[crate::help_unpublished::Unpublished<'_>], kept: &[DeclaredName], members: &[MemberSite]) -> Option<String> {
+fn not_declared_in(name: &str, file: &str, published: &[crate::help_symbol_published::Declaration<'_>], exported: &[crate::help_unpublished::Unpublished<'_>], kept: &[DeclaredName], members: &[Member]) -> Option<String> {
     let mut files: Vec<&str> = published.iter().map(|one| one.at)
         .chain(exported.iter().filter(|held| held.export.bound.is_some()).map(|held| held.export.at))
         .chain(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| held.at.as_str()))

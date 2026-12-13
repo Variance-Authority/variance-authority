@@ -12,7 +12,7 @@
 //! must not read as a repository with no Python in it.
 
 pub mod jvm;
-mod jvm_members;
+pub(crate) mod jvm_members;
 mod jvm_uses;
 pub mod python;
 pub mod rust;
