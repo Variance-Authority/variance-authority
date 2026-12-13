@@ -36,6 +36,7 @@ use crate::help_usage::{importers_from, kind_of};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::{Ownership, NO_OWNER};
 use crate::read::Lines;
+use crate::resolve_jvm::enclosing_types;
 
 /// One member declaration of a parse: its name, what it is to its container,
 /// the lines from its name to its end, the container it is `on`, and the doc
@@ -288,12 +289,6 @@ pub(crate) fn uses_read(file: &str) -> bool {
     matches!(language_of(file), Some(Language::Module | Language::Java) | None)
 }
 
-/// Whether the qualified name an import `key` writes names the nested `path`:
-/// `p.Outer.Foo` names `Outer.Foo`, and `p.Outer.Bar` does not.
-fn names_path(key: &str, path: &str) -> bool {
-    key.strip_suffix(path).is_some_and(|head| head.is_empty() || head.ends_with('.'))
-}
-
 /// Each declaration of `name` on a named container given its uses: the
 /// member-use rows of member `name` whose type is written as the container, in
 /// the declaring file, or as the name an import of it or of a container it is
@@ -321,15 +316,16 @@ fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [Member]) 
     // import of any of its parts binds, followed by the parts after it: as
     // `Outer.Middle` through `Outer`, and as `Middle` through `Middle`. Each
     // part is asked once, with its origin, the path up to it and the parts
-    // after it. A binding answers a part only when the name it imports ends
-    // with that path, so `import p.Outer.Foo.Builder;` binds `Outer.Foo.Builder`
-    // and never a sibling `Outer.Bar.Builder` that shares the simple name.
-    let mut parts: Vec<(usize, Option<String>, String)> = Vec::new();
+    // after it. A binding answers a part only when the types its import
+    // reaches, as the resolver reads them, are that path, so
+    // `import p.Outer.Foo.Builder;` binds `Outer.Foo.Builder` and never a
+    // sibling `Outer.Bar.Builder` that shares the simple name.
+    let mut parts: Vec<(usize, String, String)> = Vec::new();
     let mut asked: HashMap<String, HashMap<String, HashSet<usize>>> = HashMap::new();
     for (origin, (at, on)) in origins.iter().enumerate() {
         let names: Vec<&str> = on.split('.').collect();
         for (index, part) in names.iter().enumerate() {
-            let path = (names.len() > 1).then(|| names[..=index].join("."));
+            let path = names[..=index].join(".");
             parts.push((origin, path, names[index + 1..].iter().map(|after| format!(".{after}")).collect()));
             asked.entry(at.clone()).or_default().entry((*part).to_owned()).or_default().insert(parts.len() - 1);
         }
@@ -337,7 +333,9 @@ fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [Member]) 
     let mut unread: Vec<BTreeSet<String>> = vec![BTreeSet::new(); origins.len()];
     for one in importers_from(owners, layers, asked).taken {
         let (origin, path, after) = &parts[one.origin];
-        if path.as_ref().is_some_and(|path| !names_path(&one.taken.key, path)) { continue; }
+        let mut reached = enclosing_types(&one.taken.key, &origins[*origin].0);
+        reached.push(&one.taken.name);
+        if reached.join(".") != *path { continue; }
         if !uses_read(&one.taken.at) { unread[*origin].insert(one.taken.at); continue; }
         // A name read off a namespace is `ns.Props`, which no member-use row writes.
         if one.taken.through.is_some() || one.local.is_empty() { continue; }
