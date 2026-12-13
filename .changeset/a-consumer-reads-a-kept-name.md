@@ -1,4 +1,6 @@
 ---
+"@variance-authority/cli": patch
+"@variance-authority/help": patch
 "@variance-authority/sense": patch
 ---
 

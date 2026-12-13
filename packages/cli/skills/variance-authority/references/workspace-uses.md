@@ -77,6 +77,11 @@ its members through a value written as it, as below, and in a class that
 The same lines are the ones `used on line …` names in the importer's row. Use the
 language service when the next reference depends on a type.
 
+A name kept to its package or its file, such as a Java class without `public`
+or a TypeScript function its file does not export, has no import to follow:
+`--consumer` reads the lines of that file that name it, the declaring file
+included, and a file that cannot name it is told which files can.
+
 A site from another package names its package after the line. Under `Source,
 inside <package>:` the heading already names it, so the row leaves it off:
 
