@@ -21,7 +21,7 @@ interface Seam {
     transform?: { handler(code: string, file: string): { code: string } | null };
   };
   /** Vite resolves the configuration, Vitest takes the project into the run, and the run starts with a file of it. */
-  readonly resolved: (config: Resolved, globalSetup?: readonly string[]) => void;
+  readonly resolved: (config: Resolved, globalSetup?: readonly string[], participates?: boolean) => void;
   readonly finish: () => Promise<readonly string[]>;
 }
 
@@ -59,12 +59,12 @@ function seam(config: UserConfig, probeSetupInputs = false): Seam {
   const plugin = (configured.plugins as unknown as Array<Seam['plugin'] & { name: string }>).find(({ name }) => name === 'variance-authority:test-selection' || name === 'variance-authority:test-selection-config')!;
   return {
     plugin,
-    resolved: (config, globalSetup = []) => {
+    resolved: (config, globalSetup = [], participates = true) => {
       plugin.configResolved(config);
       const project = { config: { globalSetup } };
       const reporters: Array<{ onTestRunStart(specifications: readonly object[]): void }> = [];
       plugin.configureVitest?.({ vitest: { config: { reporters } }, project });
-      for (const pushed of reporters) pushed.onTestRunStart([{ project }]);
+      for (const pushed of reporters) pushed.onTestRunStart(participates ? [{ project }] : []);
     },
     finish: async () => {
       await reporter.onFinished([{ filepath: resolve(root, 'case.test.ts'), tasks: [] }]);
@@ -72,6 +72,16 @@ function seam(config: UserConfig, probeSetupInputs = false): Seam {
       return test!.preconditions.map((precondition) => precondition.name).sort();
     },
   };
+}
+
+/** Keep the controller's collector apart from the one recording the test. */
+function inController(run: () => void): void {
+  vi.stubGlobal('__VA__', undefined);
+  try {
+    run();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 }
 
 describe('the configuration a Vitest run rests on', () => {
@@ -96,22 +106,26 @@ describe('the configuration a Vitest run rests on', () => {
     const input = resolve(root, 'shared.ts');
     const code = 'const setupValue = () => 1; setupValue();\n';
     await writeFile(input, code, 'utf8');
-    const original = Object.getOwnPropertyDescriptor(globalThis, '__VA__');
-
-    try {
-      // A runner's controller is a fresh realm. Keep its collector apart from
-      // the collector recording this test, then read the finished snapshot.
-      Object.defineProperty(globalThis, '__VA__', { configurable: true, writable: true, value: undefined });
-      resolved({ configFile: undefined, configFileDependencies: [] }, [setup]);
+    inController(() => {
+      resolved({ configFile: undefined, configFileDependencies: [] }, [setup, resolve(root, 'missing.ts')]);
       const dependency = plugin.transform?.handler(code, input);
       if (dependency === null || dependency === undefined) throw new Error('global setup input was not probed');
       new Function(dependency.code)();
-    } finally {
-      if (original === undefined) Reflect.deleteProperty(globalThis, '__VA__');
-      else Object.defineProperty(globalThis, '__VA__', original);
-    }
+    });
 
     expect(await finish()).toEqual(['case.test.ts', 'setup.ts', 'shared.ts']);
+  });
+
+  it("leaves a project with no specifications out of the run's preconditions", async () => {
+    const { resolved, finish } = seam({});
+    inController(() => resolved({
+      configFile: resolve(root, 'vitest.config.ts'),
+      configFileDependencies: [resolve(root, 'shared.ts')],
+      root,
+      test: { setupFiles: ['./setup.ts'] },
+    }, [resolve(root, 'setup.ts')], false));
+
+    expect(await finish()).toEqual(['case.test.ts']);
   });
 
   it('is the file that lists the projects, declared by a plugin that transforms nothing', async () => {
