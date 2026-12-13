@@ -166,6 +166,10 @@ export interface Request {
    * segment. A prefix names that item only where the module tree leaves
    * exactly one segment past the modules; any other prefix names nothing, and
    * is silent the way a guess is (`native/src/resolve_rust.rs`).
+   *
+   * Java asks the same of a name a body writes by its package with no import,
+   * `com.example.util.Counter`: a prefix lands only on the file it names
+   * exactly (`native/src/resolve_jvm.rs`).
    */
   readonly item?: boolean;
 

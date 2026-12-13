@@ -211,6 +211,8 @@ from a convention list — a file at `a/b/c/Thing.java` declaring `package b.c`
 sits under root `a`, and Maven and Gradle layouts fall out of that instead of
 being assumed. Types in the same package are visible with no import at all, so
 a Java file depends on each file of its own package whose type its code names.
+A type its code names by its package, `com.example.util.Counter`, with no
+import, is a dependency on that type's file too.
 A name that matches no file, such as `String`, adds no edge in a Java-only
 package, and reaches each Kotlin file in a mixed one, as a Java import of such a
 name does. A Kotlin file depends on its whole package, because a top-level
