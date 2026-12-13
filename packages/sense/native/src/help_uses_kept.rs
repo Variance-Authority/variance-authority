@@ -201,11 +201,16 @@ pub(super) fn private_uses(asking: &Asking<'_>, declarations: &[DeclaredName], u
 /// files the name reaches, and the file that declares it.
 pub(super) fn consumer_uses(asking: &Asking<'_>, consumer: &str, kept: &[&DeclaredName]) -> String {
     let &Asking { owners, layers, name, surface, .. } = asking;
-    let declaring: Vec<&DeclaredName> = kept.iter().copied().filter(|held| !is_bound(&held.kind)).collect();
+    let mut declaring: Vec<&DeclaredName> = kept.iter().copied().filter(|held| !is_bound(&held.kind)).collect();
+    declaring.sort_by_key(|held| declaration_kind_order(held));
     let asked: Vec<Vec<Asked>> = declaring.iter().map(|held| vec![Asked { file: held.at.clone(), name: name.to_owned() }]).collect();
     let read = importers(owners, layers, &asked);
+    // A file's own lines are read by name, not by declaration, so they go to its first declaration alone, as the kept answer lists them once.
+    let mut owned = BTreeSet::new();
     let readings = declaring.iter().zip(&read.groups).map(|(held, group)| {
-        let own = read.in_file.iter().filter(|site| site.at == held.at && site.at == consumer).map(|site| site.line).collect();
+        let own = if held.at == consumer && owned.insert(held.at.as_str()) {
+            read.in_file.iter().filter(|site| site.at == held.at).map(|site| site.line).collect()
+        } else { Vec::new() };
         (format!("{}:{}", held.at, held.line), joined_sites(&[], [], &group.uses, &group.through), own)
     });
     let reaches: Vec<String> = declaring.iter().map(|held| format!("`{name}`, declared at {}:{}{}", held.at, held.line, private_reach(held, surface))).collect();

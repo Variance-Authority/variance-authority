@@ -68,6 +68,20 @@ describe('variance ask over the imports of a name within its own package', () =>
     expect(out).toContain(`\`helper\` from ${consumer}:1 in ${consumer}:\n  3: export const two = helper(1);\n  4: export const three = helper(2);\n`);
   });
 
+  it('asks for a name that is also a member without a consumer, rather than read only the kept one', async () => {
+    const consumer = 'packages/lib/src/use.ts';
+    checkout({
+      'packages/lib/src/calc.ts': 'function format(n: number) { return `${n}`; }\nexport const one = format(1);\n',
+      'packages/lib/src/shape.ts': 'export class Shape {\n  format() { return "shape"; }\n}\n',
+      [consumer]: "import { Shape } from './shape';\nexport const text = new Shape().format();\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'format', '--consumer', consumer]);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain('A consumer selects uses of an exported binding. Ask variance ask uses for the local or member name `format` without a consumer.');
+  });
+
   it('shows both bindings of the same export imported on one line', async () => {
     const consumer = 'apps/app/src/hello.ts';
     checkout({ [consumer]: "import { greet as first, greet as second } from '@acme/lib';\nexport const a = first('a');\nexport const b = second('b');\n" });
