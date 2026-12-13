@@ -17,7 +17,8 @@
 
 import { instrument, type InstrumentMode } from '../instrument/index.js';
 import { cleanId, defaultInclude } from './instrumented-modules.js';
-import { MapRefusal, placeModule, type Captured } from './captured-modules.js';
+import { MapRefusal } from './capture-after.js';
+import { placeModule, type Captured } from './captured-modules.js';
 import { handedMap, probeHanded, type HandedMap } from './loader-probes.js';
 import { shifted } from './map-segments.js';
 import { executionCollectorSource, toldCollector } from './probes.js';
