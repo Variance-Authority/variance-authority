@@ -152,7 +152,8 @@ pub(crate) fn index(world: &World) -> Index {
 /// package no such root holds is not witnessed.
 pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<String>) -> Vec<String> {
     let index = world.jvm_index();
-    let own = own_root(index, from);
+    // The root the importer's own directory declares itself under.
+    let own = from.rfind('/').and_then(|cut| index.root_of.get(&from[..cut])).map_or("", String::as_str);
     let importer_tests = index.tests(own);
     let holding = |package: &str| compiled(index, package, importer_tests);
     if let Some(package) = request.strip_suffix(WHOLE_PACKAGE) {
@@ -200,11 +201,6 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<
 /// dependency no layout shows, so it asks every root.
 fn compiled<'s>(index: &'s Index, package: &str, importer_tests: bool) -> impl Iterator<Item = &'s str> + 's {
     index.holding_package(package).filter(move |root| importer_tests || !index.tests(root))
-}
-
-/// The root the importer's own directory declares itself under.
-fn own_root<'s>(index: &'s Index, from: &str) -> &'s str {
-    from.rfind('/').and_then(|cut| index.root_of.get(&from[..cut])).map_or("", String::as_str)
 }
 
 /// The copies of one name the importer would compile against. A build puts a

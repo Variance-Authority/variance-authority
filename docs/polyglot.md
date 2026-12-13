@@ -224,7 +224,8 @@ the copies left, one in the importer's own source root comes first, then one in
 its own module, then a main copy before a test copy. Copies nothing tells apart
 are each an edge. Main code never compiles against a test root, so a main
 file looks no name up in one: an import of a class whose only files named for
-it are in test roots reaches no file, as an import of a name from a jar does,
+it are in test roots reaches none of them, as an import of a name from a jar
+reaches nothing in the workspace,
 and a wildcard import or a Kotlin name of a package reaches only the package's
 files in main roots. A test keeps its best copy, since a test dependency on
 another module's tests is not in the layout. Kotlin adds one difference: a top-level function may
