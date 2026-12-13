@@ -112,6 +112,8 @@ pub(crate) struct Index {
     root_of: HashMap<String, String>,
     /// The directories a build file makes a module.
     modules: HashSet<String>,
+    /// The roots that hold tests, read once, since every probe asks.
+    tests: HashSet<String>,
 }
 
 impl Index {
@@ -120,6 +122,10 @@ impl Index {
     /// file, so these are the only roots worth asking.
     pub(crate) fn holding_package<'s>(&'s self, package: &str) -> impl Iterator<Item = &'s str> + 's {
         self.roots.holding_package(package)
+    }
+
+    fn tests(&self, root: &str) -> bool {
+        self.tests.contains(root)
     }
 }
 
@@ -131,8 +137,9 @@ pub(crate) fn index(world: &World) -> Index {
         .filter_map(|path| MODULE_FILES.iter().find_map(|file| path.strip_suffix(file)?.strip_suffix('/')))
         .map(str::to_owned)
         .collect();
+    let tests = order.iter().filter(|root| tested(&modules, root)).cloned().collect();
     let roots = SourceRoots::by_package(order, world.below("").iter().copied(), &JVM_FILES);
-    Index { roots, root_of, modules }
+    Index { roots, root_of, modules, tests }
 }
 
 /// Every file a JVM import could mean: a whole package, the file the longest
@@ -145,11 +152,12 @@ pub(crate) fn index(world: &World) -> Index {
 /// package no such root holds is not witnessed.
 pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<String>) -> Vec<String> {
     let index = world.jvm_index();
-    let importer_tests = tested(index, own_root(index, from));
+    let own = own_root(index, from);
+    let importer_tests = index.tests(own);
     let holding = |package: &str| compiled(index, package, importer_tests);
     if let Some(package) = request.strip_suffix(WHOLE_PACKAGE) {
         let directory = package.replace('.', "/");
-        let roots = holding(&directory);
+        let roots: Vec<&str> = holding(&directory).collect();
         tried.extend(roots.iter().map(|root| at(root, &directory)));
         return sources_in(world, roots.into_iter(), &directory).filter(|path| *path != from).map(str::to_owned).collect();
     }
@@ -171,7 +179,7 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<
             }
         }
         if !copies.is_empty() {
-            return nearest(index, from, copies);
+            return nearest(index, own, importer_tests, copies);
         }
     }
     // Kotlin's exception: the name was never a filename. Its package is.
@@ -190,8 +198,8 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, tried: &mut Vec<
 /// to it from a jar, and the answer is none, as for any name outside the
 /// workspace. A test file may see another module's test root through a
 /// dependency no layout shows, so it asks every root.
-fn compiled<'s>(index: &'s Index, package: &str, importer_tests: bool) -> Vec<&'s str> {
-    index.holding_package(package).filter(|root| importer_tests || !tested(index, root)).collect()
+fn compiled<'s>(index: &'s Index, package: &str, importer_tests: bool) -> impl Iterator<Item = &'s str> + 's {
+    index.holding_package(package).filter(move |root| importer_tests || !index.tests(root))
 }
 
 /// The root the importer's own directory declares itself under.
@@ -206,13 +214,11 @@ fn own_root<'s>(index: &'s Index, from: &str) -> &'s str {
 /// root comes first, then one in its own module, then a main copy before a test
 /// copy. Copies nothing tells apart are all the answer, in root order. A test
 /// file keeps its best copy, visible or not.
-fn nearest(index: &Index, from: &str, copies: Vec<(&str, String)>) -> Vec<String> {
-    let own = own_root(index, from);
-    let own_module = module(index, own);
-    let importer_tests = tested(index, own);
+fn nearest(index: &Index, own: &str, importer_tests: bool, copies: Vec<(&str, String)>) -> Vec<String> {
+    let own_module = module(&index.modules, own);
     let rank = |root: &str| {
-        let same_module = own_module.is_some() && module(index, root) == own_module;
-        let main = !tested(index, root);
+        let same_module = own_module.is_some() && module(&index.modules, root) == own_module;
+        let main = !index.tests(root);
         (main || root == own || (importer_tests && same_module), root == own, same_module, main)
     };
     let ranked: Vec<_> = copies.into_iter().map(|(root, path)| (rank(root), path)).collect();
@@ -223,21 +229,21 @@ fn nearest(index: &Index, from: &str, copies: Vec<(&str, String)>) -> Vec<String
 /// The deepest directory at or above `directory` that a build file makes a
 /// module. The repository's top is never one: its build file is the parent of
 /// every module, and reading it as a module would make every root one module.
-fn module<'d>(index: &Index, directory: &'d str) -> Option<&'d str> {
+fn module<'d>(modules: &HashSet<String>, directory: &'d str) -> Option<&'d str> {
     // `package_owner` reads strictly above a file; a directory is its own candidate.
-    if !directory.is_empty() && index.modules.contains(directory) {
+    if !directory.is_empty() && modules.contains(directory) {
         return Some(directory);
     }
-    Some(package_owner(&index.modules, directory)).filter(|owner| *owner != ".")
+    Some(package_owner(modules, directory)).filter(|owner| *owner != ".")
 }
 
 /// Whether a directory holds tests, read below its module, so a module named
 /// `tests` is not its own test root. A module that sits in the tests of the
 /// module above it, such as a project under `src/test/resources`, holds tests too.
-fn tested(index: &Index, directory: &str) -> bool {
-    let owner = module(index, directory);
+fn tested(modules: &HashSet<String>, directory: &str) -> bool {
+    let owner = module(modules, directory);
     is_test_below(owner.unwrap_or("."), &format!("{directory}/"))
-        || owner.and_then(|owner| owner.rfind('/')).is_some_and(|slash| tested(index, &directory[..slash]))
+        || owner.and_then(|owner| owner.rfind('/')).is_some_and(|slash| tested(modules, &directory[..slash]))
 }
 
 fn sources_in<'w, 'r>(world: &World<'w>, roots: impl Iterator<Item = &'r str>, directory: &str) -> std::vec::IntoIter<&'w str> {

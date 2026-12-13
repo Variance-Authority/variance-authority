@@ -131,6 +131,28 @@ fn lands_a_main_kotlin_name_on_nothing_when_its_package_is_only_in_another_modul
 }
 
 #[test]
+fn lands_a_main_kotlin_files_own_package_on_its_main_files_and_not_on_its_tests() {
+    let files = [
+        ("app/build.gradle.kts", ""),
+        ("app/src/main/kotlin/a/b/Foo.kt", "package a.b\n\nclass Foo\n"),
+        ("app/src/main/kotlin/a/b/Bar.kt", "package a.b\n\nclass Bar\n"),
+        ("app/src/test/kotlin/a/b/FooTest.kt", "package a.b\n\nclass FooTest\n"),
+    ];
+    assert_eq!(landed_in(&files, "app/src/main/kotlin/a/b/Foo.kt", "a.b.*"), ["app/src/main/kotlin/a/b/Bar.kt"]);
+}
+
+#[test]
+fn lands_a_main_name_whose_only_file_is_in_a_test_root_on_its_packages_main_kotlin_files() {
+    let files = [
+        ("app/pom.xml", ""),
+        ("app/src/test/java/a/b/parse.java", "package a.b;\nclass parse {}\n"),
+        ("app/src/main/kotlin/a/b/helpers.kt", "package a.b\n\nfun parse() {}\n"),
+        ("app/src/main/java/c/Far.java", "package c;\nimport a.b.parse;\nclass Far {}\n"),
+    ];
+    assert_eq!(landed_in(&files, "app/src/main/java/c/Far.java", "a.b.parse"), ["app/src/main/kotlin/a/b/helpers.kt"]);
+}
+
+#[test]
 fn lands_a_test_wildcard_import_on_its_own_modules_test_files() {
     assert_eq!(
         landed_in(&STUB, "checks/src/test/java/com/acme/checks/RouteCheckTest.java", "org.vendor.web.*"),
