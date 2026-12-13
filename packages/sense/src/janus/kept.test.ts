@@ -191,6 +191,16 @@ describe('kept strength', () => {
     expect(await keptStrength(ask.root)).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 2, survived: 1 }]])]]));
   });
 
+  it('ignores verdicts kept before logical switches preserved direct eval scope', async () => {
+    await kept();
+    const directory = join(cacheRootFor(ask.root), 'proves');
+    const path = join(directory, readdirSync(directory).find((file) => file.endsWith('.json'))!);
+    const store = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    writeFileSync(path, JSON.stringify({ ...store, version: 9 }));
+
+    expect(await keptStrength(ask.root)).toEqual(new Map());
+  });
+
   it('counts nothing once a region the judged test entered changed', async () => {
     await kept();
     writeFileSync(join(ask.root, 'src/m.mjs'), SOURCE.replace('n * RATE', 'n + RATE'));

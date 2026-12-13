@@ -57,7 +57,9 @@ export function protectionText({ file, test, source, tests, left, regions, regio
   const ran = repeated === 0 && reused === 0 ? `${parts[0]} in ${seconds}` : `${parts.join(', ')}, ${seconds}`;
   const rows = regions.map(({ region, operator, change, verdicts, stops, unbroken }) => {
     const broken = change === undefined ? (operator === undefined ? undefined : BROKEN[operator]) : `${change.text} at column ${change.column}`;
-    const head = `  ${place(region)}${broken === undefined ? '' : `  ${broken}`}`;
+    const replacement = unbroken === undefined ? change?.replacement : undefined;
+    const edit = replacement === undefined ? '' : `, replace ${JSON.stringify(replacement.before)} with ${JSON.stringify(replacement.after)}`;
+    const head = `  ${place(region)}${broken === undefined ? '' : `  ${broken}${edit}`}`;
     if (unbroken !== undefined) return `${head}  not broken: ${unbroken}`;
     const all = [...verdicts];
     const named = (verdict: string): ReadonlySet<string> => new Set(all.filter(([, each]) => each === verdict).map(([name]) => name));

@@ -22,6 +22,8 @@ export interface FineSite {
   readonly column: number;
   /** What the break does, as a reader names it: `` `&&` → `||` ``. */
   readonly change: string;
+  /** The source expression and its grouped replacement, when a token edit may change the parse. */
+  readonly replacement?: { readonly before: string; readonly after: string };
   /** The span of the expression or statement the break changes. */
   readonly start: number;
   readonly end: number;
@@ -65,8 +67,15 @@ export function fineSites(path: string, source: string, block: Span, functions: 
     while (parsed.comments.some(({ start, end }) => at >= start && at < end)) at = source.indexOf(op, at + 1);
     return at;
   };
-  const add = (operator: FineOperator, at: number, change: string, node: Node, insert: (on: string) => Insertion[] | string) => {
-    sites.push({ kind: 'fine', operator, ...place(at), change, start: node.start, end: node.end, switched: insert });
+  const add = (
+    operator: FineOperator,
+    at: number,
+    change: string,
+    node: Node,
+    insert: (on: string) => Insertion[] | string,
+    replacement?: FineSite['replacement'],
+  ) => {
+    sites.push({ kind: 'fine', operator, ...place(at), change, start: node.start, end: node.end, switched: insert, ...(replacement === undefined ? {} : { replacement }) });
   };
   const visit = (node: unknown, parent?: Node): void => {
     if (node === null || typeof node !== 'object') return;
@@ -110,10 +119,18 @@ export function fineSites(path: string, source: string, block: Span, functions: 
       const { left, right } = node as unknown as { left: Node; right: Node };
       const op = node.operator as string;
       const at = operatorAt(op, left.end);
-      add('swapped', at, `\`${op}\` → \`${LOGICAL[op]}\``, node, (on) =>
-        suspends(right)
-          ? 'its right side awaits or yields, which a switch cannot hold back'
-          : around(left.start, right.end, `((l, r) => (${on}) ? l ${LOGICAL[op]} r() : l ${op} r())(`, '))', { at, length: op.length, text: ', () => (' }));
+      const swapped = LOGICAL[op];
+      const operand = ({ type, start, end }: Node): string => {
+        const text = source.slice(start, end);
+        return type === 'LogicalExpression' ? `(${text})` : text;
+      };
+      const refusal = logicalRightRefusal(right);
+      const replacement = refusal === undefined ? {
+        before: source.slice(left.start, right.end),
+        after: `(${operand(left)}${source.slice(left.end, at)}${swapped}${source.slice(at + op.length, right.start)}${operand(right)})`,
+      } : undefined;
+      add('swapped', at, `\`${op}\` → \`${swapped}\``, node, (on) =>
+        refusal ?? around(left.start, right.end, `((l, r) => (${on}) ? l ${swapped} r() : l ${op} r())(`, '))', { at, length: op.length, text: ', () => (' }), replacement);
     }
     if (node.type === 'Literal' && typeof node.value === 'number' && !(parent?.type === 'Property' && parent.key === node && !parent.computed)) {
       const raw = source.slice(node.start, node.end);
@@ -156,13 +173,24 @@ function named(key: Node): unknown {
   return key.type === 'Identifier' ? key.name : key.value;
 }
 
-/** Whether an expression awaits or yields outside a function within it: a function's own `await` suspends that function alone. */
-function suspends(node: unknown): boolean {
-  if (node === null || typeof node !== 'object') return false;
-  if (Array.isArray(node)) return node.some(suspends);
+/** Why the right operand cannot run inside a function that a logical switch calls lazily. */
+function logicalRightRefusal(node: unknown): string | undefined {
+  if (node === null || typeof node !== 'object' || 'params' in node) return undefined;
   const each = node as Node;
-  if ('params' in each) return false;
-  return each.type === 'AwaitExpression' || each.type === 'YieldExpression' || Object.values(each).some(suspends);
+  if (each.type === 'AwaitExpression' || each.type === 'YieldExpression') return 'its right side awaits or yields, which a switch cannot hold back';
+  if (each.type === 'CallExpression' && !each.optional && directEval(each.callee as Node)) return 'its right side calls eval in the surrounding scope';
+  for (const child of Object.values(each)) {
+    const refusal = logicalRightRefusal(child);
+    if (refusal !== undefined) return refusal;
+  }
+  return undefined;
+}
+
+/** Parentheses and erased TypeScript syntax preserve a direct call to eval. */
+function directEval(callee: Node): boolean {
+  const expression = unwrapped(callee);
+  if (TYPED.has(expression.type)) return directEval(expression.expression as Node);
+  return expression.type === 'Identifier' && expression.name === 'eval';
 }
 
 /** Text to name in a change, on one line and short. */
