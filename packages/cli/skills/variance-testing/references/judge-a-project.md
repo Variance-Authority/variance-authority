@@ -183,7 +183,10 @@ For each other layer, use the plain-run steps from
 exact edit under every file `covering --line --suite <suite>` names. Verify
 source reach for any case you name as reaching the edit. Keep the commands and
 results for each layer.
-For a missing input, look for the same input there.
+For a missing input, check what each suite's cases handed over at the line that
+treats the class differently. A
+[source log](../SKILL.md#see-a-value-the-story-does-not-show-print-it-from-the-code)
+can fill a gap in the record.
 
 Write the answer as one of the marks of [the plan's ledger](plan.md#write-every-miss-in-one-ledger):
 
@@ -191,9 +194,11 @@ Write the answer as one of the marks of [the plan's ledger](plan.md#write-every-
 |---|---|
 | A test in another layer rejects the changed value in the plain run, or hands the input over and checks the result | Held elsewhere, and the name of that case |
 | Every relevant suite answered `covering`, and the exact edit met question 4's checks in every layer that runs the line | Confirmed, with the break |
+| Every relevant suite answered `covering`, the inputs at the distinguishing line were observed in every covering file, and none belonged to the class | Confirmed, with the input and the observations |
+| A case handed over the class without a check of the effect | *Does a test notice?*, with the name of that case |
 | The edited run fails without an assertion rejecting the changed behavior | *Does a test notice?*, with what failed |
 | No other layer runs the line, and the break was not run | *Does a test notice?*, with that evidence |
-| A layer could not be asked, `covering` says not loaded or older, or the plain run could not establish what ran | *Does a test notice?*, and why it could not be judged |
+| A layer could not be asked, `covering` says not loaded or older, the replay could not establish what ran, or a missing-input check left inputs unobserved | *Does a test notice?*, and why it could not be judged |
 
 Lower layers are the place for classes of input and branches, upper layers for
 wiring, flow and what the user sees.
@@ -212,13 +217,13 @@ as an empty cell rather than as a sentence that reads complete.
   | Test file › case | Source line | Break or missing input | Other layers |
   |---|---|---|---|
 
-  For a break, name the case from question 4 once question 6 marks the break
-  Confirmed. Give the exact edit, runner commands and results in the row or
-  link to a replay section or attachment included with the report.
-  For a missing input, name the line that treats it differently and a case that
-  ran that line without it, as question 5 says. In the last column, give the
-  other layers' results and name any layer that could not be checked.
-  Keep a break marked Held elsewhere or *Does a test notice?* beside the
+  Include a break or missing input once question 6 marks it Confirmed.
+  For a break, name the case from question 4 and give the exact edit, runner
+  commands and results in the row or link to a replay included with the report.
+  For a missing input, name the line that treats it differently, a case that
+  ran the line without it, and the commands and observations for each layer.
+  Give question 6's verdict and its evidence in the last column.
+  Keep a candidate marked Held elsewhere or *Does a test notice?* beside the
   place it concerns, with that mark and the evidence for it. Put a source
   line with no named case under code no test ran when no case called into it,
   or under the place as not judged otherwise.
