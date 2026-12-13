@@ -149,11 +149,11 @@ fn own_binding<'a>(local: Option<&'a str>, imported: &HashSet<&str>) -> Option<&
 /// The names one parse binds by an import, which an export of the same name
 /// passes on rather than declares. An item, a name a Java or Rust body writes
 /// by its package or path, brings no simple name into scope, so a type of that
-/// name the file declares stays its own export.
+/// name the file declares stays its own export. An item that `binds` does.
 pub(crate) fn imported_locals<'a>(layer: &'a Layer, row: usize) -> HashSet<&'a str> {
     let (text, parses) = (&layer.stored, &layer.parses);
     parses.requests.range(row)
-        .filter(|&request| parses.request_flags[request] & 2 == 0)
+        .filter(|&request| parses.request_flags[request] & 6 != 2)
         .flat_map(|request| parses.request_bindings.range(request))
         .map(|binding| text.text(parses.binding_local.at(binding)))
         .collect()

@@ -276,7 +276,11 @@ it: one it inherits is not listed. A method is matched by its name alone, so an
 overload whose parameters match no member is listed too. A type the file
 names by its package with no import, `new com.example.util.Counter()`, makes
 the file its importer, and only the first line that names it is listed; a
-member reached through that name is not read. A type declared in another,
+member reached through that name is not read. A type the body names through
+a package imported on demand, `import p.*;`, makes the file its importer as an
+import of it by name would; a file that names no type of `p` imports none, and
+a name both the file's own package and `p` hold is listed for both, though Java
+takes its own package's. A type declared in another,
 `Limits.Paged`, is answered with the files that import it by its own name,
 `import p.Limits.Paged;`, and the lines there that use it, then with each line
 that writes it through its outer type, `Limits.Paged` or `new Limits.Paged()`,

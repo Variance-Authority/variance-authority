@@ -219,6 +219,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                                 line,
                                 guessed: false,
                                 item: false,
+                                binds: false,
                             },
                         );
                     }
@@ -277,6 +278,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                             guessed: true,
                             // A `use` may name a module, and is counted as it always was.
                             item: false,
+                            binds: false,
                         },
                     );
                     // `pub use` is a re-export, and is the only thing in Rust
@@ -315,6 +317,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                             // As a `use`: the module tree says which segment is the item.
                             guessed: true,
                             item: true,
+                            binds: false,
                         },
                     );
                 }

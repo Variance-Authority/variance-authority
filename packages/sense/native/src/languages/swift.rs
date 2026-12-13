@@ -147,6 +147,7 @@ fn want(requests: &mut Vec<Request>, seen: &mut HashSet<String>, value: &str, lo
         // the tree.
         guessed: true,
         item: false,
+        binds: false,
     });
 }
 

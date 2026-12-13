@@ -202,8 +202,8 @@ fn importers_of(owners: &Ownership, layers: &[Layer], wanted: &Wanted, deepest: 
                     for (mut taken, local) in taken(&layers[layer], row, request, written, by, crossing.file, kind) {
                         let mut implements = Vec::new();
                         // An item named by its whole path is a reference at
-                        // the request itself. It introduces no local binding.
-                        if parses.request_flags[request] & 2 != 0 {
+                        // the request itself, unless its binding is in scope.
+                        if parses.request_flags[request] & 6 == 2 {
                             taken.lines = Some(vec![taken.line]);
                         } else if !local.is_empty() {
                             let (lines, methods) = bound_lines(&layers[layer], row, local);
