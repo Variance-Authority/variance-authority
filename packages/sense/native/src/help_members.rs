@@ -30,6 +30,7 @@ use crate::chain_lookup::{live_records, record};
 use crate::compact::Layer;
 use crate::read_any::{language_of, Language};
 use crate::harvest::{Harvest, TextSpan};
+use crate::languages::jvm_members::declares_type;
 use crate::help_origin::own_export;
 use crate::help_usage::{importers_from, kind_of};
 use crate::package_graph::{join_parses, Crossing};
@@ -124,16 +125,32 @@ pub struct MemberUseSite {
     pub how: String,
 }
 
+/// A member declaration, and whether what it declares is a type, as the row
+/// it was read from records: a Java file imports such a member by its own name.
+pub(crate) struct Member {
+    pub(crate) site: MemberSite,
+    pub(crate) is_type: bool,
+}
+
+impl std::ops::Deref for Member {
+    type Target = MemberSite;
+    fn deref(&self) -> &MemberSite { &self.site }
+}
+
+impl std::ops::DerefMut for Member {
+    fn deref_mut(&mut self) -> &mut MemberSite { &mut self.site }
+}
+
 /// Every declaration of a member named `name` on the chain, ordered by file
 /// in code units, then by line. A file whose parse the chain does not hold
 /// declares nothing.
-pub(crate) fn member_declarations(owners: &Ownership, layers: &[Layer], name: &str) -> Vec<MemberSite> {
+pub(crate) fn member_declarations(owners: &Ownership, layers: &[Layer], name: &str) -> Vec<Member> {
     let mut found = member_sites(owners, layers, name);
     used(owners, layers, name, &mut found);
     found
 }
 
-pub(crate) fn member_sites(owners: &Ownership, layers: &[Layer], name: &str) -> Vec<MemberSite> {
+pub(crate) fn member_sites(owners: &Ownership, layers: &[Layer], name: &str) -> Vec<Member> {
     // The digests whose parse declares the name somewhere on the chain; the
     // file's newest parse is joined below and asked again.
     let mut declaring: HashSet<&str> = HashSet::new();
@@ -161,11 +178,11 @@ pub(crate) fn member_sites(owners: &Ownership, layers: &[Layer], name: &str) -> 
         let Some((layer, row)) = crossing.parse else { continue };
         let (stored, parses) = (&layers[layer].stored, &layers[layer].parses);
         let by = owners.package_of(crossing.file);
-        let mut sites: Vec<MemberSite> = parses
+        let mut sites: Vec<Member> = parses
             .member_declarations
             .range(row)
             .filter(|&at| stored.text(parses.member_declaration_name.at(at)) == name)
-            .map(|at| MemberSite {
+            .map(|at| Member { is_type: declares_type(stored.text(parses.member_declaration_kind.at(at))), site: MemberSite {
                 at: crossing.file.to_owned(),
                 line: parses.member_declaration_line.at(at),
                 by: by.to_owned(),
@@ -175,9 +192,9 @@ pub(crate) fn member_sites(owners: &Ownership, layers: &[Layer], name: &str) -> 
                 doc: stored.kept(parses.member_declaration_doc[2].at(at)).and_then(crate::text_cut::doc),
                 uses: None,
                 unread: Vec::new(),
-            })
+            } })
             .collect();
-        sites.sort_by_key(|site| site.line);
+        sites.sort_by_key(|member| member.line);
         found.extend(sites);
     }
     found
@@ -275,7 +292,7 @@ pub(crate) fn uses_read(file: &str) -> bool {
 /// member-use rows of member `name` whose type is written as the container, in
 /// the declaring file, or as the name an import of it binds, in a file that
 /// imports it.
-fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [MemberSite]) {
+fn used(owners: &Ownership, layers: &[Layer], name: &str, found: &mut [Member]) {
     // One origin per declaring file and container, which several declarations can share.
     let mut origins: Vec<(String, String)> = Vec::new();
     let mut of: Vec<Option<usize>> = Vec::new();

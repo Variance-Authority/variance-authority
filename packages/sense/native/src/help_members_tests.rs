@@ -189,6 +189,7 @@ fn a_member_and_its_uses_are_read_from_the_newest_record() {
 
     let found: Vec<String> = super::member_declarations(&crate::package_owners::Ownership::read(root.to_str().unwrap(), &layers), &layers, "resolve")
         .into_iter()
+        .map(|member| member.site)
         .map(|site| {
             let uses: Vec<String> = site.uses.unwrap_or_default().into_iter().map(|one| format!("{}:{} {}", one.at, one.line, one.how)).collect();
             format!("{}:{} {} uses [{}]", site.at, site.line, site.on, uses.join(", "))

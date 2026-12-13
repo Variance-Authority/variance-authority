@@ -141,3 +141,17 @@ fn a_class_that_implements_a_nested_type_implements_no_imported_type() {
     let (_, members) = read(source);
     assert!(members.is_empty(), "{members:?}");
 }
+
+#[test]
+fn an_outer_qualified_type_reads_the_nested_type_wherever_it_is_written() {
+    let source = "class TypeUser {\n  Limits.Paged field;\n  Limits.Paged make(Limits.Paged given) {\n    return new Limits.Paged();\n  }\n  Limits<String>.Paged inner;\n  <Limits> void hidden(Limits.Paged shadowed) {}\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(members, vec!["Limits.Paged 2 read", "Limits.Paged 3 read", "Limits.Paged 4 read", "Limits.Paged 6 read"]);
+}
+
+#[test]
+fn a_package_qualified_type_reads_no_member_of_its_package() {
+    let source = "class TypeUser {\n  java.util.List all;\n  p.Limits.Paged full;\n}\n";
+    let (_, members) = read(source);
+    assert!(members.is_empty(), "{members:?}");
+}
