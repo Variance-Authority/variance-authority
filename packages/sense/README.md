@@ -2800,8 +2800,9 @@ which is whatever the host schedules, and where the per-case bracket goes.
 | Storybook | the story | the story, which is already the subject the preview shows |
 | Your runner, through `/runner` | the test file you observe | none: you call `observer.case` around each case |
 
-None of the five seams requires the project to change a runner option for the
-case axis, and every host writes the index beside its snapshot.
+None of the five seams requires a runner option to record cases. A host that
+records cases writes the case index into the same coverage record as the
+file-level snapshot.
 
 Two answers are properties of the record rather than of a host, so they read the
 same under every host:

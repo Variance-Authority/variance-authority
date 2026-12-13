@@ -108,7 +108,7 @@ different config than the one the operator is reading.
 ### 3. Diagnose the environment
 
 ```bash
-variance doctor --config variance.config.json
+npx --no-install variance doctor --config variance.config.json
 ```
 
 Run this in the same machine or CI image that will execute `variance run`.
@@ -126,16 +126,24 @@ a first run, so it leaves the exit code alone.
 ### 4. Run, review, accept, rerun
 
 ```bash
-variance run --config variance.config.json
-variance report --config variance.config.json --format html > out/report.html
-variance accept --config variance.config.json story:checkout--empty
-variance run --config variance.config.json
+npx --no-install variance run --config variance.config.json
+npx --no-install variance report --config variance.config.json --format html > variance-report.html
 ```
 
-The first successful durable run reports its subjects `new` and exits `0`:
-nothing moved, and nothing is approved either. Review the generated candidates, accept the intended subject ids explicitly,
-then rerun. An unchanged run exits `0`; a configuration, browser, collector, or
-store failure exits `2`.
+Stop here and open `variance-report.html`. Review each candidate against the
+intended state before you choose a subject id. A first successful durable run
+may report subjects as `new` and exit `0`; that status does not approve a
+baseline. Accept only a reviewed subject, then rerun normally:
+
+```bash
+npx --no-install variance accept --config variance.config.json story:checkout--empty
+npx --no-install variance run --config variance.config.json
+```
+
+A subject-level failure recorded in the report, a missing subject outcome, or a
+change that needs review exits `1`. A run-level operational failure before a usable report exists, such as invalid
+configuration or failure to initialize the browser or store, exits `2`. An
+unchanged rerun exits `0`.
 
 `run` prints what it found, in the order it decided it:
 
@@ -1944,7 +1952,13 @@ was. `accept` can write that explanation into the thing that survives — a
 commit:
 
 ```bash
-variance accept --all --message-file .variance/commit-message.txt
+npx --no-install variance report --config variance.config.json --format html > variance-report.html
+```
+
+Review `variance-report.html`, then name only the subject ids you approved:
+
+```bash
+npx --no-install variance accept story:checkout--empty --message-file .variance/commit-message.txt
 git add -- .variance/baselines
 git commit -F .variance/commit-message.txt
 ```
@@ -3334,8 +3348,9 @@ owns its own collector, renderer, storage, or review surface:
   hide coverage. Use the CLI's `report` command when the report must be loaded
   from disk first.
 - `accept` receives the report directory as `reportDir`, the baseline `store`,
-  and a candidate `read` function. `all` promotes every changed candidate;
-  explicit subjects are safer. `shapes` selects a fingerprint only when it is
+  and a candidate `read` function. `all` selects every observation and evaluates
+  promotion eligibility for each one; individual candidates can still be refused.
+  Explicit subjects make the intended scope clear. `shapes` selects a fingerprint only when it is
   the whole change. `project` scopes optional history rows; omit it when no
   history store is supplied.
 - `renderComment` accepts `runUrl` when the published artifact has a reviewable
@@ -3975,7 +3990,7 @@ deletes when the pull request closes.
 | Symptom | What it means | Next check |
 | --- | --- | --- |
 | Exit `2` before any docket | The run failed operationally rather than finding a reviewable change. | Run `variance doctor` in the same environment; then inspect browser, collector, renderer, and store diagnostics. Do not suppress this with `|| true`. |
-| Every subject is `new` after changing browser or renderer settings | The environment identity changed, so old and new images are intentionally partitioned. | Confirm the engine, viewport scale, fonts, and stabilization inputs. Establish new baselines only when the identity change was intended. |
+| An existing baseline is non-comparable after a renderer identity change | The run found a baseline under a different renderer identity; that is not the same as an unseen subject. | Confirm the engine, viewport scale, fonts, and stabilization inputs. Accept a new baseline only after reviewing the candidate. |
 | A planned subject is absent from the report | Coverage accounting failed; a complete run must account for observed, excluded, or failed subjects. | Inspect collector failures and, for shards, verify the subject globs cover the whole plan without overlap. |
 | HTML report images are broken | Image paths are relative to the JSON report. | Upload or move the HTML report together with its report and image directory, or write it with `--embed-images` so it carries its pictures. |
 | A ready selector times out | The collector opened the subject but its project-owned completion marker never appeared. | Check the collector module's id-to-selector map; do not replace the marker with an arbitrary sleep. |

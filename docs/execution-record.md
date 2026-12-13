@@ -125,10 +125,10 @@ case from the next.
 | [pytest](python.md) | the `.py` file the tests are declared in | the test, by its pytest node id |
 | [Any other runner](../packages/sense/README.md#record-a-runner-this-package-has-no-seam-for) | the test file it observes | the body it hands to `observer.case` |
 
-None of the Node seams asks you to change a runner option to record cases, and the
-snapshot's bytes do not depend on them — the case axis is a second file beside
-it. A test file that runs in a page, under Vitest or Rstest browser mode, is
-recorded per file only: that run writes no case index and prints a warning.
+None of the Node seams asks you to change a runner option to record cases; the
+recorder adds the case index as a section in the same coverage record. A test
+file that runs in a page, under Vitest or Rstest browser mode, is recorded per
+file only: that run writes no case index and prints a warning.
 [Own fewer tests](own-fewer-tests.md#ask-which-tests-cover-a-line) is the
 question that reads it.
 
@@ -572,8 +572,8 @@ with neither is untimed. Two projects' figures are summed before the larger is
 taken, so the cost is that of both runs. `variance ask slowest-tests` ranks
 files by this cost and a sharded run places them by it.
 
-The case index beside the snapshot carries the same figure for each case, in a
-`tests.duration` column of its own: Vitest's task result, Jest's assertion
+The case index in the coverage record carries the same figure for each case,
+in a `tests.duration` column of its own: Vitest's task result, Jest's assertion
 result, Rstest's test result, Playwright's `testInfo.duration`, or the
 `duration` a case carries in what you pass to `startRecording().finish()`.
 Playwright's figure covers the test body, its `beforeEach` hooks and the

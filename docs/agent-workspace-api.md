@@ -10,7 +10,7 @@ generated API site or `variance.config.json` is involved.
 
 ## Connect your agent
 
-You need a git repository and Node 22.15 or newer. You do not need a
+You need a git repository and Node 22.15 or newer on a [supported scanner platform](native-code.md#platforms-and-architectures), or a local scanner-addon build. You do not need a
 `variance.config.json` or a run.
 
 Install the [CLI](../packages/cli/README.md#install), publish the
@@ -229,7 +229,7 @@ candidate belongs to the code in question.
 Carry a path into the first search whenever you have one:
 
 ```bash
-variance ask search --query createStore --from src/fulfilment/
+npm exec -- variance ask search --query createStore --from src/fulfilment/
 ```
 
 `--from` walks along imports and keeps names used inside that closure. Use
@@ -456,9 +456,9 @@ A workspace with `@variance-authority/cli` installed asks these questions on
 `variance index` published for the checkout under the working directory:
 
 ```bash
-variance ask search --query viewport
-variance ask symbol --name Viewport
-variance ask search --query viewport --from packages/app/
+npm exec -- variance ask search --query viewport
+npm exec -- variance ask symbol --name Viewport
+npm exec -- variance ask search --query viewport --from packages/app/
 ```
 
 The flags are the tool arguments, spelled `--name`, `--package`, `--subpath`,
@@ -699,10 +699,12 @@ imports the source index resolved. An import it resolved to no file, such as
 not listed; a name no file here declares, such as `parseSync` from
 `oxc-parser`, has no uses to list.
 
-Pass `consumer` to `docs_uses` with an importing file's workspace path to
-read its numbered use lines, or use `--consumer` with `variance ask uses`.
-The answer quotes the lines when the file agrees with the index. Open the file
-yourself to read its surrounding code.
+`consumer` is optional. Pass an importing file's workspace path to `docs_uses`,
+or use `--consumer` with `variance ask uses`, to read its numbered use lines.
+The answer quotes only when that exact file matches the indexed version. After
+you edit it, run `variance index --wait` before asking for a quote; the server
+reads the refreshed generation on its next call. Open the file yourself to read
+its surrounding code.
 
 Use `docs_search` only when the name is unknown: it performs a
 case-insensitive substring match over names and documentation, not semantic
@@ -756,7 +758,7 @@ The same start points are available from the shell, under whichever binary you
 have:
 
 ```bash
-variance ask search --query order --from src/fulfilment/
+npm exec -- variance ask search --query order --from src/fulfilment/
 variance-authority-help search order --from src/fulfilment/
 ```
 

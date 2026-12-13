@@ -6,7 +6,7 @@ it appear.
 
 ## Create the example project
 
-You need Git, Node.js 22.15 or newer and npm. In a shell such as Bash or Zsh,
+You need Git, Node.js 22.15 or newer and npm, plus a [supported scanner platform](native-code.md#platforms-and-architectures) or a local scanner-addon build. In a shell such as Bash or Zsh,
 create a new project and install the [CLI](../packages/cli/README.md#install)
 in it.
 

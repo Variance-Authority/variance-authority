@@ -81,8 +81,8 @@ thing survives contact with a build system. On three real projects, the same
 relation spelled two ways measured:
 
 - **Spelled the obvious way, it is 31 to 37 bytes per crossing.** One object
-  per crossing, with field names, is 27.2 MB of sidecar next to a 0.3 MB
-  record, against a CI artifact cap.
+  per crossing, with field names, would grow a 0.3 MB file-level record by
+  27.2 MB, against a CI artifact cap.
 - **Spelled as a dictionary, it is about half a byte per crossing.** Interned
   sets and three parallel integer columns under run coding put the same
   906,578 crossings in **0.46 MB**.
@@ -245,9 +245,9 @@ already have and keeps its plugins, setup files and reporters. [Supported
 frameworks](supported-frameworks.md#record-which-tests-ran-each-line) gives each
 runner's package and wrap.
 
-**Run the suite the way you run it.** No separate coverage pass, no second
-command, and the file-level snapshot the same run writes does not depend on the
-case axis — so whatever reads it in CI does not change.
+**Run the suite the way you run it.** No separate coverage pass or second
+command: a case-grain run writes file-level coverage and the case index into
+one coverage record.
 
 **Ask.** From a shell, about a place:
 
@@ -302,12 +302,10 @@ the run coding pay — a case's crossings arrive together, so the case column is
 a handful of runs rather than a million values. The sizes at four scales are in
 [addressing scale](scale.md#the-per-case-index).
 
-**The case axis is a sidecar.** It is written beside the record rather than
-into it, so the shared durable record CI hands between jobs stays file-level. A
-case axis over every region of a very large repository costs several times the
-record's size, and as a second file it is a second upload that a job which only
-selects files does without. Over the recording you run locally it is a fraction
-of a megabyte.
+**The case axis is part of the coverage record.** It is stored with the
+file-level data, so CI can hand both between jobs in one artifact. A case axis
+over every region of a very large repository costs several times the file-level
+record size. Over the recording you run locally it is a fraction of a megabyte.
 
 ## What it still does not show
 

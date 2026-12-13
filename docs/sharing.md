@@ -290,7 +290,7 @@ names a commit. You publish after the run, from each job whose entries the line
 should include:
 
 ```bash
-variance share --publish
+npm exec -- variance share --publish
 ```
 
 It reads the run report `report` names, or the path you give as the last
@@ -410,7 +410,7 @@ census, the same lexicon, counted across every shard — keeps it, and publishes
 it with the costs of the merged run report:
 
 ```bash
-variance share --publish shard-1/report.json shard-2/report.json shard-3/report.json
+npm exec -- variance share --publish shard-1/report.json shard-2/report.json shard-3/report.json
 ```
 
 ```text
@@ -430,7 +430,7 @@ not shard publishes from its own run and needs no extra job.
 ## Looking up mainline's record
 
 ```bash
-variance share
+npm exec -- variance share
 ```
 
 reads the suite index of the mainline your checkout is measured against:
@@ -1002,7 +1002,7 @@ On a laptop, then read CI's latest run on your mainline, as
 [looking up mainline's record](#looking-up-mainlines-record) describes:
 
 ```bash
-variance share
+npm exec -- variance share
 ```
 
 It prints `mainline <name> evaluated at <commit>…`, or a line that says why it
@@ -1010,7 +1010,7 @@ found nothing. Then read what review settled, which only the share token and a
 signed-in reviewer can do. Your machine reads with the share token:
 
 ```bash
-variance ask decisions --subject cart/empty
+npm exec -- variance ask decisions --subject cart/empty
 ```
 
 Name any subject your project reviews. The command reads the deployment that
@@ -1027,7 +1027,7 @@ deployment serves an API older than 5.
 reviewers flagged as suspect on the subjects that build showed:
 
 ```bash
-variance ask concerns --build ci-42
+npm exec -- variance ask concerns --build ci-42
 ```
 
 ```text
@@ -1414,6 +1414,6 @@ colleague's `variance ask` on the same branch reads it when their checkout has
 no run report of its own. Off CI, the run report needs a commit:
 
 ```bash
-variance run --run local-1 --commit "$(git rev-parse HEAD)"
-variance share --publish
+npm exec -- variance run --run local-1 --commit "$(git rev-parse HEAD)"
+npm exec -- variance share --publish
 ```

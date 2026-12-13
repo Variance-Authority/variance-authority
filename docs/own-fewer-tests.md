@@ -39,7 +39,7 @@ Run the suite the way you already run it, then ask about the line you are
 considering:
 
 ```bash
-variance covering --file src/cart/total.ts --line 14
+npm exec -- variance covering --file src/cart/total.ts --line 14
 ```
 
 ```text
@@ -106,8 +106,8 @@ gap is the answer's `gap`.
 When the list is long, narrow it to the tests that sit near the code:
 
 ```bash
-variance covering --file src/cart/total.ts --line 14 --at-distance 0-3
-variance covering --file src/cart/total.ts --line 14 --in-package
+npm exec -- variance covering --file src/cart/total.ts --line 14 --at-distance 0-3
+npm exec -- variance covering --file src/cart/total.ts --line 14 --in-package
 ```
 
 `--at-distance` counts import hops from the file to the test's own file, and
@@ -142,7 +142,7 @@ lists the folder's test files, the one with the most tests that ran the same
 code first:
 
 ```bash
-variance ask test-composition --file src/cart
+npm exec -- variance ask test-composition --file src/cart
 ```
 
 ```text
@@ -202,7 +202,7 @@ command reads the same per-case index your runner's recorder writes, from
 [the section above](#ask-which-tests-cover-a-line):
 
 ```bash
-variance ask test-composition --file src/cart/flow.test.tsx --name 'checks out'
+npm exec -- variance ask test-composition --file src/cart/flow.test.tsx --name 'checks out'
 ```
 
 ```text
@@ -288,7 +288,7 @@ each test opens `watchTest(screen)`, and then its claims are the queries it
 made.
 
 ```bash
-variance ask test-claims --file src/spec/signup.spec.mjs --name 'retries a failed post'
+npm exec -- variance ask test-claims --file src/spec/signup.spec.mjs --name 'retries a failed post'
 ```
 
 ```text
@@ -362,7 +362,7 @@ the same per-case [execution index](execution-record.md) the first section
 records, and parts each workspace package's coverage:
 
 ```bash
-variance coverage --packages
+npm exec -- variance coverage --packages
 ```
 
 The table parts each package's coverage over its own regions into what its
@@ -409,8 +409,8 @@ that ran it, in any suite, measured in import hops from that test's own file
 (`0`) and the modules it imports directly (`1`) outward:
 
 ```bash
-variance coverage --at-distance 0-1
-variance coverage --at-distance 2-
+npm exec -- variance coverage --at-distance 0-1
+npm exec -- variance coverage --at-distance 2-
 ```
 
 ```text
@@ -526,7 +526,7 @@ unrelated failure in those tests blocks the change. `--fan-in` reads both ends
 from the same per-case [execution index](execution-record.md):
 
 ```bash
-variance coverage --fan-in
+npm exec -- variance coverage --fan-in
 ```
 
 ```text
@@ -603,7 +603,7 @@ source maps into the functions the record holds, and lists the ones your run
 entered and no recorded case did:
 
 ```bash
-variance coverage --session manual=manual.json --served dist
+npm exec -- variance coverage --session manual=manual.json --served dist
 ```
 
 That list is where a missing test is most likely to matter, since somebody

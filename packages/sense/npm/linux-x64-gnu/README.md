@@ -10,9 +10,9 @@ Install `@variance-authority/sense` instead of this. It names one of these
 packages per platform as an optional dependency, and your package manager
 unpacks the one your machine matches. Nothing imports this package by name.
 
-The scanner it carries is an acceleration, not the implementation of record: a
-machine that does not get a binary builds the same source index in TypeScript,
-more slowly.
+The source index requires this native scanner. On a platform without a
+prebuilt package, build the addon locally as described in the
+[native-code platform guide](https://variance-authority.dev/docs/native-code#platforms-and-architectures); the index does not fall back to a TypeScript scan.
 
 Recording a test run needs this binary: it places the probes, and without it
 the run stops at its first module.

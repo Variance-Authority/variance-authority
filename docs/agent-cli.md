@@ -14,7 +14,7 @@ calls the same analyzer its MCP counterpart calls.
 ## Find out what may be asked
 
 ```bash
-variance ask
+npm exec -- variance ask
 ```
 
 The listing names each question, the arguments it takes, and what it answers.
@@ -27,7 +27,7 @@ outside `ask`, see the [CLI reference](../packages/cli/README.md#commands).
 before asking a source question.
 
 ```bash
-variance ask packages
+npm exec -- variance ask packages
 ```
 
 With no name or path in hand, use `packages` to count imports by specifier,
@@ -90,10 +90,10 @@ When you can describe what you need, a function, a type or a package, but do
 not know its name, the name is in the source:
 
 ```bash
-variance ask search --query viewport
-variance ask search --query viewport --from packages/app/
-variance ask symbol --name Viewport
-variance ask uses --name collect --from packages/cli/src/index.ts
+npm exec -- variance ask search --query viewport
+npm exec -- variance ask search --query viewport --from packages/app/
+npm exec -- variance ask symbol --name Viewport
+npm exec -- variance ask uses --name collect --from packages/cli/src/index.ts
 ```
 
 `search` tells you what a thing is called, where it is written, and how to
@@ -135,7 +135,7 @@ nothing documents.
 To read the answer as data, add `--format json`:
 
 ```bash
-variance ask search --query viewport --from packages/app/ --format json
+npm exec -- variance ask search --query viewport --from packages/app/ --format json
 ```
 
 Each section has a `total`, which counts the section's rows, shown or not, and
@@ -169,7 +169,7 @@ The examples below are one run of three subjects, `card/summary`,
 ### Read the summary
 
 ```bash
-variance ask summary
+npm exec -- variance ask summary
 ```
 
 ```text
@@ -221,7 +221,7 @@ it, and bounds `Button` to one subject:
 ```
 
 ```bash
-variance ask adjudicate --claims claims.json
+npm exec -- variance ask adjudicate --claims claims.json
 ```
 
 ```text
@@ -275,7 +275,7 @@ what acceptance would write into the baseline record.
 ## Compare a run with the one before it
 
 ```bash
-variance ask diff
+npm exec -- variance ask diff
 ```
 
 `diff` compares the current report with the report the previous question was
@@ -292,7 +292,7 @@ flight leaves nothing, and the only copy of what its tests announce is in the
 memory of whatever was listening at the time — so start the listener first:
 
 ```bash
-variance watch
+npm exec -- variance watch
 ```
 
 It prints the address the suite has to be started with, and stays up:
@@ -305,11 +305,11 @@ Start the suite with that exact assignment in its environment, then ask from
 another shell:
 
 ```bash
-variance ask self --at http://127.0.0.1:54321
-variance ask run-signals --at http://127.0.0.1:54321
-variance ask waiting --at http://127.0.0.1:54321
-variance ask test-signals --test 'checkout settles' --at http://127.0.0.1:54321
-variance ask ran --at http://127.0.0.1:54321
+npm exec -- variance ask self --at http://127.0.0.1:54321
+npm exec -- variance ask run-signals --at http://127.0.0.1:54321
+npm exec -- variance ask waiting --at http://127.0.0.1:54321
+npm exec -- variance ask test-signals --test 'checkout settles' --at http://127.0.0.1:54321
+npm exec -- variance ask ran --at http://127.0.0.1:54321
 ```
 
 `--at` defaults to `VARIANCE_AUTHORITY_VANTAGE`, so a shell that already exports
@@ -333,9 +333,9 @@ run](agent-live-run.md).
 ## Find the tests close to their limit
 
 ```bash
-variance ask slowest-tests
-variance ask slowest-tests --from packages/checkout/
-variance ask slowest-tests --over 3s --from packages/checkout/
+npm exec -- variance ask slowest-tests
+npm exec -- variance ask slowest-tests --from packages/checkout/
+npm exec -- variance ask slowest-tests --over 3s --from packages/checkout/
 ```
 
 A test at 4.9 s of a 5 s limit has 0.1 s to spare, and a test at 40 s of 60 s has
@@ -371,8 +371,8 @@ time alone.
 ## Find the tests that failed and then passed
 
 ```bash
-variance ask retried-tests
-variance ask retried-tests --limit 50
+npm exec -- variance ask retried-tests
+npm exec -- variance ask retried-tests --limit 50
 ```
 
 A runner that retries a failing test reports the last attempt, so a test that
@@ -413,7 +413,7 @@ record does not hold has none, as every case of a file recorded as a whole.
 ## Find the checks a passing test did not run
 
 ```bash
-variance ask not-run
+npm exec -- variance ask not-run
 ```
 
 A test that passed says only that nothing it ran failed. A Playwright test that
@@ -437,10 +437,10 @@ that every check ran.
 ## Find where the suite's time goes
 
 ```bash
-variance ask costs
-variance ask costs --limit 20
-variance ask costs --from packages/checkout,src/card.stories.tsx
-variance ask costs .variance/report.json
+npm exec -- variance ask costs
+npm exec -- variance ask costs --limit 20
+npm exec -- variance ask costs --from packages/checkout,src/card.stories.tsx
+npm exec -- variance ask costs .variance/report.json
 ```
 
 Every run times each subject from its first collection to its verdict, and the
@@ -470,7 +470,7 @@ scoped answer counts it in the first line instead.
 ## Distill one completed test
 
 ```bash
-variance distill --file test/checkout.spec.ts --test 'checkout > submits'
+npm exec -- variance distill --file test/checkout.spec.ts --test 'checkout > submits'
 ```
 
 This command does not read `variance.config.json` beyond its declared suites. It
@@ -508,10 +508,10 @@ question are still refused, since each changes what the question means. Every
 command other than `ask` refuses an unknown flag.
 
 ```bash
-variance ask describe --subject story:card
-variance ask changes --component Toggle
-variance ask findings --rule control-without-name
-variance ask changelog --shape v1:8f2c
+npm exec -- variance ask describe --subject story:card
+npm exec -- variance ask changes --component Toggle
+npm exec -- variance ask findings --rule control-without-name
+npm exec -- variance ask changelog --shape v1:8f2c
 ```
 
 ## An answer is not a verdict
