@@ -692,7 +692,8 @@ runner said how it ended has no row either, and the case keeps the rows of its
 other attempts. No selection reads the section and no digest a selection compares takes it
 in, so a record with attempts selects the tests the same record without them
 selects. `variance ask retried-tests` lists the cases whose attempts ended
-differently.
+differently, and the cases whose kept readings passed in one run and threw in
+another.
 
 The record also carries the checks a run's Playwright cases declared, in a
 `run.checks` section: each declaring case with its file, line and project, the
