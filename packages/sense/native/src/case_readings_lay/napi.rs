@@ -120,6 +120,7 @@ pub struct CaseAttempts {
 
 /// The readings section of each case's attempts in `index`, the last attempt
 /// first, for a driver that joins its attempts outside the case journals.
+/// bound: the cases one test file's run retried, and each one's attempts
 #[napi(catch_unwind)]
 pub fn attempt_readings(index: Buffer, cases: Vec<CaseAttempts>) -> napi::Result<Buffer> {
     let cases: Vec<(String, Vec<String>)> = cases.into_iter().map(|case| (case.id, case.attempts)).collect();

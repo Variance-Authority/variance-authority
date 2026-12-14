@@ -346,11 +346,14 @@ describe('how a case settles', () => {
     const collector = collectors.scoped(holder, true);
     const scope = holder[CASE_SCOPE] as Scope;
     const probe = new Function('globalThis', `${probeRuntime('m', 4)}__vaE();return __va;`)(holder) as Probe;
+    let release!: () => void;
+    const after = new Promise<void>((settle) => { release = settle; });
     let late: Promise<void> | undefined;
     await scope.enter(caseOwner.packCase(FILE, 'leaves work', '0'), async () => {
       probe(1);
-      late = new Promise((settle) => setTimeout(settle, 5)).then(() => probe(2));
+      late = after.then(() => probe(2));
     });
+    release();
     await late;
 
     const frames = journals.unpackFrames(journals.packFrames(collector.finish(FILE).frames ?? []));

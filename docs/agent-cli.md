@@ -410,12 +410,12 @@ test line. Each is the first in file and line order, with a count of the rest,
 and the command that lists them all:
 
 ```text
-  src/stock/read.test.ts  reads the stock
-    attempt 1  failed  src/stock/read.test.ts:9  expected 0 to be 3
+  src/checkout/total.test.ts  total > pays once
+    attempt 1  failed  src/checkout/total.test.ts:9  expected 0 to be 3
     attempt 2  passed
-    reached only when it threw: src/stock/cache.ts:4 fromCache
-    reached only when it passed: src/stock/warehouse.ts:12 fromWarehouse
-    compare them: variance story --compare outcome --file src/stock/read.test.ts --name 'reads the stock'
+    reached only when it threw: src/checkout/total.ts:4 cachedRate
+    reached only when it passed: src/checkout/total.ts:12 fetchRate
+    compare them: variance story --compare outcome --file src/checkout/total.test.ts --name 'total > pays once'
 ```
 
 The likely cause is what one side reached and the other did not. One run holds
