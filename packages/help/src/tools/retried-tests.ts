@@ -105,12 +105,9 @@ function firstLine(message: string | undefined): string | undefined {
 export const retriedTests: Tool<unknown> = {
   name: 'docs_retried_tests',
   description:
-    'The test cases in the latest run of each suite whose attempts ended differently, such as one that ' +
-    'failed and then passed on retry, which its runner reported as passed. Each lists every attempt: ' +
-    'how it ended, how long it ran, and for a failure its frame and the first line of the error. It ' +
-    'speaks of one run. Then the cases the record kept earlier runs of over the same code that passed in one ' +
-    'and threw in another, such as a job re-run green, with how many runs read each end and the command ' +
-    `that compares them. ${RECORDING}; runs nothing.`,
+    'Test cases that ended both ways: attempts of the latest run (failed, then passed on retry) with how ' +
+    'each ended, its duration, frame and first error line; then cases the record kept passing and throwing ' +
+    `runs of over the same code, such as a re-run job. Not a failure rate. ${RECORDING}; runs nothing.`,
   inputSchema: {
     type: 'object',
     properties: {

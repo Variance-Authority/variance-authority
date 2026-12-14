@@ -3023,6 +3023,7 @@
         "QuestionsStoreFile": "interface",
         "QuestionsStoreFiles": "interface",
         "READABLE": "const",
+        "RanBothWays": "interface",
         "RanModule": "interface",
         "RanRegion": "interface",
         "RankedArea": "interface",
