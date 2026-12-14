@@ -99,14 +99,19 @@ export function readingsOf(section: Uint8Array | undefined, index: Uint8Array | 
 }
 
 /**
- * Every case `section` keeps both a passing and a throwing reading of, with
- * the runs each side counts, in one pass over the section; the readings carry
- * how each run ended, so the index is not read.
+ * The first `limit` cases, in code-unit order of id, that `section` keeps both
+ * a passing and a throwing reading of, with the runs each side counts, and how
+ * many such cases it keeps; a case `skip` names is neither. One pass over the
+ * section: the readings carry how each run ended, so the index is not read.
  */
-export function ranBothWays(section: Uint8Array): readonly { readonly id: string; readonly passed: number; readonly threw: number }[] {
+export function ranBothWays(
+  section: Uint8Array,
+  limit: number,
+  skip: readonly string[],
+): { readonly cases: readonly { readonly id: string; readonly passed: number; readonly threw: number }[]; readonly total: number } {
   const read = native()?.casesRanBothWays;
   if (read === undefined) throw new Error(`reading case readings requires the Sense native addon: ${nativeRefusal() ?? 'the loaded addon has no `casesRanBothWays`'}`);
-  return read(buffer(section)!);
+  return read(buffer(section)!, limit, [...skip]);
 }
 
 /**

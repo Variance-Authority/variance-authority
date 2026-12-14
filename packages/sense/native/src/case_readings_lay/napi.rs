@@ -72,11 +72,23 @@ pub struct RanBothWays {
     pub threw: f64,
 }
 
-/// Every case `section` keeps both a passing and a throwing reading of; see `ranBothWays`.
+/// The first cases `section` keeps both a passing and a throwing reading of, and how many it keeps.
+#[napi(object)]
+pub struct CasesRanBothWays {
+    /// bound: the `limit` the caller names
+    pub cases: Vec<RanBothWays>,
+    pub total: f64,
+}
+
+/// The first `limit` cases `section` keeps both a passing and a throwing reading of, apart from `skip`; see `ranBothWays`.
 #[napi(catch_unwind)]
-pub fn cases_ran_both_ways(section: Buffer) -> napi::Result<Vec<RanBothWays>> {
-    ran_both_ways(&section)
-        .map(|found| found.into_iter().map(|(id, passed, threw)| RanBothWays { id, passed: passed as f64, threw: threw as f64 }).collect())
+pub fn cases_ran_both_ways(section: Buffer, limit: u32, skip: Vec<String>) -> napi::Result<CasesRanBothWays> {
+    let skip: HashSet<&str> = skip.iter().map(String::as_str).collect();
+    ran_both_ways(&section, limit as usize, &skip)
+        .map(|(found, total)| CasesRanBothWays {
+            cases: found.into_iter().map(|(id, passed, threw)| RanBothWays { id, passed: passed as f64, threw: threw as f64 }).collect(),
+            total: total as f64,
+        })
         .map_err(napi::Error::from_reason)
 }
 

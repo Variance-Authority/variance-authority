@@ -63,5 +63,12 @@ fn lists_the_cases_kept_both_passing_and_throwing_with_their_runs() {
         ("a.test.ts > passes", &[(3, Some(false))]),
         ("a.test.ts > unseen", &[(1, Some(true)), (1, None)]),
     ]);
-    assert_eq!(ran_both_ways(&kept).unwrap(), vec![("a.test.ts > both".to_owned(), 1, 2)]);
+    assert_eq!(ran_both_ways(&kept, 10, &HashSet::new()).unwrap(), (vec![("a.test.ts > both".to_owned(), 1, 2)], 1));
+}
+
+#[test]
+fn lists_the_first_cases_by_id_and_counts_them_all_apart_from_those_skipped() {
+    let both: &[(u64, Option<bool>)] = &[(1, Some(false)), (1, Some(true))];
+    let kept = section(&[("c", both), ("a", both), ("b", both)]);
+    assert_eq!(ran_both_ways(&kept, 1, &HashSet::from(["a"])).unwrap(), (vec![("b".to_owned(), 1, 1)], 2));
 }

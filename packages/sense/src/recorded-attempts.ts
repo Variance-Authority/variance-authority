@@ -100,8 +100,7 @@ export function recordedAttempts(root: string, limit: number): readonly Recorded
       const taken = takenAt(recording, askCoverageFile(recording, (view) => view.commit));
       const retried = retriedAmong(record, tests);
       const differed = retried?.filter(({ attempts }) => endedDifferently(attempts)) ?? [];
-      const both = ranBothWaysAmong(record, tests, new Set(differed.map(caseKey)));
-      const ran = both === undefined ? {} : { ranBothWays: both.slice(0, limit), ranBothWaysTotal: both.length };
+      const ran = ranBothWaysAmong(record, tests, new Set(differed.map(caseKey)), limit) ?? {};
       if (retried === undefined) return { ...read, ...taken, unkept: true, ...ran };
       return { ...read, ...taken, differed: differed.slice(0, limit), differing: differed.length, retried: retried.length, cases: tests.length, ...ran };
     } catch (error) {
@@ -187,23 +186,29 @@ function retriedAmong(record: Uint8Array, tests: ReturnType<typeof decodeExecuti
 }
 
 /**
- * Every case the readings in `record` hold both a passing and a throwing run
- * of, apart from those `listed` names by {@link caseKey}, in code-unit order
- * of path and then of name; absent where the record keeps no readings. The
- * addon finds them in one pass over the readings section.
+ * The first `limit` cases, in code-unit order of id, that the readings in
+ * `record` hold both a passing and a throwing run of, apart from those
+ * `listed` names by {@link caseKey}, shown in code-unit order of path and then
+ * of name, and how many there are; absent where the record keeps no readings.
+ * The addon finds them in one pass over the readings section.
  */
-function ranBothWaysAmong(record: Uint8Array, tests: ReturnType<typeof decodeExecutionTests>, listed: ReadonlySet<string>): RanBothWays[] | undefined {
+function ranBothWaysAmong(
+  record: Uint8Array,
+  tests: ReturnType<typeof decodeExecutionTests>,
+  listed: ReadonlySet<string>,
+  limit: number,
+): { readonly ranBothWays: readonly RanBothWays[]; readonly ranBothWaysTotal: number } | undefined {
   const { index, readings } = caseSectionsOf(record);
   if (index === undefined || readings === undefined) return undefined;
-  const found = ranBothWays(readings);
-  if (found.length === 0) return [];
-  const named = new Map(tests.map((test) => [test.id, test]));
-  return found
+  const skip = listed.size === 0 ? [] : tests.filter((test) => listed.has(caseKey(test))).map((test) => test.id);
+  const { cases, total } = ranBothWays(readings, limit, skip);
+  const ranBothWaysOf = cases
     .flatMap(({ id, passed, threw }) => {
-      const test = named.get(id);
-      return test === undefined || listed.has(caseKey(test)) ? [] : [{ file: test.file, name: test.name, passed, threw }];
+      const test = tests.find((named) => named.id === id); // at most `limit` lookups
+      return test === undefined ? [] : [{ file: test.file, name: test.name, passed, threw }];
     })
     .sort((left, right) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));
+  return { ranBothWays: ranBothWaysOf, ranBothWaysTotal: total };
 }
 
 /** A case by its file and name, which name one case in one record. */
