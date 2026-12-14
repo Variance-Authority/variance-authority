@@ -4,7 +4,8 @@ Run `variance ask` from the checkout you are asking about. With no question
 it lists the arguments for each one. Source questions use the index
 published by `variance index`. To ask what a test ran, you also need a
 recording with the relevant case data. `containment` reads Git history and
-`concurrent` checks worktrees and, when available, open pull requests.
+`concurrent` checks worktrees and, when a CLI here owns the mainline's host, open
+pull or merge requests.
 The questions read existing evidence without starting a test run.
 
 | You have | Ask |

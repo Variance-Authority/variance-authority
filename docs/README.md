@@ -23,13 +23,13 @@ src/receipt/receipt.ts (type import) → src/checkout/checkout.ts → …
 
 [See the source answer](../examples/checkout-case/artifacts/orientation.txt).
 Before editing the cap line, the Git answer finds another worktree editing that
-same line. Sharing a line is not a conflict, and this answer did not read open
-pull requests:
+same line. Sharing a line is not a conflict, and the shop's origin is a
+repository on the machine, so there are no open proposals to read:
 
 ```text
 worktree ../shop-coupons (coupons)
   same lines: src/pricing/apply-discount.ts 21
-Open pull requests were not read: `gh pr list` failed (exit 1).
+No open proposals to read: the mainline's remote `origin` is a repository on this machine.
 ```
 
 [See the coordination answer](../examples/checkout-case/artifacts/coordination.txt).
