@@ -150,10 +150,14 @@ export function withTestSelection(
   const run = runFor(coverageFile, root, mode);
   const setupId = seamModuleId(configRoot, run, 'setup');
   const runnerId = seamModuleId(configRoot, run, 'case-runner');
-  // Global setup runs outside the worker's case record: each project's
-  // resolved entries are left unprobed (`selectionPlugin`), while what they
-  // import stays eligible for recording in workers.
-  const globalSetup = new Set<string>();
+  // Global setup runs outside the worker's case record. Its declared entries,
+  // and each project's resolved ones (`selectionPlugin`), are left unprobed,
+  // while what they import stays eligible for recording in workers.
+  const globalSetup = new Set(
+    array((config.test as { globalSetup?: string | readonly string[] } | undefined)?.globalSetup)
+      .filter((file): file is string => typeof file === 'string')
+      .map((file) => resolve(configRoot, file)),
+  );
   // What each configuration's global setup read in the controller, read into its inputs as the run is folded.
   const controllerReads = new Map<string, () => void>();
   const chosen = options.include ?? defaultInclude;
