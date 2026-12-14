@@ -526,6 +526,11 @@
   },
   {
     "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/vitest-plugin.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
     "at": "packages/server/src/backend-sqlite.ts",
     "count": 1
   },

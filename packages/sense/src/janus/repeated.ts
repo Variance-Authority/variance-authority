@@ -70,7 +70,7 @@ export interface Repeating {
 const SEAM = fileURLToPath(new URL('../test-selection/case-breaks.cjs', import.meta.url));
 
 /** One line the seam writes, as `case-breaks.cts` reads it back. */
-type Line = ReturnType<typeof caseBreaks.linesOf>[number];
+type Line = NonNullable<ReturnType<typeof caseBreaks.lineOfEnd>>;
 
 /** One run of the split: whether its seam said what it planned, undefined when the run ended before it could; what it said once over, whether it went quiet and whether it exited on its own before its whole deadline, or undefined when it says nothing; and how to set its quiet deadline and stop it. */
 interface Shard {
