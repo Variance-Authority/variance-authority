@@ -262,7 +262,7 @@ ignore the contents and keep the baselines:
 
 ```bash
 npx vitest run    # or: npx jest, npx rstest run
-variance run
+npm exec -- variance run
 ```
 
 The suite passes as it did, having written one capture per subject. `variance
@@ -283,31 +283,25 @@ Print that again from the stored report, or write the page with the images in
 it, with `variance report`:
 
 ```bash
-variance report --format html > .variance/report.html
+npm exec -- variance report --format html > .variance/report.html
 ```
 
-The HTML is one self-contained file that fetches nothing, so it reads the same
-from your machine or a CI artifact. Each subject opens on what changed at its
-own size, and gives you the approved image, the difference and the candidate,
-with a wipe, a blend and a blink between the two.
-
-A run whose observed subjects are all `unchanged`, `ignored` or `new`, with
-every planned subject accounted for, exits `0`. Anything else exits `1`. The
-first run, where `button/save` is `new`, is `0` because nothing moved — and not
-a pass: it stays `new` until you accept it.
+Keep the images beside the report. Open `.variance/report.html` to compare
+the approved image with the candidate. With no baseline, only the
+candidate is available. A first capture of `button/save` can report `new`
+and exit `0` while still awaiting approval. Check the
+[gate](https://variance-authority.dev/docs/gates#the-gate) for instability,
+errors and missing observations.
 
 When the change is the one you meant, approve it:
 
 ```bash
-variance accept button/save
+npm exec -- variance accept button/save
 ```
 
-`accept` takes one or more subject ids, or `--all`. It promotes the image the
-run already produced and never renders one, so there is nothing to regenerate
-and no reason to re-run the suite. Run `variance run` again and the subject
-reports `unchanged`.
-
-From here the loop is: change the component, run the suite, run `variance run`.
+Look for `[accepted] button/save`. Run `npm exec -- variance run` again and
+expect `unchanged` for the same capture. After editing the component, run
+the unit suite again to replace the captures before comparing.
 
 ## Keep the styling a CSS-in-JS teardown removes
 

@@ -164,7 +164,7 @@ directory rather than the working directory.
 | `project` | The label this project's rows are filed under in a shared history store. Required even with no history configured, because rows written under a project nobody chose cannot be re-attributed later. |
 | `profile` | What the run is *capable* of observing: `chromium` resolves computed style, layout and pixels; `jsdom` resolves structure, ARIA and declared style only, and paints nothing. A Storybook loop paints, so it is `chromium`. This is not the engine — that is `browser`, one of `chromium`, `firefox`, `webkit`, defaulting to `chromium`, and the `npx playwright install` above installs its binary. |
 | `viewport` | `width` and `height` in CSS pixels, plus optional `deviceScaleFactor` (default `1`) and `colorScheme`, `light` or `dark` (default `light`). This is the size every story is read at unless the story's own `parameters.variance` sets another. |
-| `timezoneId`, `locale` | The timezone a story's clock reads in and the language its dates and numbers are formatted for. Unset, every story reads in `UTC` and `en-US` rather than in the timezone and language of whichever machine ran it. Set once for the whole run. A story painted under another pair names the moved pair as the cause of what it reports, and a story that formats a date or a number moved its document too. Review the changes and adopt them with `accept --all` ([the first loop](#run-the-first-loop)). |
+| `timezoneId`, `locale` | The timezone a story's clock reads in and the language its dates and numbers are formatted for. Unset, every story reads in `UTC` and `en-US` rather than in the timezone and language of whichever machine ran it. Set once for the whole run. A story painted under another pair names the moved pair as the cause of what it reports, and a story that formats a date or a number moved its document too. Review and accept the affected ids individually ([the first loop](#run-the-first-loop)). |
 | `retention` | `durable` compares against an image a previous run stored, and requires `baselines`. `ephemeral` renders both sides inside one run and keeps neither, and then `baselines` must be absent — a config that sets both is refused rather than silently storing nothing. |
 | `subjects.kind` | `storybook` reads a built story index. The alternatives are `list`, where you write the subject ids down yourself, and `collector`, where the collector module discovers them. |
 | `baselines.kind` | Where approved images live: `directory` is files you commit, `lfs` is the same files through the Git LFS filter, `remote` is a deployment and a token with nothing in the repository. No default — see [baseline placement](placement.md). |
@@ -173,10 +173,11 @@ directory rather than the working directory.
 
 ### Commit the approved images
 
-`.variance/baselines` is what every later run compares against, so it has to be
-tracked and pushed. A run that cannot read it does not fail: it finds nothing,
-reports every story `new`, records what is on screen as the new truth, and
-exits `0`.
+Track and push `.variance/baselines` so the next checkout can read your
+approvals. A missing baseline gives `new` and leaves the candidate awaiting
+approval. If the store cannot be read, fix that error before accepting
+anything. An unexpected set of new subjects is a reason to check the path
+and the checkout.
 
 The trap is the wildcard. `.variance/` also contains a report and candidate
 images that genuinely are per-run junk, and a repository that ignores the whole
@@ -194,17 +195,15 @@ Run `doctor` on the same machine or CI image that will execute the run, then
 collect:
 
 ```bash
-variance doctor --config variance.config.json
-variance run --config variance.config.json
+npm exec -- variance doctor --config variance.config.json
+npm exec -- variance run --config variance.config.json
 ```
 
 `doctor` opens a browser here, measures the asserted fonts inside it, and lists
 which identities the baseline root stores images under and whether this
 machine's is one of them. It makes no network calls, so a remote renderer or
-store is reported as configured and never as working. It exits `2` when no
-browser opens or when the root has no images this machine could compare
-against, and `0` otherwise — a missing font is reported and does not change the
-exit code.
+store is reported as configured. If the browser cannot open, fix the
+launch error before collecting. A different renderer identity is a warning.
 
 The first successful durable run exits `0` and reports the stories as `new`.
 Nothing moved, and an image nobody approved is not a pass either.
@@ -213,7 +212,7 @@ Render the HTML report beside the JSON report so its relative image links
 resolve:
 
 ```bash
-variance report --config variance.config.json --format html > .variance/report.html
+npm exec -- variance report --config variance.config.json --format html > .variance/report.html
 ```
 
 Open it and look at the candidate — the screenshot this run just took. Copy the
@@ -221,8 +220,8 @@ subject id it shows; Storybook subject ids start with `story:`. For a story
 whose Storybook id is `checkout--empty`:
 
 ```bash
-variance accept --config variance.config.json story:checkout--empty
-variance run --config variance.config.json
+npm exec -- variance accept --config variance.config.json story:checkout--empty
+npm exec -- variance run --config variance.config.json
 ```
 
 `accept` makes that candidate the image later runs compare against. The rerun
@@ -230,31 +229,24 @@ exits `0` and reports the story as `unchanged`.
 
 ### Accepting several hundred stories on day one
 
-On the first run every story is `new` and there is nothing to review each one
-against. `--all` promotes every candidate the run produced:
+Review the images before approving them, even when every story is `new`.
+Name the ids you checked. Use `--all` only if you intend to adopt every
+eligible candidate in that report. Inspect any refusals and check the
+baseline files before staging them.
 
-```bash
-variance accept --config variance.config.json --all
-git add -- .variance/baselines
-```
-
-Keep `--all` for that first run and for deliberate re-baselines. It cannot
-distinguish a story nobody has looked at from one that changed, so after setup
-name subject ids, or use `--shape <fingerprint>` to promote one category of
-difference wherever it accounts for the whole change and refuse by name any
-story where something else changed too.
+For a repeated change, [accepting a shape](ignores.md#accepting-a-shape-instead-of-silencing-it)
+limits approval to subjects where the selected differences cover the
+whole change. The usual promotion checks still apply.
 
 ## Running this in CI
 
-The image a browser paints depends on the machine that painted it. Every
-approved image is stored under an identity digest of the renderer, engine,
-platform, device scale factor and fonts. An image stored under a different
-identity is still diffed against, with the moved identity named as the cause of
-every change, and `doctor` exits `2` listing the identities the root does have
-images for.
+The renderer records its engine build, platform, scale and fonts with the
+baseline. A run that finds the baseline compares it across those changes
+and reports the differing fields. A different environment can therefore
+produce many differences at once.
 
-So your laptop and CI never compare against different identities — pick one
-painter and use it for both:
+To keep rendering consistent between your laptop and CI, choose one of
+these arrangements.
 
 - run local and CI through the same pinned container image, and accept images
   from inside it; or

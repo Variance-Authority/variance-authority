@@ -1,12 +1,9 @@
 # Ask a suite that is still running
 
-A finished run left a file. A suite that is still running has not, and what it
-reports exists only in the process that was listening at the time. So start the
-listener first, in its own shell.
-
-That listener is a **vantage**: one process that keeps one run in memory and
-answers at the address it prints. `VARIANCE_AUTHORITY_VANTAGE` passes that
-address to the suite's environment.
+Live evidence belongs to the process listening when the suite ran.
+For Playwright, [configure the reporting fixtures](producers.md#live-journey-and-events)
+and import the extended `test` in the selected specs. Start the watcher
+in its own shell and leave it running.
 
 ```bash
 variance watch                     # prints VARIANCE_AUTHORITY_VANTAGE=…, stays up
@@ -24,11 +21,18 @@ Ask it, from any other shell, with the same address:
 It holds the run in memory and writes nothing down. Stop it and the run is gone.
 ```
 
-`watch` reads no config and can be started in any directory. Start the suite
-with that exact assignment in its environment; an address added after the suite
-started belongs to the next run. Then ask from any shell that can connect to
-it. A question only the watcher answers reads no config; `diff` also reads a
-finished run, and needs a `variance.config.json` or a `--config <path>`.
+Copy the printed assignment to **each** shell that needs the address.
+For example, in a second shell export it before launching the suite.
+In a third shell, export the same value before asking questions. Replace
+the sample address everywhere.
+
+```bash
+export VARIANCE_AUTHORITY_VANTAGE=http://127.0.0.1:64655
+npx playwright test
+```
+
+Watcher-only questions need no config. For `diff`, work in the project
+with its `variance.config.json` or supply `--config <path>`.
 
 ```bash
 variance ask self         --at "$VARIANCE_AUTHORITY_VANTAGE"  # where it listens, what it has

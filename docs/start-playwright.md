@@ -1,41 +1,36 @@
 # Add one observation to a Playwright test
 
-The state you want to review only exists after your test has navigated, logged
-in and waited for it — so keep all of that. This page adds one
-[Variance Authority](README.md) observation and one assertion inside the test
-body, at the point where the page is already right, and the locator you pass
-becomes a subject with a baseline image of its own.
+Keep the navigation, login and waits in your Playwright test. Add a
+[Variance Authority](README.md) observation when the page is ready to
+compare a single locator with its approved baseline.
+
+If the test already reports `new` or `changed`, [review and update that
+test](#review-accept-and-prove-the-rerun). A snapshot update takes a fresh
+capture.
 
 ## What this adds to a suite that already has `toHaveScreenshot`
 
-`expect(locator).toHaveScreenshot()` answers with a pixel count and two images,
-and the only way to act on that answer is to open the images and look.
+The observation compares the captured document, pixels and browser
+accessibility tree separately. If the accessibility tree changes while the
+pixels stay the same, the result is `changed`. You can inspect the ARIA
+snapshots for the same locator on both runs.
 
-This integration answers in the vocabulary of your source instead:
+When the page supplies a component name, [attribution](attribution.md) can
+connect a changed region to that component and its source. The comparison
+also reports differences in the browser, platform, scale or fonts that
+produced the images.
 
-- Each changed region is attributed to the component that rendered it, and to
-  `file:line` when you pass a `SourceIndex` as `source`. That chain — region to
-  box to component to line — is described in [attribution](attribution.md).
-- Pixels, the document, and the browser accessibility tree are kept as separate
-  signals. A change to the accessibility tree that moves no pixel comes back
-  `changed` with zero changed pixels and the before and after ARIA trees
-  retained beside the image.
-- A baseline painted under a different browser, platform, device scale factor,
-  or font stack is compared and names what moved as the cause, rather than
-  leaving a page of changed pixels you have to triage yourself.
-
-You keep `toHaveScreenshot` wherever you already use it. This does not replace
-it or read its baselines.
+You can keep your existing `toHaveScreenshot` assertions. They use their own
+baselines.
 
 ## Before you add the observation
 
-The test must already get a page with a viewport into a deterministic state.
-Choose a locator around the behavior under review, not the whole page.
+Use Node.js 22.15 or newer and a Playwright test with a viewport set.
+Choose a locator around the part of the page you want to review. The test
+should reach the same state each time.
 
-Install the helper and the Chromium binary it paints with. By default Variance
-Authority does not screenshot the live tab: it captures the subtree as a
-document and repaints it through its own Chromium, which is what lets the same
-document be repainted identically later.
+Install the helper and Chromium. By default the helper captures the
+document under the locator and renders it in Chromium.
 
 ```bash
 npm install --save-dev @variance-authority/playwright-test @playwright/test
@@ -44,9 +39,9 @@ npx playwright install chromium
 
 ## Observe the state
 
-Keep `test` and `expect` imported from the suite's existing Playwright package —
-this one exports neither. Add the observation after the test's own navigation,
-actions, and waits:
+Keep your existing Playwright imports. In this example, `cart.spec.ts` has
+one test. Use your own URL and locators, and put the observation after the
+actions and waits that establish the state.
 
 ```ts
 import { test } from '@playwright/test';
@@ -129,51 +124,63 @@ The images a run paints to compare are not baselines, and the fixture keeps them
 out of this directory: they go to `renders/` in [your cache](cache.md), which
 the fixture prunes once in each worker.
 
-A run that cannot read what the last run wrote does not fail — it reports every
-subject `new`. [Baseline placement](placement.md) covers Git LFS and remote
-stores for corpora too large to commit as blobs.
+When no baseline pair exists, the observation is `new` and `assertUnchanged`
+fails. A partial or unreadable pair is a store error, not a new subject.
+[Baseline placement](placement.md) covers Git LFS and remote stores for
+corpora too large to commit as blobs.
 
 ## Review, accept, and prove the rerun
 
-The first run returns `new`, so `assertUnchanged` fails. No approved baseline
-exists for `cart/empty` yet.
+Run the test that displays the state you want to keep. The commands below
+assume one test in `cart.spec.ts` and one Playwright project. In a larger
+suite, add `--grep` with the test title and `--project` with the project name
+to each command. Check which tests ran before you update anything. An update
+can also change other snapshots in the tests you run.
 
-Look at the state the test left the page in:
+```bash
+npx playwright test cart.spec.ts
+```
+
+The first `assertUnchanged` fails with `cart/empty: new` because there is no
+approved baseline. If you already have a baseline and see `changed`, read the
+reason and check the differences, including any change to the browser’s
+accessibility tree.
+
+Inspect the page at the observation step in Playwright’s UI.
 
 ```bash
 npx playwright test cart.spec.ts --ui
 ```
 
-When that is the state you intend to keep, run the same spec with Playwright's
-snapshot update flag:
+Run the test in the UI. Check that the cart is empty and the page has
+finished loading. If the state is wrong, fix the test or the application
+before you update anything.
+
+When the state is right, close the UI and update the snapshot.
 
 ```bash
 npx playwright test cart.spec.ts --update-snapshots=changed
 ```
 
-Variance Authority reads this flag from `TestInfo` and promotes candidates only
-under `all` or `changed`. With no flag, Playwright's field reads `missing`, and
-this integration treats that as no approval at all.
+**The update takes a fresh capture.** It saves the image that this run
+produces, including the first baseline for a new state. The helper accepts
+updates in `changed` and `all` modes. Playwright’s default `missing` mode
+leaves these baselines alone. The [CLI approval
+command](start.md#run-the-first-review-loop) applies to a separate report.
 
-Prefer `changed` over `all` here, and name the spec file. `all` rewrites every
-snapshot the run touches, including `toHaveScreenshot` baselines that matched;
-`changed` rewrites only the ones that already disagree, and the file argument
-keeps the run to the test you just reviewed. Either one promotes the Variance
-Authority candidate.
+Open the [newly written image and metadata](#where-the-baseline-is-written).
+Check `cart/empty-chromium.webp` and its `.json` file before you commit
+either. If the capture differs from what you intended, correct the cause
+and review the replacement.
 
-The accept run promotes the image that run painted, returns `unchanged`, and
-passes. Open the `.webp` it wrote before you commit it: that file and its `.json`
-are the two files that will appear in your pull request.
-
-Run the suite normally once more:
+Run the same test again without the update flag.
 
 ```bash
-npx playwright test
+npx playwright test cart.spec.ts
 ```
 
-The same state now returns `unchanged`. When a later run returns `changed`, read
-the regions it names and decide whether the change was intended; accepting it
-takes the same explicit update flag.
+For a stable state, the observation now returns `unchanged` and the
+assertion passes.
 
 ## Go deeper
 

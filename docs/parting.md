@@ -23,18 +23,19 @@ lines show its effects.
 
 ## Run it
 
-`partingOf` ships in `@variance-authority/core`. Reading a React component's
-inputs needs `@variance-authority/react`, and this example mounts the component
-in jsdom with `@variance-authority/unit-test`:
+Use a Vitest project configured for React, JSX and jsdom. This example
+compares two renders of the same subject. For distinct subjects, such
+as two variants of an experiment, use `partingOf(before, after, 'elsewhere')`.
+The installation below assumes the project already has React and React DOM.
 
 ```bash
 npm install --save-dev @variance-authority/core @variance-authority/react \
   @variance-authority/unit-test jsdom
 ```
 
-The example is written for Vitest. It runs the same under Jest or Rstest in a
-jsdom environment, with `expect` and `test` taken from Jest's globals or
-`@rstest/core` instead of `vitest`.
+Save the test as `parting.test.tsx`. Run `npx vitest run parting.test.tsx`
+and check that the test reports a difference in the inputs. Jest and
+Rstest can use the same jsdom setup with their respective test imports.
 
 ```tsx
 // parting.test.tsx — jsdom environment
@@ -270,9 +271,8 @@ reference](https://variance-authority.dev/reference/packages/react).
 - **It does not locate the hook in your source.** `useState #0` is a call
   position, not a `file:line`. Naming the fork is the job. A tool that then reads
   the component to work out which state that is starts from that position.
-- **It gives no verdict.** A **verdict** is the pass-or-fail a run reports:
-  `compare` reports what changed and `judge` decides whether anyone should mind.
-  A parting is an explanation and joins neither. It also accepts two readings of
+- **It gives no verdict.** The parting explains observed differences.
+  It leaves approval to the reviewer. It also accepts readings of
   two different subjects, because two variants of an experiment are two subjects
   on purpose — mark that by passing `'elsewhere'` as its third argument, and it
   will not call the difference a flake.

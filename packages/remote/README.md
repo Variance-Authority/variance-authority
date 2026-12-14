@@ -9,9 +9,9 @@ Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt)
 
 ## What this is for
 
-Screenshot comparison is only valid between images painted by the same machine
-and the same browser build. The usual way to get that is to pin your entire test
-pipeline inside one container and pay for it on every job.
+Two images from different machines can be compared. A different browser
+build or font stack can also make unchanged code look different. Pinning
+the renderer keeps those inputs consistent across jobs.
 
 This package lets you pin only the part that needs pinning. You run a small HTTP
 server on the machine that owns the pixels — or on the machine that owns the
@@ -86,7 +86,7 @@ the suite — replace the host with your proxy's:
 ```
 
 ```bash
-variance run
+npm exec -- variance run
 ```
 
 `renderer` is mutually exclusive with `browser`: a config naming both is
@@ -183,10 +183,12 @@ defaults to absent, which means the socket is the only gate.
 }
 ```
 
-Approval writes through the same endpoint, so no baseline commit is involved:
+After a [CLI run and review](https://variance-authority.dev/start#run-the-first-review-loop),
+replace `Button/primary` with the id you checked. Acceptance writes through
+the configured endpoint.
 
 ```bash
-variance accept Button/primary
+npm exec -- variance accept Button/primary
 ```
 
 ### Connecting by hand
@@ -344,10 +346,10 @@ Every failure mode **throws**; none is translated into a missing baseline:
 | a bare `null` body | a miss |
 | a baseline with no `comparable` field | a comparable baseline |
 
-They share one safety boundary. A subject with no baseline gets the verdict
-`new`, and `new` records what is on screen as the baseline. So a network blip
-read as a miss does not just skip a check — it **destroys the thing the check
-was against, and reports success while doing it.**
+A successful lookup that finds no baseline gives `new`. The candidate
+remains unapproved. If the service is unavailable, treating that failure
+as a miss could lead someone to approve a replacement for an existing
+baseline. Restore the connection and retry the lookup.
 
 The one exception is the render cache, which decides nothing: a cache
 lookup that fails is a miss, and the run repaints. It is slower, not wrong.

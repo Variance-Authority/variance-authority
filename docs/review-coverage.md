@@ -80,15 +80,14 @@ tests once with your usual command, then name a source file they import, in
 place of `src/index.ts`:
 
 ```bash
-variance covering --file src/index.ts
+npm exec -- variance covering --file src/index.ts
 ```
 
-On the first run it says it is building its [source index](source-index.md) from the checkout;
-that line is expected. Then it prints the suite, `unit (unit):`, the file with
-how many recorded ranges and named tests reached it, and how long ago that run
-landed. Named tests on the file mean the wrap recorded them; no line for `unit`
-means the tests ran without the wrap. On your machine the record is kept under
-`node_modules/.cache/`, not under `.variance/`.
+Look for `unit (unit):` and the named tests that reached your file. If
+`unit` is missing, check the suite name, the cache you're reading and
+whether the wrapped run wrote a record there. The default cache is
+`node_modules/.cache/variance-authority`. If the suite appears without
+named cases, check whether the runner recorded individual cases.
 
 ## Add the job
 
@@ -187,10 +186,10 @@ Both are inputs of the `review` job's step:
 holds code no test ran. Name the `review` job as a required check in your branch rule, and
 such a pull request cannot merge until a test runs it.
 
-`badge` publishes, on every push to the default branch, the share of regions
-your tests ran: a region is a function, a branch, or a run of statements with no
-decision in it, so the figure is lower than line coverage. The action pushes it
-as one file to the git ref `refs/badge/<default-branch>`, replaced each time, for
+On every push to the default branch, `badge` publishes the share of regions
+your tests ran. A region is a function, a branch or a run of statements with
+no decision in it. The percentage can be above or below line coverage.
+The action replaces one file at the Git ref `refs/badge/<default-branch>` for
 a [shields.io](https://shields.io/badges/endpoint-badge) endpoint badge. The
 `review` job counts the figure and hands it on; the `post` job pushes it, so give
 that one `contents: write` beside `pull-requests: write`. Put the badge in your README

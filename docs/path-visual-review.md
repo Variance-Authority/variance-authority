@@ -1,14 +1,11 @@
 # Review a visual change
 
-A screenshot suite tells you that pixels differ. A change report from
-[Variance Authority](README.md) tells you three more things: which rows content
-only moved down, and which your edit drew; what kind of change each region is,
-strong or faint, shape or colour; and which component, place in the page and
-source line each region comes from. This page shows the three on one recorded run, then orders the steps that
-get the same report out of your own suite and a build that gates on it.
-
-Every step runs on your own build machine, against baselines in your own
-repository, and links the page that owns it.
+To review a change with [Variance Authority](README.md), start with
+the [integration that captures the state](#1-connect-the-harness-that-already-reaches-the-state).
+If you already have a [saved report](explain-variance.md#start-from-the-report),
+use the example below to distinguish a change to a component from the
+content it pushed down the page. Component names and source lines depend
+on the [attribution available](attribution.md).
 
 ## What a change report gives you
 
@@ -143,12 +140,10 @@ its options.
 
 ## 1. Connect the harness that already reaches the state
 
-Whichever tool already puts the app in the state you want to review — a
-Playwright spec, a built Storybook, a served route, a jsdom unit test, Vitest
-browser mode or Rstest — has a guide that ends the same way: that state gets a
-baseline you approved, and a later run that moves pixels reports what drew
-them. Adopt one harness at a time, and keep the `toHaveScreenshot` assertions
-that already work.
+Use the harness that already prepares the UI. A CLI run produces a report
+for review. A visual assertion in Playwright or Vitest Browser returns
+evidence to the test. Each has its own [approval procedure](start.md#run-the-first-review-loop).
+Keep the assertions that already work.
 
 [Choose your integration](start.md)
 
@@ -164,19 +159,17 @@ component or leaked state moved it — evidence, never a retry.
 
 ## 3. Read a change down to the line that drew it
 
-A pixel count cannot be assigned to anybody. Attribution turns it into the
-report above: a region, the component that rendered it, its place in the page,
-and the source line it was written at, so a reviewer opens the file instead of
-the image.
+If a region includes a component and source line, inspect the declaration
+and the inputs of that instance. If the region has only coordinates, check
+what the capture and build supplied before attributing it to a component.
 
 [From a pixel to a line](attribution.md)
 
 ## 4. Explain what the line does not
 
-The run keeps each state's text, accessibility tree, layout, styles and pixels
-apart, and each is one reading of it. Sometimes the component is known and the
-reason is not: an input changed, the layout moved while the pixels did not, or
-the region was never the subject. One table says which reading answers each.
+Check the [readings available in this report](information.md#the-named-evidence-producers).
+The layout can change while the pixels agree. A comparison of browser
+accessibility trees is available only when the producer measured it.
 
 [Explain variance](explain-variance.md)
 

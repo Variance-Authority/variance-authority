@@ -28,12 +28,12 @@ function NavigationLinks({ current, context }: {
     href === current ||
     (href === "/reference/packages" && current.startsWith("/reference/packages/"));
 
-  const links = (items: readonly { href: string; label: string }[], primary = false) => (
+  const links = (items: readonly { href: string; label: string; fragment?: string }[], primary = false) => (
     <ul className="space-y-0.5">
       {items.map((item) => (
         <li key={item.href}>
           <Link
-            href={item.href}
+            href={`${item.href}${item.fragment ?? ""}`}
             aria-current={active(item.href) ? "page" : undefined}
             className={`block rounded-md border-l-2 px-3 py-2 text-sm leading-5 transition-colors ${
               active(item.href) || (primary && item.href === context?.href)

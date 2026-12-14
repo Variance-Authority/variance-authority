@@ -265,13 +265,13 @@ baselines it stores, reviewers it staffs, a managed device fleet — is set out 
 
 ## Start without replacing anything
 
-With no approved baseline, the first durable run reports `new`, never green:
-nothing has been approved, so nothing can be unchanged. For a signal before
-anyone owns a baseline, set `"retention": "ephemeral"` in the run config — the
-run renders two revisions in one process, compares them against each other, and
-keeps neither image. A single-revision inspection can report structure,
-accessibility, token or locale evidence without deciding a visual verdict at
-all.
+Without a baseline, a durable CLI run reports `new`. It can
+[exit successfully](gates.md#the-gate) and still need
+[approval](start.md#run-the-first-review-loop). If the collector supplies
+both a before and an after document, `"retention": "ephemeral"` compares
+them in one run and keeps neither image. A single-revision inspection can
+report structure, accessibility, token or locale evidence without a
+visual verdict.
 
 Choose that composition when the immediate value is attribution or inspection,
 and add durable baselines once someone owns the review boundary.

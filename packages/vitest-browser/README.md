@@ -162,42 +162,31 @@ explicitly for any baseline you expect to keep.
 
 ## Run it and approve the first baseline
 
-```bash
-npx vitest run
-```
-
-The first run has nothing to compare against, so the assertion fails with:
-
-```
-save-button/disabled: new — no baseline under this renderer; nothing to compare against
-```
-
-Approve with the flag you already type for the snapshots in the same suite:
+Run the intended test and inspect the state before updating. With the default
+plugin settings, scope `-u` to the file and test you reviewed:
 
 ```bash
-npx vitest run -u
+npx vitest run SaveButton.test.tsx -t 'save button, disabled' -u
 ```
 
-That promotes the image this run already painted rather than painting a second
-one, so the bytes that became the baseline are the bytes the run produced. The
-run it wrote during still fails and still exits non-zero: the assertion had
-already made its verdict on a subject with no baseline, and writing one
-afterwards does not turn that verdict into a pass. Open the PNG it wrote under
-`.variance/baselines` before you commit it — that review is the approval. Run the
-suite again and the subject reports `unchanged`.
+The update takes a **fresh capture** and may still fail the assertion because
+the plugin returns the original verdict. Inspect the written `.webp` and
+`.json` under `.variance/baselines`, then rerun the same test without `-u`:
 
-`--update` reaches every selected test and adopts what `variance accept --all`
-adopts: every changed candidate, whatever identity painted its baseline. Set
-`accept: false` on the plugin to keep baselines out of `--update` altogether, or
-`accept: true` for a job whose whole purpose is to write them, which adopts
-every image it painted.
+```bash
+npx vitest run SaveButton.test.tsx -t 'save button, disabled'
+```
+
+Expect `unchanged` and a passing assertion. An explicit `accept` option can
+override Vitest's flag. The [browser workflow](https://variance-authority.dev/start/vitest-browser#run-the-first-review-loop)
+walks through the first review and its limits.
 
 ### Commit the baselines
 
-The baseline directory is ordinary tracked files, and it is how CI finds the
-approved state. A run that cannot read what the last run wrote does not fail —
-it reports every subject `new`. If your repository ignores `.variance/`, exclude
-its contents rather than the directory, so git still descends into it:
+Track the baseline directory so CI can read the approved state. A missing
+baseline gives `new`. If you expected one, check the path and checkout.
+If your repository ignores `.variance/`, exclude the contents so Git can
+still find the baseline directory.
 
 ```gitignore
 .variance/*
