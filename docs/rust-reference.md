@@ -121,9 +121,10 @@ through `CARGO_BIN_EXE_<name>`, is charged with what that process ran too, even
 when it aborts. A process started with a cleared environment does not know where
 to write its counters, so what it ran is not charged.
 
-What runs as the crate compiles, such as a `const fn` evaluated in a `const` or
-a `macro_rules!` macro, is charged to every test of each target that compiled
-its file, so an edit to it selects them all.
+An edit to code used during compilation, such as a `const fn` evaluated in a
+`const` or a `macro_rules!` macro, selects every test target that compiled its
+file. When you ask `variance covering` for cases, it reports reach measured by
+runtime counters.
 
 [What a skipped test promises](selection-safety.md) states the rule for every
 runner.

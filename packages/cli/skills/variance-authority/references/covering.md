@@ -40,8 +40,10 @@ shown; the next 2: `variance covering --file src/total.ts --offset 10`.``, with
 `--suite` named when several suites answered. `--limit` and `--offset` page it
 as they page every `ask` listing. `--format json` names every case and range.
 
-A line lands on the regions an edit to it charges, the same ones `variance
-select` reads, so the list is what a selection over your edit would run.
+A line lands on the recorded regions `variance select` charges for an edit.
+`covering` names the cases that entered those regions. Selection also reads a
+test file's recorded inputs. Editing a Cargo compilation input can keep a
+target whose cases never entered it at runtime.
 `--line <a>-<b>` asks a run of lines and lands on every region one of them is
 charged to. `--function` takes the name the record writes for a function,
 `Cart/total` for a method, or a scope that holds recorded functions: `Cart`
