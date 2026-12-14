@@ -256,12 +256,14 @@ describe('variance proves', () => {
     expect(answered.err).toContain('no test of test/total.check.mjs can be asked: adds: more than one suite recorded the test');
   });
 
-  it('judges a recorded break and names an unreadable sibling suite', async () => {
+  it.each([false, true])('judges a recorded break and names an unreadable sibling suite (sibling re-recorded: %s)', async (rerecorded) => {
     const root = await recorded({}, ['integration', 'unit']);
     caseOnlyUnit(root);
     const before = snapshot(root);
+    const args = rerecorded ? ['--case-only-suite', 'unit'] : [];
+    const command = records('adds', 'test/total.check.mjs', { suite: 'integration', args });
 
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--source', 'src/total.mjs', '--', ...records('adds', 'test/total.check.mjs', { suite: 'integration' })]);
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--source', 'src/total.mjs', '--', ...command]);
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toContain('1 test, 1 region');

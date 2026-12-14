@@ -15,6 +15,7 @@
 // runner does for a file some of whose tests it did not run. It records each
 // test's one attempt as a runner does: how it ended and, when the check died on
 // an uncaught error, its name, its message and the first frame inside the checkout.
+// With `--case-only-suite`, it also leaves a sibling record with cases and no coverage.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -36,6 +37,7 @@ for (let at = args.indexOf('--also'); at !== -1; at = args.indexOf('--also')) {
 const name = take('--name');
 const exit = take('--exit');
 const suite = take('--suite');
+const caseOnlySuite = take('--case-only-suite');
 const unbrokenAt = args.indexOf('--unbroken-only');
 const unbrokenOnly = unbrokenAt !== -1;
 if (unbrokenOnly) args.splice(unbrokenAt, 1);
@@ -100,7 +102,7 @@ const committed = (file) => spawnSync('git', ['show', `HEAD:${file}`], { cwd: ro
 const asCommitted = () => Object.keys(declared).filter(seenBy).every((file) => readFileSync(join(root, file), 'utf8') === committed(file));
 if (unbrokenOnly && !asCommitted()) process.exit(exit === undefined ? status ?? 1 : Number(exit));
 const { instrumentationId } = await import(process.env.PROVES_SENSE_INSTRUMENT);
-const { encodeAsSetExecutionIndex, landCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } = await import(process.env.PROVES_SENSE_TEST_SELECTION);
+const { encodeAsSetExecutionIndex, landCases, recordOfCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } = await import(process.env.PROVES_SENSE_TEST_SELECTION);
 const tests = cases.map(({ id, name, stopped }) => ({ id, file: testFile, name, stopped }));
 const modules = Object.entries(declared).filter(([file]) => seenBy(file)).map(([file, regions]) => {
   const cut = sourceCut(readFileSync(join(root, file), 'utf8'), join(root, file), 'presence');
@@ -132,4 +134,9 @@ writeFileSync(shard, withCaseSections(readFileSync(at), { index: encodeAsSetExec
 }, modules.map(({ rows }) => Uint32Array.from(rows, ({ row }) => row.owner ?? none))) }));
 const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: [{ file: testFile, complete }], attempts: cases.map(({ attempt }) => attempt) } }]);
 writeFileSync(at, withCaseSections(readFileSync(at), sections));
+if (caseOnlySuite !== undefined) {
+  const sibling = testCoverageFile(root, { suite: caseOnlySuite });
+  mkdirSync(dirname(sibling), { recursive: true });
+  writeFileSync(sibling, recordOfCases({ index: encodeAsSetExecutionIndex({ tests, modules: [] }) }));
+}
 process.exit(exit === undefined ? status ?? 1 : Number(exit));

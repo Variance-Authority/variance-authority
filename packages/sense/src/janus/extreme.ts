@@ -11,7 +11,7 @@ import { instrumentModeOf } from '../instrument/identity.js';
 import type { Block } from '../instrument/index.js';
 import type { WalkMode } from '../instrument/spliced.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { eachTestRan, testsRan } from '../journeys.js';
+import { eachTestRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanModule, NativeRanRegion, NativeTestRan } from '../native-journeys.js';
 import { failedAttempt } from '../recorded-attempts.js';
 import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
@@ -73,10 +73,7 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
     let held = 0;
     let entered = false;
     let last: RunEnd['last'];
-    // `name` chooses by what a name contains when none is exact, so the test a run recorded is the asked one only when it is called what the asked one is.
-    for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
-      const { test } = ran;
-      if (test == null || test.name !== asked.name || test.file !== asked.file) continue;
+    for (const { ran, recording } of replayRecords(root, file, asked, cacheRoot)) {
       const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
       const named = casesNamed(index, asked);
       const tried = keptAttemptsOf(attempts, index, named.map(({ id }) => id));
@@ -135,8 +132,7 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
   const modules: ModuleRead[] = [];
   let read = false;
   let whole = true;
-  for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
-    if (ran.test?.name !== asked.name || ran.test.file !== asked.file) continue;
+  for (const { ran, recording } of replayRecords(root, file, asked, cacheRoot)) {
     read = true;
     const one = askCoverageFile(recording, (coverage) => readIn(coverage, several ? { ...ran, modules: [] } : ran, asked.file));
     if (one === undefined) whole = false;
@@ -146,6 +142,13 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
     }
   }
   return read && whole ? { preconditions, modules } : undefined;
+}
+
+/** The exact case in each readable suite of one replay. A case-only suite cannot answer what the case read or how it was judged. */
+function replayRecords(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): { ran: NativeTestRan; recording: string }[] {
+  return eachTestRan(root, file, [asked.name], { cacheRoot, reportCaseOnly: true }).flatMap(({ ran: [one], recording }) =>
+    one?.test?.name === asked.name && one.test.file === asked.file ? [{ ran: one, recording }] : [],
+  );
 }
 
 /** What a test of `file` read in one recording, from what it ran there. Undefined when the file's run did not finish there. */
