@@ -58,6 +58,30 @@ describe('variance proves under Jest', () => {
     ]);
   }, 120_000);
 
+  it('keeps the failure of a case that ended before a run of its own reached its deadline', async () => {
+    const answer = rowsOf(await proves('test/deadline.case.ts', 'src/ready.ts'));
+
+    expect(answer.filter((row) => row.includes('function ready'))).toEqual([
+      expect.stringMatching(/function ready {2}returns nothing {2}1\/2 failed: 1 at test\/deadline\.case\.ts:4; 1 hung$/u),
+    ]);
+  }, 120_000);
+
+  it('keeps an exhausted retry as failed and a pending one as hung', async () => {
+    const answer = rowsOf(await proves('test/deadline-retry.case.ts', 'src/ready.ts'));
+
+    expect(answer.filter((row) => row.includes('function ready'))).toEqual([
+      expect.stringMatching(/function ready {2}returns nothing {2}1\/2 failed: 1 at test\/deadline-retry\.case\.ts:7; 1 hung$/u),
+    ]);
+  }, 120_000);
+
+  it('keeps verdicts from an exhausted describe retry and from a setup failure Jest does not retry', async () => {
+    const answer = rowsOf(await proves('test/deadline-describe.case.ts', 'src/ready.ts'));
+
+    expect(answer.filter((row) => row.includes('function ready'))).toEqual([
+      expect.stringMatching(/function ready {2}returns nothing {2}2\/3 failed: 1 at test\/deadline-describe\.case\.ts:15, 1 at test\/deadline-describe\.case\.ts:9; 1 hung$/u),
+    ]);
+  }, 120_000);
+
   it('does not judge two tests of one name that each ran to its end, since Jest\'s report does not say which of them failed', async () => {
     const answer = rowsOf(await proves('test/twice.case.ts', 'src/greet.ts'));
 

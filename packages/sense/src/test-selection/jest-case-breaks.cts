@@ -45,6 +45,12 @@ interface CircusState {
 /** Where `jest.retryTimes` leaves what jest-circus reads as it starts a block. */
 const RETRY = { times: Symbol.for('RETRY_TIMES'), immediately: Symbol.for('RETRY_IMMEDIATELY'), wait: Symbol.for('WAIT_BEFORE_RETRY') };
 
+/** The individual retry budget Jest reads from this test realm. */
+function retryLimit(): number {
+  const realm = globalThis as Record<symbol, unknown>;
+  return Number.parseInt(String(realm[RETRY.times]), 10) || 0;
+}
+
 /** One planned case here, its attempts counted, the one it runs next, and its body while the seam's stands in for it. */
 interface Planned extends PlannedCase {
   repeat: number;
@@ -81,7 +87,7 @@ function repeatCases(register: (handler: (event: CircusEvent, state: CircusState
    */
   const collected = (root: Block, state: CircusState): void => {
     const realm = globalThis as Record<symbol, unknown>;
-    const retried = Number.parseInt(String(realm[RETRY.times]), 10) > 0;
+    const retried = retryLimit() > 0;
     let [count, most] = [0, 0];
     const visit = (block: Block, beside: boolean): void => {
       const held = beside || state.describeRetryOptions?.has(block) === true;
@@ -219,4 +225,4 @@ function repeatCases(register: (handler: (event: CircusEvent, state: CircusState
   };
 }
 
-export = { repeatCases };
+export = { repeatCases, retryLimit };
