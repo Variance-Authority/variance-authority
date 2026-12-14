@@ -4132,7 +4132,6 @@
         "armStarts": "function",
         "armWords": "function",
         "askedForStories": "function",
-        "chargeText": "function",
         "compareOutcomes": "function",
         "compareReadings": "function",
         "drawRoute": "function",
