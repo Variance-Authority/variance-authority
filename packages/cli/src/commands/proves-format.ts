@@ -95,7 +95,8 @@ export function protectionText({ file, test, source, tests, left, regions, regio
     ...(regions.some(({ unjudgedCases }) => unjudgedCases !== undefined) ? [
       '',
       'Replay the edited source with the original test runner and select the recorded case.',
-      'For a Cargo libtest case, use plain `cargo test`. Keep the original Cargo options and target flags. Pass the recorded case name before `-- --exact`.',
+      'For a Cargo libtest case, use plain `cargo test`. Keep the original Cargo build options.',
+      'Select its Cargo package and libtest target, such as `--lib` or `--test <target>`. Pass the recorded case name before `-- --exact`.',
     ] : []),
     '',
     LIMIT,
