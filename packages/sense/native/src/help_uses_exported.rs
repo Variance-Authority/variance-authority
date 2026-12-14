@@ -51,9 +51,9 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     let landed = landed(asking, paths, &exports);
     if let Some(consumer) = asking.consumer {
         let sites = declarations.iter().zip(&read.groups).map(|((_, held), group)| {
-            (exported_at(held), namesake_sites(held, paths, &landed, group))
+            (exported_at(held), namesake_sites(held, paths, &landed, group), Vec::new())
         });
-        return Ok(super::consumer::answer(asking, consumer, sites))
+        return Ok(super::consumer::answer(asking, consumer, sites, &super::consumer::no_import(name, consumer)))
     }
     // Asked for no file, the lead is the declaration most places import by name, then the most that may read it, then the first in file order.
     if file.is_none() {
