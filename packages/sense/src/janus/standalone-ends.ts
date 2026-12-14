@@ -11,7 +11,7 @@ const endedIn = (cache: string): string => join(cache, 'standalone-ends');
 
 type FailureRow = Parameters<ReturnType<typeof standalone.failureWriter>>[0];
 
-/** Give a standalone break a private directory for early outcomes. Jest writes its terminal failures here. */
+/** Give a standalone break a private directory for early outcomes, where the Jest seam writes terminal failures. */
 export function standaloneEndEnv(cache: string): Record<string, string> {
   return { [standalone.ENDS_VARIABLE]: endedIn(cache) };
 }
