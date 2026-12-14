@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 use napi_derive::napi;
 
 use crate::journey_compose::{chosen, declared};
+use crate::journey_grade::{grade_scopes, keyed, Cell, next_of, rank_of, reach_rank, Inner, Levels, ScopeGrades, GRADES};
 use crate::journey_journal::STOPPED;
 use crate::journey_read::Journey;
 use crate::order::code_unit;
@@ -39,6 +40,8 @@ pub struct ScopeAsk {
     pub storied: Vec<String>,
     /// The files a kept `proves` verdict judged.
     pub judged: Vec<String>,
+    /// The grade the scopes are asked against; absent, the asked scope and the level directly below it are listed.
+    pub target: Option<String>,
 }
 
 #[napi(object)]
@@ -47,6 +50,19 @@ pub struct ScopeRow {
     pub name: String,
     /// The path the record reads the function by, as `regionKey` keys it.
     pub path: String,
+    pub start_line: u32,
+    pub end_line: u32,
+    /// The grade the record alone gives the function.
+    pub grade: String,
+    /// The requirement it still misses: `enter`, `half`, `every` or `breaks`.
+    pub next: String,
+    /// The regions no case entered, for a function that has some, the first `limit`.
+    /// bound: the `limit` the caller asked for
+    pub missing: Vec<ScopeMissing>,
+}
+
+#[napi(object)]
+pub struct ScopeMissing {
     pub start_line: u32,
     pub end_line: u32,
 }
@@ -95,6 +111,8 @@ pub struct ScopeRead {
     pub stopped: Vec<String>,
     /// How many of its cases stopped.
     pub stopped_cases: u32,
+    /// The grade of the scope asked and of the scopes under it.
+    pub grades: ScopeGrades,
 }
 
 struct Function {
@@ -108,6 +126,8 @@ struct Function {
     storied: bool,
     /// Whether it is in the area: under a folder always, under a test when one of its cases entered it.
     asked: bool,
+    /// The regions inside it that no function inside it holds, by the hash of the way the record names them.
+    inner: HashMap<u64, Inner>,
 }
 
 #[derive(Default)]
@@ -117,6 +137,47 @@ struct File {
     tests: HashMap<u32, u32>,
     /// Whether it is in the area, as a function is.
     asked: bool,
+    /// Whether a case entered the module's own code; absent when the record holds no region of it.
+    top: Option<bool>,
+    /// The regions of the module's own code, as a function holds its own.
+    top_inner: HashMap<u64, Inner>,
+}
+
+/// Gives each region the function around it, the innermost, and the module's own code the rest.
+fn nest(cells: &mut [Cell], frames: bool, functions: &mut [Function], state: &mut File) {
+    let mut order: Vec<usize> = (0..cells.len()).collect();
+    // A function opens before any region that shares its lines, so the region falls inside it.
+    order.sort_unstable_by(|&a, &b| cells[a].start.cmp(&cells[b].start).then(cells[b].end.cmp(&cells[a].end)).then(cells[b].function.is_some().cmp(&cells[a].function.is_some())).then(a.cmp(&b)));
+    let mut stack: Vec<usize> = Vec::new();
+    for at in order {
+        let cell = &cells[at];
+        if cell.module {
+            state.top = Some(state.top.unwrap_or(false) | cell.entered);
+            continue;
+        }
+        while stack.last().is_some_and(|&top| cells[top].end < cell.end || cells[top].start > cell.start) {
+            stack.pop();
+        }
+        if cell.function.is_some() {
+            stack.push(at);
+            continue;
+        }
+        let into = match stack.last() {
+            Some(&top) => match cells[top].function {
+                Some(Some(function)) => Some(&mut functions[function].inner),
+                _ => None,
+            },
+            None => Some(&mut state.top_inner),
+        };
+        if let Some(into) = into {
+            let region = Inner { start: cell.start, end: cell.end, entered: cell.entered };
+            if frames {
+                into.entry(cell.key).and_modify(|one| one.entered |= region.entered).or_insert(region);
+            } else if let Some(one) = into.get_mut(&cell.key) {
+                one.entered |= region.entered;
+            }
+        }
+    }
 }
 
 /// Whether what `ran` ran is in the area: under a folder always, a function or file no case ran included; under a
@@ -221,6 +282,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
             let mut sets: HashMap<u32, Vec<u32>> = HashMap::new();
             // A callback shares its name and path with its siblings: the nth of them is the nth in every record.
             let mut seen: HashMap<(u32, u32), u32> = HashMap::new();
+            let mut cells: Vec<Cell> = Vec::new();
             for region in journey.regions(module)? {
                 if !sets.contains_key(&region.called) {
                     sets.insert(region.called, journey.members(region.called)?);
@@ -230,12 +292,25 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
                 // Counted over every region, as `regionAddresses` numbers an address.
                 let nth = seen.entry((region.name, region.path)).or_default();
                 *nth += 1;
-                if !region.source || journey.text(region.kind)? != "function" {
+                let nth = *nth;
+                let kind = journey.text(region.kind)?;
+                if region.source {
+                    cells.push(Cell {
+                        start: region.start,
+                        end: region.end,
+                        key: keyed(kind, journey.text(region.name)?, journey.text(region.path)?, nth),
+                        entered: in_area(&asked, cases.iter().copied()) && !cases.is_empty(),
+                        function: None,
+                        module: kind == "module",
+                    });
+                }
+                if !region.source || kind != "function" {
                     continue;
                 }
+                let framed_here = cells.len() - 1;
                 let name = journey.text(region.name)?;
                 let path = journey.text(region.path)?;
-                let key = (file.to_owned(), name.to_owned(), path.to_owned(), *nth);
+                let key = (file.to_owned(), name.to_owned(), path.to_owned(), nth);
                 let at = match by_path.get(&key) {
                     Some(&at) => at,
                     None if frames => {
@@ -250,6 +325,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
                                 tests: HashSet::new(),
                                 storied: false,
                                 asked: false,
+                                inner: HashMap::new(),
                             });
                             functions.len() - 1
                         });
@@ -257,8 +333,12 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
                         by_path.insert(key, at);
                         at
                     }
-                    None => continue,
+                    None => {
+                        cells[framed_here].function = Some(None);
+                        continue;
+                    }
                 };
+                cells[framed_here].function = Some(Some(at));
                 let function = &mut functions[at];
                 function.asked |= in_area(&asked, cases.iter().copied());
                 for &case in cases {
@@ -269,6 +349,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
                     function.storied |= told[case as usize];
                 }
             }
+            nest(&mut cells, frames, &mut functions, state);
             state.asked |= in_area(&asked, ran.iter().copied());
             let mut per_test: HashMap<u32, u32> = HashMap::new();
             for case in ran.into_iter().filter(|&case| in_area(&asked, std::iter::once(case))) {
@@ -283,6 +364,17 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     // Under a test, the area is what its cases entered: a function or file they did not is not in it.
     functions.retain(|function| function.asked);
     files.retain(|_, state| state.asked);
+
+    // Each file's functions by rank, and its own code as one more of them.
+    let mut ranked: HashMap<String, Vec<usize>> = HashMap::new();
+    for function in &functions {
+        ranked.entry(function.file.clone()).or_default().push(reach_rank(!function.tests.is_empty(), &function.inner));
+    }
+    for (file, state) in &files {
+        if let Some(top) = state.top {
+            ranked.entry(file.clone()).or_default().push(reach_rank(top, &state.top_inner));
+        }
+    }
 
     let total = functions.len() as u32;
     let mut unrun = 0;
@@ -345,8 +437,17 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     let rows = functions
         .into_iter()
         .take(ask.rows as usize)
-        .map(|function| ScopeRow { file: function.file, name: function.name, path: function.path, start_line: function.start, end_line: function.end })
+        .map(|function| {
+            let rank = reach_rank(!function.tests.is_empty(), &function.inner);
+            let mut missing: Vec<ScopeMissing> = function.inner.values().filter(|one| !one.entered).map(|one| ScopeMissing { start_line: one.start, end_line: one.end }).collect();
+            missing.sort_unstable_by_key(|one| (one.start_line, one.end_line));
+            missing.truncate(ask.limit as usize);
+            ScopeRow { file: function.file, name: function.name, path: function.path, start_line: function.start, end_line: function.end, grade: GRADES[rank].to_owned(), next: next_of(rank).to_owned(), missing }
+        })
         .collect();
+    let target = ask.target.as_deref().map(rank_of).transpose()?;
+    let everything = [".".to_owned()];
+    let grades = grade_scopes(&ranked, if ask.scopes.is_empty() { &everything } else { &ask.scopes }, &Levels { target, limit: ask.limit as usize });
     Ok(ScopeRead {
         rows,
         total,
@@ -364,6 +465,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
             _ => unchosen,
         },
         chose,
+        grades,
         stopped_cases: stopped.len() as u32,
         stopped: {
             let mut stopped: Vec<String> = stopped.into_iter().collect();

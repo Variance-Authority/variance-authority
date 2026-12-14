@@ -26,9 +26,9 @@ Beside `job`'s recorded run, it starts `janus`'s, which rolls named files back t
 text under a command on the head's code. It fails that run only when a served file went
 unread: a proof the run saw the base, not a verdict on what the tests found.
 
-It starts `proves`'s runs the same way: each region one recorded test entered,
-broken whole and in its parts, and served under a command that runs that test. What each
-run's own record says of how the test ended, and whether its run entered the
+It starts `proves`'s runs the same way. It serves supported regions that a
+recorded test entered, with each broken whole or in part, under a command that
+runs that test. What each run's own record says of how the test ended, and whether its run entered the
 region, says whether the test needs the region to run, and under a break of one
 part, whether it also checks it, which is reach
 tested by a run. It is not a **verdict**: no subject

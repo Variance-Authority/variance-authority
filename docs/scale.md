@@ -644,6 +644,8 @@ npm exec -- variance select --format json
 Read `skip` for the paths to omit from the runner's inventory. A
 `widened` reason explains why the selection skipped nothing. With
 several suites, add `--suite <name>` for the one you recorded.
+To check the answer against what fails, rather than what it skips, see
+[try it before it skips anything](selection-safety.md#try-it-before-it-skips-anything).
 
 ### Where this stops paying
 

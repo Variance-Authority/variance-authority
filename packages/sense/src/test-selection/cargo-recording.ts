@@ -109,8 +109,8 @@ export async function recordCargo(run: CargoRun): Promise<number | undefined> {
       }
       const executables = [...sharing.map((binary) => binary.executable), ...build.launchable];
       const compiled = [...new Set(sharing.flatMap((binary) => build.compiled(binary)))];
-      const entered = rustCoverage(executables, ran.map((test) => [...test.profiles]), root, compiled, [...build.launched]);
-      writeJournals(selection, testFile, ran, entered);
+      const { entered, inputs } = rustCoverage(executables, ran.map((test) => [...test.profiles]), root, compiled, [...build.launched]);
+      writeJournals(selection, testFile, ran, entered, inputs);
       failed += ran.filter((test) => !test.passed).length;
       finished.push({
         filepath: testFile,

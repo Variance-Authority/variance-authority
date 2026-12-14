@@ -134,6 +134,12 @@ variance reach --since origin/main              # files a diff reaches over impo
   neither. A region of a file under `install.files` was changed whole by a bump,
   with `through` the chain from the bumped package. `incomplete`, when the record keeps one, lists the recorded test
   files not observed whole, which run whatever changed.
+- **To try `select` before it skips anything**, ask it first in a job that still
+  runs the whole suite, keep its `--format json`, and check each failed test
+  file against `skip`: a failure in `skip` is a miss, and `widened` set means
+  it fell back to everything. The run records itself, so ask before it. The
+  CLI answers one change and keeps nothing across pull requests; zero misses
+  carries a bound ([what a skipped test promises](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything)).
 - **`select` flags.** `--suite <name>` names the record, and is required when
   the root config declares more than one suite. `--since <ref>` is the base when
   the recording names no commit. `--execution <journey file>` reads that file

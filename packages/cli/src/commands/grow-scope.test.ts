@@ -35,12 +35,26 @@ describe('variance grow over a folder, a package or the project', () => {
     expect(code).toBe(0);
     expect(out).toContain([
       'Functions under packages/a, longest first: 6 of 6.',
-      '  packages/a/src/pay.ts:5-10 fee, 6 lines: 0 own cases, 1 case of other packages; no story; no verdict',
-      '  packages/a/src/pay.ts:1-3 pay, 3 lines: 1 own case; no story; no verdict',
+      '  packages/a/src/pay.ts:5-10 fee, 6 lines: C, next: breaks a kept `proves` verdict caught; 0 own cases, 1 case of other packages; no story; no verdict',
+      '  packages/a/src/pay.ts:1-3 pay, 3 lines: D, next: a case that enters every region; not entered: 2; 1 own case; no story; no verdict',
+      '  packages/a/src/pay.ts:12-14 refund, 3 lines: F, next: a case that enters it; 0 own cases; no story; no verdict',
     ].join('\n'));
+    // The grade of the folder is the median of the modules, the lower middle one where two stand, with the functions at each grade.
+    expect(out).toContain('Grade under packages/a: C, by the median of the level below. F 1, D 1, C 4, a file\'s own top-level code counting as one function.');
+    expect(out).toContain('  package packages/a: C; F 1, D 1, C 4');
     expect(out).not.toContain('more function');
     // A scope's answer is its functions: no region is listed whole.
     expect(out).not.toContain('Unguarded:');
+  });
+
+  it('lists under `--target` only the scopes graded below it, worst first, and refuses a grade the ladder lacks or a file', async () => {
+    const root = await checkout();
+    const { out } = await grow(root, '--file', '.', '--target', 'C');
+    const scopes = out.split('\n').filter((line) => /^ {2}(module|folder|package|project) /u.test(line));
+    expect(scopes.length).toBeGreaterThan(0);
+    expect(scopes.every((line) => !/: C;/u.test(line))).toBe(true);
+    expect((await grow(root, '--file', '.', '--target', 'Z')).err).toContain('`--target` takes a grade');
+    expect((await grow(root, '--file', 'packages/a/src/pay.ts', '--target', 'C')).err).toContain('`--target` lists the scopes below a grade under a folder');
   });
 
   it('names what it has not read: the functions no story reached and the files no `proves` verdict judged, with the command for each', async () => {
@@ -72,7 +86,7 @@ describe('variance grow over a folder, a package or the project', () => {
     });
     // The file's checkouts share one cache: the verdicts kept here are removed before the next test asks.
     const { out } = await grow(root, '--file', 'packages/a', '--limit', '2').finally(() => rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true }));
-    expect(out).toContain('  packages/a/src/pay.ts:5-10 fee, 6 lines: 0 own cases, 1 case of other packages; no story; 1 of 2 breaks survived');
+    expect(out).toContain('  packages/a/src/pay.ts:5-10 fee, 6 lines: C, next: breaks a kept `proves` verdict caught; 0 own cases, 1 case of other packages; no story; 1 of 2 breaks survived');
     expect(out).toContain('Not read: 2 files no `proves` verdict judged:');
     expect(out).not.toContain('--source packages/a/src/pay.ts');
   });
@@ -86,14 +100,14 @@ describe('variance grow over a folder, a package or the project', () => {
   });
 
   it('says the cases it counted of a function whose reach the records cannot settle, and that it read none of one the area did not hold', () => {
-    const row = (name: string, startLine: number) => ({ file: 'src/a.ts', name, path: 'entry', startLine, endLine: startLine + 2 });
-    const counts = { total: 2, empty: [], unstoried: 0, record: [], recordFiles: 0, unrun: 0, unjudged: 0, judge: [], unrunFiles: 0 };
+    const row = (name: string, startLine: number) => ({ file: 'src/a.ts', name, path: 'entry', startLine, endLine: startLine + 2, ...(name === 'lost' ? { grade: 'E', next: 'half' as const, missing: [{ startLine: 6, endLine: 6 }, { startLine: 7, endLine: 8 }] } : { grade: 'C', next: 'breaks' as const, missing: [] }) });
+    const counts = { total: 2, empty: [], unstoried: 0, record: [], recordFiles: 0, unrun: 0, unjudged: 0, judge: [], unrunFiles: 0, stopped: [], stoppedCases: 0, grades: { median: 'C', counts: [], scopes: [], below: 0 } };
     const region = { file: 'src/a.ts', name: 'held', region: 'function', startLine: 1, endLine: 3, kind: 'unknown', own: 0, foreign: { files: 7, cases: 103 } };
     const now = { regions: new Map([['r', region]]), rows: new Map() } as unknown as Pick<GrowAreaOf, 'regions' | 'rows'>;
-    const scope = scopeAnswer({ ...counts, rows: [row('held', 1), row('lost', 5)] }, now, [], new Map());
+    const scope = scopeAnswer({ ...counts, rows: [row('held', 1), row('lost', 5)] }, now, [], new Map(), () => false);
     const text = formatScope({ read: ['unit'], refused: [], scope: { ...scope, under: ['src'] } }, 'text');
-    expect(text).toContain('src/a.ts:1-3 held, 3 lines: 0 own cases, 103 cases of other packages, reach unknown;');
-    expect(text).toContain('src/a.ts:5-7 lost, 3 lines: reach not read;');
+    expect(text).toContain('src/a.ts:1-3 held, 3 lines: C, next: breaks a kept `proves` verdict caught; 0 own cases, 103 cases of other packages, reach unknown;');
+    expect(text).toContain('src/a.ts:5-7 lost, 3 lines: E, next: a case that enters half of it; not entered: 6, 7-8; reach not read;');
     expect(scope.functions[1]!.reach).toBeUndefined();
   });
 

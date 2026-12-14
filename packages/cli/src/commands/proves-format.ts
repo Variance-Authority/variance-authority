@@ -11,12 +11,18 @@ import type { ExtremeRegion, Protection, Stop } from '@variance-authority/sense/
 /** What a survivor can mean, said under every answer. */
 const LIMIT = 'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.';
 
-/** How many surviving tests a region's row names. */
+/** How many cases or distinct stops a region's row names. */
 const SHOWN = 3;
 
 /** `n` of a noun, singular or plural. */
 const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 const place = (region: ExtremeRegion): string => regionPlace(region.file, region);
+
+/** Name the first cases and count the rest. */
+function casesText(names: readonly string[]): string {
+  const rest = names.length - SHOWN;
+  return `${names.slice(0, SHOWN).join('; ')}${rest > 0 ? `; and ${rest} more` : ''}`;
+}
 
 /** What each break of a whole region did to it, as a row says it; a fine break says its own change. */
 const BROKEN: Readonly<Record<string, string>> = {
@@ -55,12 +61,15 @@ export function protectionText({ file, test, source, tests, left, unread = [], r
   const kept = reused === 0 ? [] : [`${plural(reused, 'break')} reused from earlier asks`];
   const parts = [...shared, ...own, ...kept];
   const ran = repeated === 0 && reused === 0 ? `${parts[0]} in ${seconds}` : `${parts.join(', ')}, ${seconds}`;
-  const rows = regions.map(({ region, operator, change, verdicts, stops, unbroken }) => {
+  const rows = regions.map(({ region, operator, change, verdicts, stops, unbroken, unjudgedCases }) => {
     const broken = change === undefined ? (operator === undefined ? undefined : BROKEN[operator]) : `${change.text} at column ${change.column}`;
     const replacement = unbroken === undefined ? change?.replacement : undefined;
     const edit = replacement === undefined ? '' : `, replace ${JSON.stringify(replacement.before)} with ${JSON.stringify(replacement.after)}`;
     const head = `  ${place(region)}${broken === undefined ? '' : `  ${broken}${edit}`}`;
-    if (unbroken !== undefined) return `${head}  not broken: ${unbroken}`;
+    if (unbroken !== undefined) {
+      const cases = unjudgedCases === undefined ? '' : `  not judged: ${casesText(unjudgedCases)}`;
+      return `${head}  not broken: ${unbroken}${cases}`;
+    }
     const all = [...verdicts];
     const named = (verdict: string): ReadonlySet<string> => new Set(all.filter(([, each]) => each === verdict).map(([name]) => name));
     const proven = named('proven');
@@ -75,7 +84,7 @@ export function protectionText({ file, test, source, tests, left, unread = [], r
     const byCode = `${noticed.size === 0 ? '' : `; ${noticed.size} noticed by code${stopsText(stops, noticed)}`}${failed.size === 0 ? '' : `; ${failed.size} failed with no error named${stopsText(stops, failed)}`}`;
     // The break of a whole region proves nothing, so its row counts failures where a fine break's counts proofs.
     const stopped = change === undefined ? `${failed.size}/${all.length} failed${stopsText(stops, failed)}` : `${proven.size}/${all.length} proven${stopsText(stops, proven)}${byCode}`;
-    return `${head}  ${stopped}${unsaid.length === 0 ? '' : `; ${unsaid.join(', ')}`}${survivors.length === 0 ? '' : `; survived: ${survivors.slice(0, SHOWN).join('; ')}${survivors.length > SHOWN ? `; and ${survivors.length - SHOWN} more` : ''}`}`;
+    return `${head}  ${stopped}${unsaid.length === 0 ? '' : `; ${unsaid.join(', ')}`}${survivors.length === 0 ? '' : `; survived: ${casesText(survivors)}`}`;
   });
   return [
     `${[file, ...(test === undefined ? [] : [test]), ...(source === undefined ? [] : [`in ${source}`])].join('  ')}  ${plural(tests, 'test')}, ${plural(regionCount, 'region')}, ${ran}`,
@@ -86,6 +95,12 @@ export function protectionText({ file, test, source, tests, left, unread = [], r
     ...(canary === undefined ? [] : ['', `The canary said nothing, so no survivor is vouched for: ${canary}.`]),
     ...(left.length === 0 ? [] : ['', 'Tests left out of every break:', ...left.map((why) => `  ${why}`)]),
     ...(unread.length === 0 ? [] : ['', 'Suites with unreadable coverage', ...unread.map((why) => `  ${why}`)]),
+    ...(regions.some(({ unjudgedCases }) => unjudgedCases !== undefined) ? [
+      '',
+      'Replay the edited source with the original test runner and select the recorded case.',
+      'For a Cargo libtest case, use plain `cargo test`. Keep the original Cargo build options.',
+      'Select its Cargo package and libtest target, such as `--lib` or `--test <target>`. Pass the recorded case name before `-- --exact`.',
+    ] : []),
     '',
     LIMIT,
     '',

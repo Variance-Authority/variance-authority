@@ -13,7 +13,9 @@ throwaway copy of the checkout, and tests are written only when the person asks.
 A layer is a kind of test the project runs: unit, integration, component,
 browser, visual. `variance coverage` lists each recorded suite with its kind and
 the commit it was recorded at. Compare that list with the test commands the
-project declares.
+project declares. Write down each suite's kind and command, including commands
+with no record. Use a suite's declared kind. For a command without a declared
+kind, identify the boundary its tests drive. A runner can run several layers.
 
 | Signal | Move |
 |---|---|
@@ -80,7 +82,15 @@ It lists them longest first, each with how many of its package's cases and
 other packages' cases ran it, whether a story said what it was handed, and how
 many breaks of it a kept `proves` verdict says survived. Under the list it
 counts the functions no story has read and the files no `proves` verdict has
-judged, with the command that would read each. `grow` runs nothing. A function's
+judged, with the command that would read each. `grow` runs nothing.
+Each function carries a grade from the record alone, `F` when no case entered
+it, `E` when its own region was entered, `D` when half its regions were and `C`
+when every one was, and the one requirement it still misses, with the lines no
+case entered. A module is graded by the median of its functions, a folder by
+that of its modules, and the project by that of its folders: between two middle
+grades the lower counts, and each scope says how many functions sit at each
+grade, so a median does not hide the `F`s. `--target <grade>` lists only the
+scopes below that grade, worst first. A function's
 length is the size of the place, not a measurement of how well it is tested.
 
 To judge an experience rather than a package, give `grow` the test or journey
@@ -138,11 +148,12 @@ can see and passes every test file of its layer that `covering --line --suite`
 names for the edited lines. Ask once for each suite of that kind. Read the full
 file list with `--format json` or follow every page of the text output.
 
-Start a [findings row](#7-the-report) when you choose the case. Write its test
-path and exact title or ID. Fill in the source path and line, literal edit,
-and commands and results as you replay the baseline, the reach checks and the
-edit. If a script calls the runner, record the command with its resolved file
-and case arguments alongside the result.
+Start a [findings row](#7-the-report) when you choose the case. Copy the
+repository-relative test path and full case title or ID from the baseline or
+the reach check. Keep the parent suite names. Fill in the source path and
+line, literal edit, and commands and results as you replay. If a script calls the
+runner, record the command with its resolved file and case arguments
+alongside the result.
 
 In the throwaway copy, use the project's own runner with the Variance wrap
 removed: export the config `withTestSelection` wraps as it is, and run the
@@ -187,6 +198,8 @@ Ask this of the chosen places whatever question 4 could judge: a test can check
 its result well and still never hand over an empty list. Record only the test
 files `covering` names, then read the "Values" section of `grow`. Without
 [stories](../../variance-authority/references/story.md) it says `unread`.
+Follow [the input replay](#6-does-another-layer-hold-it) when the story cannot
+show the values.
 
 **A class counts when** a caller can reach it and you can name the line that
 treats it differently, and the cases that ran that line without it.
@@ -210,9 +223,16 @@ exact edit under every file `covering --line --suite <suite>` names. Verify
 source reach for any case you name as reaching the edit. Keep the commands and
 results for each layer.
 For a missing input, check what each suite's cases handed over at the line that
-treats the class differently. A
-[source log](../SKILL.md#see-a-value-the-story-does-not-show-print-it-from-the-code)
-can fill a gap in the record.
+treats the class differently. If a story can capture the missing values, use a
+[temporary source log in the story](../SKILL.md#see-a-value-the-story-does-not-show-print-it-from-the-code).
+When stories are unavailable, add a temporary log of the values at that line in
+the throwaway copy. Replay every covering file with the plain runner as in
+question 4 and capture its output. Attribute each value to the case's own
+execution, separate from collection or shared setup. If attribution is unclear,
+replay the case by its exact file and case selector only when that preserves
+the state and execution order that affect the value. Leave the input unjudged
+if you cannot attribute it to a case in that context. Remove the log after the
+replay.
 
 Write the answer as one of the marks of [the plan's ledger](plan.md#write-every-miss-in-one-ledger):
 
@@ -238,7 +258,7 @@ than as a sentence that reads complete.
 - **The table** of question 2. Keep a separate row for every package, or each
   source area in a single-package project. Give each layer its own column, even
   when it shares a runner. Mark each cell judged, sampled or not judged, and give
-  the reason.
+  the reason. Match the columns to the layer inventory from question 1.
 - **How the places were chosen**: each place with the row that chose it and its number.
 - **Weak tests**, grouped by package and layer, with one row per finding.
 
@@ -250,12 +270,13 @@ than as a sentence that reads complete.
   ran it without that input, and the commands and observations for each layer.
   Give question 6's verdict and its evidence in the last column.
 
-  Before handing over, read each row across. The reader needs the test path
-  and exact case title or ID, the source path and line, the literal edit or
-  missing class, and the commands and results in the report. When findings
-  share a command, give it once with its full arguments and refer to it in
-  each row. Give any differing case filter in its row. Fill any empty field
-  from the replay notes.
+  Before handing over, compare each row's displayed test path and title or ID
+  with the exact pair from the baseline, reach check or input replay. Escape
+  Markdown table syntax as needed to preserve the displayed path and title.
+  Check the source path and line, the literal edit or missing class,
+  and the commands and results in the same row. When findings share a
+  command, give it once with its full arguments and refer to it in each row.
+  Give any differing case filter in its row.
   Keep a candidate marked Held elsewhere or *Does a test notice?* beside the
   place it concerns, with that mark and the evidence for it. Put a source
   line with no named case under code no test ran when no case called into it,

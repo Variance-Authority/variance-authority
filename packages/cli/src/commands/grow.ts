@@ -15,6 +15,8 @@
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { listStories, readRoute } from '@variance-authority/sense/story';
 import { areaOf, framesOf, keptStrength, readScope, regionEffects, scopeAnswer, scopePlan, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
@@ -111,6 +113,7 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     storied: stories.map((entry) => `${entry.file}\0${entry.name}`),
     // bound: the files a kept `proves` verdict judged, one store per ask of `proves`.
     judged: [...strength.keys()],
+    ...(request.target === undefined ? {} : { target: request.target }),
   });
   const plan = scopePlan(request.scopes, read, listed, request.enteredBy);
   if ('refusal' in plan) throw new OperatorError(plan.refusal);
@@ -119,6 +122,6 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     entries: stories,
     route: (path) => readRoute(request.root, path, { said: true }),
   });
-  const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength) };
+  const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength, (folder) => existsSync(join(request.root, folder, 'package.json'))) };
   return { read, refused, scope };
 }

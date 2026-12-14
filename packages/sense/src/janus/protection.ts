@@ -14,15 +14,15 @@
  * (`kept.ts`).
  */
 
-import type { StdioOptions } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkoutPath } from '../checkout-path.js';
 import { digestString } from '../digest.js';
+import { languageFor, parseWay } from '../files.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import caseBreaks from '../test-selection/case-breaks.cjs';
-import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
+import { configuredCacheRoot } from '../test-selection/cache-layers.js';
 import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, refusalFor, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import { askedTests, reachingCondition, type Entering } from './asked-tests.js';
 import { canaryOf } from './canary.js';
@@ -34,10 +34,10 @@ import { regionsUnder } from '../test-selection/source-target.js';
 import { keepVerdicts, keptVerdicts } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
-import { servedRun } from './serve-base.js';
+import { runIn } from './protection-runs.js';
 import { standaloneEndEnv, stoppedEnds } from './standalone-ends.js';
 
-/** One break of a region, and what each asked test that entered it did under it. */
+/** A region with one break and its verdicts, or an explanation of why it was left unbroken. */
 export interface ProtectedRegion {
   readonly region: ExtremeRegion;
   /** The break the row is for; absent when the region could not be broken any way. */
@@ -49,6 +49,8 @@ export interface ProtectedRegion {
   /** Test name to how it stopped, for each test that failed under the break whose run's record says. */
   readonly stops: ReadonlyMap<string, Stop>;
   readonly unbroken?: string;
+  /** Recorded cases that reached the region and need a plain replay. */
+  readonly unjudgedCases?: readonly string[];
 }
 
 /** The answer: each region broken or not, with every judged test's verdict on its break, how many runs that took, and where the time went. */
@@ -131,8 +133,8 @@ interface Plan {
 }
 
 /**
- * Break each region an asked test entered under `command`, every way the
- * policy names, and judge each entering test by its record of the run.
+ * Judge recorded cases under `command` for each supported break, and report
+ * which regions were left unbroken.
  * Refused when the record names no such test, or more than one suite recorded
  * it or the file; when it holds no region they entered; and, with a region left
  * to break, when the configuration names a cache root the runs would record
@@ -180,9 +182,11 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     return refuse(`${record} holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered`);
   }
   const cuts = new Map<string, Cut | undefined>();
+  const files = new Set(all.map(({ region }) => region.file));
+  const rust = new Set([...files].filter((file) => languageFor(parseWay(file)) === 'rust'));
   for (const { mode, region } of all) {
     const key = `${mode}\0${region.file}`;
-    if (mode !== undefined && !cuts.has(key)) cuts.set(key, await cutOf(root, region.file, mode));
+    if (mode !== undefined && !rust.has(region.file) && !cuts.has(key)) cuts.set(key, await cutOf(root, region.file, mode));
   }
   const record = performance.now() - begun;
 
@@ -195,13 +199,22 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     } }),
     verdicts, stops, ...(reason === undefined ? {} : { unbroken: reason }),
   });
-  const unbroken = (row: Row, reason: string): void => {
+  const unbroken = (row: Row, reason: string, unjudgedCases?: readonly string[]): void => {
     rows.push(row);
-    answered.set(row, said(row, new Map(), new Map(), reason));
+    const result = said(row, new Map(), new Map(), reason);
+    answered.set(row, unjudgedCases === undefined ? result : { ...result, unjudgedCases });
   };
   const plans: Plan[] = [];
   for (const each of all) {
     const { region, identity, mode } = each;
+    if (rust.has(region.file)) {
+      unbroken(
+        { each, region },
+        'Rust break planning is unavailable.',
+        [...each.tests.keys()],
+      );
+      continue;
+    }
     const cut = mode === undefined ? undefined : cuts.get(`${mode}\0${region.file}`);
     const reason =
       mode === undefined ? 'its recording was made by probes this build does not cut, so no region of the file can be matched to it'
@@ -444,23 +457,6 @@ function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
   // Windows stops a process alone, not what it started, so a run stopped at its deadline would leave its workers running.
   if (process.platform === 'win32') return { refused: 'on Windows a run stopped at its deadline leaves the processes it started running, so a break that hangs cannot be stopped whole: ask on another platform' };
   return undefined;
-}
-
-/**
- * Each run records into a cache of its own under `scratch`, so what a run's
- * record says is that run's: no break folds into the checkout's record or into
- * another run's. What a run prints goes nowhere: the verdicts are read from
- * the record, and every run passed through would print the runner's whole
- * output again.
- */
-function runIn(scratch: string, command: readonly [string, ...string[]], cwd: string) {
-  const stdio: StdioOptions = 'ignore';
-  return async (files: Readonly<Record<string, string>>, deadline: number, extra: { readonly env?: Readonly<Record<string, string>>; readonly preload?: string; readonly signal?: AbortSignal; readonly cacheEnv?: (cache: string) => Readonly<Record<string, string>> } = {}) => {
-    const cache = await mkdtemp(join(scratch, 'run-'));
-    const supervision = { stdio, deadline, ...(extra.signal === undefined ? {} : { signal: extra.signal }) };
-    const served = await servedRun(files, new Set(), command, cwd, { env: { ...extra.env, ...extra.cacheEnv?.(cache), [CACHE_VARIABLE]: cache }, ...(extra.preload === undefined ? {} : { preload: extra.preload }), supervision });
-    return { served, cache };
-  };
 }
 
 /**
