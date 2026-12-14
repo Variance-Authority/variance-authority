@@ -140,7 +140,8 @@ edit. If a script calls the runner, record the command with its resolved file
 and case arguments alongside the result.
 
 In the throwaway copy, use the project's own runner with the Variance wrap
-removed. When it reads built or served code, use the project's normal build or
+removed: export the config `withTestSelection` wraps as it is, and run the
+runner's own command, not under `variance`. When it reads built or served code, use the project's normal build or
 serve steps for each source version and check that the runner uses that version.
 
 1. Run the original source against every file `covering` named, with no case
@@ -165,7 +166,9 @@ serve steps for each source version and check that the runner uses that version.
 
 Use these steps for hand breaks and `proves` survivors. Mark the candidate
 not judged when a baseline-passing case drops out or the exact edit or its
-reach could not be established.
+reach could not be established. A test that reads as if it checks nothing, such
+as an `expect` with no `await`, is a candidate only after that run: a rejected
+promise can still fail the run.
 
 ## 5. Which inputs did no test hand over?
 
@@ -187,13 +190,17 @@ treats it differently, and the cases that ran that line without it.
 
 Ask `variance covering --file <path> --line <n> --format json` for the cases
 of every suite. Use the full range when the edit spans several lines.
-Treat `not loaded` as evidence that no case reached the file when the whole
+Treat a suite the text names on its `Not loaded by` line, or one JSON gives as
+`"refused": "unloaded"`, as evidence that no case reached the file when the whole
 suite ran and every expected case passed on the current text, and the recording
 setup would record the file if it ran. If the run was partial, a case stopped
 or failed, or the record's freshness or scope is unknown, mark that layer not
 judged.
-For each other layer, use the plain-run steps from
-[question 4](#4-would-a-test-notice-its-code-broken). Run the original and the
+A `proven` row that `proves` gives a case of another layer on the same break
+holds it there, as [its steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
+read `proven`; it needs no replay. For a `survived` row or a hand break in
+another layer, use the plain-run steps from
+[question 4](#4-would-a-test-notice-its-code-broken): run the original and the
 exact edit under every file `covering --line --suite <suite>` names. Verify
 source reach for any case you name as reaching the edit. Keep the commands and
 results for each layer.
@@ -206,7 +213,7 @@ Write the answer as one of the marks of [the plan's ledger](plan.md#write-every-
 
 | Answer | Mark |
 |---|---|
-| A test in another layer rejects the changed value in the plain run, or hands the input over and checks the result | Held elsewhere, and the name of that case |
+| A case of another layer reads `proven` on the break, or a test there rejects the changed value in the plain run, or hands the input over and checks the result | Held elsewhere, and the name of that case |
 | Every relevant suite answered `covering`, and the exact edit met question 4's checks in every layer that runs the line | Confirmed, with the break |
 | Every relevant suite answered `covering`, the inputs at the distinguishing line were observed in every covering file, and none belonged to the class | Confirmed, with the input and the observations |
 | A case handed over the class without a check of the effect | *Does a test notice?*, with the name of that case |
@@ -219,7 +226,9 @@ wiring, flow and what the user sees.
 
 ## 7. The report
 
-Include both tables in the report you give the reader.
+Include both tables in the report you give the reader. The package table and
+the weak tests are both tables, so a missing name shows as an empty cell rather
+than as a sentence that reads complete.
 
 - **The table** of question 2. Keep a separate row for every package, or each
   source area in a single-package project. Give each layer its own column, even

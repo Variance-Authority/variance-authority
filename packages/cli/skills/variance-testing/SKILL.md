@@ -479,7 +479,9 @@ variance proves --file src/permissions.test.ts -- <command>...
    record of how a test ended. Every break is judged all the same, and no
    survivor is evidence yet.
 3. Count only `survived` as findings: a test that passed with the region
-   broken. A row that breaks a whole region, `returns nothing`, `skipped` or
+   broken. When you judge a whole project, a survivor is a candidate until
+   [its plain replay](references/judge-a-project.md#4-would-a-test-notice-its-code-broken)
+   passes. A row that breaks a whole region, `returns nothing`, `skipped` or
    `always taken`, counts the tests that `failed`: they need the region to run,
    which is no proof that they check what it works out. Only a fine break, one
    condition, operator, value, call or property changed, reads `proven`: a test
