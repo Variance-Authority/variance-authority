@@ -18,11 +18,15 @@ import type { FineOperator, FineSite } from './fine-break.js';
 /**
  * The file parsed in the dialect the region walk reads it in: JSX on for `.js`,
  * `.mjs` and `.cjs`, where most React components written in JavaScript live,
- * and the extension's own dialect otherwise. `dialect` in the instrument crate
+ * each kept in the source type its extension gives, and the extension's own
+ * dialect otherwise. `dialect` in the instrument crate
  * holds the rule, so a region the walk names is a function this parse finds.
  */
 export function parseRead(path: string, text: string): ReturnType<typeof parseSync> {
-  return parseSync(path, text, /\.[cm]?js$/.test(path) ? { lang: 'jsx' } : {});
+  if (!/\.[cm]?js$/.test(path)) return parseSync(path, text);
+  // Naming a language drops the source type the extension gives, so it is named too.
+  const sourceType = path.endsWith('.cjs') ? 'commonjs' : path.endsWith('.mjs') ? 'module' : undefined;
+  return parseSync(path, text, { lang: 'jsx', ...(sourceType && { sourceType }) });
 }
 
 /** One way a whole region is broken. */

@@ -288,4 +288,10 @@ describe('fineSites', () => {
       expect(breakText(path, source, block!, 'returnsNothing')).toEqual({ text: 'function Lock({ on }) {\n\n\n}\n' });
     }
   });
+  it('keeps the source type a `.cjs` or `.mjs` file is read in while it turns JSX on, so a CommonJS module that returns at its top still parses when broken', () => {
+    const source = 'if (!process.env.ON) return;\nfunction twice(n) {\n  return n * 2;\n}\nmodule.exports = twice;\n';
+    const [block] = (sourceCut(source, 'twice.cjs', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+
+    expect(breakText('twice.cjs', source, block!, 'returnsNothing')).toEqual({ text: 'if (!process.env.ON) return;\nfunction twice(n) {\n\n}\nmodule.exports = twice;\n' });
+  });
 });
