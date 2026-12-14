@@ -10,10 +10,10 @@ what each label of a row means.
 that recorded cases without coverage. Baseline and break runs use the readable
 suite records they produce.
 
-With `<command>` the command that runs the tests of that file, it breaks each
-region the record says a test of the file entered, every way its kind allows:
-a function returns nothing; a branch is skipped, and taken always, its
-condition made `true` or `false`; a continuation or handler is skipped. Each
+Give `proves` the command that runs the tests of the file. It breaks the
+supported regions the recorded tests entered. A function returns nothing. One
+break skips a branch. Another takes it every time by setting its condition to
+`true` or `false`. A continuation or handler is skipped. Each
 condition, operator and value of a function's own code is broken on its own
 too, a fine break: a condition negated, `&&` and `||` swapped, a comparison at
 its edge, a number bumped, a call statement or an object's property removed.
@@ -78,6 +78,14 @@ reads the files or the run times out. Check the message below the rows.
 The command still judges individual breaks, but a survivor needs
 independent verification in these cases.
 
+An unbroken Rust row names the recorded cases it could not judge. If the row
+counts more cases than it names, use `covering` on the same region to find them.
+To check a Rust break, apply the edit in a clean checkout and replay it under
+the original runner. For a Cargo libtest case, keep the original Cargo build
+options and select the case's package and target, such as `--lib` or
+`--test <target>`. Put the recorded case name before `-- --exact`. Include the
+other covering cases when checking whether the break survives.
+
 ## What each row says
 
 Each row names one break and shows how many of its candidate tests failed or
@@ -103,9 +111,8 @@ to check its verdict.
 A fine break changes one condition, operator, value, call or property and
 leaves the rest of the region working, so only its row counts the tests that
 proved it. Vitest tries fine breaks, and so does Jest with jest-circus, its default runner:
-under Rstest and Playwright no row reads proven. Every region is broken,
-however its tests check: a test that judges by throwing, with no `expect`
-called, is judged by what each break makes it do, like any other.
+under Rstest and Playwright no row reads proven. The same verdict rules apply
+to a test that checks by throwing and a test that calls `expect`.
 
 `Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or

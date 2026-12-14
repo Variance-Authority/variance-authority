@@ -52,6 +52,39 @@ describe('`variance cargo` on a crate that declares one suite', () => {
     expect(recorded).toBe(EXIT_CLEAN);
   });
 
+  it('reports the recorded Rust case with a plain Cargo replay when break planning is unavailable', async () => {
+    expect(recorded).toBe(EXIT_CLEAN);
+    const args = ['proves', '--file', 'src/lib.rs', '--name', 'tests::adds', '--source', 'src/lib.rs', '--function', 'add'];
+    const cargoCommands = [
+      ['cargo', 'test', 'tests::adds', '--', '--exact'],
+      ['cargo', '--locked', 'test', '--lib'],
+      ['variance', 'cargo', '--suite', 'unit', '--', '--lib'],
+    ];
+    for (const command of cargoCommands) {
+      const { code, out, err } = await run([...args, '--', ...command]);
+      expect([code, err]).toEqual([EXIT_CLEAN, '']);
+      expect(out).toContain('not broken: Rust break planning is unavailable');
+      expect(out).toContain('not judged: tests::adds');
+      expect(out).toContain('Select its Cargo package and libtest target, such as `--lib` or `--test <target>`.');
+      expect(out).toContain('Pass the recorded case name before `-- --exact`.');
+    }
+
+    const otherRunner = await run([...args, '--', process.execPath, '-e', 'process.exit(8)']);
+    expect([otherRunner.code, otherRunner.err]).toEqual([EXIT_CLEAN, '']);
+    expect(otherRunner.out).toContain('not broken: Rust break planning is unavailable');
+    expect(otherRunner.out).toContain('Replay the edited source with the original test runner and select the recorded case.');
+    expect(otherRunner.out).toContain('For a Cargo libtest case, use plain `cargo test`.');
+
+    const all = await run(['proves', '--file', 'src/lib.rs', '--source', 'src/lib.rs', '--function', 'add', '--', 'cargo', 'test']);
+    expect([all.code, all.err]).toEqual([EXIT_CLEAN, '']);
+    expect(all.out).toContain('0 runs');
+    const region = all.out.split('\n').find((line) => line.includes('function add'));
+    expect(region).toContain('not broken: Rust break planning is unavailable');
+    expect(region).toMatch(/not judged:.*tests::adds/);
+    expect(region).toMatch(/not judged:.*tests::muls/);
+    expect(region).not.toContain('tests::negs');
+  }, 120_000);
+
   it('names for `add` exactly the tests that ran it', async () => {
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     const { code, out } = await run(['covering', '--file', 'src/lib.rs', '--function', 'add']);
