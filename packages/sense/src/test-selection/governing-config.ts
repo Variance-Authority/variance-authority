@@ -18,6 +18,7 @@
  */
 
 import { existsSync } from 'node:fs';
+import type { ModuleId } from '../instrument/index.js';
 import { resolve } from 'node:path';
 import { insideRoot } from './instrumented-modules.js';
 import type { SelectionRun } from './selection-run.js';
@@ -40,6 +41,17 @@ export function recordConfigInputs(run: SelectionRun, key: string, files: readon
   const inputs = run.configs.get(key) ?? new Set<string>();
   for (const file of files) inputs.add(file);
   run.configs.set(key, inputs);
+}
+
+/** Checkout paths whose probes registered in a global setup realm. */
+export function observedSetupInputs(run: SelectionRun, registered: readonly ModuleId[]): string[] {
+  const inputs: string[] = [];
+  for (const id of registered) {
+    const module = run.modules.get(id);
+    const file = module === undefined ? undefined : resolve(run.root, module.file);
+    if (file !== undefined && insideRoot(run.root, file)) inputs.push(file);
+  }
+  return inputs;
 }
 
 /**

@@ -5,17 +5,16 @@
  */
 
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { cadence, type CutSourceMap } from '../instrument/cadence.js';
 import type { InstrumentMode } from '../instrument/index.js';
 import { type CapturedAfter, type ComposedMap } from './capture-after.js';
 import { heldOriginal, pathOf, type Captured } from './captured-modules.js';
-import { cleanId, fileOrNone, insideRoot, mayTake, projectPath, type ProbePlacement } from './instrumented-modules.js';
+import { cleanId, fileOrNone, mayTake, projectPath, type ProbePlacement } from './instrumented-modules.js';
 import { readFinished, type FinishedFile } from './finished-files.js';
 import { pageTaping } from './carried-stories.js';
 import { browserSetupSource } from './worker-source.js';
-import { configKey, declareConfig, governingPreconditions, recordConfigInputs, type ResolvedViteConfig } from './governing-config.js';
+import { configKey, declareConfig, governingPreconditions, observedSetupInputs, recordConfigInputs, type ResolvedViteConfig } from './governing-config.js';
 import { refuseUnreadable } from './precondition-entries.js';
 import { removeSeamModules, writeSeamModule, type SelectionRun } from './selection-run.js';
 import { handedTexts, namesItsMap } from './source-lines.js';
@@ -207,16 +206,7 @@ export function selectionPlugin(
         const require = createRequire(import.meta.resolve('@variance-authority/sense/vitest'));
         const collectors = require('./collectors.cjs') as typeof import('./collectors.cjs');
         const controller = collectors.attach(globalThis as { __VA__?: unknown }, false);
-        controllerReads.set(key, () => {
-          const observed: string[] = [];
-          for (const id of controller.registered()) {
-            const module = modules.get(id);
-            const file = module === undefined ? undefined : resolve(root, module.file);
-            // A module outside the checkout is no file a diff of it can name.
-            if (file !== undefined && insideRoot(root, file)) observed.push(file);
-          }
-          recordConfigInputs(run, key, observed);
-        });
+        controllerReads.set(key, () => recordConfigInputs(run, key, observedSetupInputs(run, controller.registered())));
       }
       seedInBanner(context.vitest);
       // At the start and not at `configResolved`, which a project `--project`

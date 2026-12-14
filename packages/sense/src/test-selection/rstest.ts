@@ -46,6 +46,7 @@ import { buildingPlugin, buildsTestFile, declareEntries, isBuilding, joinEntries
 import { governingPreconditions } from './governing-config.js';
 import { limitAcross } from './execution-set-columns.js';
 import { rootSelection, selectionPlugins } from './rstest-selection.js';
+import { captureRstestSetup, recordRstestSetupInputs } from './rstest-global-setup.js';
 import type { SuiteSelection } from './suite-selection.js';
 
 export interface RstestTestSelectionOptions {
@@ -244,10 +245,6 @@ export function withTestSelection(
   const setupId = seamModuleId(configRoot, run, 'setup');
   run.shims.add(setupId);
 
-  // A `globalSetup` file runs before any test environment exists, so the setup
-  // shim that installs the probe log has never run where one evaluates:
-  // instrumented, such a file throws at its first probe and takes the whole
-  // suite with it.
   const globalSetup = new Set(array(config.globalSetup).map((file) => resolve(configRoot, file)));
   const chosen = options.include ?? defaultInclude;
   run.include = (file: string): boolean => !globalSetup.has(file) && chosen(file);
@@ -313,6 +310,7 @@ export function withTestSelection(
       const files = cycleResults(run, payload);
       // Finished files and no compiler: see `rstest-entries.ts`.
       if (!isBuilding(run) && files.length > 0) joinEntries(run, files.map((file) => file.project === undefined ? undefined : [projectKey(file.project)]));
+      recordRstestSetupInputs(run);
       await writeCarriedStories(story, files.flatMap(caseEnds));
       return unprobedAtEnd(run) ?? settle(files.map((file) => ({
         filepath: file.testPath,
@@ -326,7 +324,7 @@ export function withTestSelection(
       })));
     },
     // A watching run kept its shim for the cycles after the first.
-    onExit: () => removeSeamModules(run, [setupId]),
+    onExit: () => removeSeamModules(run, run.shims),
   };
   const reporters = config.reporters === undefined ? ['default'] : array(config.reporters);
 
@@ -364,12 +362,14 @@ export function withTestSelection(
       cases: probesRegions(mode),
     }),
   );
-  const loaded = new Set([...globalSetup, ...[seam, ...setupFiles].map((file) => resolve(configRoot, file))]);
+  const capturedSetup = captureRstestSetup(run, configRoot, config.name, array(config.globalSetup), own);
+  const loaded = new Set([...(capturedSetup ?? []), seam, ...setupFiles].map((file) => resolve(configRoot, file)));
   return {
     ...config,
     // First, so a setup file of the project's that loads an instrumented
     // module finds the probe log its header resolves.
     setupFiles: [seam, ...setupFiles],
+    ...(capturedSetup === undefined ? {} : { globalSetup: capturedSetup }),
     plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries), ...selectionPlugins(options, coverageFile, root, configRoot)],
     reporters: [...reporters, reporter],
     tools: {
