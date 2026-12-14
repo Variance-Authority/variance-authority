@@ -6,10 +6,8 @@ infrastructure somebody has to operate. Pick the smallest one that
 answers the question your team actually asks: where approved baselines are
 kept, who reviews a change, and which machine paints the images.
 
-```bash
-npm install --save-dev @variance-authority/cli
-variance run --config variance.config.json
-```
+Start with a [configured collector](start.md) and the CLI installed in your
+project. The examples below describe what to add to that configuration.
 
 A **subject** is one named UI state you asked for and can ask for again,
 identified by a stable id such as `checkout/empty`. A run renders each subject,
@@ -46,7 +44,7 @@ This page keeps four choices apart:
 | --- | --- | --- | --- |
 | 0. Ephemeral | no baseline store | one run can produce both revisions of the UI | no approved baseline crosses runs |
 | 1. Directory | a durable filesystem path | one machine or persistent workspace owns the baseline corpus | the path must survive into the next run |
-| 2. Git LFS | Git LFS and a tracked baseline root | baseline updates should travel with the repository without ordinary PNG blobs in Git history | approval changes the repository |
+| 2. Git LFS | Git LFS and a tracked baseline root | baseline updates should travel with the repository without ordinary image blobs in Git history | approval changes the repository |
 | 3. Remote baselines | a baseline endpoint, with a token when the service requires one | the baseline corpus must stay out of the repository | an unavailable store stops the run |
 | 4. Tribunal | database, object storage, two tokens, and a review adapter | reviewers need a browser page per build and a recorded decision on each subject | authentication remains the operator's responsibility |
 | 5. History | a history endpoint and token | recurrence, churn, or accumulated token drift changes the decision | a run must report a stable run id and commit |
@@ -63,9 +61,8 @@ the run.
 // variance.config.json
 {
   "project": "checkout-ui",
-  // The observation profile: what the capture can see at all. "chromium"
-  // resolves computed style, layout boxes and pixels; "jsdom" sees structure
-  // and declared style only, and produces no image.
+  // The profile describes the capture. jsdom can supply a document
+  // for later painting but cannot measure layout in the unit test.
   "profile": "chromium",
   "viewport": { "width": 1280, "height": 800 },
   "retention": "ephemeral",
@@ -212,7 +209,7 @@ no secret:
 ```
 
 ```bash
-variance push --config variance.config.json --branch "$GITHUB_REF_NAME"
+npm exec -- variance push --config variance.config.json --branch "$GITHUB_REF_NAME"
 ```
 
 `push` stays separate from `run`, so several shard reports can become one build
@@ -239,22 +236,9 @@ and consults what it has recorded for:
 - how far a design token's resolved value has travelled across approved
   changes.
 
-```json
-{
-  "history": {
-    "endpoint": "http://history.internal:7788",
-    "token": { "env": "VARIANCE_HISTORY_TOKEN" }
-  }
-}
-```
-
-The run needs an id and commit so later answers can be joined to the build that
-produced them. Supported CI environments provide that pair; elsewhere pass it
-explicitly:
-
-```bash
-variance run --config variance.config.json --run "$RUN_ID" --commit "$COMMIT_SHA"
-```
+[Connect a local history service](history.md#start-the-service-and-point-your-config-at-it)
+and supply the run id and commit together. In supported CI environments,
+the CLI can read the pair from the job.
 
 Runs in which nothing changed are recorded too, because churn and flake rates
 need a denominator. `variance accept` records approval separately, so a

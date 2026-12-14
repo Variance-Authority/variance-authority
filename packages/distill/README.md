@@ -29,8 +29,9 @@ in that test's file, and why. How to write the mock is your runner's, so the
 reading names no runner's call.
 
 `distill` reads files and prints. It does not open a browser, run a test, or
-edit your source, and it reads no project configuration. Rerunning the test
-after you make a substitution is what settles whether the boundary can go.
+edit your source. The CLI needs no visual configuration; it reads root suite
+and cache settings when present. Rerunning the test after you make a
+substitution is what settles whether the boundary can go.
 
 ## Install
 
@@ -47,19 +48,15 @@ npm install --save-dev @variance-authority/cli
 
 ## The record you need first
 
-`distill` reads one file, the record your own test run writes. It does not come
-from `distill`, and it does not come from `variance run`. The record holds two
-readings of each case.
+For the command below, use a test run that records individual cases.
+`distill` reads the resulting `coverage.bin`. The case index and the
+optional Eyes journals answer different questions.
 
-**The case index** — which files and which functions inside them each test
-covered, meaning ran code in rather than merely imported. Wrap the
-configuration of the runner you already use once, with the seam [supported
-frameworks](https://variance-authority.dev/docs/supported-frameworks#record-which-tests-ran-each-line) names for it.
-
-Every wrapped run writes the per-case recording into its record,
-`coverage.bin`, and `distill` reads that record as it is. A test file that runs in a page is
-recorded per file only, so a browser-mode run does not write the file `distill`
-needs.
+**The case index** identifies the files and functions each test ran.
+Use the recording setup for your [test framework](https://variance-authority.dev/docs/supported-frameworks#record-which-tests-ran-each-line).
+Vitest and Rstest in browser mode record by file, and `mode: 'loads'`
+records module loads without cases. Neither supplies the case index this
+example needs. Playwright can record individual tests.
 
 **The Eyes journals** — which elements each case addressed, and the React
 component behind each one. In a Playwright suite wrapped in `withTestSelection`,
@@ -128,7 +125,7 @@ From the command line, in the checkout that ran the test, naming the case and
 the file that declares it:
 
 ```bash
-variance distill --file test/checkout.spec.ts --test 'checkout > submits'
+npm exec -- variance distill --file test/checkout.spec.ts --test 'checkout > submits'
 ```
 
 `--test` takes the case's id, or its whole title, its `describe` blocks and its
@@ -236,12 +233,12 @@ element attributed to it. The test ran code in that file and never touched
 anything the file rendered. That is a place to look, and not more: an
 unaddressed component can still shape the result the assertion reads.
 
-**Loaded but not covered** is the stronger reading. An import is not a use.
-`import { HeavyChart } from './heavy-chart'` runs that module's top level, and
-nothing else in it runs unless something calls in — the branch that would have
-rendered it was never taken, or a spy answered in its place. Both leave one
-trace: the module's top level ran, every declaration below it untouched. That is
-the case `distill` names a substitution for.
+**Loaded but not covered** means the recording shows a module's
+initialization but no calls into its functions by the case. For example,
+a test can import `HeavyChart` and take a branch that skips rendering it.
+A Vitest spy calls through by default. A spy with `mockImplementation` can
+substitute a fake, but other code might still call the original. Check the
+recorded calls before trying a substitution.
 
 Neither class is a verdict, and that is the position rather than a shortfall.
 Mocking takes the top level with the rest, so a top level that registers a

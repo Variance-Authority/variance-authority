@@ -41,6 +41,13 @@ import gates from "../../../docs/gates.md?raw";
 import greatData from "../../../docs/great-data.md?raw";
 import history from "../../../docs/history.md?raw";
 import howSelectionScales from "../../../docs/how-selection-scales.md?raw";
+import howTo from "../../../docs/how-to.md?raw";
+import tutorialSource from "../../../docs/tutorial-source.md?raw";
+import tutorials from "../../../docs/tutorials.md?raw";
+import tutorialUiEvidence from "../../../docs/tutorial-ui-evidence.md?raw";
+import tutorialTestEvidence from "../../../docs/tutorial-test-evidence.md?raw";
+import howToChooseTests from "../../../docs/how-to-choose-tests.md?raw";
+import howToCheckPublicApi from "../../../docs/how-to-check-public-api.md?raw";
 import coverageTestSelection from "../../../docs/coverage-test-selection.md?raw";
 import ignores from "../../../docs/ignores.md?raw";
 import index from "../../../docs/README.md?raw";
@@ -135,6 +142,13 @@ export interface ProductDocument {
 
 const documents = [
   ["overview", index, "docs/README.md"],
+  ["how-to", howTo, "docs/how-to.md"],
+  ["tutorial-source", tutorialSource, "docs/tutorial-source.md"],
+  ["tutorials", tutorials, "docs/tutorials.md"],
+  ["tutorial-ui-evidence", tutorialUiEvidence, "docs/tutorial-ui-evidence.md"],
+  ["tutorial-test-evidence", tutorialTestEvidence, "docs/tutorial-test-evidence.md"],
+  ["how-to-choose-tests", howToChooseTests, "docs/how-to-choose-tests.md"],
+  ["how-to-check-public-api", howToCheckPublicApi, "docs/how-to-check-public-api.md"],
   ["orientation", orientation, "docs/orientation.md"],
   ["tech-stack", techStack, "docs/tech-stack.md"],
   ["boundaries", boundaries, "docs/boundaries.md"],

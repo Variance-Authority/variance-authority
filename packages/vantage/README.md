@@ -60,14 +60,25 @@ npm install --save-dev @variance-authority/vantage
 
 ## Watch a run, start to finish
 
-Three steps, in two shells. No port is agreed in advance: the watcher takes an
-ephemeral one and prints the address, and that printed string is the only thing
-you copy.
+In a working Playwright suite, install the reporting fixtures before
+starting the run. Use this module's `test` in the specs you want to watch.
+
+```ts
+// tests/fixtures.ts
+import { test as base, expect } from '@playwright/test';
+import { varianceFixtures } from '@variance-authority/playwright-test';
+
+export const test = base.extend(varianceFixtures);
+export { expect };
+```
+
+Use the address printed by the watcher throughout. The port changes
+each time you start one.
 
 **1. Start the watcher and leave it up.**
 
 ```bash
-variance watch
+npm exec -- variance watch
 ```
 
 ```
@@ -89,30 +100,18 @@ address rather than the one above:
 VARIANCE_AUTHORITY_VANTAGE=http://127.0.0.1:53393 npx playwright test
 ```
 
-The suite needs `varianceFixtures`, and nothing else:
-
-```ts
-// tests/fixtures.ts
-import { test as base, expect } from '@playwright/test';
-import { varianceFixtures } from '@variance-authority/playwright-test';
-
-export const test = base.extend(varianceFixtures);
-export { expect };
-```
-
-Every test in the run appears, including tests that destructure nothing, so the
-listing has no holes. With `VARIANCE_AUTHORITY_VANTAGE` unset, `varianceFixtures`
-costs one environment read per worker and reports nothing.
+Only tests using the extended fixture report to this watcher. With
+`VARIANCE_AUTHORITY_VANTAGE` unset they run without reporting.
 
 **3. Ask, from a third shell or the second one**, with that same address:
 
 ```bash
-variance ask run-signals --at http://127.0.0.1:53393
+npm exec -- variance ask run-signals --at http://127.0.0.1:53393
 ```
 
-A question only the watcher answers reads no `variance.config.json`, so it can
-be asked from any directory. `diff` also reads a finished run, so ask it from
-your project root.
+A watcher-only question needs no configuration file. Run these commands
+from the project to find the installed CLI. The `diff` question also needs
+the project configuration.
 
 ### What you get
 
@@ -274,6 +273,10 @@ service did not is a request that never arrived or never came back.
 
 ## Stop a test where you want to look at it
 
+To pause and resume, use an [MCP watcher](#over-mcp) with `variance_continue`
+or [your own watcher](#write-your-own-watcher) with `release`. A standalone
+`variance watch` can show the stopped tests but offers no CLI release command.
+
 ```ts
 import { expect, test } from './fixtures';
 
@@ -297,7 +300,7 @@ when it goes on it has exactly the time it had before.
 Find and release stopped tests:
 
 ```bash
-variance ask waiting --at http://127.0.0.1:53393
+npm exec -- variance ask waiting --at http://127.0.0.1:53393
 ```
 
 ```

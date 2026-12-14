@@ -77,9 +77,8 @@ A module that declares no function is not counted: it ran all it has when it
 loaded, so no case could have done without it. `unentered` is the most that
 Jest's inline requires, or any lazy import, could stop a file paying.
 
-The CLI decodes each record whole, which costs about thirty times its file on
-the heap. When a record is too large for that, write the same rows from the
-record where it lies, through its own readers.
+If decoding a large record exceeds the available heap, read the columns you
+need directly from the record.
 `recordedExecutionFile(root, suite)` from `@variance-authority/cli` names the
 record the CLI reads. From `@variance-authority/sense/test-selection`:
 
@@ -176,18 +175,17 @@ test addressed attributed to it. For each one:
    read-only rule in `SKILL.md` governs how questions are answered, not whether
    you may run a test.
 4. Collect the same evidence and distill it again.
-5. Keep the edit only when the assertion's causal path and addressed targets
-   remain, and no outside update initiator newly reaches the retained surface.
+5. Check that the same assertion still passes for the same behavior.
+   Follow the input through the substitute to the observed result. A list of
+   attributed files alone cannot establish which code caused the result.
 
-Read all three conditions in step 5 off the second distillation, from three
-named lines, and compare each with the witness line for line:
+Keep the edit only if the behavior and all three checks below hold.
 
-- **Addressed targets** — the per-phase `components:` and `source:` lines under
-  `assert:`. They must still name what they named before. `Addressed surface:
-  measured empty` on the second reading and not the first is a loss, not a
-  pass.
-- **The assertion's causal path** — the `assert:` phase's `source:` list: the
-  files Eyes attributed to the assertion's targets.
+- **Addressed targets** — the `components:` lines under `assert:` must match.
+  If the first reading named targets and the second reports `Addressed
+  surface: measured empty`, discard the edit.
+- **Attributed files** — the `source:` lines under `assert:` must still list
+  the same files for those targets.
 - **No outside initiator** — `React update initiators:` prints `inside addressed
   component paths:` and `outside addressed component paths:` per phase. A path
   under `outside` on the second reading and not the first fails the condition.

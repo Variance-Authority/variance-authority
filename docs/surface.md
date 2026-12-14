@@ -126,7 +126,7 @@ Point the run config at the built index and that module:
 ```
 
 ```bash
-variance run --config variance.config.json
+npm exec -- variance run --config variance.config.json
 ```
 
 Storybook subject ids begin with `story:`, so a story whose Storybook id is
@@ -268,8 +268,8 @@ Then declare the same ids in the run config, with the application running:
 ```
 
 ```bash
-variance doctor --config variance.config.json
-variance run --config variance.config.json
+npm exec -- variance doctor --config variance.config.json
+npm exec -- variance run --config variance.config.json
 ```
 
 An id named in the config with no matching route in the collector is a
@@ -465,38 +465,19 @@ comparison or retention path of its own.
 
 ## 3. Approve a change
 
-A first run reports every subject `new`, because no baseline has been approved
-for those ids yet. It exits `0` — nothing moved — and the subjects stay `new`
-until you accept them. Nothing is accepted on your behalf. Write the
-report as HTML beside its JSON source, so the relative image links work, and
-look at the candidate:
+[Choose your approval procedure](start.md#run-the-first-review-loop)
+by where you saw the result. A durable CLI run can report `new` and exit
+`0`. Review the saved candidate and accept its id from that report.
+An in-test visual assertion can fail on `new`. A runner update captures
+the state again. Inspect that fresh result and rerun without the flag.
 
-```bash
-variance report --config variance.config.json --format html > .variance/report.html
-```
-
-If the candidate is the state you intended, approve it by id and rerun:
-
-```bash
-variance accept --config variance.config.json cart/empty
-variance run --config variance.config.json
-```
-
-`accept` promotes exactly the image the run under review produced; it never
-renders a replacement, and it launches no browser. With
-`baselines.kind: "directory"` it writes two files per subject under the baseline
-root: the image, kept as a lossless `.webp`, and a `.json` beside it recording which renderer painted the
-image, its dimensions, and what it may be compared against. A candidate whose
-run left no such sidecar is refused by name rather than reconstructed. The
-second run then reports `unchanged` and exits `0`.
-
-Four flags:
+The following options apply to `variance accept` with a saved CLI report.
 
 | Flag | What it does |
 | --- | --- |
-| `--all` | Promotes every candidate in the report: `new` and `changed`, whatever identity painted the baseline. Keep it for a first run and for deliberate re-baselines: it cannot distinguish a candidate somebody reviewed from one nobody opened. |
-| `--shape <fingerprint>[,…]` | Promotes one category of difference wherever it accounts for the *whole* change, and refuses by name any subject where something else also changed. Copy a fingerprint out of a report; every region has its own. |
-| `--message-file <path>` | Writes a commit message for the baseline update to that path, for `git commit -F`. It commits nothing itself. |
+| `--all` | Tries every observation. Review the entire report first and check which subjects were accepted or refused. |
+| `--shape <fingerprint>[,…]` | [Selects complete changes by fingerprint](ignores.md#accepting-a-shape-instead-of-silencing-it). The remaining approval checks still apply. |
+| `--message-file <path>` | Writes a [commit message](changelog.md#in-a-repository-the-commit-message) when a named run has accepted subjects. It commits nothing itself. |
 | `--message <text>` | The subject line of that message. Only meaningful with `--message-file`. |
 
 Subject ids, `--all` and `--shape` are mutually exclusive, and `accept` with

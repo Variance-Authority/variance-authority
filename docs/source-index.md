@@ -436,16 +436,17 @@ explains what happens when the resolver cannot read a required configuration.
 
 The index is a private cache, not an interchange format, and no command prints
 it: the layout belongs to the version that wrote it, and the reader refuses
-anything it does not recognise. To read the graph, call `readPublishedSources`,
-which returns the published records and opens nothing but the index. To build
+anything it does not recognise. To read only the index, call `readPublishedSources`, which returns its state
+and the records it could read. To build
 it, call [`updateSourceIndex`](source.md), which reads the checkout into the
 index, re-reading only the files whose content changed. To fix an index, delete it.
 
 An index another release wrote is named as such rather than as damaged, and
 `variance index` rebuilds it. `select`, `review` and the other commands that
 read the graph through `publishedSources` rebuild it on your workstation and say
-so, and refuse it in CI, naming `variance index` as the step to run first. A
-whole index they read as it stands. `coverage`, `covering` and `review` name
+so, and refuse it in CI, naming `variance index` as the step to run first.
+When the index is whole, `publishedSources` returns it unchanged. `coverage`,
+`covering` and `review` name
 the checkout's texts by the index, so on your workstation they bring it up to
 the checkout first; when that update fails, they say why on stderr and count
 what ran as over a text not known.

@@ -1,22 +1,20 @@
 # Watch a run that has not finished
 
-Your suite is still running and one test has been on the same line for longer
-than it should. [Variance Authority](README.md) can show you what that
-test has heard, and from whom, while it is still in flight rather than after
-teardown has thrown all of it away.
+You can click through an application and ask which code each click ran. A
+local watcher lists the page and, when the request carries the page's cookie,
+its service under the same id. See the [service
+guide](../packages/sense/README.md#follow-one-execution-into-a-service) for
+how the cookie joins them. The watcher keeps the run only in memory: stop
+it, and the run is gone. Start with [watch an application you use by
+hand](#watch-an-application-you-use-by-hand).
 
-No suite, and an application you click through by hand? The same watcher lists
-the code each of your clicks ran, in the page and in the server: go to [watch an application you use by
-hand](#watch-an-application-you-use-by-hand), which needs nothing else on this
-page. When one request is slow, it also says [when each step of it
-ran](#what-each-function-was-handed-and-when-it-ran), and so which step the
-time went to.
-
-The rest of this page covers what a Playwright suite reports while it is still
-running. Read it when a test hangs, when you want to
-see which work a test started and never finished, or when you want to stop a
-test and look at the browser it left open. New here? Start with [your first
-run](start.md).
+A Playwright suite that is still running? [Variance Authority](README.md) can
+show what each test has heard, and from whom, while the suite is in flight.
+Read the rest of this page when a test hangs, when you want to see which work a
+test started and never finished, or when you want to stop a test and look at
+the browser it left open. For one slow request, see [when each step of it
+ran](#what-each-function-was-handed-and-when-it-ran). New here? Start with
+[your first run](start.md).
 
 ## Start watching
 
@@ -24,11 +22,11 @@ A **watcher** is a small process that outlives your tests. Your suite reports to
 it as it goes; you read it from any other shell while the suite is still in
 flight. Both halves are `@variance-authority/vantage`, which arrives as a
 dependency of the packages below rather than something you install yourself.
-Start the watcher first, in its own terminal:
+Start from a working Playwright suite. Run the watcher in its own terminal.
 
 ```bash
 npm install --save-dev @variance-authority/cli @variance-authority/playwright-test
-variance watch
+npm exec -- variance watch
 ```
 
 It takes an ephemeral port and prints the one line the suite needs:
@@ -39,7 +37,7 @@ variance-authority is watching. Start the suite with this in its environment:
   VARIANCE_AUTHORITY_VANTAGE=http://127.0.0.1:53393
 ```
 
-Your suite reports through `varianceFixtures`, and nothing else:
+In your fixture module, extend the suite’s `test` with `varianceFixtures`.
 
 ```ts
 // tests/fixtures.ts
@@ -50,20 +48,23 @@ export const test = base.extend(varianceFixtures);
 export { expect };
 ```
 
-Start the suite in a second terminal with the address the watcher printed, then
-ask the watcher from a third:
+Import `test` from that module in the specs you want to see. In a second
+terminal, run the suite with the printed address. From a third terminal in
+the project, ask for the tests that reported. Replace the example address
+everywhere and use a test id from the first answer in the second query.
 
 ```bash
 VARIANCE_AUTHORITY_VANTAGE=http://127.0.0.1:53393 npx playwright test
 ```
 
 ```bash
-variance ask run-signals --at http://127.0.0.1:53393
-variance ask test-signals --test f8a1c2d3e4b5 --at http://127.0.0.1:53393
+npm exec -- variance ask run-signals --at http://127.0.0.1:53393
+npm exec -- variance ask test-signals --test f8a1c2d3e4b5 --at http://127.0.0.1:53393
 ```
 
-A question only the watcher answers reads no `variance.config.json`; `diff`
-also reads a finished run, so ask it from your project root. With
+Questions that only read the watcher need no `variance.config.json`.
+`variance ask diff --at <address>` uses your project config and compares the
+watcher with its previous reading. With
 `VARIANCE_AUTHORITY_VANTAGE` unset, `varianceFixtures` costs one environment read
 per worker and reports nothing, so the fixtures stay in place in CI.
 
@@ -169,18 +170,17 @@ answered. The watcher lists each thing you did as its own **execution**, with
 the functions and branches it ran. For a server alone an execution is one
 request. For a page that reports as well, it is one load or one click, and
 [the click's listing](#one-click-the-page-and-the-server) holds the page and
-the server together. Use the application, then run `variance ask ran` from
-the repository it was built from. For when each step of an execution ran, start
-the server as below, then go to [what each function was handed, and when it
-ran](#what-each-function-was-handed-and-when-it-ran): it needs nothing from the
-sections about the page. This is the answer after two requests to a pricing
-service:
+the server together.
 
-```bash
-variance ask ran --at http://127.0.0.1:53393
-```
+[Set up the watcher and the application](#set-up-the-watcher-and-the-application)
+before making a request. For timing, see [what each function was handed,
+and when it ran](#what-each-function-was-handed-and-when-it-ran).
 
-```
+**Example transcript** after two requests to a pricing service. The address
+and execution ids belong to this example.
+
+```text
+$ npm exec -- variance ask ran --at http://127.0.0.1:53393
 2 execution(s) at http://127.0.0.1:53393.
 
   b4128c59-ac7c-45d3-abdd-882e39f0e906
@@ -208,14 +208,15 @@ line, the function declared there, and the branch inside it. Both requests ran
 `quote`, and each took a different side of its first `if`. What the process ran
 before any request arrived is listed once, at the end.
 
-Four steps get you there: three for the server, and one more for the page.
-A **watcher** is a small process on your machine that the application reports
-to as it runs, and that you ask from any other shell. Start it in its own
-terminal; it prints the address the later steps use:
+### Set up the watcher and the application
+
+Start the watcher in its own terminal. Replace the sample address in each
+command with the one your watcher prints. Run `variance ask ran` from the
+repository you built the application from.
 
 ```bash
 npm install --save-dev @variance-authority/cli @variance-authority/sense
-variance watch
+npm exec -- variance watch
 ```
 
 ```
@@ -306,11 +307,11 @@ way. This is the answer after a shop page loaded and its one button was
 clicked:
 
 ```bash
-variance ask ran --at http://127.0.0.1:61427
+npm exec -- variance ask ran --at http://127.0.0.1:53393
 ```
 
 ```
-2 execution(s) at http://127.0.0.1:61427.
+2 execution(s) at http://127.0.0.1:53393.
 
   487f52532da13319b43de5752b33e60b
   head page
@@ -344,6 +345,17 @@ submit it causes are one execution.
 file: a file changed since the build is listed with a count of its regions and no
 names, because the names are read from your checkout and would no longer match
 what ran.
+
+If a head is missing from the result, check the producer that should report it:
+
+- **No `head page`.** Check that the page build has `testSelectionProbes()`
+  and that it calls `reportPage` with the watcher's address. See [page
+  setup](../packages/sense/README.md#record-what-a-driven-page-executed).
+- **No service under the click's id.** Confirm the page made a request, then
+  check that the service head is enabled and `enter` receives the request's
+  cookie. [Service setup](../packages/sense/README.md#follow-one-execution-into-a-service)
+  and [the join](across-dimensions.md#what-each-process-writes-and-when-the-join-happens)
+  explain the separate parts.
 
 These limits keep the listing honest:
 
@@ -401,7 +413,7 @@ the arguments each was handed, spelled as
 [a test story spells them](test-stories.md#what-each-function-was-handed).
 
 ```bash
-variance ask ran --at http://127.0.0.1:53393 --story
+npm exec -- variance ask ran --at http://127.0.0.1:53393 --story
 ```
 
 This is one request to a checkout service that reads a basket, prices it and
@@ -516,7 +528,10 @@ The workflow is in [inspect a live run](agent-live-run.md).
 
 ## Stop a test where you want to look at it
 
-Two calls on the `variance` fixture put a test at your disposal.
+Before pausing, use [an MCP watcher](#reading-it-from-an-agent) with
+`variance_continue` or a custom watcher that can release the test.
+The standalone CLI can list paused tests but cannot resume them.
+Two calls on the `variance` fixture control the pause.
 `variance.snapshot(note?)` sends what is here now and keeps going;
 `variance.observe(note?)` sends it and then pauses the test — page still up,
 network still whatever it was — until somebody releases it. Neither takes a line
@@ -540,7 +555,7 @@ While a test stands still the runner's clock is stopped, and when it goes on it
 has exactly the time it had before. Find the stopped tests from a shell:
 
 ```bash
-variance ask waiting --at http://127.0.0.1:53393
+npm exec -- variance ask waiting --at http://127.0.0.1:53393
 ```
 
 Releasing is the one thing a one-shot shell command cannot do, because the run
@@ -581,6 +596,7 @@ bound to a public interface will listen there and no run will report to it.
 
 None of this changes a baseline, a comparison result or an exit code, and a suite
 that never takes a screenshot reports exactly the same sentences as one that
-does. When the
-question has to survive the process, it belongs to a completed artifact instead —
-see [query retained evidence](agent-mcp.md).
+does. This watcher does not save test or CI evidence. For a test record that
+outlives the run, see the
+[Jest record](../packages/sense/README.md#record-jest-journeys-without-selecting-tests).
+To ask about completed evidence, see [query retained evidence](agent-mcp.md).

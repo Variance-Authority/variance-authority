@@ -33,8 +33,10 @@ navigates, logs in, seeds fixtures and decides the UI is ready. Navigation,
 fixtures, authentication and readiness stay there. Then take the smallest answer
 to the other three that still answers your question.
 
-Every combination produces the same comparison and the same report. What differs
-between them is what each one was able to see.
+The same comparison can appear in different places. A CLI run writes a
+report. An assertion inside Playwright or Vitest Browser returns its result
+to the test. Check [what your integration produces](information.md#the-named-evidence-producers)
+before choosing a review or approval step.
 
 ## What you capture decides what the report can say
 

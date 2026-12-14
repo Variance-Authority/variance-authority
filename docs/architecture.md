@@ -18,11 +18,13 @@ without the others.
 
 ### Cheap gate
 
-`acquire → hash → compare against a stored identity`. Answers "anything to do?"
-with no browser at all. A suite where two subjects changed pays for two.
+With a [configured collector](start-cli.md), `origin/main` available
+locally and prior evidence about the subjects, the CLI can rule out
+unaffected subjects before collecting them. When the evidence is incomplete,
+plan for more work, up to a full run.
 
 ```bash
-variance run --since origin/main
+npm exec -- variance run --since origin/main
 ```
 
 Subjects the diff cannot reach are ruled out by name, with the reason:
@@ -32,9 +34,9 @@ Subjects the diff cannot reach are ruled out by name, with the reason:
 not affected by the diff against origin/main: none of its 4 components touched
 ```
 
-Of the subjects that survive that cut, one whose document digest equals the
-digest its baseline was painted from is settled on those 32 hex characters
-without painting anything.
+The collector may still need a browser to obtain the selected documents.
+A matching document digest and compatible rendering inputs can save a
+second paint against a stored baseline.
 
 ### Full observation
 
@@ -42,23 +44,23 @@ without painting anything.
 costs when the cheap gate cannot settle it.
 
 ```bash
-variance run
-variance report --format html > .variance/report.html
+npm exec -- variance run
+npm exec -- variance report --format html > .variance/report.html
 ```
 
-One card per subject that needs a decision: the subject id, the changed region,
-the component that drew it, the `file:line` it was written at, and a paste-ready
-`variance accept` line. [Run visual review from the command line](start-cli.md)
-walks the loop.
+Open the HTML beside the report. Check each subject id and candidate.
+A region can include [a component and source position](attribution.md)
+when the capture and build supply them. [Review the saved
+candidates](start-cli.md#run-review-accept-rerun) before accepting an id.
 
 ### Stability check
 
-`acquire twice → compare → map`. No render. Catches a subject that will not hold
-still — one that reads differently twice in a row with nothing changed between
-the two reads — and names why, before any image exists.
+Two readings of the same state can disagree before either document
+is painted. A run with `--flakes` can detect that instability as part
+of the visual comparison.
 
 ```bash
-variance run --flakes
+npm exec -- variance run --flakes
 ```
 
 ```
@@ -90,7 +92,7 @@ config key for one — so the last column is where each shows up in what you rea
 | **hash** | anything | an identity | nothing | a run finishes having painted nothing, because the digests matched |
 | **compare** | two of a kind | a difference | nothing | the verdict on a subject is `changed` and a diff image lands beside the report |
 | **isolate** | a difference | changed regions, each with its box | nothing | the report card highlights a region instead of handing you two whole images |
-| **map** | regions | components, then files | a snapshot | the failure line names the component and the `file:line` that wrote it |
+| **map** | regions | available owners and source positions | a snapshot, ownership and source evidence | check which regions have a component and which also have a `file:line` |
 | **judge** | everything above | a verdict | a policy | the per-subject verdict and the exit code your CI job gates on |
 | **record** | a verdict | an artifact, or a row that outlives the run | a store | `.variance/report.json`, the PNGs beside it, and the history rows a later run reads back |
 
@@ -176,12 +178,11 @@ the verdicts instead of folding into `unchanged`. A miss you can read as "never
 measured here" is a different fact from "measured, found nothing", and you act on
 them differently.
 
-**4. Re-observing never makes a problem go away.** Repeated reads may classify
-stability, but every scheduled read counts and any disagreement refuses the
-candidate rather than taking the attempt that happened to agree. So a retry
-budget will not turn a red build green for you, and a subject that disagrees with
-itself surfaces as `[unstable]` with the component, the `file:line` and the bands
-that changed — on the cheapest tier that could see it.
+**4. Check repeated readings.** A subject that disagrees with itself
+can report `[unstable]`. Inspect the affected bands and any component
+or source information the capture supplied. Unabsorbed instability
+[prevents approval](ignores.md#accepting-a-shape-instead-of-silencing-it)
+even if a later reading happened to match.
 
 **5. Order is yours.** Tools compose in whatever order their types allow. The
 three compositions above are supported offerings, not one mandatory pipeline.

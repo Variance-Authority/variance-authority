@@ -18,14 +18,13 @@ only the workspace that declares a package can import it.
 
 ## Ask what a file can already use
 
-Run `variance index` once to build the [source index](source-index.md). It also
-records every package each `package.json` in your checkout declares, whether
-the root's `workspaces` list it or not, resolved to what is installed. A file is
-read against the nearest one above it. Then ask from the file you are about to
-edit:
+Build the [source index](source-index.md) after installing dependencies.
+It records what each `package.json` declares and which versions are
+installed. Ask from the file you're editing to use its nearest manifest.
 
 ```bash
-variance ask stack --from src/env.ts
+npm exec -- variance index --wait
+npm exec -- variance ask stack --from src/env.ts
 ```
 
 ```text
@@ -44,10 +43,10 @@ Declared, not imported here:
 The list comes from the manifest that owns the path, so in a monorepo it is the
 packages this workspace can import, not everything in the root lockfile. Each
 row gives the installed version, whether the package is a runtime, dev or
-types-only dependency, and how many files import it, with the first import
-site. A package that is declared and never imported is listed apart: it is
-installed, and nothing uses it yet. Ask this before your agent adds a
-dependency.
+types-only dependency, and the indexed imports with the first import site.
+`Declared, not imported here` means the index found no import in this scope.
+A script or another workspace may still use the package. When imports were
+not read, their count is unknown.
 
 ## Find a package by the job it does
 

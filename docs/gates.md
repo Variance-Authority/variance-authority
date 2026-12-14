@@ -27,37 +27,27 @@ npm install --save-dev @variance-authority/cli
 - run: npx --no-install variance run --config variance.config.json
 ```
 
-`variance run` exits `0` when nothing needs review, `1` when it found
-something a person must look at, and `2` when the run did not happen as
-configured — a missing browser, a store it cannot open. A finding and a crash
-never share a code, so a red build shows which of the two it is before anybody
-opens it. Gate on the integer; nothing parses the output.
-
-Each state the run compares gets a **verdict** — the per-subject outcome
-(`unchanged`, `changed`, `new` or `ignored`). Four things take
-the run to `1`:
+For `variance run`, use the exit code to gate the build. Exit `2` means
+the command could not run as configured. Check the configuration, browser
+and store before interpreting any result. A completed run exits `0` unless
+one of the conditions below applies. A first capture can therefore exit
+`0` while it still needs [approval](start.md#run-the-first-review-loop).
 
 | The run exits `1` when | Because |
 | --- | --- |
-| a subject is `changed` | pixels moved outside what you excluded, whatever the cause — a baseline painted under a different browser, platform, scale factor or font stack is compared, and the identity that moved is named first |
+| a subject is `changed` | the compared images differ beyond policy, or the [browser accessibility reading](information.md#verdicts) changed even when the pixels match |
 | a subject the run meant to observe failed | a subject that cannot be observed does not silently pass |
 | two readings in a row of one subject disagreed and the subject's own declaration did not absorb that | otherwise the verdict is decided by whichever reading came first |
 | an observation reports an `error` diagnostic | the run looked at less than the subject — a stylesheet it could not read, say — so the images agree about something smaller than what you asked for |
+| the report omits `notObserved` | the report cannot account for the subjects it skipped |
 
-Four things deliberately do not take it there:
+A `new` subject has no approved baseline. It stays `new` until someone
+accepts it. A `new` or `ignored` verdict, a configured exclusion or a
+`warn` diagnostic alone leaves the gate at `0`.
 
-- **A `new` verdict.** No baseline has been approved under that id yet, so
-  nothing moved. It is not a pass either: the comment lists it as NEW, apart
-  from what needs review, and it stays `new` until somebody accepts it.
-
-- **An `ignored` verdict.** Every moved pixel fell inside a subtree you
-  excluded.
-- A subject your own configuration excluded.
-- **A `warn` diagnostic.** It states a standing limit of the configuration
-  rather than a finding.
-
-All four are recorded either way; what changes is whether they block the
-build.
+For a reporting job, `--exit-zero-on-changes` allows changes and instability
+without blocking the job. A failed observation, a missing `notObserved` list
+or an error diagnostic still gives `1`. An operational failure still gives `2`.
 
 A second check is opt-in and asks a different question: `variance review
 --fail-on-uncovered` exits `1` when a function the change touched holds code no

@@ -42,7 +42,7 @@ export async function recordAt(
   request: CoveringSource,
   found: FoundRecord | undefined,
 ): Promise<{ readonly from: string; readonly record: Awaited<ReturnType<typeof recordOf>> }> {
-  const from = request.execution ?? (await recordedExecutionFile(request.root, request.suite, found?.at));
+  const from = request.execution ?? (await recordedExecutionFile(request.root, request.suite, found));
   const record = await recordOf(found === undefined ? request : { ...request, record: found.at }, from);
   return { from, record };
 }

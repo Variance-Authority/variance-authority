@@ -11,8 +11,9 @@ This package supplies one of those readings, and it is the one that never
 renders anything. It reads a TypeScript workspace's public API as data: a
 **surface**. For each package it records which subpaths a manifest opens — an
 **entrypoint** — and which exported identifiers, or **names**, each entrypoint
-**reaches** by following re-exports through barrel files to their source. It
-reads source and manifests directly, never a build. Nothing here opens a
+**reaches** by following re-exports through barrel files. The reader uses
+manifests, source files and, for some entrypoints, [generated
+declarations](#requirements). It does not run a build. Nothing here opens a
 browser, and no subject — one named UI state you asked for and can ask for
 again — is involved: this is the release and breaking-change reading, and you
 can use it on its own.
@@ -61,7 +62,8 @@ npm install --save-dev @variance-authority/package
 
 ## Read a workspace
 
-Point it at a checkout, built or not.
+If an entrypoint resolves to a generated declaration on disk, rebuild it
+for the revision you want to read.
 
 ```ts
 import { countNames, readSurface } from '@variance-authority/package';
