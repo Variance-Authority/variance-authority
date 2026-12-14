@@ -449,16 +449,13 @@ they come from different painters it names the painter that changed as the cause
 of whatever it finds. A different machine or browser is a reason to align the
 setup, not a reason to leave the image out.
 
-So your first run reports `new` on every subject, and that is the adoption moment
-rather than a failure: nothing has been compared yet. Open the report, check the
-candidates are the states you meant, and accept them — `variance accept
-<subject-id>` for one, `variance accept --all` to seed the whole suite in a
-single decision, or Playwright's snapshot update flag inside an existing
-Playwright suite. Acceptance promotes exactly the image that run produced and
-never renders a replacement, so what lands in the store is what you looked at.
-The next run reports `unchanged`, and from there `--all` stops being the right
-habit: name the subjects you decided on. The approval history you built elsewhere
-stays where it is.
+When a durable CLI run first reports `new`, inspect the report and accept
+the reviewed ids. The CLI promotes the saved candidates. In a Playwright
+test, `assertUnchanged` fails on `new` and the update takes a **fresh
+capture**. Inspect what it wrote before committing. [Use the review steps
+for the tool that captured the state](start.md#run-the-first-review-loop),
+then verify an unchanged rerun. Approval history from the previous service
+stays there.
 
 ## 5. Choose the ownership model you want
 

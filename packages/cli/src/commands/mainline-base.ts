@@ -26,7 +26,7 @@ import { OperatorError } from '../exit.js';
 import { distanceFrom, keepsByCommit, type Env } from '../share-lines.js';
 import { executionIndexOf } from './execution-input.js';
 import { MISSED, missedAs, noteMissed, readMissedMainline } from './mainline-missed.js';
-import { selectMainline, type MainlineSelection } from './mainline-selected.js';
+import { selectedShareFetch, selectMainline, type MainlineSelection } from './mainline-selected.js';
 import { CACHE_PRUNE_REASONS, checkoutOwners, pruneCacheWhenDue } from './prune-cache.js';
 import { describeDistance, describeMiss, mainlineSuite } from './share.js';
 import type { MainlineMiss } from './mainline-entry.js';
@@ -143,13 +143,23 @@ export async function mainlineBase(
   declared: DeclaredSuite | undefined,
   here: MainlineAsk = {},
 ): Promise<MainlineBase | undefined> {
-  if (declared?.carry !== 'share') return undefined;
+  return (await mainlineReading(root, declared, here)).base;
+}
+
+/** The mainline read and the fetch command resolved from the same choice. */
+export async function mainlineReading(
+  root: string,
+  declared: DeclaredSuite | undefined,
+  here: MainlineAsk,
+): Promise<{ readonly base?: MainlineBase; readonly fetchCommand?: string }> {
+  if (declared?.carry !== 'share') return {};
   const suite = declared.name;
-  // The mainline chosen here, and `HEAD`'s merge base with it, are asked once
-  // for every distance measured below, and the fetch keeps the merge base.
+  // The choice gives the read every distance measured below and gives its advice a mainline to ask.
   const chosen = await selectMainline(root, here);
-  if ('unconfigured' in chosen) return { suite, miss: { kind: 'unconfigured', detail: chosen.unconfigured }, shareAsked: false };
-  return readMainline(root, suite, chosen, here);
+  if ('unconfigured' in chosen) return { base: { suite, miss: { kind: 'unconfigured', detail: chosen.unconfigured }, shareAsked: false } };
+  const fetchCommand = selectedShareFetch(suite, chosen);
+  const base = await readMainline(root, suite, chosen, here);
+  return { base, ...(fetchCommand === undefined ? {} : { fetchCommand }) };
 }
 
 /** {@link mainlineBase} once the mainline is selected. */

@@ -120,6 +120,20 @@ describe('variance ask over a Java type its own package names without an import'
     expect(search.out.indexOf(`Area [class] — the repository · ${SHAPES}/Area.java:3`)).toBeGreaterThan(kept);
   });
 
+  it('reads the lines of a file of its package as a consumer of a class without `public`, and tells a file of another package that none names it', async () => {
+    const plot = 'lib/src/main/java/org/example/plot/Plot.java';
+    checkout({ ...OWN_PACKAGE, [plot]: 'package org.example.plot;\n\npublic class Plot {\n    String label = "Area";\n}\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const inside = await run(['ask', 'uses', '--name', 'Area', '--consumer', `${SHAPES}/Rect.java`]);
+    expect(inside.code).toBe(EXIT_CLEAN);
+    expect(inside.out).toContain(`\`Area\` from ${SHAPES}/Area.java:3 in ${SHAPES}/Rect.java:\n  4: public double area(double w, double h) { return Area.of(w, h); }\n`);
+
+    const outside = await run(['ask', 'uses', '--name', 'Area', '--consumer', plot]);
+    expect(outside.code).toBe(EXIT_CLEAN);
+    expect(outside.out).toContain(`No indexed line of ${plot} names \`Area\`, declared at ${SHAPES}/Area.java:3, so only its package can name it.`);
+  });
+
   it('lists the file of its package that extends a public interface, which stays exported', async () => {
     checkout(OWN_PACKAGE);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
@@ -368,14 +382,17 @@ describe('variance ask uses over an import of a member of a Java type', () => {
     expect(out).toMatch(/^app\/src\/main\/kotlin\/q\/KtUser\.kt:3$/m);
   });
 
-  it('does not count a member read through an imported nested type for the enclosing type', async () => {
+  it('counts a member read through an imported nested type for the nested type, not the enclosing type', async () => {
     checkout(ENCLOSING);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
     const { code, out } = await run(['ask', 'uses', '--name', 'MAX_PAGE', '--file', 'lib/src/main/java/p/Limits.java']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain('lib/src/main/java/p/Limits.java:4 — Limits\n');
-    expect(out).not.toContain('NestedUser.java');
+    expect(out).toContain(
+      '`Limits.PagedReadLimits.MAX_PAGE`, declared at lib/src/main/java/p/Limits.java:6, is used in 1 place:\n\napp/src/main/java/q/NestedUser.java:3 — read\n',
+    );
+    expect(out).toContain('No line uses `MAX_PAGE` through a value whose type is written as `Limits` at lib/src/main/java/p/Limits.java:4.');
   });
 
   it('does not call a static import of a member unused when its lines are not indexed', async () => {

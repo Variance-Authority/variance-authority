@@ -226,6 +226,27 @@ describe('a module the runner loaded from its build alone', () => {
     expect((await recordedUnder(defaultInclude, ['build'])).map((module) => module.file)).toEqual(['src/cart.ts']);
   });
 
+  it('is probed by the default include where its map embeds the source as it is, and left to its own name where the map embeds an older text', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-stale-build-'));
+    try {
+      await mkdir(resolve(root, 'src'), { recursive: true });
+      await mkdir(resolve(root, 'dist'), { recursive: true });
+      await writeFile(resolve(root, 'src/cart.ts'), SOURCE, 'utf8');
+      await writeFile(resolve(root, 'dist/cart.js'), BUILT, 'utf8');
+      const plugin = seamOf(withTestSelection({}, { root, coverageFile: resolve(root, 'coverage.bin') }).plugins);
+      const embedding = async (text: string): Promise<Handled> => {
+        const mappings = ';AAAA;AACA;AACA;AACA;AACA;AACA';
+        await writeFile(resolve(root, 'dist/cart.js.map'), JSON.stringify({ version: 3, sources: ['../src/cart.ts'], names: [], mappings, sourcesContent: [text] }));
+        return plugin.transform.handler(BUILT, resolve(root, 'dist/cart.js'));
+      };
+
+      expect((await embedding(SOURCE))?.code).toContain('function __va(i)');
+      expect(await embedding(EDITED)).toBeNull();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('leaves a declared globalSetup file alone', async () => {
     // Vitest runs `globalSetup` in its own process, before any test
     // environment: the setup shim that installs `globalThis.__VA__` is a

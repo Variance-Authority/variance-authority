@@ -1,12 +1,12 @@
 # Keep a history of what a run changed
 
-Every run writes a report and does not keep the one before it. A history service
-keeps them, so drift that no single comparison was wrong about can still be asked
-about as a sum.
+Use a history service to measure changes that accumulate over several
+approvals. The service stores observations from successive runs. Save a
+separate copy of each report you want to read later.
 
-This page is for the operator who wants those reports to accumulate: how to run
-the history service, what each run writes to it, and which answers come back in
-the report. New here? Start with [your first run](start.md).
+[Configure the service](#start-the-service-and-point-your-config-at-it) before
+you start collecting history. If you have a report from a run with history,
+[check how far a token has drifted](#how-far-a-token-has-drifted).
 
 One run compares a **subject** — one named UI state you asked for and can ask
 for again, identified by a stable id like `story:checkout--empty` — against its
@@ -47,82 +47,94 @@ machine-bound as well. A content hash has neither problem.
 
 ## Start the service and point your config at it
 
-The service is `@variance-authority/server`. Install it on the host that will
-store the record, and start it with a token:
+Use a writable directory, Node 22.15 or later, and an existing
+[CLI project](start-cli.md) with durable baselines. Open two terminals on
+the same machine. Before starting either process, use your secret manager to set
+`VARIANCE_HISTORY_TOKEN` to the same random secret in both environments.
+Use at least 16 characters. Keep the value out of the config and logs.
+
+Install and start the service in one terminal.
 
 ```bash
 npm install @variance-authority/server
+npm exec -- variance-authority-server
 ```
 
-```bash
-VARIANCE_HISTORY_TOKEN=$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))") \
-  variance-authority-server
-```
-
-It refuses to start without that token, and refuses one shorter than 16
-characters: an unauthenticated history accepts writes it cannot attribute to any
-run, and answers every question asked of it. `VARIANCE_HISTORY_DB` chooses the
+Check that the startup message lists `http://127.0.0.1:7788` and the
+database path. Leave the service running. `VARIANCE_HISTORY_DB` chooses the
 database file — `variance-history.db` in the working directory by default —
 `VARIANCE_HISTORY_PORT` the port (`7788`), and `VARIANCE_HISTORY_HOST` the
-interface it binds (`127.0.0.1`). The
-[`@variance-authority/server` reference](https://variance-authority.dev/reference/packages/server)
-has the HTTP surface and the backend interface.
+interface it binds (`127.0.0.1`).
 
-Then give `variance.config.json` — the file
-[`variance run`](start-cli.md) reads — a `history` key naming that endpoint:
+In the second terminal, [check the connection with a churn query](../packages/server/README.md#check-that-it-is-up).
+On a fresh database, `runs` and `changedRuns` are both zero.
+
+Open the project's
+[`variance.config.json`](start-cli.md). Point `history` at the address the
+service printed.
 
 ```json
 {
   "project": "shop",
   "history": {
-    "endpoint": "http://history.internal:7788",
+    "endpoint": "http://127.0.0.1:7788",
     "token": { "env": "VARIANCE_HISTORY_TOKEN" }
   }
 }
 ```
 
-Those two keys go alongside the `subjects` and `baselines` keys your run
-already has; [run visual review from the command line](start-cli.md) is where
-the rest of the file is set up. `project` is the name your rows are filed
-under, and is required whether or not you configure `history`. The token is the one setting that does not belong in
-this file: the config is in your repository, so a literal here is a credential
-shared with everyone who can read it, and `{ "env": "NAME" }` names the variable
-it is read from instead. Nothing is read from the environment that the file did
-not name, and a variable that is unset is refused by *its* name, so an operator
-whose config is right and whose CI secret is missing is sent to the secret. A
-literal string is still accepted, for a token that is not a secret.
+Merge those keys into the existing configuration. Keep the same project
+name on every run. `shop` is the example here. The `env` object reads
+the service credential from the client process. A literal string would
+send that string unchanged.
 
-A run also has to be able to **name itself**, because a row that cannot be
-joined to a build is a row no query can find:
+Give each run a unique id and the commit it captures. In a clean local
+checkout, replace `local-1` with a new id for each run:
 
 ```bash
-variance run --config variance.config.json --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA"
+npm exec -- variance run --config variance.config.json --run local-1 --commit "$(git rev-parse HEAD)"
 ```
 
-Inside GitHub Actions, GitLab CI or Bitbucket Pipelines you can leave both off:
-the pair is read whole from `GITHUB_RUN_ID` and `GITHUB_SHA`, `CI_PIPELINE_ID`
-and `CI_COMMIT_SHA`, or `BITBUCKET_BUILD_NUMBER` and `BITBUCKET_COMMIT`. A run
-id and a commit are never taken from two different sources. Anywhere else, a run
-with no identity records **nothing** and prints that in its warnings — an id
-invented on your behalf would attach every later answer to a build that never
-happened.
+Check the run for warnings about the history service. For GitHub Actions,
+GitLab CI and Bitbucket Pipelines the CLI can read the id and commit as
+a pair from the job. Without a pair it records nothing.
+
+To record an approval, use a new or changed id from this report that
+you have [reviewed](start.md#run-the-first-review-loop). For example,
+if the report shows the intended empty checkout, run the following
+in the second terminal.
+
+```bash
+npm exec -- variance accept checkout/empty
+```
+
+Look for `[accepted] checkout/empty` and `recorded 1 acceptance(s) in the history record`.
+The configured baseline store holds the approved image. The history database
+in the first terminal holds the approval for `shop` and `local-1`. A
+`history:` warning can mean the image was saved without a matching history
+entry. Check the service and the run id before relying on drift totals.
+
+The history API counts approved changes in [churn](../packages/server/README.md#write-a-run-and-read-it-back).
+It has no HTTP route to read an individual approval. If your review service
+recorded the decision and you configured `review` and a matching `share` token,
+use [`variance ask decisions --subject checkout/empty`](changelog.md#reading-it-back-from-your-machine).
 
 ## What a run writes
 
 | | when | roughly |
 |---|---|---|
-| The run itself | always, including runs where nothing changed | one row |
-| A component hash | when it changes | one row per `(subject, component, band, profile)` that changed — a **band** is the kind of difference (`a11y`, `geometry`, `token`, `content`, `texture`), a **profile** is the named browser and engine setup the run captured it under |
-| A resolved token | when a token's value changed | one row per token |
+| The run itself | when the configured service receives a run with an id and commit, even if nothing changed | one row |
+| A component hash | when it changes | one row per subject, component, band (`structure`, `style` or `geometry`) and profile |
+| A resolved token | when the run resolves one unambiguous value for that token | one row per token |
 | An instability | every time a subject fails to read the same way twice | one row per named cause |
 
 **Quiet runs are recorded.** Churn is a fraction, and a store that only hears
 from runs in which something changed has no denominator — it would report
 "changed in 4 of 4 runs" for a component that changed in 4 of 40.
 
-A row is roughly a hundred bytes. A 300-subject run in which two components
-changed writes two of them, plus the run: each run reads what is already
-recorded before it writes, and sends only what changed.
+The CLI skips conflicting values for the same token. It only looks up
+drift when the value changes. The number of rows therefore depends on
+the evidence available, even on runs with no component changes.
 
 ## What you get back
 
@@ -134,22 +146,26 @@ service.
 
 ### How far a token has drifted
 
-Printed in the run summary, and in the pull-request comment above the **docket**
-— the causes a run leaves for you to decide. It sits above them because a
-reviewer cannot see it in the diff in front of them:
+With the saved report at the path your project config names, run
+`npm exec -- variance ask summary` and look for `DRIFT:`. The report uses
+[recorded history](#start-the-service-and-point-your-config-at-it) from the
+30 days before the run. It covers changes approved through `variance accept`
+for up to ten tokens whose resolved values changed in that run. A missing
+entry cannot rule out drift.
 
-```
-DRIFT: 1 token(s) moved in this run, and the record says what they have
-  drifted to across every approved change in the window. No single review saw these
-  totals, because each of them approved one step:
-    `--va-space-3` drifted 12px → 20px, 8px across 11 approved commit(s)
-    (2026-05-02 → 2026-08-10); the largest single step was 2px, so no per-change
-    review could have seen the total
+Compare the total with the largest single step. For example, if
+`--va-space-3` increases from 12px to 20px in eight approved changes of
+1px each, the token value has increased by 8px across those reviews.
+
+If you committed the approval message or approved in the review service,
+look up the [baseline changes](changelog.md#two-homes-because-there-are-two-kinds-of-baseline) for your component. Replace `Card` with its name.
+
+```bash
+npm exec -- variance changelog --component Card --limit 50
 ```
 
-The last clause is the finding: `largest single step` is the most any one
-reviewer could have seen, and the ratio between it and the total is how thinly
-the change was spread.
+Use deployment records to identify which commits shipped. Check
+the released app to confirm what users saw.
 
 ### How often a component changes
 

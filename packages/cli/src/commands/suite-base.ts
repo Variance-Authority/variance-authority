@@ -20,12 +20,12 @@ import { readFile } from 'node:fs/promises';
 import type { LastFetched, OwnLayer, RecordOrigin, Repin } from '@variance-authority/sense/test-selection';
 import type { Env } from '../share-lines.js';
 import { checkoutRead } from './checkout-read.js';
-import { mainlineBase, mainlineMissed, mainlineRead, primaryRead, type MainlineAsk, type MainlineMissed, type MainlineRecord } from './mainline-base.js';
+import { mainlineBase, mainlineMissed, mainlineRead, mainlineReading, primaryRead, type MainlineAsk, type MainlineMissed, type MainlineRecord } from './mainline-base.js';
 import { recordHeld } from './mainline-selected.js';
 import { namedSuite, recordedSuite } from './suite-record.js';
 
 /** Which record a reader measures from, where it is, and why the others were passed over. */
-export type SuiteBase =
+export type SuiteBase = (
   | {
       readonly from: 'own';
       readonly suite?: string;
@@ -37,7 +37,8 @@ export type SuiteBase =
     }
   | { readonly from: 'mainline'; readonly suite: string; readonly file: string; readonly mainline: MainlineRecord }
   | { readonly from: 'primary'; readonly suite?: string; readonly file: string; readonly missed?: MainlineMissed }
-  | { readonly from: 'none'; readonly suite?: string; readonly file: string; readonly missed?: MainlineMissed };
+  | { readonly from: 'none'; readonly suite?: string; readonly file: string; readonly missed?: MainlineMissed }
+) & { readonly fetchCommand?: string };
 
 export interface SuiteBaseOptions {
   /** The declared suite; the one the root config declares when it declares one, and none when it declares none. */
@@ -84,8 +85,9 @@ export async function suiteBase(root: string, options: SuiteBaseOptions = {}): P
     return { from: 'own', ...at, file: own, ...(layer === undefined ? {} : { layer }), ...(repin === undefined ? {} : { repin }) };
   }
 
-  const read = await mainlineBase(root, declared, ask);
-  if (read !== undefined && !('miss' in read)) return { from: 'mainline', suite: read.suite, file: read.coverage, mainline: read };
+  const { base: read, fetchCommand } = await mainlineReading(root, declared, ask);
+  const hint = fetchCommand === undefined ? {} : { fetchCommand };
+  if (read !== undefined && !('miss' in read)) return { from: 'mainline', suite: read.suite, file: read.coverage, mainline: read, ...hint };
   const missed = read === undefined ? {} : { missed: read };
 
   // With no mainline record fetched here, the nearest layer under this
@@ -94,8 +96,8 @@ export async function suiteBase(root: string, options: SuiteBaseOptions = {}): P
   // and a share section that does not parse names none, so nothing fetched does.
   const selected = read?.miss.kind === 'unconfigured' ? null : read?.mainline;
   const nearest = await selection.readableTestCoverage(root, { ...named, selected, beneath });
-  if (nearest !== own && (await recordHeld(nearest))) return { from: 'primary', ...at, file: nearest, ...missed };
-  return { from: 'none', ...at, file: own, ...missed };
+  if (nearest !== own && (await recordHeld(nearest))) return { from: 'primary', ...at, file: nearest, ...missed, ...hint };
+  return { from: 'none', ...at, file: own, ...missed, ...hint };
 }
 
 /**
@@ -119,6 +121,9 @@ export interface FoundRecord {
   readonly at: string;
   readonly held: boolean;
   readonly source?: RecordSource;
+  /** The suite and explicit fetch command resolved by the read. */
+  readonly suite?: string;
+  readonly fetchCommand?: string;
   /** Present when the share was asked and gave no record. */
   readonly missed?: MainlineMissed;
   /** Whose record {@link at} is: this checkout's own, the mainline's, or the primary checkout's; absent when none is held. */
@@ -143,29 +148,31 @@ export async function recordedOrMainline(
   const { name, declared } = await namedSuite(request.root, request.suite);
   if (declared?.carry !== 'share') {
     const { file, origin } = await recordedSuite(request.root, name, request.beneath === true ? { beneath: true } : {});
-    if (origin === undefined) return { at: file, held: false };
+    const selected = name === undefined ? {} : { suite: name };
+    if (origin === undefined) return { at: file, held: false, ...selected };
     const pinned = origin === 'own' ? (await (await import('@variance-authority/sense/test-selection')).readOwnLayer(file))?.pinned : undefined;
-    return { at: file, held: true, origin, ...(pinned === undefined ? {} : { pinned }) };
+    return { at: file, held: true, origin, ...selected, ...(pinned === undefined ? {} : { pinned }) };
   }
   const suite = declared.name;
   const base = await suiteBase(request.root, { suite, ...options, ...(request.beneath === true ? { beneath: true } : {}) });
+  const selected = { suite, ...(base.fetchCommand === undefined ? {} : { fetchCommand: base.fetchCommand }) };
   if (base.from === 'own') {
     const pinned = base.layer?.pinned === undefined ? {} : { pinned: base.layer.pinned };
-    return { at: base.file, held: true, origin: 'own', ...pinned, source: { from: 'checkout', says: await checkoutRead(suite, request.root, base) } };
+    return { at: base.file, held: true, origin: 'own', ...selected, ...pinned, source: { from: 'checkout', says: await checkoutRead(suite, request.root, base) } };
   }
   if (base.from === 'mainline') {
     const read = base.mainline;
     const distance = read.distance === undefined ? {} : { distance: read.distance };
     const pinned = { mainline: read.mainline, commit: read.commit, ...(read.partial === true ? { partial: true as const } : {}) };
-    return { at: read.coverage, held: true, origin: 'mainline', pinned, source: { from: 'mainline', mainline: read.mainline, ...distance, says: mainlineRead(read) } };
+    return { at: read.coverage, held: true, origin: 'mainline', ...selected, pinned, source: { from: 'mainline', mainline: read.mainline, ...distance, says: mainlineRead(read) } };
   }
   const mainline = base.missed?.mainline === undefined ? {} : { mainline: base.missed.mainline };
   if (base.from === 'primary') {
     const missed = base.missed === undefined ? {} : { missed: base.missed };
-    return { at: base.file, held: true, origin: 'primary', source: { from: 'checkout', ...mainline, says: primaryRead(suite, base.missed) }, ...missed };
+    return { at: base.file, held: true, origin: 'primary', ...selected, source: { from: 'checkout', ...mainline, says: primaryRead(suite, base.missed) }, ...missed };
   }
-  if (base.missed === undefined) return { at: base.file, held: false };
-  return { at: base.file, held: false, source: { ...mainline, says: mainlineMissed(base.missed) }, missed: base.missed };
+  if (base.missed === undefined) return { at: base.file, held: false, ...selected };
+  return { at: base.file, held: false, ...selected, source: { ...mainline, says: mainlineMissed(base.missed) }, missed: base.missed };
 }
 
 /**

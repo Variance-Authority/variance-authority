@@ -5,7 +5,7 @@
  */
 
 import { instrument, type InstrumentOptions } from '../instrument/index.js';
-import { lineOfStart, lineStarts } from './source-lines.js';
+import { lineOfStart, lineStarts } from './line-starts.js';
 
 /**
  * Whether `carried`, the text a map carries for the file, if it carries one,

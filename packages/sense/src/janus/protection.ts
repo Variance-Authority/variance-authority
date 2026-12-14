@@ -23,8 +23,8 @@ import { digestString } from '../digest.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import caseBreaks from '../test-selection/case-breaks.cjs';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
-import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, type Asked, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
-import { askedTests } from './asked-tests.js';
+import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
+import { askedTests, reachingCondition, type Entering } from './asked-tests.js';
 import { canaryOf } from './canary.js';
 import type { Block } from '../instrument/index.js';
 import { switchedText, type BreakOperator } from './break-text.js';
@@ -35,6 +35,7 @@ import { keepVerdicts, keptVerdicts } from './kept.js';
 import { keptAnswer, learnable, reuseOf, type Learnt, type Unbroken } from './reuse.js';
 import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } from './repeated.js';
 import { servedRun } from './serve-base.js';
+import { standaloneEndEnv, stoppedEnds } from './standalone-ends.js';
 
 /** One break of a region, and what each asked test that entered it did under it. */
 export interface ProtectedRegion {
@@ -103,10 +104,6 @@ export interface ProtectionAsk {
 /** How many breaks run at once: each is a whole run of the command in a scratch cache of its own, and the unbroken run is judged at the same width. The runs that repeat cases are split as wide. */
 const CONCURRENCY = 4;
 
-interface Entering extends Asked {
-  readonly tests: Map<string, NativeJourneyCase>;
-}
-
 /** One row of the answer: a region, and the break it is for when it was broken any way. */
 interface Row {
   readonly each: Entering;
@@ -131,14 +128,6 @@ interface Plan {
   readonly at: { readonly line: number; readonly endLine: number; readonly apart: ReadonlySet<string> };
 }
 
-/** The tests that entered the region `block` is owned by, which reach its condition, with its own; its own alone when the recording holds no entered region there, as a branch at a module's top level has. */
-function reachingCondition(branch: Entering, cut: Cut, block: Block, all: readonly Entering[]): Entering['tests'] {
-  const owner = block.owner === undefined ? undefined : cut.blocks.get(block.owner);
-  const row = owner === undefined ? undefined : cut.rows.find((each) => each.block === owner);
-  const around = row === undefined ? undefined : all.find(({ region, identity }) => region.file === branch.region.file && identity?.key === row.key && identity.digest === row.row.digest);
-  return around === undefined ? branch.tests : new Map([...around.tests, ...branch.tests]);
-}
-
 /**
  * Break each region an asked test entered under `command`, every way the
  * policy names, and judge each entering test by its record of the run.
@@ -157,7 +146,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const place = spelled === undefined ? undefined : checkoutPath(root, spelled);
   if (place !== undefined && 'outside' in place) return { refused: place.outside };
   const source = place?.path;
-  const asked = askedTests(root, file, name, new Set(Object.keys(policy.breaks)));
+  const asked = askedTests(root, file, name);
   if ('refused' in asked) return asked;
   const { left } = asked;
   // A stop is judged by where it was thrown: in a file the record probes, entered or not, since a break may send the code into one no test entered, or on the test's side.
@@ -168,27 +157,28 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   for (const { test, regions } of asked.tests) {
     for (const each of regions) {
       if (source !== undefined && each.region.file !== source) continue;
-      if (named !== undefined && !underName(each.region, named)) continue;
       const held = entering.get(each.key) ?? { ...each, tests: new Map() };
       held.tests.set(test.name, test);
       entering.set(each.key, held);
     }
   }
-  if (entering.size === 0) {
+  const kinds = new Set(Object.keys(policy.breaks));
+  const breakable = [...entering.values()].filter(({ region }) => kinds.has(region.kind));
+  const all = breakable.filter(({ region }) => named === undefined || underName(region, named)).sort(askedOrder);
+  if (all.length === 0) {
     if (named !== undefined) {
-      const functions = [...new Set(asked.tests.flatMap(({ regions }) => regions).filter(({ region }) => source === undefined || region.file === source).flatMap(({ region }) => region.function == null ? [] : [region.function]))];
+      const functions = [...new Set(breakable.flatMap(({ region }) => region.function == null ? [] : [region.function]))];
       return { refused: `\`${named}\` is not a function or scope of a region a test of ${file} entered${source === undefined ? '' : ` in ${source}`}. ${functions.length === 0 ? 'No region they entered has a function.' : `It has ${functions.join(', ')}.`}` };
     }
     return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
   }
   const cuts = new Map<string, Cut | undefined>();
-  for (const { mode, region } of entering.values()) {
+  for (const { mode, region } of all) {
     const key = `${mode}\0${region.file}`;
     if (mode !== undefined && !cuts.has(key)) cuts.set(key, await cutOf(root, region.file, mode));
   }
   const record = performance.now() - begun;
 
-  const all = [...entering.values()].sort(askedOrder);
   const rows: Row[] = [];
   const answered = new Map<Row, ProtectedRegion>();
   const said = ({ region, operator, site }: Row, verdicts: ProtectedRegion['verdicts'], stops: ProtectedRegion['stops'], reason?: string): ProtectedRegion => ({
@@ -223,7 +213,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     const placed = { ...region, line: located.line, end: located.endLine };
     for (const broken of located.breaks) {
       // A branch taken always is reached by every test that gets to its condition, not only by those that take it: the enclosing region's tests are asked, and one that never reaches the condition reads as not reached.
-      const reaching = broken.operator === 'alwaysTaken' ? { ...each, tests: reachingCondition(each, cut, located.block, all) } : each;
+      const reaching = broken.operator === 'alwaysTaken' ? { ...each, tests: reachingCondition(each, cut, located.block, entering) } : each;
       const row = { each: reaching, operator: broken.operator, region: placed };
       if ('reason' in broken) unbroken(row, broken.reason);
       else {
@@ -395,14 +385,18 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
       const broken = switched.get(id) ?? text;
-      const { served, cache } = await ran({ [cut.path]: broken }, deadline);
+      const { served, cache } = await ran({ [cut.path]: broken }, deadline, { cacheEnv: standaloneEndEnv });
       if (served === undefined) return unread('the command could not be started');
       // A run that read no broken file says nothing of the break, however it ended.
       if (served.unread.length > 0) unread('no process the command started read the file, so the break was not run');
       else {
+        const finished = served.late ? await stoppedEnds(cache, root, file) : undefined;
         const ends = [...each.tests].filter(([testName]) => judged.has(testName) && reuse.needed[id]!.has(testName)).map(([testName, test]): [string, RepeatedEnd] => {
-          if (served.late) return [testName, { verdict: 'hung' }];
-          const end = judgedBy(root, file, test, cache, unbroken.cases.get(testName), { module: each.region.file, key: identity.key, apart: at.apart });
+          const count = unbroken.cases.get(testName);
+          const recorded = judgedBy(root, file, test, cache, count, { module: each.region.file, key: identity.key, apart: at.apart });
+          const early = count === 1 && !recorded.cases ? finished?.get(testName) : undefined;
+          const end = early ?? recorded;
+          if (served.late && end.stopped === undefined) return [testName, { verdict: 'hung' }];
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, so only a fine break the shared runs left unjudged is unseen.
           const verdict = judging.verdict({ ...end, unseen: !own(item), fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
@@ -453,10 +447,10 @@ function refusedBeforeRuns(root: string): ExtremeRefusal | undefined {
  */
 function runIn(scratch: string, command: readonly [string, ...string[]], cwd: string) {
   const stdio: StdioOptions = 'ignore';
-  return async (files: Readonly<Record<string, string>>, deadline: number, extra: { readonly env?: Readonly<Record<string, string>>; readonly preload?: string; readonly signal?: AbortSignal } = {}) => {
+  return async (files: Readonly<Record<string, string>>, deadline: number, extra: { readonly env?: Readonly<Record<string, string>>; readonly preload?: string; readonly signal?: AbortSignal; readonly cacheEnv?: (cache: string) => Readonly<Record<string, string>> } = {}) => {
     const cache = await mkdtemp(join(scratch, 'run-'));
     const supervision = { stdio, deadline, ...(extra.signal === undefined ? {} : { signal: extra.signal }) };
-    const served = await servedRun(files, new Set(), command, cwd, { env: { ...extra.env, [CACHE_VARIABLE]: cache }, ...(extra.preload === undefined ? {} : { preload: extra.preload }), supervision });
+    const served = await servedRun(files, new Set(), command, cwd, { env: { ...extra.env, ...extra.cacheEnv?.(cache), [CACHE_VARIABLE]: cache }, ...(extra.preload === undefined ? {} : { preload: extra.preload }), supervision });
     return { served, cache };
   };
 }

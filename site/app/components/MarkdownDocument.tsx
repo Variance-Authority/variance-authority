@@ -112,9 +112,9 @@ export default function MarkdownDocument({
               },
             ]),
           ),
-          a: ({ href = "", children, className }) => (
-            <a href={siteHref(href, sourcePath)} className={className}>
-              {siteLinkLabel(href, children)}
+          a: ({ href, id, children, className }) => (
+            <a id={id} href={href === undefined ? undefined : siteHref(href, sourcePath)} className={className}>
+              {siteLinkLabel(href ?? "", children)}
             </a>
           ),
           table: ({ children }) => (

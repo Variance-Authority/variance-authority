@@ -13,7 +13,7 @@
 
 import { readFileSync } from 'node:fs';
 import type { InstrumentMode } from '../instrument/index.js';
-import { captureAfter, type ComposedMap, MapRefusal } from './captured-modules.js';
+import { captureAfter, type ComposedMap, MapRefusal } from './capture-after.js';
 import { inlineMap } from './cut-map.js';
 import { defaultInclude } from './instrumented-modules.js';
 import type { JestTransformedSource } from './jest-transform.js';

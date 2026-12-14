@@ -190,7 +190,6 @@ export function enteredRegions(
   root: string,
   file: string,
   names: readonly (string | undefined)[],
-  broken: ReadonlySet<string>,
 ): ({ test: NativeJourneyCase; regions: Asked[]; probed: readonly string[] } | ExtremeRefusal)[] {
   const suites = eachTestRan(root, file, names);
   const named = names.map((_, at) => suites.filter((suite) => suite.ran[at]!.test != null));
@@ -202,7 +201,7 @@ export function enteredRegions(
       if (asked.length === 0) return [];
       return askCoverageFile(recording, (coverage) => {
         const probed = [...probedIn(coverage)];
-        return asked.map((at) => [at, { test: ran[at]!.test!, regions: regionsEntered(coverage, ran[at]!.modules, broken), probed }] as const);
+        return asked.map((at) => [at, { test: ran[at]!.test!, regions: regionsEntered(coverage, ran[at]!.modules), probed }] as const);
       });
     }),
   );
@@ -220,16 +219,21 @@ function probedIn(coverage: TestCoverageView): Set<string> {
   return new Set(Array.from({ length: coverage.modulePath.length }, (_, at) => at).filter((at) => coverage.moduleInstrumented.at(at) === 1).map((at) => coverage.string(coverage.modulePath.at(at))));
 }
 
-/** The breakable regions one test entered in a recording, once each, fewest other tests first. */
-function regionsEntered(coverage: TestCoverageView, modules: readonly NativeRanModule[], broken: ReadonlySet<string>): Asked[] {
+/** The key shared by a recorded region and its matching row in today's cut. */
+export const enteredRegionKey = (mode: WalkMode | undefined, file: string, key: string, digest: string): string => `${mode ?? ''}\0${file}\0${key}\0${digest}`;
+
+/** The source regions one test entered in a recording, once each, fewest other tests first. */
+function regionsEntered(coverage: TestCoverageView, modules: readonly NativeRanModule[]): Asked[] {
   const mode = instrumentModeOf(coverage.instrumentation);
   const walked = mode === 'loads' ? undefined : mode;
   const regions = new Map<string, Asked>();
   for (const { file: module, regions: ranRegions } of modules) {
     const blocks = recordedBlocks(coverage, module);
-    for (const region of ranRegions.filter((region) => breakable(region, broken))) {
+    for (const region of ranRegions.filter(({ entered, source }) => entered && source)) {
       const identity = identityOf(coverage, blocks, region);
-      const key = `${walked ?? ''}\0${module}\0${identity === undefined ? `${region.kind}\0${region.line}\0${region.end}` : `${identity.key}\0${identity.digest}`}`;
+      const key = identity === undefined
+        ? `${walked ?? ''}\0${module}\0${region.kind}\0${region.function ?? ''}\0${region.line}\0${region.end}`
+        : enteredRegionKey(walked, module, identity.key, identity.digest);
       const held = regions.get(key);
       if (held === undefined || region.others < held.region.others) regions.set(key, { region: placed(module, region), key, mode: walked, identity });
     }
@@ -240,8 +244,6 @@ function regionsEntered(coverage: TestCoverageView, modules: readonly NativeRanM
 /** Fewest other tests first, then by file and place: the order regions are broken in, so a cap keeps the ones the fewest tests share. */
 export const askedOrder = (a: Asked, b: Asked): number =>
   a.region.others - b.region.others || codeUnitOrder(a.region.file, b.region.file) || a.region.line - b.region.line || a.region.end - b.region.end;
-
-const breakable = (region: NativeRanRegion, broken: ReadonlySet<string>): boolean => region.entered && region.source && broken.has(region.kind);
 
 function placed(file: string, region: NativeRanRegion): ExtremeRegion {
   const { kind, line, end, others } = region;
@@ -282,12 +284,20 @@ function identified(coverage: TestCoverageView, modules: readonly NativeRanModul
   });
 }
 
+interface CutRow {
+  readonly row: CoverageBlock;
+  readonly block: Block;
+  readonly key: string;
+}
+
 /** One file as the checkout holds it now, cut as a seam under the recording's probes would cut it. */
 export interface Cut {
   readonly path: string;
   readonly source: string;
   /** Each row the cut makes at the file's own lines, beside the block it was made from and its {@link regionKey}. */
-  readonly rows: readonly { readonly row: CoverageBlock; readonly block: Block; readonly key: string }[];
+  readonly rows: readonly CutRow[];
+  readonly rowsByBlock: ReadonlyMap<Block, CutRow>;
+  readonly rowsByKey: ReadonlyMap<string, readonly CutRow[]>;
   /** Every block the cut made, by its ordinal, so a block's `owner` is read rather than rebuilt from overlapping spans. */
   readonly blocks: ReadonlyMap<number, Block>;
 }
@@ -303,7 +313,19 @@ export async function cutOf(root: string, file: string, mode: WalkMode): Promise
     const block = blocks.get(row.ordinal);
     return block === undefined ? [] : [{ row, block, key: regionKey(row) }];
   });
-  return { path, source, rows, blocks };
+  const rowsByKey = new Map<string, CutRow[]>();
+  for (const row of rows) {
+    const group = rowsByKey.get(row.key);
+    if (group === undefined) rowsByKey.set(row.key, [row]);
+    else group.push(row);
+  }
+  return { path, source, rows, blocks, rowsByKey, rowsByBlock: new Map(rows.map((row) => [row.block, row])) };
+}
+
+/** Rows of a structural key, and those that also hold the recorded digest. */
+export function matchingCutRows(cut: Cut, key: string, digest: string): { named: readonly CutRow[]; exact: readonly CutRow[] } {
+  const named = cut.rowsByKey.get(key) ?? [];
+  return { named, exact: named.filter(({ row }) => row.digest === digest) };
 }
 
 /** One break of a region: the file's text with it made, or why it cannot be made. */
@@ -317,10 +339,9 @@ export type Broken = { readonly operator: RegionOperator } & ({ readonly text: s
  * digest moved is not broken.
  */
 export function extremeBreak(cut: Cut, identity: NonNullable<Asked['identity']>, operators: readonly RegionOperator[]): { breaks: Broken[]; block: Block; line: number; endLine: number; apart: ReadonlySet<string> } | { reason: string } {
-  const named = cut.rows.filter(({ key }) => key === identity.key);
+  const { named, exact: held } = matchingCutRows(cut, identity.key, identity.digest);
   if (named.length === 0) return { reason: 'no region the file is cut into now is the one the record holds' };
   // Regions the walk names alike, such as two callbacks to one method, are told apart by what each holds.
-  const held = named.filter(({ row }) => row.digest === identity.digest);
   if (held.length > 1) return { reason: 'more than one region of the file is the one the record holds, so which to break cannot be told' };
   const [match] = held;
   if (match === undefined) return { reason: 'its source changed since the recording, so the record says nothing about it as it is now' };

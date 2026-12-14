@@ -9,7 +9,8 @@
 import { instrumentationId, type InstrumentMode, type ModuleId } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
 import { readFileSync } from 'node:fs';
-import { captureAfter, heldOriginal, type ComposedMap, placeModule } from './captured-modules.js';
+import { captureAfter, type ComposedMap } from './capture-after.js';
+import { heldOriginal, placeModule } from './captured-modules.js';
 import { cleanId, defaultInclude, fileOrNone, mayTake, type ProbePlacement } from './instrumented-modules.js';
 import { repositoryRoot } from './repository-root.js';
 import { servedText } from './served-text.js';

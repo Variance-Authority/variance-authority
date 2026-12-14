@@ -1,128 +1,98 @@
-# Ask more of the run you already have
+# Why Variance answers can differ
 
-A red build from `toHaveScreenshot`, Chromatic, Percy or Argos hands back a
-count of differing pixels and two images; every question after that — which
-component drew the region, whether the same state reads the same way twice,
-whether your edit could reach it at all — is answered by somebody opening the
-diff. This page is about those later questions, and about answering them from
-readings the run already took rather than from a second tool asked to take them
-again.
+A report can say `1 unchanged` when its pixels matched and its document signal
+changed. This capture supplied no accessibility result. Source and test answers
+describe different evidence too.
 
-**Evidence** is what one of those readings retained: a
-[source index](source-index.md), a record of which tests covered which code, a
-rendered document, a stored baseline, or the history of previous runs. Each is
-kept with the question it answered and the conditions it was read under, so a
-later question can be put to it directly.
-A [**subject**](information.md#things-a-run-addresses) is one named UI state a run observes and can observe again — a
-story, a route, a fixture — under an id that survives a rename.
+<a id="ask-more-of-the-run-you-already-have"></a>
+<a id="read-a-run-back"></a>
 
-## Read a run back
+## What the capture observed
 
-`variance ask` reads a completed report and answers in text. It never renders,
-never re-runs and never promotes a baseline, and every answer exits `0` —
-gating is what `variance run`, `variance report` and `variance adjudicate` do,
-and those exit `1` when something needs review and `2` on an operator error.
+In the [visual tutorial](tutorial-ui-evidence.md#read-both-signals), you replace
+a `div` with a `section` labelled “Account”. The browser still draws “Your plan
+is active.” in the same place. The [subject](information.md#things-a-run-addresses)
+is `account`, the name you gave that UI state so you could compare it again.
 
-```bash
-variance ask            # the questions, their arguments, and what each answers
-variance ask summary    # the last run, from the configured report
-```
+The image matches the approved baseline, so the [verdict](information.md#verdicts)
+for this capture is `unchanged`. The document signal records the markup change.
 
-The listing reads no configuration, so it answers before any run exists. The
-summary is the entrance to the rest: it prints how many subjects were observed
-out of how many were planned, the renderer, engine, platform and device scale
-that drew them, a count per verdict, one line per subject that needs attention,
-and then every subject the run meant to see and did not — each marked
-`[failed]`, `[excluded]` or `[unreached]`. A subject that was planned and never
-observed is named rather than counted, so silence about it cannot be read as a
-pass.
+How does the browser expose the new section? That question needs a
+reading of the browser’s accessibility tree. The report has no
+`signals.accessibility` field. A [Playwright observation](start-playwright.md#observe-the-state)
+can produce a `changed` verdict when that tree changes and the pixels match.
 
-Two of those attention lines are not verdicts about a component:
+The [report summary](agent-cli.md#read-the-summary) distinguishes other
+outcomes that matter for review.
 
-- `[unstable]` — the subject was read twice in a row, with nothing changed
-  in between, and the two readings disagreed. The line names the component that
-  differed and the band it differed in (`content`, `geometry`, `token`, `a11y`
-  or `texture`), and `accept` refuses the subject.
-- `[order-dependent]` — the subject changed under the shared session and matched
-  its baseline when collected alone. The writer of the shared state is not
-  named; module-level state is outside anything a render can see.
+- A subject marked `failed`, `excluded` or `unreached` has no verdict.
+- [Unstable](flakiness.md) means two consecutive readings disagreed, which
+  prevents approval.
+- [Order-dependent](flakiness.md#test-order-and-shared-state) means the subject
+  differed in a shared session and matched the baseline alone. Which code wrote
+  the shared state remains unknown.
 
-The summary closes an unstable finding with the command that tests a fix against
-one subject instead of the suite:
+## What the source declares
 
-```bash
-variance run --subjects '<subject>' --flakes
-```
+In the [renamed import example](tutorial-source.md#find-the-renamed-import),
+`checkout.mjs` imports `applyDiscount` as `discount`. The
+[source index](source-index.md) connects `discount(600)` on line 2 to that
+export without running the shop. If you add a caller in `receipt.mjs`, the
+earlier index still lists only `checkout.mjs` until you refresh it.
 
-It exits `1` while two readings still disagree, even with every verdict green.
+## What the test exercised
 
-Narrow from the summary with `changes`, `describe`, `explain-verdict`,
-`trace-component`, `findings`, `composition` or `variations`; each takes only
-the arguments its own question declares and refuses another by name. For one
-test rather than one subject, `variance distill --test <id>` reads portable
-[Eyes](eyes.md) and [Sense](../packages/sense) evidence without a report at all.
-[Asking from the command line](agent-cli.md) covers the full set.
+In a [separate checkout example](../examples/checkout-case), six tests ran
+`applyDiscount`. Four ran the lines that limit the discount. After you edit
+the cap, [`npm exec -- variance covering --since HEAD`](../examples/checkout-case/artifacts/change.txt)
+lists those cases from the [execution record](execution-record.md) for the
+version at the base of the diff.
 
-## Five ways in, no required pipeline
+Which test checks the cap? The [receipt test](../examples/checkout-case/shop/receipt/receipt.test.ts)
+checks the printed lines for a 10% coupon. The
+[policy test](../examples/checkout-case/shop/pricing/policy.test.ts) applies a
+half-price coupon to 40,000 cents with a 25% cap and expects a 10,000-cent
+discount. Coverage identifies both tests. **The assertion in the policy test
+would catch the removal of the cap.**
 
-Each entrance answers a different kind of question. They can share evidence,
-but none is a prerequisite for another.
+<a id="decisions-memory-and-consumers"></a>
 
-| Entrance | The decision it supports |
+## When an answer carries forward
+
+In the [pricing service example](../cases/journey-tracing-case/README.md#the-question-the-outer-file-asks),
+the Playwright driver assigns an execution ID. The browser sends it to the
+service in a cookie. The service announces the currency and records which
+branch ran under that ID. The euro test waits for the announcement and checks
+that the page displays `1200 EUR`.
+
+For a simulated edit to the euro return line, `selectTestFiles` reads that
+record and returns only `euros.spec.mjs`. To [skip a test file](selection-safety.md#what-a-skip-promises),
+`variance select` also needs a complete, passing run of that file. The example
+deletes its temporary record afterward. It writes no visual report.
+
+[What you keep](information.md#where-the-run-ends-and-the-next-one-begins)
+determines what you can ask later. Keep the execution record for later edits,
+the visual report and its images for review, and approved baselines for future
+comparisons. [Sharing evidence](sharing.md) leaves approval with the reviewer.
+The [changelog](changelog.md) records why a baseline changed.
+[History](history.md) can show whether a change recurs.
+
+<a id="five-ways-in-no-required-pipeline"></a>
+<a id="bring-the-tools-you-already-trust"></a>
+<a id="read-the-mechanism-when-you-need-it"></a>
+
+## Choose what would answer the remaining question
+
+You can start with any of these questions. Check what your existing tool can
+measure, which subject it observed, under what conditions and where each
+reading came from.
+[Asking a completed report](agent-questions.md#review-a-completed-visual-run)
+through the CLI or [MCP](agent-mcp.md) cannot supply a missing reading.
+
+| What do you still need to know? | Where to look |
 | --- | --- |
-| [Run relevant work](run-relevant-work.md) | What can this change reach, what has exercised it, and what should run first? |
-| [Understand an execution](understand-execution.md) | What did a run address, traverse, update, announce, or leave unfinished? |
-| [Understand an interface](understand-interface.md) | What does one live state communicate through semantics, structure, and presentation? |
-| [Explain variance](explain-variance.md) | Where did readings differ, what caused it, and who is best placed to respond? |
-| [Compose an observation](compose-observation.md) | Which host, surface, renderer, store, and consumer fit this question? |
-
-One edit may need only source reach. One stalled run may need only a live view.
-One interface may need structural reading without ever acquiring a baseline.
-Rendered comparison combines several capabilities, but it is only one way to
-use them.
-
-## Bring the tools you already trust
-
-An **observation** is one reading with the context that makes it usable later.
-An existing runner, collector, index, renderer, store, or review system can
-supply one when it reports:
-
-- the question the observation answered;
-- the subject and conditions it read;
-- the capability of the observer;
-- the evidence and its [provenance](attribution.md); and
-- any absence, incompatibility, or authority boundary.
-
-Each boundary in the system has an answer behind it, because a boundary without
-an observation cannot support a conclusion. Which product produced that answer
-is open. [Choose the operating model that fits](compare-visual-review.md) sets the capture
-and operational contracts side by side with Percy, Chromatic, Argos and
-Applitools.
-
-## Decisions, memory, and consumers
-
-Observation does not decide by itself. Rules and approvals state what the
-evidence permits; [changelog](changelog.md) records why an accepted baseline
-changed; [history](history.md) finds causes that recur; and [sharing](sharing.md)
-passes evidence from one system to another without handing over the authority to
-interpret it.
-
-The answer can arrive as a report, a test failure, the CLI, MCP, or a workspace
-API. [Agent workflows](agent-workflows.md) route a question to retained evidence, a live
-run, a workspace API, or source search according to what is available. The
-[question map](agent-questions.md) names the answers without implying that an
-agent, or a person, must use all of them.
-
-## Read the mechanism when you need it
-
-[Choose from the state you already have](cases.md) starts from the process that already owns
-the state. [Surface](surface.md) separates what is captured from where pixels
-are made. [Baseline placement](placement.md) separates comparison from storage.
-[Operating flows](flows.md) separates the evidence from the place its answer is
-consumed.
-
-The [architecture](architecture.md), [source structures](source-structures.md),
-and [execution record](execution-record.md) own the system boundaries and
-retained formats. [Performance](performance.md), [native code](native-code.md),
-and the [package reference](../packages) own costs and callable interfaces.
-Those are reference routes beneath the field, not more steps in the method.
+| Which tests ran the lines I edited? | [Run relevant work](run-relevant-work.md) |
+| Which branch did the service run? | [Understand an execution](understand-execution.md) |
+| How does the browser expose the section? | [Understand an interface](understand-interface.md) |
+| Which component drew the changed region? | [Explain variance](explain-variance.md) |
+| Can my existing test capture the state I need? | [Compose an observation](compose-observation.md) |

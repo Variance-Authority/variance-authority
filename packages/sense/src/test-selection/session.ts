@@ -13,7 +13,8 @@ import type { WalkMode } from '../instrument/spliced.js';
 import { sourceCut } from './coverage-rows.js';
 import type { CoverageBlock, CoverageModule } from './index.js';
 import { decode } from './map-segments.js';
-import { lineStarts, sourcePath, type TransformSourceMap } from './source-lines.js';
+import { lineStarts } from './line-starts.js';
+import { sourcePath, type TransformSourceMap } from './source-lines.js';
 
 /** One range V8 counted, as its coverage report writes it: offsets in UTF-16 code units, `endOffset` excluded. */
 export interface V8Range {

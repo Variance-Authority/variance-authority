@@ -55,8 +55,11 @@ describe('documentation entry paths', () => {
         navigation.documentationIndex('/docs/theory')!.sections.flatMap(({ items }) => items.map(({ href }) => href)),
       );
     }
-    const questions = navigation.navigationContext('/docs')!;
-    expect(questions.sections.flatMap(({ items }) => items.map(({ href }) => href))).toEqual(expect.arrayContaining([
+    expect(navigation.DOCUMENTATION_ENTRY_POINTS.map(({ href }) => href)).toEqual(expect.arrayContaining([
+      '/docs', '/docs/how-to',
+    ]));
+    const tasks = navigation.navigationContext('/docs/how-to')!;
+    expect(tasks.sections.flatMap(({ items }) => items.map(({ href }) => href))).toEqual(expect.arrayContaining([
       '/docs/test-an-edit', '/docs/flakiness', '/docs/orientation',
     ]));
     const reference = navigation.navigationContext('/reference/packages/core')!;
@@ -69,8 +72,8 @@ describe('documentation entry paths', () => {
 
   it('retains a selected section for a cross-listed page and declines an unrelated one', () => {
     expect(navigation.navigationContext('/docs/changes-before-and-beyond', '/docs/theory')?.href).toBe('/docs/theory');
-    expect(navigation.navigationContext('/docs/changes-before-and-beyond')?.href).toBe('/docs');
-    expect(navigation.navigationContext('/docs/test-an-edit', '/docs/theory')?.href).toBe('/docs');
+    expect(navigation.navigationContext('/docs/changes-before-and-beyond')?.href).toBe('/docs/how-to');
+    expect(navigation.navigationContext('/docs/test-an-edit', '/docs/theory')?.href).toBe('/docs/how-to');
   });
 
   it('gives every published page a complete top-level context', () => {

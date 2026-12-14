@@ -72,10 +72,11 @@ reads or a bill that grows with every run.
 
 ## Evidence kept for one problem answers another
 
-To understand what we saw, a run keeps more than pixels: the page's structure,
-its text, the accessibility tree, the layout, the styles, which component owns
-each element, and where that component is declared. Once those exist, they are
-useful without the screenshot that made us keep them.
+A [capture](information.md#the-named-evidence-producers) can record
+structure, visible text and styles. A browser can add layout. Ownership,
+source locations and the browser's accessibility tree each depend on the
+capture and build. A report can retain the result of a comparison without
+either raw tree. Check which readings are present before reusing them.
 
 To run less, we needed more than imports. Source relations tell you what a
 change could affect. They cannot tell you which branch a particular test took.

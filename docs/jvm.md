@@ -35,7 +35,7 @@ Install the CLI, which needs Node 22.15 or newer, at the repository root with
 record, change a source file, and ask:
 
 ```bash
-variance select --suite unit --since origin/main
+npm exec -- variance select --suite unit --since origin/main
 ```
 
 ```text

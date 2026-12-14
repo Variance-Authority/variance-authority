@@ -16,24 +16,18 @@ The idea that imports form a hierarchy, and not only a list, is older than packa
 managers. [On dependencies](on-dependencies.md) follows it from Parnas and
 Dijkstra through levelization to architectural fitness functions.
 
-An import is cheap to write and lasting to own. The layer makes what it does
-to the depth of the graph visible. A package that imports nothing else in the repository is layer 1. Any
-other package is one layer above the highest layer among the packages it
-imports. Packages that import each other in a cycle count as one step.
+Count each cycle of packages as one step. A package or cycle with no imports
+of other packages in the repository is at layer 1. Each remaining package or
+cycle is one layer above the highest layer it imports.
 
 The number shows two things, and does not show a third.
 
-**How deep a package's longest chain goes.** A layer 1 package can be used,
-built and tested alone. A layer 7 package has a chain of six packages under it,
-each importing the next. This is dependency depth, not size: a layer 7 package
-may need six packages or six hundred, which is what a
-[tier](#tiers-say-how-much-code-a-package-pulls-in) counts. An import of a
-package from a lower
-layer than its highest one leaves the layer as it is. Only an import that
-lengthens the longest chain raises it. Depth is not blast radius either: the
-packages most of the repository imports sit in the lowest layers, so a change
-to one of them affects the most code. Layers count how long the chain a package
-needs is, not how many packages it needs and not what needs it.
+**How deep a package's longest chain goes.** A layer 7 package has six steps
+below it on its longest import path. An import raises its layer only if it
+lengthens that path. Even a layer 1 package can need external tools or
+shared setup to build and run its tests. To measure size, use its
+[tier](#tiers-say-how-much-code-a-package-pulls-in), which depends on the
+lines of source reachable from its entry points.
 
 **Which way the graph points.** Outside cycles, every import points from a
 higher layer to a lower one, and that is the same for the whole repository: a
@@ -48,10 +42,10 @@ import. They give the graph a down.
 much a change affects. Build tools such as Nx use the same package graph to
 decide what a change may invalidate, but that depends on what imports the
 changed package: a layer 1 package nobody imports affects nothing, and a layer 1
-package that 400 packages import affects all of them. Test selection is
-different again. [Selecting tests](selecting.md) uses which tests ran the
-changed code in a recorded run, not which packages import it, so a tall graph
-does not make Variance run more tests.
+package that 400 packages import affects all of them.
+[Selecting tests](selecting.md) starts from recorded execution. For a path
+the record did not measure, selection can follow imports to measured files.
+A layer number alone never selects a test.
 
 ## Declared or derived
 
@@ -80,7 +74,7 @@ A layer is a number, and a number alone changes nothing. `layers` compares the
 number in two source indexes:
 
 ```bash
-variance layers --against base.index --format markdown
+npm exec -- variance layers --against base.index --format markdown
 ```
 
 Adding one import to `packages/foo` can lift `foo` from layer 3 to 4, and every
@@ -126,7 +120,7 @@ layer, lowest first. To list an application's entry packages and the repository
 packages they depend on, repeat `--package`:
 
 ```bash
-variance layers --package @app/spa --package @app/ssr
+npm exec -- variance layers --package @app/spa --package @app/ssr
 ```
 
 The answer includes shared dependencies outside the entry packages' directories,
@@ -215,7 +209,7 @@ want. Put a `.relations.json` in any directory:
 ```
 
 ```bash
-variance restrictions
+npm exec -- variance restrictions
 ```
 
 Each rule has a `type` of `allowed` or `restricted`, an optional `from` and

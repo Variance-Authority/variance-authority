@@ -337,13 +337,6 @@
   },
   {
     "files": [
-      "packages/sense/src/read.ts",
-      "packages/sense/src/test-selection/source-lines.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
       "packages/sense/src/source-index.ts",
       "packages/sense/src/source-index.ts"
     ],
