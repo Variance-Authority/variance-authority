@@ -12,15 +12,15 @@ import { readerMainline } from '../share-lines.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import type { Covering } from './covering.js';
 import { coveringAnswer } from './covering-suites.js';
-import { mainlineBase } from './mainline-base.js';
+import { mainlineReading } from './mainline-base.js';
 import { behindMainline, DISCOUNTS, git, gitStarted, recordIn } from './mainline-fixture.js';
 
 // `ci-info` decides CI once, when it loads, so the module is cut: these questions are asked outside CI.
 vi.mock('ci-info', () => ({ isCI: false }));
-// Spied, not replaced: which reads reach the share, and how many resolve the record, is what is under test.
+// The record read includes its resolved path and fetch command.
 vi.mock('./mainline-base.js', async (original) => {
   const actual = await original<typeof import('./mainline-base.js')>();
-  return { ...actual, mainlineBase: vi.fn(actual.mainlineBase) };
+  return { ...actual, mainlineReading: vi.fn(actual.mainlineReading) };
 });
 vi.mock('@variance-authority/sense/test-selection', async (original) => {
   const actual = await original<typeof import('@variance-authority/sense/test-selection')>();
@@ -54,11 +54,11 @@ const behindTheMainline = (options: { readonly publish: boolean }) => behindMain
 describe('one answer', () => {
   it('resolves its record once, and the frame and the hops read that one', async () => {
     await behindTheMainline({ publish: true });
-    for (const spy of [mainlineBase, readableTestCoverage]) vi.mocked(spy).mockClear();
+    for (const spy of [mainlineReading, readableTestCoverage]) vi.mocked(spy).mockClear();
 
     await asked(['--file', 'src/total.ts', '--line', '2', '--hops', '--suite', 'unit']);
 
-    expect(vi.mocked(mainlineBase)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(mainlineReading)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(readableTestCoverage)).not.toHaveBeenCalled();
   });
 
@@ -134,24 +134,24 @@ describe('the streams of an answer', () => {
 
   it("says a tree with no change is each suite's reason at exit 0, and fetches no record for it", async () => {
     await behindTheMainline({ publish: true });
-    vi.mocked(mainlineBase).mockClear();
+    vi.mocked(readerMainline).mockClear();
 
     const answer = await ask(['covering', '--since', 'origin/main']);
 
     expect(answer.code).toBe(0);
     expect(answer.out).toContain('nothing has changed since `origin/main`');
-    expect(vi.mocked(mainlineBase)).not.toHaveBeenCalled();
+    expect(vi.mocked(readerMainline)).not.toHaveBeenCalled();
   });
 
   it('refuses a ref that does not read at exit 2, on the stream a program parses, before any record is read', async () => {
     await behindTheMainline({ publish: true });
-    vi.mocked(mainlineBase).mockClear();
+    vi.mocked(readerMainline).mockClear();
 
     const answer = await ask(['covering', '--since', 'no-such-ref', '--format', 'json']);
 
     expect(answer.code).toBe(2);
     expect(JSON.parse(answer.out)).toEqual({ refused: 'undiffed' });
     expect(answer.err).toContain('`--since no-such-ref` could not be read as a diff');
-    expect(vi.mocked(mainlineBase)).not.toHaveBeenCalled();
+    expect(vi.mocked(readerMainline)).not.toHaveBeenCalled();
   });
 });
