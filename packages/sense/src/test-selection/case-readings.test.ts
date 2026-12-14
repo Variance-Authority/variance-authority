@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CaseLinesBuilder, lineValue } from './case-lines.js';
 import { inputsOf, layReadings, readingsOf } from './case-readings.js';
 import { MODEL } from './format-layout.js';
@@ -330,5 +330,21 @@ describe('inputsOf', () => {
 
   it('leaves a test file as it was when only a module it never reached moved', () => {
     expect(coverage({ page: '2', config: '2' }).get('b.test.ts')).toBe(base.get('b.test.ts'));
+  });
+});
+
+describe('the cases run both ways without the native addon', () => {
+  afterEach(() => {
+    vi.doUnmock('../addon.js');
+    vi.resetModules();
+  });
+
+  it('refuses with an addon that cannot read them, naming the missing call', async () => {
+    vi.resetModules();
+    vi.doMock('../addon.js', () => ({ native: () => ({}), nativeRefusal: () => undefined }));
+    const { ranBothWays } = await import('./case-readings.js');
+
+    expect(() => ranBothWays(new Uint8Array(), 1, []))
+      .toThrow('reading case readings requires the Sense native addon: the loaded addon has no `casesRanBothWays`');
   });
 });
