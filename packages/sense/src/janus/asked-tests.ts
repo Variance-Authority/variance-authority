@@ -4,7 +4,7 @@
 import { nearestOwning, type Block } from '../instrument/spliced.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import { recordedCaseNames } from '../recorded-case-names.js';
-import { enteredRegionKey, enteredRegions, matchingCutRows, type Asked, type Cut, type ExtremeRefusal } from './extreme.js';
+import { enteredRegionKey, enteredRegions, matchingCutRows, refusalFor, type Asked, type Cut, type ExtremeRefusal } from './extreme.js';
 
 /** An asked test, the regions it entered, and the files its recording probes. */
 export type AskedTest = Exclude<ReturnType<typeof enteredRegions>['tests'][number], ExtremeRefusal>;
@@ -16,16 +16,14 @@ export type AskedTest = Exclude<ReturnType<typeof enteredRegions>['tests'][numbe
  * and refused with each why when it leaves them all out.
  */
 export function askedTests(root: string, file: string, name: string | undefined): { tests: AskedTest[]; left: string[]; unread: string[] } | ExtremeRefusal {
-  const names = name === undefined ? [...testsHeld(root, file)] : [name];
-  const { tests: entered, unread } = enteredRegions(root, file, names, name === undefined ? 'exact' : 'query');
-  const refuse = (refused: string): ExtremeRefusal => ({ refused, ...(unread.length === 0 ? {} : { unread }) });
+  let seen: ReadonlySet<string> | undefined;
+  const held = () => seen ??= testsHeld(root, file);
+  const names = name === undefined ? [...held()] : [name];
+  const { tests: entered, unread } = enteredRegions(root, file, names, (asked) => held().has(asked));
+  const refuse = refusalFor(unread);
   if (name !== undefined) {
     const test = entered[0]!;
     if ('refused' in test) return refuse(test.refused);
-    // A name present only in a case-only record must not pick a different test by substring.
-    if (unread.length > 0 && test.test.name !== name && testsHeld(root, file).has(name)) {
-      return refuse(`no readable suite record names the test \`${name}\``);
-    }
     return { tests: [test], left: [], unread };
   }
   if (names.length === 0) return refuse(unread.length === 0 ? `the recording holds no test declared in ${file}` : `no test of ${file} can be asked`);

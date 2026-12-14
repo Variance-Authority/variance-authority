@@ -375,14 +375,17 @@ export interface SuiteTestRan {
  * checkout's own.
  */
 export function testsRan(root: string, file: string, name?: string, cacheRoot?: string): readonly SuiteTestRan[] {
-  return eachTestRan(root, file, [name], { cacheRoot }).map(({ ran, ...suite }) => ({ ...suite, ran: ran[0]! }));
+  return eachTestRan(root, file, [name], cacheRoot).map(({ ran, unread, ...suite }) => {
+    if (unread !== undefined) throw unread.error;
+    return { ...suite, ran: ran[0]! };
+  });
 }
 
 /** One suite's answers for several tests of one file: one to a name, in the order asked. */
 export interface SuiteTestsRan extends Omit<SuiteTestRan, 'ran'> {
   readonly ran: readonly NativeTestRan[];
   /** Why this suite's record cannot answer about coverage. */
-  readonly unread?: string;
+  readonly unread?: { readonly reason: string; readonly error: RecordWithoutCoverage };
 }
 
 /**
@@ -393,7 +396,7 @@ export function eachTestRan(
   root: string,
   file: string,
   names: readonly (string | undefined)[],
-  { cacheRoot, reportCaseOnly = false }: { readonly cacheRoot?: string | undefined; readonly reportCaseOnly?: boolean } = {},
+  cacheRoot?: string,
 ): readonly SuiteTestsRan[] {
   const unmeasured = (notRecorded: string, recording: string) => ({ ran: names.map(() => ({ notRecorded, suite: 0, modules: [] })), recording });
   return ofTest<Omit<SuiteTestsRan, 'suite'>>(
@@ -405,9 +408,9 @@ export function eachTestRan(
       try {
         at = commitOf(recording);
       } catch (error) {
-        if (!reportCaseOnly || !(error instanceof RecordWithoutCoverage)) throw error;
-        const unread = unreadable(root, recording, error);
-        return { ...unmeasured(unread, recording), unread };
+        if (!(error instanceof RecordWithoutCoverage)) throw error;
+        const reason = unreadable(root, recording, error);
+        return { ...unmeasured(reason, recording), unread: { reason, error } };
       }
       const { commit } = at;
       return { ran: entry('testsRan')(recording, path, names.map((name) => name ?? null)), recording, ...(commit == null ? {} : { commit }) };

@@ -23,7 +23,7 @@ import { digestString } from '../digest.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import caseBreaks from '../test-selection/case-breaks.cjs';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
-import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
+import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, refusalFor, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import { askedTests, reachingCondition, type Entering } from './asked-tests.js';
 import { canaryOf } from './canary.js';
 import type { Block } from '../instrument/index.js';
@@ -151,7 +151,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const asked = askedTests(root, file, name);
   if ('refused' in asked) return asked;
   const { left, unread } = asked;
-  const refuse = (refused: string): ExtremeRefusal => ({ refused, ...(unread.length === 0 ? {} : { unread }) });
+  const refuse = refusalFor(unread);
   // A stop is judged by where it was thrown: in a file the record probes, entered or not, since a break may send the code into one no test entered, or on the test's side.
   const sources = new Set(asked.tests.flatMap(({ probed }) => probed));
   const judging: ExtremePolicy = { ...policy, verdict: (end) => policy.verdict({ ...end, sources }) };

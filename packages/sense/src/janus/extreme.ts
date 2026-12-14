@@ -46,6 +46,11 @@ export interface ExtremeRefusal {
   readonly unread?: readonly string[];
 }
 
+/** Attach the planning diagnostics to a refusal of the ask. */
+export function refusalFor(unread: readonly string[]): (refused: string) => ExtremeRefusal {
+  return (refused) => ({ refused, ...(unread.length === 0 ? {} : { unread }) });
+}
+
 /** A region as its recording names it: the probes it was cut by, and the identity of the block it was entered as. */
 export interface Asked {
   readonly region: ExtremeRegion;
@@ -146,7 +151,7 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
 
 /** The exact case in each readable suite of one replay. A case-only suite cannot answer what the case read or how it was judged. */
 function replayRecords(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): { ran: NativeTestRan; recording: string }[] {
-  return eachTestRan(root, file, [asked.name], { cacheRoot, reportCaseOnly: true }).flatMap(({ ran: [one], recording }) =>
+  return eachTestRan(root, file, [asked.name], cacheRoot).flatMap(({ ran: [one], recording }) =>
     one?.test?.name === asked.name && one.test.file === asked.file ? [{ ran: one, recording }] : [],
   );
 }
@@ -194,15 +199,17 @@ export function enteredRegions(
   root: string,
   file: string,
   names: readonly string[],
-  matching: 'exact' | 'query',
+  recorded: (name: string) => boolean,
 ): { tests: ({ test: NativeJourneyCase; regions: Asked[]; probed: readonly string[] } | ExtremeRefusal)[]; unread: string[] } {
-  const read = eachTestRan(root, file, names, { reportCaseOnly: true });
-  const unread = read.flatMap(({ suite, unread }) => unread === undefined ? [] : [suite === undefined ? unread : `${suite}: ${unread}`]);
+  const read = eachTestRan(root, file, names);
+  const unread = read.flatMap(({ suite, unread }) => unread === undefined ? [] : [suite === undefined ? unread.reason : `${suite}: ${unread.reason}`]);
   const suites = read.filter((suite) => suite.unread === undefined);
   const named = names.map((name, at) => {
     const candidates = suites.filter(({ ran }) => ran[at]!.test != null);
     const exact = candidates.filter(({ ran }) => ran[at]!.test?.name === name);
-    return matching === 'exact' || exact.length > 0 ? exact : candidates;
+    if (exact.length > 0) return exact;
+    // A recorded full name can belong to an unreadable suite. A substring cannot stand in for it.
+    return candidates.length > 0 && recorded(name) ? [] : candidates;
   });
   // Each suite's recording read for the tests it alone recorded.
   const answered = new Map(

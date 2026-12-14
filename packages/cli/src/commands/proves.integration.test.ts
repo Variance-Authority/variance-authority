@@ -273,14 +273,14 @@ describe('variance proves', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it('uses the exact readable case beside a similarly named case and an unreadable sibling suite', async () => {
+  it.each([['adds', 'integration', 'adds'], ['ds ag', 'browser', 'adds again']])('judges %s beside a similarly named case and an unreadable sibling suite', async (query, suite, name) => {
     const root = await recorded({}, ['integration', 'browser', 'unit']);
     caseOnlyUnit(root);
     const file = 'test/total.check.mjs';
     const [node, ...recordSimilar] = records('adds again', file, { suite: 'browser' });
     await promisify(execFile)(node!, recordSimilar, { cwd: root });
 
-    const answer = await run(['proves', '--file', file, '--name', 'adds', '--source', 'src/total.mjs', '--', ...records('adds', file, { suite: 'integration' })]);
+    const answer = await run(['proves', '--file', file, '--name', query, '--source', 'src/total.mjs', '--', ...records(name, file, { suite })]);
 
     expect([answer.code, answer.err]).toEqual([EXIT_CLEAN, '']);
     expect(answer.out).toContain('function total  returns nothing  1/1 failed');
@@ -328,9 +328,9 @@ describe('variance proves', () => {
   });
 
   it('refuses the exact requested name when only the unreadable suite records it', async () => {
-    const root = await recorded({}, ['integration', 'unit']);
+    const root = await recorded({}, ['integration', 'browser', 'unit']);
     caseOnlyUnit(root, 'add');
-
+    await promisify(execFile)(process.execPath, records('adds again', 'test/total.check.mjs', { suite: 'browser' }).slice(1), { cwd: root });
     const named = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'add', '--source', 'src/total.mjs', '--', ...records('adds', 'test/total.check.mjs', { suite: 'integration' })]);
     expect([named.code, named.out]).toEqual([EXIT_OPERATOR, '']);
     expect(named.err).toContain('no readable suite record names the test');
