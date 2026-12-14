@@ -1,21 +1,9 @@
-// A command for `proves.integration.test.ts` to run: the stand-in for a test runner that records.
-//
-//   node proves-recorder.fixture.mjs --name <test name> [--also <test name> <check file>]... [--file <test file>] [--suite <suite>] [--exit <code>] [--unbroken-only] [--unfinished] <check file> [args...]
-//
-// It runs the check file, then records into the cache the environment names
-// how that run went, for the test `--file` names (the check file when it does
-// not): the test stopped when the check exited non-zero, and it entered the
-// regions among the ones `PROVES_REGIONS` declares (`{ "src/x.mjs": ["name
-// path", ...] }`) whose function V8 saw called, or whose module it saw loaded
-// when it names no such function, and for a callback the one starting on its line. A module the run did not load has no row.
-// The command exits with `--exit` when given, so a test can part the exit code
-// from what its record says, and with `--unbroken-only` records only a run that
-// read every declared file as the checkout's commit holds it, and with
-// `--unfinished` records the file's run as one that did not finish, as a
-// runner does for a file some of whose tests it did not run. It records each
-// test's one attempt as a runner does: how it ended and, when the check died on
-// an uncaught error, its name, its message and the first frame inside the checkout.
-// With `--case-only-suite`, it also leaves a sibling record with cases and no coverage.
+// A stand-in for a test runner used by the `proves` integration tests.
+// It runs the checks and records case ends and attempts in the environment's cache.
+// V8 coverage supplies entry into the regions `PROVES_REGIONS` names.
+// `--exit` overrides the exit code. `--unbroken-only` records runs over committed text.
+// `--unfinished` marks the file's run incomplete. `--case-only-suite` adds a
+// sibling record with cases and no coverage.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
