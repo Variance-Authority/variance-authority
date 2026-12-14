@@ -11,6 +11,7 @@
 
 import { parseSync } from 'oxc-parser';
 import type { Block } from '../instrument/index.js';
+import { CASE_SCOPE } from '../test-selection/cases.js';
 import { nearestOwning } from '../instrument/spliced.js';
 import type { FineOperator, FineSite } from './fine-break.js';
 
@@ -213,19 +214,24 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
  * the `owner` of each block of the file's cut `blocks`, made to throw `thrown`
  * first thing in its body, or the module first thing as it loads where no
  * function holds a span. A file whose spans all sit in functions loads as
- * written, so a test that enters a span fails inside its own run; no newline is
+ * written, and a function throws only once the file has loaded where a seam
+ * says so, so a test that enters a span fails inside its own run; no newline is
  * inserted, so every line stands where the recording placed it.
  */
 export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): string {
   const program = parseSync(path, source).program;
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
+  // A function the module also calls as it loads throws only once its test is running: a throw at load fails the
+  // runner's whole file before any case, and records none. Where no seam installed the case scope, it throws as entered.
+  const scope = `globalThis[Symbol.for(${JSON.stringify(CASE_SCOPE.description)})]`;
+  const entered = `if (!${scope}?.loading?.()) ${throws}`;
   const nearest = new Map(spans.map((span) => {
     const fn = nearestOwning(span, ({ kind }) => kind === 'function', ({ owner }) => (owner === undefined ? undefined : blocks.get(owner)));
     return [fn.ordinal, fn] as const;
   }));
   // An expression body throws before it is read, as a block throws before its first statement.
   const inserted = [...nearest.values()].flatMap((fn) => {
-    if (fn.kind === 'function') return atEntry(program, fn.start, fn.end, throws, `(() => { ${throws} })(), `);
+    if (fn.kind === 'function') return atEntry(program, fn.start, fn.end, entered, `(() => { ${entered} })(), `);
     // No function holds a region a case entered by loading its module in its own run: the module throws as it loads, after its directives.
     const { body, hashbang } = program as { body: readonly Statement[]; hashbang?: { end: number } | null };
     // A hashbang is a comment to the end of its line, so the module opens on the next one.

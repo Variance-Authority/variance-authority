@@ -400,6 +400,9 @@ function scoped(
     ? undefined
     : eyesFrames.attending(root, () => (tangled ? null : running()), (frame) => frames.push(frame));
   const { phase, within, where } = recorder;
+  // Whether the file's modules are still loading: what `proves` throws as its
+  // canary waits for a test, since a throw at load fails the file before any case.
+  const stillLoading = recorder.stillLoading;
   // One edge starts an attempt for both: what a `beforeEach` said for a case
   // that never ran is forgotten, and Eyes attends the attempt from here. One
   // the runner never said was over ends as the next begins.
@@ -413,7 +416,7 @@ function scoped(
   };
   const leave = (): void => { givenUp(); ended(); attention?.scope.leave(); };
   (holder as { [CASE_SCOPE]?: unknown })[CASE_SCOPE] = {
-    enter, journey, phase, within, where, ...attention?.scope, begin, leave,
+    enter, journey, phase, within, where, loading: stillLoading, ...attention?.scope, begin, leave,
   };
 
   const ambientKey = (testFile: string): string => caseOwner.packCase(testFile, '', '');

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseSync } from 'oxc-parser';
 import { sourceCut } from '../test-selection/coverage-rows.js';
 import type { Block } from '../instrument/index.js';
+import { CASE_SCOPE } from '../test-selection/cases.js';
 import { breakText, enteredThrows, switchedText, type RegionOperator } from './break-text.js';
 import { EXTREME } from './extreme-policy.js';
 
@@ -122,6 +123,8 @@ describe('switchedText', () => {
 });
 
 describe('enteredThrows', () => {
+  // What a function's throw asks first: whether the seam says the file is still loading.
+  const SCOPE = `globalThis[Symbol.for(${JSON.stringify(CASE_SCOPE.description)})]`;
   // A break is planned only in a region of a kind the policy breaks.
   const planned = (source: string, path: string): Block[] => (sourceCut(source, path, 'presence')?.blocks ?? []).filter(({ kind }) => kind in EXTREME.breaks);
   const blocksOf = (source: string, path: string): Map<number, Block> => new Map((sourceCut(source, path, 'presence')?.blocks ?? []).map((block) => [block.ordinal, block]));
@@ -154,7 +157,26 @@ describe('enteredThrows', () => {
     const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), all, 'canary');
 
     expect(all.some(({ kind, start, end }) => kind === 'branch' && start === end)).toBe(true);
-    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; throw new Error("canary");`, ...source.split('\n').slice(2)]);
+    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; if (!${SCOPE}?.loading?.()) throw new Error("canary");`, ...source.split('\n').slice(2)]);
+  });
+
+  it('throws in a function only once the seam says the file has loaded, and as entered where no seam says', () => {
+    const source = ['export function size(n) {', '  return n < 0 ? -n : n;', '}', ''].join('\n');
+    const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), planned(source, 'size.js'), 'canary');
+    const called = (scope: unknown): unknown => {
+      const holder = globalThis as Record<symbol, unknown>;
+      const before = holder[CASE_SCOPE];
+      holder[CASE_SCOPE] = scope;
+      try {
+        return new Function(`${made.replace('export ', '')}\nreturn size(-2);`)();
+      } catch (error) {
+        return (error as Error).message;
+      } finally {
+        holder[CASE_SCOPE] = before;
+      }
+    };
+
+    expect([called({ loading: () => true }), called({ loading: () => false }), called(undefined)]).toEqual([2, 'canary', 'canary']);
   });
 
   it('throws first thing in the module, after its directives, for a region no function holds, which a case enters by loading the module in its run', () => {
