@@ -42,7 +42,7 @@ fn record_with(tests: &[Test], modules: &[(&str, Vec<(&str, &str, u32, u32, Vec<
 }
 
 fn ask(records: Vec<String>, scopes: &[&str], rows: u32) -> ScopeAsk {
-    ScopeAsk { records, scopes: scopes.iter().map(|one| (*one).to_owned()).collect(), test_file: None, test_name: None, rows, limit: 1, storied: vec!["t.test.ts\0one".to_owned()], judged: vec![] }
+    ScopeAsk { records, scopes: scopes.iter().map(|one| (*one).to_owned()).collect(), test_file: None, test_name: None, rows, limit: 1, storied: vec!["t.test.ts\0one".to_owned()], judged: vec![], target: None }
 }
 
 /// What the cases of `file`, or its case `name`, entered.
@@ -232,4 +232,108 @@ fn callbacks_of_one_name_on_the_same_lines_are_one_function() {
     assert_eq!(read.rows.iter().map(|row| row.start_line).collect::<Vec<_>>(), [3, 4]);
     // The one on line 3 ran in a case with a story, so the two cases folded into it leave it storied.
     assert_eq!((read.total, read.unstoried, read.unrun), (2, 0, 1));
+}
+
+/// A folder of four functions, one at each grade a record alone gives: no case ran `idle`, `touched` ran with one of its
+/// three branches, `halved` with two of three, and `whole` with every one.
+fn graded() -> String {
+    record(&[
+        (
+            "src/a.ts",
+            vec![
+                ("module", "", 1, 1, vec![0]),
+                ("function", "idle", 3, 5, vec![]),
+                ("function", "touched", 7, 20, vec![0]),
+                ("branch", "", 8, 9, vec![]),
+                ("branch", "", 10, 12, vec![]),
+                ("function", "halved", 22, 40, vec![0]),
+                ("branch", "", 23, 25, vec![0]),
+                ("branch", "", 26, 30, vec![]),
+                ("function", "whole", 42, 50, vec![0]),
+                ("branch", "", 43, 45, vec![0]),
+            ],
+        ),
+        ("src/b.ts", vec![("function", "never", 1, 4, vec![])]),
+        ("lib/c.ts", vec![("function", "apart", 1, 4, vec![0])]),
+    ])
+}
+
+fn grade_of(read: &ScopeRead, name: &str) -> String {
+    read.rows.iter().find(|row| row.name == name).map(|row| row.grade.clone()).unwrap()
+}
+
+#[test]
+fn a_function_is_graded_by_the_regions_a_case_entered_and_a_scope_by_the_median_of_the_level_below_with_its_counts() {
+    let file = graded();
+    let read = read(&ScopeAsk { limit: 10, ..ask(vec![file.clone()], &["src"], 10) }).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    // F: no case ran it. E: its own region alone of three. D: two of three. C: every one.
+    assert_eq!(["idle", "touched", "halved", "whole", "never"].map(|name| grade_of(&read, name)), ["F", "E", "D", "C", "F"]);
+    // `touched` is entered at its own region alone: one of three, below half.
+    // The module's own top-level code is one more function of `a.ts`, entered and with no region of its own to miss: C.
+    let counts = |scope: &str| read.grades.scopes.iter().find(|one| one.path == scope).map(|one| (one.level.clone(), one.median.clone(), one.counts.clone())).unwrap();
+    // F E D C CC CCC B BB BBB A AA AAA
+    assert_eq!(counts("src/a.ts"), ("module".to_owned(), "D".to_owned(), vec![1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0]));
+    assert_eq!(counts("src/b.ts"), ("module".to_owned(), "F".to_owned(), vec![1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+    // Two modules, medians D and F: between two middle grades the lower one counts.
+    assert_eq!(counts("src"), ("folder".to_owned(), "F".to_owned(), vec![2, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0]));
+    assert_eq!((read.grades.median.as_str(), read.grades.counts.iter().sum::<u32>()), ("F", 6));
+}
+
+#[test]
+fn a_target_lists_only_the_scopes_below_it_worst_first_and_each_function_names_its_one_missing_requirement() {
+    let file = graded();
+    let target = read(&ScopeAsk { target: Some("E".to_owned()), limit: 10, ..ask(vec![file.clone()], &["."], 10) }).unwrap();
+    let rows = read(&ScopeAsk { limit: 10, ..ask(vec![file.clone()], &["src"], 10) }).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    assert_eq!(target.grades.scopes.iter().map(|one| one.path.as_str()).collect::<Vec<_>>(), [".", "src", "src/b.ts"]);
+    let next = |name: &str| rows.rows.iter().find(|row| row.name == name).map(|row| (row.next.clone(), row.missing.iter().map(|one| one.start_line).collect::<Vec<_>>())).unwrap();
+    assert_eq!(next("idle"), ("enter".to_owned(), vec![]));
+    assert_eq!(next("touched"), ("half".to_owned(), vec![8, 10]));
+    assert_eq!(next("halved"), ("every".to_owned(), vec![26]));
+    assert_eq!(next("whole"), ("breaks".to_owned(), vec![]));
+}
+
+#[test]
+fn a_region_belongs_to_the_innermost_function_around_it_and_a_function_is_not_a_region_of_the_one_around_it() {
+    let file = record(&[(
+        "src/n.ts",
+        vec![
+            ("function", "outer", 1, 20, vec![0]),
+            ("function", "inner", 5, 12, vec![0]),
+            ("branch", "", 6, 8, vec![]),
+        ],
+    )]);
+    let read = read(&ScopeAsk { limit: 10, ..ask(vec![file.clone()], &["src"], 10) }).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    // `inner` holds the branch no case entered: its own region of two is entered, so half. `outer` holds no region but its own: every one.
+    assert_eq!((grade_of(&read, "outer"), grade_of(&read, "inner")), ("C".to_owned(), "D".to_owned()));
+}
+
+#[test]
+fn a_target_under_a_folder_lists_no_scope_above_it_and_a_branch_on_its_functions_one_line_belongs_to_that_function() {
+    let file = record(&[
+        ("src/a.ts", vec![("function", "line", 1, 1, vec![0]), ("branch", "", 1, 1, vec![]), ("function", "idle", 3, 5, vec![])]),
+        ("lib/c.ts", vec![("function", "apart", 1, 4, vec![])]),
+    ]);
+    let read = read(&ScopeAsk { target: Some("AAA".to_owned()), limit: 10, ..ask(vec![file.clone()], &["src"], 10) }).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    // The project is above `src`: it is not under it, whatever its median.
+    assert_eq!(read.grades.scopes.iter().map(|one| one.path.as_str()).collect::<Vec<_>>(), ["src", "src/a.ts"]);
+    // The branch sharing the one-line function's line is that function's own region, not the module's: entered at its own region, one of two: half.
+    assert_eq!(grade_of(&read, "line"), "D");
+}
+
+#[test]
+fn a_folder_asked_with_its_parent_is_graded_once() {
+    let file = graded();
+    let alone = read(&ScopeAsk { limit: 10, ..ask(vec![file.clone()], &["."], 10) }).unwrap();
+    let both = read(&ScopeAsk { limit: 10, ..ask(vec![file.clone()], &[".", "src"], 10) }).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    assert_eq!((both.grades.median, both.grades.counts), (alone.grades.median, alone.grades.counts));
 }

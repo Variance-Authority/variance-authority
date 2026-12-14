@@ -1,0 +1,210 @@
+//! The grade of a function, and the median of every scope above it.
+//!
+//! A function is graded by how much of it the record says a case entered: `F` when none did, `E` when one entered
+//! it, `D` when half its regions are entered and `C` when every one is. The doubled and tripled letters and `B`
+//! and `A` read what the kept `proves` verdicts say and are not read here yet. A module is the median of its
+//! functions, a folder of its modules and folders, and a project of its folders: a grade is an order, so the
+//! median is taken by rank, and between two middle grades the lower one counts. Every scope carries the count of
+//! functions at each grade beside its median, so a scope with half its functions at `F` does not hide behind it.
+
+use std::collections::{BTreeMap, HashMap};
+
+use napi_derive::napi;
+
+use crate::order::code_unit;
+
+/// The grades, lowest first: the position in this list is a grade's rank.
+pub const GRADES: [&str; 12] = ["F", "E", "D", "C", "CC", "CCC", "B", "BB", "BBB", "A", "AA", "AAA"];
+
+/// What `scopeFunctions` is asked of the folder tree: the grade a scope is below, and how many scopes to list.
+pub struct Levels {
+    pub target: Option<usize>,
+    pub limit: usize,
+}
+
+/// One scope: a module, a folder, a package or the project, with the median of the level below it.
+#[napi(object)]
+pub struct ScopeGrade {
+    /// The module's file, or the folder as the checkout spells it; `.` is the project.
+    pub path: String,
+    /// `module`, `folder` or `project`; the caller names the folders that are packages.
+    pub level: String,
+    pub median: String,
+    /// The functions at each grade, in the order of the ladder from `F` to `AAA`.
+    pub counts: Vec<u32>,
+}
+
+/// The grade of what was asked, and the scopes under it that an answer lists.
+#[napi(object)]
+pub struct ScopeGrades {
+    pub median: String,
+    pub counts: Vec<u32>,
+    /// Under a target, the scopes below it, worst first; otherwise the asked scope and the level directly below it.
+    /// bound: the `limit` the caller asked for
+    pub scopes: Vec<ScopeGrade>,
+    /// How many scopes are below the target; zero where none was asked.
+    pub below: u32,
+}
+
+/// One region of a function the record knows.
+pub struct Inner {
+    pub start: u32,
+    pub end: u32,
+    pub entered: bool,
+}
+
+/// The rank a record alone gives a function: `entered` is whether its own region was, `inner` the other regions it holds.
+pub fn reach_rank(entered: bool, inner: &HashMap<u64, Inner>) -> usize {
+    if !entered {
+        return 0;
+    }
+    let total = inner.len() + 1;
+    let seen = inner.values().filter(|one| one.entered).count() + 1;
+    if seen == total {
+        3
+    } else if seen * 2 >= total {
+        2
+    } else {
+        1
+    }
+}
+
+/// The one requirement a function at `rank` still misses, as a word the caller words.
+pub fn next_of(rank: usize) -> &'static str {
+    match rank {
+        0 => "enter",
+        1 => "half",
+        2 => "every",
+        _ => "breaks",
+    }
+}
+
+/// The rank of a grade named as the ladder spells it.
+pub fn rank_of(grade: &str) -> Result<usize, String> {
+    GRADES.iter().position(|one| *one == grade).ok_or_else(|| format!("`{grade}` is not a grade: {}", GRADES.join(", ")))
+}
+
+/// The median by rank: the lower of the two middle ones when there are two.
+fn median(ranks: &mut [usize]) -> usize {
+    ranks.sort_unstable();
+    ranks[(ranks.len() - 1) / 2]
+}
+
+fn parent(path: &str) -> &str {
+    path.rsplit_once('/').map_or(".", |(parent, _)| parent)
+}
+
+fn within(path: &str, scopes: &[String]) -> bool {
+    scopes.iter().any(|scope| {
+        let scope = scope.trim_end_matches('/');
+        scope == "." || path == scope || (path.starts_with(scope) && path.as_bytes().get(scope.len()) == Some(&b'/'))
+    })
+}
+
+struct Node {
+    median: usize,
+    counts: [u32; 12],
+    /// The medians of the scopes directly below it.
+    below: Vec<usize>,
+    module: bool,
+}
+
+/// The grade of the scopes `files` build, each file with the ranks of its functions.
+pub fn grade_scopes(files: &HashMap<String, Vec<usize>>, scopes: &[String], levels: &Levels) -> ScopeGrades {
+    let mut nodes: BTreeMap<String, Node> = BTreeMap::new();
+    for (file, ranks) in files {
+        if ranks.is_empty() {
+            continue;
+        }
+        let mut counts = [0u32; 12];
+        for &rank in ranks {
+            counts[rank] += 1;
+        }
+        let at = median(&mut ranks.clone());
+        nodes.insert(file.clone(), Node { median: at, counts, below: Vec::new(), module: true });
+        // Every folder up to the project holds the file, whose counts it adds.
+        let mut folder = parent(file);
+        loop {
+            let node = nodes.entry(folder.to_owned()).or_insert_with(|| Node { median: 0, counts: [0; 12], below: Vec::new(), module: false });
+            for (total, add) in node.counts.iter_mut().zip(counts) {
+                *total += add;
+            }
+            if folder == "." {
+                break;
+            }
+            folder = parent(folder);
+        }
+    }
+    // Deepest first, so each folder is read after everything under it.
+    let mut order: Vec<String> = nodes.keys().cloned().collect();
+    order.sort_unstable_by(|a, b| depth(b).cmp(&depth(a)).then_with(|| code_unit(a, b)));
+    for path in &order {
+        if !nodes[path].module {
+            let mut below = std::mem::take(&mut nodes.get_mut(path).unwrap().below);
+            let at = median(&mut below);
+            nodes.get_mut(path).unwrap().median = at;
+        }
+        if path != "." {
+            let (up, at) = (parent(path).to_owned(), nodes[path].median);
+            nodes.get_mut(&up).unwrap().below.push(at);
+        }
+    }
+    let level = |path: &str, node: &Node| {
+        if node.module {
+            "module"
+        } else if path == "." {
+            "project"
+        } else {
+            "folder"
+        }
+    };
+    let said = |path: &str, node: &Node| ScopeGrade { path: path.to_owned(), level: level(path, node).to_owned(), median: GRADES[node.median].to_owned(), counts: node.counts.to_vec() };
+    // What was asked: the one scope, or the median of the several.
+    let asked: Vec<&String> = nodes.keys().filter(|path| within(path, scopes) && scopes.iter().any(|scope| scope.trim_end_matches('/') == path.as_str())).collect();
+    // A folder asked with its parent is already in the parent's answer.
+    let asked: Vec<&String> = asked.iter().copied().filter(|path| !asked.iter().any(|up| up != path && within(path, std::slice::from_ref(up)))).collect();
+    let (root_median, root_counts) = {
+        let mut ranks: Vec<usize> = asked.iter().map(|path| nodes[*path].median).collect();
+        let mut counts = [0u32; 12];
+        for path in &asked {
+            for (total, add) in counts.iter_mut().zip(nodes[*path].counts) {
+                *total += add;
+            }
+        }
+        (if ranks.is_empty() { 0 } else { median(&mut ranks) }, counts)
+    };
+    let mut listed: Vec<(&String, &Node)> = match levels.target {
+        Some(target) => nodes.iter().filter(|(path, node)| within(path, scopes) && node.median < target).collect(),
+        None => nodes.iter().filter(|(path, _)| asked.contains(path) || (within(path, scopes) && asked.iter().any(|one| parent(path) == one.as_str()))).collect(),
+    };
+    listed.sort_unstable_by(|a, b| a.1.median.cmp(&b.1.median).then_with(|| code_unit(a.0, b.0)));
+    let below = if levels.target.is_some() { listed.len() as u32 } else { 0 };
+    ScopeGrades {
+        median: GRADES[root_median].to_owned(),
+        counts: root_counts.to_vec(),
+        scopes: listed.into_iter().take(levels.limit).map(|(path, node)| said(path, node)).collect(),
+        below,
+    }
+}
+
+fn depth(path: &str) -> usize {
+    if path == "." { 0 } else { path.matches('/').count() + 1 }
+}
+
+/// One source region of a module as one record reads it, for the walk that gives each to the function around it.
+pub struct Cell {
+    pub start: u32,
+    pub end: u32,
+    pub key: u64,
+    pub entered: bool,
+    /// `Some` for a function region, with the function it is when one was framed.
+    pub function: Option<Option<usize>>,
+    pub module: bool,
+}
+
+pub fn keyed(kind: &str, name: &str, path: &str, nth: u32) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (kind, name, path, nth).hash(&mut hasher);
+    hasher.finish()
+}

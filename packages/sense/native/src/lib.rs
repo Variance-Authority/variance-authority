@@ -100,6 +100,7 @@ mod journey_columns;
 mod journey_compose;
 mod journey_forks;
 mod journey_format;
+mod journey_grade;
 mod journey_graph;
 mod journey_groups;
 mod journal_files;
