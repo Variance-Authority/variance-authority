@@ -42,8 +42,8 @@ export interface ProtectedRegion {
   readonly region: ExtremeRegion;
   /** The break the row is for; absent when the region could not be broken any way. */
   readonly operator?: BreakOperator;
-  /** What a fine break changes, as a reader names it, and the column of the token it changes; the region then stands at the token's line. */
-  readonly change?: { readonly text: string; readonly column: number };
+  /** What a fine break changes, where its token stands and the grouped replacement when needed. */
+  readonly change?: Pick<FineSite, 'column' | 'replacement'> & { readonly text: string };
   /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`. */
   readonly verdicts: ReadonlyMap<string, RepeatedVerdict>;
   /** Test name to how it stopped, for each test that failed under the break whose run's record says. */
@@ -182,7 +182,10 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const rows: Row[] = [];
   const answered = new Map<Row, ProtectedRegion>();
   const said = ({ region, operator, site }: Row, verdicts: ProtectedRegion['verdicts'], stops: ProtectedRegion['stops'], reason?: string): ProtectedRegion => ({
-    region, ...(operator === undefined ? {} : { operator }), ...(site === undefined ? {} : { change: { text: site.change, column: site.column } }),
+    region, ...(operator === undefined ? {} : { operator }),
+    ...(site === undefined ? {} : { change: {
+      text: site.change, column: site.column, ...(site.replacement === undefined ? {} : { replacement: site.replacement }),
+    } }),
     verdicts, stops, ...(reason === undefined ? {} : { unbroken: reason }),
   });
   const unbroken = (row: Row, reason: string): void => {

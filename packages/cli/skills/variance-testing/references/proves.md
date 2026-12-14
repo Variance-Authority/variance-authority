@@ -89,6 +89,13 @@ a check reads what the region works out: the same test can pass with the
 function's `&&` made `||`. Look for that in the fine breaks of the same lines.
 A function with no fine break has no row that can read proven.
 
+When a row swaps a logical operator, it gives the expression before and after
+as quoted strings. Use the full replacement to replay the break. For the first
+`&&` in `a && b && c`, replacing `a && b` with `(a || b)` preserves the
+grouping the break ran. The column still locates the operator. If a test reads
+source text from a runtime error, apply the replacement directly and run the test
+to check its verdict.
+
 A fine break changes one condition, operator, value, call or property and
 leaves the rest of the region working, so only its row counts the tests that
 proved it. Vitest tries fine breaks, and so does Jest with jest-circus, its default runner:
