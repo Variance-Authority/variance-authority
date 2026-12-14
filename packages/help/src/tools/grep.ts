@@ -17,7 +17,9 @@ import type { Hit } from './ripgrep.js';
  *
  * The answer is the addon's (`help_grep_answer.rs`): the lines by import
  * distance, or the first of them and the paths they are all in when nobody
- * said how many lines to show and there are too many to.
+ * said how many lines to show and there are too many to. With no `limit` or
+ * `offset`, a start point not found or holding no match is answered from the
+ * nearest folder around it that has one.
  */
 
 /** Matching lines shown when `limit` is not said; past it a scoped answer is the nearest few, its paths and their counts. */
@@ -31,10 +33,9 @@ export const grep: Tool<unknown> = {
   name: 'docs_grep',
   description:
     'Ripgrep over the files a start point imports (`from`) or that import it (`to`), at any depth, ' +
-    `matching lines nearest first; past ${SHOWN}, with no \`limit\` or \`offset\`, the nearest few, then each path and its line count. ` +
-    'A start point is required: the file or folder you are in, or a top ' +
-    'folder at the widest. One start point not found or holding no match, with no `limit` or `offset`, ' +
-    'is answered from the nearest folder around it that has one. Or give `test` to search only the files that test ran, each line marked ' +
+    'matching lines nearest first. A start point is required: the file or folder you are in, or a top ' +
+    'folder at the widest; one with no match widens to the nearest folder that has one. ' +
+    'Or give `test` to search only the files that test ran, each line marked ' +
     'ran or not taken. Use it for text and patterns; docs_search and docs_uses answer names.',
   inputSchema: {
     type: 'object',
