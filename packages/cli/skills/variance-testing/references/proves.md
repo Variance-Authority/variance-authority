@@ -7,9 +7,9 @@ what each label of a row means.
 ## How the breaks run
 
 Give `proves` the command that runs the tests of the file. It breaks the
-supported regions the recorded tests entered. A function returns nothing. A
-branch is skipped or taken always by setting its condition to `true` or
-`false`. A continuation or handler is skipped. Each
+supported regions the recorded tests entered. A function returns nothing. One
+break skips a branch. Another takes it every time by setting its condition to
+`true` or `false`. A continuation or handler is skipped. Each
 condition, operator and value of a function's own code is broken on its own
 too, a fine break: a condition negated, `&&` and `||` swapped, a comparison at
 its edge, a number bumped, a call statement or an object's property removed.
