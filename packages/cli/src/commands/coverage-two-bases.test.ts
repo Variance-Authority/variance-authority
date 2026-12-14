@@ -157,12 +157,13 @@ describe('coverage in a checkout with no record', () => {
     try {
       for (const [label, unconfigured] of [
         ['missing', { suites }], ['invalid', { suites, share: { kind: 'bogus' } }],
-        // A share whose one mainline this clone has no branch for: configured, yet nothing to fetch for.
-        ['no mainline', { suites, share: { ...share(), mainlines: ['release'] } }],
+        // A share that lists no mainline, in a clone whose remote names no HEAD: configured, yet no mainline to fetch.
+        ['no mainline', { suites, share: { kind: share().kind, root: share().root } }],
       ] as const) {
         const fixture = join(coldHome, label);
         await mkdir(fixture);
         const checkout = await cloneOf(fixture, join(home, 'origin.git'));
+        if (label === 'no mainline') await git(checkout, 'remote', 'set-head', 'origin', '--delete');
         await writeFile(join(checkout, 'variance.config.json'), JSON.stringify(unconfigured));
         const none = await ask(['coverage', '--root', checkout, '--suite', 'unit', '--format', 'json']);
         expect(none.code).toBe(2);
