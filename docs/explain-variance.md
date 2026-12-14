@@ -12,10 +12,11 @@ asked about one.
 
 ## Start from the report
 
-Some of the explanation is already on the report. `variance ask describe`
-lists each component as a cause, whose own inputs changed, or collateral, whose
-box alone moved, and each region with its component, its place in the
-page and its source line. In the
+From the project with the saved CLI report, run `npm exec -- variance ask summary`.
+Choose an observed id and [ask about that subject](#ask-the-report-from-a-shell).
+Where attribution is available, `variance ask describe` can distinguish
+changes to a component's own inputs from collateral movement of its box.
+It can also locate a region in the page and name a source line. In the
 [visual-review example](../examples/visual-review-case/README.md), a notice
 inserted above three cards pushes the plan names and prices down, and the
 report labels them collateral beside the causes (an excerpt):
@@ -57,16 +58,15 @@ A completed run writes a report, and the CLI answers these questions from it
 without an MCP client or a browser:
 
 ```bash
-variance ask summary
-variance ask changes --component Toggle
-variance ask describe --subject story:checkout--empty
-variance ask explain-verdict --subject story:checkout--empty
+npm exec -- variance ask summary
+npm exec -- variance ask changes --component Toggle
+npm exec -- variance ask describe --subject story:checkout--empty
+npm exec -- variance ask explain-verdict --subject story:checkout--empty
 ```
 
-Start at `summary`: it accounts for the subjects that were planned and never
-observed as well as the ones that produced a verdict, and every other question
-takes an identifier it prints. `ask` reads and never decides — every answer
-exits `0`, and the verdict stays with `run`, `report` and `adjudicate`.
+Replace the example component and subject with ones from your report.
+Check the summary for missing observations before interpreting a result.
+The questions inspect the evidence without changing the verdict.
 [Asking from the command line](agent-cli.md) covers the full set of questions.
 
 ## What an explanation does not do

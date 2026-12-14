@@ -28,7 +28,9 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { digestString } from '../digest.js';
+import { carriesTheFile } from './carried-text.js';
 import { NODE_MODULES } from './instrumented-modules.js';
+import { lineOfStart, lineStarts } from './line-starts.js';
 import { decode, type Segment } from './map-segments.js';
 
 /** The fields of a bundler's map this reads. */
@@ -37,6 +39,8 @@ export interface TransformSourceMap {
   readonly sources: readonly (string | null)[];
   /** Prefixed to every relative entry in `sources`, when the producer set one. */
   readonly sourceRoot?: string;
+  /** The source text the build used, when it was embedded in the map. */
+  readonly sourcesContent?: readonly (string | null)[];
 }
 
 /**
@@ -176,7 +180,7 @@ export function recordedFrame(
     const whole = wholeFile(file, original);
     if (whole !== undefined) return whole;
   }
-  const candidate = originalFile(map, file) ?? file;
+  const candidate = originalFile(map, file)?.file ?? file;
   const text = translated && sourcesOf(map, file, candidate).size > 0 ? readable(original, candidate) : undefined;
   if (text === undefined) {
     return { file, extentOf: sourceLines(code, undefined, file), sourceDigest: digestString(code), text: code };
@@ -237,10 +241,15 @@ export function rawFrame(
   const read = onDisk(file, original);
   const disk = read !== undefined && handedTexts(read).includes(code) ? read : undefined;
   const map = disk === undefined ? undefined : builtMap(disk, file, original);
-  const source = map === undefined ? undefined : originalFile(map, file);
-  if (source !== undefined && !NODE_MODULES.test(source) && include(source)) {
+  const source = originalFile(map, file);
+  if (map !== undefined && source !== undefined && !NODE_MODULES.test(source.file) && include(source.file)) {
     const frame = recordedFrame(code, map, file, original);
-    if (frame.file === source) return frame;
+    const embedded = Array.isArray(map.sourcesContent) ? map.sourcesContent[source.index] : undefined;
+    // A build of an older text falls through to the file under its own name.
+    if (frame.file === source.file && carriesTheFile(embedded, handedTexts(frame.text), source.file, undefined)) {
+      if (typeof embedded !== 'string') return frame;
+      return { ...frame, verifiedSource: digestString(JSON.stringify([map.mappings, map.sources, map.sourceRoot, frame.sourceDigest])) };
+    }
   }
   if (!include(file)) return undefined;
   // `onDisk` reads no file under `node_modules`: that one is read here only to see it is there.
@@ -253,6 +262,8 @@ export function rawFrame(
 
 /** A {@link RecordedFrame} as {@link rawFrame} cuts it. */
 export interface RawFrame extends RecordedFrame {
+  /** The map's identity when it embeds the authored text this frame names. */
+  readonly verifiedSource?: string;
   /** The file is on disk, and the text handed over is not it: something changed it first. */
   readonly changed?: true;
 }
@@ -276,7 +287,11 @@ export function builtMap(disk: string, file: string, original: (path: string) =>
     const pointer = SOURCE_MAPPING_URL.exec(disk);
     if (pointer === null) return undefined;
     const map = JSON.parse(original(resolve(dirname(file), pointer[1]!))) as Partial<TransformSourceMap> | null;
-    return typeof map?.mappings === 'string' && Array.isArray(map.sources) ? map as TransformSourceMap : undefined;
+    if (typeof map?.mappings !== 'string' || !Array.isArray(map.sources)) return undefined;
+    if (!map.sources.every((source: unknown) => source === null || typeof source === 'string')) return undefined;
+    const root = map.sourceRoot;
+    if (root !== undefined && root !== null && typeof root !== 'string') return undefined;
+    return map as TransformSourceMap;
   } catch {
     return undefined;
   }
@@ -322,7 +337,7 @@ function wholeFile(file: string, original: (path: string) => string): RecordedFr
 }
 
 /**
- * The file a map says the text was written in, when it says one and only one.
+ * The authored file and its source slot when a map names one file.
  *
  * For a package consumed as a build the host names `dist/thing.js`, and its
  * map leads {@link sourceLines} to lines of `src/thing.ts`. Following it for
@@ -342,11 +357,16 @@ function wholeFile(file: string, original: (path: string) => string): RecordedFr
  * case: a TypeScript or JSX transform emits a map whose one source is the
  * module itself, and there is nothing to follow.
  */
-function originalFile(map: TransformSourceMap | undefined, file: string): string | undefined {
+function originalFile(
+  map: TransformSourceMap | undefined,
+  file: string,
+): { readonly file: string; readonly index: number } | undefined {
   if (map === undefined || map.mappings === '') return undefined;
-  const named = map.sources.filter((source): source is string => source !== null && source !== '');
-  const path = named.length === 1 ? sourcePath(map, file, named[0]!) : undefined;
-  return path === file ? undefined : path;
+  const named = map.sources.flatMap((source, index) => source === null || source === '' ? [] : [{ source, index }]);
+  if (named.length !== 1) return undefined;
+  const { source, index } = named[0]!;
+  const path = sourcePath(map, file, source);
+  return path === undefined || path === file ? undefined : { file: path, index };
 }
 
 /** The indexes of `map.sources` that resolve to `file`, read beside `generated`. */
@@ -456,24 +476,4 @@ function following(
     }
   }
   return undefined;
-}
-
-/** Which line an offset falls on, zero-based, by bisecting the line starts. */
-export function lineOfStart(starts: readonly number[], offset: number): number {
-  let low = 0;
-  let high = starts.length - 1;
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if ((starts[mid] ?? 0) <= offset) low = mid;
-    else high = mid - 1;
-  }
-  return low;
-}
-
-export function lineStarts(code: string): readonly number[] {
-  const starts = [0];
-  for (let index = 0; index < code.length; index += 1) {
-    if (code.charCodeAt(index) === 10) starts.push(index + 1);
-  }
-  return starts;
 }

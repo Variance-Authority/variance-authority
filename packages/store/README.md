@@ -45,8 +45,8 @@ import { keptRaster } from '@variance-authority/store/keep';
 const root = await mkdtemp(join(tmpdir(), 'baselines-'));
 const store = createDurableStore(root);
 
-// Everything about the machine that painted the image. The sidecar keeps it,
-// and a machine that disagrees on any field is told it cannot compare.
+// The sidecar records the painter. A comparison can report which inputs
+// differ between the stored image and the new one.
 const identity = {
   renderer: 'playwright-chromium',
   engine: 'chromium@131.0.0',
@@ -180,18 +180,15 @@ npm install --save-dev @variance-authority/cli
 variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
 ```
 
-`accept` promotes an image the run already produced — it re-renders nothing, so
-what you approve is what you reviewed. Name subjects to promote those, `--all`
-to promote every changed one, or `--shape` to promote by **fingerprint**: the
-digest of one recurring visual change, which a report prints against every
-subject the change reached. `--message-file` writes the explanation out for the
-commit that adds the images:
+Use a [reviewed CLI report](https://variance-authority.dev/start#run-the-first-review-loop)
+and name the ids you checked. `--all` tries every observation. A shape
+selects complete matching differences. Either selection can still leave
+refused subjects.
 
-```bash
-variance accept --all --message-file .variance/commit-message.txt
-git add -- .variance/baselines
-git commit -F .variance/commit-message.txt
-```
+For a [commit message](https://variance-authority.dev/docs/changelog#in-a-repository-the-commit-message)
+use a report with a run id and a fresh message path. Check the accepted
+ids, that the command actually wrote the file, and the staged baseline
+changes before committing.
 
 Point the CLI at one of these backends in `variance.config.json`:
 

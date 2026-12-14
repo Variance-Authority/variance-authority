@@ -70,7 +70,7 @@ export interface Repeating {
 const SEAM = fileURLToPath(new URL('../test-selection/case-breaks.cjs', import.meta.url));
 
 /** One line the seam writes, as `case-breaks.cts` reads it back. */
-type Line = ReturnType<typeof caseBreaks.linesOf>[number];
+type Line = NonNullable<ReturnType<typeof caseBreaks.lineOfEnd>>;
 
 /** One run of the split: whether its seam said what it planned, undefined when the run ended before it could; what it said once over, whether it went quiet and whether it exited on its own before its whole deadline, or undefined when it says nothing; and how to set its quiet deadline and stop it. */
 interface Shard {
@@ -144,6 +144,8 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
   });
   const made = breaks.map(() => false);
   const fine = new Set(breaks.flatMap(({ span }, id) => ('switched' in span ? [id] : [])));
+  // A branch taken always is asked of every case of the region around it, some of which never reach its condition.
+  const around = new Set(breaks.flatMap(({ operator }, id) => (operator === 'alwaysTaken' ? [id] : [])));
   const served: Record<string, string> = {};
   for (const [path, { source, ids }] of files) {
     const asker = caseBreaks.askerIn(source);
@@ -197,7 +199,7 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
       const said = await ended();
       const idled = new Set(split.flatMap((shard, at) => (said[at]?.idled === true ? [...shard.keys()] : [])));
       const lines = said.flatMap((each) => each?.lines ?? []);
-      return judge(lines, breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, idled, root, file, fine, policy);
+      return judge(lines, breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, idled, root, file, fine, around, policy);
     },
     stalled: async () => {
       const stalled = { breaks: new Set<number>(), cases: new Set<string>() };
@@ -349,7 +351,7 @@ async function linesIn(out: string): Promise<Line[]> {
  * case's first. The caller says what judges a break left without a test:
  * another pass when its case stalled, or a run of its own.
  */
-function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, policy: ExtremePolicy): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
+function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, around: ReadonlySet<number>, policy: ExtremePolicy): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
   const outside = new Set<number>();
   type Ended = Extract<Line, { reached: boolean }>;
   // Each case: what its first clean attempt hit, undefined when that failed or skipped or the case ran twice; the break attempts ended since its last clean one; those of the group the last one closed; and whether that one took the first one's path.
@@ -397,8 +399,8 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
       const own = cases.get(name)?.hit;
       if (own === undefined) continue;
       if (!own.has(id)) {
-        // A fine break stands inside a region the test entered, where the clean attempt says it was not reached; a region's break is the record's, so a clean attempt that missed it disagrees with the record.
-        if (!fine.has(id)) continue;
+        // A fine break stands inside a region the test entered, and a branch taken always is asked of the cases of the region around it: a clean attempt that missed either says it was not reached. Any other region's break is the record's, so a clean attempt that missed it disagrees with the record.
+        if (!fine.has(id) && !around.has(id)) continue;
         verdicts.set(name, { verdict: 'notReached' });
         continue;
       }

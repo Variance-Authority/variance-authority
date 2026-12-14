@@ -5,16 +5,18 @@ description: Write, fix, debug, improve and shorten tests with the record Varian
 
 # Testing with Variance Authority
 
-A wrapped runner records which case ran which region of which module, on every
-run. This skill is the order to ask that record in while you change code and
-work on its tests. The flags, the refusals and the edge cases are in the
-`variance-authority` skill beside this one; each step links the reference that
-owns it.
+Use this skill to choose a test, check an edit and investigate failures.
+The examples abbreviate the installed CLI to `variance`. From a shell use
+`npm exec -- variance`, `yarn variance` or `pnpm exec variance`. The
+`variance-authority` skill describes the flags and recording requirements.
 
-Check the project first: its runner config calls `withTestSelection`, and
-`variance covering --file <a source file>` answers rather than refusing as
-`unrecorded`. If the runner is not wrapped, nothing below has a record to read,
-and wiring it is product work, not part of the change.
+Check how the project records tests, for example with `withTestSelection`.
+Ask `variance covering --file <source path>` about a file the suite imports.
+To name cases that ran a region you need a recording with case data.
+Vitest and Rstest in browser mode record by file, and `mode: 'loads'`
+records module loads without cases. If the recording is missing, follow
+[the gap it names](../variance-authority/references/recording-gaps.md).
+Setting up a new integration is separate work.
 
 ## Reminder of opportunities and best practices
 
@@ -185,12 +187,12 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-2 npx vitest run   # 
 VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
 ```
 
-Read the first stderr line: `selected N of M`, or `declined:` with the reason
-every file ran. Run both legs before you call the edit verified, and in a
-loop of edits run them on each pass, never the whole suite. Use the
-repository's own script when it has one. To ask `covering` again once the edit
-is in the file, pass the edited text with `--text <file>` so the ranges follow
-it. [test selection](../variance-authority/references/test-selection.md)
+Use the repository's script when it has one. Check stderr for `selected N
+of M` or `declined:` and the reason the runner kept every file. When
+selection narrows the run, finish both distance ranges to cover the
+selection. When it declines to narrow, let the whole suite run. For
+`covering` after an edit, pass `--text <file>` so the ranges follow the
+edited text. See [test selection](../variance-authority/references/test-selection.md).
 
 ## A test fails: find where it went
 
@@ -472,14 +474,16 @@ variance proves --file src/permissions.test.ts -- <command>...
 2. Read the canary first. Before the breaks that get a run of their own, one
    run makes the function around each region a break is planned in throw
    first thing, or the module as it loads where no function holds the
-   region, so each test that entered one fails. `The canary said nothing, so no survivor is
-   vouched for` under the rows names why after it: a test still passed,
-   because it expects a throw or the code it calls catches one, or the run
-   could not start, ran past its deadline, had none of its files read, or left no
-   record of how a test ended. Every break is judged all the same, and no
-   survivor is evidence yet.
-3. Count only `survived` as findings: a test that passed with the region
-   broken. A row that breaks a whole region, `returns nothing`, `skipped` or
+   region. Check which tests failed. `The canary said nothing, so no survivor is
+   vouched for` means a test still passed, the run failed to start, it
+   timed out, no process read the files or a result was missing. A test
+   may expect a throw or call code that catches it. The command still
+   judges each break, but you cannot rely on a survivor in this case.
+3. With a useful canary, investigate `survived` rows where the test ran
+   the break and passed. When you judge a whole project, a survivor is a
+   candidate until
+   [its plain replay](references/judge-a-project.md#4-would-a-test-notice-its-code-broken)
+   passes. A break of a whole region, `returns nothing`, `skipped` or
    `always taken`, counts the tests that `failed`: they need the region to run,
    which is no proof that they check what it works out. Only a fine break, one
    condition, operator, value, call or property changed, reads `proven`: a test
@@ -506,10 +510,14 @@ How the breaks are made and run, and every label of a row:
 
 - **Absent is not empty.** A refusal, an `unmeasured` distance or a `hole` is
   missing information, never *no test*.
-- **The record is the last run.** After an edit to the test, its mocks or a file
-  on its route, run it again before you quote its story or its coverage.
-- **Every narrowing is a smaller claim.** The full suite is the only green that
-  counts: run it once, when the change is done.
-- **A loop runs what the record names.** Each pass of a loop over tests, a fix
-  and its rerun or one edit of a batch, runs only the files `covering` or
-  `select` names for it, never the whole suite.
+- **Check which code ran.** A recording can include files from different
+  runs. After editing a test, its mocks or code it calls, rerun it before
+  citing its story or coverage.
+- **Start from the runner's inventory.** Use `covering` to find candidates.
+  Plain `variance select` prints files to **skip**. Remove only those paths
+  from the files the runner discovers, so new tests stay in the run. An
+  empty skip list leaves every file in the run. In the default selection's
+  JSON, use `skip` for exclusions and `widened` for the reason when present.
+  `selected` can explain recorded matches but can omit tests never recorded.
+- **State what passed.** A narrowed run verifies only the tests it ran.
+  Run the full suite once when the change is done.

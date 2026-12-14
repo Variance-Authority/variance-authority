@@ -1,14 +1,13 @@
 # Observability contracts: what a run keeps beyond pass or fail
 
-A finished **run** (one execution of `variance run`) gives you one bit per
-**subject** — one named UI state you asked for and can ask for again, whether
-that is a story, a route, a fixture or a value — and that bit is pass or fail.
-Read this page to decide which of the other things a run can keep are worth
-keeping, and what each one is and is not evidence of.
+Choose what to record before the test finishes. A CLI report gives each
+observed subject a [verdict](information.md#verdicts) and lists the states
+it could not observe separately. It cannot reconstruct a test's actions
+from the final image. [Which reading you can keep](information.md#the-named-evidence-producers)
+depends on how the test and application were instrumented.
 
-The execution that produced that bit had more: which elements the test
-addressed, which components rendered, which instance scheduled each render, and
-which branch a service took while the page was waiting on it. Teardown is
+A recording can show which elements the test addressed, which components
+rendered and which branch a service took while the page waited. Teardown is
 normally the end of all of it. `Unable to find element` names a question without
 naming the button, the component that owned it, the code that put it there, or
 the update that removed it — and the process that had all four has exited by the
@@ -40,11 +39,10 @@ and there are two parties:
 - **What you promise the run.** Every declaration you make about your system —
   most of all a **head**, below — is checked rather than trusted.
 
-When either side fails, the run marks every observation incomplete, writes what
-it saw anyway, and refuses to narrow the next run: `variance run --since` then
-runs the whole suite and prints the reason. Nothing here changes a baseline or an
-exit code — your suite still passes and fails on the assertions you wrote, with
-the same queries and the same expectations.
+Missing evidence limits the conclusion. For example, an incomplete
+execution recording can prevent [narrowing a run](selecting.md). A
+missing component location limits attribution but does not by itself
+decide whether a test should run.
 
 ## Do you have to turn any of this on
 
@@ -53,10 +51,10 @@ part is work in a service you own.
 
 | What you get | What it costs you |
 | --- | --- |
-| Attribution on captured subjects — the component that owned a node, the JSX coordinate that wrote it | Nothing for React: the name is on the fiber. Every other framework needs the build step [composition](composition.md) describes. |
-| Attention evidence — which elements a test addressed — in a unit or Playwright suite | Install [Eyes](eyes.md) and call `watch` once from your setup file. |
-| A live view of a run that has not finished | One environment variable, [`VARIANCE_AUTHORITY_VANTAGE`](vantage.md). Under Playwright there is nothing to install. |
-| **Journeys** — which regions of source each subject covered, and the report's `regions` field | A flag **and** a build change. Both, or you get neither. |
+| Owner of a node and JSX location | [React ownership](../packages/react/README.md#where-the-source-location-comes-from) can supply a name. Exact coordinates depend on the build and can require source maps or [JSX instrumentation](../packages/jsx-source). |
+| Elements a test addressed | Install [Eyes](eyes.md). Use the React Testing Library adapter or [Playwright fixtures](../packages/eyes/README.md#record-a-playwright-run) in a recording suite. |
+| A live view of a running test | [Start a watcher](vantage.md#start-watching), install the reporting fixtures and pass the printed address to the suite. |
+| Which source regions a subject executed | Enable [journeys](journeys.md) and instrument the build. The search field for source regions is separate from the visual differences in an observation. |
 | A service's own crossings folded into the same record | The build change again, in that service, plus an environment block and one line where requests already pass. |
 
 ### Attention evidence: install Eyes, call `watch` once
@@ -90,16 +88,17 @@ you give it instead.
 
 ### A live view: name the address in the environment
 
-Start a watcher, which prints the address it chose:
+For Playwright, [configure `varianceFixtures`](vantage.md#start-watching)
+and import the extended `test` in your specs. Start the watcher in one
+terminal and keep it open.
 
 ```bash
-variance watch
+npm exec -- variance watch
 ```
 
-Then run the suite with that address in `VARIANCE_AUTHORITY_VANTAGE`. Under
-Playwright the `varianceVantage` fixture reads it for you and
-`@variance-authority/playwright-test` already depends on the package, so there is
-nothing further to install. Any other runner opens the same end by hand:
+In another terminal, set `VARIANCE_AUTHORITY_VANTAGE` to that address
+before starting the suite. For a custom runner, open the reporting end
+yourself.
 
 ```bash
 npm install --save-dev @variance-authority/vantage
@@ -168,13 +167,11 @@ file whose text no longer matches the digest is recorded as not instrumented,
 so a preview built from an older checkout widens selection instead of
 narrowing it.
 
-The flag alone records nothing: with `tests` on and no probes in the preview, the
-run prints one line to stderr saying so and continues, and the next `--since`
-runs everything. That pair is one switch with two consequences. The same journal
-read drives the **journey** record *and* the `regions` field on every subject in
-the report, so a build without probes costs you two sections rather than one.
-[The lexicon](lexicon.md) lists `regions` among the fields that are absent rather
-than empty when the reading was never taken.
+With `tests` on but no preview probes, the Storybook run warns about
+missing execution evidence. Rebuild [the preview with recording enabled](storybook.md#try-it).
+A journal can supply journeys and source regions for
+[the lexicon](lexicon.md). This is separate from the pixel regions
+a comparison can report even without a journal.
 
 ## What keeping it costs
 
@@ -184,7 +181,7 @@ does one extra thing at teardown.
 - **Extra artifacts.** A run in progress keeps a `.run-<pid>-<uuid>`
   directory in [the cache](cache.md) until the reporter folds the journals into
   the snapshot and removes it. The instrumenting build writes nothing beside
-  its own output, and nothing lands in your work tree.
+  its own output. The cache defaults to a directory inside the checkout.
 - **Extra wall clock, at teardown.** Nothing in a head or a page writes a file
   during the run; the driver merges every journal into one snapshot after the
   suite finishes. [The execution record](execution-record.md) gives the cost of a
@@ -215,14 +212,13 @@ replayed afterwards all arrive too late for it.
 [Eyes](eyes.md) — the package `@variance-authority/eyes`, unrelated to the
 commercial product of the same name — listens on `document` in the capture
 phase, ahead of React's delegated handler on the root container, and copies the
-owner chain, the props digest at each boundary, the authoring component and the
-JSX coordinate into a plain value in that same synchronous turn. The copy
-points at no DOM node and no Fiber, so delaying it and retaining the element is
-not the same operation.
+available owner details and any JSX coordinates into a plain value in
+that same synchronous turn. The copy holds no reference to the element
+or its Fiber.
 
-The element is then detached and unreachable from the document, and the record
-still names the component that owned it, the component whose JSX put it there,
-and the file and line where that was written.
+After detachment, only the details captured at the time are available.
+A component name can survive without the file or exact line. See the
+[React build requirements](../packages/react/README.md#where-the-source-location-comes-from).
 
 ## The identity crosses; the name does not
 
@@ -384,8 +380,8 @@ subject; [the lexicon](lexicon.md) is the field reference, and
 [start with the CLI](start-cli.md) covers the config keys and the `accept` flow.
 
 **The [execution record](execution-record.md)** is what every run so far has
-seen, and it is what `--since` reads. It is a binary snapshot outside your work
-tree:
+seen, and it is what `--since` reads. It is a binary snapshot in the cache,
+which defaults to `node_modules/.cache/variance-authority` inside the checkout:
 
 ```
 <cache>/test-selection/<repository-digest>/coverage.bin
@@ -395,8 +391,8 @@ tree:
 `<repository-digest>` is a digest of the checkout's path as seen from the cache directory, so two
 checkouts never write one another's records. The only files both write are the
 lock that lets [one checkout of a repository index at a time](source-index.md) and the file that
-names its holder. At the default location `git status`
-never sees it and it can never land in a pull request. Nothing in a head or a page writes a file; the
+names its holder. At the default location, check that the cache path is ignored
+before committing. Nothing in a head or a page writes a file; the
 driver merges into this one snapshot at teardown. [The execution
 record](execution-record.md) gives the reader to import and the cost of a
 lookup, a merge and a fold across shards.

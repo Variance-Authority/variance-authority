@@ -52,8 +52,10 @@ A reader opens the first of these that exists:
 Deleting a worktree's own record does not make the recording absent: the next
 one answers.
 
-- **Nothing on a timer, and nothing in git.** The file is outside the checkout,
-  so `git clean` does not delete it and a branch switch does not change it.
+- **Nothing on a timer, and nothing in git.** The default cache is inside the
+  checkout at `node_modules/.cache/variance-authority`; a clean install or
+  ignored-file cleanup can remove it. A branch switch does not change the file.
+  [Cache locations](https://variance-authority.dev/docs/cache) lists the overrides.
 - **A wrapped run records again.** Each run layers over what it finds, per test
   file. That is the only refresh.
 - **Per test file, automatically.** Changing a test file's own source, its

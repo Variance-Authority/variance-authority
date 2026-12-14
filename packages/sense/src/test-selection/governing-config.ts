@@ -19,6 +19,7 @@
 
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { insideRoot } from './instrumented-modules.js';
 import type { SelectionRun } from './selection-run.js';
 
 /** What Vite resolved, as far as the seam reads it. */
@@ -32,6 +33,13 @@ export interface ResolvedViteConfig {
 /** A configuration handed to Vitest inline has no file, and is keyed by none. */
 export function configKey(configFile: string | undefined): string {
   return configFile === undefined ? '' : resolve(configFile);
+}
+
+/** Add absolute paths to the inputs of the configuration that owns them. */
+export function recordConfigInputs(run: SelectionRun, key: string, files: readonly string[]): void {
+  const inputs = run.configs.get(key) ?? new Set<string>();
+  for (const file of files) inputs.add(file);
+  run.configs.set(key, inputs);
 }
 
 /**
@@ -60,22 +68,21 @@ export function declareConfig(
   run: SelectionRun,
   declared: readonly string[],
   shims: readonly string[],
+  resolvedSetup: readonly string[] = [],
 ): (config: ResolvedViteConfig) => void {
   return ({ configFile, configFileDependencies, root, test }) => {
-    const key = configKey(configFile);
-    const own = run.configs.get(key) ?? new Set<string>();
-    run.configs.set(key, own);
-    for (const file of [...(configFile === undefined ? [] : [configFile]), ...configFileDependencies, ...declared]) {
-      own.add(resolve(file));
-    }
-    const loaded = [test?.setupFiles, test?.snapshotSerializers, test?.diff]
+    const inputs = [...(configFile === undefined ? [] : [configFile]), ...configFileDependencies, ...declared]
+      .map((file) => resolve(file));
+    const setup = resolvedSetup.filter((file) => insideRoot(run.root, file));
+    const loaded = [test?.setupFiles, test?.snapshotSerializers, test?.diff, setup]
       .flatMap((entry: unknown) => (Array.isArray(entry) ? entry : [entry]));
     for (const file of loaded) {
       // A `diff` given as options rather than a file is no file.
       if (typeof file !== 'string') continue;
       const path = resolve(root ?? process.cwd(), file);
-      if (!shims.includes(path) && existsSync(path)) own.add(path);
+      if (!shims.includes(path) && existsSync(path)) inputs.push(path);
     }
+    recordConfigInputs(run, configKey(configFile), inputs);
   };
 }
 

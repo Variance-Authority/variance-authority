@@ -309,8 +309,9 @@ what an install moved and what the harness rests on, are `beyondReach` and
 
 ## Where the snapshot lives, and when it is rebuilt
 
-`withTestSelection` writes outside your checkout by default: the coverage data
-a run records is operational state rather than source.
+`withTestSelection` writes coverage data as operational state, not source. By
+default the cache is `node_modules/.cache/variance-authority` inside the
+checkout; a clean install or ignored-file cleanup can remove it.
 
 ```text
 <cache>/test-selection/<digest>/coverage.bin
@@ -411,10 +412,11 @@ A changed file selects by how the snapshot records it.
   keeps its preconditions and `/// <depends>` edges, and is listed in `ignored`.
   A module that declares it answers by its own row, and one with no row as
   any unmeasured file does: by its importers, or declined. A
-  unit suite under jsdom paints nothing, so `ignore: ['**/*.css', '**/*.png']`
-  keeps a changed stylesheet from selecting every test that imports the
-  component. `variance select` passes the `ignore` list of the suite it reads,
-  from `variance.config.json`.
+  unit suite under jsdom paints nothing, but its assertions may still read
+  class names or asset values. Ignore a specific stylesheet or image only after
+  checking that its contents cannot affect that suite, for example when its
+  transform replaces that file with a fixed stub. `variance select` reads the
+  selected suite's `ignore` list from `variance.config.json`.
 
 Each changed file is first read from both of its texts, and the verdict decides
 what is charged, as [running less of the
@@ -488,6 +490,11 @@ setup files become preconditions automatically, and the runtime's own setup file
 is placed ahead of them so a setup file that loads an instrumented module finds
 the counter factory it needs. A setup entry that names a package
 rather than a file is not a precondition, since no diff mentions it.
+
+Vitest runs `globalSetup` and its teardown in the controller. A wrapped test
+project records as preconditions its setup entries and the checkout's modules
+the controller loaded by the time the run settles. Test configurations that run
+setup in the same controller share those modules. Workers record their own cases.
 
 Under `isolate: false` a run still records every file that consumed a module as
 having covered it. A file consumes a module by running something in it: a module
@@ -1138,8 +1145,9 @@ Each function has one place in your runner:
   whatever a loader registered before it hands on. It needs Node 22.15 or
   newer. `include` narrows which files count as product source; the default
   is JavaScript and TypeScript inside the checkout, without test files,
-  dependencies or built output. `unprobed` names the ones a probe cannot sit
-  in, as it does on the Vitest seam.
+  dependencies or built output. Built output whose map names an included source
+  is recorded under that source, as on every seam. `unprobed` names the ones a
+  probe cannot sit in, as it does on the Vitest seam.
   It also cuts the test file being observed, statement by statement, so each
   case records [which of its lines reached each region](#record-which-test-line-reached-a-region).
 - **`instrumentModule` replaces it if your runner already transforms
@@ -1307,6 +1315,11 @@ that map, so what they hand back maps to its sources rather than to the file. A
 `vite build` and Jest probe it after them, like any other module, where the
 transforms' map leads back to the file; a Jest transformer that composed the
 build's map instead has the file probed before it, without a warning.
+`registerRecording` probes the JavaScript Node evaluates the same way. On every
+seam, a map that embeds its source text, as TypeScript's `inlineSources` writes
+it, must embed the text the source holds now: a build of an older text is not
+read through its map, and is recorded under its own name only where `include`
+accepts it.
 
 A module reports the id it was instrumented under: its repository-relative path
 and a digest of the text the regions were cut from, `src/cart/total.ts@<digest>`.
@@ -2800,8 +2813,9 @@ which is whatever the host schedules, and where the per-case bracket goes.
 | Storybook | the story | the story, which is already the subject the preview shows |
 | Your runner, through `/runner` | the test file you observe | none: you call `observer.case` around each case |
 
-None of the five seams requires the project to change a runner option for the
-case axis, and every host writes the index beside its snapshot.
+None of the five seams requires a runner option to record cases. A host that
+records cases writes the case index into the same coverage record as the
+file-level snapshot.
 
 Two answers are properties of the record rather than of a host, so they read the
 same under every host:

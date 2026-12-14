@@ -77,6 +77,11 @@ its members through a value written as it, as below, and in a class that
 The same lines are the ones `used on line …` names in the importer's row. Use the
 language service when the next reference depends on a type.
 
+A name kept to its package or its file, such as a Java class without `public`
+or a TypeScript function its file does not export, has no import to follow:
+`--consumer` reads the lines of that file that name it, the declaring file
+included, and a file that cannot name it is told which files can.
+
 A site from another package names its package after the line. Under `Source,
 inside <package>:` the heading already names it, so the row leaves it off:
 
@@ -285,9 +290,12 @@ takes its own package's. A type declared in another,
 `import p.Limits.Paged;`, and the lines there that use it, with each file that
 imports through it, `import static p.Limits.Paged.MAX;` or
 `import p.Limits.Paged.Deep;`, on its import line, then with each line
-that writes it through its outer type, `Limits.Paged` or `new Limits.Paged()`,
-as a read; a longer name, `p.Limits.Paged`, is not read for it, since its
-first part may be a package, which only a resolver tells from a type. A value declared
+that writes it through a type it is nested in, at any depth, as a read:
+`Limits.Paged` or `new Limits.Paged()` through `import p.Limits;`, and a type
+nested two deep, `Outer.Middle.Inner`, through `import p.Outer;` or the file's
+own package, and `Middle.Inner` through `import p.Outer.Middle;`. A name
+written from its package, `p.Limits.Paged`, is not listed for it, since no import
+binds its first part. A value declared
 `var` or as an array or as a dotted type name, a generic's type argument, and,
 inside the class or method that declares it, a nested type or a type parameter
 are not read.

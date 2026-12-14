@@ -196,6 +196,28 @@ pub(super) fn private_uses(asking: &Asking<'_>, declarations: &[DeclaredName], u
     Some(lines.join("\n"))
 }
 
+/// `uses --consumer` for a name its files keep: the lines of `consumer` that
+/// use each declaration of `kept`, read where its kept answer reads them — the
+/// files the name reaches, and the file that declares it.
+pub(super) fn consumer_uses(asking: &Asking<'_>, consumer: &str, kept: &[&DeclaredName]) -> String {
+    let &Asking { owners, layers, name, surface, .. } = asking;
+    let mut declaring: Vec<&DeclaredName> = kept.iter().copied().filter(|held| !is_bound(&held.kind)).collect();
+    declaring.sort_by_key(|held| declaration_kind_order(held));
+    let asked: Vec<Vec<Asked>> = declaring.iter().map(|held| vec![Asked { file: held.at.clone(), name: name.to_owned() }]).collect();
+    let read = importers(owners, layers, &asked);
+    // A file's own lines are read by name, not by declaration, so they go to its first declaration alone, as the kept answer lists them once.
+    let mut owned = BTreeSet::new();
+    let readings = declaring.iter().zip(&read.groups).map(|(held, group)| {
+        let own = if held.at == consumer && owned.insert(held.at.as_str()) {
+            read.in_file.iter().filter(|site| site.at == held.at).map(|site| site.line).collect()
+        } else { Vec::new() };
+        (format!("{}:{}", held.at, held.line), joined_sites(&[], [], &group.uses, &group.through), own)
+    });
+    let reaches: Vec<String> = declaring.iter().map(|held| format!("`{name}`, declared at {}:{}{}", held.at, held.line, private_reach(held, surface))).collect();
+    let nothing = format!("No indexed line of {consumer} names {}.", reaches.join(", or "));
+    super::consumer::answer(asking, consumer, readings, &nothing)
+}
+
 /// What each kept row is and who can reach it, the imports that reach their files, and the lines of those files that use the name.
 fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
     let &Asking { name, surface, .. } = asking;

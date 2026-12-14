@@ -39,7 +39,7 @@ Run the suite the way you already run it, then ask about the line you are
 considering:
 
 ```bash
-variance covering --file src/cart/total.ts --line 14
+npm exec -- variance covering --file src/cart/total.ts --line 14
 ```
 
 ```text
@@ -66,8 +66,9 @@ known. `--format json` hands the same reading to whatever reads it next,
 which is the form an agent needs when it is about to change a line and needs the
 tests to run after.
 
-The command reads no project configuration and finds the index where the
-recorded run wrote it, so the question is one flag long; `--execution <path>`
+The command needs no visual configuration. It reads suite and cache settings
+from the root config when present and finds the index where the recorded run
+wrote it; `--execution <path>`
 names an index recorded somewhere else. A missing index is refused rather than
 answered empty, because an empty list here reads as *no test covers this line* —
 the sentence that gets a test deleted. `coveringTests` and `coveringTestsInFile`
@@ -106,8 +107,8 @@ gap is the answer's `gap`.
 When the list is long, narrow it to the tests that sit near the code:
 
 ```bash
-variance covering --file src/cart/total.ts --line 14 --at-distance 0-3
-variance covering --file src/cart/total.ts --line 14 --in-package
+npm exec -- variance covering --file src/cart/total.ts --line 14 --at-distance 0-3
+npm exec -- variance covering --file src/cart/total.ts --line 14 --in-package
 ```
 
 `--at-distance` counts import hops from the file to the test's own file, and
@@ -142,7 +143,7 @@ lists the folder's test files, the one with the most tests that ran the same
 code first:
 
 ```bash
-variance ask test-composition --file src/cart
+npm exec -- variance ask test-composition --file src/cart
 ```
 
 ```text
@@ -202,7 +203,7 @@ command reads the same per-case index your runner's recorder writes, from
 [the section above](#ask-which-tests-cover-a-line):
 
 ```bash
-variance ask test-composition --file src/cart/flow.test.tsx --name 'checks out'
+npm exec -- variance ask test-composition --file src/cart/flow.test.tsx --name 'checks out'
 ```
 
 ```text
@@ -288,7 +289,7 @@ each test opens `watchTest(screen)`, and then its claims are the queries it
 made.
 
 ```bash
-variance ask test-claims --file src/spec/signup.spec.mjs --name 'retries a failed post'
+npm exec -- variance ask test-claims --file src/spec/signup.spec.mjs --name 'retries a failed post'
 ```
 
 ```text
@@ -362,7 +363,7 @@ the same per-case [execution index](execution-record.md) the first section
 records, and parts each workspace package's coverage:
 
 ```bash
-variance coverage --packages
+npm exec -- variance coverage --packages
 ```
 
 The table parts each package's coverage over its own regions into what its
@@ -409,8 +410,8 @@ that ran it, in any suite, measured in import hops from that test's own file
 (`0`) and the modules it imports directly (`1`) outward:
 
 ```bash
-variance coverage --at-distance 0-1
-variance coverage --at-distance 2-
+npm exec -- variance coverage --at-distance 0-1
+npm exec -- variance coverage --at-distance 2-
 ```
 
 ```text
@@ -526,7 +527,7 @@ unrelated failure in those tests blocks the change. `--fan-in` reads both ends
 from the same per-case [execution index](execution-record.md):
 
 ```bash
-variance coverage --fan-in
+npm exec -- variance coverage --fan-in
 ```
 
 ```text
@@ -603,7 +604,7 @@ source maps into the functions the record holds, and lists the ones your run
 entered and no recorded case did:
 
 ```bash
-variance coverage --session manual=manual.json --served dist
+npm exec -- variance coverage --session manual=manual.json --served dist
 ```
 
 That list is where a missing test is most likely to matter, since somebody
@@ -638,6 +639,33 @@ nearer test at the boundary that owns that risk, and keep one downstream test
 for the real join. Run both before treating an older case as redundant: path
 distance can identify candidates, but it cannot show that two assertions detect
 the same failure.
+
+### Turn a reported bug into a regression test
+
+Reproduce the failure with the reported input and state the expected result.
+With [per-case coverage](#ask-which-tests-cover-a-line), ask about the
+function that made the decision. Substitute your file and function here.
+
+```bash
+npm exec -- variance grow --file src/fine.ts --function admit
+```
+
+`grow` reads the record without running tests. Inspect the assertions in
+the cases it lists. For example, if `admit(cut, cheap)` requires both
+`cut === 0` and `cheap`, a test of `admit(0, true)` passes with either
+`&&` or `||`. To catch a call accepted in error, try asserting that
+`admit(0, false)` returns `false`.
+
+Amend a case or add one. Run it on the buggy version and check that the
+assertion fails for the reported reason. Fix the code, rerun the case and
+record the affected suite again. Check that both pass.
+
+For a closer check, [`variance proves`](../packages/cli/README.md#commands)
+can rerun a recording command with individual operators changed under
+Vitest or Jest with `jest-circus`. A `survived` result means the case still
+passed. If the command warns that it could not verify the change ran,
+reproduce it before drawing conclusions. Otherwise, check whether the
+change affects the required behaviour.
 
 ## Fan out where variation is the risk
 

@@ -22,7 +22,7 @@ npm install --save-dev @variance-authority/cli
 Then, from the directory pytest runs in:
 
 ```bash
-variance python --suite unit
+npm exec -- variance python --suite unit
 ```
 
 `unit` is a suite you name under `suites` in `variance.config.json` at the
@@ -30,7 +30,7 @@ repository root, as `{ "suites": { "unit": { "kind": "unit" } } }`. What follows
 `--` goes to `pytest`: the paths, markers and options to run.
 
 ```bash
-variance python --suite unit -- tests/ -q
+npm exec -- variance python --suite unit -- tests/ -q
 ```
 
 The command:

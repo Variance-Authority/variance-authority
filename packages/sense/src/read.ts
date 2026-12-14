@@ -73,6 +73,7 @@ import { native, nativeRefusal } from './addon.js';
 import type { BindingMember, OwnUse, SourceSize } from './cache.js';
 import type { SourceSymbol, TextSpan } from './harvest.js';
 import type { ImportDiff } from './taint/index.js';
+import { lineOfStart, lineStarts } from './test-selection/line-starts.js';
 
 /**
  * The imported name of a default import, and the exported name of a default
@@ -306,19 +307,8 @@ export const MODULE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', 
  * [`package/doc.ts`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/package/src/doc.ts).
  */
 export function linesOf(contents: string): (offset: number) => number {
-  const starts: number[] = [0];
-  for (let at = contents.indexOf('\n'); at !== -1; at = contents.indexOf('\n', at + 1)) starts.push(at + 1);
-
-  return (offset) => {
-    let low = 0;
-    let high = starts.length - 1;
-    while (low < high) {
-      const mid = (low + high + 1) >> 1;
-      if ((starts[mid] ?? 0) <= offset) low = mid;
-      else high = mid - 1;
-    }
-    return low + 1;
-  };
+  const starts = lineStarts(contents);
+  return (offset) => lineOfStart(starts, offset) + 1;
 }
 
 /**

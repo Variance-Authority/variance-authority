@@ -9,9 +9,9 @@ can change about it, and how far into your page it goes.
 
 New here? Start with [your first run](start.md).
 
-**Stabilization is on by default and needs no setup.** Before every capture,
-whether or not you knew it was a problem, the default recipe runs nine tricks,
-each under the id you name it by: animations are pinned (`pin-animations`),
+**The default browser recipe applies stabilization during capture.**
+Its controls depend on which parts of the browser the collector owns.
+For example, animations are pinned (`pin-animations`),
 scrollbars and the text caret are hidden (`hide-scrollbars`, `hide-caret`), the
 pointer is off the page (`no-hover`), nothing is focused (`no-focus`), the
 browser asks for reduced motion (`reduced-motion`), `Date` reads one fixed
@@ -150,8 +150,8 @@ If you have not installed the CLI yet:
 
 ```bash
 npm install --save-dev @variance-authority/cli @variance-authority/route-collector
-variance doctor --config variance.config.json
-variance run --config variance.config.json
+npm exec -- variance doctor --config variance.config.json
+npm exec -- variance run --config variance.config.json
 ```
 
 `variance doctor` prints which **tier** the run will use before the first
@@ -337,29 +337,19 @@ to hold still.
 snapshot.environment.inputs.stabilization  // 'v1:…', or undefined
 ```
 
-Every baseline is stored under an environment key: a hash of every render
-input — engine, viewport, fonts, and the rest — that produced it, so two
-captures are only compared when they agree on what made them. That key comes
-in two forms:
+The recipe is part of the recorded rendering inputs. A changed recipe
+can require a new paint. If the store returns a baseline, the run still
+compares the images and names the differing fields.
 
-- **The full key also pins the device's pixel ratio.** It is for the raster
-  baseline only a matching device can reproduce.
-- **The semantic key omits the pixel ratio.** Layout does not change between a
-  retina laptop and a plain CI runner.
+The full environment key includes the device pixel ratio. The semantic
+key omits it because layout uses CSS pixels. An image rendered at a
+different scale can therefore change despite equal layout measurements.
 
-The recipe digest is a **render input** itself, in the semantic key as well as
-the full one. So:
-
-- A baseline collected untouched and a run collected held still are **two
-  baselines**. The run compares them and names the recipe as the cause of
-  every change, rather than inventing a component to blame.
-- Turning a trick off, adding one, or retuning one is a re-baseline the run
-  prints, on the run it happens, instead of a mass diff you have to work out.
-  Each change names the recipe digest that moved, the subjects it left
-  unchanged say so too, and `variance accept --all` adopts the new images once
-  you have looked at them. The reason also says whether a subject's document
-  moved in the same run, so a change of yours reads apart from the recipe's.
-  An upgrade of variance-authority that changes the recipe reads the same way.
+- Comparing a page captured untouched with one captured under stabilization
+  can report differences in the recipe, even when the UI looks identical.
+- When you change the recipe, check the fields the report names and
+  whether the document changed too. [Review and approve the affected
+  subjects](start.md#run-the-first-review-loop) before replacing baselines.
 - `undefined` means *observed untouched*, and is absent from the key, not
   present-and-empty — because "no recipe ran" and "an empty recipe ran" are the
   same state and neither should look like a confident value.
@@ -500,7 +490,7 @@ twice about a second apart through the collector you would use.
 |---|---|
 | observed untouched | the render hash **changes** |
 | under the default recipe | the render hash **stays the same** |
-| the two together | different `semanticDigest`, so they are never compared |
+| the two together | the `semanticDigest` values differ because the recipes differ. The visual comparison can still use the stored image. |
 | the injected sheet | appears nowhere in the subject |
 
 And for a page nobody is using, through the route collector and the `variance` fixture:

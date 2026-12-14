@@ -9,12 +9,11 @@ Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt)
 
 ## What this is for
 
-Install this when you want to see, while you edit a file, which test cases went
-through each of its lines, and which cases stopped before a line they would
-have reached. The gutter shows it after any run the
-[CLI](https://variance-authority.dev/reference/packages/cli) recorded. The
-plugins ask that CLI for everything they paint, so the project needs the CLI and
-one recorded run first.
+See which test cases ran each line in your editor's gutter. When a case
+stops early, the record cannot establish which other lines it would have
+reached. The plugins read this evidence through the project's
+[CLI](https://variance-authority.dev/reference/packages/cli), so install it
+and record a run with case data first.
 
 The package holds two files and a command that prints where they are. It does
 not install either plugin. Your editor's extension list is yours, so you run
@@ -45,8 +44,9 @@ npx @variance-authority/editors webstorm
 Then open **Settings → Plugins → ⚙ → Install Plugin from Disk…**, choose that
 file, and restart the IDE.
 
-The command prints nothing else when you name an editor, so the output can go
-straight into another command. It exits `2` for an editor it has no plugin for.
+On success the command prints only the plugin path for the editor you
+named, so you can pass it directly to the installer. It exits `1` if the
+packaged plugin is missing and `2` for an unsupported editor.
 
 ## What the plugins show
 

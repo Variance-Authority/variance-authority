@@ -18,6 +18,10 @@
 //! with a plain type, a cast to one, `new` of one, or the type itself, for a
 //! static member: `ledger.post(entry)` and `ledger::post` use `post` of the
 //! type `ledger` is declared as. `this.ledger` reads the field, past any local of that name.
+//! A qualified name reads each part off the path before it, as a type or a
+//! receiver, when the path starts at a type: `Outer.Middle.Inner.MAX` reads
+//! `Middle` of `Outer`, `Inner` of `Outer.Middle` and `MAX` of
+//! `Outer.Middle.Inner`, and `ledger.items.post()` nothing past `items`.
 //! A class that writes `extends` or `implements`, and an anonymous class,
 //! implements a type's method by declaring one of its name that is neither
 //! static nor private. No resolver runs, so scope is walked by hand, as the language
@@ -153,8 +157,42 @@ impl<'a> Walker<'a> {
                 let field = self.text(receiver.child_by_field_name("field")?);
                 self.frames.iter().rev().filter(|frame| frame.fields).find_map(|frame| frame.values.get(field)).cloned().flatten()
             }
+            "field_access" => self.named(receiver),
             "parenthesized_expression" => self.typed(receiver.named_child(0)?),
             "cast_expression" | "object_creation_expression" => self.visible(plain(receiver.child_by_field_name("type"), self.source)),
+            _ => None,
+        }
+    }
+
+    /// The type a receiver names by a path off a type in scope, `Outer.Middle`
+    /// of `Outer.Middle` in `Outer.Middle.Inner`: none once the path starts at a
+    /// value, or at a name a nested type or a type parameter hides.
+    fn named(&self, receiver: Node) -> Option<String> {
+        match receiver.kind() {
+            "identifier" => {
+                let name = self.text(receiver);
+                (self.value(name).is_none() && !self.hides(name)).then(|| name.to_owned())
+            }
+            "field_access" => {
+                let path = self.named(receiver.child_by_field_name("object")?)?;
+                Some(format!("{path}.{}", self.text(receiver.child_by_field_name("field")?)))
+            }
+            _ => None,
+        }
+    }
+
+    /// The path a qualified type is written as, `Outer.Middle` of
+    /// `Outer.Middle` or `Outer<T>.Middle`: none unless its first part is a
+    /// type in scope.
+    fn path(&self, written: Node) -> Option<String> {
+        match written.kind() {
+            "type_identifier" => self.visible(Some(self.text(written).to_owned())),
+            "generic_type" => self.path(written.named_child(0)?),
+            "scoped_type_identifier" => {
+                let parts = named_children(written);
+                let name = parts.last().filter(|name| parts.len() > 1 && name.kind() == "type_identifier")?;
+                Some(format!("{}.{}", self.path(*parts.first()?)?, self.text(*name)))
+            }
             _ => None,
         }
     }
@@ -339,14 +377,14 @@ impl<'a> Walker<'a> {
                 }
                 self.each(node);
             }
-            // `Limits.Paged` and `Limits<T>.Paged` read the type `Paged` of
-            // `Limits`. A longer name may start at a package, which only a
-            // resolver tells from a type: `java.util.List` reads nothing here.
+            // `Outer.Middle.Inner` reads `Middle` of `Outer` and `Inner` of
+            // `Outer.Middle`, and `Limits<T>.Paged` reads `Paged` of `Limits`.
+            // A path may start at a package, `java.util.List`, which only the
+            // join tells from a type: no container is written as `java.util`.
             "scoped_type_identifier" => {
-                let whole = node.parent().is_none_or(|parent| parent.kind() != "scoped_type_identifier");
-                let parts = if whole { named_children(node) } else { Vec::new() };
-                let outer = self.visible(plain(parts.first().copied(), self.source));
-                if let (Some(outer), Some(name)) = (outer, parts.last().filter(|name| parts.len() == 2 && name.kind() == "type_identifier")) {
+                let parts = named_children(node);
+                let outer = parts.first().and_then(|first| self.path(*first));
+                if let (Some(outer), Some(name)) = (outer, parts.last().filter(|name| parts.len() > 1 && name.kind() == "type_identifier")) {
                     self.member(*name, &outer, READ);
                 }
                 self.each(node);

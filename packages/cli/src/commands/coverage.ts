@@ -26,6 +26,7 @@ import {
   coverageFanIn,
   declaredSuites,
   earnedCoverage,
+  keepsCases,
   recordedCommit,
   sharedPreconditions,
   testCoverageFile,
@@ -43,12 +44,12 @@ import {
 } from '@variance-authority/sense/test-selection';
 import type { ParsedCoverage } from '../coverage-args.js';
 import { OperatorError } from '../exit.js';
-import { selectedRecord } from './mainline-selected.js';
+import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
 import { carriedOver, diffFromBase } from './base-diff.js';
 import { baseCommit } from './covering-motion.js';
 import { coverageSource, harnessReach, readSource, within, type CoverageSource, type EntryReading, type MissedEntry, type Scoped } from './coverage-source.js';
-import { readExecutionIndex, recordedExecutionFile } from './execution-input.js';
+import { readExecutionIndex } from './execution-input.js';
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
 import { runsOf } from './record-runs.js';
@@ -184,29 +185,30 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const loaded = new Set<string>();
   /** The records counted, for the sessions set beside them. */
   const records: string[] = [];
+  const fetches: string[] = [];
   for (const one of counted) {
     const named = one === undefined ? {} : { suite: one.name, kind: one.kind };
     // The record and everything read beside it come from one cache layer: the
     // nearest that holds it, which in a checkout that has not run is the
     // mainline's as last fetched here, else, in a worktree, the primary
     // checkout's.
-    const record = await selectedRecord(request.root, one?.name, one);
-    const from = await recordOf(request.root, one?.name, record);
-    if (from === undefined) {
+    const { file: from, fetchCommand } = await selectedRecordOf(request.root, one?.name, one);
+    if (!keepsCases(from)) {
+      if (fetchCommand !== undefined) fetches.push(fetchCommand);
       suites.push(named);
       continue;
     }
-    records.push(record);
+    records.push(from);
     const whole = await readExecutionIndex(from);
     for (const module of whole.modules) loaded.add(module.file);
     for (const test of whole.tests) loaded.add(test.file);
     const index = within(whole, scope);
-    const recorded = await recordedCommit(record);
-    for (const entry of restsOn(record)) harness.add(entry);
+    const recorded = await recordedCommit(from);
+    for (const entry of restsOn(from)) harness.add(entry);
     // Over which text each region ran: asked of the whole index, so `--from` and each package count the same answers.
     now.push({
       ...(one === undefined ? {} : { name: one.name, kind: one.kind }), index,
-      ...(over === undefined ? {} : { textOf: await over(request.root, record, recorded, whole, names) }),
+      ...(over === undefined ? {} : { textOf: await over(request.root, from, recorded, whole, names) }),
     });
     const found = request.atDistance === undefined
       ? await baseOf(request, one)
@@ -225,13 +227,22 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       base: {
         from: found.from,
         commit,
-        change: coverageChange(base, index, { diff, ...carriedOver(await runsOf(record, request.root), repository) }),
+        change: coverageChange(base, index, { diff, ...carriedOver(await runsOf(from, request.root), repository) }),
       },
     });
   }
 
   if (now.length === 0) {
-    throw nothingRecorded(request.root, declared === undefined ? undefined : counted.map((one) => one!.name));
+    const refused = nothingRecorded(request.root, declared === undefined ? undefined : counted.map((one) => one!.name));
+    if (fetches.length === 0) throw refused;
+    const [{ GapRefusal }, { unrecordedGap }] = await Promise.all([
+      import('./evidence-gap.js'),
+      import('./refusal-gap.js'),
+    ]);
+    throw new GapRefusal(refused.message, {
+      kind: 'unrecorded',
+      gap: unrecordedGap(`\`${request.root}\``, fetches),
+    });
   }
   // Every suite at once: a region is in the band of its nearest test in any of them.
   const walked: TestHops | undefined = relations === undefined ? undefined : testHops(now.map((one) => one.index), { relations });
@@ -311,16 +322,6 @@ function restsOn(file: string): readonly string[] {
     return askCoverageFile(file, sharedPreconditions);
   } catch {
     return [];
-  }
-}
-
-/** The per-case index a run left for a suite, or `undefined` when none did. */
-async function recordOf(root: string, suite: string | undefined, record: string): Promise<string | undefined> {
-  try {
-    return await recordedExecutionFile(root, suite, record);
-  } catch (error) {
-    if (error instanceof OperatorError && error.kind === 'unrecorded') return undefined;
-    throw error;
   }
 }
 

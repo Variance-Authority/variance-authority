@@ -17,6 +17,10 @@ const include = process.env['FIXTURE_INCLUDE'];
 export default withTestSelection(
   defineConfig({
     root,
+    plugins: process.env['FIXTURE_GLOBAL_SETUP_MARK'] === undefined ? [] : [{
+      name: 'fixture-global-setup',
+      config: () => ({ test: { globalSetup: ['test/global-setup.ts'] } }),
+    }],
     test: {
       include: [include ?? 'test/*.case.ts'],
       environment: 'node',

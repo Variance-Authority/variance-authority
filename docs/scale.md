@@ -5,29 +5,22 @@ to know whether it fits before you commit to it. Deciding which tests a change
 can skip obliges you to keep files on disk; below are what they weigh, what a
 question against them costs, and where the answer stops being worth having.
 
-The file that decides whether any of this is feasible is the one that records
-which tests went through which code. Selection may only skip a test when that
-file shows the test never covered what you changed, so it has to keep the
-relation whole rather than folded, and a whole relation is large. One test file
-covering one piece of one module is a **crossing**. A repository of 200,000
-modules holds about 1.6 million such pieces, and in a suite of 2,000 test files
-the average piece turns out to be reached by about four hundred of them. That
-is what importing **barrels** does: a test that needs one name from a package's
-`index.ts` loads the file, and the file loads everything it re-exports, so one
-import puts the test inside hundreds of modules it never mentions. The relation
-has **671 million** entries in it. Coverage tools never meet that number,
-because they throw the test axis away: Istanbul and V8 count how many times a
-line ran, not who ran it, and a count can never clear a particular test.
+To estimate storage, count how often tests enter code. One test file
+covering one region of a module is a **crossing**. Our 200,000-module
+fixture has 1.6 million regions and 2,000 test files. We sampled region
+sizes from Material UI and generated which files covered each region.
+The fixture measures space and time. Use your own suite to estimate how
+many tests you can skip.
 
-Written out as pairs, one per test per piece, 671 million entries is 2,685 MB at
-four bytes each and 5,371 MB at eight. Kept whole but not written out, the same
-relation is built and held in **132 MB**, and no compressor is involved in
-getting there. It falls to **3,408 distinct sets of tests**, one for roughly
-every two hundred thousand crossings, because a test that imports a barrel
-covers every leaf underneath it: all of those leaves have the same audience, and
-the relation stores that audience once instead of once per leaf. The factor of
-twenty comes from the way imports are written rather than from an encoder, which
-is why it improves on exactly the repositories that prompt the question.
+In that fixture a region has about 420 test files on average, for **671
+million crossings**. A package's `index.ts` can load every module it
+re-exports. When many tests import that same file, whole groups of
+modules share the same set of tests.
+
+Writing each crossing as a pair would cost 2,685 MB at four bytes per
+pair or 5,371 MB at eight. The fixture has just **3,408 distinct sets of
+tests**. Sharing each set across all the regions it covers takes **132 MB**
+to build the relation. The saving depends on how often those sets repeat.
 
 ```mermaid
 xychart-beta horizontal
@@ -40,31 +33,20 @@ xychart-beta horizontal
   bar [0, 0, 0, 0]
 ```
 
-That 132 MB is what the relation costs to build. What it costs to keep is
-smaller and is a different number: **77 MB** on disk at 200,000 modules, after
-the columns are run-coded on the way out. The rest of the arithmetic follows
-from a file that never expands the relation back. It is not read into memory to
-be asked about, so a question against that 77 MB touches under 5% of it and
-answers cold in under a tenth of a second. It is not rebuilt to be updated, so a
-run after an edit pays for the records the edit touched. It does not grow on a
-second axis: the case axis is a separate file, priced at the end.
+The fixture's file-level data takes **77 MB** on disk. Answering a
+100-file diff read 3.7 MB and took under a tenth of a second in a fresh
+process on the [measurement machine](#what-these-numbers-are-and-are-not).
+When the suite records individual cases, the [per-case index](#the-per-case-index)
+adds sections to that same `coverage.bin` file.
 
-A tool that reads your whole codebase can run out of memory on a large one.
-There is a size past which dying is fair, and this page says where it puts that
-size rather than leaving you to find it. The largest row in the table below is
-two million modules: 50 seconds to under three minutes of first scan,
-depending on how large the average module is, an index of 0.6 to 1.5 GB and a
-record of at least 770 MB. That row is extrapolated
-rather than measured, and past it the arithmetic still runs but nobody has
-watched it. A decades-old enterprise tree an order of magnitude beyond that is
-a rock, and nothing here pretends to lift it.
+For two million modules, linear extrapolation gives a first scan of
+50 seconds to just under three minutes, a [source index](source-index.md) of 0.6 to 1.5 GB
+and about 770 MB of file-level data at the fixture's rate. No measurement
+here covers a repository that large.
 
-What [test selection](selecting.md) is built for is the shape a large
-repository usually has in practice: hundreds of thousands of files, grown
-quickly, not all of it written well, with a handful of test files that pull in
-half the codebase on their own. That is the case the rest of this page is
-worked against, because it is the hard one. If the arithmetic holds there,
-your repository is the easy one.
+To size [test selection](selecting.md) for your repository, start with
+the number of files, then measure how much code the suite covers and
+how many tests import the same modules.
 
 For the mechanical account underneath the arithmetic — what a record shares
 between tests, why the relation factorises, and how one question avoids reading
@@ -91,11 +73,9 @@ subject, but how to *find* one. It is written per subject, which
 puts it on its own axis — the index and the record are priced in modules, and
 the lexicon is priced in subjects.
 
-This page is the arithmetic on all three, in that order. A fourth relation,
-which the same run writes into the record, is priced at the end: the per-case
-[execution index](execution-record.md) records the same relation per **case** —
-one `it` or `test`, rather than the file that holds it — and it is
-the only one of the four that grows on two axes at once.
+The per-case [execution index](execution-record.md), when available,
+records which regions each `it` or `test` entered. Its size depends on
+how many cases you have and what each one runs.
 
 **Each of the three is priced against a different count of your own**, and
 nothing on this page converts one of those counts into another, because nothing
@@ -265,17 +245,10 @@ something it imports. Everything else is found and skipped.
 
 ## The execution record
 
-You already have something like it: code coverage. Istanbul, c8 and V8's own
-coverage record which lines ran while the suite ran. What they hand you is a
-count per line, folded across every test, so the report can show *this line was
-covered* and never *by which test*. The folding is what keeps a coverage report
-small. The unfolded relation is tests multiplied by lines, and a coverage tool
-never stores it, because for a large suite it is gigabytes.
-
-Selection needs the unfolded relation. Skipping a test on a changed line is
-only safe if the record shows that test never covered it, and a count per line
-cannot show that about any test. So the execution record saves what coverage
-throws away, and its size is the fair question.
+A merged line coverage summary shows which lines ran across a suite. Raw
+V8 coverage gives counts for source ranges. Neither a line count nor a
+range count identifies the test file that covered the code. Selection
+needs that relation to decide which test files a change can skip.
 
 You can price the folded version yourself in one command, with nothing to
 install: Node writes raw V8 coverage to a directory when you set
@@ -349,9 +322,9 @@ worst row for a store that keeps pairs is a region the entire suite covered,
 because that is 2,000 pairs; here it is an index into the pool, and an index
 into a pool of 3,408 is five bytes.
 
-On a barrel-shaped repository of 200,000 modules and 2,000 test files, **671
-million crossings collapse to 3,408 distinct sets**, built, stored and queried
-inside 132 MB. The same relation written as bare integer pairs has a floor of
+In the 200,000-module fixture, **671 million crossings collapse to 3,408
+distinct sets** within the 132 MB used to build the relation.
+The same relation written as bare integer pairs has a floor of
 2,685 MB, and as pointers 5,371 MB. The factor of twenty, and of forty against
 pointers, is not in the encoding. It is in not writing the same fact once per
 leaf.
@@ -384,13 +357,12 @@ needs:
 | answering a 100-file diff | 3.7 MB in 498 reads | 0.26 MB in 23 reads |
 | as a share of the file | **under 5%** | 53% |
 
-**The share falls as your repository grows.** A small file is mostly header and
-dictionary, so a question reads half of it. A large one is mostly rows about
-modules your diff did not touch, and those are never decompressed. Cold, in a
-new process that opens the file and answers the diff, the whole command is
-under a tenth of a second and about 120 MB resident. The second question inside
-the same process costs a tenth of the first, because the column runs it
-decompressed stay decompressed.
+For this 100-file diff, the larger fixture needed a smaller share of its
+record. The reader decompresses the columns the question needs. On the
+fixture, opening the file and answering the diff in a new process took
+under a tenth of a second and about 120 MB resident with a warm filesystem
+cache. Repeating the query in that process cost about a tenth as much time
+because it reused the decompressed data.
 
 The most expensive question in the format is one no ordinary run computes: every
 module against every test, which is how you find out which of your files are
@@ -422,16 +394,16 @@ peak resident is around 470 MB, and that peak is what a larger record moves.
 
 | you want to know | the figure |
 |---|---|
-| what a run needs in memory while it answers a diff | **about 120 MB resident**, cold, against the 200,000-module record |
+| what a 100-file diff used in a new process | **about 120 MB resident** against the 200,000-module fixture |
 | what laying a run's own modules over the record and writing it back costs | 191 MB live and about 470 MB peak resident, at 200,000 modules |
 | what the record costs on disk | 77 MB at 200,000 modules; 0.5 MB on Material UI |
 | what the most expensive question in the format peaks at | 322 MB, every module against every test |
 | what building the crossing relation costs | 132 MB, for 671 million crossings folded to 3,408 distinct sets |
 | what it would cost if no sharing existed at all | a 510 MB peak over 386 MB of sets |
 
-**Plan against the first row.** It is the only one an ordinary run pays. The
-rest are ceilings: two you pay only by asking for them, and one that no real
-import graph can produce.
+Use the first row to estimate the cost of a similar query. If the same
+job also records tests, allow for the higher peak while writing the record.
+Measure both operations on your own suite before setting a memory limit.
 
 ### Where the observation comes from
 
@@ -454,7 +426,7 @@ because a fold is several journals read as one. It produces the union the
 unsharded run would have written:
 
 ```bash
-variance journeys shard-1/coverage.bin shard-2/coverage.bin --into coverage.bin
+npm exec -- variance journeys shard-1/coverage.bin shard-2/coverage.bin --into coverage.bin
 ```
 
 Each shard's record carries its case index, so the record is the whole upload.
@@ -504,8 +476,8 @@ extended linearly to a size no one has measured.
 | a medium app, ~200k lines | ~2,000 | ~1,400 | ~0.7 MB | ~1 MB |
 | a large library — Material UI | 24,519 | 791 | 10.5 MB | 0.5 MB |
 | an application monorepo — Kibana | 105,900 | — | 81.5 MB | — |
-| a large monorepo | 200,000 | 200,000 | 60–150 MB | 77 MB, a floor |
-| a very large monorepo | 2,000,000 | 2,000,000 | ~600 MB – 1.5 GB | ~770 MB, a floor |
+| a large monorepo | 200,000 | 200,000 | 60–150 MB | 77 MB on the fixture |
+| a very large monorepo | 2,000,000 | 2,000,000 | ~600 MB – 1.5 GB | ~770 MB at the fixture's rate |
 
 The index column is a range, not a point, because the rate is: across the four
 real projects above it runs 318 B to 767.6 B per file, and what sets it is edges
@@ -532,62 +504,42 @@ Material UI covers 8,143 regions with 184 test files, which is a far denser
 test axis than the fixture's 2,000 files over 200,000 modules, and its names
 are real paths rather than generated ones.
 
-Measured on the two real recordings there are, a record costs roughly **0.65 to
-0.77 KB per covered module**: 0.5 MB over Material UI's 791, and 0.7 MB over a
-429-file suite's 977. Use that range. The 0.385 the fixture gives is a floor,
-which is why the last two rows of the table are marked as floors: they are
-priced per module of the fixture, on generated names, against a test axis far
-sparser than a real suite's. Material UI's record is the small
-one in the table for a separate reason: a record is priced by the modules its
-suite actually covers, not by the modules the scan found.
+The two real recordings used 0.5 MB for 791 covered modules and 0.7 MB
+for 977. Both used more bytes per covered module than the fixture. For
+an estimate closer to your suite, divide the file-level size of a sample
+recording by the modules it covered and multiply by the number you
+expect to cover.
 
-**Those are disk figures, and disk is the axis that grows.** Neither file is
-loaded. At two million modules a run still reads the index segment by segment
-and the record column by column, so the resident figure stays the one measured
-above: about 120 MB for a cold answer to a 100-file diff. What a repository
-that size changes is how long a first scan takes — priced per module above —
-and how much storage you keep, not how much memory a run needs.
+**Estimate memory separately.** The reader can open the index by segment
+and the record by column. How much it reads depends on the diff and
+the data in those columns. The 120 MB resident measurement comes from
+the 200,000-module fixture. At two million modules, memory use for that
+query remains unmeasured.
 
 ## The per-case index
 
-Everything above prices the relation at file granularity: which *test file*
-covered which region. That is what a skip list needs, and it is the only thing
-a `--since` run reads: a runner skips whole files, so knowing which of a file's
-forty cases reached a line buys a skip list nothing. The same run writes a second
-relation into the record, as sections of the same file, one level down —
-which *case* covered which region — because that is what answers *which tests
-walk this branch* and
-what [`variance covering`](../packages/cli#covering-which-tests-covered-this-line) and
-[`distill`](distill.md) read.
+The file-level relation identifies which test files covered each region.
+When the runner also records individual cases, the index in the same
+file identifies which case reached each region. That is the detail
+[`variance covering`](../packages/cli#covering-which-tests-covered-this-line)
+and [`distill`](distill.md) use to name individual tests.
 
-Its test axis is cases rather than test files, and nothing folds them, so it
-is larger than the file-level part of the record and the gap widens as a suite grows
-cases faster than it grows files. Three real recordings:
+The case index can be larger or smaller than the file-level data.
+Here are three recorded suites, with sizes in decimal megabytes.
 
-| cases | crossings | record | per-case index |
-|---|---|---|---|
-| 4,494 | 906,578 | 0.3 MB | 0.46 MB |
-| 2,779 | 751,667 | 0.5 MB | 0.46 MB |
-| 659 | 89,277 | 0.7 MB | 0.21 MB |
+| cases | case crossings | file-level data | per-case index | approximate bytes per case crossing |
+|---|---|---|---|---|
+| 4,494 | 906,578 | 0.3 MB | 0.46 MB | 0.51 |
+| 2,779 | 751,667 | 0.5 MB | 0.46 MB | 0.61 |
+| 659 | 89,277 | 0.7 MB | 0.21 MB | 2.35 |
 
-Half a megabyte for nine hundred thousand crossings is **about half a byte per
-crossing**, and it gets there the same way the record does: a crossing is not
-an object with field names, it is one position read across three parallel
-integer columns — the region it is in, the case that made it, and the distance —
-and each column is run-coded, stored as a value and a length rather than
-repeated. Sorting the rows by the case that produced them leaves the case column
-as long ascending runs. The distance column is how many import hops separated
-the test file from the module it entered, which is there for a producer that can
-measure it; these probes record entry rather than depth, so every row they write
-holds a zero distance, and the whole
-column is one run.
+Divide the index bytes by the crossings for that suite. The largest suite
+used about half a byte per crossing. The smallest used more than four
+times that rate. The measurements reflect how well repeated values in
+the index columns compress and how many crossings share the fixed costs.
 
-Spell the same index as JSON — the spelling a tool that records its own per-case
-crossings supplies — and the first row above is **27.2 MB** instead of 0.46.
-That is what the three columns cost once each crossing is an object again:
-`{"test":0,"distance":0}` is thirty-odd bytes to store what two run-coded
-columns store as one run each, and it is ninety times the file-level record it
-travels with.
+The first suite's per-case data took **27.2 MB** as JSON compared with
+0.46 MB in the binary index. Use the size of the format you transfer.
 
 ## Every CI caps what a job may upload
 
@@ -600,29 +552,22 @@ evicted when the pool fills — so a record well inside the budget is still a
 record that can be gone on a Monday because a dependency cache landed on top of
 it, and nothing failed.
 
-Either way the consequence is the same: a record CI cannot hand to the next job
-is a run with nothing to narrow against, and a run with nothing to narrow
-against is a full run. The failure is silent in the direction that costs money
-rather than the direction that breaks, which is why it is worth pricing in
-advance instead of discovering.
+If a job cannot find any usable recording, the default selection skips
+nothing. Check the source of the record and the reason for widening before
+assuming a change reached the whole suite.
 
-So price the upload, not the disk. What travels between jobs is the record,
-and the per-case index travels inside it; the source index is rebuilt from the
-tree and the lexicon travels with whatever consumes it.
+For a job that uploads `coverage.bin`, measure the whole file. Its size
+already includes any per-case sections. Count a source index or lexicon
+separately only if you upload it too.
 
-| what you upload | 791 covered modules | 200,000 modules |
-|---|---|---|
-| execution record, file level | 0.5 MB | 77 MB |
-| per-case index, inside the same record | about half a byte per crossing | about half a byte per crossing |
+To estimate a future run, multiply the number of cases by the average
+regions each case enters and by the index bytes per crossing from a
+comparable suite. Add that estimate to the file-level data only once.
 
-The per-case part has no module-count figure because no module count predicts
-it. Its multiplier is your case count, which is a number only your suite has.
-Add it to the record's size from a recording instead: it is roughly half a byte per crossing, and
-your crossing count is cases times the regions each one covers. The three
-recordings above run 135, 202 and 270 regions a case, so take five hundred and
-be wrong in the safe direction: 20,000 cases at five hundred regions each is ten
-million crossings, which is about 5 MB. Measured, the three recordings above
-run 0.21 MB to 0.46 MB.
+For example, 20,000 cases averaging 500 regions each give 10 million
+crossings. At the three measured rates the index would add about 5.1 MB,
+6.1 MB or 23.5 MB. These examples give you a starting point for a sample
+run. Your rate can fall outside that range.
 
 If your cap is the binding constraint, compress the upload. The columns are
 run-coded but the file as a whole is not, and gzip takes a 0.46 MB per-case
@@ -693,10 +638,12 @@ it would have skipped:
 ```bash
 npx vitest run    # or npx jest, npx rstest run, npx playwright test
 git switch <a recent pull-request branch>
-variance select --format json
+npm exec -- variance select --format json
 ```
 
-The counts it reports are the skip list that diff would have had.
+Read `skip` for the paths to omit from the runner's inventory. A
+`widened` reason explains why the selection skipped nothing. With
+several suites, add `--suite <name>` for the one you recorded.
 
 ### Where this stops paying
 
@@ -937,25 +884,27 @@ is the measurement of what changes it.
 
 ## What these numbers are, and are not
 
-**Every millisecond on this page was taken on one machine:** an Apple M4 Max
-(Mac16,9), 16 cores — 12 performance and 4 efficiency — 64 GB of memory, macOS
-27.0 on arm64, Node v26.7.0, Yarn 4.18.0. Bytes do not depend on that and
-transfer directly, and every byte figure here is decimal: 1 KB is 1,000 bytes
-and 1 MB is 1,000,000. The times do, and they are single-machine wall clock taken
-with a warm filesystem cache, which makes them a floor rather than a budget —
-on shared CI vCPUs, which is the other end of the hardware range, expect
-worse. Kibana's timings are each the median of five runs: the table's from
-five runs of
-[`source-index.mjs`](../packages/sense/scripts/source-index.mjs), and the
-untracked-cache figures from harnesses that are not in the repository.
+**The scale measurements come from an Apple M4 Max** (Mac16,9), 16 cores
+with 12 performance and 4 efficiency cores, 64 GB of memory, macOS 27.0 on
+arm64, Node v26.7.0 and Yarn 4.18.0. The linked suite timings above use the
+versions given there. Sizes are decimal. One KB is 1,000 bytes and one MB
+is 1,000,000 bytes. The timings use a warm filesystem cache. Measure again
+on your CI hardware before budgeting time. Each Kibana timing is the median
+of five runs. The table uses
+[`source-index.mjs`](../packages/sense/scripts/source-index.mjs).
+The untracked-cache measurements used separate harnesses outside this
+repository.
 
-**The diffs measured above are all modules the record has seen.** A real pull
-request contains a config, a generated file, a module added since the recording,
-and a changed path the record cannot answer for retires the skip list for the
-**whole run**, not just for that file. That is the safe behaviour, and it is why
-these figures are the cost of an answer rather than a promise of how often you
-get one. Which changes widen a run is in [running less of the
-suite](selecting.md#where-selection-widens).
+**The measured diffs changed modules the record had seen.** With an
+unmeasured path, `variance select` can follow imports to the nearest
+measured files. A path left `unread` adds no tests by itself. With
+`relations: false`, an unmeasured path outside `before` can appear under
+`declined` and add no tests either. Declare inputs read without imports
+and name shared setup in the suite's `before`.
+
+A change to a file the suite relies on through `before` can run the whole
+suite. Without a usable recording the default selection skips nothing.
+See [where selection widens](selecting.md#where-selection-widens).
 
 **These are the cost of keeping the record and reading it.** What a full suite
 costs to record is a separate measurement on a separate path, and this page does

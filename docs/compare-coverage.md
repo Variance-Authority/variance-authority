@@ -1,12 +1,10 @@
 # Compare coverage services
 
-You probably report coverage already, with Codecov, Coveralls, or a CI step
-that prints the Istanbul or c8 summary. Those tools report how many lines ran,
-**added up over the whole suite**. So they cannot tell you which test ran a
-line, whether a line runs only under your end-to-end tests, or why the number
-fell on this pull request. [Variance Authority](README.md) counts the same
-kind of number from a record that keeps **which test ran each part of each
-module**, so the answer to all three is in the report:
+A single coverage percentage can hide a change in which tests ran a line.
+If you already use Codecov, Coveralls or an Istanbul or c8 summary, keep that
+history. [Variance Authority](README.md) adds the test files that ran each
+region of a module, so you can investigate a change in coverage by suite
+and file.
 
 ```text
 coverage at 7556a03a against each suite's base — 4,812 regions (4,790 at the base) in 311 files the suites loaded
@@ -18,56 +16,48 @@ coverage at 7556a03a against each suite's base — 4,812 regions (4,790 at the b
   unit: src/checkout/total.test.ts no longer runs total in src/checkout/total.ts (3 regions) at the base
 ```
 
-A coverage service shows the visual suite's line as `-15.1%`. This report shows
-that one story file stopped running 716 regions, and that nothing was deleted.
+The visual suite fell from 30.0% to 14.9%. One story file stopped running
+716 regions. That gives you a file to inspect.
 
 ## What a coverage service stores
 
-LCOV, Cobertura and V8's coverage output all store a count for each line: how
-many times it ran, over every test that ran. Adding the counts up is what keeps
-a coverage report small. It also removes the test from the data, and nothing
-downstream can put it back.
+LCOV and Cobertura reports can include line counts. Raw V8 coverage counts
+executions over source ranges. Once you merge counts across tests without
+keeping their identities, you cannot recover which test ran a line from
+the totals.
 
 Codecov separates kinds of test with
 [flags](https://docs.codecov.com/docs/flags). You upload each suite's report
 with `-F <flag>`, and each flag gets its own percentage, in the pull request
 comment and in its history. Carryforward keeps a flag's last report for a
-commit that did not run that suite. That gives you one percentage per suite,
-and it leaves three questions without an answer:
+commit that did not run that suite. Separate line reports let you compare
+which suites ran a line. The percentages alone leave three questions open.
 
-- **Which test ran this line.** Each flag's report is still a count per line.
-- **Which lines only one kind of suite runs.** Two percentages cannot be
-  intersected. To know that a line runs under end-to-end tests and under no
-  unit test, you need the set of suites for each line. Separate totals do not
-  keep that set.
-- **Why a number changed.** The change is one total subtracted from another. A
-  test that stopped running code, a deleted file, and new code that other
-  suites run all look the same.
+- **Which test ran this line?** You need the test identity for that line.
+- **Which lines does only one kind of suite run?** Compare the covered lines for
+  each suite over the same source text.
+- **Why did the number change?** Check for a test that stopped running code,
+  a deleted file or new code that only another suite runs.
 
 ## Why per-test coverage is rare
 
-The data that answers those questions is tests × lines, and coverage tools do
-not store it, for three reasons:
+Keeping the relation between tests and code adds three costs.
 
-- **Size.** At 200,000 modules and 2,000 test files, the relation has 671
-  million entries: 2,685 MB as four-byte pairs. The
-  [execution record](execution-record.md) keeps the same relation in 132 MB,
-  because a test that imports a barrel file covers every module under it, and
-  all those modules share one set of tests.
+- **Size.** In a fixture with 200,000 modules and 2,000 test files, the
+  relation has 671 million entries, or 2,685 MB at four bytes each. The
+  [execution record](execution-record.md) used 132 MB to build the relation
+  in that fixture. Many modules loaded through a common import shared
+  the same set of test files.
   [Addressing scale](scale.md#the-execution-record) shows the arithmetic.
 - **Isolation.** The usual way to know what one test ran is to reset the
   counters around it, in a fresh process or with `Profiler.takePreciseCoverage`
   per test. That changes how the suite runs, and it costs time for every test.
   The record reads what each case ran from the test run you already have. It
   starts no process and no browser per test.
-- **Browsers and services.** V8 coverage comes from Node or from Chromium, as
-  byte ranges over the built script, mapped back through source maps. A
-  Storybook story, a Playwright page and the service the page calls produce
-  separate reports that are never joined. The record gives each run of a
-  subject one id, and an instrumented Node service reads that id off the
-  requests the page sends and reports what it ran under it, so the page and
-  the service it called are counted as one
-  [journey](journeys.md).
+- **Browsers and services.** A page and the service it calls can produce
+  separate reports. To join the two, an instrumented Node service reads
+  the id on the requests the page sends and reports what it ran under
+  that id. The page and service count as one [journey](journeys.md).
 
 Codecov built per-test selection once:
 [Automated Test Selection](https://about.codecov.io/smart-automated-test-selection/),
@@ -108,9 +98,8 @@ describes every line of the output.
 - **A different number.** The unit is the region, a function, branch or run
   of statements with no decision in it, and a region counts as run only when a
   test called into it. Code that runs only while its module loads is counted
-  on its own line. The percentage is lower than the line coverage Istanbul
-  prints for the same suite, so compare each number with its own history, not
-  with the other tool.
+  on its own line. Region and line percentages use different denominators.
+  Either can be higher, so compare each with its own history.
 - **Run is not checked.** A region run by six tests that assert nothing about
   it has six tests and no evidence.
   [On testing](on-testing.md#coverage-opens-the-question-it-does-not-close-it)
@@ -136,7 +125,7 @@ Nothing here replaces the upload step. Declare your suites in the root
 the job summary after the suite:
 
 ```bash
-variance coverage --format markdown >> "$GITHUB_STEP_SUMMARY"
+npm exec -- variance coverage --format markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 For a badge in a public repository's `README.md`, set `badge: 'true'` on the

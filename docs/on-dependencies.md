@@ -125,7 +125,8 @@ reviewer.
 - [Read layers, restrictions and ceilings](boundaries.md) to see the depth of a
   package, write a rule, or set a `maxLayer`.
 - [Select the tests that matter](selecting.md) when the question is which tests
-  a change affects. That uses recorded runs and not the package graph, so a
-  taller graph does not make it run more tests.
+  a change affects. Selection uses recorded execution and can follow imports
+  from an unmeasured path to its nearest measured importers. A package's
+  layer number alone never selects a test.
 - [Orient in the code map](orientation.md) to see the layers next to the rest of
   what the source index holds.
