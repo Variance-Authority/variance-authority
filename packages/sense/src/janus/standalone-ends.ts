@@ -1,6 +1,8 @@
 // compass: variance-authority.reach
 import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { physical } from '../physical.js';
+import caseBreaks from '../test-selection/case-breaks.cjs';
 import standalone from '../test-selection/standalone-ends.cjs';
 import { observedAttempt, recordedAttempt } from '../test-selection/attempts-record.js';
 import type { RunEnd } from './extreme-policy.js';
@@ -21,13 +23,12 @@ export async function stoppedEnds(cache: string, root: string, file: string): Pr
     if (error.code === 'ENOENT') return [];
     throw error;
   });
+  // Jest names a test file by its real path, as the plan of a shared run does (`repeated.ts`).
+  const real = physical(resolve(root, file));
   const found = new Map<string, RunEnd | undefined>();
   for (const stream of streams) {
-    const text = await readFile(join(directory, stream), 'utf8');
-    // A kill can interrupt an append. Only complete lines count.
-    for (const line of text.split('\n').slice(0, -1)) {
-      const row = JSON.parse(line) as FailureRow;
-      if (row.file !== join(root, file)) continue;
+    for (const row of caseBreaks.linesOf<FailureRow>(await readFile(join(directory, stream), 'utf8'))) {
+      if (physical(row.file) !== real) continue;
       const attempt = observedAttempt(row.invocation, 'failed', row.failure);
       const last = recordedAttempt(row.name, attempt, root);
       found.set(row.name, found.has(row.name) ? undefined : { stopped: true, entered: false, last, asked: file });

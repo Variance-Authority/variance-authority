@@ -255,8 +255,7 @@ function switchboard(env: NodeJS.ProcessEnv = process.env): Board | undefined {
 
 function boardOf(named: string): Board {
   const plan = JSON.parse(fs.readFileSync(named, 'utf8')) as BreakPlan;
-  const lines = path.join(plan.out, `${process.pid}-${crypto.randomUUID()}.jsonl`);
-  const board: Board = { plan, write: (line) => fs.appendFileSync(lines, `${JSON.stringify(line)}\n`), attempt: undefined };
+  const board: Board = { plan, write: lineWriter(plan.out), attempt: undefined };
   const outside = new Set<number>();
   (globalThis as Record<symbol, unknown>)[Symbol.for(SWITCH)] = (id: number): boolean => {
     const attempt = board.owner?.() ?? board.attempt;
@@ -273,13 +272,20 @@ function boardOf(named: string): Board {
   return board;
 }
 
+/** A writer of one JSON line a call, to a file of this process's own in `directory`, so no two processes interleave a line. `linesOf` reads it back. */
+function lineWriter<Line = AttemptLine>(directory: string): (line: Line) => void {
+  fs.mkdirSync(directory, { recursive: true });
+  const file = path.join(directory, `${process.pid}-${crypto.randomUUID()}.jsonl`);
+  return (line) => fs.appendFileSync(file, `${JSON.stringify(line)}\n`);
+}
+
 /** The lines one file of them holds, in order; a line cut short by a stopped run says nothing. */
-function linesOf(text: string): AttemptLine[] {
-  const lines: AttemptLine[] = [];
+function linesOf<Line = AttemptLine>(text: string): Line[] {
+  const lines: Line[] = [];
   for (const line of text.split('\n')) {
     if (line === '') continue;
     try {
-      lines.push(JSON.parse(line) as AttemptLine);
+      lines.push(JSON.parse(line) as Line);
     } catch {
       // Cut short as the run was stopped.
     }
@@ -290,4 +296,4 @@ function linesOf(text: string): AttemptLine[] {
 // `proves` requires this first in every Node process a shared run starts, so a process that opens no attempt, such as one a case starts, still has the switch. Without the plan it installs nothing, so served code runs as written.
 switchboard();
 
-export = { PLAN_VARIABLE, SWITCH, askerIn, deadlineAfter, groupOf, repeatsOf, attemptAfter, errorFields, lineOfEnd, asks, now, stopHung, thenable, ownersOf, switchboard, linesOf };
+export = { PLAN_VARIABLE, SWITCH, askerIn, deadlineAfter, groupOf, repeatsOf, attemptAfter, errorFields, lineOfEnd, asks, now, stopHung, thenable, ownersOf, switchboard, lineWriter, linesOf };
