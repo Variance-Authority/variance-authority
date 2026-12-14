@@ -130,12 +130,13 @@ describe('node:test, through @variance-authority/sense/node-test', () => {
     expect(coveringTests(index, { file: at(relative(fixture, input)), line: 2 })).toEqual([]);
   });
 
-  it('leaves excluded output with no embedded source text unrecorded', async () => {
+  it('records excluded output whose map embeds no source text under that source, as every seam does', async () => {
     const built = await compileMappedLabel(undefined, false);
     const { coverageFile, stderr, passed } = await record({ FIXTURE_MAPPED: built });
     expect(passed, stderr).toBe(true);
     const index = decodeExecutionIndex(await readFile(coverageFile));
-    expect(coveringTests(index, { file: at('src/mapped-label.ts'), line: 2 })).toEqual([]);
+    const named = coveringTests(index, { file: at('src/mapped-label.ts'), line: 2 });
+    expect(named.map((entry) => entry.id)).toEqual([`${at('test/mapped.test.mjs')} > takes the mapped branch`]);
   });
 
   it('leaves out the files a selection skips, and counts them against the files it was given', async () => {

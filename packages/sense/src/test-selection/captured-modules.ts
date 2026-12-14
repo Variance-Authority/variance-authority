@@ -64,7 +64,6 @@ export function planModule(
   include: (file: string) => boolean,
   original: (path: string) => string = readOriginal,
   unprobed?: (file: string) => boolean,
-  requireSourceProof = false,
 ): PlannedModule | undefined {
   // A module outside the checkout has no project path to be marked under.
   const marks = unprobed && ((file: string) => insideRoot(root, file) && unprobed(file));
@@ -76,8 +75,8 @@ export function planModule(
       ? include
       : (file: string) => (marks(file) || include(file)) && (!pathMarked || insideRoot(root, file));
   const frame = rawFrame(code, path, accepts, original);
-  const proof = requireSourceProof ? frame?.verifiedSource : undefined;
-  if (frame === undefined || (requireSourceProof && proof === undefined)) return undefined;
+  if (frame === undefined) return undefined;
+  const proof = frame.verifiedSource;
   const at = projectPath(root, path);
   // `unprobed` wins, because a probe in a module whose functions leave the
   // process throws where it lands.
@@ -141,12 +140,11 @@ export function placeModule(
   unprobed: ((file: string) => boolean) | undefined,
   mode: InstrumentMode | undefined,
   original: (path: string) => string = readOriginal,
-  requireSourceProof = false,
 ): Captured | undefined {
   if (mode === 'loads') {
-    return placeModule(root, path, code, never, loadsAll(root, include, unprobed), undefined, original, requireSourceProof);
+    return placeModule(root, path, code, never, loadsAll(root, include, unprobed), undefined, original);
   }
-  const plan = planModule(root, path, code, include, original, unprobed, requireSourceProof);
+  const plan = planModule(root, path, code, include, original, unprobed);
   return plan === undefined ? undefined : placePlan(code, plan, mode);
 }
 
@@ -317,7 +315,7 @@ async function deriveModule(
   const texts = handedTexts(disk);
   const sameText = texts.find((code) => digestOf(code) === digest);
   for (const code of sameText === undefined ? texts : [sameText]) {
-    const plan = planModule(root, path, code, () => true, original, unprobed, sameText === undefined);
+    const plan = planModule(root, path, code, () => true, original, unprobed);
     if (plan?.id === id) return placePlan(code, plan, mode === 'loads' ? undefined : mode).module;
   }
   return { file, id, sourceDigest: digestString(disk), instrumented: false, blocks: [] };

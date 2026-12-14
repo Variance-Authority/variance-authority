@@ -105,12 +105,12 @@ describe('the map carried by built output', () => {
     const map = { sources: ['../src-cart.js'], mappings: 'AAAA;AACA;AACA', sourcesContent: [SOURCE] };
     const mapFile = `${built}.map`;
     await writeFile(mapFile, JSON.stringify(map));
-    const mapped = planModule(root, built, code, (file) => file === source, undefined, undefined, true);
+    const mapped = planModule(root, built, code, (file) => file === source, undefined, undefined);
 
     expect(mapped?.file).toBe('src-cart.js');
     const changed = { ...map, mappings: 'AAAA;AACA;AACA;AACA' };
     await writeFile(mapFile, JSON.stringify(changed));
-    const newMap = planModule(root, built, code, (file) => file === source, undefined, undefined, true);
+    const newMap = planModule(root, built, code, (file) => file === source, undefined, undefined);
     expect(newMap?.file).toBe('src-cart.js');
     expect(newMap?.id).not.toBe(mapped?.id);
   });
@@ -126,7 +126,7 @@ describe('the map carried by built output', () => {
     await writeFile(resolve(root, 'cart.js.map'), JSON.stringify(map));
 
     expect(captureModule(root, file, code, defaultInclude, undefined)?.module.file).toBe('src-cart.js');
-    expect(planModule(root, file, code, (path) => path !== file, undefined, undefined, true)).toBeUndefined();
+    expect(planModule(root, file, code, (path) => path !== file, undefined, undefined)).toBeUndefined();
   });
 });
 

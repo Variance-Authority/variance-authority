@@ -28,6 +28,7 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { digestString } from '../digest.js';
+import { carriesTheFile } from './carried-text.js';
 import { NODE_MODULES } from './instrumented-modules.js';
 import { decode, type Segment } from './map-segments.js';
 
@@ -243,12 +244,10 @@ export function rawFrame(
   if (map !== undefined && source !== undefined && !NODE_MODULES.test(source.file) && include(source.file)) {
     const frame = recordedFrame(code, map, file, original);
     const embedded = Array.isArray(map.sourcesContent) ? map.sourcesContent[source.index] : undefined;
-    if (frame.file === source.file) {
+    // A build of an older text falls through to the file under its own name.
+    if (frame.file === source.file && carriesTheFile(embedded, handedTexts(frame.text), source.file, undefined)) {
       if (typeof embedded !== 'string') return frame;
-      if (embedded === frame.text) {
-        const verifiedSource = digestString(JSON.stringify([map.mappings, map.sources, map.sourceRoot, frame.sourceDigest]));
-        return { ...frame, verifiedSource };
-      }
+      return { ...frame, verifiedSource: digestString(JSON.stringify([map.mappings, map.sources, map.sourceRoot, frame.sourceDigest])) };
     }
   }
   if (!include(file)) return undefined;
@@ -262,7 +261,7 @@ export function rawFrame(
 
 /** A {@link RecordedFrame} as {@link rawFrame} cuts it. */
 export interface RawFrame extends RecordedFrame {
-  /** The map's identity when it embeds exactly the authored text this frame names. */
+  /** The map's identity when it embeds the authored text this frame names. */
   readonly verifiedSource?: string;
   /** The file is on disk, and the text handed over is not it: something changed it first. */
   readonly changed?: true;
