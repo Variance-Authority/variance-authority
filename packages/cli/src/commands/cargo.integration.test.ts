@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { EXIT_CLEAN } from '../exit.js';
+import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { run } from './ask-packages.fixture.js';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 
@@ -52,6 +52,39 @@ describe('`variance cargo` on a crate that declares one suite', () => {
     expect(recorded).toBe(EXIT_CLEAN);
   });
 
+  it('reports the recorded Rust case with a plain Cargo replay when break planning is unavailable', async () => {
+    expect(recorded).toBe(EXIT_CLEAN);
+    const args = ['proves', '--file', 'src/lib.rs', '--name', 'tests::adds', '--source', 'src/lib.rs', '--function', 'add'];
+    const cargoCommands = [
+      ['cargo', 'test', 'tests::adds', '--', '--exact'],
+      ['cargo', '--locked', 'test', '--lib'],
+      ['variance', 'cargo', '--suite', 'unit', '--', '--lib'],
+    ];
+    for (const command of cargoCommands) {
+      const { code, out, err } = await run([...args, '--', ...command]);
+      expect([code, err]).toEqual([EXIT_CLEAN, '']);
+      expect(out).toContain('not broken: Rust break planning is unavailable');
+      expect(out).toContain('not judged: tests::adds');
+      expect(out).toContain('Select its Cargo package and libtest target, such as `--lib` or `--test <target>`.');
+      expect(out).toContain('Pass the recorded case name before `-- --exact`.');
+    }
+
+    const otherRunner = await run([...args, '--', process.execPath, '-e', 'process.exit(8)']);
+    expect([otherRunner.code, otherRunner.err]).toEqual([EXIT_CLEAN, '']);
+    expect(otherRunner.out).toContain('not broken: Rust break planning is unavailable');
+    expect(otherRunner.out).toContain('Replay the edited source with the original test runner and select the recorded case.');
+    expect(otherRunner.out).toContain('For a Cargo libtest case, use plain `cargo test`.');
+
+    const all = await run(['proves', '--file', 'src/lib.rs', '--source', 'src/lib.rs', '--function', 'add', '--', 'cargo', 'test']);
+    expect([all.code, all.err]).toEqual([EXIT_CLEAN, '']);
+    expect(all.out).toContain('0 runs');
+    const region = all.out.split('\n').find((line) => line.includes('function add'));
+    expect(region).toContain('not broken: Rust break planning is unavailable');
+    expect(region).toMatch(/not judged:.*tests::adds/);
+    expect(region).toMatch(/not judged:.*tests::muls/);
+    expect(region).not.toContain('tests::negs');
+  }, 120_000);
+
   it('names for `add` exactly the tests that ran it', async () => {
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     const { code, out } = await run(['covering', '--file', 'src/lib.rs', '--function', 'add']);
@@ -60,5 +93,33 @@ describe('`variance cargo` on a crate that declares one suite', () => {
     expect(out).toContain('tests::muls');
     expect(out).not.toContain('tests::negs');
     expect(out).not.toContain('negates');
+  }, 120_000);
+
+  it('names only the Cargo cases that entered a source region at runtime', async () => {
+    const checkout = await committedCheckout('variance-cargo-reach-', {
+      'Cargo.lock': 'version = 4\n\n[[package]]\nname = "cargo-boundary-control"\nversion = "0.1.0"\n',
+      'Cargo.toml': '[package]\nname = "cargo-boundary-control"\nversion = "0.1.0"\nedition = "2021"\n',
+      'variance.config.json': JSON.stringify({ suites: { integration: { kind: 'integration' } } }),
+      'src/lib.rs': 'pub fn recorded_step(value: i32) -> i32 {\n    if value > 0 {\n        value + 1\n    } else {\n        value - 1\n    }\n}\npub mod constants;\n',
+      'src/constants.rs': 'pub const fn limit() -> i32 {\n    3\n}\n',
+      'src/helper.rs': 'pub fn unrelated_step(value: i32) -> i32 { value * 2 }\n',
+      'tests/caller.rs': '#[test]\nfn actual_caller() { assert_eq!(cargo_boundary_control::recorded_step(2), 3); }\n',
+      'tests/unrelated.rs': '#[path = "../src/helper.rs"]\nmod helper;\n#[test]\nfn separate_target() { assert_eq!(helper::unrelated_step(2), 4); }\n',
+      'tests/compile_time.rs': 'const LIMIT: i32 = cargo_boundary_control::constants::limit();\n#[test]\nfn checks_library_const() { assert_eq!(LIMIT, 3); }\n',
+    });
+    process.chdir(checkout);
+    try {
+      const suite = ['--suite', 'integration'];
+      expect((await run(['cargo', ...suite, '--', '--test', '*', '--locked'])).code).toBe(EXIT_CLEAN);
+      const runtime = await run(['covering', ...suite, '--file', 'src/lib.rs', '--line', '3', '--format', 'json']);
+      const compiled = await run(['covering', ...suite, '--file', 'src/constants.rs', '--line', '2', '--format', 'json']);
+      expect(runtime.code).toBe(EXIT_CLEAN);
+      expect.soft(JSON.parse(runtime.out).tests).toEqual([expect.objectContaining({ file: 'tests/caller.rs', name: 'actual_caller' })]);
+      expect(compiled.code).toBe(EXIT_OPERATOR);
+      expect(compiled.err).toContain('`src/constants.rs` is not in the index');
+    } finally {
+      process.chdir(root);
+      await rm(checkout, { recursive: true, force: true });
+    }
   }, 120_000);
 });

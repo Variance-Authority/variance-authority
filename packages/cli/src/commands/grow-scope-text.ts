@@ -10,6 +10,7 @@
 import { plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
 import type { ScopeFunction } from '@variance-authority/sense/test-selection';
+import { GRADES } from '../grades.js';
 import type { ScopedGrow as Scoped } from './grow.js';
 
 export function formatScope(answer: Scoped, format: 'text' | 'json'): string {
@@ -19,11 +20,14 @@ export function formatScope(answer: Scoped, format: 'text' | 'json'): string {
 }
 
 function scopeText({ read, refused, scope }: Scoped): readonly string[] {
-  const { functions, total, unstoried, unproved, cases } = scope;
+  const { functions, total, unstoried, unproved, cases, grades } = scope;
   const lines = [`Read the record${read.length === 1 ? '' : 's'} of ${read.join(', ')}. Lines are as recorded.`, ''];
   const where = 'under' in scope ? `under ${scope.under.join(', ')}` : `${plural(cases?.read ?? 0, 'case')} of ${scope.enteredBy} entered`;
-  lines.push(`Functions ${where}, longest first: ${functions.length} of ${total}.`);
-  for (const one of functions) lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
+  lines.push(grades.counts.some((count) => count > 0) ? `Grade ${where}: ${grades.median}, by the median of the level below. ${countsOf(grades.counts)}, a file's own top-level code counting as one function.` : `Grade ${where}: no function to grade.`);
+  for (const one of grades.scopes) lines.push(`  ${one.level} ${one.path}: ${one.median}; ${countsOf(one.counts)}`);
+  if (grades.below > grades.scopes.length) lines.push(`  and ${plural(grades.below - grades.scopes.length, 'more scope')} below it; --limit widens it.`);
+  lines.push('', `Functions ${where}, longest first: ${functions.length} of ${total}.`);
+  for (const one of functions) lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${one.grade}, ${nextOf(one)}; ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
   if (total > functions.length) lines.push(`${plural(total - functions.length, 'more function')}; a narrower folder lists them.`);
   const stories: string[] = [];
   if (unstoried.functions > 0) {
@@ -66,4 +70,19 @@ function inputsOf({ inputs }: ScopeFunction): string {
 
 function strengthOf({ strength }: ScopeFunction): string {
   return strength === undefined ? 'no verdict' : `${strength.survived} of ${plural(strength.breaks, 'break')} survived`;
+}
+
+/** The grades that hold a function, lowest first: `F 3, C 2`. */
+function countsOf(counts: readonly number[]): string {
+  const held = counts.flatMap((count, at) => (count === 0 ? [] : [`${GRADES[at]} ${count}`]));
+  return held.length === 0 ? 'no function' : held.join(', ');
+}
+
+/** The one requirement that stands between a function and the next grade, with the lines no case entered. */
+function nextOf({ next, missing }: ScopeFunction): string {
+  const lines = missing.map((one) => (one.startLine === one.endLine ? `${one.startLine}` : `${one.startLine}-${one.endLine}`)).join(', ');
+  if (next === 'enter') return 'next: a case that enters it';
+  if (next === 'half') return `next: a case that enters half of it; not entered: ${lines}`;
+  if (next === 'every') return `next: a case that enters every region; not entered: ${lines}`;
+  return 'next: breaks a kept `proves` verdict caught';
 }

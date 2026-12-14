@@ -258,7 +258,7 @@ describe('variance ask concurrent', () => {
     edit(mine, 'src/a.ts', 5, 'export const line5 = 50;');
     edit(theirs, 'src/a.ts', 5, 'export const line5 = 500;');
 
-    expect(await concurrent.run(undefined, {}, { root: mine, mainline: 'refs/remotes/origin/main' })).toContain(`worktree ${theirs} (theirs)`);
+    expect(await concurrent.run(undefined, {}, { root: mine, mainline: { ref: 'refs/remotes/origin/main', remote: 'origin' } })).toContain(`worktree ${theirs} (theirs)`);
     expect(() => concurrent.run(undefined, {}, undefined)).toThrow('this host named none');
   });
 

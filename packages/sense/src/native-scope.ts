@@ -13,12 +13,32 @@ export interface NativeScopeAsk {
   /** `<test file>\0<name>` of each case a story was kept for. */
   storied: string[];
   judged: string[];
+  /** A grade, as the ladder spells it: the scopes below it are listed, worst first, in place of the asked scope and the level under it. */
+  target?: string;
+}
+
+/** One scope graded: a module, a folder or the project, with the median of the level below it and the functions at each grade, `F` to `AAA`. */
+export interface NativeScopeGrade {
+  path: string;
+  level: 'module' | 'folder' | 'project';
+  median: string;
+  counts: number[];
 }
 
 /** `scopeFunctions`' answer: the rows shown and the counts, never a list as long as the area. */
 export interface NativeScopeRead {
   /** `path` is the path the record reads each by, as `regionKey` keys it. */
-  rows: { file: string; name: string; path: string; startLine: number; endLine: number }[];
+  rows: {
+    file: string;
+    name: string;
+    path: string;
+    startLine: number;
+    endLine: number;
+    /** The grade the record alone gives it, the one requirement it still misses, and the regions no case entered. */
+    grade: string;
+    next: 'enter' | 'half' | 'every' | 'breaks';
+    missing: { startLine: number; endLine: number }[];
+  }[];
   total: number;
   empty: string[];
   unstoried: number;
@@ -35,4 +55,6 @@ export interface NativeScopeRead {
   chose?: string | null;
   stopped: string[];
   stoppedCases: number;
+  /** The median and counts of what was asked, the scopes listed, and how many scopes are below the `target`. */
+  grades: { median: string; counts: number[]; scopes: NativeScopeGrade[]; below: number };
 }

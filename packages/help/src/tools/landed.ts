@@ -145,6 +145,6 @@ export const landed: Tool<unknown> = {
   run: (_subject, input, invocation) => {
     const root = invocation?.root;
     if (root === undefined) throw new Error('`docs_landed` reads the history of a checkout, and this host named none');
-    return formatLanded(landedOf(root, input, selectedMainline('docs_landed', invocation)));
+    return formatLanded(landedOf(root, input, selectedMainline('docs_landed', invocation).ref));
   },
 };

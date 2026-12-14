@@ -13,7 +13,7 @@ import type { DeclaredSuite, RecordOrigin, RootConfig } from '@variance-authorit
 import { parseShare } from '../config-share.js';
 import { ConfigError } from '../config-values.js';
 import { OperatorError } from '../exit.js';
-import { mainlineRef, readerMainline, type Env, type ReaderMainline } from '../share-lines.js';
+import { mainlineRef, readerMainline, shareRemote, type Env, type ReaderMainline } from '../share-lines.js';
 
 /**
  * The root config's `share`, where a suite declared beside it is published.
@@ -90,16 +90,18 @@ async function mainlineForRecord(
 }
 
 /**
- * The tracking ref of the mainline this checkout's selection names, or a
- * refusal saying why none is: a question measured from it never reads a
- * default one. `variance ask` and `variance serve` both hand it to the source
- * tools that measure from the mainline, so every surface reads the same line.
+ * The mainline this checkout's selection names — its tracking ref and the
+ * remote it tracks — or a refusal saying why none is: a question measured from
+ * it never reads a default one. `variance ask` and `variance serve` both hand it
+ * to the source tools that measure from the mainline, so every surface reads
+ * the same line.
  */
-export async function selectedMainlineRef(root: string): Promise<string> {
+export async function measuredMainline(root: string): Promise<{ readonly ref: string; readonly remote: string }> {
   const selected = await selectMainline(root);
   if ('unconfigured' in selected) throw new OperatorError(`No mainline to measure from: the share section does not parse: ${selected.unconfigured}`);
   if (selected.named === undefined) throw new OperatorError('No mainline to measure from: none is configured, the remote names no head branch, and no CI event names a default one. Set `share.mainlines`, or run `git remote set-head origin --auto`.');
-  return mainlineRef(selected.share === undefined ? undefined : { share: selected.share }, selected.named.name);
+  const share = selected.share === undefined ? undefined : { share: selected.share };
+  return { ref: mainlineRef(share, selected.named.name), remote: shareRemote(share) };
 }
 
 /**

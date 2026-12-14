@@ -7,7 +7,7 @@ import { taintFile as readTaintFile, type Taint } from '@variance-authority/sens
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { invocationOf } from './asking.js';
-import { selectedMainlineRef } from './mainline-selected.js';
+import { measuredMainline } from './mainline-selected.js';
 import type { AskRequest, SourceReadOptions, Sourced } from './ask.js';
 
 /**
@@ -157,13 +157,13 @@ export function containmentSource(root: string, input: Readonly<Record<string, u
 
 /** `concurrent` reads git and `gh`, so it has no generation to date it by; it measures from the mainline this checkout's selection names. */
 export async function concurrentSource(root: string, input: Readonly<Record<string, unknown>>): Promise<Answering> {
-  const read = concurrentOf(root, await selectedMainlineRef(root), plannedIn(input));
+  const read = concurrentOf(root, await measuredMainline(root), plannedIn(input));
   return { answer: () => formatConcurrent(read, spellingOf(invocationOf({ root }))), at: undefined };
 }
 
 /** `landed`: what landed on an area on the mainline `concurrent` reads, joined to the record `covering` reads. */
 export async function landedSource(root: string, input: Readonly<Record<string, unknown>>): Promise<Answering> {
-  const read = landedOf(root, input, await selectedMainlineRef(root));
+  const read = landedOf(root, input, (await measuredMainline(root)).ref);
   // The record's half reads `covering`'s modules, which no other question loads.
   const { landedRecords } = await import('./landed-record.js');
   const records = await landedRecords(root, read);

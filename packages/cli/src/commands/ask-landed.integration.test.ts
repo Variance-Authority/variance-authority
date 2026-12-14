@@ -73,7 +73,7 @@ describe('variance ask landed', () => {
     write(root, 'src/c.bin', 'new\0binary\n');
     dated(root, 'binary', '2026-11-20');
     publish(root);
-    const ask = (said: string): string => landed.run(undefined, { files: [said], after: '2026-11-19' }, { root, mainline: 'refs/remotes/origin/main' });
+    const ask = (said: string): string => landed.run(undefined, { files: [said], after: '2026-11-19' }, { root, mainline: { ref: 'refs/remotes/origin/main', remote: 'origin' } });
 
     expect(ask('src/a.ts:1-3')).toMatch(/^src\/a\.ts:1-3: 1 commit landed since 2026-11-19 .*; partial\.$/mu);
     expect(ask('src/a.ts:1-3')).toMatch(/^ {2}git reads src\/a\.ts as binary, as [0-9a-f]{10} wrote it or as this checkout holds it, so where the lines it wrote stand is not known\.$/mu);
@@ -88,7 +88,7 @@ describe('variance ask landed', () => {
     write(root, 'src/quote"here.bin', 'new\0binary\n');
     dated(root, 'binary', '2026-11-20');
     publish(root);
-    const ask = (said: string): string => landed.run(undefined, { files: [said], after: '2026-11-19' }, { root, mainline: 'refs/remotes/origin/main' });
+    const ask = (said: string): string => landed.run(undefined, { files: [said], after: '2026-11-19' }, { root, mainline: { ref: 'refs/remotes/origin/main', remote: 'origin' } });
 
     expect(ask('src/tab\there.bin')).toMatch(/^src\/tab\there\.bin: 1 commit landed since 2026-11-19 .*; partial\.$/mu);
     expect(ask('src/tab\there.bin')).toMatch(/^ {2}git reads src\/tab\there\.bin as binary, /mu);
@@ -101,7 +101,7 @@ describe('variance ask landed', () => {
     const root = primary();
     publish(root);
 
-    const out = landed.run(undefined, { files: ['src/a.ts'], after: '2026-11-19' }, { root, mainline: 'refs/remotes/origin/main' });
+    const out = landed.run(undefined, { files: ['src/a.ts'], after: '2026-11-19' }, { root, mainline: { ref: 'refs/remotes/origin/main', remote: 'origin' } });
 
     expect(out).toMatch(/^src\/a\.ts: 0 commits landed since 2026-11-19 on .*; complete\.$/mu);
     expect(out).toContain('Record: not joined here;');
@@ -131,7 +131,7 @@ describe('variance ask landed', () => {
     write(root, 'src/a.ts', lines(13) + lines(5, 16));
     dated(root, 'deleted 14 and 15', '2026-11-20');
     publish(root);
-    const ask = (said: string): string => landed.run(undefined, { files: [said], after: '2026-11-19' }, { root, mainline: 'refs/remotes/origin/main' });
+    const ask = (said: string): string => landed.run(undefined, { files: [said], after: '2026-11-19' }, { root, mainline: { ref: 'refs/remotes/origin/main', remote: 'origin' } });
 
     expect(ask('src/a.ts:10-20')).toMatch(/^src\/a\.ts:10-20: 1 commit landed since 2026-11-19 .*; complete\.$/mu);
     expect(ask('src/a.ts:14-20')).toMatch(/^src\/a\.ts:14-20: 1 commit landed since 2026-11-19 /mu);
@@ -148,7 +148,7 @@ describe('variance ask landed', () => {
     dated(root, 'thirteen', '2026-11-21');
     publish(root);
 
-    const out = landed.run(undefined, { files: ['src/a.ts:1-5'], after: '2026-11-19' }, { root, mainline: 'refs/remotes/origin/main' });
+    const out = landed.run(undefined, { files: ['src/a.ts:1-5'], after: '2026-11-19' }, { root, mainline: { ref: 'refs/remotes/origin/main', remote: 'origin' } });
 
     expect(out).toMatch(/^src\/a\.ts:1-5: 1 commit landed since 2026-11-19 .*; partial\.$/mu);
     expect(out).toMatch(/^ {2}a later commit changed the lines around those [0-9a-f]{10} removed from src\/a\.ts, so whether they were among the asked lines is not known/mu);

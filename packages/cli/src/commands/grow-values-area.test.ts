@@ -128,9 +128,9 @@ describe('variance grow over an area, with no function named', () => {
     });
     storied();
     const text = (await grow(root, '--file', 'packages/a/src', '--limit', '20')).out;
-    expect(text).toContain('  packages/a/src/charge.ts:1-5 charge, 5 lines: 1 own case, 1 case of other packages; 2 stories, 8 classes not handed; no verdict');
-    expect(text).toContain('  packages/a/src/charge.ts:10-10 tax, 1 line: 1 own case, 1 case of other packages; 2 stories, 0 classes not handed; no verdict');
-    expect(text).toContain('  packages/a/src/charge.ts:11-11 ids, 1 line: 1 own case, 1 case of other packages; a generator; no verdict');
+    expect(text).toContain('  packages/a/src/charge.ts:1-5 charge, 5 lines: C, next: breaks a kept `proves` verdict caught; 1 own case, 1 case of other packages; 2 stories, 8 classes not handed; no verdict');
+    expect(text).toContain('  packages/a/src/charge.ts:10-10 tax, 1 line: C, next: breaks a kept `proves` verdict caught; 1 own case, 1 case of other packages; 2 stories, 0 classes not handed; no verdict');
+    expect(text).toContain('  packages/a/src/charge.ts:11-11 ids, 1 line: C, next: breaks a kept `proves` verdict caught; 1 own case, 1 case of other packages; a generator; no verdict');
   });
 
   it('counts a function no story reached as unread, with the test files that record one', async () => {

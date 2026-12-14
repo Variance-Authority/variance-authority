@@ -17,7 +17,7 @@ import { FROM_MAINLINE, HELP, HELP_TOOLS, UNCOMPARED_HELP, type Help } from '@va
 import { sourceIndexPath } from '@variance-authority/sense';
 import type { Config } from '../config.js';
 import { costsSubject } from './ask-costs.js';
-import { selectedMainlineRef } from './mainline-selected.js';
+import { measuredMainline } from './mainline-selected.js';
 import { reviewSubject } from './ask-review.js';
 import { reportSource } from './report-source.js';
 
@@ -74,8 +74,8 @@ interface Bench {
   readonly review?: Reviewed;
   /** Why it could not be read, in the sentence `variance ask` prints for the same question. */
   readonly reviewRefused?: string;
-  /** The mainline's tracking ref, selected when a question measured from it is asked and at no other time. */
-  readonly mainline?: string;
+  /** The mainline's tracking ref and remote, selected when a question measured from it is asked and at no other time. */
+  readonly mainline?: { readonly ref: string; readonly remote: string };
   /** Why none was selected, in the sentence `variance ask` prints for the same question. */
   readonly mainlineRefused?: string;
   /** The line and commit the report was read from, when it came from the share. */
@@ -305,8 +305,8 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
         : {};
       // Selected per request, as `variance ask` selects it: the share or the remote's head can change.
       const mainline = asked !== undefined && MEASURED.has(asked)
-        ? await selectedMainlineRef(root).then(
-          (ref) => ({ mainline: ref }),
+        ? await measuredMainline(root).then(
+          (mainline) => ({ mainline }),
           (refused: unknown) => ({ mainlineRefused: refused instanceof Error ? refused.message : String(refused) }),
         )
         : {};

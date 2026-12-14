@@ -26,7 +26,7 @@ import type {
   NativeJourneyGraph, NativeJourneySelection, NativeJourneyChange,
   NativeJourneyProjection, NativeJourneyFold, NativeJourneyFoldResult,
   NativeJourneyModule, NativeJourneyStitch, NativeJourneyStitchResult, NativeCaseJournals,
-  NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles,
+  NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles, NativeRustCoverage,
 } from './native-journey.js';
 import type { AskedLine, FileDeclarations, LineHeld } from './orient.js';
 import type { NativeCasesEntered, NativeDependencyLexicon, NativeExternalOrientation, NativeOrientation, NativeOrientMapListing, NativeOrientMaps } from './native-orient.js';
@@ -188,15 +188,12 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    */
   cadence(source: string, file: string, awaited?: boolean): { code: string; mappings: string; shifts: number[] } | null;
   /**
-   * For each test's `.profraw`s in `profiles`, its own process's first, the
-   * files under `root` its run of `binaries` entered: each a module id and the
-   * ordinals of the Rust reader's regions its counters reached, or `null` when
-   * its own profile is missing, empty or cut short (`native/src/rust_coverage.rs`).
-   * Each test is charged too the root of every file in `compiled`, what its
-   * target was compiled from, and of `launched` when it started a process, and
-   * the whole of such a file no counted function lies in.
+   * Read Rust regions under `root` from each test's profiles, its own first,
+   * against the executables in `binaries`. Return the measured case regions
+   * and the compile inputs that keep their test file in selection
+   * (`native/src/rust_coverage.rs`).
    */
-  rustCoverage(binaries: string[], profiles: string[][], root: string, compiled: string[], launched: string[]): ({ id: string; ordinals: Uint32Array }[] | null)[];
+  rustCoverage(binaries: string[], profiles: string[][], root: string, compiled: string[], launched: string[]): NativeRustCoverage;
   /**
    * For each test, the lines of each Python file under `root` it ran, charged to
    * the functions around them: a module id and the ordinals of the Python

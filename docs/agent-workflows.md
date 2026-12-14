@@ -59,7 +59,7 @@ and the [skills that ship with the CLI](agent-cli.md#point-an-agent-at-it).
 | When your agent needs to know | What it reads | Where to start |
 | --- | --- | --- |
 | Where a name is declared, what imports it, or which code handles a task | The index published from the checkout by `variance index` | [Connect the workspace API](agent-workspace-api.md#connect-your-agent). The source setup needs no browser or test run. |
-| Whether another worktree or pull request is changing the same lines | Git with a mainline ref and, for open pull requests, a signed-in `gh` | [Check concurrent work](agent-questions.md#route-from-the-evidence). |
+| Whether another worktree, pull request or merge request is changing the same lines | Git with a mainline ref and, for open pull or merge requests, the `gh` or `glab` that owns the mainline's host | [Check concurrent work](agent-questions.md#route-from-the-evidence). |
 | Which tests went through the changed code, and which to run | The [execution record](execution-record.md) your runner writes | [Record a suite](supported-frameworks.md#record-which-tests-ran-each-line), then [test an edit](test-an-edit.md). |
 | Where a finished test diverged, or whether a smaller test still serves its purpose | Recorded paths or [Eyes](eyes.md) journals paired with the cases that ran | [Compare test stories](test-stories.md) or [distil a test](distill.md). |
 | What a running suite is waiting for, or what a manual interaction ran | Signals from a watcher started before the instrumented suite or application | [Inspect a live run](vantage.md) or [interrogate a paused Playwright test](agent-interrogate.md). |

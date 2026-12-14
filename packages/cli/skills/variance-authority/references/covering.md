@@ -40,8 +40,10 @@ shown; the next 2: `variance covering --file src/total.ts --offset 10`.``, with
 `--suite` named when several suites answered. `--limit` and `--offset` page it
 as they page every `ask` listing. `--format json` names every case and range.
 
-A line lands on the regions an edit to it charges, the same ones `variance
-select` reads, so the list is what a selection over your edit would run.
+A line lands on the recorded regions `variance select` charges for an edit.
+`covering` names the cases that entered those regions. Selection also reads a
+test file's recorded inputs. Editing a Cargo compilation input can keep a
+target whose cases never entered it at runtime.
 `--line <a>-<b>` asks a run of lines and lands on every region one of them is
 charged to. `--function` takes the name the record writes for a function,
 `Cart/total` for a method, or a scope that holds recorded functions: `Cart`
@@ -577,7 +579,14 @@ judged in it and how many survived. Below the list, `Not read:` counts the
 functions no story reached, with the test files whose stories would read the
 most of them, and the files no `proves` verdict judged, each with a `variance
 proves` command for a test file that ran it; `--limit` says how many names
-each of those lines gives. A folder takes no `--since`,
+each of those lines gives. Above the list, a
+`Grade` line gives the median grade of the folder and the functions at each grade,
+`F` to `AAA`, then the scopes under it: each function is `F` when no case entered
+it, `E` when its own region was, `D` when half its regions were and `C` when all
+were, and its row says the one requirement it misses and the lines no case
+entered. A scope's grade is the median of the level below it, the lower middle
+one between two; `--target <grade>` lists only the scopes below that grade,
+worst first. A folder takes no `--since`,
 `--function` or `--closes`, and a folder that holds no file a recorded run
 loaded is refused as a folder, not as a file the run never loaded.
 

@@ -12,23 +12,32 @@ import { foldRun } from './selection-fold.js';
 import { newRun } from './selection-run.js';
 import journalFormat from './journal-format.cjs';
 
-/**
- * The frames: the file's journal is the union of its tests, and each test is a
- * case frame of its own.
- */
+interface ModuleRegions {
+  readonly id: string;
+  readonly ordinals: Uint32Array;
+}
+
+/** The file journal includes inputs needed for selection. Each case frame holds that case's observed reach. */
 export function writeJournals(
   selection: { readonly runDirectory: string; readonly caseDirectory: string },
   testFile: string,
   ran: readonly { readonly name: string }[],
-  entered: readonly (readonly { readonly id: string; readonly ordinals: Uint32Array }[] | null)[],
+  entered: readonly (readonly ModuleRegions[] | null)[],
+  inputs: readonly ModuleRegions[] = [],
 ): void {
   const stamp = `${process.pid}-${randomUUID()}`;
   const union = new Map<string, Set<number>>();
+  const include = ({ id, ordinals }: ModuleRegions): void => {
+    const regions = union.get(id) ?? new Set<number>();
+    for (const ordinal of ordinals) regions.add(ordinal);
+    union.set(id, regions);
+  };
+  inputs.forEach(include);
   const frames = ran.map((test, at) => {
     const modules = new Map<string, Set<number>>();
-    for (const { id, ordinals } of entered[at] ?? []) {
-      modules.set(id, new Set(ordinals));
-      for (const ordinal of ordinals) union.set(id, (union.get(id) ?? new Set()).add(ordinal));
+    for (const module of entered[at] ?? []) {
+      modules.set(module.id, new Set(module.ordinals));
+      include(module);
     }
     return journalFormat.encodeJournal(caseOwner.packCase(testFile, test.name, String(at)), counters(modules));
   });
