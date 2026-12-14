@@ -226,8 +226,9 @@ export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<
   let loading = '__varianceAuthorityLoading';
   for (let more = 1; source.includes(loading); more += 1) loading = `__varianceAuthorityLoading${more}`;
   const scope = `globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(CASE_SCOPE))})]`;
-  // The Function constructor, reached from a literal, compiles its body once in the global scope, past the module's own `globalThis` or `Symbol`.
-  const declared = `function ${loading}() { return (${loading}.ask ??= (() => {}).constructor(${JSON.stringify(`return ${scope}?.loading?.();`)}))(); }`;
+  // The Function constructor, reached from a literal, compiles its body once in the global scope, past the module's own
+  // `globalThis` or `Symbol`; a page that refuses to compile it answers as no seam does.
+  const declared = `function ${loading}() { try { return (${loading}.ask ??= (() => {}).constructor(${JSON.stringify(`return ${scope}?.loading?.();`)}))(); } catch { return undefined; } }`;
   const entered = `if (!${loading}()) ${throws}`;
   const nearest = new Map(spans.map((span) => {
     const fn = nearestOwning(span, ({ kind }) => kind === 'function', ({ owner }) => (owner === undefined ? undefined : blocks.get(owner)));

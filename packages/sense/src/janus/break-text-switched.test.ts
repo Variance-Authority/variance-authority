@@ -157,7 +157,7 @@ describe('enteredThrows', () => {
     const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), all, 'canary');
 
     expect(all.some(({ kind, start, end }) => kind === 'branch' && start === end)).toBe(true);
-    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; if (!__varianceAuthorityLoading()) throw new Error("canary");`, ...source.split('\n').slice(2, -1), `function __varianceAuthorityLoading() { return (__varianceAuthorityLoading.ask ??= (() => {}).constructor(${JSON.stringify(`return ${SCOPE}?.loading?.();`)}))(); }`]);
+    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; if (!__varianceAuthorityLoading()) throw new Error("canary");`, ...source.split('\n').slice(2, -1), `function __varianceAuthorityLoading() { try { return (__varianceAuthorityLoading.ask ??= (() => {}).constructor(${JSON.stringify(`return ${SCOPE}?.loading?.();`)}))(); } catch { return undefined; } }`]);
   });
 
   it('throws in a function only once the seam says the file has loaded, and as entered where no seam says', () => {
@@ -215,6 +215,23 @@ describe('enteredThrows', () => {
     };
 
     expect([made.split('\n').length, called({ loading: () => true }), called({ loading: () => false })]).toEqual([source.split('\n').length, 4, 'canary']);
+  });
+
+  it('throws as entered where the page refuses to compile code, as where no seam says', () => {
+    const source = ['export function size(n) {', '  return n < 0 ? -n : n;', '}', ''].join('\n');
+    const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), planned(source, 'size.js'), 'canary');
+    const holder = globalThis as Record<symbol, unknown>;
+    const before = holder[CASE_SCOPE];
+    const run = new Function(`${made.replace('export ', '')}\nreturn size(2);`);
+    const compile = Object.getOwnPropertyDescriptor(Function.prototype, 'constructor')!;
+    holder[CASE_SCOPE] = { loading: () => true };
+    Object.defineProperty(Function.prototype, 'constructor', { ...compile, value: () => { throw new EvalError('refused by the page'); } });
+    try {
+      expect(() => run()).toThrow('canary');
+    } finally {
+      Object.defineProperty(Function.prototype, 'constructor', compile);
+      holder[CASE_SCOPE] = before;
+    }
   });
 
   it('throws first thing in the module, after its directives, for a region no function holds, which a case enters by loading the module in its run', () => {
