@@ -221,14 +221,13 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
 export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): string {
   const program = parseSync(path, source).program;
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
-  // A function the module also calls as it loads throws only once its test is running: a throw at load fails the
-  // runner's whole file before any case, and records none. Where no seam installed the case scope, it throws as entered.
-  // It asks through a function declared at the module's end under a name the source does not spell, so no binding of
-  // the broken function, a `const globalThis` or a parameter `Symbol`, hides the global it reads.
+  // A function the module also calls as it loads throws only once its test runs, as entered where no seam installed the
+  // case scope; it asks through a function the source does not spell, so no binding of the broken function hides the global.
   let loading = '__varianceAuthorityLoading';
   for (let more = 1; source.includes(loading); more += 1) loading = `__varianceAuthorityLoading${more}`;
   const scope = `globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(CASE_SCOPE))})]`;
-  const declared = `function ${loading}() { return ${scope}?.loading?.(); }`;
+  // The Function constructor, reached from a literal, compiles its body once in the global scope, past the module's own `globalThis` or `Symbol`.
+  const declared = `function ${loading}() { return (${loading}.ask ??= (() => {}).constructor(${JSON.stringify(`return ${scope}?.loading?.();`)}))(); }`;
   const entered = `if (!${loading}()) ${throws}`;
   const nearest = new Map(spans.map((span) => {
     const fn = nearestOwning(span, ({ kind }) => kind === 'function', ({ owner }) => (owner === undefined ? undefined : blocks.get(owner)));

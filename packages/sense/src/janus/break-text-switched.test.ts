@@ -157,7 +157,7 @@ describe('enteredThrows', () => {
     const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), all, 'canary');
 
     expect(all.some(({ kind, start, end }) => kind === 'branch' && start === end)).toBe(true);
-    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; if (!__varianceAuthorityLoading()) throw new Error("canary");`, ...source.split('\n').slice(2, -1), `function __varianceAuthorityLoading() { return ${SCOPE}?.loading?.(); }`]);
+    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; if (!__varianceAuthorityLoading()) throw new Error("canary");`, ...source.split('\n').slice(2, -1), `function __varianceAuthorityLoading() { return (__varianceAuthorityLoading.ask ??= (() => {}).constructor(${JSON.stringify(`return ${SCOPE}?.loading?.();`)}))(); }`]);
   });
 
   it('throws in a function only once the seam says the file has loaded, and as entered where no seam says', () => {
@@ -196,6 +196,25 @@ describe('enteredThrows', () => {
     };
 
     expect([made.split('\n').length, called({ loading: () => true }), called({ loading: () => false })]).toEqual([source.split('\n').length, 3, 'canary']);
+  });
+
+  it('asks the seam past the module\'s own bindings too, so a module that declares `globalThis` and `Symbol` still loads, and still throws once loaded', () => {
+    const source = ['const globalThis = {};', 'const Symbol = 2;', 'export function size(n) {', '  return n < 0 ? -n : n + Symbol;', '}', ''].join('\n');
+    const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), planned(source, 'size.js'), 'canary');
+    const called = (scope: unknown): unknown => {
+      const holder = globalThis as Record<symbol, unknown>;
+      const before = holder[CASE_SCOPE];
+      holder[CASE_SCOPE] = scope;
+      try {
+        return new Function(`${made.replace('export ', '')}\nreturn size(2);`)();
+      } catch (error) {
+        return (error as Error).message;
+      } finally {
+        holder[CASE_SCOPE] = before;
+      }
+    };
+
+    expect([made.split('\n').length, called({ loading: () => true }), called({ loading: () => false })]).toEqual([source.split('\n').length, 4, 'canary']);
   });
 
   it('throws first thing in the module, after its directives, for a region no function holds, which a case enters by loading the module in its run', () => {
