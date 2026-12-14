@@ -77,7 +77,7 @@ afterEach(() => {
   delete process.env['XDG_CACHE_HOME'];
 });
 
-it('refuses the first case-only suite before opening later coverage', () => {
+it('reports the first coverage error in suite order', () => {
   write('variance.config.json', JSON.stringify({ suites: { a: { kind: 'unit' }, z: { kind: 'integration' } } }));
   const index = recording();
   const coverage = encodeTestCoverage({ version: 3, instrumentation: 'fixture', commit: head(), tests: [], modules: [] });
@@ -92,6 +92,9 @@ it('refuses the first case-only suite before opening later coverage', () => {
   }
 
   expect(() => testsRan(root, 'test/api.test.ts', 'gets')).toThrow(RecordWithoutCoverage);
+
+  writeFileSync(testCoverageFile(root, { suite: 'a' }), unsupported);
+  expect(() => testsRan(root, 'test/api.test.ts', 'gets')).toThrow('unsupported test coverage version: 1');
 });
 
 describe('the journeys prepared beside the index', () => {
