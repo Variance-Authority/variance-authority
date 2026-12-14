@@ -43,7 +43,7 @@ question and check a proposed test change.
 | a recorded test run | Which smaller tests sit inside this test, which larger ones hold it, and which of its code did no smaller test run? | `variance ask test-composition --file <path> [--name <name>]` | `docs_test_composition` on the workspace API server |
 | a recorded test run | Does this test check what its name says: what it ran, what only it covers, and which branches it did not take? | `variance ask test-claims --file <path> [--name <name>]` | `docs_test_claims` on the workspace API server |
 | Git history | How far did the commits of a window cross package boundaries? | `variance ask containment [--after <date>]` | `docs_containment` on the workspace API server |
-| the times the last run recorded | Where does the suite spend its time? | `variance ask costs [--limit <n>] [--from <path>[,...]]` | `variance_costs` |
+| the times the mainline published | Where does the suite spend its time? | `variance ask costs [--limit <n>] [--from <path>[,...]]` | `variance_costs` |
 | a review deployment and its share token | What did reviewers decide, and what do they suspect about a render? | `variance ask decisions` and `variance ask concerns` | `variance_decisions` and `variance_concerns` |
 
 For [source orientation](orientation.md), start with `symbol` if you know
