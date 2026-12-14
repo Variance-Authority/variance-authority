@@ -142,11 +142,8 @@ file list with `--format json` or follow every page of the text output.
 
 Start a [findings row](#7-the-report) when you choose the case. Copy the
 repository-relative test path and full case title or ID from the baseline or
-the reach check. Keep the parent suite names. The cases table in
-`variance covering --file <source> --line <line> --suite <suite> --format refs --cases <test-file>`
-also gives the recorded path and title. Use the unfiltered query above to
-choose the files to replay. Fill in the source path and line,
-literal edit, and commands and results as you replay. If a script calls the
+the reach check. Keep the parent suite names. Fill in the source path and
+line, literal edit, and commands and results as you replay. If a script calls the
 runner, record the command with its resolved file and case arguments
 alongside the result.
 
@@ -192,8 +189,9 @@ variance grow --file src/cart.ts --function removeItem
 Ask this of the chosen places whatever question 4 could judge: a test can check
 its result well and still never hand over an empty list. Record only the test
 files `covering` names, then read the "Values" section of `grow`. Without
-[stories](../../variance-authority/references/story.md) it says `unread`. For a runner without stories, log the inputs at the line
-that treats the class differently, as in question 6.
+[stories](../../variance-authority/references/story.md) it says `unread`.
+Follow [the input replay](#6-does-another-layer-hold-it) when the story cannot
+show the values.
 
 **A class counts when** a caller can reach it and you can name the line that
 treats it differently, and the cases that ran that line without it.
@@ -217,9 +215,13 @@ exact edit under every file `covering --line --suite <suite>` names. Verify
 source reach for any case you name as reaching the edit. Keep the commands and
 results for each layer.
 For a missing input, check what each suite's cases handed over at the line that
-treats the class differently. A
-[source log](../SKILL.md#see-a-value-the-story-does-not-show-print-it-from-the-code)
-can fill a gap in the record.
+treats the class differently. If a story can capture the missing values, use a
+[temporary source log in the story](../SKILL.md#see-a-value-the-story-does-not-show-print-it-from-the-code).
+When stories are unavailable, add a temporary log of the values at that line in
+the throwaway copy. Replay every covering file with the plain runner as in
+question 4 and capture its output. If the output does not attribute a value to
+a case, replay that case with the runner's exact file and case selector and
+check the log in its output. Remove the log after the replay.
 
 Write the answer as one of the marks of [the plan's ledger](plan.md#write-every-miss-in-one-ledger):
 
@@ -257,9 +259,10 @@ than as a sentence that reads complete.
   ran it without that input, and the commands and observations for each layer.
   Give question 6's verdict and its evidence in the last column.
 
-  Before handing over, compare each row's test path and title or ID with the
-  pair in the baseline or reach check. Copy that pair into the first cell
-  verbatim. Check the source path and line, the literal edit or missing class,
+  Before handing over, compare each row's displayed test path and title or ID
+  with the exact pair from the baseline, reach check or input replay. Escape
+  Markdown table syntax as needed to preserve the displayed path and title.
+  Check the source path and line, the literal edit or missing class,
   and the commands and results in the same row. When findings share a
   command, give it once with its full arguments and refer to it in each row.
   Give any differing case filter in its row.
