@@ -25,7 +25,7 @@ const CAP = 20;
 export async function runProves({ file, function: named, name, run, source }: ParsedProves, streams: Pick<Streams, 'out'>, cwd = process.cwd()): Promise<ExitCode> {
   const root = repositoryRoot(cwd);
   const answer = await protectionOf({ root, file, ...(name === undefined ? {} : { name }), ...(source === undefined ? {} : { source }), ...(named === undefined ? {} : { function: named }), command: run, cwd, limit: CAP, policy: EXTREME });
-  if ('refused' in answer) throw new OperatorError(`\`proves\`: ${answer.refused}`);
+  if ('refused' in answer) throw new OperatorError([`\`proves\`: ${answer.refused}`, ...(answer.unread ?? [])].join('\n'));
   streams.out(protectionText(answer, CAP));
   return EXIT_CLEAN;
 }

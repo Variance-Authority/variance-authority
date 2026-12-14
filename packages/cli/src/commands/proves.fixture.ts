@@ -41,8 +41,8 @@ export function useProvesEnvironment(): void {
  * `unfinished` records the file's run as one that did not finish, and each of
  * `also` is one more test of the file, by its name and its check.
  */
-export function records(name: string, check: string, { file, exit, unbrokenOnly = false, unfinished = false, args = [], also = [] }: { file?: string; exit?: number; unbrokenOnly?: boolean; unfinished?: boolean; args?: readonly string[]; also?: readonly (readonly [string, string])[] } = {}): string[] {
-  return [process.execPath, RECORDER, '--name', name, ...also.flatMap(([other, its]) => ['--also', other, its]), ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(unbrokenOnly ? ['--unbroken-only'] : []), ...(unfinished ? ['--unfinished'] : []), check, ...args];
+export function records(name: string, check: string, { file, exit, unbrokenOnly = false, unfinished = false, args = [], also = [], suite }: { file?: string; exit?: number; unbrokenOnly?: boolean; unfinished?: boolean; args?: readonly string[]; also?: readonly (readonly [string, string])[]; suite?: string } = {}): string[] {
+  return [process.execPath, RECORDER, '--name', name, ...also.flatMap(([other, its]) => ['--also', other, its]), ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(unbrokenOnly ? ['--unbroken-only'] : []), ...(unfinished ? ['--unfinished'] : []), ...(suite === undefined ? [] : ['--suite', suite]), check, ...args];
 }
 
 const MANY = Array.from({ length: 21 }, (_, at) => `f${String(at).padStart(2, '0')}`);

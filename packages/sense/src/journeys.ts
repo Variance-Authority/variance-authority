@@ -26,6 +26,7 @@ import { declaredTsconfig } from './typescript.js';
 import { nearestTestCoverage } from './test-selection/record-location.js';
 import { keepsCases } from './test-selection/case-record.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
+import { RecordWithoutCoverage } from './test-selection/format-validation.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
 import { declaredSuites } from './test-selection/suites.js';
 
@@ -331,7 +332,7 @@ export interface SuiteTestComposition {
  * system's root.
  */
 export function testCompositions(root: string, file: string, name?: string): readonly SuiteTestComposition[] {
-  return ofTest<NativeTestComposition>(root, file, uncomposed, (recording, path) => entry('testComposition')(recording, path, name ?? null)).map(
+  return Array.from(ofTest<NativeTestComposition>(root, file, uncomposed, (recording, path) => entry('testComposition')(recording, path, name ?? null)),
     ({ answer, ...named }) => ({ ...named, composition: answer }),
   );
 }
@@ -350,7 +351,7 @@ export interface SuiteTestGroups {
  * and assertions are not compared. The lists are cut, and their totals are not.
  */
 export function testGroups(root: string, path: string): readonly SuiteTestGroups[] {
-  return ofTest<NativeTestGroups>(root, path, (notRecorded) => ungrouped(path, notRecorded), (recording, asked) => entry('testGroups')(recording, asked)).map(
+  return Array.from(ofTest<NativeTestGroups>(root, path, (notRecorded) => ungrouped(path, notRecorded), (recording, asked) => entry('testGroups')(recording, asked)),
     ({ answer, ...named }) => ({ ...named, groups: answer }),
   );
 }
@@ -374,29 +375,50 @@ export interface SuiteTestRan {
  * checkout's own.
  */
 export function testsRan(root: string, file: string, name?: string, cacheRoot?: string): readonly SuiteTestRan[] {
-  return eachTestRan(root, file, [name], cacheRoot).map(({ ran, ...suite }) => ({ ...suite, ran: ran[0]! }));
+  return Array.from(eachTestRan(root, file, [name], cacheRoot), ({ ran, unread, ...suite }) => {
+    if (unread !== undefined) throw unread.error;
+    return { ...suite, ran: ran[0]! };
+  });
 }
 
 /** One suite's answers for several tests of one file: one to a name, in the order asked. */
 export interface SuiteTestsRan extends Omit<SuiteTestRan, 'ran'> {
   readonly ran: readonly NativeTestRan[];
+  /** Why this suite's record cannot answer about coverage. */
+  readonly unread?: { readonly reason: string; readonly error: RecordWithoutCoverage };
 }
 
 /**
  * {@link testsRan} for each of `names`, every suite's recording found and read
  * once for them all: one answer to a name, in the order asked, in each suite.
  */
-export function eachTestRan(root: string, file: string, names: readonly (string | undefined)[], cacheRoot?: string): readonly SuiteTestsRan[] {
-  return ofTest<Omit<SuiteTestsRan, 'suite'>>(
+export function* eachTestRan(
+  root: string,
+  file: string,
+  names: readonly (string | undefined)[],
+  cacheRoot?: string,
+): IterableIterator<SuiteTestsRan> {
+  const unmeasured = (notRecorded: string, recording: string) => ({ ran: names.map(() => ({ notRecorded, suite: 0, modules: [] })), recording });
+  for (const { answer, ...named } of ofTest<Omit<SuiteTestsRan, 'suite'>>(
     root,
     file,
-    (notRecorded, recording) => ({ ran: names.map(() => ({ notRecorded, suite: 0, modules: [] })), recording }),
+    unmeasured,
     (recording, path) => {
-      const { commit } = commitOf(recording);
+      let at: NativeJourneysCommit;
+      try {
+        at = commitOf(recording);
+      } catch (error) {
+        if (!(error instanceof RecordWithoutCoverage)) throw error;
+        const reason = unreadable(root, recording, error);
+        return { ...unmeasured(reason, recording), unread: { reason, error } };
+      }
+      const { commit } = at;
       return { ran: entry('testsRan')(recording, path, names.map((name) => name ?? null)), recording, ...(commit == null ? {} : { commit }) };
     },
     cacheRoot,
-  ).map(({ answer, ...named }) => ({ ...named, ...answer }));
+  )) {
+    yield { ...named, ...answer };
+  }
 }
 
 /**
@@ -432,19 +454,19 @@ export function caseBody(root: string, file: string, name: string): CaseBody | n
  * `file`: read from the recording, or `refuse`d when `file` is outside the
  * checkout and no recording can hold it.
  */
-function ofTest<T>(
+function* ofTest<T>(
   root: string,
   file: string,
   refuse: (notRecorded: string, recording: string) => T,
   read: (recording: string, path: string) => T,
   cacheRoot?: string,
-): readonly { readonly suite?: string; readonly answer: T }[] {
+): IterableIterator<{ readonly suite?: string; readonly answer: T }> {
   const asked = checkoutPath(root, file);
-  return recordings(root, cacheRoot).flatMap(({ suite, recording }) => {
-    if (recording === undefined) return [];
+  for (const { suite, recording } of recordings(root, cacheRoot)) {
+    if (recording === undefined) continue;
     const named = suite === undefined ? {} : { suite };
-    return [{ ...named, answer: 'outside' in asked ? refuse(asked.outside, recording) : read(recording, asked.path) }];
-  });
+    yield { ...named, answer: 'outside' in asked ? refuse(asked.outside, recording) : read(recording, asked.path) };
+  }
 }
 
 /** A composition with nothing in it, for a test the recording cannot hold. */

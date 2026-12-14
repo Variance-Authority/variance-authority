@@ -4,10 +4,10 @@
 import { nearestOwning, type Block } from '../instrument/spliced.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import { recordedCaseNames } from '../recorded-case-names.js';
-import { enteredRegionKey, enteredRegions, matchingCutRows, type Asked, type Cut, type ExtremeRefusal } from './extreme.js';
+import { enteredRegionKey, enteredRegions, matchingCutRows, refusalFor, type Asked, type Cut, type ExtremeRefusal } from './extreme.js';
 
 /** An asked test, the regions it entered, and the files its recording probes. */
-export type AskedTest = Exclude<ReturnType<typeof enteredRegions>[number], ExtremeRefusal>;
+export type AskedTest = Exclude<ReturnType<typeof enteredRegions>['tests'][number], ExtremeRefusal>;
 
 /**
  * The asked tests of `file`, spelled as the record spells it, with the regions
@@ -15,20 +15,25 @@ export type AskedTest = Exclude<ReturnType<typeof enteredRegions>[number], Extre
  * test the recording holds for the file, a test it refuses left out with why,
  * and refused with each why when it leaves them all out.
  */
-export function askedTests(root: string, file: string, name: string | undefined): { tests: AskedTest[]; left: string[] } | ExtremeRefusal {
+export function askedTests(root: string, file: string, name: string | undefined): { tests: AskedTest[]; left: string[]; unread: string[] } | ExtremeRefusal {
+  let seen: ReadonlySet<string> | undefined;
+  const held = () => seen ??= testsHeld(root, file);
+  const names = name === undefined ? [...held()] : [name];
+  const { tests: entered, unread } = enteredRegions(root, file, names, (asked) => held().has(asked));
+  const refuse = refusalFor(unread);
   if (name !== undefined) {
-    const entered = enteredRegions(root, file, [name])[0]!;
-    return 'refused' in entered ? entered : { tests: [entered], left: [] };
+    const test = entered[0]!;
+    if ('refused' in test) return refuse(test.refused);
+    return { tests: [test], left: [], unread };
   }
-  const names = [...testsHeld(root, file)];
-  if (names.length === 0) return { refused: `the recording holds no test declared in ${file}` };
+  if (names.length === 0) return refuse(unread.length === 0 ? `the recording holds no test declared in ${file}` : `no test of ${file} can be asked`);
   const tests: AskedTest[] = [];
   const left: string[] = [];
-  enteredRegions(root, file, names).forEach((entered, at) => {
-    if ('refused' in entered) left.push(`${names[at]!}: ${entered.refused}`);
-    else tests.push(entered);
+  entered.forEach((test, at) => {
+    if ('refused' in test) left.push(`${names[at]!}: ${test.refused}`);
+    else tests.push(test);
   });
-  return tests.length === 0 ? { refused: `no test of ${file} can be asked: ${left.join('; ')}` } : { tests, left };
+  return tests.length === 0 ? refuse(`no test of ${file} can be asked: ${left.join('; ')}`) : { tests, left, unread };
 }
 
 /** The retained cases of a region, keyed by their recorded names. */

@@ -11,7 +11,7 @@ import { instrumentModeOf } from '../instrument/identity.js';
 import type { Block } from '../instrument/index.js';
 import type { WalkMode } from '../instrument/spliced.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { eachTestRan, testsRan } from '../journeys.js';
+import { eachTestRan } from '../journeys.js';
 import type { NativeJourneyCase, NativeRanModule, NativeRanRegion, NativeTestRan } from '../native-journeys.js';
 import { failedAttempt } from '../recorded-attempts.js';
 import { keptAttemptsOf } from '../test-selection/attempts-kept.js';
@@ -43,6 +43,12 @@ export interface ExtremeRegion {
 /** Why an ask could not answer. */
 export interface ExtremeRefusal {
   readonly refused: string;
+  readonly unread?: readonly string[];
+}
+
+/** Attach the planning diagnostics to a refusal of the ask. */
+export function refusalFor(unread: readonly string[]): (refused: string) => ExtremeRefusal {
+  return (refused) => ({ refused, ...(unread.length === 0 ? {} : { unread }) });
 }
 
 /** A region as its recording names it: the probes it was cut by, and the identity of the block it was entered as. */
@@ -72,10 +78,7 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
     let held = 0;
     let entered = false;
     let last: RunEnd['last'];
-    // `name` chooses by what a name contains when none is exact, so the test a run recorded is the asked one only when it is called what the asked one is.
-    for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
-      const { test } = ran;
-      if (test == null || test.name !== asked.name || test.file !== asked.file) continue;
+    for (const { ran, recording } of replayRecords(root, file, asked, cacheRoot)) {
       const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
       const named = casesNamed(index, asked);
       const tried = keptAttemptsOf(attempts, index, named.map(({ id }) => id));
@@ -134,8 +137,7 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
   const modules: ModuleRead[] = [];
   let read = false;
   let whole = true;
-  for (const { ran, recording } of testsRan(root, file, asked.name, cacheRoot)) {
-    if (ran.test?.name !== asked.name || ran.test.file !== asked.file) continue;
+  for (const { ran, recording } of replayRecords(root, file, asked, cacheRoot)) {
     read = true;
     const one = askCoverageFile(recording, (coverage) => readIn(coverage, several ? { ...ran, modules: [] } : ran, asked.file));
     if (one === undefined) whole = false;
@@ -145,6 +147,13 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
     }
   }
   return read && whole ? { preconditions, modules } : undefined;
+}
+
+/** The exact case in each readable suite of one replay. A case-only suite cannot answer what the case read or how it was judged. */
+function replayRecords(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): { ran: NativeTestRan; recording: string }[] {
+  return [...eachTestRan(root, file, [asked.name], cacheRoot)].flatMap(({ ran: [one], recording }) =>
+    one?.test?.name === asked.name && one.test.file === asked.file ? [{ ran: one, recording }] : [],
+  );
 }
 
 /** What a test of `file` read in one recording, from what it ran there. Undefined when the file's run did not finish there. */
@@ -189,15 +198,27 @@ function readIn(coverage: TestCoverageView, ran: NativeTestRan, file: string): T
 export function enteredRegions(
   root: string,
   file: string,
-  names: readonly (string | undefined)[],
-): ({ test: NativeJourneyCase; regions: Asked[]; probed: readonly string[] } | ExtremeRefusal)[] {
-  const suites = eachTestRan(root, file, names);
-  const named = names.map((_, at) => suites.filter((suite) => suite.ran[at]!.test != null));
+  names: readonly string[],
+  recorded: (name: string) => boolean,
+): { tests: ({ test: NativeJourneyCase; regions: Asked[]; probed: readonly string[] } | ExtremeRefusal)[]; unread: string[] } {
+  const read = [...eachTestRan(root, file, names)];
+  const unread = read.flatMap(({ suite, unread }) => unread === undefined ? [] : [suite === undefined ? unread.reason : `${suite}: ${unread.reason}`]);
+  const suites = read.filter((suite) => suite.unread === undefined);
+  const named = names.map((name, at) => {
+    const candidates = suites.filter(({ ran }) => ran[at]!.test != null);
+    const exact = candidates.filter(({ ran }) => ran[at]!.test?.name === name);
+    if (exact.length > 0) return { matches: exact };
+    // A recorded full name can belong to an unreadable suite. A substring cannot stand in for it.
+    if ((candidates.length > 0 || unread.length > 0) && recorded(name)) {
+      return { matches: [], refused: `no readable suite record names the test \`${name}\`` };
+    }
+    return { matches: candidates };
+  });
   // Each suite's recording read for the tests it alone recorded.
   const answered = new Map(
     suites.flatMap((suite) => {
       const { ran, recording } = suite;
-      const asked = named.flatMap((recorded, at) => (recorded.length === 1 && recorded[0] === suite ? [at] : []));
+      const asked = named.flatMap(({ matches }, at) => (matches.length === 1 && matches[0] === suite ? [at] : []));
       if (asked.length === 0) return [];
       return askCoverageFile(recording, (coverage) => {
         const probed = [...probedIn(coverage)];
@@ -205,13 +226,15 @@ export function enteredRegions(
       });
     }),
   );
-  return names.map(
-    (_, at) =>
+  const noTest = unread.length === 0 ? 'the recording names no test to read' : 'no readable suite record names the test';
+  const tests = named.map(
+    ({ matches, refused }, at) =>
       answered.get(at) ??
-      (named[at]!.length === 0
-        ? { refused: suites.map((suite) => suite.ran[at]!.notRecorded).find((why) => why != null) ?? 'the recording names no test to read' }
+      (matches.length === 0
+        ? { refused: refused ?? suites.map((suite) => suite.ran[at]!.notRecorded).find((why) => why != null) ?? noTest }
         : { refused: 'more than one suite recorded the test, so which recording names the regions to break cannot be told: ask from a checkout whose record holds one suite for it' }),
   );
+  return { tests, unread };
 }
 
 /** Each module the recording loaded with probes, once: the files the record probes, whether a test entered them or not. */
