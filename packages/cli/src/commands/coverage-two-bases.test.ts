@@ -152,9 +152,13 @@ describe('coverage in a checkout with no record', () => {
     };
     const commands = (output: string) => output.split('\n').map((line) => line.trim()).filter((line) => line.startsWith('variance share '));
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(coldHome, 'cache'));
+    // A pull request's event would choose its base as the mainline.
+    vi.stubEnv('GITHUB_EVENT_PATH', undefined);
     try {
       for (const [label, unconfigured] of [
         ['missing', { suites }], ['invalid', { suites, share: { kind: 'bogus' } }],
+        // A share whose one mainline this clone has no branch for: configured, yet nothing to fetch for.
+        ['no mainline', { suites, share: { ...share(), mainlines: ['release'] } }],
       ] as const) {
         const fixture = join(coldHome, label);
         await mkdir(fixture);
