@@ -326,9 +326,13 @@ suite set to share, `variance select` reads the one your mainline
 restoring by hand:
 
 ```bash
-variance select --suite unit --format json > selection.json
+variance select --suite unit --format json > selection.json || rm -f selection.json
 # then your whole suite, as it runs today, with your runner's report of failed files
 ```
+
+Selection can refuse, for instance when a record exists and cannot be read; the
+`|| rm -f` keeps the whole suite running and leaves that pull request out of the
+comparison.
 
 Then read the two together, for each test file that failed in the whole run.
 **A failed file in `skip` is a miss**: selection would have left it out, so keep
