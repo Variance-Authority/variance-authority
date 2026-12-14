@@ -72,3 +72,25 @@ fn lists_the_first_cases_by_id_and_counts_them_all_apart_from_those_skipped() {
     let kept = section(&[("c", both), ("a", both), ("b", both)]);
     assert_eq!(ran_both_ways(&kept, 1, &HashSet::from(["a"])).unwrap(), (vec![("b".to_owned(), 1, 1)], 2));
 }
+
+/// A run of the one case `index` holds, its retried attempts as `attempts` lays them.
+fn ran<'a>(fresh: &'a [u8], attempts: Option<&'a [u8]>) -> Run<'a> {
+    Run { fresh, announced: Announced::Cases(HashSet::from(["a.test.ts > one".to_owned()])), same: HashSet::new(), inputs: None, attempts }
+}
+
+#[test]
+fn writes_no_reading_of_a_case_run_once() {
+    let fresh = index(vec![0, 1]);
+    let cases = HashSet::from(["a.test.ts > one".to_owned()]);
+    assert_eq!(lay(None, None, Some(&fresh), &cases, Some(&ran(&fresh, None))).unwrap(), None);
+}
+
+#[test]
+fn keeps_each_attempt_of_a_retried_case_with_the_last_first() {
+    let fresh = index(vec![0, 1]);
+    let attempts = section(&[("a.test.ts > one", &[(1, Some(false)), (1, Some(true))])]);
+    let cases = HashSet::from(["a.test.ts > one".to_owned()]);
+    let laid = lay(None, None, Some(&fresh), &cases, Some(&ran(&fresh, Some(&attempts)))).unwrap().unwrap();
+    let readings = readings_of(&laid, Some(&fresh), "a.test.ts > one", |reading| (reading.count, reading.stopped)).unwrap();
+    assert_eq!(readings, Some(vec![(1, Some(false)), (1, Some(true))]));
+}

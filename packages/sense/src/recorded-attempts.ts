@@ -24,7 +24,8 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { endedDifferently, type RecordedAttempt } from './test-selection/attempts-record.js';
 import { keptAttemptsOf, retriedRows } from './test-selection/attempts-kept.js';
 import { caseSectionsOf, keepsCases } from './test-selection/case-record.js';
-import { newestRegions, ranBothWays } from './test-selection/case-readings.js';
+import { newestRegions, ranBothWays, readingsOf } from './test-selection/case-readings.js';
+import { compareOutcomes, type OutcomeComparison } from './story/outcomes.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
 import { nearestRecord, type RecordOrigin } from './test-selection/record-location.js';
@@ -39,6 +40,13 @@ export interface RetriedCase {
   /** The milliseconds its runner allowed one attempt; absent where no limit was recorded. */
   readonly limit?: number;
   readonly attempts: readonly Omit<RecordedAttempt, 'case'>[];
+  /**
+   * Its attempts that passed against those that threw, as the record keeps
+   * each attempt's reading; absent where it keeps no reading of both ends —
+   * a producer that cannot tell attempts apart, or a record written before
+   * attempts were read.
+   */
+  readonly compared?: OutcomeComparison;
 }
 
 /** A case whose runs over the same code, as the record keeps them, passed and threw, and how many runs read each end. */
@@ -101,11 +109,12 @@ export function recordedAttempts(root: string, limit: number): readonly Recorded
       const held = heldRetried(record, tests);
       const retried = held?.map(({ retried }) => retried);
       const differing = held?.filter(({ retried }) => endedDifferently(retried.attempts)) ?? [];
+      const compared = comparedIn(record);
       // Only the cases shown by their attempts are left out of the runs: one the limit cut is listed there.
       const shown = differing.slice(0, limit);
       const ran = ranBothWaysAmong(record, tests, shown.map(({ id }) => id), limit) ?? {};
       if (retried === undefined) return { ...read, ...taken, unkept: true, ...ran };
-      return { ...read, ...taken, differed: shown.map(({ retried }) => retried), differing: differing.length, retried: retried.length, cases: tests.length, ...ran };
+      return { ...read, ...taken, differed: shown.map(({ id, retried }) => compared(id, retried)), differing: differing.length, retried: retried.length, cases: tests.length, ...ran };
     } catch (error) {
       return { ...read, unread: error instanceof Error ? error.message : String(error) };
     }
@@ -191,6 +200,16 @@ function heldRetried(record: Uint8Array, tests: ReturnType<typeof decodeExecutio
       return { id: named.id, retried: { file: named.file, name: named.name, ...(named.limit === undefined ? {} : { limit: named.limit }), attempts } };
     })
     .sort(({ retried: left }, { retried: right }) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));
+}
+
+/** A retried case, by its id, with its attempts compared where `record` keeps a reading of each. */
+function comparedIn(record: Uint8Array): (id: string, retried: RetriedCase) => RetriedCase {
+  const { index, readings } = caseSectionsOf(record);
+  return (id, retried) => {
+    const read = readings === undefined || index === undefined ? undefined : readingsOf(readings, index, id);
+    const compared = read === undefined ? undefined : compareOutcomes({ file: retried.file, name: retried.name, readings: read });
+    return compared === undefined ? retried : { ...retried, compared };
+  };
 }
 
 /**

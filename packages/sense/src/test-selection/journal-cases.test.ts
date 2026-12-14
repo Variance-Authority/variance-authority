@@ -335,6 +335,27 @@ describe('a run recorded by more than one process', () => {
     });
   });
 
+  it('keeps each attempt of a case retried in another worker apart, in the order they ran', async () => {
+    await inRoot(async (root) => {
+      const run = twoCases(root);
+      await run.write();
+      const directory = resolve(root, '.stage');
+      // The retry is staged first: workers commit in no order.
+      for (const [stopped, attempt, journal] of [[false, 2, run.plain], [true, 1, run.premium]] as const) {
+        await stageExecution(directory, {
+          subjects: [{ owner: 'e2e/price.spec.ts', journal, complete: true }],
+          cases: [{ file: 'e2e/price.spec.ts', name: 'case a', id: 'a', stopped, attempts: [{ attempt, ended: stopped ? 'failed' : 'passed' }], journal }],
+        });
+      }
+      await stageExecution(directory, { subjects: [], cases: [{ file: 'e2e/price.spec.ts', name: 'case b', id: 'b', stopped: false, journal: run.plain }] });
+      const staged = await foldStage(directory);
+      expect(staged.cases!.map(({ name, tries }) => [name, tries?.map(({ stopped, journal }) => [stopped, journal])])).toEqual([
+        ['case a', [[true, run.premium], [false, run.plain]]],
+        ['case b', undefined],
+      ]);
+    });
+  });
+
   it('folds the workers the same way whichever of them finished first', async () => {
     await inRoot(async (root) => {
       const run = twoCases(root);

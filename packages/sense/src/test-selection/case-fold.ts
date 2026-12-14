@@ -23,6 +23,8 @@ export interface CaseFold {
   readonly eyes?: EyesSection;
   /** How each attempt of each case ended, one row for a case run once; absent when the runner's report counted no attempts. */
   readonly attempts?: readonly RecordedAttempt[];
+  /** The readings of each attempt of every case the journals say settled more than once; absent when none did. */
+  readonly retried?: Buffer;
 }
 
 /** What the runner reported beside the journals, and how much of the relation one slice holds. */
@@ -93,6 +95,7 @@ export async function foldCases(
     cases: cases.length,
     ...(eyes === undefined ? {} : { eyes }),
     ...(attempts === undefined ? {} : { attempts }),
+    ...(folded.attempts == null ? {} : { retried: folded.attempts }),
   };
 }
 
@@ -134,6 +137,7 @@ export async function freshCases(folding: Promise<CaseFold>, run: LaidRun): Prom
       tests: run.tests,
       ...(run.commit === undefined ? {} : { commit: run.commit }),
       ...(folded.attempts === undefined ? {} : { attempts: folded.attempts }),
+      ...(folded.retried === undefined ? {} : { retried: folded.retried }),
     },
     ...(folded.eyes === undefined ? {} : { eyes: folded.eyes }),
   };

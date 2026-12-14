@@ -4,6 +4,9 @@ use crate::case_owner;
 use crate::journal_scan::{self, Visitor};
 use crate::journey_journal::CaseRun;
 
+/// A case frame's test in [`CaseRun::frame_tests`] where it is charged to no case.
+pub(crate) const NOBODY: u32 = u32::MAX;
+
 /// Where the frame being replayed is charged: one case, a case file's range,
 /// or the cases a part frame's journey belongs to. The fold and the count of
 /// unrecorded modules resolve frames through this one reading, so the two
@@ -68,8 +71,8 @@ impl<'a> Charge<'a> {
                 .copied()
                 .ok_or_else(|| "case journal replay changed while it was being folded".to_owned())?;
             self.case_frame += 1;
-            self.test_first = test;
-            self.test_last = test + 1;
+            // A frame a fold over some cases alone leaves out is charged to nobody.
+            (self.test_first, self.test_last) = if test == NOBODY { (0, 0) } else { (test, test + 1) };
         }
         Ok(())
     }

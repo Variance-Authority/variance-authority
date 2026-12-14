@@ -239,7 +239,7 @@ export function caseRunnerSource(
 ): string {
   const recording = runner.recording === undefined
     ? ''
-    : `createRequire(${JSON.stringify(HERE)})('./collectors.cjs').preload(globalThis, ${
+    : `createRequire(${JSON.stringify(HERE)})('./collector-realm.cjs').preload(globalThis, ${
       runner.recording.continuations
     }, ${runner.recording.story});\n`;
   return `

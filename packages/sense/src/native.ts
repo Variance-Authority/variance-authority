@@ -320,6 +320,7 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
     edits: { file: string; edit?: NativeCaseEdit | undefined; error?: string | undefined }[],
     kept: Uint8Array | undefined,
     inputs?: string[][],
+    attempts?: Uint8Array,
   ): Promise<{ layers: NativeCaseLayers; readings: Buffer | null }>;
   /** The id of each of `rows` in the case index `index`, `null` for a row it does not hold: `native/src/case_last_napi.rs`. */
   caseRowIds?(index: Uint8Array, rows: number[]): (string | null)[];

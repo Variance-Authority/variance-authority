@@ -17,6 +17,7 @@ use crate::journey_columns::{self, Decoded};
 use crate::record_layout::LAYOUT;
 use crate::record_parts::{read_readings, write_readings};
 
+pub(crate) mod attempts;
 mod napi;
 
 /// One recorded run of one case, and how many runs read it so.
@@ -200,6 +201,8 @@ pub(crate) struct Run<'a> {
     pub announced: Announced,
     pub same: HashSet<String>,
     pub inputs: Option<HashMap<String, String>>,
+    /// The readings of each attempt of the cases it retried, as `attempts::section` writes them.
+    pub attempts: Option<&'a [u8]>,
 }
 
 /// The cases a run announced: named, or every case of `fresh` whose test file is one of these.
@@ -250,6 +253,7 @@ struct Early<'k> {
     stored: Vec<(String, &'k [u8])>,
     held: HashMap<String, String>,
     ran: HashSet<String>,
+    attempted: HashMap<String, Vec<Reading<'k>>>,
 }
 
 fn before_landing<'k>(kept: Option<&'k [u8]>, previous: Option<&'k [u8]>, run: Option<&'k Run<'k>>) -> Result<Early<'k>, String> {
@@ -269,7 +273,8 @@ fn before_landing<'k>(kept: Option<&'k [u8]>, previous: Option<&'k [u8]>, run: O
         Some(Announced::Cases(cases)) => cases.clone(),
         Some(Announced::OfFiles(files)) => fresh.as_ref().map(|index| index.announced(files)).transpose()?.unwrap_or_default(),
     };
-    Ok(Early { before, fresh, stored, held, ran })
+    let attempted = run.and_then(|run| run.attempts).map(attempts::read).transpose()?.unwrap_or_default();
+    Ok(Early { before, fresh, stored, held, ran, attempted })
 }
 
 /// The readings section over the index `landing` hands over once it is laid, which is asked for only once nothing else is left to read.
@@ -279,7 +284,7 @@ fn laid_over<'k, 'l>(
     run: Option<&'k Run<'k>>,
     landing: impl FnOnce() -> Option<(Option<&'l [u8]>, &'l HashSet<String>)>,
 ) -> Result<Option<Vec<u8>>, String> {
-    let Early { before, fresh, stored, held, ran } = before_landing(kept, previous, run)?;
+    let Early { before, fresh, stored, held, ran, mut attempted } = before_landing(kept, previous, run)?;
     let ran = &ran;
     let recorded = fresh.as_ref().map(Index::modules).transpose()?.unwrap_or_default();
     let same = |file: &str| run.is_none_or(|run| run.same.contains(file));
@@ -315,11 +320,15 @@ fn laid_over<'k, 'l>(
     // Each recorded case takes what was held of it out first, so the cases lay
     // on their own threads and move their regions rather than copy them. Nothing
     // below reads a recorded case's earlier readings again.
-    let taken: Vec<(String, Read, Option<Vec<Reading>>, Option<Read>)> =
-        now.into_iter().map(|(id, reading)| (holding.remove(id.as_str()), earlier.remove(&id), id, reading)).map(|(prior, was, id, reading)| (id, reading, prior, was)).collect();
+    // A retried case's attempts are its readings of this run; the read off the index is their union, and no reading.
+    let taken: Vec<_> = now
+        .into_iter()
+        .map(|(id, reading)| (holding.remove(id.as_str()), earlier.remove(&id), attempted.remove(&id), id, reading))
+        .map(|(prior, was, tried, id, reading)| (id, reading, prior, was, tried))
+        .collect();
     let mut laid: HashMap<String, Vec<Reading>> = taken
         .into_par_iter()
-        .map(|(id, reading, prior, mut was)| {
+        .map(|(id, reading, prior, mut was, tried)| {
             // Held readings stand in for the case's earlier read; without them,
             // the read itself is the one reading, its regions moved, not copied.
             let prior = match prior {
@@ -330,12 +339,9 @@ fn laid_over<'k, 'l>(
             let stands = inputs == held.get(&reading.file) && entered(was.as_ref(), &prior).chain(reading.modules.iter().copied()).all(&same);
             let mut readings = if prior.is_empty() || !stands { Vec::new() } else { prior };
             let Read { stopped, regions, .. } = reading;
-            let found = readings.iter().position(|one| one.stopped == stopped && one.regions == regions).map(|at| readings.remove(at));
-            let first = match found {
-                None => Reading { count: 1, stopped, regions },
-                Some(found) => Reading { count: found.count + 1, ..found },
-            };
-            readings.insert(0, first);
+            for one in tried.unwrap_or_else(|| vec![Reading { count: 1, stopped, regions }]).into_iter().rev() {
+                merged(&mut readings, one);
+            }
             readings.truncate(LAYOUT.cases.readings);
             (id, readings)
         })
@@ -373,6 +379,16 @@ fn laid_over<'k, 'l>(
     let cases: Vec<(&str, Vec<u8>)> = laid.par_iter().map(|(id, readings)| (id.as_str(), packed(readings, there.get(id)))).collect();
     let bytes = write_readings(cases, &inputs);
     Ok(Some(bytes))
+}
+
+/// `reading` laid over `readings` as the newest: an equal one there moves first and takes its count.
+fn merged<'a>(readings: &mut Vec<Reading<'a>>, reading: Reading<'a>) {
+    let found = readings.iter().position(|one| one.stopped == reading.stopped && one.regions == reading.regions).map(|at| readings.remove(at));
+    let first = match found {
+        None => reading,
+        Some(found) => Reading { count: found.count + reading.count, ..found },
+    };
+    readings.insert(0, first);
 }
 
 fn refused(error: String) -> String {

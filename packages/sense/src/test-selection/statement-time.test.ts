@@ -35,13 +35,14 @@ function recording(realm: Record<PropertyKey, unknown> = {}) {
   const collector = collectors.scoped(holder, true);
   const scope = holder[CASE_SCOPE] as Scope;
   const cut: Cut = (line) => (holder.__VA__ as { c(line: number): void }).c(line);
-  const read = () => {
+  // Every case frame, each attempt its own where the runner said it began.
+  const attempts = () => {
     const frames = journals.unpackFrames(journals.packFrames(collector.finish(FILE).frames ?? []));
-    const cases = frames.map((frame) => caseOwner.unpackCase(journals.decodeJournal(frame).testFile));
-    return Object.fromEntries(cases.filter((unpacked) => unpacked.name !== '').map((unpacked) => [unpacked.name, unpacked.times]));
+    return frames.map((frame) => caseOwner.unpackCase(journals.decodeJournal(frame).testFile)).filter((unpacked) => unpacked.name !== '');
   };
+  const read = () => Object.fromEntries(attempts().map((unpacked) => [unpacked.name, unpacked.times]));
   const engine = probeLog.engineOf(holder.__VA__)!;
-  return { scope, cut, read, engine, key: (name: string) => caseOwner.packCase(FILE, name, name) };
+  return { scope, cut, read, attempts, engine, key: (name: string) => caseOwner.packCase(FILE, name, name) };
 }
 
 /** Runs each body as a case of one cut file, and reads each case's statement times from its frame. */
@@ -157,17 +158,19 @@ describe('how a case times its statements', () => {
     expect(at(times.slow, 3)).toBeGreaterThanOrEqual(150 * MS);
   });
 
-  it('adds a retry to the attempt before it, once each', () => {
+  it('times each attempt the runner gave up on as its own, apart from its retry', () => {
     const file = recording();
     stoppedAttempt(file, 20);
     spin(100);
     stoppedAttempt(file, 20);
     spin(100);
-    const times = file.read();
+    const tried = file.attempts().filter((unpacked) => unpacked.name === 'hangs');
 
-    expect(linesOf(times.hangs)).toEqual([4, 5]);
-    expect(at(times.hangs, 5)).toBeGreaterThanOrEqual(40 * MS);
-    expect(at(times.hangs, 5)).toBeLessThan(100 * MS);
+    expect(tried.map((unpacked) => [linesOf(unpacked.times), unpacked.stopped])).toEqual([[[4, 5], true], [[4, 5], true]]);
+    for (const { times } of tried) {
+      expect(at(times, 5)).toBeGreaterThanOrEqual(20 * MS);
+      expect(at(times, 5)).toBeLessThan(100 * MS);
+    }
   });
 
   it('keeps the time of a case whose bucket is read out and emptied mid-case', () => {

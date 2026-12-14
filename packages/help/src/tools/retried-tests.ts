@@ -12,6 +12,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Tool } from '@variance-authority/mcp/tools';
+import { movedHeading, movedText, NOTHING_SEPARATES, ONLY_PASSED, ONLY_THREW, regionText, SINGLE, STORY_VARIABLE, unsteadyText, type OutcomeComparison } from '@variance-authority/sense/story';
 import { recordedAttempts, type RanBothWays, type RecordedAttempts, type RetriedCase } from '@variance-authority/sense';
 import { limitOf, shellWord, spellingOf } from '@variance-authority/mcp/tools';
 import { RECORDING } from './format.js';
@@ -56,7 +57,7 @@ function ranLines({ ranBothWays, ranBothWaysTotal }: { readonly ranBothWays?: re
     `${named}:`,
     ...ranBothWays.flatMap(({ file, name, passed, threw }) => [
       `  ${file}  ${name}  passed ${counted(passed, 'run')}, threw ${counted(threw, 'run')}`,
-      `    compare them: variance story --compare outcome --file ${shellWord(file)} --name ${shellWord(name)}`,
+      `    ${compareThem(file, name)}`,
     ]),
     `${ranBothWays.length} of ${ranBothWaysTotal ?? ranBothWays.length} case(s) shown.`,
   ];
@@ -85,8 +86,41 @@ function attemptLines(suite: RecordedAttempts, named: string): string[] {
   ];
 }
 
-/** One case and, under it, each attempt: how it ended, how long it ran, and where and with what it failed. */
-function caseLines({ file, name, limit, attempts }: RetriedCase): string[] {
+function compareThem(file: string, name: string): string {
+  return `compare them: variance story --compare outcome --file ${shellWord(file)} --name ${shellWord(name)}`;
+}
+
+/**
+ * What separated the runs of a retried case that passed from those that threw
+ * — its attempts, and the earlier runs over the same code the record keeps —
+ * worded as `story --compare outcome` words it: the first region of each kind,
+ * then the command that lists them all; nothing where the record kept no
+ * reading of each.
+ */
+function comparedLines(file: string, name: string, compared: OutcomeComparison | undefined): string[] {
+  if (compared === undefined) return [];
+  const { onlyThrew, onlyPassed, moved, unsteady, single } = compared;
+  const left = unsteadyText(unsteady);
+  if (onlyThrew.length + onlyPassed.length + moved.length === 0) {
+    const tape = `run it with ${STORY_VARIABLE}=1 to record what each did, then ${compareThem(file, name)}`;
+    // Regions reached alike with no line recorded on either side are no evidence the lines matched, so the line claims no more than the record held.
+    if (left === undefined) return [`    no region or test-line charge separates the runs that passed from those that threw, these attempts among them${single ? ', one run on a side' : ''}; ${tape}`];
+    return [`    ${NOTHING_SEPARATES}`, `    ${left}`, `    ${tape}`];
+  }
+  const first = <Each,>(said: string, all: readonly Each[], line: (each: Each) => string): string[] =>
+    all.length === 0 ? [] : [`    ${said}: ${line(all[0]!)}${all.length === 1 ? '' : `, and ${all.length - 1} more`}`];
+  return [
+    ...(single ? [`    ${SINGLE}`] : []),
+    ...first(ONLY_THREW, onlyThrew, regionText),
+    ...first(ONLY_PASSED, onlyPassed, regionText),
+    ...(moved.length === 0 ? [] : first(movedHeading(moved[0]!), moved, movedText)),
+    ...(left === undefined ? [] : [`    ${left}`]),
+    `    ${compareThem(file, name)}`,
+  ];
+}
+
+/** One case and, under it, each attempt: how it ended, how long it ran, and where and with what it failed; then what told its runs that passed from those that threw. */
+function caseLines({ file, name, limit, attempts, compared }: RetriedCase): string[] {
   return [
     `  ${file}  ${name}${limit === undefined ? '' : `  (limit ${spent(limit)})`}`,
     ...Array.from({ length: attempts.at(-1)?.attempt ?? 0 }, (_, at) => {
@@ -95,6 +129,7 @@ function caseLines({ file, name, limit, attempts }: RetriedCase): string[] {
         .filter((part) => part !== undefined)
         .join('  ');
     }),
+    ...comparedLines(file, name, compared),
   ];
 }
 

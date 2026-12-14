@@ -480,6 +480,15 @@ gives an earlier attempt a message only under `logErrorsBeforeRetry`. `ended unr
 worker died first. The retried cases whose attempts all ended the same way are
 counted and not listed.
 
+Under its attempts a case is listed with what told them apart, where the record
+kept each attempt's reach: a region only the attempts that threw reached, one
+only those that passed reached, or one charged to a different test line, then
+the `variance story --compare outcome` command that lists them all. An end
+with one run, earlier runs over the same code counted, is one run on a side,
+and the answer says so: the region is the likely cause, not a proven one.
+Runs no region or test-line charge separates say so and name
+`VARIANCE_AUTHORITY_STORY=1`, which records the order a comparison needs.
+
 After the attempts come the cases that passed in one run and threw in another
 over the same code, from the earlier runs the record keeps of a case run again:
 a test run again before any file it reads changed is one. Each names how many runs read each end and

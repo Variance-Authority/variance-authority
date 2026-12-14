@@ -49,6 +49,7 @@ import { digestString } from '../digest.js';
 import { instrumentationId, type InstrumentMode, type ModuleId } from '../instrument/index.js';
 import { ownedExecutionIndexFrom } from './cases.js';
 import { attemptsOfCases } from './attempts-record.js';
+import { retriedReadings } from './attempt-readings.js';
 import { landedChecks, type ChecksSection } from './checks-record.js';
 import { eyesOfCases } from './eyes-record.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
@@ -429,12 +430,13 @@ export async function recordExecution(
   const eyes = eyesOfCases(observed);
   const attempts = attemptsOfCases(observed, root);
   const owned = observed.length === 0 ? undefined : ownedExecutionIndexFrom(caseJournals(observed), byId);
+  const retried = owned === undefined ? undefined : retriedReadings(observed, byId);
   const cases =
     owned === undefined
       ? undefined
       : {
           fresh: encodeAsSetExecutionIndex(owned.index, owned.owners, owned.lines),
-          run: { tests, ...(commit === undefined ? {} : { commit }), ...(attempts === undefined ? {} : { attempts }) },
+          run: { tests, ...(commit === undefined ? {} : { commit }), ...(attempts === undefined ? {} : { attempts }), ...(retried === undefined ? {} : { retried }) },
           ...(eyes === undefined ? {} : { eyes }),
         };
   // Read-modify-write, and more than one process does it. A Playwright suite

@@ -3,9 +3,9 @@
  * `--compare outcome` falls back here, and `compareOutcomes` says what it tells.
  */
 
-import { compareOutcomes, recordedReadings, type Charge, type OutcomeComparison, type OutcomeRegion, type StoryEntry } from '@variance-authority/sense/story';
+import { compareOutcomes, MOVED, movedHeading, movedText, NOTHING_SEPARATES, ONLY_PASSED, ONLY_THREW, recordedReadings, regionText, SINGLE, unsteadyText, type OutcomeComparison, type StoryEntry } from '@variance-authority/sense/story';
 import { OperatorError } from '../exit.js';
-import { armWords, lines, LISTED, listed } from './story-compare.js';
+import { LISTED, listed } from './story-compare.js';
 
 /** The answer when the record's readings are compared. */
 export interface RecordedOutcomes {
@@ -73,27 +73,14 @@ export function formatOutcomes(comparison: OutcomeComparison, format: 'text' | '
     `  passed (${runs(comparison.passed)}) against threw (${runs(comparison.threw)})`,
   ];
   if (comparison.single) {
-    text.push('  one run on a side: what differs below may be a run that went another way, not the outcome');
+    text.push(`  ${SINGLE}`);
   }
   // A region crossed with no line is one a run recorded without cadence, or drained after a drain ran past its bound; the record does not say which.
   const rows: [string, string[]][] = [
-    ['charged to an earlier line when it threw', []],
-    ['charged to a later line when it threw', []],
-    ['no line recorded only when it threw', []],
-    ['no line recorded only when it passed', []],
-    ['charged to a hook only when it threw', []],
-    ['charged to a hook only when it passed', []],
-    ['reached only when it passed', comparison.onlyPassed.map(regionText)],
-    ['reached only when it threw', comparison.onlyThrew.map(regionText)],
+    ...MOVED.map((heading): [string, string[]] => [heading, comparison.moved.filter((moved) => movedHeading(moved) === heading).map(movedText)]),
+    [ONLY_PASSED, comparison.onlyPassed.map(regionText)],
+    [ONLY_THREW, comparison.onlyThrew.map(regionText)],
   ];
-  for (const { region, passed, threw } of comparison.moved) {
-    const row = threw.line === undefined ? 2
-      : passed.line === undefined ? 3
-      : threw.line < passed.line ? 0
-      : threw.line > passed.line ? 1
-      : threw.hook ? 4 : 5;
-    rows[row]![1].push(`${regionText(region)}  ${chargeText(passed)} when it passed, ${chargeText(threw)} when it threw`);
-  }
   for (const [heading, listed] of rows) {
     if (listed.length === 0) continue;
     text.push('', `  ${heading}, on every run:`);
@@ -101,23 +88,9 @@ export function formatOutcomes(comparison: OutcomeComparison, format: 'text' | '
     if (listed.length > LISTED) text.push(`    and ${listed.length - LISTED} more regions`);
   }
   if (rows.every(([, listed]) => listed.length === 0)) {
-    text.push('', '  nothing separates the outcomes: whatever differs between them differs between runs of one outcome too');
+    text.push('', `  ${NOTHING_SEPARATES}`);
   }
-  if (comparison.unsteady > 0) {
-    text.push('', `  left out, because they differ between runs of one outcome as well: ${comparison.unsteady} ${comparison.unsteady === 1 ? 'region' : 'regions'}`);
-  }
+  const unsteady = unsteadyText(comparison.unsteady);
+  if (unsteady !== undefined) text.push('', `  ${unsteady}`);
   return `${text.join('\n')}\n`;
 }
-
-/** A region as one line: its name, its file and lines, and the arm it is. */
-export function regionText({ file, name, path, startLine, endLine }: OutcomeRegion): string {
-  const where = `${name === '' ? '(top level)' : name}  ${file}:${lines(startLine, endLine)}`;
-  return path === 'entry' || path === 'module' ? where : `${where}, ${armWords(path)}`;
-}
-
-function chargeText({ line, hook }: Charge): string {
-  if (line === undefined) return 'no line recorded';
-  const at = line === 0 ? 'before the first line' : `line ${line}`;
-  return hook ? `${at}, in a hook` : at;
-}
-

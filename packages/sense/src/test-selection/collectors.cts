@@ -20,17 +20,17 @@ import journals = require('./journal-format.cjs');
 import eyesFrames = require('./eyes-frame.cjs');
 import preconditions = require('./case-preconditions.cjs');
 import presence = require('./presence.cjs');
-import probeCuts = require('../instrument/probe-cuts.cjs');
-import probeLog = require('../instrument/probe-log.cjs');
-import probeSet = require('../instrument/probe-set.cjs');
-import storyListen = require('../instrument/story-listen.cjs');
+import realm = require('./collector-realm.cjs');
 import storyTap = require('../instrument/story-tap.cjs');
+import storyListen = require('../instrument/story-listen.cjs');
 import stories = require('../story/format.cjs');
 import type { ModuleId } from '../instrument/index.js';
 import type { JourneyTrace } from './journey.js';
 
-type Engine = ReturnType<typeof probeLog.createEngine>;
+type Engine = ReturnType<typeof realm.attach>;
 type Bucket = ReturnType<Engine['open']>;
+type Holder = Parameters<typeof realm.attach>[0];
+const { AMBIENT, attach, taken } = realm;
 type View = ReturnType<Engine['read']>;
 type Presence = ReturnType<typeof presence.presenceOf>;
 const { presenceOf, foldInto } = presence;
@@ -67,96 +67,11 @@ interface Collector {
   registered(): readonly ModuleId[];
 }
 
-/** What a case frame calls the bucket no case owns; mirrors `AMBIENT` in `cases.ts`. */
-const AMBIENT = '';
-
-/** Where {@link preload} leaves the bucket it logs into, for the first collector to take. */
-const LOADING = Symbol.for('variance-authority.test-selection.loading');
-
-interface Holder {
-  __VA__?: unknown;
-  [LOADING]?: Bucket;
-}
-
 /** Where the runner half of the seam finds the scope; mirrors `CASE_SCOPE` in `cases.ts`. */
 const CASE_SCOPE = Symbol.for('variance-authority.test-selection.cases');
 
 /** Where a runner's environment leaves the application's tracing; mirrors `TRACE` in `jest-runtime.cts`. */
 const TRACE = Symbol.for('variance-authority.test-selection.trace');
-
-/**
- * The realm's engine, made and installed if this is the first collector in it.
- *
- * Exported for a host that loads instrumented modules before its first
- * collector exists: `runner.ts` installs the engine when it registers its
- * module hooks, and every probe that fires before a file is observed writes
- * into the idle bucket rather than into a missing root. A host that loads them
- * for the file it is about to run calls {@link preload} instead.
- *
- * Vitest without isolation evaluates this once per test file in one realm, and
- * every module the first file evaluated has already read the root and keeps it.
- * So a later file writes into the same engine through buckets of its own. The
- * two kinds of engine differ in whether the root asks an async scope on every
- * probe, which a realm decides once. So is whether a story is taped: the tap
- * is the root, and a module loaded before it would never write to it.
- */
-function attach(holder: Holder, continuations: boolean, story = false): Engine {
-  const found = probeLog.engineOf(holder.__VA__);
-  if (found !== undefined) {
-    if (found.scoped !== continuations) {
-      throw new Error(
-        'variance-authority: this realm is already recording ' +
-          (found.scoped ? 'with' : 'without') +
-          ' continuations, and a module keeps the recording it first found.',
-      );
-    }
-    if (story && storyTap.tapOf(holder.__VA__) === undefined) {
-      throw new Error(
-        'variance-authority: this realm was recording before stories were asked for, and a module ' +
-          'keeps the recording it first found, so a story would miss every module loaded before now.',
-      );
-    }
-    return found;
-  }
-  const engine = probeLog.createEngine(continuations, probeSet.probeSet, probeCuts.createCuts(holder));
-  holder.__VA__ = story ? storyTap.createTap(engine, storyTap.TAPE_LIMIT).root : engine.root;
-  return engine;
-}
-
-/**
- * The realm's engine, installed ahead of the first collector and logging into
- * a bucket that collector takes as the one its file loaded into.
- *
- * For a host that loads instrumented modules on behalf of the test file it is
- * about to run. Vitest imports the case runner, then the `snapshotSerializers`
- * and `diff` files, and only then the setup module a collector is made in.
- * Under isolation, the default, a worker loads them for the one file it runs,
- * so what they evaluate is part of loading that file as much as a setup file's
- * imports are: a change to the top level of a module they import fails the
- * file whether or not any case of it prints through the serializer. In the
- * idle bucket nothing would read it, and no file would be credited with it.
- *
- * Only a realm this call starts gets the bucket: in one already recording, a
- * collector may be writing now, and switching buckets under it would take
- * what loads next away from its file.
- */
-function preload(holder: Holder, continuations: boolean, story = false): Engine {
-  const fresh = probeLog.engineOf(holder.__VA__) === undefined;
-  const engine = attach(holder, continuations, story);
-  if (fresh) {
-    const bucket = engine.open(AMBIENT);
-    engine.use(bucket);
-    holder[LOADING] = bucket;
-  }
-  return engine;
-}
-
-/** The bucket {@link preload} opened, handed to the first collector that asks and to no other. */
-function taken(holder: Holder): Bucket | undefined {
-  const bucket = holder[LOADING];
-  delete holder[LOADING];
-  return bucket;
-}
 
 /**
  * The coordinate is `file\0declaration path\0ordinal`; a reader knows a case by
@@ -274,7 +189,9 @@ function scoped(
     // Read before the bucket closes: the case's end is its last statement's.
     const times = cuts?.times(bucket);
     const view = engine.close(bucket);
-    const settled = stopped.get(bucket.key);
+    // Work that outlived its case did not settle it again: a second settling is a second attempt.
+    const settled = outliving.get(bucket.key) === bucket ? undefined : stopped.get(bucket.key);
+    if (outliving.get(bucket.key) === bucket) outliving.delete(bucket.key);
     const journey = journeys.get(bucket.key);
     // What the case said it arranged and what the code read in it; the file's
     // own bucket is no case.
@@ -290,6 +207,14 @@ function scoped(
     frames.push(journals.encodeLog(heard === undefined ? owner : caseOwner.packHeard(owner, heard), view));
     foldInto(union, view);
     return view;
+  };
+  // Per case, the bucket of work that outlived its settled attempt, apart from
+  // the bucket of any attempt running now, and written before that attempt is:
+  // a frame that settles nothing joins the attempt written before it.
+  const outliving = new Map<string, Bucket>();
+  const writeOutlived = (key: string): void => {
+    const left = outliving.get(key);
+    if (left !== undefined) close(left, key);
   };
   const bucketFor = (key: string): Bucket => {
     let bucket = buckets.get(key);
@@ -327,8 +252,12 @@ function scoped(
       if (!bucket.closed) return bucket;
       // Its bucket is written already, so the late work opens a second under
       // the same key, and the reader joins the two frames into one case.
-      const again = bucketFor(bucket.key);
-      again.open = false;
+      let again = outliving.get(bucket.key);
+      if (again === undefined) {
+        again = engine.open(bucket.key);
+        again.open = false;
+        outliving.set(bucket.key, again);
+      }
       return again;
     });
   }
@@ -363,7 +292,10 @@ function scoped(
       current = ambient;
       engine.use(ambient);
     }
-    if (!bucket.closed) close(bucket, bucket.key);
+    if (!bucket.closed) {
+      writeOutlived(bucket.key);
+      close(bucket, bucket.key);
+    }
     if (tap === undefined || bucket.key === AMBIENT) return;
     // A case's story is its attempt, the hooks after its body with it: where
     // the runner said an attempt began, the story waits for it to end.
@@ -386,25 +318,50 @@ function scoped(
   // A case is over when its body settles, not when it returns: an async case
   // returns a promise at its first await and everything past that await is
   // still the case. A synchronous one has no promise and is over on return.
+  // A body the runner gave up on settles no attempt when it settles at last:
+  // its attempt ended where the retry began.
+  const settled = (bucket: Bucket, stop: boolean): void => {
+    if (abandoned.has(bucket)) return;
+    stopped.set(bucket.key, stop);
+    release(bucket);
+  };
   const settling = <Result,>(bucket: Bucket, body: () => Result): Result => {
     let answered: Result;
     try {
       answered = body();
     } catch (thrown) {
-      stopped.set(bucket.key, true);
-      release(bucket);
+      settled(bucket, true);
       throw thrown;
     }
     const thenable = answered as { then?: unknown } | null | undefined;
     if (thenable == null || typeof thenable.then !== 'function') {
-      stopped.set(bucket.key, false);
-      release(bucket);
+      settled(bucket, false);
       return answered;
     }
     return (answered as unknown as Promise<unknown>).then(
-      (value) => { stopped.set(bucket.key, false); release(bucket); return value; },
-      (thrown: unknown) => { stopped.set(bucket.key, true); release(bucket); throw thrown; },
+      (value) => { settled(bucket, false); return value; },
+      (thrown: unknown) => { settled(bucket, true); throw thrown; },
     ) as unknown as Result;
+  };
+  // Where the runner said an attempt began, a case whose body is still open
+  // from the attempt before was given up on: it stopped there, and its frame
+  // is written apart from the retry's. Jest says no such edge, so a body it
+  // timed out and retried joins its retry, and the fold splits by settling.
+  const abandoned = new WeakSet<Bucket>();
+  let begun = false;
+  const abandon = (key: string): void => {
+    const left = buckets.get(key);
+    if (left === undefined || !left.open || key === AMBIENT) return;
+    abandoned.add(left);
+    stopped.set(key, true);
+    left.open = false;
+    inFlight.delete(left);
+    if (current === left) {
+      current = ambient;
+      engine.use(ambient);
+    }
+    writeOutlived(key);
+    close(left, key);
   };
   const enter = <Result,>(key: string, body: () => Result, token?: unknown): Result => {
     recorder.entered(key, token);
@@ -416,6 +373,9 @@ function scoped(
       engine.use(ambient);
       return body();
     }
+    if (begun) abandon(key);
+    begun = false;
+    writeOutlived(key);
     const bucket = bucketFor(key);
     bucket.open = true;
     cuts?.time(bucket);
@@ -446,6 +406,7 @@ function scoped(
   const begin = (token?: unknown): void => {
     attempted();
     ended();
+    begun = true;
     owed = [];
     recorder.begin(token);
     attention?.scope.begin();
@@ -481,8 +442,10 @@ function scoped(
         // timed it out and moved on, and its journey stopped where it stood.
         // The file's own bucket is no case, and has nothing to settle.
         if (bucket.open && key !== AMBIENT) stopped.set(key, true);
+        writeOutlived(key);
         close(bucket, key === AMBIENT ? ambientKey(testFile) : key);
       }
+      for (const key of outliving.keys()) writeOutlived(key);
       recorder.finish();
       return { modules: union, frames: tangled ? undefined : frames };
     },
@@ -491,4 +454,4 @@ function scoped(
   };
 }
 
-export = { attach, preload, flat, scoped, presenceOf, foldInto };
+export = { flat, scoped, presenceOf, foldInto };

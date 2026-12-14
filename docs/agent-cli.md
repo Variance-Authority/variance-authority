@@ -403,6 +403,40 @@ attempt failed with only under
 died before the runner said how it ended reads `ended unreported`. The
 attempts are what the one run recorded.
 
+The record keeps what each attempt of a retried case reached, so under its
+attempts a case is listed with what told its runs that passed from those that
+threw, the attempts among them: a region only one side reached, or one both reached but charged
+to a different line of the test. Each is the first in file and line order, with
+a count of the rest, and the command that lists them all:
+
+```text
+  src/checkout/total.test.ts  total > pays once
+    attempt 1  failed  src/checkout/total.test.ts:9  expected 0 to be 3
+    attempt 2  passed
+    one run on a side: what differs below may be a run that went another way, not the outcome
+    reached only when it threw: cachedRate  src/checkout/total.ts:4-6
+    reached only when it passed: fetchRate  src/checkout/total.ts:12-15
+    compare them: variance story --compare outcome --file src/checkout/total.test.ts --name 'total > pays once'
+```
+
+What one side reached and the other did not is the likely cause. The comparison
+reads the case's earlier runs the record still keeps beside the attempts, and
+a region that differs between runs of one end is left out and counted. Where
+an end has one run, as one retry with no earlier run has, the first line under
+the attempts says so: a region can be listed that another run of that end
+would not reach. Where each end has two runs or more, earlier ones included,
+the line is not printed. Runs that no region and no test-line charge separates
+say so, and name `VARIANCE_AUTHORITY_STORY=1`: run the test with it to
+record the order of what each attempt did, and the same command compares the
+stories. Under Jest, an attempt the runner gave up on at its timeout is not
+told from its retry, because Jest does not say where a retry begins; Vitest,
+Rstest and Playwright do, and keep it apart. Where the attempts were not kept apart, what the line names comes from
+the earlier runs alone, and no line is printed where those hold no run of
+each end. A test whose run reached code past a process boundary, a server
+its requests reached, keeps its attempts joined the same way: that code is in
+none of them apart. The attempts are kept apart where the runner lands its own run; a
+record landed from shards by `variance journeys <shards…>` keeps their union, as before.
+
 The record also keeps the earlier runs of a case that ran again over the same
 code, such as a test run again before any file it reads changed. A case that passed in one of those
 runs and threw in another is listed after the attempts, with how many runs read

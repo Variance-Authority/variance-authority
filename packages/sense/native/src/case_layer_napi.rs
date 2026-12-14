@@ -140,10 +140,11 @@ pub struct CaseRunLaid {
 /// the record's, off the JavaScript thread, so the caller lays the coverage
 /// meanwhile. `edits` holds every module the run recorded from another text
 /// than `same_text` names, read before; `kept` is the record's readings
-/// section and `inputs` each test file's inputs as `[file, digest]`.
+/// section, `inputs` each test file's inputs as `[file, digest]`, and
+/// `attempts` the readings of each attempt of the cases the run retried.
 /// bound: the modules one run recorded and its test files
 #[napi(ts_return_type = "Promise<CaseRunLaid>")]
-pub fn lay_case_run(previous: Option<Buffer>, fresh: Buffer, files: CaseRunFiles, edits: Vec<CaseGivenEdit>, kept: Option<Buffer>, inputs: Option<Vec<Vec<String>>>) -> napi::Result<AsyncTask<OffThread<CaseRunLaid>>> {
+pub fn lay_case_run(previous: Option<Buffer>, fresh: Buffer, files: CaseRunFiles, edits: Vec<CaseGivenEdit>, kept: Option<Buffer>, inputs: Option<Vec<Vec<String>>>, attempts: Option<Buffer>) -> napi::Result<AsyncTask<OffThread<CaseRunLaid>>> {
     let inputs = inputs
         .map(|pairs| pairs.into_iter().map(|pair| match <[String; 2]>::try_from(pair) {
             Ok([file, digest]) => Ok((file, digest)),
@@ -152,6 +153,7 @@ pub fn lay_case_run(previous: Option<Buffer>, fresh: Buffer, files: CaseRunFiles
         .transpose()?;
     let edits: FxHashMap<String, Result<Option<Edit>, String>> = edits.into_iter().map(|given| (given.file, match given.error { Some(error) => Err(error), None => Ok(given.edit.map(edit_of)) })).collect();
     let (previous, fresh, base, kept) = (previous.map(|bytes| bytes.to_vec()), fresh.to_vec(), files.base.map(|bytes| bytes.to_vec()), kept.map(|bytes| bytes.to_vec()));
+    let attempts = attempts.map(|bytes| bytes.to_vec());
     let same: Vec<String> = files.same_text.unwrap_or_default();
     let (ran, finished, present, same_before_text) = (files.ran, files.finished, present_of(files.present_under, files.present_among), files.same_before_text);
     let before = files.before;
@@ -165,7 +167,7 @@ pub fn lay_case_run(previous: Option<Buffer>, fresh: Buffer, files: CaseRunFiles
             same_before_text: same_before_text.map(|files| files.into_iter().collect::<FxHashSet<_>>()),
         };
         // The readings read the record's and the run's indexes while the run is laid, and the landed one once it is.
-        let run = Run { fresh: &fresh, announced: Announced::OfFiles(laid.ran.iter().cloned().collect()), same: same.into_iter().collect(), inputs };
+        let run = Run { fresh: &fresh, announced: Announced::OfFiles(laid.ran.iter().cloned().collect()), same: same.into_iter().collect(), inputs, attempts: attempts.as_deref() };
         let ((layers, _), readings) = case_readings_lay::lay_while(
             kept.as_deref(),
             previous.as_deref(),

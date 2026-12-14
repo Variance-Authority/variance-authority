@@ -8,6 +8,7 @@ use crate::case_id::{self, CaseIds};
 use crate::case_owner::{self, journey_of, project_of, project_path, unpack_case};
 use crate::case_said::{self, Heard};
 use crate::case_times;
+use crate::journey::case_attempts::{attempts_of, Attempt};
 use crate::journal_files::{head_of, listed};
 use crate::journal_scan::{self, replay, replay_part, Visitor};
 use crate::order;
@@ -91,6 +92,9 @@ pub struct CaseDetail {
     /// The cases that watched through Eyes, in the order they first did, each
     /// with the attempts and journal text it handed over.
     pub looked: Vec<(u32, Vec<(f64, String)>)>,
+    /// The cases that settled more than once, by row, each attempt's frames
+    /// apart: [`attempts_of`].
+    pub retried: Vec<(u32, Vec<Attempt>)>,
 }
 
 /// What [`CaseDetail`] gathers of one case before the cases are ordered.
@@ -132,6 +136,8 @@ struct Coordinate {
     heard: Option<Heard>,
     /// Every frame written under this coordinate, in replay order.
     frames: Vec<usize>,
+    /// How each of `frames` settled.
+    settles: Vec<u8>,
     detail: Detail,
 }
 
@@ -191,6 +197,7 @@ fn inspect_with(directory: &Path, root: &Path, parts: &[String], detailed: bool)
             times: Vec::with_capacity(ordered.len()),
             lined: lined.contains(&true).then_some(lined),
             looked: visitor.looked.into_iter().map(|(at, rows)| (row_of[at], rows)).collect(),
+            retried: Vec::new(),
         }
     });
 
@@ -202,6 +209,9 @@ fn inspect_with(directory: &Path, root: &Path, parts: &[String], detailed: bool)
         if let Some(detail) = detail.as_mut() {
             detail.limits.push(coordinate.detail.limit);
             detail.times.push(coordinate.detail.times);
+            if let Some(attempts) = attempts_of(&coordinate.frames, &coordinate.settles) {
+                detail.retried.push((at as u32, attempts));
+            }
         }
         for frame in coordinate.frames {
             frame_tests[frame] = at as u32;
@@ -354,6 +364,7 @@ impl<'a> InspectVisitor<'a> {
             let (at, was_held) = self.held(key, coordinate.settled);
             let held = &mut self.coordinates[at];
             held.frames.extend(coordinate.frames.iter().map(|frame| frame + offset));
+            held.settles.extend(coordinate.settles);
             if was_held {
                 held.settled = settled_across(held.settled, coordinate.settled);
                 held.heard = case_said::join(held.heard.take(), coordinate.heard);
@@ -401,6 +412,7 @@ impl<'a> InspectVisitor<'a> {
             journeys: Vec::new(),
             heard: None,
             frames: Vec::new(),
+            settles: Vec::new(),
             detail: Detail::default(),
         });
         (at, false)
@@ -423,6 +435,7 @@ impl Visitor for InspectVisitor<'_> {
         let detailed = self.detailed;
         let coordinate = &mut self.coordinates[at];
         coordinate.frames.push(self.frame);
+        coordinate.settles.push(settled);
         if was_held {
             coordinate.settled = settled_across(coordinate.settled, settled);
         }

@@ -8,11 +8,11 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { aroundText, recordedCommit } from '@variance-authority/sense/test-selection';
-import { recordedStatements, STORY_VARIABLE, type Declaration, type RecordedExplanation, type Statement, type StoryEntry } from '@variance-authority/sense/story';
+import { recordedStatements, regionText, STORY_VARIABLE, type Declaration, type RecordedExplanation, type Statement, type StoryEntry } from '@variance-authority/sense/story';
 import { packageName, packageOf } from '../package-home.js';
 import { caseRanOver } from './case-ran-over.js';
 import { LISTED } from './story-compare.js';
-import { regionText, untapedCase } from './story-outcomes.js';
+import { untapedCase } from './story-outcomes.js';
 
 /** A statement with its source text, as the checkout holds the line. */
 export interface ExplainedStatement extends Statement {

@@ -40,6 +40,7 @@ import storyFormat from '../story/format.cjs';
 import caseOwner from './case-owner.cjs';
 import { captureModule, placeModule } from './captured-modules.js';
 import { saidSite } from './case-said.js';
+import realm from './collector-realm.cjs';
 import collectors from './collectors.cjs';
 import { evaluatedCut } from './cut-map.js';
 import journalFormat from './journal-format.cjs';
@@ -281,7 +282,7 @@ export interface RegisterRecordingOptions {
 export function registerRecording(options: RegisterRecordingOptions = {}): ModuleHooks | undefined {
   const recording = carried();
   if (recording === undefined) return undefined;
-  collectors.attach(globalThis as { __VA__?: unknown }, recording.continuations, recording.story !== undefined);
+  realm.attach(globalThis as { __VA__?: unknown }, recording.continuations, recording.story !== undefined);
   const include = options.include ?? ((file: string) => insideRoot(recording.root, file) && defaultInclude(file));
   return registerHooks({
     load(url, context, nextLoad) {
