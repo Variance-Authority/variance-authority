@@ -31,7 +31,15 @@ pub struct RustEntered {
     pub ordinals: Uint32Array,
 }
 
-/// For each test, in order, the files under `root` its run entered.
+#[napi(object)]
+pub struct RustCoverage {
+    /// Counter-backed regions per test, or `None` when its profiles cannot be read.
+    pub entered: Vec<Option<Vec<RustEntered>>>,
+    /// Regions kept for file selection because compiling an executable can depend on them.
+    pub inputs: Vec<RustEntered>,
+}
+
+/// The runtime regions each test entered, and compilation inputs for its test file.
 ///
 /// A test's profiles are its own process's first, then those of the processes
 /// it started, whose counts add to its own. `binaries` are the instrumented
@@ -44,12 +52,10 @@ pub struct RustEntered {
 /// entered is not known.
 ///
 /// `compiled` are the Rust files the tests' target was compiled from, its own
-/// crate's and those of the workspace crates it links, and `launched` those the
-/// binaries a test may start were. What runs as a crate compiles, a `const` or
-/// a macro, counts nothing, so each test is charged the root of every file it
-/// was compiled from, and of every file a binary it started was, and each
-/// region of such a file the coverage map holds no function of, as a file a
-/// crate includes as text: an edit there selects every test it was compiled for.
+/// crate's and those of the workspace crates it links. `launched` carries inputs
+/// of binaries a test may start. Where a readable run exists, the file's selection
+/// also takes the roots of these inputs, including launched inputs if one ran.
+/// Inputs with no mapped function are charged whole, as with a compile-time `const`.
 #[napi(js_name = "rustCoverage", catch_unwind)]
 pub fn rust_coverage(
     binaries: Vec<String>,
@@ -57,17 +63,15 @@ pub fn rust_coverage(
     root: String,
     compiled: Vec<String>,
     launched: Vec<String>,
-) -> napi::Result<Vec<Option<Vec<RustEntered>>>> {
+) -> napi::Result<RustCoverage> {
     let counted: Vec<Option<Counts>> = profiles.par_iter().map(|profiles| Counts::read_all(profiles)).collect();
     let Some(version) = counted.iter().flatten().map(|counts| counts.version).next() else {
-        return Ok(counted.iter().map(|_| None).collect());
+        return Ok(RustCoverage { entered: counted.iter().map(|_| None).collect(), inputs: Vec::new() });
     };
     let map = Map::read(&binaries, version, Path::new(&root), &compiled, &launched)?;
-    Ok(counted
-        .par_iter()
-        .zip(&profiles)
-        .map(|(counts, profiles)| counts.as_ref().map(|counts| map.entered(counts, profiles.len() > 1)))
-        .collect())
+    let started = counted.iter().zip(&profiles).any(|(counts, profiles)| counts.is_some() && profiles.len() > 1);
+    let entered = counted.par_iter().map(|counts| counts.as_ref().map(|counts| map.entered(counts))).collect();
+    Ok(RustCoverage { entered, inputs: map.inputs(started) })
 }
 
 /// One profile's counters, by the function they count: its name hash and its hash.
@@ -212,11 +216,16 @@ impl Map {
         Map { files: std::mem::take(files), functions, compiled, launched }
     }
 
-    fn entered(&self, counts: &Counts, started: bool) -> Vec<RustEntered> {
+    fn inputs(&self, started: bool) -> Vec<RustEntered> {
         let mut ordinals: Vec<Vec<u32>> = vec![Vec::new(); self.files.len()];
         for (file, charged) in self.compiled.iter().chain(if started { &self.launched[..] } else { &[] }) {
             ordinals[*file].extend(charged);
         }
+        self.pack(ordinals)
+    }
+
+    fn entered(&self, counts: &Counts) -> Vec<RustEntered> {
+        let mut ordinals: Vec<Vec<u32>> = vec![Vec::new(); self.files.len()];
         for function in &self.functions {
             let Some(counters) = counts.functions.get(&function.key) else { continue };
             let mut values = vec![None; function.expressions.len()];
@@ -228,6 +237,10 @@ impl Map {
                 }
             }
         }
+        self.pack(ordinals)
+    }
+
+    fn pack(&self, ordinals: Vec<Vec<u32>>) -> Vec<RustEntered> {
         let mut entered: Vec<RustEntered> = ordinals
             .into_iter()
             .enumerate()
@@ -328,8 +341,9 @@ mod tests {
         let entered = rust_coverage(Vec::new(), profiles, "/".into(), Vec::new(), Vec::new());
         std::fs::remove_file(&empty).ok();
         let entered = entered.expect("an unreadable profile is no error");
-        assert_eq!(entered.len(), 2);
-        assert!(entered.iter().all(Option::is_none));
+        assert_eq!(entered.entered.len(), 2);
+        assert!(entered.entered.iter().all(Option::is_none));
+        assert!(entered.inputs.is_empty());
     }
 
     // A process of the workspace runs its entry at least, so a profile that counted nothing was not counted:
@@ -358,12 +372,13 @@ mod tests {
         let map = Map::charged(&mut files, &mut at, functions, &root, &[path("counted.rs"), path("uncounted.rs")], &[path("main.rs")]);
         std::fs::remove_dir_all(&root).ok();
         let none = Counts { version: 0, functions: HashMap::new() };
-        let entered = |started| -> Vec<(String, Vec<u32>)> {
-            map.entered(&none, started).into_iter().map(|file| (file.id, file.ordinals.to_vec())).collect()
+        assert!(map.entered(&none).is_empty());
+        let inputs = |started| -> Vec<(String, Vec<u32>)> {
+            map.inputs(started).into_iter().map(|file| (file.id, file.ordinals.to_vec())).collect()
         };
         let id = |name: &str, source: &str| variance_sense_instrument::module_id(name, source);
-        assert_eq!(entered(false), vec![(id("counted.rs", counted), vec![0]), (id("uncounted.rs", uncounted), vec![0, 1, 2])]);
-        assert!(entered(true).contains(&(id("main.rs", binary), vec![0, 1])));
+        assert_eq!(inputs(false), vec![(id("counted.rs", counted), vec![0]), (id("uncounted.rs", uncounted), vec![0, 1, 2])]);
+        assert!(inputs(true).contains(&(id("main.rs", binary), vec![0, 1])));
     }
 
     // As a JavaScript module the reader cannot parse: an edit to it selects every test that entered it.
@@ -383,7 +398,7 @@ mod tests {
             launched: Vec::new(),
         };
         let counts = Counts { version: 0, functions: HashMap::from([((1, 2), vec![1])]) };
-        let entered = map.entered(&counts, false);
+        let entered = map.entered(&counts);
         assert_eq!(entered.len(), 1);
         assert_eq!(entered[0].id, variance_sense_instrument::module_id("broken.rs", source));
         assert_eq!(entered[0].ordinals.to_vec(), vec![0]);

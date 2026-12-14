@@ -207,3 +207,15 @@ export interface NativeCaseCut {
   readonly blocks: NativeJourneyModule['blocks'];
   readonly owners: readonly number[];
 }
+
+interface NativeRustRegion {
+  readonly id: string;
+  readonly ordinals: Uint32Array;
+}
+
+/** Cargo's observed reach by test and its compilation inputs by test file. */
+export interface NativeRustCoverage {
+  /** One entry per profile group. A missing, empty or cut-short profile leaves its case unknown. */
+  readonly entered: readonly (readonly NativeRustRegion[] | null)[];
+  readonly inputs: readonly NativeRustRegion[];
+}
