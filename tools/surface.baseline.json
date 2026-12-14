@@ -3436,6 +3436,7 @@
         "FileReferences": "interface",
         "FunctionStates": "interface",
         "FunctionValues": "interface",
+        "GRADES": "const",
         "GROW_KINDS": "const",
         "Git": "type",
         "GrammarAxis": "interface",
