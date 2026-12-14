@@ -247,13 +247,13 @@ describe('variance proves', () => {
     expect(answered.out).toBe('');
   });
 
-  it('asked for a whole test file whose every test two suites recorded, refuses it and says why of each', async () => {
+  it.each([false, true])('refuses to choose between suites holding the same case (explicit name: %s)', async (named) => {
     await recorded({}, ['one', 'two']);
 
-    const answered = await run(['proves', '--file', 'test/total.check.mjs', '--', ...records('adds', 'test/total.check.mjs')]);
+    const answered = await run(['proves', '--file', 'test/total.check.mjs', ...(named ? ['--name', 'adds'] : []), '--', ...records('adds', 'test/total.check.mjs')]);
 
     expect([answered.code, answered.out]).toEqual([EXIT_OPERATOR, '']);
-    expect(answered.err).toContain('no test of test/total.check.mjs can be asked: adds: more than one suite recorded the test');
+    expect(answered.err).toContain(named ? 'more than one suite recorded the test' : 'no test of test/total.check.mjs can be asked: adds: more than one suite recorded the test');
   });
 
   it.each([false, true])('judges a recorded break and names an unreadable sibling suite (sibling re-recorded: %s)', async (rerecorded) => {
@@ -271,6 +271,20 @@ describe('variance proves', () => {
     expect(answered.out).toContain('  unit: the recording at');
     expect(answered.out).toContain('the run that wrote it instrumented no module');
     expect(snapshot(root)).toEqual(before);
+  });
+
+  it('uses the exact readable case beside a similarly named case and an unreadable sibling suite', async () => {
+    const root = await recorded({}, ['integration', 'browser', 'unit']);
+    caseOnlyUnit(root);
+    const file = 'test/total.check.mjs';
+    const [node, ...recordSimilar] = records('adds again', file, { suite: 'browser' });
+    await promisify(execFile)(node!, recordSimilar, { cwd: root });
+
+    const answer = await run(['proves', '--file', file, '--name', 'adds', '--source', 'src/total.mjs', '--', ...records('adds', file, { suite: 'integration' })]);
+
+    expect([answer.code, answer.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answer.out).toContain('function total  returns nothing  1/1 failed');
+    expect(answer.out).toContain('  unit: the recording at');
   });
 
   it('explains why there is no verdict when every suite has unreadable coverage', async () => {

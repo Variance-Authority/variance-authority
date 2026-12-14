@@ -199,10 +199,11 @@ export function enteredRegions(
   const read = eachTestRan(root, file, names, { reportCaseOnly: true });
   const unread = read.flatMap(({ suite, unread }) => unread === undefined ? [] : [suite === undefined ? unread : `${suite}: ${unread}`]);
   const suites = read.filter((suite) => suite.unread === undefined);
-  const named = names.map((name, at) => suites.filter(({ ran }) => {
-    const test = ran[at]!.test;
-    return test != null && (matching === 'query' || test.name === name);
-  }));
+  const named = names.map((name, at) => {
+    const candidates = suites.filter(({ ran }) => ran[at]!.test != null);
+    const exact = candidates.filter(({ ran }) => ran[at]!.test?.name === name);
+    return matching === 'exact' || exact.length > 0 ? exact : candidates;
+  });
   // Each suite's recording read for the tests it alone recorded.
   const answered = new Map(
     suites.flatMap((suite) => {
