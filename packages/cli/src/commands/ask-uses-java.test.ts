@@ -382,14 +382,17 @@ describe('variance ask uses over an import of a member of a Java type', () => {
     expect(out).toMatch(/^app\/src\/main\/kotlin\/q\/KtUser\.kt:3$/m);
   });
 
-  it('does not count a member read through an imported nested type for the enclosing type', async () => {
+  it('counts a member read through an imported nested type for the nested type, not the enclosing type', async () => {
     checkout(ENCLOSING);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
     const { code, out } = await run(['ask', 'uses', '--name', 'MAX_PAGE', '--file', 'lib/src/main/java/p/Limits.java']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain('lib/src/main/java/p/Limits.java:4 — Limits\n');
-    expect(out).not.toContain('NestedUser.java');
+    expect(out).toContain(
+      '`Limits.PagedReadLimits.MAX_PAGE`, declared at lib/src/main/java/p/Limits.java:6, is used in 1 place:\n\napp/src/main/java/q/NestedUser.java:3 — read\n',
+    );
+    expect(out).toContain('No line uses `MAX_PAGE` through a value whose type is written as `Limits` at lib/src/main/java/p/Limits.java:4.');
   });
 
   it('does not call a static import of a member unused when its lines are not indexed', async () => {

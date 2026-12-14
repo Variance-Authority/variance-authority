@@ -111,7 +111,7 @@ fn a_method_reference_uses_the_member_it_names() {
     let source = "import rt.Ledger;\nclass A {\n  Ledger ledger;\n  void run(java.util.List all) {\n    all.forEach(ledger::post);\n    all.map(Ledger::open);\n    all.map(Ledger::new);\n  }\n}\n";
     let (_, members) = read(source);
     assert_eq!(own(source, "Ledger"), vec![3, 6, 7]);
-    assert_eq!(members, vec!["Ledger.post 5 read", "Ledger.open 6 read"]);
+    assert_eq!(members, vec!["java.util.List 4 read", "java.util 4 read", "Ledger.post 5 read", "Ledger.open 6 read"]);
 }
 
 #[test]
@@ -150,8 +150,35 @@ fn an_outer_qualified_type_reads_the_nested_type_wherever_it_is_written() {
 }
 
 #[test]
-fn a_package_qualified_type_reads_no_member_of_its_package() {
+fn a_package_qualified_type_reads_each_part_off_the_path_before_it_which_no_container_is_written_as() {
     let source = "class TypeUser {\n  java.util.List all;\n  p.Limits.Paged full;\n}\n";
     let (_, members) = read(source);
-    assert!(members.is_empty(), "{members:?}");
+    assert_eq!(members, vec!["java.util.List 2 read", "java.util 2 read", "p.Limits.Paged 3 read", "p.Limits 3 read"]);
+}
+
+#[test]
+fn a_type_nested_two_deep_is_read_off_each_type_that_encloses_it_as_a_type_new_and_a_receiver() {
+    let source = "import p.Outer;\nclass User {\n  Outer.Middle.Inner field;\n  Object make() { return new Outer.Middle.Inner(); }\n  int max() { return Outer.Middle.Inner.MAX; }\n  Outer<String>.Middle.Inner generic;\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(
+        members,
+        vec![
+            "Outer.Middle.Inner 3 read",
+            "Outer.Middle 3 read",
+            "Outer.Middle.Inner 4 read",
+            "Outer.Middle 4 read",
+            "Outer.Middle.Inner.MAX 5 read",
+            "Outer.Middle.Inner 5 read",
+            "Outer.Middle 5 read",
+            "Outer.Middle.Inner 6 read",
+            "Outer.Middle 6 read",
+        ]
+    );
+}
+
+#[test]
+fn a_path_through_a_value_or_a_hidden_name_reads_nothing_past_it() {
+    let source = "class A {\n  Ledger ledger;\n  static class Outer {}\n  void run() {\n    ledger.items.post();\n    this.ledger.items.post();\n    Outer.Middle.Inner.MAX = 1;\n  }\n}\n";
+    let (_, members) = read(source);
+    assert_eq!(members, vec!["Ledger.items 5 read", "Ledger.items 6 read"]);
 }
