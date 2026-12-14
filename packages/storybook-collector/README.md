@@ -120,45 +120,32 @@ the contents rather than the directory:
 ### 4. Check the machine, run, accept, run again
 
 ```bash
-variance doctor --config variance.config.json
-variance run --config variance.config.json
+npm exec -- variance doctor --config variance.config.json
+npm exec -- variance run --config variance.config.json
 ```
 
-`doctor` opens a browser, measures the fonts your config asserts, and lists
-which **identities** the baseline root stores — an identity being the digest of
-renderer, engine, platform, device scale factor and fonts that an approved image
-is stored under. It exits `2` when no browser opens or when the root has no
-images this machine could compare against.
-
-The first durable run exits `0` and reports every story `new`. Nothing moved,
-and an image nobody approved is not a pass either. Promote the candidates the run already produced:
+`doctor` opens a browser and checks fonts and stored renderer identities.
+A missing browser requires a setup fix. A different painter can explain a
+difference when the baseline exists. With an empty store, expect `new`
+for each observed story. The first complete run can exit `0` without
+approving a single image.
 
 ```bash
-variance accept --config variance.config.json --all
-variance run --config variance.config.json
+npm exec -- variance report --config variance.config.json --format html > .variance/report.html
 ```
 
-The second run exits `0` and reports every story `unchanged`.
-
-`accept` never renders again — it promotes an image this run produced — and its
-full form is:
-
-```
-variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
-```
-
-Keep `--all` for the first run and for deliberate re-baselines; it does not
-separate a story nobody looked at from one that changed. After setup, name
-subject ids:
+Open `.variance/report.html` and inspect a finished story. If it shows
+the state you intended, use the id on its card in place of the example.
 
 ```bash
-variance accept --config variance.config.json story:checkout--empty story:checkout--one-item
+npm exec -- variance accept --config variance.config.json story:checkout--empty
 ```
 
-`--shape` takes a **fingerprint** — an identifier the report gives every changed
-region, naming *what* changed rather than which screenshots it landed in.
-Accepting one covers every subject where that shape is the whole change, and
-refuses by name any subject where something else changed too.
+Check for `[accepted] story:checkout--empty`. Run `npm exec -- variance run`
+again without changing the preview. The accepted story should now be
+`unchanged`. Other new stories still need review. See the
+[Storybook procedure](https://variance-authority.dev/start/storybook#run-the-first-loop)
+before approving more stories.
 
 ### What you get
 
@@ -186,7 +173,7 @@ For the before, diff and after images per changed story, grouped by cause rather
 than by story:
 
 ```bash
-variance report --config variance.config.json --format html > .variance/report.html
+npm exec -- variance report --config variance.config.json --format html > .variance/report.html
 ```
 
 The page references its images relatively, so write it beside the `report` path

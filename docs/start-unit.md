@@ -246,10 +246,11 @@ export default captureCollector({ directory: CAPTURES });
 
 ### Commit the approved images
 
-`.variance/baselines` is what every later run compares against, so it has to be
-tracked and pushed. A run that cannot read it does not fail: it finds nothing,
-reports every subject `new`, records what is on screen as the new truth, and
-exits `0`.
+Track and push `.variance/baselines` so the next checkout can read your
+approvals. A missing baseline gives `new` and leaves the candidate awaiting
+approval. If the store cannot be read, fix that error before accepting
+anything. An unexpected set of new subjects is a reason to check the path
+and the checkout.
 
 The trap is the wildcard. `.variance/` also stores captures, a report and
 candidate images that genuinely are per-run junk, and a repository that ignores
@@ -268,8 +269,8 @@ A `--save-dev` install puts `variance` in `node_modules/.bin`, so run it through
 
 ```bash
 npx vitest run       # or: npx jest, npx rstest run
-variance doctor --config variance.config.json
-variance run --config variance.config.json
+npm exec -- variance doctor --config variance.config.json
+npm exec -- variance run --config variance.config.json
 ```
 
 `doctor` reports what this machine can do: it opens the browser that will
@@ -286,14 +287,12 @@ Write the HTML report beside the JSON one, because the image links inside it are
 relative to the report:
 
 ```bash
-variance report --config variance.config.json --format html > .variance/report.html
+npm exec -- variance report --config variance.config.json --format html > .variance/report.html
 ```
 
-Open `.variance/report.html` in a browser. It is one self-contained file that
-fetches nothing, so it works the same from your machine or from a CI artifact.
-The top shows which run it is and what painted it; the subjects that need review
-are listed first, grouped by what they have in common when several changed the
-same way.
+Open `.variance/report.html` in a browser. Keep the image directory with
+the report if you download them from CI. Check which run produced the
+candidate and which renderer painted it.
 
 Each subject opens on what changed, cut from both images at their own size, and
 is a picture you can work: the approved image, the difference, and the
@@ -303,17 +302,17 @@ no approved image yet and nothing to compare against — what you are looking at
 is the candidate on its own, and the decision is whether that is what the
 component is supposed to look like.
 
-It is, so approve it:
+If the candidate is correct, approve its id.
 
 ```bash
-variance accept --config variance.config.json button/save
-variance run --config variance.config.json
+npm exec -- variance accept --config variance.config.json button/save
+npm exec -- variance run --config variance.config.json
 ```
 
-`accept` promotes the image this run already produced; it never renders one, so
-there is nothing to regenerate and no reason to re-run the suite. The captures
-stay on disk until the next run of the suite empties the directory, and the rerun
-reads the same ones. It exits `0` and reports `button/save` as `unchanged`.
+Check for `[accepted] button/save` and then `1 unchanged` if it was the
+only subject. The CLI reads the same saved captures again. After changing
+the component, rerun your unit suite to refresh the captures before asking
+the CLI to compare them.
 
 From here the loop is: change the component, run the suite, run `variance run`.
 A run that exits `1` has something for you in the report.

@@ -1,15 +1,12 @@
 # Find out which component changed, and whether anyone changed it
 
-One question picks your guide: which harness already puts the app in the UI
-state you want to review — a Playwright spec, a built Storybook, a served
-route, a jsdom unit test, Vitest browser mode, an Rstest suite, or a mount
-nobody else owns. Whichever row of the table below you land on ends the same
-way: that state gets a baseline image you approved, and a later run that moves
-pixels reports the component that drew them and the `file:line` it was written
-at.
+Use the test, story or route that already displays the UI state you want to
+review. Capture that state, check the image and approve it as the baseline
+for the next comparison.
 
-This page takes one UI state through that loop end to end, so you can see the
-whole review cycle before deciding how much of the suite belongs in it.
+If you already have a report or a failing Playwright assertion,
+[review the first capture](#run-the-first-review-loop). To try the steps
+without an application, [compare two versions of a small page](tutorial-ui-evidence.md).
 
 ## Start from a state something already sets up
 
@@ -21,10 +18,8 @@ served route. Navigation, fixtures, authentication, and readiness stay with that
 harness. [Variance Authority](README.md) either keeps the document for later
 rendering or takes an image the caller already painted.
 
-The recipes below all use **durable retention**: the approved baseline image is
-written to a store and read back by the next run, instead of being rendered and
-thrown away inside a single run. That is what makes the first run report `new`
-and the second report `unchanged`.
+With [durable retention](placement.md), you store the approved baseline
+so later runs can compare the same state against it.
 
 ## The loop you are building
 
@@ -32,8 +27,8 @@ and the second report `unchanged`.
 | --- | --- |
 | The harness puts the app in the intended UI state | Navigation, fixtures, authentication, and readiness stay where they already work. |
 | The first run reports `new` | The subject was captured, and no approved baseline exists yet. |
-| You accept that candidate | `variance accept <subject-id>`, or Playwright's snapshot update flag, promotes exactly the image the run under review produced. It never renders a replacement. |
-| The next run reports `unchanged` | The stored baseline and the new capture were compared, and nothing differs beyond the default policy's tolerance: antialiasing, and a colour change of up to 1%. |
+| You approve the state | The CLI saves the candidate from the report you inspected. A Playwright snapshot update captures the state again and saves that run’s image. |
+| You run the comparison again | For the same state and settings, expect `unchanged`. |
 
 ## Choose who already owns the state
 
@@ -91,48 +86,75 @@ an `unchanged`: fix the boundary the run names.
 
 ## Run the first review loop
 
-Follow your chosen recipe through its first run. With durable retention the
-expected first result is `new`. Accepting an unseen baseline automatically would
-record whatever is on screen as the truth and report green from then on, so
-nothing accepts on your behalf.
+Choose the approval step by where you saw `new`. It means the state has
+no approved baseline yet.
 
-For a Playwright-owned loop the comparison lives inside the existing test. Its
-first assertion fails with `new`; `npx playwright test --update-snapshots=all`
-promotes the candidate that run produced, and the next run reports `unchanged`.
+**In a Playwright test**, `assertUnchanged` fails on the first observation.
+[Review the test and update its snapshot](start-playwright.md#review-accept-and-prove-the-rerun).
+The update runs the test again and saves a fresh capture. Inspect the files
+it wrote, then run that test without the update flag.
 
-For Storybook, route, unit-capture, and custom collectors the CLI owns the loop.
-Run `variance` through your package manager (`yarn variance`, `pnpm exec
-variance`, or a `package.json` script), which finds the installed copy and never
-fetches another:
+**In [Vitest Browser](start-vitest-browser.md#run-the-first-review-loop)**,
+an update saves a fresh capture. The assertion can still fail on that run.
+Check the saved files and run the test without the update flag.
+
+**In [Rstest with a live page](start-rstest.md#in-place-observe-the-page-the-test-is-already-driving)**, inspect the
+page before running the scoped snapshot update. It takes a fresh capture.
+Check the files and rerun normally.
+
+**In a durable CLI report**, including one from deferred unit or Rstest
+captures, keep the report and its images together and go straight to the
+HTML step below. A new run can replace them.
+
+To produce your first report, run these commands from the project where you
+[installed the CLI](../packages/cli/README.md#install) and configured the
+collector. These examples use `variance.config.json` in the current directory
+and `.variance/report.json` as the report path.
 
 ```bash
-variance doctor --config variance.config.json
-variance run --config variance.config.json
+npm exec -- variance doctor
+npm exec -- variance run
 ```
 
-`doctor` checks the environment your config selects, against the machine or CI
-image that will do the comparing. The first durable run reports every
-subject without a baseline as `new`, and exits `0` because nothing moved. Render its report, open it, and copy the id
-of the candidate you want to keep:
+With one new subject, expect `1 new`. The [build gate](gates.md#the-gate)
+can return `0` before you approve anything. Write the HTML beside the JSON
+report.
 
 ```bash
-variance report --config variance.config.json --format html > .variance/report.html
-variance accept --config variance.config.json cart/empty
-variance run --config variance.config.json
+npm exec -- variance report --format html > .variance/report.html
 ```
 
-The rerun exits `0` once the subject is `unchanged`. Keep `accept --all` out of
-unattended workflows: it cannot distinguish a candidate somebody reviewed from
-one nobody opened.
+Open `.variance/report.html` in your browser. Check the image, the state
+and its id. If the image shows a loading screen or the wrong data, fix the
+setup and repeat the capture and review.
+
+When the image is right, replace `cart/empty` with the id you inspected.
+
+```bash
+npm exec -- variance accept cart/empty
+```
+
+Check for `[accepted] cart/empty` or your chosen id. The CLI saves the
+candidate that the report names. If the command refuses it, read the reason
+and correct the problem before you try again.
+
+Run the comparison again without changing the page.
+
+```bash
+npm exec -- variance run
+```
+
+Look for `unchanged` for the state you approved. If you see `new` again,
+check the id and [where the baseline is stored](placement.md).
 
 ## Read what came back
 
 | Result | What you do |
 | --- | --- |
-| `new` | Open the report, check the candidate is the state you meant, and accept that id. |
-| `unchanged` | The subject is through the loop. Add another state, or ask a deeper question below. |
-| `changed` | Open the report at the region it names: it includes the component and the `file:line` that drew it. [Trace the region to source](attribution.md), or [compare across subjects](composition.md) to see whether the same component held elsewhere. |
-| `changed`, with a moved identity first | The baseline was painted under another renderer identity — engine, platform, scale factor, fonts, or stabilization recipe — and the reason names which before any component. Review the diff as you would any other; to stop the machine moving, make the pixels in one fixed place, a pinned local renderer or one you host, or switch to ephemeral retention where both sides are rendered in the same run. See [baseline placement](placement.md) and [stabilization](stabilization.md). |
+| `new` | [Review the first capture](#run-the-first-review-loop) in the tool that produced it. |
+| `unchanged` | The comparison found no difference requiring review. [Check the document and pixels separately](tutorial-ui-evidence.md#read-both-signals) if the markup matters. |
+| `changed` | Read the reason and inspect the difference. Where the report names a component, [trace it to source](attribution.md) or [compare across states](composition.md). A browser accessibility change can have no differing pixels. |
+| `changed`, with a different renderer identity | Check the browser, platform, scale factor, fonts and [stabilization settings](stabilization.md) before accepting the difference. |
 | Collection failure | The run could not read the subject at all, so it has no visual result. Fix the boundary it names. |
 
 ## Choose the next question

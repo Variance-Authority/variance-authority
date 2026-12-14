@@ -25,7 +25,7 @@ npm install --save-dev @variance-authority/cli
 Then, from the crate or the workspace root:
 
 ```bash
-variance cargo --suite unit
+npm exec -- variance cargo --suite unit
 ```
 
 `unit` is a suite you name under `suites` in `variance.config.json` at the
@@ -35,7 +35,7 @@ build. Every test the build lists runs, so a test filter, or a libtest flag
 after a second `--`, is refused.
 
 ```bash
-variance cargo --suite unit -- --workspace --lib --locked
+npm exec -- variance cargo --suite unit -- --workspace --lib --locked
 ```
 
 The command:

@@ -13,7 +13,7 @@ component. [Test selection](selecting.md) uses these records alongside
 ## Install and call
 
 ```bash
-npm install --save-dev @variance-authority/sense
+npm install --save-dev @variance-authority/sense @variance-authority/core
 ```
 
 `updateSourceIndex` brings the checkout's [source index](source-index.md) up to

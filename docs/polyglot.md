@@ -7,13 +7,20 @@ stylesheets, Python, Rust, Java, Kotlin and Swift into one graph.
 
 ## Run the tests a mixed-language change reaches
 
-`variance reach` compares your working tree with the merge base of `HEAD` and
-the Git ref you give `--since`. You can run it before configuring Variance
-Authority or recording any tests. Here the change touches the component and
-the pricing rule.
+Install the CLI in the project first:
 
 ```bash
-variance reach --since origin/main
+npm install --save-dev @variance-authority/cli
+```
+
+`variance reach` compares your working tree with the merge base of `HEAD` and
+the Git ref you give `--since`. After installing the CLI, you can run it before
+configuring Variance Authority or recording tests. The commands below use the
+local CLI through `npm exec`. Here the change touches the component and the
+pricing rule.
+
+```bash
+npm exec -- variance reach --since origin/main
 ```
 
 ```text
@@ -25,11 +32,19 @@ services/pricing/rules.py
 services/pricing/tests/test_rules.py
 ```
 
-One list, two runners:
+One list, two runners. In a shell script, stop if `reach` fails before using
+its output. Run each matched test with its own runner:
 
-```bash
-variance reach --since origin/main | grep '\.test\.tsx$' | xargs -r vitest run
-variance reach --since origin/main | grep '/test_.*\.py$' | xargs -r pytest
+```sh
+#!/bin/sh
+set -eu
+reached=$(npm exec -- variance reach --since origin/main)
+printf '%s\n' "$reached" | while IFS= read -r file; do
+  case "$file" in
+    *.test.tsx) npm exec -- vitest run "$file" ;;
+    */test_*.py) pytest "$file" ;;
+  esac
+done
 ```
 
 The list includes the changed files when their edits can change what runs.

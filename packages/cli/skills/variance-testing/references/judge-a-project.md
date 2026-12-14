@@ -117,12 +117,17 @@ the recording that hands them the broken text.
 | `noticed by code` | Code stopped the test, in the source or on a line of the test, and no check rejected the value: neither strong nor weak |
 | `not broken`, `hung`, `not judged`, `not reached` | Not asked. Never count it as strong or as weak |
 
-**Where `proves` tries no fine breaks**, on the runners
-[its section](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
-names, and wherever it judged nothing, make the fine break by hand in the
-throwaway copy, installed and built on its own so its runs leave this
-checkout's record alone: one condition, operator or value, at a place question
-3 chose. Both kinds of break use the check below.
+**Where `proves` tries no fine breaks** or leaves the result unjudged,
+use a throwaway copy with its own install and build. For each place chosen
+in question 3, run the tests `covering` names for that line. First add a
+throw there and check that the failure points to it. A passing test might
+have missed the edit, expected the throw or caught it. Use a trace or an
+assertion to verify what ran. Leave the result unjudged if you cannot
+confirm the probe worked.
+
+Remove the throw, change one condition, operator or value, then rerun
+the same tests. Rebuild first if they load compiled code. Keep this check
+to the places you chose.
 
 A `survived` row may come from a test that loads built output while `proves`
 broke the source. Use it as a lead for a plain replay. Read the test's imports

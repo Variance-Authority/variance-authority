@@ -123,8 +123,8 @@ where every component resolves to nothing.
 
 `profile` is not a browser name — it is what the collector is able to observe.
 The engine is a separate optional `browser` key (`chromium`, `firefox` or
-`webkit`, defaulting to `chromium`). `retention: "durable"` is what makes a
-first run report `new` and a second report `unchanged`.
+`webkit`, defaulting to `chromium`). With `retention: "durable"` a route
+stays `new` until you approve its candidate.
 
 An id planned by the config with no matching route is reported as a collection
 failure; it is never silently dropped. A route present only in the collector is
@@ -134,17 +134,14 @@ somebody reviews.
 ### 5. Check the machine, then run
 
 ```bash
-variance doctor --config variance.config.json
-variance run --config variance.config.json
+npm exec -- variance doctor --config variance.config.json
+npm exec -- variance run --config variance.config.json
 ```
 
-`npx` because you installed the CLI as a devDependency, so `variance` is not on
-your `PATH`. `doctor` launches the browser and measures the fonts you asserted
-rather than consulting a version table.
-
-The first durable run exits `0` with both routes reported as `new`: nothing moved, and nothing is approved until you accept it. `0` means
-nothing needs review, `1` means the run happened and found something a person
-must decide about, and `2` means the run did not happen as configured.
+`npm exec` runs the locally installed CLI. `doctor` checks the browser and
+fonts. With both routes observed and no baselines, expect `2 new`. The
+[gate](https://variance-authority.dev/docs/gates#the-gate) can return `0`
+before you approve anything.
 
 ### 6. Look at the candidates
 
@@ -152,23 +149,25 @@ Write the report as HTML beside its JSON source, so its relative image links
 still work, and open it:
 
 ```bash
-variance report --config variance.config.json --format html > .variance/report.html
+npm exec -- variance report --config variance.config.json --format html > .variance/report.html
 ```
 
-`report` uses the same exit codes as `run`: it writes the whole report and
-then exits `1` when the report shows something to review. Under `set -e` that
-ends the script, so allow it — `|| true` in a shell recipe, `continue-on-error`
-in a CI step — and read the code from `run` instead.
+Open `.variance/report.html`. Check both routes for the intended contents,
+viewport and readiness. If one is wrong, fix it and review the replacement.
+A reporting job can use `--exit-zero-on-changes` to allow changes while
+still detecting incomplete observations and operational failures.
 
 ### 7. Approve what you meant
 
+If both routes are correct, approve their ids from the same report.
+
 ```bash
-variance accept --config variance.config.json checkout/empty checkout/one-item
-variance run --config variance.config.json
+npm exec -- variance accept --config variance.config.json checkout/empty checkout/one-item
+npm exec -- variance run --config variance.config.json
 ```
 
-`accept` promotes exactly the image the run under review produced; it never
-renders a replacement. The rerun exits `0` and reports `unchanged`.
+Check for `[accepted]` beside each id and then `2 unchanged`. If either
+candidate was refused, read the reason before you retry.
 
 The full signature:
 
@@ -176,15 +175,14 @@ The full signature:
 variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
 ```
 
-`--shape` takes a **fingerprint** — the shape digest the report attaches to each
-changed region — so one decision covers every subject where the same kind of
-difference landed. Keep `--all` out of an unattended job: it does not separate a
-candidate somebody reviewed from one nobody opened.
+`--shape` selects subjects whose entire recorded change matches the named
+fingerprints. [Selection and approval checks](https://variance-authority.dev/docs/ignores#accepting-a-shape-instead-of-silencing-it)
+are separate. Reserve `--all` for a report you reviewed in full.
 
-With `baselines.kind: "directory"`, approval arrives as a commit: the `.png` and
-`.json` under `.variance/baselines` are ordinary tracked files, and the new
-approved image is a diff in the pull request. If your repository ignores
-`.variance/`, exclude its contents rather than the directory:
+With `baselines.kind: "directory"`, commit the approved `.webp` and
+`.json` files under `.variance/baselines` after checking them. If your
+repository ignores `.variance/`, exclude its contents while keeping the
+baseline directory.
 
 ```gitignore
 .variance/*
@@ -233,8 +231,8 @@ approved image is a diff in the pull request. If your repository ignores
 }
 ```
 
-`identity` is the machine the pixels were made on, and it is part of the key a
-baseline is stored under. `cause: true` marks the region the semantic tier named
+`identity` records the environment that painted the image. The comparison
+can name differences between painters. `cause: true` marks the region the semantic tier named
 as a root of the change rather than something the change pushed around.
 `notObserved` lists subjects the run did not observe, with why — absent is not
 empty, because silence about a subject cannot support the sentence "nothing
@@ -485,7 +483,7 @@ Record one run against the probed build, and from then on narrow each run by
 its diff:
 
 ```bash
-variance run --config variance.config.json --since origin/main --suite site
+npm exec -- variance run --config variance.config.json --since origin/main --suite site
 ```
 
 A changed line selects the pages that ran it. A changed file a page named

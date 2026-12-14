@@ -113,12 +113,12 @@ exit that still means the command ran whole.
 
 ## Declare what a suite ignores
 
-A suite can import a file that cannot change any of its results. A unit suite
-under jsdom imports stylesheets and images with its components and paints
-nothing. Without an `ignore`, the graph sends a changed `.css` to every test
-that imports the component. Give such a suite `"ignore": ["**/*.css", "**/*.png"]`,
-with globs from the repository root that match dotfiles; a `!` pattern takes a
-file back out. A matching changed file loses its regions, its import and asset
+A suite can import a file that cannot change any of its results. A jsdom suite
+paints nothing, but an assertion can still read class names or asset values.
+Ignore a specific file only after checking that its contents cannot affect the
+suite, for example when a transform replaces it with a fixed stub. Put that
+path in the suite's `ignore` list as a glob from the repository root; globs
+match dotfiles and a `!` pattern takes a file back out. A matching changed file loses its regions, its import and asset
 edges and its `before`, and `select` lists it under `ignored`. A test still runs
 when the record saw it enter a module with a `/// <depends>` on the file, and a
 `preconditions` entry still runs every test; a declaring module

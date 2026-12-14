@@ -52,14 +52,13 @@ in a repository with none they answer out of what the files themselves export.
 The repository itself does not have to be built and no API site is required.
 Point it at any checkout with `--root`.
 
-Producing a generation scans the checkout; answering one does not. A question
-on the command line answers from the generation `variance index` last
-published, at any age, and does nothing else: no Git status, no look at the
-files an answer rests on, no index written. So after you edit, run `variance
-index`, then ask. Every answer and refusal says when its generation was produced
-and that it may miss later changes, and with no generation the
-question refuses in one line that names `variance index`. The server keeps its
-own expiry, below. The detailed cost model, including why Git's packed objects
+Source questions on the command line read the last published generation.
+Run `variance index` after edits to include new names and imports. Without a
+published generation the refusal names that command. Text searches with
+`grep` and `discover --text` read current file contents, and `uses --consumer`
+checks the file against the index before quoting lines. The MCP server has
+its own refresh rules, below. The detailed cost model, including why Git's
+packed objects
 beat opening hundreds of thousands of small files, is in [find code through the workspace
 index](https://variance-authority.dev/agents/workspace-api#choose-the-cheapest-entrance).
 
@@ -83,17 +82,19 @@ nothing published, so every answer comes from what the source exports.
 
 ## Ask one question
 
-The binary is `variance-authority-help`. Installed as a devDependency, it runs
-through your package manager:
+For a first source question, install the CLI alongside this package and
+publish the index from the project root. Replace `viewport` with a word in
+your code and `packages/app/` with a directory you want to search from.
 
 ```bash
-npm install --save-dev @variance-authority/help
-variance-authority-help search viewport
-variance-authority-help search viewport --from packages/app/
+npm install --save-dev @variance-authority/cli @variance-authority/help
+npm exec -- variance index --wait
+npm exec -- variance-authority-help search viewport
+npm exec -- variance-authority-help search viewport --from packages/app/
 ```
 
 The verbs each take the same arguments as the tool of the same name below:
-`packages`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`,
+`packages`, `classify`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`,
 `intersection`, `orient`, `slowest-tests`, `retried-tests`, `not-run`, `journey-map`, `test-composition`, `test-claims`, `containment`, `concurrent`, `stack`, `gaps`. An entrypoint is
 one import specifier a package's `exports` map opens — `@scope/pkg` and
 `@scope/pkg/deep` are two of them. Add `--root <dir>` when you are not standing
@@ -181,6 +182,7 @@ and the rows on a page are reordered by that label.
 | verb / tool | takes | answers |
 |---|---|---|
 | `packages` / `docs_packages` | nothing; `limit` and `offset` page every list alike | every import specifier the repository publishes, with how heavily used and how well documented each is, for each package that declares no entry, how many of its names and files other packages import by path, and for each package that declares one, how many imports reach past it; then the `entrypoint --package` questions for the most-imported specifier and the first row of each count; 20 rows of each list, and a list cut short ends with how many it left and the `offset` of the next page |
+| `classify` / `docs_classify` | task text as `query`, optionally `from` or `to` | packages, names and paths mentioned in the task and likely folders for the remaining words. Requires a code map. |
 | `entrypoint` / `docs_entrypoint` | a package name, optionally a subpath | the names that one specifier opens, most-imported first. Asked by a package's name, also the imports that reach past its entry, or, for a package that declares no entry, the imports of its files by path, counted one row per file; asked by one of those files' specifiers, how many files import each name through it; for a package that opens only subpaths, the specifiers it opens in place of the names. Ends with the narrower questions: the first row's specifier, and `uses` on the name the most files take through it |
 | `symbol` / `docs_symbol` | a name, or several, each answered in turn | the import line, the place, the signature, the doc — or the README passage that names it — and who imports it, then the members of an interface, a type alias or a class, one line each; for a name a file exports and no entry publishes, the file, the line and how many imports reach that file, directly or through a file that passes it on, and the declaration an `export … from` passes on; the files that import it under another name with `as`. For a name an import binds with `as`, that import and the original it names, followed to its declaration and its members the same way |
 | `uses` / `docs_uses` | a name, optionally a declaring `file` or importing `consumer`. Use `from` to sort | every place that imports it, stories and tests listed apart, nearest first: an import from another package by its published path, and every import the source index resolved to the file that declares it, or to a file that passes it on with `export … from`, within its own package as well, each marked `(as x)` where it knows the name as `x`. For a name a file exports and no entry publishes, the imports the source index resolved, and the declaration an `export … from` passes on. Then the lines of a TypeScript, JavaScript or Rust file that use a name it declares, by its scope rules. With `consumer`, the numbered source lines using that binding in that file, or, for a name its package or file keeps to itself, the lines of that file that name it. Twelve rows of each list, unless `limit` says more |
@@ -208,19 +210,16 @@ specifier lists the names it opens, and a package name counts the import sites
 behind its count per file. Each file's specifier is the question that counts
 its imports per name, and `uses` lists the sites of one name.
 
-Every answer ends with the UTC time of the generation it used. A generation is
+Source answers include the UTC time of the generation they used. A generation is
 manifests and module records, not a compilation, and the module records come
 from the source index
 [`@variance-authority/sense`](https://variance-authority.dev/reference/packages/sense)
 keeps. A question on the command line reads that generation at any age. The
 server reuses a generation less than one hour old, and after that the next call
 refreshes it; start it with `--just-answer` when a watcher or CI step owns
-production and a call must do no freshness work. On `variance ask`,
-`--changed-file` belongs to the producer side: it supplies an authoritative
-newline-delimited file of scan-root-relative changed paths, and is the one way a
-question has the index updated. An empty file states that nothing changed. A
-listed file gives its names at the lines it holds now. With no generation to
-refresh, the read is whole and the list is not used.
+production and a call must do no freshness work. On `variance ask`, a watcher can
+[supply changed paths](https://variance-authority.dev/docs/source-index#naming-what-changed)
+to update the index before a source question.
 
 ### Say where you are standing
 
@@ -239,7 +238,7 @@ docs_search  query: order  from: src/fulfilment/
 Spelled `--from` on the command line, and the same on `variance ask search`:
 
 ```bash
-variance-authority-help search order --from src/fulfilment/
+npm exec -- variance-authority-help search order --from src/fulfilment/
 ```
 
 `from` follows the imports at any depth, then answers with published names those
@@ -340,7 +339,7 @@ above: it is not a start point, it filters nothing, and every site of the name
 still comes back. It only decides which of them you read first.
 
 ```bash
-variance-authority-help uses collect --from packages/cli/src/index.ts
+npm exec -- variance-authority-help uses collect --from packages/cli/src/index.ts
 ```
 
 ```
@@ -374,12 +373,10 @@ admitted.
 npx @variance-authority/help search session --root ../shadow
 ```
 
-Install it where you will ask more than once, and use `npx` where you will
-not: a checkout you are passing through, a colleague's repository, a tree you
-are reading to decide whether to work in it. The index survives either way — it
-is kept per checkout in [your cache](https://variance-authority.dev/docs/cache), not inside the tree
-being read — so a second `npx` run answers
-out of what the first one learned.
+This command queries an index already published in `../shadow`. If the
+checkout has no index, run `variance index` in it first. The
+[cache](https://variance-authority.dev/docs/cache#where-it-is) defaults to
+`node_modules/.cache/variance-authority` inside that checkout.
 
 Ask `npx` for the package, not for the binary. `@variance-authority/help` is the
 name on the registry; `variance-authority-help` is the name of the command it
@@ -392,7 +389,7 @@ With no verb, the binary speaks the protocol on stdio:
 
 ```bash
 npm install --save-dev @variance-authority/help
-variance-authority-help .
+npm exec -- variance-authority-help .
 ```
 
 ```json
@@ -406,25 +403,24 @@ variance-authority-help .
 }
 ```
 
-The tools are named `docs_packages`, `docs_entrypoint`, `docs_symbol`,
+The tools are named `docs_packages`, `docs_classify`, `docs_entrypoint`, `docs_symbol`,
 `docs_uses`, `docs_search`, `docs_grep`, `docs_discover`, `docs_intersection`, `docs_orient`, `docs_slowest_tests`, `docs_retried_tests`, `docs_not_run`,
 `docs_journey_map`, `docs_test_composition`, `docs_test_claims`, `docs_containment`, `docs_concurrent`, `docs_stack` and `docs_gaps`, and they answer in the same
-words as the verbs above. `docs_orient` with no files needs the code map `variance
-index` makes, so install the CLI beside this package: [connect your
-agent](https://variance-authority.dev/agents/workspace-api#connect-your-agent)
-prints the whole sequence and how to confirm the tools are listed. With a
-`variance.config.json`, `variance serve` serves the same tools under the same
-names, so a workspace with the CLI and a config declares one server and asks it
-about both the run and the source.
+words as the verbs above. `docs_classify` and `docs_orient` without files need
+the code map that `variance index` builds. See [workspace setup](https://variance-authority.dev/agents/workspace-api#add-the-mcp-server)
+to check the tools your client sees. A project with `variance.config.json`
+and a readable local or shared report can use `variance serve` to connect
+both the workspace and the report tools.
 
 ## Write the answers to files
 
-For readers that cannot call a tool — a chat window with a URL box, a crawler, a
-person:
+For readers who cannot call a tool, publish the source index and generate
+the files from the project root.
 
 ```bash
-npm install --save-dev @variance-authority/help
-variance-authority-help write . --out docs/api
+npm install --save-dev @variance-authority/cli @variance-authority/help
+npm exec -- variance index --wait
+npm exec -- variance-authority-help write . --out docs/api
 ```
 
 Four files, and the command prints each with its size:

@@ -32,18 +32,20 @@ renders those subjects.
 `select` is the one written for a runner this tool never drives — a plain
 `vitest`, a `jest`, a CI shell script. It emits a skip list of test files and
 never a run list: a test the journal has never recorded is absent from it and
-stays in the suite. It reads no project configuration, and with no recording it
-skips nothing and prints that on stderr.
+stays in the suite. No visual configuration is required. When the root config
+declares suites, `select` reads their settings and needs `--suite` if there is
+more than one. With no recording it skips nothing and prints that on stderr.
 
 `run --flakes` reads every subject twice instead of only the ones a comparison
-already called `changed`, and exits `1` even when every verdict is green.
+already called `changed`. Unabsorbed instability exits `1` even when the subject
+verdicts are green.
 
 A first pass through the loop is three commands:
 
 ```bash
-variance run --since origin/main
-variance ask summary
-variance ask changes
+npm exec -- variance run --since origin/main
+npm exec -- variance ask summary
+npm exec -- variance ask changes
 ```
 
 `variance ask` with no question prints every question the last run and a live
@@ -130,8 +132,10 @@ explicit question.
 Ask that next question at the cheapest reading that can answer it. The readings
 fall into three gears, Fast, Smart and Deep, FSD for short:
 
-- **Fast** reads what is known without a run: the diff, the source and the
-  [source index](source-index.md), through `variance ask` and `variance select`.
+- **Fast** reads the diff, source and [source index](source-index.md)
+  without a fresh test run. `variance select` can also use an existing
+  passing record. Without [sufficient evidence](selection-safety.md),
+  expect it to include more tests.
 - **Smart** reads what a run recorded, through `variance covering`: which cases
   ran which lines, at which commit, and what the last runs found.
 - **Deep** reads [one case's story](test-stories.md), through `variance story`:
