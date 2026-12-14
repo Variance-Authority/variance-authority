@@ -2,4 +2,4 @@
 "@variance-authority/sense": patch
 ---
 
-`variance proves`: a passing test whose clean attempt reached a fine break now survives it, where its module also calls the function as it loads. The shared runs gave such a break no verdict, and its run of its own read the test as `not judged`.
+`variance proves`: a fine break that the shared runs gave no verdict gets a run of its own, as before, and that run now names a passing test as surviving it when the test's first clean attempt reached the break. It said `not judged`. This happens when the module calls the function as it loads, or when a case's later clean attempt ends otherwise than its first.

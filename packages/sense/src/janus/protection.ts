@@ -403,6 +403,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     const settle = async (item: (typeof toRun)[number]): Promise<void> => {
       const { plan: { row, cut, identity, text, at }, id } = item;
       const { each } = row;
+      const index = toRun.indexOf(item);
       const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
       const broken = switched.get(id) ?? text;
@@ -419,7 +420,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
           const end = early ?? recorded;
           if (served.late && end.stopped === undefined) return [testName, { verdict: 'hung' }];
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, as was one the test's clean attempt there hit, so only a fine break the shared runs left unjudged and saw no clean attempt reach is unseen.
-          const verdict = judging.verdict({ ...end, unseen: !own(item) && hits.get(testName)?.has(toRun.indexOf(item)) !== true, fine: row.site !== undefined });
+          const verdict = judging.verdict({ ...end, unseen: !own(item) && hits.get(testName)?.has(index) !== true, fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
