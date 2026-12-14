@@ -97,7 +97,7 @@ fn parent(path: &str) -> &str {
 fn within(path: &str, scopes: &[String]) -> bool {
     scopes.iter().any(|scope| {
         let scope = scope.trim_end_matches('/');
-        scope == "." || path == scope || (path.starts_with(scope) && path.as_bytes().get(scope.len()) == Some(&b'/')) || path == "."
+        scope == "." || path == scope || (path.starts_with(scope) && path.as_bytes().get(scope.len()) == Some(&b'/'))
     })
 }
 

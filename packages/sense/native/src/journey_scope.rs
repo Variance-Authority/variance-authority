@@ -146,7 +146,8 @@ struct File {
 /// Gives each region the function around it, the innermost, and the module's own code the rest.
 fn nest(cells: &mut [Cell], frames: bool, functions: &mut [Function], state: &mut File) {
     let mut order: Vec<usize> = (0..cells.len()).collect();
-    order.sort_unstable_by(|&a, &b| cells[a].start.cmp(&cells[b].start).then(cells[b].end.cmp(&cells[a].end)));
+    // A function opens before any region that shares its lines, so the region falls inside it.
+    order.sort_unstable_by(|&a, &b| cells[a].start.cmp(&cells[b].start).then(cells[b].end.cmp(&cells[a].end)).then(cells[b].function.is_some().cmp(&cells[a].function.is_some())).then(a.cmp(&b)));
     let mut stack: Vec<usize> = Vec::new();
     for at in order {
         let cell = &cells[at];

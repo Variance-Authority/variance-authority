@@ -5,7 +5,7 @@ import { countOf, noPositionals, oneRecord, type Flags } from './args.js';
 import { checkoutFile } from './checkout-file.js';
 import { DEEP_TESTS } from './deep-tests.js';
 import { OperatorError } from './exit.js';
-import type { GrowClaim } from '@variance-authority/sense/test-selection';
+import { GRADES, type GrowClaim } from '@variance-authority/sense/test-selection';
 
 /** `variance grow`: the area asked about, what in it the change touches, and the record it is read from. */
 export interface ParsedGrow {
@@ -34,7 +34,6 @@ export interface ParsedGrow {
 }
 
 /** The ladder of grades, lowest first, as the native reader spells it. */
-const GRADES: readonly string[] = ['F', 'E', 'D', 'C', 'CC', 'CCC', 'B', 'BB', 'BBB', 'A', 'AA', 'AAA'];
 
 /** How many functions an answer over a folder lists: a page an agent reads whole. `--limit` cuts names, never this. */
 export const SCOPE_ROWS = 20;

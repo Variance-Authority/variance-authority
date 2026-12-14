@@ -40,7 +40,7 @@ describe('variance grow over a folder, a package or the project', () => {
       '  packages/a/src/pay.ts:12-14 refund, 3 lines: F, next: a case that enters it; 0 own cases; no story; no verdict',
     ].join('\n'));
     // The grade of the folder is the median of the modules, the lower middle one where two stand, with the functions at each grade.
-    expect(out).toContain('Grade under packages/a: C, by the median of the level below. F 1, D 1, C 4.');
+    expect(out).toContain('Grade under packages/a: C, by the median of the level below. F 1, D 1, C 4, a file\'s own top-level code counting as one function.');
     expect(out).toContain('  package packages/a: C; F 1, D 1, C 4');
     expect(out).not.toContain('more function');
     // A scope's answer is its functions: no region is listed whole.

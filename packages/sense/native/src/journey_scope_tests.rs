@@ -312,3 +312,18 @@ fn a_region_belongs_to_the_innermost_function_around_it_and_a_function_is_not_a_
     // `inner` holds the branch no case entered: its own region of two is entered, so half. `outer` holds no region but its own: every one.
     assert_eq!((grade_of(&read, "outer"), grade_of(&read, "inner")), ("C".to_owned(), "D".to_owned()));
 }
+
+#[test]
+fn a_target_under_a_folder_lists_no_scope_above_it_and_a_branch_on_its_functions_one_line_belongs_to_that_function() {
+    let file = record(&[
+        ("src/a.ts", vec![("function", "line", 1, 1, vec![0]), ("branch", "", 1, 1, vec![]), ("function", "idle", 3, 5, vec![])]),
+        ("lib/c.ts", vec![("function", "apart", 1, 4, vec![])]),
+    ]);
+    let read = read(&ScopeAsk { target: Some("AAA".to_owned()), limit: 10, ..ask(vec![file.clone()], &["src"], 10) }).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    // The project is above `src`: it is not under it, whatever its median.
+    assert_eq!(read.grades.scopes.iter().map(|one| one.path.as_str()).collect::<Vec<_>>(), ["src", "src/a.ts"]);
+    // The branch sharing the one-line function's line is that function's own region, not the module's: entered at its own region, one of two: half.
+    assert_eq!(grade_of(&read, "line"), "D");
+}

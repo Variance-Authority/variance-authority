@@ -17,6 +17,9 @@ import type { GrowAreaOf, GrowKind } from './grow-area.js';
 import type { FunctionValues } from './grow-values-read.js';
 
 /** One function of the area, with what the record, the stories and the kept verdicts count of it. */
+/** The grade ladder, lowest first: the one spelling of it the CLI validates `--target` against and prints counts by. */
+export const GRADES: readonly string[] = ['F', 'E', 'D', 'C', 'CC', 'CCC', 'B', 'BB', 'BBB', 'A', 'AA', 'AAA'];
+
 export interface ScopeFunction {
   readonly file: string;
   readonly name: string;

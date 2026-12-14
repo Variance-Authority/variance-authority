@@ -9,10 +9,8 @@
 
 import { plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
-import type { ScopeFunction } from '@variance-authority/sense/test-selection';
+import { GRADES, type ScopeFunction } from '@variance-authority/sense/test-selection';
 import type { ScopedGrow as Scoped } from './grow.js';
-
-const GRADES = ['F', 'E', 'D', 'C', 'CC', 'CCC', 'B', 'BB', 'BBB', 'A', 'AA', 'AAA'];
 
 export function formatScope(answer: Scoped, format: 'text' | 'json'): string {
   const { read, refused, scope } = answer;
@@ -24,7 +22,7 @@ function scopeText({ read, refused, scope }: Scoped): readonly string[] {
   const { functions, total, unstoried, unproved, cases, grades } = scope;
   const lines = [`Read the record${read.length === 1 ? '' : 's'} of ${read.join(', ')}. Lines are as recorded.`, ''];
   const where = 'under' in scope ? `under ${scope.under.join(', ')}` : `${plural(cases?.read ?? 0, 'case')} of ${scope.enteredBy} entered`;
-  lines.push(`Grade ${where}: ${grades.median}, by the median of the level below. ${countsOf(grades.counts)}.`);
+  lines.push(grades.counts.some((count) => count > 0) ? `Grade ${where}: ${grades.median}, by the median of the level below. ${countsOf(grades.counts)}, a file's own top-level code counting as one function.` : `Grade ${where}: no function to grade.`);
   for (const one of grades.scopes) lines.push(`  ${one.level} ${one.path}: ${one.median}; ${countsOf(one.counts)}`);
   if (grades.below > grades.scopes.length) lines.push(`  and ${plural(grades.below - grades.scopes.length, 'more scope')} below it; --limit widens it.`);
   lines.push('', `Functions ${where}, longest first: ${functions.length} of ${total}.`);
