@@ -312,13 +312,16 @@ before and did not touch what you changed.
 You can watch selection on your own pull requests before it leaves out a single
 test file. Keep running the whole suite, ask `variance select` what it would
 have run for the same change, and compare the answer with the test files that
-failed. Nothing in CI is skipped, so the cost is the whole run you already pay,
-plus [recording](selecting.md#what-recording-costs-while-the-suite-runs) it.
+failed. Nothing in CI is skipped, so the cost is the whole run you already pay.
+The answer reads the mainline's record, so the run needs no recording of its
+own; if your job records anyway, [what that costs](selecting.md#what-recording-costs-while-the-suite-runs)
+is measured.
 
-Ask first, then run. The run writes its own record on the checkout, and an
-answer asked afterwards reads that record, not the mainline's it would have
-skipped against. A fresh CI checkout has no record of its own; with the suite set to share,
-`variance select` reads the one your mainline
+Ask first, then run. A run that records lays its own record over the checkout
+([each run moves the starting point](test-an-edit.md#each-run-moves-the-starting-point)),
+and an answer asked afterwards reads that record, not the mainline's it would
+have skipped against. A fresh CI checkout has no record of its own; with the
+suite set to share, `variance select` reads the one your mainline
 [published](sharing.md#a-suite-your-checkout-has-not-recorded), so nothing needs
 restoring by hand:
 
@@ -327,20 +330,18 @@ variance select --suite unit --format json > selection.json
 # then your whole suite, as it runs today, with your runner's report of failed files
 ```
 
-Then read the two together, for each test file that failed in the whole run:
-
-- **In `skip`**: selection would have left it out, so this is a miss. Keep the
-  pull request, the file and the diff that did it.
-- **In `selected`, or in `incomplete`**: selection would have run it. Those
-  files run whatever changed, so they are never a miss.
-- **Anywhere, when `widened` is set**: selection fell back to the whole suite,
-  so it would have run everything. The first line on stderr then reads
-  `skipping nothing: <why>.`, and `skip` is empty.
+Then read the two together, for each test file that failed in the whole run.
+**A failed file in `skip` is a miss**: selection would have left it out, so keep
+the pull request, the file and the diff that did it. A failed file anywhere else
+in `selection.json`, or in none of it, such as a test file the record has never
+seen, is one selection would have run. When `widened` is set, selection fell
+back to the whole suite: the first line on stderr reads `skipping nothing: <why>.`,
+`skip` is empty, and nothing can be a miss.
 
 A fallback and "nothing to run" are different answers, and the first line tells
 them apart. `skipping nothing: <why>.` means selection could not establish what
 to run, and [every doubt](#every-doubt-about-the-record-is-named-first) is named
-there. `skipping 878 of 878 test files recorded whole: none covered a changed line`
+there. `skipping N of M test files recorded whole: none covered a changed line`
 means it could, and found nothing the change reached. Count how often each
 appears: a team whose pull requests mostly fall back would save little, however
 few misses it sees.
