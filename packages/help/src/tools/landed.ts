@@ -15,7 +15,7 @@ import { landedChanges, orientAround, type LandedChanges, type LandedRegion, typ
 import { checkoutPath } from '@variance-authority/sense/checkout-path';
 import { operatorError } from '../operator.js';
 import { selectedMainline } from './concurrent.js';
-import { filesOf } from './orient.js';
+import { filesOf, placesOf } from './orient.js';
 import { formatLanded } from './landed-format.js';
 import { WINDOW_SCHEMA, windowStart } from './window.js';
 
@@ -51,14 +51,13 @@ const DECLARED_LINES = 400;
 export function areaOf(input: Readonly<Record<string, unknown>>): LandedArea {
   const files = filesOf(input);
   if (files.length === 0) throw operatorError('`landed` asks about an area: name its files or folders with `--files`; a package is its folder.');
-  const ranged = files.map((said) => /^(.+):(\d+)(?:-(\d+))?$/u.exec(said));
-  const runs = ranged.filter((match) => match !== null);
+  const runs = placesOf(files).filter((place) => place.lines !== undefined);
   if (runs.length > 1 || (runs.length === 1 && files.length > 1)) throw operatorError('`landed` takes lines of one file alone, as `--files <path>:<a>-<b>`; several files are asked whole.');
   const [run] = runs;
-  if (run === undefined) return { paths: files };
-  const [start, end] = [Number(run[2]), Number(run[3] ?? run[2])];
+  if (run?.lines === undefined) return { paths: files };
+  const { start, end } = run.lines;
   if (start < 1 || end < start) throw operatorError(`\`${files[0]!}\` names no run of lines: it is \`<path>:<first>-<last>\`, counting from 1.`);
-  return { paths: [run[1]!], lines: { file: run[1]!, start, end } };
+  return { paths: [run.file], lines: { file: run.file, start, end } };
 }
 
 /** `area` spelled as git and the record spell its files: from `root`, with `/`; a path outside the checkout is refused. */
