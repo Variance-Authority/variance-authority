@@ -14,16 +14,16 @@ The useful question for each cause of variance is:
 > **Who can address this one, and what will it cost?**
 
 Four answers are available. The tool can handle the cause by construction. The
-environment key can keep unlike runs in separate baselines. A person can make a
-rule for an understood exception. Or the cause can remain unresolved and arrive
-as a finding for investigation; some of those findings are real changes whose
-source has not yet been located.
+renderer identity helps find a baseline and explain differences between painters.
+A person can make a rule for an understood exception. Or the cause can remain
+unresolved and arrive as a finding for investigation; some of those findings
+are real changes whose source has not yet been located.
 
 For each cause, first check whether the capture prevents it, whether a
 difference in the environment explains it or whether your policy covers
 it. An explanation alone can still leave a visual difference to review.
 
-## Four answers, and only two of them cost you anything
+## Ways to address a cause
 
 | Handled by | Meaning | Cost to you |
 |---|---|---|
@@ -41,8 +41,8 @@ nothing in the output tells you which one it just did.
 The taxonomy of causes below is the industry's, and [Argos documents it
 well](https://argos-ci.com/blog/screenshot-stabilization) — they are worth
 reading. What differs here is the last column.
+
 | Cause | Handled by | Notes |
-| Cause | Absorbed by | Notes |
 |---|---|---|
 | **Anti-aliasing, text smoothing** | construction | Glyph rasterization is not a property of the box tree, so a structure-and-style reading cannot see it at all — there is no threshold to tune because there is nothing to threshold. It shows up only in the image, which is why the image is the last reading rather than the only one. |
 | **Device pixel ratio, retina runners** | environment | The renderer records `deviceScaleFactor`. Comparing a 2× image with a 1× baseline can show a size change even when the layout in CSS pixels matches. Pin the scale or give each intended size a separate subject. |
@@ -651,10 +651,10 @@ freeze it from the test. Masking the element is the answer, and
 [`ignores.md`](ignores.md) is where that rule is written down.
 
 **A browser or OS version.** Not this list. You do not freeze those, you declare
-them: they are in the renderer identity. A new browser build is compared with
-the baseline and named as the cause of what moved, a different engine or
-platform keeps a baseline of its own, and the
-[table above](#the-causes-and-who-deals-with-each) has the rest.
+them: they are in the renderer identity used to look up a baseline. When a
+resolved baseline and candidate have different identities, the comparison names
+the fields that differ. The [table above](#the-causes-and-who-deals-with-each)
+has the rest.
 
 This changes the `Dates, clocks, dynamic content` row
 [above](#the-causes-and-who-deals-with-each) from **policy** to **construction**,

@@ -133,8 +133,8 @@ You pay in three places, and none of them is per seat:
   source index, the [execution record](execution-record.md) and the
   [lexicon](lexicon.md) are sized in [addressing scale](scale.md) against the
   modules in your checkout, the modules your suite covers, and the subjects it
-  captures. The scan's caches sit in [your cache](cache.md), outside the work
-  tree unless you name a place inside it, so nothing about them is committed.
+  captures. The scan's caches sit in [your cache](cache.md), by default under
+  `node_modules/.cache/variance-authority` inside the checkout.
 - **What accumulates across runs lives in a service you run.** It runs in your
   own infrastructure, and it stores no pixels.
 
