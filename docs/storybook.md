@@ -30,14 +30,25 @@ export default storybookCollector({ source: { dirs: ['src'] }, tests: true });
 Name that module and the built index in `variance.config.json`, with `"subjects":
 { "kind": "storybook", "index": "storybook-static/index.json", "collector":
 "variance/storybook.mjs" }` beside the keys [write the run
-config](start-storybook.md#write-the-run-config) lists. Build the preview that
-records, run once, change a source file, and run again:
+config](start-storybook.md#write-the-run-config) lists. Build the preview
+with recording enabled and collect the stories.
 
 ```bash
 npx storybook build --test -o storybook-static
-variance run --config variance.config.json
-variance run --config variance.config.json --since origin/main
+npm exec -- variance run --config variance.config.json
 ```
+
+[Review and accept](start-storybook.md#run-the-first-loop) the stories
+you intend to compare. Change a source file, rebuild the preview and run
+again from a checkout with `origin/main` available.
+
+```bash
+npx storybook build --test -o storybook-static
+npm exec -- variance run --config variance.config.json --since origin/main
+```
+
+A story with an approved image and sufficient evidence that the change
+does not affect it can be skipped. For example, the report might say
 
 ```text
 [not observed] story:checkout--summary
@@ -67,8 +78,8 @@ way](sharding.md#split-stories-and-routes-the-same-way) prints the workflow.
 ### Read one story's test story
 
 ```bash
-VARIANCE_AUTHORITY_STORY=1 variance run --config variance.config.json --subjects "story:cart--empty"
-variance story --file src/cart.stories.tsx --name "Cart/Empty"
+VARIANCE_AUTHORITY_STORY=1 npm exec -- variance run --config variance.config.json --subjects "story:cart--empty"
+npm exec -- variance story --file src/cart.stories.tsx --name "Cart/Empty"
 ```
 
 It lists the calls of your code the preview made to show that story, in order,
@@ -84,9 +95,10 @@ lists every way to ask.
 
 ### Visual review
 
-Every `variance run` paints each story, compares it with its approved image,
-and reports a changed region with the component that drew it and its
-`file:line`. Storybook keeps mounting, decorators and play functions.
+A run compares the selected stories against their approved images. It
+can reuse a matching document without repainting. Where the recording
+supplies attribution, a changed region names the component and source
+location. Storybook keeps mounting, decorators and play functions.
 [Compare Storybook stories against approved screenshots](start-storybook.md)
 sets it up, and works without the recording too.
 

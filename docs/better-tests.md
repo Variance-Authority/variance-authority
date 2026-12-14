@@ -81,8 +81,9 @@ the test in place. To fix it, you need to see what changed, under which
 conditions, and where the explanation leads. Each check should narrow the cause
 and give you evidence for the next step.
 
-When a story or page region changes, Variance Authority captures it again to
-check why. Two checks separate timing problems from shared state:
+If the collector can mount a changed story or page region again, it can
+check for timing problems and shared state within the capture budget.
+A page mounted by the test runner may be available only once.
 
 - **`again` captures it in the same page.** Does it change on its own? That is
   reported as `unstable`.
@@ -101,10 +102,10 @@ a pass. `accept` refuses to save either result as a baseline unless a declared
 captures on a failing run. Outside a full flake sweep, a passing run pays nothing
 for these checks.
 
-An `order-dependent` finding names the affected region, component and source
-file, and establishes that the difference disappears in a clean environment.
-To find which earlier subject left the state behind, narrow the preceding run
-order by halves and check which half reproduces it.
+An `order-dependent` finding means the difference disappeared in the clean
+environment. Use the affected region and any component or source attribution
+the capture provides. To find which earlier subject left state behind, split
+the preceding run order in half and check which half reproduces the change.
 
 A unit suite has the same leak one level down. A client built at a module's top
 level, a registry a decorator fills, a clock read into a constant: the work
@@ -143,13 +144,12 @@ to the list of changed inputs. [Distance](distance.md) measures how many imports
 separate recorded test paths from the edit; an integration can use that reading
 to order its workload.
 
-The same record answers questions nobody wrote an assertion for. The process
-that produced a pass or a fail also observed which elements the test queried or
-clicked, which components rendered, which component instances initiated updates,
-and which branches executed. Your test does not change to keep any of it.
-[Ask a question the test did not](observability.md) explains what you can learn
-from that record. [Eyes](eyes.md) records interactions and component details;
-[journeys](journeys.md) connect executed source across processes.
+A recording with branch probes shows which branches ran.
+[Eyes](eyes.md) adds the elements a test queried or clicked. To see which
+React components rendered and which instances initiated updates, install
+the commit hook before `react-dom` loads.
+[Ask a question the test did not](observability.md) shows how to read those
+observations. [Journeys](journeys.md) connect execution across processes.
 
 ## Cheaper: make the work leaner
 

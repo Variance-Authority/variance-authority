@@ -35,10 +35,13 @@ export default function DocumentationIndex({ index, exclude }: { readonly index:
                   (opening ? documentDescription(opening.source) : undefined);
                 return (
                   <li key={item.href}>
-                    <Link href={item.href} className="group block py-4">
+                    <Link href={`${item.href}${item.fragment ?? ""}`} className="group block py-4">
                       <span className="text-base font-medium text-ivory transition-colors group-hover:text-orange">
                         {item.label}
                       </span>
+                      {index.href === "/docs/all" && item.purpose ? (
+                        <small className="ml-3 text-xs font-medium text-quiet">{item.purpose}</small>
+                      ) : null}
                       {description ? (
                         <p
                           className="mt-1 line-clamp-3 text-sm leading-6 text-quiet"

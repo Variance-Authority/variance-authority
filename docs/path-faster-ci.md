@@ -6,7 +6,8 @@ change reached, and let each next push run only what it changed. The fourth
 step brings the same selection to the loop you or your coding agent run on your
 own machine after every edit, so less is left for CI to catch. All four start
 from the record your main branch's runs publish, so wiring the first step
-prepares the rest.
+prepares the rest. A fresh checkout can also reuse a completed suite record
+before its first run. [Reuse a suite record](#reuse-a-suite-record-from-a-fresh-checkout).
 
 [Variance Authority](README.md) keeps that record on the suite you already run.
 This page orders the steps and links the page that owns each one; read a step's
@@ -64,6 +65,78 @@ same page says how to run the tests further from it.
 [Run the tests an edit needs](test-an-edit.md) and its
 [loop an agent runs after each edit](test-an-edit.md#the-loop-an-agent-runs-after-each-edit).
 [Measure test distance](distance.md) says how the order is counted.
+
+## Reuse a suite record from a fresh checkout
+
+A fresh checkout with no local record for a suite can read the mainline's
+published [execution record](execution-record.md#one-record-for-each-suite)
+from a [share](sharing.md#what-a-share-stores). This lets
+[`variance select`](selecting.md) compare a change with tests the suite already
+ran, without running that suite first in this checkout. Use the same suite name
+in the config and the command:
+
+```json
+{
+  "suites": {
+    "unit": { "kind": "unit", "carry": "share" }
+  },
+  "share": { "kind": "git" }
+}
+```
+
+### Publish a complete mainline run
+
+Run the complete suite through its recording integration on the mainline and
+upload its record as a CI artifact. In a separate publish job at the same
+commit, download the records to `$RUNNER_TEMP/records` and ask the runner for
+the complete list of test files. For Vitest, the [suite-only GitHub Actions
+flow](sharing.md#a-suite-with-no-run-report) publishes it with:
+
+```bash
+npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
+npm exec -- variance share --publish "$RUNNER_TEMP/records" --collected "$RUNNER_TEMP/collected.txt"
+```
+
+The publish job needs write access to the Git share. This publication step
+refuses an incomplete run. The [publishing guide](sharing.md#publishing)
+explains the job permissions and how records from shards are combined.
+
+### Confirm the record from a fresh checkout
+
+In a fresh clone with the config above, ask the Git share for the named suite:
+
+```bash
+npm exec -- variance share --suite unit
+```
+
+The answer names the mainline and commit it found. With no local `unit` record,
+`variance select` can read that published record; it reports which record it
+used.
+
+### Select against a compatible base
+
+Give selection the suite name and the mainline ref:
+
+```bash
+npm exec -- variance select --suite unit --since origin/main
+```
+
+The checkout needs enough Git history to find the merge base and compare the
+record's commit with it. In GitHub Actions, use `fetch-depth: 0` and
+`filter: tree:0`, as [the CI checkout guide](selecting.md#what-a-ci-checkout-needs)
+shows. When the record and merge base are at different commits, intervening
+mainline commits count as changes too, so selection widens to include tests
+those commits reach. Rebase or merge the branch when you want the selection to
+measure only changes from a base that contains the published record. The
+selector prints the `record of "unit":` line that says what it read.
+
+### Keep the record current
+
+Publish a complete suite run from the mainline after it advances. A branch's
+record is not used as the mainline baseline. When your checkout merges or
+rebases the mainline, it can read the newer record at that base; until then, a
+record from a commit your checkout does not contain cannot replace the one it
+started from. See the [fallback rules](sharing.md#a-suite-your-checkout-has-not-recorded).
 
 ## What it measured on real suites
 

@@ -89,6 +89,17 @@ the run did not listen.
 
 ## Record the state this test runs under
 
+In the Vitest example, mock the module in the test file that uses
+`pricesReturn`. `vi.mocked` gives TypeScript the mock type and leaves the
+function itself unchanged.
+
+```ts
+// test/total.test.ts
+import { vi } from 'vitest';
+
+vi.mock('../src/checkout/prices.js');
+```
+
 ```ts
 // test/flags.ts
 import { variancePrecondition } from '@variance-authority/sense/precondition';

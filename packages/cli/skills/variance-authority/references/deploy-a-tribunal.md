@@ -1,16 +1,26 @@
 # Set up or check a Cloudflare tribunal
 
-Install the package in the repository the tribunal is for, then run one command
-there. It needs no config: it writes one when there is none, and that config
-points into the installed package, so a run refuses to write one from a package
-cache.
+Check the target repository and the signed-in `gh` account before you
+provision. This command can create storage, apply remote migrations and
+deploy a Worker. Run it in the repository where the package is installed.
+It can write the config when missing.
+
+Three steps need the person, and the command says which:
+
+- No Cloudflare login. The command runs `wrangler login`, and the person allows
+  it in the browser window that opens. This happens once per machine.
+- R2 is not enabled on the account. Enabling it is agreeing to a storage plan;
+  the command prints the dashboard address and exits `1`. Run it again after.
+- The GitHub App. The browser opens on GitHub's page for it: the person confirms
+  it, then installs it on the repository. An organization's App needs an owner of
+  that organization. A run stopped here starts the App again next time.
 
 ```bash
 npm install --save-dev @variance-authority/tribunal wrangler
 ```
 
 ```bash
-variance-authority-tribunal-provision --config deploy/wrangler.jsonc
+npm exec -- variance-authority-tribunal-provision --config deploy/wrangler.jsonc
 ```
 
 Do not ask the person for an id, a token, a client id or a secret. The command
@@ -58,15 +68,5 @@ never printed. Neither copy can be read back. A repository with no copy while th
 Worker holds one is refused, because a new token would move the push to it:
 `--rotate` mints both, and is also the way back from a rotation that failed
 between the two, which the error says.
-
-Three steps need the person, and the command says which:
-
-- No Cloudflare login. The command runs `wrangler login`, and the person allows
-  it in the browser window that opens. This happens once per machine.
-- R2 is not enabled on the account. Enabling it is agreeing to a storage plan;
-  the command prints the dashboard address and exits `1`. Run it again after.
-- The GitHub App. The browser opens on GitHub's page for it: the person confirms
-  it, then installs it on the repository. An organization's App needs an owner of
-  that organization. A run stopped here starts the App again next time.
 
 Commit the config the run wrote.

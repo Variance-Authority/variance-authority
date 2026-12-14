@@ -11,9 +11,12 @@ A recorded run knows which of those tests executed that function, and only
 those run, and [where the runner can](supported-frameworks.md#skip-the-cases-a-change-did-not-reach) only the cases that did. Each run updates
 the record, so your next edit is measured from what ran last.
 
+## Try a recorded edit
+
 Wrap the runner configuration once and run the suite once. That run writes the
 [record](execution-record.md): which test file executed which lines of which
-module, at which commit, kept in [your cache](cache.md) outside the checkout.
+module, at which commit, kept in [your cache](cache.md). By default the cache
+is inside the checkout under `node_modules/.cache/variance-authority`.
 From then on, each edit costs one variable in front of the command you already
 run:
 
@@ -197,7 +200,7 @@ It is one line on the configuration you wrapped and recorded above, and nothing
 in it is a script of ours:
 
 ```bash
-tsc --build && VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-1 npx vitest run
+npx tsc --build && VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-1 npx vitest run
 ```
 
 Under Jest 30, Rstest and Playwright the same two variables go in front of
@@ -228,7 +231,7 @@ reads the same change with nothing run, given the same range, and `--suite` with
 the name of the suite when `variance.config.json` declares suites:
 
 ```bash
-variance select --suite unit --at-distance 0-1
+npm exec -- variance select --suite unit --at-distance 0-1
 ```
 
 Its stdout lists every test file it skips, one path per line, so a test missing
