@@ -13,7 +13,9 @@ throwaway copy of the checkout, and tests are written only when the person asks.
 A layer is a kind of test the project runs: unit, integration, component,
 browser, visual. `variance coverage` lists each recorded suite with its kind and
 the commit it was recorded at. Compare that list with the test commands the
-project declares.
+project declares. Write down each suite's kind and command, including commands
+with no record. Use a suite's declared kind. For a command without a declared
+kind, identify the boundary its tests drive. A runner can run several layers.
 
 | Signal | Move |
 |---|---|
@@ -138,11 +140,15 @@ can see and passes every test file of its layer that `covering --line --suite`
 names for the edited lines. Ask once for each suite of that kind. Read the full
 file list with `--format json` or follow every page of the text output.
 
-Start a [findings row](#7-the-report) when you choose the case. Write its test
-path and exact title or ID. Fill in the source path and line, literal edit,
-and commands and results as you replay the baseline, the reach checks and the
-edit. If a script calls the runner, record the command with its resolved file
-and case arguments alongside the result.
+Start a [findings row](#7-the-report) when you choose the case. Copy the
+repository-relative test path and full case title or ID from the baseline or
+the reach check. Keep the parent suite names. The cases table in
+`variance covering --file <source> --line <line> --suite <suite> --format refs --cases <test-file>`
+also gives the recorded path and title. Use the unfiltered query above to
+choose the files to replay. Fill in the source path and line,
+literal edit, and commands and results as you replay. If a script calls the
+runner, record the command with its resolved file and case arguments
+alongside the result.
 
 In the throwaway copy, use the project's own runner with the Variance wrap
 removed: export the config `withTestSelection` wraps as it is, and run the
@@ -186,7 +192,8 @@ variance grow --file src/cart.ts --function removeItem
 Ask this of the chosen places whatever question 4 could judge: a test can check
 its result well and still never hand over an empty list. Record only the test
 files `covering` names, then read the "Values" section of `grow`. Without
-[stories](../../variance-authority/references/story.md) it says `unread`.
+[stories](../../variance-authority/references/story.md) it says `unread`. For a runner without stories, log the inputs at the line
+that treats the class differently, as in question 6.
 
 **A class counts when** a caller can reach it and you can name the line that
 treats it differently, and the cases that ran that line without it.
@@ -238,7 +245,7 @@ than as a sentence that reads complete.
 - **The table** of question 2. Keep a separate row for every package, or each
   source area in a single-package project. Give each layer its own column, even
   when it shares a runner. Mark each cell judged, sampled or not judged, and give
-  the reason.
+  the reason. Match the columns to the layer inventory from question 1.
 - **How the places were chosen**: each place with the row that chose it and its number.
 - **Weak tests**, grouped by package and layer, with one row per finding.
 
@@ -250,12 +257,12 @@ than as a sentence that reads complete.
   ran it without that input, and the commands and observations for each layer.
   Give question 6's verdict and its evidence in the last column.
 
-  Before handing over, read each row across. The reader needs the test path
-  and exact case title or ID, the source path and line, the literal edit or
-  missing class, and the commands and results in the report. When findings
-  share a command, give it once with its full arguments and refer to it in
-  each row. Give any differing case filter in its row. Fill any empty field
-  from the replay notes.
+  Before handing over, compare each row's test path and title or ID with the
+  pair in the baseline or reach check. Copy that pair into the first cell
+  verbatim. Check the source path and line, the literal edit or missing class,
+  and the commands and results in the same row. When findings share a
+  command, give it once with its full arguments and refer to it in each row.
+  Give any differing case filter in its row.
   Keep a candidate marked Held elsewhere or *Does a test notice?* beside the
   place it concerns, with that mark and the evidence for it. Put a source
   line with no named case under code no test ran when no case called into it,
