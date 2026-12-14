@@ -43,6 +43,7 @@ export interface ExtremeRegion {
 /** Why an ask could not answer. */
 export interface ExtremeRefusal {
   readonly refused: string;
+  readonly unread?: readonly string[];
 }
 
 /** A region as its recording names it: the probes it was cut by, and the identity of the block it was entered as. */
@@ -189,10 +190,16 @@ function readIn(coverage: TestCoverageView, ran: NativeTestRan, file: string): T
 export function enteredRegions(
   root: string,
   file: string,
-  names: readonly (string | undefined)[],
-): ({ test: NativeJourneyCase; regions: Asked[]; probed: readonly string[] } | ExtremeRefusal)[] {
-  const suites = eachTestRan(root, file, names);
-  const named = names.map((_, at) => suites.filter((suite) => suite.ran[at]!.test != null));
+  names: readonly string[],
+  matching: 'exact' | 'query',
+): { tests: ({ test: NativeJourneyCase; regions: Asked[]; probed: readonly string[] } | ExtremeRefusal)[]; unread: string[] } {
+  const read = eachTestRan(root, file, names, { reportCaseOnly: true });
+  const unread = read.flatMap(({ suite, unread }) => unread === undefined ? [] : [suite === undefined ? unread : `${suite}: ${unread}`]);
+  const suites = read.filter((suite) => suite.unread === undefined);
+  const named = names.map((name, at) => suites.filter(({ ran }) => {
+    const test = ran[at]!.test;
+    return test != null && (matching === 'query' || test.name === name);
+  }));
   // Each suite's recording read for the tests it alone recorded.
   const answered = new Map(
     suites.flatMap((suite) => {
@@ -205,13 +212,15 @@ export function enteredRegions(
       });
     }),
   );
-  return names.map(
+  const noTest = unread.length === 0 ? 'the recording names no test to read' : 'no readable suite record names the test';
+  const tests = names.map(
     (_, at) =>
       answered.get(at) ??
       (named[at]!.length === 0
-        ? { refused: suites.map((suite) => suite.ran[at]!.notRecorded).find((why) => why != null) ?? 'the recording names no test to read' }
+        ? { refused: suites.map((suite) => suite.ran[at]!.notRecorded).find((why) => why != null) ?? noTest }
         : { refused: 'more than one suite recorded the test, so which recording names the regions to break cannot be told: ask from a checkout whose record holds one suite for it' }),
   );
+  return { tests, unread };
 }
 
 /** Each module the recording loaded with probes, once: the files the record probes, whether a test entered them or not. */

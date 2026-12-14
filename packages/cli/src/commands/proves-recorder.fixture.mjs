@@ -1,6 +1,6 @@
 // A command for `proves.integration.test.ts` to run: the stand-in for a test runner that records.
 //
-//   node proves-recorder.fixture.mjs --name <test name> [--also <test name> <check file>]... [--file <test file>] [--exit <code>] [--unbroken-only] [--unfinished] <check file> [args...]
+//   node proves-recorder.fixture.mjs --name <test name> [--also <test name> <check file>]... [--file <test file>] [--suite <suite>] [--exit <code>] [--unbroken-only] [--unfinished] <check file> [args...]
 //
 // It runs the check file, then records into the cache the environment names
 // how that run went, for the test `--file` names (the check file when it does
@@ -35,6 +35,7 @@ for (let at = args.indexOf('--also'); at !== -1; at = args.indexOf('--also')) {
 }
 const name = take('--name');
 const exit = take('--exit');
+const suite = take('--suite');
 const unbrokenAt = args.indexOf('--unbroken-only');
 const unbrokenOnly = unbrokenAt !== -1;
 if (unbrokenOnly) args.splice(unbrokenAt, 1);
@@ -106,7 +107,7 @@ const modules = Object.entries(declared).filter(([file]) => seenBy(file)).map(([
   return { file, sourceDigest: cut.sourceDigest, rows: cut.rows.map((row) => ({ row, entered: regions.includes(`${row.name} ${row.path}`) ? cases.flatMap(({ seen }, at) => (wasEntered(seen, file, row) ? [at] : [])) : [] })) };
 });
 const none = 0xffffffff;
-const at = testCoverageFile(root);
+const at = testCoverageFile(root, { suite });
 mkdirSync(dirname(at), { recursive: true });
 await writeTestCoverage(at, {
   version: 3,

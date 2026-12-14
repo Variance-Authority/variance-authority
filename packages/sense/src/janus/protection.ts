@@ -62,6 +62,8 @@ export interface Protection {
   readonly tests: number;
   /** Tests left out of every verdict, each with why: the recording does not name one suite for it, or it stops or leaves no record with nothing broken. */
   readonly left: readonly string[];
+  /** Configured suites that could not supply coverage for the ask, with the reason. */
+  readonly unread?: readonly string[];
   readonly regions: readonly ProtectedRegion[];
   /** How many regions the rows are of: a region broken two ways has a row for each. */
   readonly regionCount: number;
@@ -148,7 +150,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const source = place?.path;
   const asked = askedTests(root, file, name);
   if ('refused' in asked) return asked;
-  const { left } = asked;
+  const { left, unread } = asked;
+  const refuse = (refused: string): ExtremeRefusal => ({ refused, ...(unread.length === 0 ? {} : { unread }) });
   // A stop is judged by where it was thrown: in a file the record probes, entered or not, since a break may send the code into one no test entered, or on the test's side.
   const sources = new Set(asked.tests.flatMap(({ probed }) => probed));
   const judging: ExtremePolicy = { ...policy, verdict: (end) => policy.verdict({ ...end, sources }) };
@@ -168,9 +171,12 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   if (all.length === 0) {
     if (named !== undefined) {
       const functions = [...new Set(breakable.flatMap(({ region }) => region.function == null ? [] : [region.function]))];
-      return { refused: `\`${named}\` is not a function or scope of a region a test of ${file} entered${source === undefined ? '' : ` in ${source}`}. ${functions.length === 0 ? 'No region they entered has a function.' : `It has ${functions.join(', ')}.`}` };
+      const entered = unread.length === 0 ? 'a test of' : 'the readable coverage shows a test of';
+      const available = functions.length === 0 ? 'The recorded regions name no function.' : `It has ${functions.join(', ')}.`;
+      return refuse(`\`${named}\` is not a function or scope of a region ${entered} ${file} entered${source === undefined ? '' : ` in ${source}`}. ${available}`);
     }
-    return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
+    const record = unread.length === 0 ? 'the recording' : 'the readable coverage';
+    return refuse(`${record} holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered`);
   }
   const cuts = new Map<string, Cut | undefined>();
   for (const { mode, region } of all) {
@@ -246,6 +252,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       ...(source === undefined ? {} : { source }),
       tests,
       left,
+      ...(unread.length === 0 ? {} : { unread }),
       regions: shown.map((row) => answered.get(row)!),
       regionCount: new Set(shown.map(({ each }) => each.key)).size,
       ...(canary === undefined ? {} : { canary }),
@@ -289,7 +296,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const verifyStart = performance.now();
   // Refused only where a run would start: an answer the record gives runs nothing, wherever it is asked.
   const unsafe = refusedBeforeRuns(root);
-  if (unsafe !== undefined) return unsafe;
+  if (unsafe !== undefined) return refuse(unsafe.refused);
   const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
   const ran = runIn(scratch, command, cwd);
   let repeating: Repeating | undefined;
@@ -314,7 +321,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       }
       repeating = repeatedRun(ran, join(scratch, 'alone'), root, file, repeats, judging, width);
     }
-    if ('refused' in unbroken) return unbroken;
+    if ('refused' in unbroken) return refuse(unbroken.refused);
     const { deadline } = unbroken;
     everyTest.forEach(([each], at) => {
       const why = unbroken.left[at];

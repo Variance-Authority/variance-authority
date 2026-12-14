@@ -26,6 +26,7 @@ import { declaredTsconfig } from './typescript.js';
 import { nearestTestCoverage } from './test-selection/record-location.js';
 import { keepsCases } from './test-selection/case-record.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
+import { RecordWithoutCoverage } from './test-selection/format-validation.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
 import { declaredSuites } from './test-selection/suites.js';
 
@@ -374,25 +375,41 @@ export interface SuiteTestRan {
  * checkout's own.
  */
 export function testsRan(root: string, file: string, name?: string, cacheRoot?: string): readonly SuiteTestRan[] {
-  return eachTestRan(root, file, [name], cacheRoot).map(({ ran, ...suite }) => ({ ...suite, ran: ran[0]! }));
+  return eachTestRan(root, file, [name], { cacheRoot }).map(({ ran, ...suite }) => ({ ...suite, ran: ran[0]! }));
 }
 
 /** One suite's answers for several tests of one file: one to a name, in the order asked. */
 export interface SuiteTestsRan extends Omit<SuiteTestRan, 'ran'> {
   readonly ran: readonly NativeTestRan[];
+  /** Why this suite's record cannot answer about coverage. */
+  readonly unread?: string;
 }
 
 /**
  * {@link testsRan} for each of `names`, every suite's recording found and read
  * once for them all: one answer to a name, in the order asked, in each suite.
  */
-export function eachTestRan(root: string, file: string, names: readonly (string | undefined)[], cacheRoot?: string): readonly SuiteTestsRan[] {
+export function eachTestRan(
+  root: string,
+  file: string,
+  names: readonly (string | undefined)[],
+  { cacheRoot, reportCaseOnly = false }: { readonly cacheRoot?: string | undefined; readonly reportCaseOnly?: boolean } = {},
+): readonly SuiteTestsRan[] {
+  const unmeasured = (notRecorded: string, recording: string) => ({ ran: names.map(() => ({ notRecorded, suite: 0, modules: [] })), recording });
   return ofTest<Omit<SuiteTestsRan, 'suite'>>(
     root,
     file,
-    (notRecorded, recording) => ({ ran: names.map(() => ({ notRecorded, suite: 0, modules: [] })), recording }),
+    unmeasured,
     (recording, path) => {
-      const { commit } = commitOf(recording);
+      let at: NativeJourneysCommit;
+      try {
+        at = commitOf(recording);
+      } catch (error) {
+        if (!reportCaseOnly || !(error instanceof RecordWithoutCoverage)) throw error;
+        const unread = unreadable(root, recording, error);
+        return { ...unmeasured(unread, recording), unread };
+      }
+      const { commit } = at;
       return { ran: entry('testsRan')(recording, path, names.map((name) => name ?? null)), recording, ...(commit == null ? {} : { commit }) };
     },
     cacheRoot,

@@ -47,7 +47,7 @@ function stopsText(stops: ReadonlyMap<string, Stop>, of: ReadonlySet<string>): s
  * `cap` is how many breaks one ask gives a run of their own, named where
  * breaks were left untried.
  */
-export function protectionText({ file, test, source, tests, left, regions, regionCount, canary, pastCap, unrepeated, repeated, runs, reused, took }: Protection, cap: number): string {
+export function protectionText({ file, test, source, tests, left, unread = [], regions, regionCount, canary, pastCap, unrepeated, repeated, runs, reused, took }: Protection, cap: number): string {
   const seconds = `${((took.record + took.verify) / 1000).toFixed(1)} s`;
   // The breaks the shared runs judged by repeating their cases, the runs the rest took, one each, and the breaks earlier asks' verdicts answered.
   const shared = repeated === 0 ? [] : [`${plural(repeated, 'break')} in shared runs${runs === 0 ? '' : runs === 1 ? ' and 1 in a run of its own' : ` and ${runs} in runs of their own`}`];
@@ -83,6 +83,7 @@ export function protectionText({ file, test, source, tests, left, regions, regio
     ...(unrepeated === 0 ? [] : [`  ${plural(unrepeated, 'fine break')} not tried: the runner repeats no case in place, the only run a fine break gets`]),
     ...(canary === undefined ? [] : ['', `The canary said nothing, so no survivor is vouched for: ${canary}.`]),
     ...(left.length === 0 ? [] : ['', 'Tests left out of every break:', ...left.map((why) => `  ${why}`)]),
+    ...(unread.length === 0 ? [] : ['', 'Suites with unreadable coverage', ...unread.map((why) => `  ${why}`)]),
     '',
     LIMIT,
     '',
