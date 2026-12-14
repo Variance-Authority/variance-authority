@@ -448,6 +448,7 @@ pub(crate) fn readings_of<T>(section: &[u8], index: Option<&[u8]>, id: &str, eac
 /// a passing and a throwing reading of, with the runs each side counts, and
 /// how many such cases it keeps; a case `skip` names is neither. One pass over
 /// the section: the count and the end of a stored reading need no index.
+/// Its passed and threw are `compareOutcomes`'s (`story/outcomes.ts`); change both together.
 pub(crate) fn ran_both_ways(section: &[u8], limit: usize, skip: &HashSet<&str>) -> Result<(Vec<(String, u64, u64)>, usize), String> {
     let section = read_readings(section).map_err(refused)?;
     let (mut found, mut total) = (Vec::new(), 0);

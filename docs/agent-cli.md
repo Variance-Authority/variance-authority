@@ -415,8 +415,9 @@ Ended differently across runs over the same code:
 1 of 1 case(s) shown.
 ```
 
-A case listed under its attempts is not listed again here, and a record that
-kept no earlier runs prints no such list.
+A case listed under its attempts is not listed again here. A record that kept
+no case run both ways says none, and one written before runs were kept prints
+no such list.
 
 A record that kept no attempts says so and lists nothing, which is different
 from a record whose run retried no case: its runner reports no attempts, as a

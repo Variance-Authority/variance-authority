@@ -98,9 +98,11 @@ export function recordedAttempts(root: string, limit: number): readonly Recorded
       const record = readFileSync(recording);
       const tests = decodeExecutionTests(record);
       const taken = takenAt(recording, askCoverageFile(recording, (view) => view.commit));
-      const retried = retriedAmong(record, tests);
-      const differed = retried?.filter(({ attempts }) => endedDifferently(attempts)) ?? [];
-      const ran = ranBothWaysAmong(record, tests, new Set(differed.map(caseKey)), limit) ?? {};
+      const held = heldRetried(record, tests);
+      const retried = held?.map(({ retried }) => retried);
+      const differing = held?.filter(({ retried }) => endedDifferently(retried.attempts)) ?? [];
+      const differed = differing.map(({ retried }) => retried);
+      const ran = ranBothWaysAmong(record, tests, differing.map(({ id }) => id), limit) ?? {};
       if (retried === undefined) return { ...read, ...taken, unkept: true, ...ran };
       return { ...read, ...taken, differed: differed.slice(0, limit), differing: differed.length, retried: retried.length, cases: tests.length, ...ran };
     } catch (error) {
@@ -176,32 +178,36 @@ export function recordedEnds(record: Uint8Array, file: string, name: string): Re
  * first, never by having rows.
  */
 function retriedAmong(record: Uint8Array, tests: ReturnType<typeof decodeExecutionTests>): readonly RetriedCase[] | undefined {
+  return heldRetried(record, tests)?.map(({ retried }) => retried);
+}
+
+/** {@link retriedAmong}, each case beside the id the index holds it under. */
+function heldRetried(record: Uint8Array, tests: ReturnType<typeof decodeExecutionTests>): readonly { readonly id: string; readonly retried: RetriedCase }[] | undefined {
   const { attempts, index } = caseSectionsOf(record);
   return retriedRows(attempts, index)
     ?.map(({ row, attempts }) => {
       const named = tests[row]!; // the section reads against this index, so it names no other row
-      return { file: named.file, name: named.name, ...(named.limit === undefined ? {} : { limit: named.limit }), attempts };
+      return { id: named.id, retried: { file: named.file, name: named.name, ...(named.limit === undefined ? {} : { limit: named.limit }), attempts } };
     })
-    .sort((left, right) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));
+    .sort(({ retried: left }, { retried: right }) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));
 }
 
 /**
  * The first `limit` cases, in code-unit order of id, that the readings in
- * `record` hold both a passing and a throwing run of, apart from those
- * `listed` names by {@link caseKey}, shown in code-unit order of path and then
+ * `record` hold both a passing and a throwing run of, apart from the ids
+ * `listed` names, shown in code-unit order of path and then
  * of name, and how many there are; absent where the record keeps no readings.
  * The addon finds them in one pass over the readings section.
  */
 function ranBothWaysAmong(
   record: Uint8Array,
   tests: ReturnType<typeof decodeExecutionTests>,
-  listed: ReadonlySet<string>,
+  listed: readonly string[],
   limit: number,
 ): { readonly ranBothWays: readonly RanBothWays[]; readonly ranBothWaysTotal: number } | undefined {
   const { index, readings } = caseSectionsOf(record);
   if (index === undefined || readings === undefined) return undefined;
-  const skip = listed.size === 0 ? [] : tests.filter((test) => listed.has(caseKey(test))).map((test) => test.id);
-  const { cases, total } = ranBothWays(readings, limit, skip);
+  const { cases, total } = ranBothWays(readings, limit, listed);
   const ranBothWaysOf = cases
     .flatMap(({ id, passed, threw }) => {
       const test = tests.find((named) => named.id === id); // at most `limit` lookups
@@ -209,9 +215,4 @@ function ranBothWaysAmong(
     })
     .sort((left, right) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));
   return { ranBothWays: ranBothWaysOf, ranBothWaysTotal: total };
-}
-
-/** A case by its file and name, which name one case in one record. */
-function caseKey({ file, name }: { readonly file: string; readonly name: string }): string {
-  return `${file}\0${name}`;
 }
