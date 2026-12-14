@@ -36,14 +36,22 @@ export function formatRetried(suites: readonly RecordedAttempts[], now: number):
 }
 
 function told(suite: RecordedAttempts, named: string): string[] {
-  const runs = 'unread' in suite ? [] : ranLines(suite, named.replace(NAMED, RUNS));
+  const runs = 'unread' in suite ? [] : ranLines(suite, named.replace(NAMED, RUNS), ('differed' in suite ? suite.differed?.length ?? 0 : 0) > 0);
   return runs.length === 0 ? attemptLines(suite, named) : [...attemptLines(suite, named), '', ...runs];
 }
 
-/** The cases whose kept runs over the same code passed and threw; nothing where the record kept no such runs. */
-function ranLines({ ranBothWays, ranBothWaysTotal }: { readonly ranBothWays?: readonly RanBothWays[]; readonly ranBothWaysTotal?: number }, named: string): string[] {
+/**
+ * The cases whose kept runs over the same code passed and threw; nothing where
+ * the record kept no such runs. The cases shown by their attempts are left out
+ * of these, so where there are any, `none` says none beyond them.
+ */
+function ranLines({ ranBothWays, ranBothWaysTotal }: { readonly ranBothWays?: readonly RanBothWays[]; readonly ranBothWaysTotal?: number }, named: string, beyond: boolean): string[] {
   if (ranBothWays === undefined) return [];
-  if (ranBothWays.length === 0) return [`${named}: none; no case the record kept runs of passed in one and threw in another.`];
+  if (ranBothWays.length === 0) {
+    return [beyond
+      ? `${named}: none beyond the cases above; no other case the record kept runs of passed in one and threw in another.`
+      : `${named}: none; no case the record kept runs of passed in one and threw in another.`];
+  }
   return [
     `${named}:`,
     ...ranBothWays.flatMap(({ file, name, passed, threw }) => [

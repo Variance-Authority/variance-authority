@@ -193,6 +193,17 @@ describe('the recorded cases that passed in one run and threw in another over th
     });
   });
 
+  it('lists a case run both ways whose attempts differed too when the limit leaves it out of the attempts', () => {
+    recordWithReadings({ a: [false, true], b: [false, true] }, [failed('a', 1), passed('a', 2), failed('b', 1), passed('b', 2)]);
+
+    const [answer] = recordedAttempts(root, 1);
+    const shown = answer && 'differed' in answer ? answer.differed?.map(({ name }) => name) : undefined;
+    expect(shown).toHaveLength(1);
+    expect(answer).toMatchObject({ differing: 2, ranBothWaysTotal: 1 });
+    expect(answer && 'ranBothWays' in answer ? answer.ranBothWays?.map(({ name }) => name) : undefined)
+      .toEqual(CASES.tests.filter((test) => test.id !== 'c').map((test) => test.name).filter((name) => !shown!.includes(name)));
+  });
+
   it('says nothing of runs where the record keeps no readings', () => {
     record([failed('a', 1), passed('a', 2)]);
 
