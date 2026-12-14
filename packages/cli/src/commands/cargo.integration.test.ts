@@ -60,6 +60,15 @@ describe('`variance cargo` on a crate that declares one suite', () => {
     expect(out).toContain('tests::adds');
     expect(out).toContain('not broken: Rust break planning is unavailable');
     expect(out).toContain('`cargo test`');
+
+    const all = await run(['proves', '--file', 'src/lib.rs', '--source', 'src/lib.rs', '--function', 'add', '--', 'cargo', 'test']);
+    expect([all.code, all.err]).toEqual([EXIT_CLEAN, '']);
+    expect(all.out).toContain('0 runs');
+    const region = all.out.split('\n').find((line) => line.includes('function add'));
+    expect(region).toContain('not broken: Rust break planning is unavailable');
+    expect(region).toMatch(/not judged:.*tests::adds/);
+    expect(region).toMatch(/not judged:.*tests::muls/);
+    expect(region).not.toContain('tests::negs');
   }, 120_000);
 
   it('names for `add` exactly the tests that ran it', async () => {

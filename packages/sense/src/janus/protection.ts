@@ -34,7 +34,7 @@ import { repeatedRun, type RepeatedEnd, type Repeating, type RepeatedVerdict } f
 import { baselineOf, leftOut, refusedBeforeRuns, runIn } from './protection-runs.js';
 import { standaloneEndEnv, stoppedEnds } from './standalone-ends.js';
 
-/** One break of a region, and what each asked test that entered it did under it. */
+/** A region with one break and its verdicts, or an explanation of why it was left unbroken. */
 export interface ProtectedRegion {
   readonly region: ExtremeRegion;
   /** The break the row is for; absent when the region could not be broken any way. */
@@ -46,6 +46,8 @@ export interface ProtectedRegion {
   /** Test name to how it stopped, for each test that failed under the break whose run's record says. */
   readonly stops: ReadonlyMap<string, Stop>;
   readonly unbroken?: string;
+  /** Recorded cases that reached the region and need a plain replay. */
+  readonly unjudgedCases?: readonly string[];
 }
 
 /** The answer: each region broken or not, with every judged test's verdict on its break, how many runs that took, and where the time went. */
@@ -126,8 +128,8 @@ interface Plan {
 }
 
 /**
- * Break each region an asked test entered under `command`, every way the
- * policy names, and judge each entering test by its record of the run.
+ * Judge recorded cases under `command` for each supported break, and report
+ * which regions were left unbroken.
  * Refused when the record names no such test, or more than one suite recorded
  * it or the file; when it holds no region they entered; and, with a region left
  * to break, when the configuration names a cache root the runs would record
@@ -184,15 +186,20 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     region, ...(operator === undefined ? {} : { operator }), ...(site === undefined ? {} : { change: { text: site.change, column: site.column } }),
     verdicts, stops, ...(reason === undefined ? {} : { unbroken: reason }),
   });
-  const unbroken = (row: Row, reason: string): void => {
+  const unbroken = (row: Row, reason: string, unjudgedCases?: readonly string[]): void => {
     rows.push(row);
-    answered.set(row, said(row, new Map(), new Map(), reason));
+    const result = said(row, new Map(), new Map(), reason);
+    answered.set(row, unjudgedCases === undefined ? result : { ...result, unjudgedCases });
   };
   const plans: Plan[] = [];
   for (const each of all) {
     const { region, identity, mode } = each;
     if (rust.has(region.file)) {
-      unbroken({ each, region }, 'Rust break planning is unavailable. Replay the edited source with `cargo test`.');
+      unbroken(
+        { each, region },
+        'Rust break planning is unavailable. Replay the edited source with `cargo test`, passing the recorded case name before `-- --exact`.',
+        [...each.tests.keys()],
+      );
       continue;
     }
     const cut = mode === undefined ? undefined : cuts.get(`${mode}\0${region.file}`);

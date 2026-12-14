@@ -74,10 +74,11 @@ reads the files or the run times out. Check the message below the rows.
 The command still judges individual breaks, but a survivor needs
 independent verification in these cases.
 
-Rust regions stay unjudged by `proves`. To check a Rust break, apply the edit
-in a clean checkout and replay the recorded case with `cargo test` and the
-target from the original run. Include the other covering cases when checking
-whether the break survives.
+An unbroken Rust row names the recorded cases it could not judge. If the row
+counts more cases than it names, use `covering` on the same region to find them.
+To check a Rust break, apply the edit in a clean checkout. Use `cargo test`
+with the original target flags, the recorded case name, and `-- --exact`.
+Include the other covering cases when checking whether the break survives.
 
 ## What each row says
 
