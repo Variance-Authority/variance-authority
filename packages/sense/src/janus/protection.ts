@@ -351,7 +351,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     // The seam of one project can decline a test the other's repeats, so the shared runs do not answer for a name the command runs more than one test of.
     const inRun = await repeating.judged(judged, new Set([...judged].filter((each) => unbroken.cases.get(each)! > 1)));
     const unsaidIn = repeating.unsaid();
-    const [alone, seamed] = [repeating.alone(), repeating.seamed()];
+    const [alone, seamed, hits] = [repeating.alone(), repeating.seamed(), repeating.hits()];
     // A break the shared runs could not judge gets one run however many tests entered it, where asking each test apart costs one per break per test.
     const stalled = new Set(toRun.filter((_, at) => alone.has(at)).map(({ id }) => id));
     const own = ({ plan: { row }, id }: (typeof toRun)[number]): boolean => row.site === undefined || stalled.has(id);
@@ -418,8 +418,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
           const early = count === 1 && !recorded.cases ? finished?.get(testName) : undefined;
           const end = early ?? recorded;
           if (served.late && end.stopped === undefined) return [testName, { verdict: 'hung' }];
-          // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, so only a fine break the shared runs left unjudged is unseen.
-          const verdict = judging.verdict({ ...end, unseen: !own(item), fine: row.site !== undefined });
+          // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, as was one the test's clean attempt there hit, so only a fine break the shared runs left unjudged and saw no clean attempt reach is unseen.
+          const verdict = judging.verdict({ ...end, unseen: !own(item) && hits.get(testName)?.has(toRun.indexOf(item)) !== true, fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(end) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });

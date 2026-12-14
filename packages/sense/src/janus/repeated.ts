@@ -62,6 +62,8 @@ export interface Repeating {
   alone(): ReadonlySet<number>;
   /** Once `judged` has settled, each break's tests named to `judged` that said nothing under it. */
   unsaid(): readonly (readonly string[])[];
+  /** Once `judged` has settled, each test's breaks its first clean attempt in a pass reached: a run of its own sees a function entered, and this says a fine site in it was reached. */
+  hits(): ReadonlyMap<string, ReadonlySet<number>>;
   /** Once `judged` has settled, whether a run's seam said what it planned, undefined when no run started or the first ended, stopped or serving nothing, before its seam could say: a runner without the seam repeats no case in place. */
   seamed(): boolean | undefined;
 }
@@ -96,6 +98,10 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   const alone = new Set<number>();
   let seamed: boolean | undefined;
   let unsaidIn: readonly (readonly string[])[] = [];
+  const hits = new Map<string, Set<number>>();
+  const gather = async (): Promise<void> => {
+    for (const [name, hit] of await current.hits()) for (const id of hit ?? []) hits.set(name, (hits.get(name) ?? new Set()).add(id));
+  };
   return {
     idle: (milliseconds) => {
       idleFor = milliseconds;
@@ -108,6 +114,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
     alone: () => alone,
     seamed: () => seamed,
     unsaid: () => unsaidIn,
+    hits: () => hits,
     judged: async (tests, shared = new Set()) => {
       const told = new Set([...tests].filter((name) => !shared.has(name)));
       // What each test said under each break, kept across passes: a pass runs again only the tests of a break that said nothing.
@@ -116,6 +123,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
       const keep = (said: readonly (ReadonlyMap<string, RepeatedEnd> | undefined)[]): void =>
         said.forEach((each, id) => each?.forEach((end, name) => ends[id]!.set(name, end)));
       keep(await current.judged(told));
+      await gather();
       seamed = await current.seamed();
       for (let stalled = await current.stalled(), pass = 1; stalled.breaks.size > 0 && !stopped; pass += 1) {
         for (const id of stalled.breaks) if (unsaid(id).length > 0) alone.add(id);
@@ -126,6 +134,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
         current = onePass(run, join(scratch, `pass-${pass}`), root, file, breaks.map((each, id) => ({ ...each, tests: left[id]! })), policy, width);
         if (idleFor !== undefined) current.idle(idleFor);
         keep(await current.judged(told));
+        await gather();
         stalled = await current.stalled();
       }
       unsaidIn = breaks.map((_, id) => unsaid(id));
@@ -135,7 +144,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
 }
 
 /** One pass of the runs over `breaks`, and which breaks and cases each run that went quiet or exited under a break was repeating. */
-function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Omit<Repeating, 'alone' | 'seamed' | 'unsaid'> & { seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
+function onePass(run: RepeatRun, scratch: string, root: string, file: string, breaks: readonly RepeatedBreak[], policy: ExtremePolicy, width: number): Omit<Repeating, 'alone' | 'seamed' | 'unsaid' | 'hits'> & { hits(): Promise<ReadonlyMap<string, ReadonlySet<number> | undefined>>; seamed(): Promise<boolean | undefined>; stalled(): Promise<{ breaks: ReadonlySet<number>; cases: ReadonlySet<string> }> } {
   const files = new Map<string, { source: string; ids: number[] }>();
   breaks.forEach(({ path, source }, id) => {
     const held = files.get(path) ?? { source, ids: [] };
@@ -201,6 +210,7 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
       const lines = said.flatMap((each) => each?.lines ?? []);
       return judge(lines, breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, idled, root, file, fine, around, policy);
     },
+    hits: async () => firstClean((await ended()).flatMap((each) => each?.lines ?? [])),
     stalled: async () => {
       const stalled = { breaks: new Set<number>(), cases: new Set<string>() };
       (await ended()).forEach((each, at) => {
@@ -337,6 +347,15 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
   };
 }
 
+/** What each case's first clean attempt hit, undefined when that failed or skipped or the case ran twice. */
+function firstClean(lines: readonly Line[]): Map<string, ReadonlySet<number> | undefined> {
+  const first = new Map<string, ReadonlySet<number> | undefined>();
+  for (const line of lines) {
+    if ('hit' in line && line.control !== true) first.set(line.name, first.has(line.name) || line.failed || line.skipped === true ? undefined : new Set(line.hit));
+  }
+  return first;
+}
+
 /** The lines every file in `out` holds; a file that cannot be read, as one that is not there yet, says nothing, as a line cut short does. */
 async function linesIn(out: string): Promise<Line[]> {
   const lines: Line[] = [];
@@ -353,6 +372,7 @@ async function linesIn(out: string): Promise<Line[]> {
  */
 function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, around: ReadonlySet<number>, policy: ExtremePolicy): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
   const outside = new Set<number>();
+  const first = firstClean(lines);
   type Ended = Extract<Line, { reached: boolean }>;
   // Each case: what its first clean attempt hit, undefined when that failed or skipped or the case ran twice; the break attempts ended since its last clean one; those of the group the last one closed; and whether that one took the first one's path.
   interface Case {
@@ -372,7 +392,7 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
     // Reached as its module loads, in a hook or in a process the case starts.
     if ('outside' in line) outside.add(line.outside);
     else if ('begun' in line) begun.set(key(line.name, line.break), line.repeat);
-    else if ('hit' in line && line.control !== true) cases.set(line.name, { hit: cases.has(line.name) || line.failed || line.skipped === true ? undefined : new Set(line.hit), open: [], closed: [], sound: true });
+    else if ('hit' in line && line.control !== true) cases.set(line.name, { hit: first.get(line.name), open: [], closed: [], sound: true });
     else {
       // The seam writes a case's first clean attempt before any other line of it that reaches here.
       const own = cases.get(line.name)!;
