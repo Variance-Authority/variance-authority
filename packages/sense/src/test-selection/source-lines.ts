@@ -30,6 +30,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { digestString } from '../digest.js';
 import { carriesTheFile } from './carried-text.js';
 import { NODE_MODULES } from './instrumented-modules.js';
+import { lineOfStart, lineStarts } from './line-starts.js';
 import { decode, type Segment } from './map-segments.js';
 
 /** The fields of a bundler's map this reads. */
@@ -475,24 +476,4 @@ function following(
     }
   }
   return undefined;
-}
-
-/** Which line an offset falls on, zero-based, by bisecting the line starts. */
-export function lineOfStart(starts: readonly number[], offset: number): number {
-  let low = 0;
-  let high = starts.length - 1;
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if ((starts[mid] ?? 0) <= offset) low = mid;
-    else high = mid - 1;
-  }
-  return low;
-}
-
-export function lineStarts(code: string): readonly number[] {
-  const starts = [0];
-  for (let index = 0; index < code.length; index += 1) {
-    if (code.charCodeAt(index) === 10) starts.push(index + 1);
-  }
-  return starts;
 }
