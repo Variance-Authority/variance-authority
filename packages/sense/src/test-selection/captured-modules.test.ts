@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { captureAfter, captureModule, deriveModules, markModule, pathOf, planModule } from './captured-modules.js';
+import { captureAfter } from './capture-after.js';
+import { captureModule, deriveModules, markModule, pathOf, planModule } from './captured-modules.js';
 import { defaultInclude } from './instrumented-modules.js';
 
 /** The most reads the derivation had in flight at once. */
@@ -75,6 +76,15 @@ describe('a module with no file on disk', () => {
     expect(captureModule(root, virtual, SOURCE, () => true, undefined)).toBeUndefined();
   });
 
+  it('leaves an excluded dependency unread in the loads recipe after the transforms', async () => {
+    const { root } = await checkout(SOURCE);
+    const vendor = resolve(root, 'node_modules', 'cart', 'index.js');
+    const original = vi.fn(() => SOURCE);
+
+    expect(captureAfter(root, vendor, SOURCE, defaultInclude, 'loads', undefined, { original })).toBeUndefined();
+    expect(original).not.toHaveBeenCalled();
+  });
+
   it('is probed under node_modules where `include` accepts it and the file is there', async () => {
     const { root } = await checkout(SOURCE);
     const vendored = resolve(root, 'node_modules', 'cart', 'index.js');
@@ -82,6 +92,41 @@ describe('a module with no file on disk', () => {
     await writeFile(vendored, SOURCE, 'utf8');
 
     expect(captureModule(root, vendored, SOURCE, () => true, undefined)).toBeDefined();
+  });
+});
+
+describe('the map carried by built output', () => {
+  it('ties the verified map and authored text to the probe identity', async () => {
+    const { root, file: source } = await checkout(SOURCE);
+    const built = resolve(root, 'dist', 'cart.js');
+    const code = `${SOURCE}//# sourceMappingURL=cart.js.map\n`;
+    await mkdir(resolve(root, 'dist'));
+    await writeFile(built, code);
+    const map = { sources: ['../src-cart.js'], mappings: 'AAAA;AACA;AACA', sourcesContent: [SOURCE] };
+    const mapFile = `${built}.map`;
+    await writeFile(mapFile, JSON.stringify(map));
+    const mapped = planModule(root, built, code, (file) => file === source, undefined, undefined);
+
+    expect(mapped?.file).toBe('src-cart.js');
+    const changed = { ...map, mappings: 'AAAA;AACA;AACA;AACA' };
+    await writeFile(mapFile, JSON.stringify(changed));
+    const newMap = planModule(root, built, code, (file) => file === source, undefined, undefined);
+    expect(newMap?.file).toBe('src-cart.js');
+    expect(newMap?.id).not.toBe(mapped?.id);
+  });
+
+  it.each([
+    { mappings: 1, sources: ['../src-cart.js'] },
+    { mappings: 'AAAA', sources: null },
+    { mappings: 'AAAA', sources: [2] },
+    { mappings: 'AAAA', sources: ['../src-cart.js'], sourceRoot: 2 },
+  ])('refuses invalid map fields without losing an explicitly included module (%j)', async (map) => {
+    const { root, file } = await checkout(`${SOURCE}//# sourceMappingURL=cart.js.map\n`);
+    const code = `${SOURCE}//# sourceMappingURL=cart.js.map\n`;
+    await writeFile(resolve(root, 'cart.js.map'), JSON.stringify(map));
+
+    expect(captureModule(root, file, code, defaultInclude, undefined)?.module.file).toBe('src-cart.js');
+    expect(planModule(root, file, code, (path) => path !== file, undefined, undefined)).toBeUndefined();
   });
 });
 

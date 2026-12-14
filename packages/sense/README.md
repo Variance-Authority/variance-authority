@@ -1145,8 +1145,9 @@ Each function has one place in your runner:
   whatever a loader registered before it hands on. It needs Node 22.15 or
   newer. `include` narrows which files count as product source; the default
   is JavaScript and TypeScript inside the checkout, without test files,
-  dependencies or built output. `unprobed` names the ones a probe cannot sit
-  in, as it does on the Vitest seam.
+  dependencies or built output. Built output whose map names an included source
+  is recorded under that source, as on every seam. `unprobed` names the ones a
+  probe cannot sit in, as it does on the Vitest seam.
   It also cuts the test file being observed, statement by statement, so each
   case records [which of its lines reached each region](#record-which-test-line-reached-a-region).
 - **`instrumentModule` replaces it if your runner already transforms
@@ -1314,6 +1315,11 @@ that map, so what they hand back maps to its sources rather than to the file. A
 `vite build` and Jest probe it after them, like any other module, where the
 transforms' map leads back to the file; a Jest transformer that composed the
 build's map instead has the file probed before it, without a warning.
+`registerRecording` probes the JavaScript Node evaluates the same way. On every
+seam, a map that embeds its source text, as TypeScript's `inlineSources` writes
+it, must embed the text the source holds now: a build of an older text is not
+read through its map, and is recorded under its own name only where `include`
+accepts it.
 
 A module reports the id it was instrumented under: its repository-relative path
 and a digest of the text the regions were cut from, `src/cart/total.ts@<digest>`.
