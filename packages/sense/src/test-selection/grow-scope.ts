@@ -87,7 +87,7 @@ export function scopeAnswer(
   now: Pick<GrowAreaOf, 'regions' | 'rows'> | undefined,
   values: readonly FunctionValues[],
   strength: ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>,
-  isPackage: (folder: string) => boolean = () => false,
+  isPackage: (folder: string) => boolean,
 ): ScopeAnswer {
   // A function is its lines and name: `areaOf` folds callbacks of one name on the same lines into one, and so does the reader.
   const at = (file: string, startLine: number, endLine: number, name: string): string => `${file}\0${startLine}\0${endLine}\0${name}`;
