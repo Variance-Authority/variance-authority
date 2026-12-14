@@ -20,22 +20,29 @@ export interface RstestHost {
   readonly modifyRstestConfig?: (change: (config: ResolvedRstest) => { globalSetup: readonly string[] } | undefined) => void;
 }
 
-const setups = new WeakMap<SelectionRun, Map<string, ReadonlySet<string>>>();
+interface SetupInputs {
+  readonly declared: ReadonlySet<string>;
+  readonly record?: string;
+}
 
-/** Register the resolved project names and bracket the global setup Rstest will run. */
-export function captureRstestSetup(run: SelectionRun, host: RstestHost, configs: Set<string>, loaded: Set<string>): void {
-  const name = host.getRstestConfig().name;
-  if (name !== undefined) {
-    const key = projectKey(name);
-    configs.add(key);
-    recordConfigInputs(run, key, []);
-  }
+const setups = new WeakMap<SelectionRun, Map<string | undefined, SetupInputs>>();
+
+/** Bracket the setup Rstest resolved and remember which reported project governs its inputs. */
+export function captureRstestSetup(run: SelectionRun, host: RstestHost, declared: ReadonlySet<string>, loaded: Set<string>): void {
   host.modifyRstestConfig?.(({ globalSetup, root, name }) => {
-    if (root === undefined || globalSetup === undefined || globalSetup.length === 0) return undefined;
-    const wrapped = bracket(run, root, name, globalSetup, configs);
+    const config = name === undefined ? undefined : projectKey(name);
+    let inputs = setups.get(run);
+    if (inputs === undefined) setups.set(run, (inputs = new Map()));
+    if (globalSetup === undefined || globalSetup.length === 0) {
+      inputs.set(config, { declared });
+      return undefined;
+    }
+    if (root === undefined) return undefined;
+    const wrapped = bracket(run, root, name, globalSetup);
     if (wrapped === undefined) return undefined;
-    for (const file of wrapped) loaded.add(resolve(root, file));
-    return { globalSetup: wrapped };
+    inputs.set(config, { declared, record: wrapped.record });
+    for (const file of wrapped.entries) loaded.add(resolve(root, file));
+    return { globalSetup: wrapped.entries };
   });
 }
 
@@ -45,8 +52,7 @@ function bracket(
   root: string,
   project: string | undefined,
   entries: readonly string[],
-  configs: ReadonlySet<string>,
-): readonly string[] | undefined {
+): { readonly entries: readonly string[]; readonly record: string } | undefined {
   const key = digestString(JSON.stringify([root, project]));
   const record = resolve(run.runDirectory, `rstest-setup-${key}.json`);
   const begin = seamModuleId(root, run, `global-setup-${key}`);
@@ -55,9 +61,6 @@ function bracket(
   if (entries[0] === begin && entries.at(-1) === end) return undefined;
   run.shims.add(begin);
   run.shims.add(end);
-  let declared = setups.get(run);
-  if (declared === undefined) setups.set(run, (declared = new Map()));
-  declared.set(record, configs);
 
   const collector = `createRequire(${JSON.stringify(import.meta.url)})('./collectors.cjs').attach(globalThis, false)`;
   writeSeamModule(run, begin, `
@@ -73,17 +76,28 @@ export default function finish() {
   writeFileSync(${JSON.stringify(record)}, JSON.stringify(active.registered()), 'utf8');
 }
 `);
-  return [begin, ...entries, end];
+  return { entries: [begin, ...entries, end], record };
 }
 
 /** Join the inputs of each setup Rstest ran before the coverage fold reads its case journals. */
 export function recordRstestSetupInputs(run: SelectionRun): void {
-  for (const [record, configs] of setups.get(run) ?? []) {
-    if (!existsSync(record)) continue;
-    const ids = JSON.parse(readFileSync(record, 'utf8')) as readonly ModuleId[];
-    rmSync(record);
-    const inputs = observedSetupInputs(run, ids);
-    if (configs.size === 0) for (const file of inputs) run.preconditions.add(file);
-    for (const key of configs) recordConfigInputs(run, key, inputs);
+  for (const [key, { declared, record }] of setups.get(run) ?? []) {
+    const inputs = declared === run.preconditions ? [] : [...declared];
+    if (record !== undefined) {
+      // Rstest runs setup for only one of its environment partitions. Leave an
+      // unobserved partition to the record's fallback for unknown configurations.
+      if (!existsSync(record)) continue;
+      const ids = JSON.parse(readFileSync(record, 'utf8')) as readonly ModuleId[];
+      rmSync(record);
+      for (const file of observedSetupInputs(run, ids)) inputs.push(file);
+    }
+    if (key === undefined) {
+      for (const file of inputs) run.preconditions.add(file);
+    } else {
+      // A project may inherit the same declared Set as a sibling. Keep its
+      // observations out of that Set so cases in the sibling cannot inherit them.
+      if (run.configs.get(key) === declared) run.configs.set(key, new Set(declared));
+      recordConfigInputs(run, key, inputs);
+    }
   }
 }
