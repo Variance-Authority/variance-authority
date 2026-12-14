@@ -24,11 +24,10 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { endedDifferently, type RecordedAttempt } from './test-selection/attempts-record.js';
 import { keptAttemptsOf, retriedRows } from './test-selection/attempts-kept.js';
 import { caseSectionsOf, keepsCases } from './test-selection/case-record.js';
-import { newestRegions, readingsOf } from './test-selection/case-readings.js';
+import { newestRegions, ranBothWays } from './test-selection/case-readings.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
 import { nearestRecord, type RecordOrigin } from './test-selection/record-location.js';
-import { decodeReadings } from './test-selection/readings-bytes.js';
 import { declaredSuites } from './test-selection/suites.js';
 import { takenAt } from './recorded-durations.js';
 
@@ -190,24 +189,21 @@ function retriedAmong(record: Uint8Array, tests: ReturnType<typeof decodeExecuti
 /**
  * Every case the readings in `record` hold both a passing and a throwing run
  * of, apart from those `listed` names by {@link caseKey}, in code-unit order
- * of path and then of name; absent where the record keeps no readings. Only
- * the cases run again over the same code keep readings, so this reads those
- * and never the whole index.
+ * of path and then of name; absent where the record keeps no readings. The
+ * addon finds them in one pass over the readings section.
  */
 function ranBothWaysAmong(record: Uint8Array, tests: ReturnType<typeof decodeExecutionTests>, listed: ReadonlySet<string>): RanBothWays[] | undefined {
   const { index, readings } = caseSectionsOf(record);
   if (index === undefined || readings === undefined) return undefined;
+  const found = ranBothWays(readings);
+  if (found.length === 0) return [];
   const named = new Map(tests.map((test) => [test.id, test]));
-  const found: RanBothWays[] = [];
-  for (const id of decodeReadings(readings).cases.keys()) {
-    const test = named.get(id);
-    if (test === undefined || listed.has(caseKey(test))) continue;
-    const read = readingsOf(readings, index, id) ?? [];
-    const runs = (stopped: boolean): number => read.reduce((sum, reading) => sum + (reading.stopped === stopped ? reading.count : 0), 0);
-    const [passed, threw] = [runs(false), runs(true)];
-    if (passed > 0 && threw > 0) found.push({ file: test.file, name: test.name, passed, threw });
-  }
-  return found.sort((left, right) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));
+  return found
+    .flatMap(({ id, passed, threw }) => {
+      const test = named.get(id);
+      return test === undefined || listed.has(caseKey(test)) ? [] : [{ file: test.file, name: test.name, passed, threw }];
+    })
+    .sort((left, right) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));
 }
 
 /** A case by its file and name, which name one case in one record. */

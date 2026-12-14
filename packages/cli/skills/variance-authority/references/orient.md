@@ -403,7 +403,7 @@ counted and not listed.
 
 After the attempts come the cases that passed in one run and threw in another
 over the same code, from the earlier runs the record keeps of a case run again:
-a job re-run at one commit is one. Each names how many runs read each end and
+a test run again before any file it reads changed is one. Each names how many runs read each end and
 the `variance story --compare outcome` command that compares those runs; run it
 next. A case listed by its attempts is not listed again.
 

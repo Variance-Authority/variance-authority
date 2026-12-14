@@ -111,7 +111,7 @@ describe('the recorded cases that passed in one run and threw in another, as pri
 
   it('says no case ended both ways across the runs the record kept, and says nothing where it kept none', () => {
     expect(printed([{ ...READ, unkept: true, ranBothWays: [], ranBothWaysTotal: 0 }]).split('\n').at(-1))
-      .toBe('Ended differently across runs over the same code: none of the runs the record keeps of a case run again.');
+      .toBe('Ended differently across runs over the same code: none; no case the record kept runs of passed in one and threw in another.');
     expect(printed([{ ...READ, differed: [], differing: 0, retried: 0, cases: 40 }])).not.toContain('across runs');
   });
 });

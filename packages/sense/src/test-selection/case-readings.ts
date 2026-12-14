@@ -99,6 +99,17 @@ export function readingsOf(section: Uint8Array | undefined, index: Uint8Array | 
 }
 
 /**
+ * Every case `section` keeps both a passing and a throwing reading of, with
+ * the runs each side counts, in one pass over the section; the readings carry
+ * how each run ended, so the index is not read.
+ */
+export function ranBothWays(section: Uint8Array): readonly { readonly id: string; readonly passed: number; readonly threw: number }[] {
+  const read = native()?.casesRanBothWays;
+  if (read === undefined) throw new Error(`reading case readings requires the Sense native addon: ${nativeRefusal() ?? 'the loaded addon has no `casesRanBothWays`'}`);
+  return read(buffer(section)!);
+}
+
+/**
  * The regions case `id` crossed as `index` holds its newest run, each with the
  * line charged; absent when the index holds no such case. The addon reads it.
  */

@@ -13,7 +13,7 @@
 
 import type { Tool } from '@variance-authority/mcp/tools';
 import { recordedAttempts, type RanBothWays, type RecordedAttempts, type RetriedCase } from '@variance-authority/sense';
-import { limitOf, spellingOf } from '@variance-authority/mcp/tools';
+import { limitOf, shellWord, spellingOf } from '@variance-authority/mcp/tools';
 import { RECORDING } from './format.js';
 import { eachSuite, spent } from './slowest-format.js';
 
@@ -43,7 +43,7 @@ function told(suite: RecordedAttempts, named: string): string[] {
 /** The cases whose kept runs over the same code passed and threw; nothing where the record kept no such runs. */
 function ranLines({ ranBothWays, ranBothWaysTotal }: { readonly ranBothWays?: readonly RanBothWays[]; readonly ranBothWaysTotal?: number }, named: string): string[] {
   if (ranBothWays === undefined) return [];
-  if (ranBothWays.length === 0) return [`${named}: none of the runs the record keeps of a case run again.`];
+  if (ranBothWays.length === 0) return [`${named}: none; no case the record kept runs of passed in one and threw in another.`];
   return [
     `${named}:`,
     ...ranBothWays.flatMap(({ file, name, passed, threw }) => [
@@ -56,11 +56,6 @@ function ranLines({ ranBothWays, ranBothWaysTotal }: { readonly ranBothWays?: re
 
 function counted(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
-}
-
-/** A word a POSIX shell reads back as `text`: as it is where it holds nothing the shell treats apart, else single-quoted. */
-function shellWord(text: string): string {
-  return /^[\w./@:+-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 }
 
 function attemptLines(suite: RecordedAttempts, named: string): string[] {
@@ -107,14 +102,14 @@ export const retriedTests: Tool<unknown> = {
   description:
     'Test cases that ended both ways: attempts of the latest run (failed, then passed on retry) with how ' +
     'each ended, its duration, frame and first error line; then cases the record kept passing and throwing ' +
-    `runs of over the same code, such as a re-run job. Not a failure rate. ${RECORDING}; runs nothing.`,
+    `runs of over unchanged code. Not a failure rate. ${RECORDING}; runs nothing.`,
   inputSchema: {
     type: 'object',
     properties: {
       limit: {
         type: 'integer',
         minimum: 1,
-        description: `Cases per suite; ${RETRIED} when not said.`,
+        description: `Cases per list per suite; ${RETRIED} when not said.`,
       },
     },
     additionalProperties: false,

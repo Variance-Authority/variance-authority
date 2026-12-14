@@ -444,6 +444,28 @@ pub(crate) fn readings_of<T>(section: &[u8], index: Option<&[u8]>, id: &str, eac
     Ok(expanded(&stored, Some(base.as_deref().unwrap_or_default())).map(|readings| readings.into_iter().map(each).collect()))
 }
 
+/// Every case `section` keeps both a passing and a throwing reading of, with
+/// the runs each side counts, in the section's order. One pass over the
+/// section: the count and the end of a stored reading need no index.
+pub(crate) fn ran_both_ways(section: &[u8]) -> Result<Vec<(String, u64, u64)>, String> {
+    let section = read_readings(section).map_err(refused)?;
+    let mut found = Vec::new();
+    for (case, bytes) in section.cases.iter() {
+        let (mut passed, mut threw) = (0, 0);
+        for stored in decode_case(bytes).map_err(refused)? {
+            match stored.stopped {
+                Some(false) => passed += stored.count,
+                Some(true) => threw += stored.count,
+                None => {}
+            }
+        }
+        if passed > 0 && threw > 0 {
+            found.push((case.to_string(), passed, threw));
+        }
+    }
+    Ok(found)
+}
+
 #[cfg(test)]
 #[path = "case_readings_lay_tests.rs"]
 mod tests;

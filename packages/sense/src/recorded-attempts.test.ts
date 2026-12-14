@@ -183,6 +183,16 @@ describe('the recorded cases that passed in one run and threw in another over th
     expect(recordedAttempts(root, 10)[0]).toMatchObject({ differing: 1, ranBothWays: [], ranBothWaysTotal: 0 });
   });
 
+  it('lists a case run once each way apart from one whose attempts differed while its runs agreed', () => {
+    recordWithReadings({ a: [false, false], b: [false, true], c: [false] }, [failed('a', 1), passed('a', 2)]);
+
+    expect(recordedAttempts(root, 10)[0]).toMatchObject({
+      differing: 1,
+      ranBothWays: [{ file: 'test/a.test.ts', name: 'never pays', passed: 1, threw: 1 }],
+      ranBothWaysTotal: 1,
+    });
+  });
+
   it('says nothing of runs where the record keeps no readings', () => {
     record([failed('a', 1), passed('a', 2)]);
 

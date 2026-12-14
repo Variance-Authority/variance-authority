@@ -404,7 +404,7 @@ died before the runner said how it ended reads `ended unreported`. The
 attempts are what the one run recorded.
 
 The record also keeps the earlier runs of a case that ran again over the same
-code, such as a CI job re-run at one commit. A case that passed in one of those
+code, such as a test run again before any file it reads changed. A case that passed in one of those
 runs and threw in another is listed after the attempts, with how many runs read
 each end and the command that compares them:
 

@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
 
-use super::{lay, open, readings_of, Announced, Region, Run};
+use super::{lay, open, ran_both_ways, readings_of, Announced, Region, Run};
 
 /// Lay a run's case readings over the record's; see `layReadings`. `same` is
 /// every file the run recorded from the text the landed index holds it at,
@@ -62,6 +62,22 @@ pub fn readings_of_case(section: Buffer, index: Option<Buffer>, id: String) -> n
         regions: reading.regions.into_iter().map(region).collect(),
     })
     .map_err(napi::Error::from_reason)
+}
+
+/// A case `section` keeps both a passing and a throwing reading of.
+#[napi(object)]
+pub struct RanBothWays {
+    pub id: String,
+    pub passed: f64,
+    pub threw: f64,
+}
+
+/// Every case `section` keeps both a passing and a throwing reading of; see `ranBothWays`.
+#[napi(catch_unwind)]
+pub fn cases_ran_both_ways(section: Buffer) -> napi::Result<Vec<RanBothWays>> {
+    ran_both_ways(&section)
+        .map(|found| found.into_iter().map(|(id, passed, threw)| RanBothWays { id, passed: passed as f64, threw: threw as f64 }).collect())
+        .map_err(napi::Error::from_reason)
 }
 
 /// The regions case `id` crossed as `index` holds its newest run; see `newestRegions`.
