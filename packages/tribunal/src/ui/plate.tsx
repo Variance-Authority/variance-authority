@@ -88,12 +88,15 @@ export function Raster({
   size,
   className,
   style,
+  onSize,
 }: {
   readonly src: string;
   readonly alt: string;
   readonly size?: { readonly width: number; readonly height: number } | undefined;
   readonly className?: string | undefined;
   readonly style?: CSSProperties | undefined;
+  /** Told the picture's own pixels once it has loaded, for one nobody measured. */
+  readonly onSize?: ((size: Size) => void) | undefined;
 }): ReactElement {
   return (
     <img
@@ -104,6 +107,12 @@ export function Raster({
       {...(size === undefined ? {} : { width: size.width, height: size.height })}
       {...(className === undefined ? {} : { className })}
       {...(style === undefined ? {} : { style })}
+      {...(onSize === undefined
+        ? {}
+        : {
+            onLoad: ({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
+              onSize({ width, height }),
+          })}
     />
   );
 }

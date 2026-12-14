@@ -95,10 +95,15 @@ register hooks: Vitest's `setupFiles`, Jest's `setupFilesAfterEnv`, Mocha's
 `--file`. Playwright has no such file, and needs a different shape around the
 call, below.
 
-The `afterEach` serves a party that keeps state per test rather than resetting
-it, as [the isolator](https://variance-authority.dev/docs/isolation)
-does: the driver tells it a file started when the setup runs, a test started
-before the handlers run, and a test ended after the `afterEach` hooks.
+For state scoped to a test, [the isolator](https://variance-authority.dev/docs/isolation)
+receives the file start during setup and the test start before the reset
+handlers run. The test ends for the driver when its own `afterEach` runs.
+
+Later writes can persist for the rest of the file. Jest runs a test
+file's top-level `afterEach` after the setup hook. Vitest runs `beforeEach`
+cleanup and fixture teardown afterwards. With Vitest's `sequence.hooks`
+set to `'list'` or `'parallel'`, other `afterEach` hooks can also write
+after the driver closes the test.
 
 `beforeEach`, not `afterEach`, for the reset. A failing test does run its `afterEach`; that is
 the hook's contract. Resetting on the way in instead keeps the state a failure

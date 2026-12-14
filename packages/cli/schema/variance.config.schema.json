@@ -187,7 +187,7 @@
         "minItems": 1,
         "items": { "type": "string", "minLength": 1 }
       },
-      "description": "Where each part of the repository starts, by its directory spelled from the repository root. Each pattern is relative to that directory: `*` matches within one path segment and `**` any number of segments. `variance coverage --from <dir>` counts the files these entry points import, followed through every import. Read only from the variance.config.json at the repository root."
+      "description": "Where each part of the repository starts, by its directory spelled from the repository root. Each pattern is relative to that directory: `*` matches within one path segment and `**` any number of segments. `variance coverage --from <dir>` counts the files these entry points import, followed through every import. The code map starts production from them as well as from each package's manifest, so `variance ask orient --roles` reads a file they reach as production, not a loose end. Read only from the variance.config.json at the repository root."
     },
     "tiers": {
       "type": "array",

@@ -1,7 +1,10 @@
 //! The files the code map read as shipped, kept beside it.
 //!
-//! The fold decides which counted files are on the tests' side (`tests` in
-//! `orient_map_read.rs`); every other counted file is one its package ships.
+//! The fold decides which counted files are on the tests' side, test or support
+//! (`roles` in `orient_map_roles.rs`); every other counted file is one its
+//! package ships: production and loose ends both. A loose end is a file no
+//! root was shown to reach, not one shown never to run, so a rule on shipped
+//! code still holds it: a loose end running a `@testOnly` name is a defect.
 //! A relation rule about what a package offers seeds from these files, so the
 //! split is written down once, where it is made, and read back rather than
 //! decided a second time by a path pattern. It is a file of its own because
@@ -48,7 +51,8 @@ pub(crate) fn write(index: &str, digest: &str, files: &[String], catalogued: &[S
 pub struct OrientShipped {
     /// Whether the lists were read from the index as it stands now.
     pub current: bool,
-    /// Every counted file not on the tests' side, in code-unit order.
+    /// Every counted file not on the tests' side, production and loose ends
+    /// both, in code-unit order.
     pub files: Vec<String>,
     /// The files on the tests' side that a catalog shows, in code-unit order;
     /// `undefined` from a list kept before they were read, which is not current.

@@ -43,6 +43,7 @@
  * system stacks behind them are for a host that has not linked it yet.
  */
 import { ACTION_STYLES } from './styles-actions.js';
+import { CATALOG_STYLES } from './styles-catalog.js';
 import { CONCERN_STYLES } from './styles-concerns.js';
 import { DOCKET_STYLES } from './styles-docket.js';
 import { FINDING_STYLES } from './styles-findings.js';
@@ -423,6 +424,7 @@ ${DOCKET_STYLES}
 .va-stability.va-flaky { color: var(--va-bad); }
 ${FINDING_STYLES}
 ${CONCERN_STYLES}
+${CATALOG_STYLES}
 ${ACTION_STYLES}
 /* Folded, because on a run of three hundred stories this is three hundred lines
    of nothing — and present, because a green subject that is green by declaration

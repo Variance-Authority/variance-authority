@@ -81,6 +81,84 @@ describe('fineSites', () => {
     expect(changed.filter((each) => JSON.stringify(each) !== JSON.stringify(clean)).length).toBeGreaterThan(8);
   });
 
+  it('names a replacement that replays each logical switch with the parser’s grouping', () => {
+    const source = 'export function decide(a, b, c) { return a /* && */ && b && c; }';
+    const functions = (sourceCut(source, 'decide.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const sites = fineSites('decide.js', source, functions[0]!, functions);
+    const switched = switchedText('decide.js', source, sites.map((site, id) => ({ span: site, operator: site.operator, on: `on(${id})` })));
+    const inputs = [
+      [true, false, false], [true, false, true], [false, true, true], [false, false, false],
+    ] as const;
+    const run = (text: string, on: (id: number) => boolean) => {
+      const decide = new Function('on', `${text.replace('export ', '')}\nreturn decide;`)(on) as (a: boolean, b: boolean, c: boolean) => boolean;
+      return inputs.map(([a, b, c]) => decide(a, b, c));
+    };
+
+    expect(switched.made).toEqual([true, true]);
+    const replacements = [
+      { before: 'a /* && */ && b', after: '(a /* && */ || b)' },
+      { before: 'a /* && */ && b && c', after: '((a /* && */ && b) || c)' },
+    ];
+    expect(sites).toMatchObject(replacements.map((replacement) => ({ replacement })));
+    for (const [id, { before, after }] of replacements.entries()) {
+      expect(run(source.replace(before, after), () => false)).toEqual(run(switched.text, (each) => each === id));
+    }
+    expect(run(source.replace('&& b', '|| b'), () => false)).not.toEqual(run(switched.text, (id) => id === 0));
+  });
+
+  it.each([
+    [
+      'an ordinary function call',
+      'function inspect() { return inspect.caller === decide; } function decide(pass) { return pass || inspect(); }',
+      [true, true],
+    ],
+    [
+      'direct eval',
+      'function decide(pass) { pass && (eval)("var seen = true"); return typeof seen; }',
+      ['boolean', 'undefined'],
+    ],
+    [
+      'class evaluation',
+      'function decide(pass) { const result = pass && class { static { this.answer = eval("40 + 2"); } }; return result.answer ?? result; }',
+      [42, false],
+    ],
+  ] as const)('replays a logical swap without changing the operand scope for %s', (_case, source, clean) => {
+    const functions = (sourceCut(source, 'decide.cjs', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const decide = functions.find(({ start }) => source.slice(start).startsWith('(pass'))!;
+    const site = fineSites('decide.cjs', source, decide, functions).find(({ operator }) => operator === 'swapped')!;
+    const switched = switchedText('decide.cjs', source, [{ span: site, operator: site.operator, on: 'on(0)' }]);
+    const run = (text: string, enabled: boolean) => {
+      const decide = new Function('on', `${text}\nreturn decide;`)(() => enabled) as (pass: boolean) => unknown;
+      return [decide(true), decide(false)];
+    };
+
+    expect(switched.made).toEqual([true]);
+    expect(run(switched.text, false)).toEqual(clean);
+    const { before, after } = site.replacement!;
+    expect(run(switched.text, true)).toEqual(run(source.replace(before, after), false));
+  });
+
+  it.each([
+    ['called', '(left && right)()'],
+    ['optionally called', '(left && right)?.()'],
+    ['used as a tag', '(left && right)`text`'],
+  ] as const)('returns a value with no receiver when the result is %s', (_case, expression) => {
+    const source = `function decide(left, right) { return ${expression}; }`;
+    const functions = (sourceCut(source, 'decide.cjs', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const site = fineSites('decide.cjs', source, functions[0]!, functions)[0]!;
+    const switched = switchedText('decide.cjs', source, [{ span: site, operator: site.operator, on: 'on(0)' }]);
+    const withoutReceiver = new Function('"use strict"; return this === undefined;');
+    const run = (text: string, enabled: boolean, left: boolean) =>
+      new Function('on', 'left', 'right', `${text}\nreturn decide(left, right);`)(() => enabled, left, withoutReceiver);
+
+    expect(switched.made).toEqual([true]);
+    expect(run(source, false, true)).toBe(true);
+    expect(run(switched.text, false, true)).toBe(true);
+    const { before, after } = site.replacement!;
+    expect(run(source.replace(before, after), false, false)).toBe(true);
+    expect(run(switched.text, true, false)).toBe(true);
+  });
+
   it('bumps a computed key\'s number and no written key\'s, swaps the operator and not its spelling in a comment beside it, and gives the operand itself when its `!` is dropped', () => {
     const source = 'export function pick(a, b, items) {\n  return [{ [0]: a /* < */ < b, 1: 2 }, !items];\n}\n';
     const functions = (sourceCut(source, 'pick.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
@@ -174,7 +252,7 @@ describe('fineSites', () => {
     expect(made('  go(a); // done')).toEqual([true]);
   });
 
-  it('removes a call statement awaited or chained, breaks the code inside a type assertion and none of a type, and holds back no logical\'s right side that awaits, even after a function inside it, where one that awaits only inside a function is broken', () => {
+  it('removes a call statement awaited or chained, breaks the code inside a type assertion and none of a type, and switches logical expressions whose right operand awaits', () => {
     const source = [
       'export async function go(a: number, load: () => Promise<number>) {',
       '  type Five = 5;',
@@ -196,7 +274,7 @@ describe('fineSites', () => {
       ['5:23 `&&` → `||`', true],
       ['6:13 `>` → `>=`', true],
       ['6:15 `0` → `1`', true],
-      ['6:29 `&&` → `||`', 'its right side awaits or yields, which a switch cannot hold back'],
+      ['6:29 `&&` → `||`', true],
     ]);
   });
 });

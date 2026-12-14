@@ -115,6 +115,10 @@ impl crate::languages::shape::Read {
         for export in self.exports.iter_mut().flatten() {
             export.line_text = source.line(export.line);
         }
+        for member in &mut self.member_declarations {
+            source.text(&mut member.doc);
+            member.line_text = source.line(member.line);
+        }
         self
     }
 }

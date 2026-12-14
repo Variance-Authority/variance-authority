@@ -23,16 +23,46 @@ describe('the ownership report at size', () => {
     expect(lines).toContainEqual(expect.stringMatching(/^ {4}and 2 more\s+3$/u));
   });
 
-  it('walks five packages and counts the rest, leaving a package no test ran out of the table', () => {
+  it('walks five packages and counts the rest, naming every package no test ran under the table', () => {
     const packages = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `libs/${name}`);
     const files = packages.map((owner) => owned(`${owner}/x.ts`, owner, 1));
+    const listed = entries(...packages, 'plugins/macro', 'libs/idle');
 
-    const lines = ownershipLines(entries(...packages, 'libs/idle'), files);
+    const lines = ownershipLines(listed, files);
 
-    expect(lines).toContain('  and 1 package no test ran');
+    expect(lines).toContain('  no test ran: libs/idle, plugins/macro');
+    expect(lines.join('\n')).not.toMatch(/packages? no test ran/u);
     expect(lines).toContain('  and 2 more packages; --format json lists every file');
-    expect(ownershipMarkdown(entries(...packages, 'libs/idle'), files)).toContain('  and 2 more packages');
-    expect(ownershipMarkdown(entries(...packages, 'libs/idle'), files)).toContain('And 1 package no test ran.');
+    expect(ownershipMarkdown(listed, files)).toContain('  and 2 more packages');
+    expect(ownershipMarkdown(listed, files)).toContain('No test ran: `libs/idle`, `plugins/macro`.');
+  });
+
+  it('walks each package down to the files nothing ran, the largest first', () => {
+    const files: OwnedFile[] = [
+      { file: 'packages/wasm/lib/glue.js', owner: 'packages/wasm', regions: 1810, run: 773, own: 773, others: 0, by: {} },
+      { file: 'packages/wasm/src/mesh.ts', owner: 'packages/wasm', regions: 1117, run: 944, own: 944, others: 0, by: {} },
+    ];
+
+    const own = { regions: 2927 + 40, ran: 1717, unloaded: { regions: 40 } } as CoverageSource;
+    const wasm = [{ from: 'packages/wasm', own, uses: SOURCE }];
+    const lines = ownershipLines(wasm, files);
+    const at = lines.indexOf('what nothing ran, by file');
+
+    expect(lines[0]).toContain("`own` is a share of every source file in the package's folder, or in its declared entry points and what they import, generated code, helpers and files no suite loaded among them");
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at + 1]).toMatch(/^ {2}packages\/wasm\/\s+1,250$/u);
+    expect(lines.slice(at + 2, at + 5)).toEqual([
+      expect.stringMatching(/^ {4}lib\/glue\.js\s+1,037$/u),
+      expect.stringMatching(/^ {4}src\/mesh\.ts\s+173$/u),
+      expect.stringMatching(/^ {4}in files no suite loaded\s+40$/u),
+    ]);
+    expect(ownershipMarkdown(wasm, files)).toContain('what nothing ran, by file');
+    expect(ownershipMarkdown(wasm, files).join('\n')).toContain("`own` is a share of every source file in the package's folder, or in its declared entry points and what they import,");
+    const banded = ownershipLines(wasm, files, true);
+    const inBand = banded.indexOf('what no test in the band ran, by file');
+
+    expect(inBand).toBeGreaterThan(0);
+    expect(banded.slice(inBand + 1, inBand + 5)).toEqual(lines.slice(at + 1, at + 5));
   });
 
   it('names three packages that ran a region and counts the rest', () => {

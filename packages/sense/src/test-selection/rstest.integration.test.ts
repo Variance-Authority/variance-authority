@@ -11,6 +11,7 @@ import { lineAt, linesOf } from './case-lines.js';
 import { recordedCases } from './case-record.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { openSetColumns } from './execution-set-format.js';
+import { coveringTests } from './reverse.js';
 
 // The story format is a CommonJS sandbox module whose own requires resolve only
 // once built, so it is read from `dist/` as the seam itself loads it.
@@ -93,6 +94,34 @@ describe('the Rstest integration', () => {
       at('test/alpha.case.ts'),
       at('test/setup.mjs'),
     ]);
+  }, 120_000);
+
+  it('records setup inputs as preconditions and keeps a case’s own reach', async () => {
+    const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-rstest-setup-'));
+    temporary.push(directory);
+    const coverageFile = resolve(directory, 'coverage.bin');
+    const marker = resolve(directory, 'global-setup.txt');
+    await run('rstest.global-setup.config.mjs', directory, { FIXTURE_GLOBAL_SETUP_MARK: marker });
+    expect(await readFile(marker, 'utf8')).toBe('A');
+
+    const bytes = await readFile(coverageFile);
+    const coverage = decodeTestCoverage(bytes);
+    const input = at('src/setup-input.ts');
+    const tests = [at('test/uses-global-setup-dom.ts'), at('test/uses-global-setup.ts')];
+    for (const test of tests) {
+      const governed = coverage.tests.find(({ file }) => file === test);
+      expect(governed?.preconditions.map(({ name }) => name), test).toEqual(expect.arrayContaining([input, at('src/decide.ts')]));
+    }
+    const other = coverage.tests.find(({ file }) => file === at('test/gamma.injected.ts'));
+    expect(other?.preconditions.map(({ name }) => name)).toBeDefined();
+    expect(other?.preconditions.map(({ name }) => name)).not.toContain(input);
+    const diff = `--- a/${input}\n+++ b/${input}\n@@ -2,1 +2,1 @@\n-  return 'alpha';\n+  return 'gamma';`;
+    await expect(selectTestFiles(coverageFile, diff)).resolves.toEqual(tests);
+
+    const index = decodeExecutionIndex(bytes);
+    const file = at('src/decide.ts');
+    expect(coveringTests(index, { file, line: 10 }).map(({ name }) => name)).toEqual(['reads the setup value and takes the beta path itself']);
+    expect(coveringTests(index, { file, line: 5 })).toEqual([]);
   }, 120_000);
 
   it('holds a case two projects ran to the longer of their limits', async () => {

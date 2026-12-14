@@ -30,13 +30,14 @@ a reviewer, and the test may never render it:
 return points.length === 0 ? <EmptyState /> : <HeavyChart points={points} />;
 ```
 
-A spy arrives at the same place from the other side. `vi.spyOn(totals,
-'formatTotal')` leaves the module loaded and answers in its function's place, so
-nothing below the top level runs.
+A spy with a replacement can leave the module loaded while answering in one
+function's place: `vi.spyOn(totals, 'formatTotal').mockImplementation(() =>
+'$0')`. A bare `vi.spyOn` calls the original function, so it does not have that
+effect by itself.
 
-Both leave one trace, and `variance distill` reports it: the module root
-crossed, every declaration below it uncrossed. The reading names the module, the
-declarations nothing covered, and the substitution to try.
+When no other declaration in the module runs, either case can leave the same
+trace: the module root ran, but no declaration below it did. `variance distill`
+names the module, the declarations nothing covered, and a substitution to try.
 
 ```text
 Loaded but not covered: 1 module(s).

@@ -6,12 +6,15 @@
  * A later clone cannot fetch it by name, so `keep` writes it to a git bundle
  * beside the records, with every commit it needs that the mainline does not
  * hold, and `take` reads the bundle before it asks the remote for the rest.
+ * The bundle stands on the mainline's commits alone: a clone that checked out
+ * another tree and fetches files as it reads them, as CI's does, may hold no
+ * file of the mainline's, so no object in it is stored as a change of one.
  */
 
 // compass: variance-authority.retention
 
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { closeSync, existsSync, openSync, writeSync } from 'node:fs';
 import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { namedCommits } from '@variance-authority/sense/test-selection';
@@ -45,8 +48,10 @@ export const succeeds = (root: string, ...args: string[]): boolean => {
  * Write `<dir>/commits.bundle` holding every commit the records under `dir`
  * name that `mainline` does not hold, with what they need beyond it. With no
  * `mainline`, or one this clone lacks, nothing is bundled: every clone holds the
- * mainline, and without it the bundle would carry the whole history. A bundle
- * needs refs, so each commit is named `refs/carried/<n>` while it is written.
+ * mainline, and without it the bundle would carry the whole history. Each
+ * commit is named `refs/carried/<n>` in it, and every object it holds is whole
+ * or a change of another it holds: `git bundle create` would store a file as a
+ * change of the mainline's copy, which a clone may lack and may not fetch.
  */
 export async function keepCommits(root: string, dir: string, mainline: string | undefined): Promise<KeptCommits> {
   const named = new Set<string>();
@@ -63,12 +68,21 @@ export async function keepCommits(root: string, dir: string, mainline: string | 
   }
   const bundled = held.filter((commit) => !succeeds(root, 'merge-base', '--is-ancestor', commit, mainline)).sort();
   if (bundled.length === 0) return { bundled };
-  const refs = bundled.map((commit, index) => [`refs/carried/${String(index)}`, commit] as const);
+  // A v2 bundle: the commits it stands on, the commits it names, a blank line, then a pack without `--thin`.
+  const standing = git(root, 'rev-list', '--boundary', ...bundled, '--not', mainline)
+    .split('\n')
+    .flatMap((line) => (line.startsWith('-') ? [line.slice(1)] : []));
+  const header = ['# v2 git bundle', ...standing.map((commit) => `-${commit}`), ...bundled.map((commit, index) => `${commit} refs/carried/${String(index)}`), '', ''];
+  const file = openSync(join(dir, BUNDLE), 'w');
   try {
-    for (const [ref, commit] of refs) git(root, 'update-ref', ref, commit);
-    git(root, 'bundle', 'create', '--quiet', join(dir, BUNDLE), ...refs.map(([ref]) => ref), '--not', mainline);
+    writeSync(file, header.join('\n'));
+    execFileSync('git', ['pack-objects', '--stdout', '--revs', '--delta-base-offset', '--quiet'], {
+      cwd: root,
+      input: `${bundled.join('\n')}\n^${mainline}\n`,
+      stdio: ['pipe', file, 'pipe'],
+    });
   } finally {
-    for (const [ref] of refs) git(root, 'update-ref', '-d', ref);
+    closeSync(file);
   }
   return { bundled };
 }

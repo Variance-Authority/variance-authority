@@ -20,11 +20,11 @@
  * names no run.
  */
 
-import { readFileSync } from 'node:fs';
 import { cleanId, fileOrNone } from './instrumented-modules.js';
 import { probeHanded, type HandedMap } from './loader-probes.js';
 import type { SelectionLoaderOptions } from './rstest-loader.js';
 import { runOf } from './selection-run.js';
+import { comparedText } from './served-text.js';
 import { namesItsMap } from './source-lines.js';
 
 /** The subset of Rspack's loader surface this uses, so nothing here needs Rspack. */
@@ -55,7 +55,7 @@ function probeAfter(this: AfterLoaderContext, code: string, handed?: HandedMap):
   let probed;
   try {
     // Read once: the placement is handed the text rather than reading the file again.
-    const text = fileOrNone(file, (path) => readFileSync(path, 'utf8'));
+    const text = fileOrNone(file, comparedText);
     // A file that names its own map was probed by the first loader.
     probed = text !== undefined && namesItsMap(text)
       ? undefined

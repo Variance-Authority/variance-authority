@@ -91,14 +91,17 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright case run in a page', () => {
       'test line opens',
       'holds open=ref1 function open, choose=ref2 function choose, pay=ref3 function pay',
       'test line looks',
+      "gave open='open'",
       'test line chooses',
       "handed item='tea'",
       'console.log chose tea',
+      "gave choose='tea'",
       // What the spec prints in Node is said where the spec was.
       'test line says',
       'console.log chose in the spec',
       'test line pays',
       'handed amount=20',
+      "gave pay='card'",
       'test line checks',
     ]);
   }, 120_000);
@@ -115,8 +118,10 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright case run in a page', () => {
       'test line chooses',
       "handed item='tea'",
       'console.log chose tea',
+      "gave choose='tea'",
       'test line pays',
       'handed amount=20',
+      "gave pay='card'",
       'test line closes',
     ]);
   }, 120_000);
@@ -137,10 +142,12 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright case run in a page', () => {
       'test line leaves',
       "handed item='jam'",
       'console.log chose jam',
+      "gave choose='jam'",
       'page navigated http://shop.test/checkout',
       'holds open=ref1 function open, choose=ref2 function choose, pay=ref3 function pay',
       'test line pays',
       'handed amount=20',
+      "gave pay='card'",
     ]);
   }, 120_000);
 
@@ -155,6 +162,7 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright case run in a page', () => {
       'test line chooses',
       "handed item='tea'",
       'console.log chose tea',
+      "gave choose='tea'",
       'test line restarts',
       'console.log server connection lost',
       'test line reads',
@@ -165,6 +173,7 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright case run in a page', () => {
       'console.log lost: Error: page.evaluate: Execution context was destroyed, most likely because of a navigation.',
       'test line pays',
       'handed amount=20',
+      "gave pay='card'",
     ]);
   }, 120_000);
 
@@ -255,6 +264,7 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright case run in a page', () => {
       'test line holds',
       "handed item='cake'",
       'console.log chose cake',
+      "gave choose='cake'",
       'held a frame (N ms)',
       'test line pushes',
       'dom + div',

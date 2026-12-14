@@ -61,7 +61,7 @@ describe('variance proves, asked again', () => {
 
     expect([second.code, second.err, count.runs()]).toEqual([EXIT_CLEAN, '', ran]);
     expect(lines(second.out)).toEqual(['test/total.check.mjs  adds  in src/log.mjs  1 test, 1 region, 1 break reused from earlier asks, N s', ...lines(first.out).slice(1)]);
-    expect(first.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  verified: 0/1 proven; 1 not judged\n');
+    expect(first.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 failed; 1 not judged\n');
   });
 
   it('over a test its unbroken run left out, leaves it out again for the same reason, and runs the command not once when asked again', async () => {
@@ -126,6 +126,21 @@ describe('variance proves, asked again', () => {
       ...lines(first.out).slice(1).map((line) => line.replace(/^ {2}2 fine breaks/, '  3 fine breaks')),
     ]);
     expect(first.out).toContain('\n  2 fine breaks not tried');
+  });
+
+  it('once a region only another test of the same name entered changed, runs the breaks of that name again', async () => {
+    const root = await recorded();
+    const command = records('halves', 'test/left.check.mjs', { file: 'test/halves.check.mjs', also: [['halves', 'test/right.check.mjs']] });
+    execFileSync(command[0]!, command.slice(1), { cwd: root, stdio: 'pipe' });
+    const ask = ['proves', '--file', 'test/halves.check.mjs', '--name', 'halves', '--', ...command];
+    const first = await run(ask);
+
+    changed(root, 'src/halves.mjs', SOURCES['src/halves.mjs']!.replace('return 2;', 'return 1 + 1;'), command);
+    const second = await run(ask);
+
+    expect([second.code, second.err]).toEqual([EXIT_CLEAN, '']);
+    expect(lines(second.out)).toEqual(lines(first.out));
+    expect(lines(first.out)[0]).toBe('test/halves.check.mjs  halves  1 test, 1 region, 1 run in N s');
   });
 
   it('once a region the test entered but that was not broken changed, runs the test\'s breaks again', async () => {

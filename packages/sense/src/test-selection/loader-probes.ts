@@ -12,7 +12,8 @@
  */
 
 import type { InstrumentMode } from '../instrument/index.js';
-import { captureAfter, heldOriginal, type CapturedAfter, type ComposedMap } from './captured-modules.js';
+import { captureAfter, type CapturedAfter, type ComposedMap } from './capture-after.js';
+import { heldOriginal } from './captured-modules.js';
 
 /** A map as a loader receives one: an object, its JSON, or none. */
 export type HandedMap = (ComposedMap & Record<string, unknown>) | string | null | undefined;

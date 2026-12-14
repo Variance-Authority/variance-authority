@@ -57,7 +57,7 @@ pub(crate) struct Row {
     pub only_module: bool,
     /// Where its top level ends; nothing when it kept no lines.
     pub lines: Option<u32>,
-    /// Its loaders in `Record::loaders`: the test files its top level ran for.
+    /// Its own loaders in `Record::loaders`: the test files its top level ran for in this build.
     loaders: (u32, u32),
 }
 
@@ -70,6 +70,8 @@ pub(crate) struct Record {
     loaders: Vec<u32>,
     /// The last row for each file, which is the one a file's lookup answers.
     last: HashMap<u32, u32>,
+    /// Of a file the record keeps more than one row for, the loaders of all of them in `Record::loaders`.
+    merged: HashMap<u32, (u32, u32)>,
     /// Per test file, the rows it loaded that are weight candidates, in row order.
     loads: HashMap<u32, Vec<u32>>,
     index: CaseIndex,
@@ -93,7 +95,17 @@ impl Record {
         let mut rows = Vec::with_capacity(coverage.modules());
         let mut loaders = Vec::new();
         let mut last = HashMap::with_capacity(coverage.modules());
+        let mut merged = HashMap::new();
         let mut loads: HashMap<u32, Vec<u32>> = HashMap::new();
+        let files = |rows: Vec<u32>| -> Result<Vec<u32>, String> {
+            let mut by = rows
+                .into_iter()
+                .map(|test| tests.get(test as usize).copied().ok_or_else(|| format!("the record is damaged: a loader set names test row {test}, which it does not hold")))
+                .collect::<Result<Vec<_>, _>>()?;
+            by.sort_unstable();
+            by.dedup();
+            Ok(by)
+        };
         for module in 0..coverage.modules() {
             let range = coverage.blocks(module)?;
             let first = range.clone().find(|block| coverage.kind(*block) == MODULE);
@@ -101,27 +113,26 @@ impl Record {
             let only_module = range.clone().all(|block| coverage.kind(block) == MODULE);
             let lines = first.filter(|block| coverage.start(*block) != NO_LINE).map(|block| coverage.end(block));
             let from = loaders.len() as u32;
-            if let Some(block) = first {
-                let mut by = coverage
-                    .loaded_by(block)?
-                    .into_iter()
-                    .map(|test| tests.get(test as usize).copied().ok_or_else(|| format!("the record is damaged: a loader set names test row {test}, which it does not hold")))
-                    .collect::<Result<Vec<_>, _>>()?;
-                by.sort_unstable();
-                by.dedup();
-                loaders.extend(by);
-            }
+            loaders.extend(files(coverage.module_loaders(module)?)?);
+            let name = coverage.module_file(module)?;
             let row = Row {
-                file: paths.intern(coverage.module_file(module)?),
+                file: paths.intern(name),
                 instrumented: coverage.instrumented(module),
                 function,
                 only_module,
                 lines,
                 loaders: (from, loaders.len() as u32),
             };
+            let to = loaders.len() as u32;
+            // A second build of the module is a second row under its path, beside the first.
+            let again = module + 1 < coverage.modules() && coverage.module_file(module + 1)? == name;
+            if again && !merged.contains_key(&row.file) {
+                loaders.extend(files(coverage.loaders_of(name)?)?);
+                merged.insert(row.file, (to, loaders.len() as u32));
+            }
             last.insert(row.file, module as u32);
             if row.instrumented && row.function {
-                for file in &loaders[from as usize..] {
+                for file in &loaders[from as usize..to as usize] {
                     loads.entry(*file).or_default().push(module as u32);
                 }
             }
@@ -130,7 +141,7 @@ impl Record {
         drop(coverage);
 
         let index = CaseIndex::read(bytes, paths)?;
-        Ok(Record { tests, held, incomplete, rows, loaders, last, loads, index })
+        Ok(Record { tests, held, incomplete, rows, loaders, last, merged, loads, index })
     }
 
     /// Whether the coverage rows name `file` as a test file.
@@ -151,15 +162,21 @@ impl Record {
         self.last.get(&file).map(|row| self.row(*row))
     }
 
-    /// Whether `file`'s cases ran the row's top level.
-    pub fn loaded_by(&self, row: &Row, file: u32) -> bool {
-        let (from, to) = row.loaders;
-        self.loaders[from as usize..to as usize].binary_search(&file).is_ok()
+    /// The test files that loaded the row's module, in any row the record keeps under its path
+    /// ([`CoverageRows::loaders_over`](crate::coverage_rows::CoverageRows::loaders_over)).
+    fn loaders_of(&self, row: &Row) -> &[u32] {
+        let (from, to) = self.merged.get(&row.file).copied().unwrap_or(row.loaders);
+        &self.loaders[from as usize..to as usize]
     }
 
-    /// How many test files the row's top level ran for.
+    /// Whether `file`'s cases ran the module's top level.
+    pub fn loaded_by(&self, row: &Row, file: u32) -> bool {
+        self.loaders_of(row).binary_search(&file).is_ok()
+    }
+
+    /// How many test files the module's top level ran for.
     pub fn loading(&self, row: &Row) -> u32 {
-        row.loaders.1 - row.loaders.0
+        self.loaders_of(row).len() as u32
     }
 
     /// The weight candidates `file` loaded, by row, in row order.

@@ -3,13 +3,15 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { caseBody, forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions } from './journeys.js';
+import { caseBody, forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions, testGroups, testsRan } from './journeys.js';
 import { updateSourceIndex } from './published.js';
 import { sourceIndexPath } from './source-index.js';
-import { withCaseSections } from './test-selection/case-record.js';
+import { recordOfCases, withCaseSections } from './test-selection/case-record.js';
 import { CrossingSets } from './test-selection/crossing-sets.js';
 import { encodeSetExecutionIndex } from './test-selection/execution-set-format.js';
 import { encodeTestCoverage } from './test-selection/format.js';
+import { framedHeader } from './test-selection/format-layout.js';
+import { RecordWithoutCoverage } from './test-selection/format-validation.js';
 import { testCoverageFile } from './test-selection/record-location.js';
 
 /**
@@ -73,6 +75,26 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env['XDG_CACHE_HOME'];
+});
+
+it('reports the first coverage error in suite order', () => {
+  write('variance.config.json', JSON.stringify({ suites: { a: { kind: 'unit' }, z: { kind: 'integration' } } }));
+  const index = recording();
+  const coverage = encodeTestCoverage({ version: 3, instrumentation: 'fixture', commit: head(), tests: [], modules: [] });
+  const unsupported = withCaseSections(coverage, { index });
+  const header = framedHeader(unsupported)!;
+  unsupported.fill(0, 4, 4 + unsupported.readUInt32LE(0));
+  unsupported.write(JSON.stringify({ ...header, version: 1 }), 4);
+  for (const [suite, bytes] of [['a', recordOfCases({ index })], ['z', unsupported]] as const) {
+    const at = testCoverageFile(root, { suite });
+    mkdirSync(dirname(at), { recursive: true });
+    writeFileSync(at, bytes);
+  }
+
+  expect(() => testsRan(root, 'test/api.test.ts', 'gets')).toThrow(RecordWithoutCoverage);
+
+  writeFileSync(testCoverageFile(root, { suite: 'a' }), unsupported);
+  expect(() => testsRan(root, 'test/api.test.ts', 'gets')).toThrow('unsupported test coverage version: 1');
 });
 
 describe('the journeys prepared beside the index', () => {
@@ -266,6 +288,12 @@ describe('journeys read as masks', () => {
     expect(testCompositions(root, 'test/api.test.ts')[0]?.composition.notRecorded).toBe(
       'test/api.test.ts declares 3 recorded tests; name one of them:\n  finds\n  finds again\n  misses',
     );
+
+    // Without a name the same file is grouped: `finds` and `finds again` entered the same regions.
+    const [{ groups } = { groups: undefined }] = testGroups(root, join(root, 'test/api.test.ts'));
+    expect([groups?.tests, groups?.grouped, groups?.groups.map((group) => group.names)]).toEqual([3, 2, [['finds', 'finds again'], ['misses']]]);
+    expect(testGroups(root, 'test')[0]?.groups.files).toEqual([{ file: 'test/api.test.ts', tests: 3, groups: 2, largest: 2 }]);
+    expect(testGroups(root, '../elsewhere')[0]?.groups.notRecorded).toMatch(/outside the checkout/u);
 
     const map = journeyMap(root, 'src/api.ts');
     expect([map?.suite, map?.entered, map?.kept, map?.structure, map?.spine, map?.branches]).toEqual([3, 3, 3, 0, [], []]);

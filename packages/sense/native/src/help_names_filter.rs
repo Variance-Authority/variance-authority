@@ -218,12 +218,7 @@ fn declared<'a>(layers: &'a [Layer], layer: usize, row: usize) -> Vec<(&'a str, 
     if exports.is_empty() {
         return names;
     }
-    let bound: HashSet<&str> = parses
-        .requests
-        .range(row)
-        .flat_map(|request| parses.request_bindings.range(request))
-        .map(|binding| text.text(parses.binding_local.at(binding)))
-        .collect();
+    let bound = crate::help_usage::imported_locals(&layers[layer], row);
     for export in exports {
         let Some(exported) = text.optional(parses.export_exported.at(export)) else { continue };
         if text.optional(parses.export_from.at(export)).is_some() {

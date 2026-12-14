@@ -27,35 +27,8 @@ the skill's
 [reminder](../SKILL.md#reminder-of-opportunities-and-best-practices) says. The
 fix names the invariant: what the maintainer changed is what the test asserts.
 
-## Find the state machine the code does not declare
-
-Much code keeps state without saying so. Signs of one:
-
-- Several flags read together, such as `loading && !error`.
-- One status value switched on in more than one place.
-- Fields that are set or empty together.
-- A call order the code depends on: `open` before `read`, `init` before use.
-- A guard that refuses work: "not ready", "already closed", "disposed".
-
-Write the machine down as a table: its states as rows, the events that reach
-it as columns, and in each cell the state it goes to, or *refused*. An empty
-cell is a question, not a gap to fill from the code: a table read off the code
-only restates it. The table is your reading of the code and the intent
-together, checked against the requirement.
-
-Then the tests follow from the table:
-
-- One test per legal transition, named for its edge: "from open, on close, goes
-  to closed".
-- One test per refused event a caller could plausibly send: "a closed reader
-  refuses read".
-- An invariant that holds in every state, asserted after each transition, such
-  as "a closed stream holds no handle".
-
-Each test fails when its own transition is broken, and only then. The move does
-not pay where there is no state to track: a pure function, a flag that is read
-in one place, or a state the types already make impossible. There one example
-per rule is the whole of it.
+Code that keeps state, declared or not, gets its cases from a
+[state chart](plan.md#draw-a-state-chart).
 
 ## Find what the code must keep true
 
@@ -76,7 +49,7 @@ An invariant is a fact every run keeps. Find them in order of trust:
 
 Assert an invariant at the boundary whose signal establishes it, as the
 [reminder](../SKILL.md#reminder-of-opportunities-and-best-practices) says, and
-in a state machine after each transition. In a test of the supported
+in a state chart after each transition. In a test of the supported
 interface, if a refactor that keeps behaviour would turn it red, the assertion
 reads the implementation, not the contract. If the effect shows nowhere, make it observable first:
 [observability](observability.md).
@@ -106,7 +79,7 @@ A reader decides from the test alone whether it is right. So:
 - **One behaviour per test**, with as many assertions as that one outcome
   needs. Two behaviours are two tests, so a failure names one.
 - **The name is a sentence of the behaviour**: "an expired token is refused",
-  not "test validate 3". With the table above, it names the edge.
+  not "test validate 3". In a state chart, it names the edge.
 - **Arrange, act, assert, in that order**, with one act: the call, or the
   sequence such as a save and a reopen, that is the behaviour.
 - **No logic in the test**: no loop, branch or computation of the expected

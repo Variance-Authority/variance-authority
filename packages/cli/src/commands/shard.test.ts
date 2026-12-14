@@ -61,6 +61,13 @@ describe('placing by count, when nothing was timed', () => {
     }
   });
 
+  it('never splits the widths of a subject no file declares', () => {
+    const subjects = Array.from({ length: 40 }, (_, r) => [subject(`route/${r}@375`), subject(`route/${r}@1280`)]).flat();
+    const owner = owners(subjects, 4);
+
+    for (let r = 0; r < 40; r++) expect(owner.get(`route/${r}@375`)).toBe(owner.get(`route/${r}@1280`));
+  });
+
   it('gives each shard the same number of files, a file of many stories weighing as much as one of one', () => {
     const subjects = [...suite(3, 1), subject('story:big--a', 'src/big.stories.tsx'), subject('story:big--b', 'src/big.stories.tsx')];
     const first = assign(subjects, { index: 1, total: 2 }, undefined);

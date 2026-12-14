@@ -195,7 +195,7 @@ describe('the words of an empty answer', () => {
     checkout({ ...HELD, 'packages/kit/Cargo.toml': '[package]\nname = "kit"\nversion = "0.1.0"\n', 'packages/kit/src/lib.rs': 'pub fn restart() {}\n' });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     const { out } = await run(['ask', 'search', '--query', 'rewindAl', '--format', 'json']);
-    expect(JSON.parse(out).membersUnread).toEqual(['Rust']);
+    expect(JSON.parse(out).membersUnread).toEqual(['Rust files']);
     expect(await searched('rewindAl')).toContain('Rust files were not read');
   });
 

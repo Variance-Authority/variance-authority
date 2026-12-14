@@ -376,7 +376,7 @@ describe('variance grow, over a diff and an area', () => {
 
   it.each([
     [['--since', ''], '`--since` takes a ref'],
-    [[], 'grow needs `--file <path>` or `--since <ref>`'],
+    [[], 'grow needs `--file <path>`, `--since <ref>` or `--entered-by <test file>`'],
     [['--since', 'HEAD', '--function', 'pay'], '`--since` and `--function` are alternatives'],
     [['--file', 'packages/a/src/pay.ts', '--format', 'xml'], '--format must be text or json, not `xml`'],
   ])('refuses %j', async (argv, said) => {

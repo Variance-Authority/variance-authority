@@ -230,7 +230,7 @@ const IGNORE_FILE = '.gitignore';
  * write each other's shim, and a shim carries the directory its journals go to.
  * The run directory already carries a pid and a uuid; the same stamp names it.
  */
-export function seamModuleId(configRoot: string, run: SelectionRun, role: 'setup' | 'case-runner'): string {
+export function seamModuleId(configRoot: string, run: SelectionRun, role: 'setup' | 'case-runner' | `global-setup-${string}` | `global-inputs-${string}`): string {
   return resolve(configRoot, '.variance-authority', `${SEAM_MODULE}${role}-${runStamp(run)}.mjs`);
 }
 

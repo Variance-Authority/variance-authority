@@ -81,6 +81,17 @@ export function answerGaps(store: Uint8Array, layer?: Uint8Array): string {
   return entry('answerGaps')(store, layer ?? null);
 }
 
+/**
+ * The notes `discover` adds when it walks to `file` in the checkout at `root`:
+ * each type a declaration there names after `extends`, `implements` or
+ * Kotlin's `:`, whose callers may reach it by dispatch, each question spelled
+ * after `shell`, the words that ask from a shell, or for the wire without
+ * them. Empty when no source index is published.
+ */
+export function dispatchNotes(root: string, file: string, shell?: string): readonly string[] {
+  return onIndex(sourceIndexPath(root), (opened) => entry('dispatchNotesOf')(opened, file, shell ?? null)) ?? [];
+}
+
 /** `answer` over the index of `root`, opened once for the question. */
 function answered(root: string, answer: (opened: OpenedIndex) => NameAnswer | null): NameAnswer | undefined {
   return asOneQuestion(() => onIndex(sourceIndexPath(root), answer) ?? undefined);

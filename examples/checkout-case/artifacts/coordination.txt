@@ -1,0 +1,8 @@
+$ variance ask concurrent --files src/pricing/apply-discount.ts:21
+Planned: 1 file named, compared at 40f68a171ed9, this checkout's merge base with refs/remotes/origin/main.
+Lines are numbered as that commit holds them. Sharing a file or a line is where two changes meet, not a conflict.
+
+worktree ../shop-coupons (coupons)
+  same lines: src/pricing/apply-discount.ts 21
+
+Open pull requests were not read: `gh pr list` failed (exit 1).

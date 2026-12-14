@@ -11,6 +11,7 @@ use super::importers_walk::importers_from;
 use super::NameUse;
 use crate::compact::Layer;
 use crate::help_in_file::{in_file, InFile};
+use crate::help_members::members_exported;
 
 /// Who imports each name asked out of the file asked with it, told apart by
 /// the group asked, and what the files asked hold of it.
@@ -93,7 +94,19 @@ pub(crate) fn importers(owners: &crate::package_owners::Ownership, layers: &[Lay
     in_file.sort_by(|a, b| crate::order::code_unit(&a.at, &b.at).then(a.line.cmp(&b.line)));
     let walked = importers_from(owners, layers, origins);
     let mut uses: Vec<Vec<NameUse>> = asked.iter().map(|_| Vec::new()).collect();
-    for taken in walked.taken {
+    let mut declared: HashMap<usize, HashSet<String>> = HashMap::new();
+    for mut taken in walked.taken {
+        if !taken.implements.is_empty() {
+            let members = declared.entry(taken.origin).or_insert_with(|| {
+                asked[taken.origin].iter().flat_map(|one| members_exported(layers, &one.file, &one.name)).map(|member| member.name).collect()
+            });
+            let overrides = taken.implements.iter().filter(|(_, name)| members.contains(name)).map(|&(line, _)| line);
+            if let Some(lines) = taken.taken.lines.as_mut() {
+                lines.extend(overrides);
+                lines.sort_unstable();
+                lines.dedup();
+            }
+        }
         uses[taken.origin].push(taken.taken);
     }
     let mut through: Vec<Vec<String>> = asked.iter().map(|_| Vec::new()).collect();

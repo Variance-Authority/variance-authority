@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::cache::Layers;
 use crate::acquire::LARGEST_FILE;
-use crate::read_any::{language_of, Language, EXTENSIONS};
+use crate::read_any::{carries_code, EXTENSIONS};
 use crate::resolve::Tsconfig;
 use crate::source_update::{UpdateOptions, Updated};
 use crate::GitTree;
@@ -30,8 +30,17 @@ pub(super) fn tsconfig(root: &Path, config: Option<&Value>) -> Option<Tsconfig> 
     }
 }
 
+/// The root config's `entrypoints`, read by the one reader: none when it
+/// declares none, `None` for a value it refuses, which the JavaScript path is
+/// left to word.
+pub(super) fn entrypoints(config: Option<&Value>) -> Option<Vec<crate::entrypoints::Entrypoint>> {
+    let Some(raw) = config.and_then(|value| value.get("entrypoints")) else { return Some(Vec::new()) };
+    let pairs = raw.as_object().map(|object| object.iter().map(|(key, value)| (key.as_str(), value)));
+    crate::entrypoints::read(pairs, || raw.to_string()).ok().map(crate::entrypoints::sorted)
+}
+
 pub(super) fn code_extensions() -> Vec<String> {
-    EXTENSIONS.iter().filter(|ext| language_of(ext) != Some(Language::Style)).map(|ext| (*ext).to_owned()).collect()
+    EXTENSIONS.iter().filter(|ext| carries_code(ext)).map(|ext| (*ext).to_owned()).collect()
 }
 
 pub(super) fn refresh(
@@ -52,7 +61,7 @@ pub(super) fn refresh(
     };
     // The cache shape's spelling is shared with reuse.ts.
     let shape =
-        format!("version 15\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
+        format!("version 23\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
     let mut digest = crate::digest::of_string(&shape);
     if tree.disk.is_some() {
         digest = crate::digest::of_string(&format!("not listed by git\n{digest}"));

@@ -10,9 +10,29 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_syntax::number::ToJsString;
 
-use super::{Scope, Walker};
+use std::collections::HashMap;
 
-impl Walker {
+use super::{Body, Walker};
+use oxc_span::GetSpan;
+
+/// A name scope: what regions opened in it are named under, and how many of each step and anonymous function it has seen.
+pub(super) struct Scope {
+    pub(super) name: String,
+    pub(super) counts: HashMap<String, u32>,
+    pub(super) anon: u32,
+    /// Whether the scope took the next `anon#i` for want of a name of its own or a hint (`map.arg0`, an object key).
+    pub(super) anonymous: bool,
+    /// The region a function's own `return` and `throw` hand their value back under: `walk_capture.rs`' `result`.
+    pub(super) result: Option<u32>,
+}
+
+impl Scope {
+    pub(super) fn new(name: String) -> Self {
+        Self { name, counts: HashMap::new(), anon: 0, anonymous: false, result: None }
+    }
+}
+
+impl Walker<'_> {
     /// `if#0`, `if#1`, `for#0` — numbered within the path that contains them.
     pub(super) fn step(&mut self, kind: &str) -> String {
         let key = format!("{} {kind}", self.path);
@@ -30,13 +50,27 @@ impl Walker {
     /// Push the scope a declaration opens: its own name, or the next `anon#i`.
     pub(super) fn named(&mut self, own: Option<String>) {
         let outer = self.scope();
+        let anonymous = own.is_none();
         let own = own.unwrap_or_else(|| {
             let at = outer.anon;
             outer.anon += 1;
             format!("anon#{at}")
         });
         let name = if outer.name.is_empty() { own } else { format!("{}/{own}", outer.name) };
-        self.scopes.push(Scope::new(name));
+        self.scopes.push(Scope { anonymous, ..Scope::new(name) });
+    }
+
+    /// Keep the name a declaration binds a function or arrow to, for that function's entry: `reached`.
+    pub(super) fn bind(&mut self, id: &BindingPattern, init: &Expression) {
+        if let (BindingPattern::BindingIdentifier(id), Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)) = (id, init) {
+            self.bound = Some((init.span().start, id.name.to_string()));
+        }
+    }
+
+    /// The binding a call reaches the function starting at `start` by, unless its body declares that name again.
+    pub(super) fn reached(&mut self, start: u32, own: Option<String>, body: &Body) -> Option<String> {
+        let bound = self.bound.take_if(|(at, _)| *at == start).map(|(_, name)| name);
+        own.or(bound).filter(|name| !matches!(body, Body::Block(block) if super::capture::redeclares(block, name)))
     }
 
     /// Hand `name` to the child about to be visited, when that child can take one.

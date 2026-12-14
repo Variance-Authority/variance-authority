@@ -276,11 +276,11 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
       ({ index, scope } = await scopeCases((full = read.index), from, request.cases, request.root));
     }
     asked = index;
-    if (request.where === undefined && request.read === undefined) return { index, files: read.files };
+    if (request.where === undefined && request.read === undefined) return { index, files: read.files, recorded: read.index.tests };
     const kept = whereCases(index, request.where ?? [], request.read ?? []);
     where = kept.where;
     asked = kept.index;
-    return { index: kept.index, files: read.files, before: index };
+    return { index: kept.index, files: read.files, recorded: read.index.tests, before: index };
   };
   let answer: Covering;
   let record: Awaited<ReturnType<typeof recordOf>>;
@@ -322,7 +322,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     if (!(error instanceof OperatorError)) throw error;
     // The refusal is the answer: a gap that cannot be worked out leaves it standing, never replaces it.
     const older = error instanceof RecordOlder ? { commit: error.commit, record: error.from } : {};
-    const gap = await refusalGap(error.kind, request, whole, { ...older, graph })
+    const gap = await refusalGap(error.kind, request, whole, { ...older, graph, found })
       .catch((failed: unknown) => {
         if (failed instanceof OperatorError) return undefined;
         throw failed;

@@ -199,6 +199,7 @@ function position(beforeHeight: number, afterHeight: number): PairedRows {
     shifted: [],
     grown: [],
     shrunk: [],
+    rewritten: [],
   };
 }
 

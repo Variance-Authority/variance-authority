@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { diffImage } from '@variance-authority/png';
 import { createReviewClient } from './client.js';
-import { decodeBlob, differenceOf, hasDifference, useDifference } from './difference.js';
+import { decodeBlob, differenceOf, hasDifference, useDifference, type ReadSide } from './difference.js';
 import type { Loaded } from './shell.js';
 
 /**
@@ -139,6 +139,11 @@ function serving(before: Buffer, after: Buffer) {
   });
 }
 
+const sides =
+  (before: Buffer, after: Buffer): ReadSide =>
+  (side) =>
+    serving(before, after).imageBlob('ci-1', 'story:card', side);
+
 function pixelsOf(bytes: Buffer): Uint8Array {
   const png = PNG.sync.read(bytes);
   return new Uint8Array(png.data);
@@ -146,7 +151,7 @@ function pixelsOf(bytes: Buffer): Uint8Array {
 
 describe('the mask the page computes', () => {
   it('is pixel-identical to the one the run would have written', async () => {
-    const blob = await differenceOf(serving(BEFORE, AFTER), 'ci-1', 'story:card');
+    const blob = await differenceOf(sides(BEFORE, AFTER));
 
     expect(pixelsOf(Buffer.from(await blob.arrayBuffer()))).toEqual(pixelsOf(await diffImage(BEFORE, AFTER)));
   });
@@ -154,7 +159,7 @@ describe('the mask the page computes', () => {
   it('pads onto the union box exactly as the run does', async () => {
     // The case a reimplementation gets wrong: a capture that grew differs in the
     // rows it gained, against opaque white, not against nothing.
-    const blob = await differenceOf(serving(BEFORE, TALLER), 'ci-1', 'story:card');
+    const blob = await differenceOf(sides(BEFORE, TALLER));
 
     const made = PNG.sync.read(Buffer.from(await blob.arrayBuffer()));
     expect({ width: made.width, height: made.height }).toEqual({ width: 40, height: 44 });
@@ -162,7 +167,7 @@ describe('the mask the page computes', () => {
   });
 
   it('declines every colour conversion on the way in', async () => {
-    await differenceOf(serving(BEFORE, AFTER), 'ci-1', 'story:card');
+    await differenceOf(sides(BEFORE, AFTER));
 
     expect(asked).toEqual([
       { colorSpaceConversion: 'none' },

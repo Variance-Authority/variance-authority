@@ -48,8 +48,10 @@ use oxc_span::GetSpan;
 
 use crate::cut::{self, Cut, Utf16};
 use crate::dialect::dialect;
+use crate::fires::Fires;
 use crate::header::header;
-use crate::walk::{Block, Kind, Walker};
+use crate::lines::Lines;
+use crate::walk::{Block, Kind};
 
 /// One module's probes, placed on its transformed text.
 pub struct Placed {
@@ -89,7 +91,7 @@ pub fn place(
     })?;
     let program = &parsed.program;
 
-    let mut walked = cut::walk(program, false, entries);
+    let mut walked = cut::regions(program, false, entries);
     let mut regions = std::mem::take(&mut walked.blocks);
     if !transformed.is_ascii() {
         let table = Utf16::new(transformed);
@@ -114,15 +116,15 @@ pub fn place(
     let named = innermost(&cut.blocks, &segments.iter().map(|it| it.original).collect::<Vec<_>>());
     let mut kept = named.iter().map(|it| *it == Some(0));
     segments.retain(|segment| kept.next().unwrap_or(false) || !in_import(segment));
-    let fires = fired(&cut.blocks, &regions, &segments);
+    let fires = Fires::new(fired(&cut.blocks, &regions, &segments), &cut.blocks, &regions);
 
     // The module's own probe is the header's: an authored region the module's
     // code carries fires once the header has run.
     let mut head = header(module, cut.blocks.len());
-    for ordinal in fires.first().into_iter().flatten().filter(|it| **it != 0) {
+    for ordinal in fires.regions.first().into_iter().flatten().filter(|it| **it != 0) {
         head.push_str(&format!("__va({ordinal});"));
     }
-    let walker = cut::walk_firing(program, false, entries, Some(fires));
+    let walker = cut::walk_firing(program, false, entries, Some(fires), Some(authored_lines(transformed, &segments)), Some(std::mem::take(&mut cut.sites)));
     let mut spliced = cut::splice(transformed, program, walker, true);
     spliced.code.insert_str(spliced.header_byte, &head);
     let mut edits = spliced.edits;
@@ -137,24 +139,36 @@ pub fn place(
     Some(Placed { cut, mappings: own, carried })
 }
 
-/// A mapped position: generated and original offsets, in UTF-16 code units.
+/// The authored line and column a byte offset of the transformed text stands on, from 1, as a segment starting at that
+/// offset states it; nothing where none starts there, or where those that do disagree.
+///
+/// A map states an origin for a segment's first column only: a column further in is no position it names, and counted
+/// on from the segment it can land on another site of the same name on the line, so a value would be noted there.
+fn authored_lines(transformed: &str, segments: &[Segment]) -> Box<dyn Fn(u32) -> Option<(u32, u32)>> {
+    let table = (!transformed.is_ascii()).then(|| Utf16::new(transformed));
+    let segments: Vec<(u32, (u32, u32))> = segments.iter().map(|it| (it.generated, it.stated)).collect();
+    Box::new(move |offset| {
+        let unit = table.as_ref().map_or(offset, |table| table.at(offset));
+        let first = segments.partition_point(|(at, _)| *at < unit);
+        let mut stated = segments[first..].iter().take_while(|(at, _)| *at == unit).map(|(_, stated)| *stated);
+        let site = stated.next()?;
+        stated.all(|other| other == site).then_some(site)
+    })
+}
+
+/// A mapped position: generated and original offsets, in UTF-16 code units, and the original line and column the map
+/// states for it, from 1.
 #[derive(Clone, Copy)]
 struct Segment {
     generated: u32,
     original: u32,
+    stated: (u32, u32),
 }
 
 /// Where each line starts, in UTF-16 code units. A map's lines end at `\n`.
 fn starts(text: &str) -> Vec<u32> {
-    let mut out = vec![0];
-    let mut at = 0u32;
-    for character in text.chars() {
-        at += character.len_utf16() as u32;
-        if character == '\n' {
-            out.push(at);
-        }
-    }
-    out
+    let table = (!text.is_ascii()).then(|| Utf16::new(text));
+    Lines::new(text).starts().iter().map(|start| table.as_ref().map_or(*start as u32, |table| table.at(*start as u32))).collect()
 }
 
 /// The segments of `mappings` whose source is `source`, ordered by generated offset.
@@ -191,7 +205,7 @@ fn segments(mappings: &str, source: u32, generated: &[u32], original: &[u32], un
                     at += 1;
                 }
             }
-            out.push(Segment { generated: at, original: from });
+            out.push(Segment { generated: at, original: from, stated: (line as u32 + 1, from - o + 1) });
         }
     }
     out.sort_by_key(|it| it.generated);
@@ -454,34 +468,6 @@ fn fired(authored: &[Block], transformed: &[Block], segments: &[Segment]) -> Vec
         list.dedup();
     }
     fires
-}
-
-
-impl Walker {
-    /// The probe expression for a region: `__va(n)` for its own ordinal, or, on
-    /// a transformed text, one call for each authored region it fires — and
-    /// `void 0` for a region it fires none of, which only the project wrote.
-    pub(crate) fn probe(&self, ordinal: u32) -> String {
-        let Some(fires) = &self.fires else { return format!("__va({ordinal})") };
-        match fires[ordinal as usize].as_slice() {
-            [] => "void 0".to_string(),
-            fired => fired.iter().map(|it| format!("__va({it})")).collect::<Vec<_>>().join(","),
-        }
-    }
-
-    /// What wraps an `await`: `__vaR(` and `,n)` for its own ordinal, one
-    /// wrapper for each authored region it fires on a transformed text, and a
-    /// bare pair of parentheses for a resume only the project wrote.
-    pub(crate) fn resume(&self, ordinal: u32) -> (String, String) {
-        let fired = match &self.fires {
-            None => vec![ordinal],
-            Some(fires) => fires[ordinal as usize].clone(),
-        };
-        match fired.as_slice() {
-            [] => ("(".to_string(), ")".to_string()),
-            _ => ("__vaR(".repeat(fired.len()), fired.iter().map(|it| format!(",{it})")).collect()),
-        }
-    }
 }
 
 #[cfg(test)]

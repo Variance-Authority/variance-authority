@@ -103,6 +103,8 @@ oxc_semantic = "0.157.0"
 oxc_span = "0.157.0"
 oxc_syntax = { version = "0.157.0", features = ["to_js_string"] }
 rayon = "1"
+# A Maven `pom.xml`, read for the `artifactId` that names its module.
+roxmltree = "0.20"
 # Holds an opened chain's layers beside the segment bytes they borrow, which
 # `oxc_resolver` already builds with.
 self_cell = "1"

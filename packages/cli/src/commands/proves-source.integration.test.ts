@@ -21,24 +21,37 @@ describe('variance proves --source', () => {
 
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
       expect(answered.out.split('\n').slice(0, 7).map((line) => line.replace(/ in [\d.]+ s$/, ' in N s'))).toEqual([
-        'test/sign.check.mjs  in src/sign.mjs  1 test, 3 regions, 4 runs in N s',
+        'test/sign.check.mjs  in src/sign.mjs  2 tests, 3 regions, 4 runs in N s',
         '',
-        '  src/sign.mjs:1-6  function sign  returns nothing  verified: 0/1 proven; 1 failed with no error named',
-        '  src/sign.mjs:2-4  branch in sign  skipped  verified: 0/1 proven; survived: signs',
-        '  src/sign.mjs:2-4  branch in sign  always taken  verified: 0/1 proven; 1 failed with no error named',
-        '  src/sign.mjs:5  continuation in sign  skipped  verified: 0/1 proven; 1 failed with no error named',
+        '  src/sign.mjs:2-4  branch in sign  skipped  0/1 failed; survived: signs',
+        '  src/sign.mjs:2-4  branch in sign  always taken  1/1 failed',
+        '  src/sign.mjs:1-6  function sign  returns nothing  1/1 failed',
+        '  src/sign.mjs:5  continuation in sign  skipped  1/1 failed',
         '  5 fine breaks not tried: the runner repeats no case in place, the only run a fine break gets',
       ]);
     });
 
-    it('leaves out a test that stops only when its runs go at once, rather than counting a collision as noticing a break', async () => {
+    it('asks a branch always taken of each test that reaches its condition, and a branch skipped of the tests that take it', async () => {
+      await recorded();
+
+      const answered = await asks('test/sign.check.mjs', 'src/sign.mjs', records('signs', 'test/sign.check.mjs', { also: [['skips', 'test/sign-skips.mjs']] }));
+
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      // `skips` never enters the branch, and an always taken one makes it return -1 where it asserts 1.
+      expect(answered.out).toContain('  src/sign.mjs:2-4  branch in sign  skipped  0/1 failed; survived: signs\n');
+      expect(answered.out).toContain('  src/sign.mjs:2-4  branch in sign  always taken  2/2 failed\n');
+    });
+
+    it('runs a test that stops only when its runs go at once one run at a time, rather than counting a collision as noticing a break', async () => {
       // The check holds a lock in the checkout while it runs: a second copy started meanwhile stops.
-      const locked = "import { mkdirSync, rmdirSync } from 'node:fs';\nimport { sign } from '../src/sign.mjs';\ntry {\n  mkdirSync('lock');\n} catch {\n  process.exit(1);\n}\nAtomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);\nrmdirSync('lock');\nsign(-2);\nif (sign(5) !== 1) process.exit(1);\n";
+      const locked = "import { mkdirSync, rmdirSync } from 'node:fs';\nimport { sign } from '../src/sign.mjs';\ntry {\n  mkdirSync('lock');\n} catch {\n  process.exit(1);\n}\nAtomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);\nrmdirSync('lock');\nsign(-2);\nif (sign(5) !== 1) process.exit(1);\n";
       await recorded({ 'test/locked.check.mjs': locked });
 
       const answered = await asks('test/sign.check.mjs', 'src/sign.mjs', records('signs', 'test/locked.check.mjs', { file: 'test/sign.check.mjs' }));
 
-      expect([answered.code, answered.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('signs: it stops in 3 of 4 unbroken runs at once')]);
+      expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+      expect(answered.out).toContain('  src/sign.mjs:1-6  function sign  returns nothing  1/1 failed\n');
+      expect(answered.out).toContain('  src/sign.mjs:2-4  branch in sign  skipped  0/1 failed; survived: signs\n');
     });
 
     it('runs no more than its cap of breaks, and counts the ones past it', async () => {
@@ -49,6 +62,28 @@ describe('variance proves --source', () => {
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
       expect(answered.out).toContain('20 runs');
       expect(answered.out).toContain('1 more break not tried: one ask gives at most 20 a run of their own, fewest other tests first\n');
+    });
+
+    it('breaks only the function it is asked about, and spends its cap on that function alone, though a whole-file ask runs out of cap before it reaches it', async () => {
+      await recorded();
+      const command = records('calls', 'test/many.check.mjs');
+
+      const whole = await asks('test/many.check.mjs', 'src/many.mjs', command);
+      const named = await run(['proves', '--file', 'test/many.check.mjs', '--source', 'src/many.mjs', '--function', 'f20', '--', ...command]);
+
+      expect(whole.out).not.toContain('function f20');
+      expect([named.code, named.err]).toEqual([EXIT_CLEAN, '']);
+      expect(named.out).toContain('  src/many.mjs:21  function f20  returns nothing  0/1 failed; survived: calls\n');
+      expect(named.out).not.toContain('function f00');
+      expect(named.out).not.toContain('more break');
+    });
+
+    it('refuses a function no region the test entered carries, naming the functions it did', async () => {
+      await recorded();
+
+      const answered = await run(['proves', '--file', 'test/total.check.mjs', '--function', 'nothing', '--', ...records('adds', 'test/total.check.mjs')]);
+
+      expect([answered.code, answered.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('`nothing` is not a function or scope of a region a test of test/total.check.mjs entered. It has log, total.')]);
     });
 
     it('refuses a source file no test of the file entered, a test file the record does not hold, and either outside the checkout', async () => {
@@ -121,7 +156,7 @@ describe('variance proves --source', () => {
       // The run with nothing broken and the canary read `ready`; the break's run after them stalls.
       const unread = await asks('test/stall.check.mjs', 'src/ready.mjs', records('stalls', 'test/stall.check.mjs', { args: [runs, '2'] }));
 
-      expect(hung.out).toContain('verified: 0/1 proven; 1 hung');
+      expect(hung.out).toContain('0/1 failed; 1 hung');
       expect(unread.out).toContain('not broken: no process the command started read the file, so the break was not run');
     });
 
@@ -135,7 +170,7 @@ describe('variance proves --source', () => {
       expect([configured.code, configured.err]).toEqual([EXIT_OPERATOR, expect.stringContaining('names a cache root')]);
     });
 
-    it('counts every asked test with no assertion count against every asked test, a test that entered no region of the file included', async () => {
+    it('counts every asked test, a test that entered no region of the file included', async () => {
       await recorded();
       const command = records('left', 'test/left.check.mjs', { file: 'test/halves.check.mjs', also: [['signs', 'test/sign.check.mjs']] });
       execFileSync(command[0]!, command.slice(1), { stdio: 'pipe' });
@@ -144,6 +179,5 @@ describe('variance proves --source', () => {
 
       expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
       expect(answered.out.split('\n')[0]).toMatch(/^test\/halves\.check\.mjs  in src\/halves\.mjs  2 tests, 1 region, /);
-      expect(answered.out).toContain('2 of 2 tests carry no assertion count for their last attempt in the record');
     });
 });

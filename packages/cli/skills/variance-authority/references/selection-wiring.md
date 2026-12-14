@@ -30,16 +30,16 @@ Take it in this order, and read rather than assume:
    if there is one.
 3. **What the harness names but does not import.** A config names these as
    strings, and a string is not an import. The integrations already record some
-   of them on every test they ran: the Vitest integration records the config
-   file, the local modules it imports, `setupFiles`, `snapshotSerializers` and
-   the `diff` file; the Jest integration records `testEnvironment`,
-   `setupFiles` and `setupFilesAfterEnv`, when they are files of the
-   repository; the Rstest integration records `setupFiles`. The rest is yours:
-   `globalSetup` in every runner, Jest's `globalTeardown`, Jest's and Rstest's
-   config file, `moduleNameMapper` and `transform` targets, and everything a
-   Playwright config names. Name a recorded file too when its change must run
-   every test file: a recorded file reruns only the recorded tests that declared
-   it, and a `before` entry also runs the tests no recording has seen.
+   of them on every test they ran. Vitest records the config file, the local
+   modules it imports, `setupFiles`, `snapshotSerializers` and the `diff` file.
+   Jest records repository files in `testEnvironment`, `setupFiles` and
+   `setupFilesAfterEnv`. Rstest records `setupFiles`. Vitest and Rstest record the
+   checkout modules their global setups load under instrumentation as preconditions
+   for the configuration that ran them. Add unrecorded setup inputs to `before`,
+   along with Jest's `globalTeardown`, Jest's and Rstest's config files, Jest's
+   `moduleNameMapper` and `transform` targets, and everything a Playwright config
+   names. A `before` entry also runs the test files no recording has seen, so name
+   a recorded file there when its change must run the whole suite.
 4. **The build the tests run through**: `vite.config.*`, `next.config.*`,
    `webpack.config.*`, `babel.config.*`, `postcss.config.*`,
    `tailwind.config.*`, whichever the suite goes through. For a suite over the
@@ -113,12 +113,12 @@ exit that still means the command ran whole.
 
 ## Declare what a suite ignores
 
-A suite can import a file that cannot change any of its results. A unit suite
-under jsdom imports stylesheets and images with its components and paints
-nothing. Without an `ignore`, the graph sends a changed `.css` to every test
-that imports the component. Give such a suite `"ignore": ["**/*.css", "**/*.png"]`,
-with globs from the repository root that match dotfiles; a `!` pattern takes a
-file back out. A matching changed file loses its regions, its import and asset
+A suite can import a file that cannot change any of its results. A jsdom suite
+paints nothing, but an assertion can still read class names or asset values.
+Ignore a specific file only after checking that its contents cannot affect the
+suite, for example when a transform replaces it with a fixed stub. Put that
+path in the suite's `ignore` list as a glob from the repository root; globs
+match dotfiles and a `!` pattern takes a file back out. A matching changed file loses its regions, its import and asset
 edges and its `before`, and `select` lists it under `ignored`. A test still runs
 when the record saw it enter a module with a `/// <depends>` on the file, and a
 `preconditions` entry still runs every test; a declaring module

@@ -1,44 +1,63 @@
 // compass: variance-authority.reach
 /** Which recorded tests of a test file one ask of `variance proves` judges, and the regions each entered. */
 
-import { checkoutPath } from '../checkout-path.js';
+import { nearestOwning, type Block } from '../instrument/spliced.js';
+import type { NativeJourneyCase } from '../native-journeys.js';
 import { recordedCaseNames } from '../recorded-case-names.js';
-import type { RecordedAttempt } from '../test-selection/attempts-record.js';
-import { enteredRegions, type ExtremeRefusal } from './extreme.js';
+import { enteredRegionKey, enteredRegions, matchingCutRows, refusalFor, type Asked, type Cut, type ExtremeRefusal } from './extreme.js';
 
-/** An asked test, the regions it entered, its last recorded attempt, and what it read where a prediction would stand on that attempt. */
-export type AskedTest = Exclude<ReturnType<typeof enteredRegions>[number], ExtremeRefusal>;
+/** An asked test, the regions it entered, and the files its recording probes. */
+export type AskedTest = Exclude<ReturnType<typeof enteredRegions>['tests'][number], ExtremeRefusal>;
 
 /**
- * The asked tests with the regions each entered, and what each read where
- * `reads` asks for it from its last attempt: the one named, refused as
- * `enteredRegions` refuses it, or every test the recording holds for the file,
- * a test it refuses left out with why, and refused with each why when it
- * leaves them all out.
+ * The asked tests of `file`, spelled as the record spells it, with the regions
+ * each entered: the one named, refused as `enteredRegions` refuses it, or every
+ * test the recording holds for the file, a test it refuses left out with why,
+ * and refused with each why when it leaves them all out.
  */
-export function askedTests(root: string, file: string, name: string | undefined, broken: ReadonlySet<string>, reads: (last: RecordedAttempt | undefined) => boolean): { tests: AskedTest[]; left: string[] } | ExtremeRefusal {
+export function askedTests(root: string, file: string, name: string | undefined): { tests: AskedTest[]; left: string[]; unread: string[] } | ExtremeRefusal {
+  let seen: ReadonlySet<string> | undefined;
+  const held = () => seen ??= testsHeld(root, file);
+  const names = name === undefined ? [...held()] : [name];
+  const { tests: entered, unread } = enteredRegions(root, file, names, (asked) => held().has(asked));
+  const refuse = refusalFor(unread);
   if (name !== undefined) {
-    const entered = enteredRegions(root, file, [name], broken, reads)[0]!;
-    return 'refused' in entered ? entered : { tests: [entered], left: [] };
+    const test = entered[0]!;
+    if ('refused' in test) return refuse(test.refused);
+    return { tests: [test], left: [], unread };
   }
-  const names = testNames(root, file);
-  if ('refused' in names) return names;
+  if (names.length === 0) return refuse(unread.length === 0 ? `the recording holds no test declared in ${file}` : `no test of ${file} can be asked`);
   const tests: AskedTest[] = [];
   const left: string[] = [];
-  enteredRegions(root, file, names, broken, reads).forEach((entered, at) => {
-    if ('refused' in entered) left.push(`${names[at]!}: ${entered.refused}`);
-    else tests.push(entered);
+  entered.forEach((test, at) => {
+    if ('refused' in test) left.push(`${names[at]!}: ${test.refused}`);
+    else tests.push(test);
   });
-  return tests.length === 0 ? { refused: `no test of ${file} can be asked: ${left.join('; ')}` } : { tests, left };
+  return tests.length === 0 ? refuse(`no test of ${file} can be asked: ${left.join('; ')}`) : { tests, left, unread };
 }
 
-/** The names of the tests the record holds for a test file, in every suite. */
-function testNames(root: string, file: string): string[] | ExtremeRefusal {
-  const place = checkoutPath(root, file);
-  if ('outside' in place) return { refused: place.outside };
-  const found = new Set<string>();
+/** The retained cases of a region, keyed by their recorded names. */
+export interface Entering extends Asked {
+  readonly tests: Map<string, NativeJourneyCase>;
+}
+
+/** Cases of the nearest owner the record can identify, alongside the cases that took the branch. */
+export function reachingCondition(branch: Entering, cut: Cut, block: Block, entered: ReadonlyMap<string, Entering>): Entering['tests'] {
+  const recorded = (at: Block): Entering | undefined => {
+    const owner = cut.rowsByBlock.get(at);
+    if (owner === undefined || matchingCutRows(cut, owner.key, owner.row.digest).exact.length !== 1) return undefined;
+    return entered.get(enteredRegionKey(branch.mode, branch.region.file, owner.key, owner.row.digest));
+  };
+  const owner = nearestOwning(block, (at) => at !== block && recorded(at) !== undefined, ({ owner }) => owner === undefined ? undefined : cut.blocks.get(owner));
+  const around = owner === block ? undefined : recorded(owner);
+  return around === undefined ? branch.tests : new Map([...around.tests, ...branch.tests]);
+}
+
+/** The names of the tests the record holds for the test file `path`, in every suite. */
+function testsHeld(root: string, path: string): ReadonlySet<string> {
+  const held = new Set<string>();
   for (const suite of recordedCaseNames(root)) {
-    if ('cases' in suite) for (const each of suite.cases) if (each.file === place.path) found.add(each.name);
+    if ('cases' in suite) for (const { file, name } of suite.cases) if (file === path) held.add(name);
   }
-  return found.size === 0 ? { refused: `the recording holds no test declared in ${file}` } : [...found];
+  return held;
 }

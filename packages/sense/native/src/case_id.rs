@@ -48,10 +48,7 @@ impl CaseIds {
     /// second case named `pays` would share one: a runner reports such a suite
     /// as it is, and one id cannot hold two cases' journeys.
     pub fn next(&mut self, file: &str, name: &str, project: Option<&str>) -> Result<String, String> {
-        let prefix = match project {
-            Some(project) => format!("|{project}| {file} > "),
-            None => format!("{file} > "),
-        };
+        let prefix = prefix(file, project);
         let named = format!("{prefix}{name}");
         let repeat = self.repeated.entry(named.clone()).or_default();
         let id = if *repeat == 0 { named } else { format!("{named}#{repeat}") };
@@ -68,9 +65,35 @@ impl CaseIds {
     }
 }
 
+/// What a case's id holds before its name: its project, when one ran it, and its file.
+pub fn prefix(file: &str, project: Option<&str>) -> String {
+    match project {
+        Some(project) => format!("|{project}| {file} > "),
+        None => format!("{file} > "),
+    }
+}
+
+/// The name in an id [`CaseIds`] gave a case of `file`, number included, so
+/// the copies of a case two projects ran have one. `None` for any other id.
+pub fn numbered_name<'a>(id: &'a str, file: &str) -> Option<&'a str> {
+    let after = |id: &'a str| id.strip_prefix(file)?.strip_prefix(" > ");
+    after(id).or_else(|| id.strip_prefix('|')?.match_indices("| ").find_map(|(at, _)| after(&id[at + 3..])))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::CaseIds;
+    use super::{numbered_name, CaseIds};
+
+    #[test]
+    fn reads_the_numbered_name_back_from_an_id() {
+        let mut ids = CaseIds::default();
+        let mut name = |name, project| numbered_name(&ids.next("a.test.ts", name, project).unwrap(), "a.test.ts").map(str::to_owned);
+        assert_eq!(name("pays", None).as_deref(), Some("pays"));
+        assert_eq!(name("pays", None).as_deref(), Some("pays#1"));
+        assert_eq!(name("pays", Some("dom")).as_deref(), Some("pays"));
+        assert_eq!(name("a.test.ts > b", Some("a| b")).as_deref(), Some("a.test.ts > b"));
+        assert_eq!(numbered_name("17", "a.test.ts"), None);
+    }
 
     #[test]
     fn names_each_project_copy_of_a_case_by_its_project() {

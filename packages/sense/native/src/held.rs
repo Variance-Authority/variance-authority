@@ -37,6 +37,8 @@ pub struct HeldRequest {
     guessed: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     item: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    binds: bool,
     /// `republishes` in `read.rs`; absent is an import, as JavaScript writes none for one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     republishes: bool,
@@ -92,6 +94,8 @@ pub struct HeldSymbol {
     doc: Option<HeldSpan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reach: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    supertypes: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -250,6 +254,7 @@ impl ParseRow for HeldParse {
         for symbol in &self.symbols {
             values.insert(&symbol.name);
             values.insert(&symbol.kind);
+            values.extend(symbol.supertypes.iter().map(String::as_str));
         }
         values.extend(self.mocks.minus.iter().map(String::as_str));
         values.extend(self.mocks.plus.iter().map(String::as_str));
@@ -287,7 +292,7 @@ impl ParseRow for HeldParse {
                 id(&request.value),
                 id(&request.kind),
                 request.line,
-                crate::parse_columns::request_flags(request.guessed, request.item),
+                crate::parse_columns::request_flags(request.guessed, request.item, request.binds),
                 request.republishes,
                 request.bindings.iter().map(|binding| {
                     (id(&binding.imported), id(&binding.local), binding.type_only, binding.line)
@@ -307,7 +312,7 @@ impl ParseRow for HeldParse {
             );
         }
         for symbol in &self.symbols {
-            into.symbol(id(&symbol.name), id(&symbol.kind), (symbol.line, symbol.end_line), span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach.as_deref()));
+            into.symbol(id(&symbol.name), id(&symbol.kind), (symbol.line, symbol.end_line), span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach.as_deref()), symbol.supertypes.iter().map(|name| id(name)));
         }
         for name in self.declares.iter().flatten() {
             into.declare(id(name));

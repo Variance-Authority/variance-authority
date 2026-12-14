@@ -73,6 +73,7 @@ import { native, nativeRefusal } from './addon.js';
 import type { BindingMember, OwnUse, SourceSize } from './cache.js';
 import type { SourceSymbol, TextSpan } from './harvest.js';
 import type { ImportDiff } from './taint/index.js';
+import { lineOfStart, lineStarts } from './test-selection/line-starts.js';
 
 /**
  * The imported name of a default import, and the exported name of a default
@@ -158,16 +159,22 @@ export interface Request {
   readonly guessed?: boolean;
 
   /**
-   * Whether the reader asked for the whole specifier as the item it names.
-   *
-   * Rust needs it: `crate::map::JourneyMap::new()` does not say whether `map`
-   * is a module, or whether `new` is a function of the module or of the type,
-   * so the reader asks for every prefix of the path, each bound to its last
-   * segment. A prefix names that item only where the module tree leaves
-   * exactly one segment past the modules; any other prefix names nothing, and
-   * is silent the way a guess is (`native/src/resolve_rust.rs`).
+   * Whether the reader asked for the whole specifier as the item it names,
+   * one prefix of a path that does not say where its modules end, such as
+   * `crate::map::Map::new` or `com.example.util.Counter`: it lands only on the
+   * file it names exactly, and is silent elsewhere, as a guess is
+   * (`native/src/resolve_rust.rs`, `native/src/resolve_jvm.rs`).
    */
   readonly item?: boolean;
+
+  /**
+   * Whether the item's binding is a name the file's scope holds, as an
+   * import's is. Java asks a package imported on demand, `import p.*;`, for
+   * each type name the body uses, `p.Units` bound to `Units`: it lands only on
+   * the file it names, and every line that uses `Units` is its use. An item
+   * without it is a reference at its own line alone.
+   */
+  readonly binds?: boolean;
 
   /**
    * Set on an `export … from`: what it binds it passes on, and takes for no
@@ -300,19 +307,8 @@ export const MODULE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', 
  * [`package/doc.ts`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/package/src/doc.ts).
  */
 export function linesOf(contents: string): (offset: number) => number {
-  const starts: number[] = [0];
-  for (let at = contents.indexOf('\n'); at !== -1; at = contents.indexOf('\n', at + 1)) starts.push(at + 1);
-
-  return (offset) => {
-    let low = 0;
-    let high = starts.length - 1;
-    while (low < high) {
-      const mid = (low + high + 1) >> 1;
-      if ((starts[mid] ?? 0) <= offset) low = mid;
-      else high = mid - 1;
-    }
-    return low + 1;
-  };
+  const starts = lineStarts(contents);
+  return (offset) => lineOfStart(starts, offset) + 1;
 }
 
 /**

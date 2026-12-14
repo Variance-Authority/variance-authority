@@ -267,7 +267,10 @@ describe('a suite nothing is recorded for in this checkout', () => {
   });
 
   it('names the fetch for a suite the share carries', async () => {
-    const { root } = await checkout({ site: { kind: 'e2e', carry: 'share' } });
+    const suites = { site: { kind: 'e2e', carry: 'share' } };
+    const { root } = await checkout(suites);
+    const share = { kind: 'directory', root: join(root, 'share'), mainlines: ['main'] };
+    await writeFile(join(root, 'variance.config.json'), JSON.stringify({ suites, share }));
 
     await expect(covering(parse(['--file', 'src/total.ts', '--root', root, '--suite', 'site']))).rejects.toThrow(
       "so no case can be named. `variance share --suite site` fetches the mainline's record of it.",

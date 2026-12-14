@@ -53,7 +53,13 @@ said once, on a `chains end:` line, and each row ends its chain with `→ …`
 there. The files the `--to` walk did not reach that import something the scan
 could not resolve, since they may reach the path through it, follow on a
 trailing `note:` line that names the set they may reach, and says when that set
-is one taken out. An error ripgrep reported is a `note:` line too. When no file
+is one taken out. An error ripgrep reported is a `note:` line too. A Java
+or Kotlin `--to` file whose class extends or implements a type another file
+declares gets a `note:` line naming that type, the file it is declared in and
+how many other files import it, leaving out those that implement it too: a
+call through the type may reach the class by dispatch, which no import shows,
+and the note ends with the `discover --to` of the type's file, which lists
+the files that may reach the class through it. When no file
 is in all of them, the answer opens with `No file is in all of them:`, then the
 sets and the notes. It shows 50, and the count is always of all of them;
 when more remain, the answer ends with how many and the `--offset` that shows

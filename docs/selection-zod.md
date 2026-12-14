@@ -204,7 +204,7 @@ One commit, and three things in it:
 ```bash
 git clone https://github.com/Variance-Authority/zod-example
 cd zod-example && pnpm install
-vitest run                             # records
+pnpm exec vitest run                   # records
 node .variance-scratch/replay.mjs 60 796e1360
 ```
 

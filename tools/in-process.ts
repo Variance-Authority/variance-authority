@@ -21,7 +21,7 @@ import { afterAll, afterEach } from 'vitest';
 const ALLOWED = new Set([
   // How a fixture repository is made, and what the product reads it with.
   'git',
-  // When a process started, which `packages/sense/src/test-selection/prune.ts` asks.
+  // The process table, which `packages/sense/src/process-table.ts` reads.
   'ps',
   // Asked by the Sentry SDK for the context it attaches to an event.
   'sw_vers',

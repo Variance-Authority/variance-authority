@@ -290,7 +290,7 @@ names a commit. You publish after the run, from each job whose entries the line
 should include:
 
 ```bash
-variance share --publish
+npm exec -- variance share --publish
 ```
 
 It reads the run report `report` names, or the path you give as the last
@@ -410,7 +410,7 @@ census, the same lexicon, counted across every shard — keeps it, and publishes
 it with the costs of the merged run report:
 
 ```bash
-variance share --publish shard-1/report.json shard-2/report.json shard-3/report.json
+npm exec -- variance share --publish shard-1/report.json shard-2/report.json shard-3/report.json
 ```
 
 ```text
@@ -430,7 +430,7 @@ not shard publishes from its own run and needs no extra job.
 ## Looking up mainline's record
 
 ```bash
-variance share
+npm exec -- variance share
 ```
 
 reads the suite index of the mainline your checkout is measured against:
@@ -689,6 +689,17 @@ such commit: a selection widens to stay safe, and `covering` answers what your
 change changed, so its files come from your merge base. A file no record holds and no import
 reaches selects nothing, here as for a file your branch adds: a directory scan
 onto a file added after the record is seen once the merge base's record is read.
+
+A branch that changes only Markdown no test reads is the exception: it selects no
+test because of those commits, and `select` says how many test files it left to
+the mainline and between which commits. Every `.md` file you changed, untracked
+ones included, must be one that the record holds nothing about, no import
+reaches, no recorded test declares as a precondition and no suite names in
+`before`. One file that is not, or that you deleted or renamed, and the branch
+selects as above. `select` cannot see one case: the mainline's commits since the
+record make a test read, through `fs` or a path built at run time, the same
+Markdown you change. That test runs against your change after the merge, not on
+your branch.
 
 `review` diffs from the merge base of that
 commit and `HEAD`. It compares the cases, the tests each test file declares,
@@ -981,7 +992,7 @@ curl -s -H "Authorization: Bearer $VARIANCE_SHARE_TOKEN" https://variance.exampl
 ```
 
 ```text
-{"service":"variance-authority-tribunal","api":7,"schema":21}
+{"service":"variance-authority-tribunal","api":11,"schema":23}
 ```
 
 `/version` answers any of the deployment's tokens and refuses any other with
@@ -991,7 +1002,7 @@ On a laptop, then read CI's latest run on your mainline, as
 [looking up mainline's record](#looking-up-mainlines-record) describes:
 
 ```bash
-variance share
+npm exec -- variance share
 ```
 
 It prints `mainline <name> evaluated at <commit>…`, or a line that says why it
@@ -999,7 +1010,7 @@ found nothing. Then read what review settled, which only the share token and a
 signed-in reviewer can do. Your machine reads with the share token:
 
 ```bash
-variance ask decisions --subject cart/empty
+npm exec -- variance ask decisions --subject cart/empty
 ```
 
 Name any subject your project reviews. The command reads the deployment that
@@ -1016,12 +1027,12 @@ deployment serves an API older than 5.
 reviewers flagged as suspect on the subjects that build showed:
 
 ```bash
-variance ask concerns --build ci-42
+npm exec -- variance ask concerns --build ci-42
 ```
 
 ```text
 https://variance.example.com: 1 concern seen in build ci-42, in the order they were raised.
-build ci-42, over every subject it showed: 1 open, 0 investigating, 0 resolved.
+build ci-42, over every subject it showed: 1 open, 0 investigating, 0 resolved, 0 noted.
 
   #7  open  cart/empty  ci-42  "The border is clipped"
       region 154,85 24x18 on Button
@@ -1403,6 +1414,6 @@ colleague's `variance ask` on the same branch reads it when their checkout has
 no run report of its own. Off CI, the run report needs a commit:
 
 ```bash
-variance run --run local-1 --commit "$(git rev-parse HEAD)"
-variance share --publish
+npm exec -- variance run --run local-1 --commit "$(git rev-parse HEAD)"
+npm exec -- variance share --publish
 ```

@@ -38,6 +38,9 @@ describe('raising a concern', () => {
     expect(raised).toEqual({
       id: expect.any(Number),
       build: 'ci-1001',
+      commit: 'abc123',
+      branch: 'feat/toolbar',
+      picture: { id: expect.stringContaining('todomvc/objects/'), side: 'after', held: true },
       subject: SUBJECT,
       title: 'Total moved below the fold',
       region: { x: 0, y: 1, width: 2, height: 1, component: 'CartSummary' },
@@ -228,6 +231,126 @@ describe('reading concerns', () => {
     await concerns.raise({ build: 'ci-1001', subject: SUBJECT, title: 'Two', by: 'marina' });
     await concerns.move(one.id, { state: 'investigating', by: 'marina' });
 
-    expect(await concerns.tally('ci-1001')).toEqual({ open: 1, investigating: 1, resolved: 0 });
+    expect(await concerns.tally('ci-1001')).toEqual({ open: 1, investigating: 1, resolved: 0, noted: 0 });
+  });
+});
+
+describe('a note on any picture still kept', () => {
+  /** Approves the change and sweeps its build, so only the baseline holds the picture. */
+  async function onlyTheBaseline(): Promise<string> {
+    await review.decide({ build: 'ci-1001', subject: SUBJECT, decision: 'approved', by: 'marina' });
+    clock = new Date('2027-06-01T12:00:00.000Z');
+    expect((await review.sweep(30)).builds).toBe(1);
+    const row = await db.prepare('SELECT object_key FROM baselines WHERE subject = ?').bind(SUBJECT).first<{ object_key: string }>();
+    return row!.object_key;
+  }
+
+  it('is raised on a baseline that no kept build reports', async () => {
+    const picture = await onlyTheBaseline();
+    const raised = await concerns.raise({ picture, subject: SUBJECT, title: 'Good empty state', by: 'marina' });
+
+    expect(raised).not.toHaveProperty('build');
+    expect(raised.picture).toEqual({ id: picture, side: 'baseline', held: true });
+    expect((await concerns.list({ subject: SUBJECT })).map((c) => c.title)).toEqual(['Good empty state']);
+  });
+
+  it('is raised by its picture on the newest kept build that has it, when no baseline does', async () => {
+    const first = await concerns.raise({ build: 'ci-1001', subject: SUBJECT, title: 'One', by: 'marina' });
+    await decideEverything(review);
+    clock = new Date('2027-06-01T12:00:00.000Z');
+    await review.ingest(ingest({ build: 'ci-1002', commit: 'def456', branch: 'feat/again' }));
+    expect((await review.sweep(30)).builds).toBe(1);
+    const [swept] = await concerns.list({ subject: SUBJECT });
+    expect(swept).toMatchObject({ expired: true, picture: { held: true } });
+
+    const another = await concerns.raise({ picture: first.picture!.id, subject: SUBJECT, title: 'Two', by: 'marina' });
+    expect(another).toMatchObject({ build: 'ci-1002', commit: 'def456', branch: 'feat/again', picture: first.picture });
+  });
+
+  it('is on the before picture when its build kept no other and no side is named', async () => {
+    const { before } = ingest().images![SUBJECT]!;
+    await review.ingest(ingest({ build: 'ci-1002', images: { [SUBJECT]: { before: before! } } }));
+
+    const raised = await concerns.raise({ build: 'ci-1002', subject: SUBJECT, title: 'Was better', by: 'marina' });
+    expect(raised.picture).toMatchObject({ side: 'before', held: true });
+  });
+
+  it('is refused on a picture not kept for that subject', async () => {
+    const picture = await onlyTheBaseline();
+    const raise = (subject: string, id: string): Promise<unknown> =>
+      concerns.raise({ picture: id, subject, title: 'x', by: 'marina' });
+
+    await expect(raise(SUBJECT, 'todomvc/objects/none.png')).rejects.toThrow(/no picture .* kept/);
+    await expect(raise('story:toolbar', picture)).rejects.toThrow(/no picture .* kept/);
+  });
+
+  it('is refused on a side its build kept no picture of', async () => {
+    await expect(
+      concerns.raise({ build: 'ci-1001', side: 'before', subject: 'story:toolbar', title: 'x', by: 'marina' }),
+    ).rejects.toThrow(/no before picture/);
+  });
+
+  it('is on the picture its writer saw, and refused once its build was pushed again without it', async () => {
+    const about = { build: 'ci-1001', subject: SUBJECT, by: 'marina' };
+    const seen = (await concerns.raise({ ...about, title: 'One' })).picture!.id;
+    const was = (await concerns.raise({ ...about, side: 'before', title: 'Two' })).picture!.id;
+    expect(await concerns.raise({ ...about, picture: was, title: 'Three' })).toMatchObject({
+      build: 'ci-1001',
+      commit: 'abc123',
+      picture: { id: was, side: 'before' },
+    });
+
+    const { before } = ingest().images![SUBJECT]!;
+    await review.ingest(ingest({ images: { [SUBJECT]: { before: before! } } }));
+    await expect(concerns.raise({ ...about, picture: seen, title: 'Four' })).rejects.toThrow(/no longer has the picture/);
+    await expect(concerns.raise({ ...about, side: 'after', picture: was, title: 'Five' })).rejects.toThrow(/no longer has the picture/);
+  });
+
+  it('reads back its commit, branch and picture once its build is swept, and says the picture is gone', async () => {
+    const before = await concerns.raise({ build: 'ci-1001', side: 'before', subject: SUBJECT, title: 'Was better', by: 'marina' });
+    expect(before).toMatchObject({ commit: 'abc123', branch: 'feat/toolbar', picture: { side: 'before', held: true } });
+    await decideEverything(review);
+    clock = new Date('2027-06-01T12:00:00.000Z');
+    expect((await review.sweep(30)).builds).toBe(1);
+
+    const [after] = await concerns.list({ subject: SUBJECT });
+    expect(after).toEqual({ ...before, expired: true, picture: { ...before.picture, held: false } });
+  });
+
+  it('asks for nothing as noted, and is opened later', async () => {
+    const noted = await concerns.raise({ build: 'ci-1001', subject: SUBJECT, title: 'Nice', state: 'noted', by: 'marina' });
+    expect(noted.state).toBe('noted');
+    expect(await concerns.tally('ci-1001')).toEqual({ open: 0, investigating: 0, resolved: 0, noted: 1 });
+
+    expect((await concerns.move(noted.id, { state: 'open', by: 'anton' })).state).toBe('open');
+  });
+
+  it('is found by words in its title, its subject or its trail, in any case', async () => {
+    const one = await concerns.raise({ build: 'ci-1001', subject: SUBJECT, title: 'Banner margin', by: 'marina' });
+    await concerns.raise({ build: 'ci-1001', subject: 'story:toolbar', title: 'Icons', hypothesis: 'Token drift', by: 'marina' });
+    await concerns.move(one.id, { state: 'open', by: 'anton', note: 'Seen on 100% of phones' });
+    const found = async (query: string): Promise<string[]> => (await concerns.list({ query })).map((c) => c.title);
+
+    expect(await found('margin BANNER')).toEqual(['Banner margin']);
+    expect(await found('phones margin')).toEqual(['Banner margin']);
+    expect(await found('100%')).toEqual(['Banner margin']);
+    expect(await found('drift')).toEqual(['Icons']);
+    expect(await found('toolbar')).toEqual(['Icons']);
+    expect(await found('margin drift')).toEqual([]);
+  });
+
+  it('is read a page at a time from the newest, each page in the order raised', async () => {
+    for (const title of ['1', '2', '3', '4', '5']) {
+      await concerns.raise({ build: 'ci-1001', subject: SUBJECT, title, state: title === '4' ? 'noted' : 'open', by: 'marina' });
+    }
+    const pages: string[][] = [];
+    let before: number | undefined;
+    do {
+      const page = await concerns.page({ state: 'open', limit: 2, before });
+      pages.push(page.concerns.map((c) => c.title));
+      before = page.next;
+    } while (before !== undefined);
+
+    expect(pages).toEqual([['3', '5'], ['1', '2']]);
   });
 });

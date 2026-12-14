@@ -1,3 +1,4 @@
+import { expirePictures, forgetSubjects } from './subjects.js';
 import { discard, unreferenced } from './objects.js';
 import { ReviewError, number, text, type Row } from './review-rows.js';
 import type { D1Like, R2Like } from './bindings.js';
@@ -75,7 +76,7 @@ export async function sweepProject(
 
   const cutoff = now().getTime() - keepDays * 86_400_000;
   const expired = await db
-    .prepare('SELECT build, retention FROM builds WHERE project = ? AND at_ms < ?')
+    .prepare('SELECT build, retention FROM builds WHERE project = ? AND at_ms < ? ORDER BY at_ms, build')
     .bind(project, cutoff)
     .all<Row>();
 
@@ -134,8 +135,9 @@ export async function sweepProject(
     // swept: a promoted baseline whose approval was deleted is a change
     // nobody can attribute to anyone. What expires is what a build kept to
     // be *looked at*, which is images and the verdicts beside them.
-    await db.batch(
-      [
+    await db.batch([
+      expirePictures(db, project, id),
+      ...[
         'build_subjects',
         'build_not_observed',
         'build_variations',
@@ -148,9 +150,12 @@ export async function sweepProject(
       ].map((table) =>
         db.prepare(`DELETE FROM ${table} WHERE project = ? AND build = ?`).bind(project, id),
       ),
-    );
+    ]);
     builds += 1;
   }
+
+  // After the builds, because a subject outlives every build but its last.
+  await forgetSubjects(db, project).run();
 
   // The render cache, on the same window.
   //

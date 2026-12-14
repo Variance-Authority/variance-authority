@@ -65,18 +65,29 @@ describe('a configuration that records what it ran', () => {
     ]);
   });
 
-  it('names the default reporter rather than replacing it', () => {
+  it('names Playwright’s own default reporter rather than replacing it, dot on CI and list elsewhere', () => {
     // A `reporter` array of one entry is the whole of a run's reporting, so a
     // configuration that had none and is handed one has quietly lost its
     // output — which is the wrapper being noticed for the wrong reason.
-    expect(withTestSelection({}).reporter).toEqual(['list', [SELECTION_REPORTER, {}]]);
+    // Each entry a tuple: Playwright refuses an array `reporter` holding a bare name.
+    vi.stubEnv('CI', 'true');
+    expect(withTestSelection({}).reporter).toEqual([['dot'], [SELECTION_REPORTER, {}]]);
+    vi.stubEnv('CI', undefined);
+    expect(withTestSelection({}).reporter).toEqual([['list'], [SELECTION_REPORTER, {}]]);
   });
 
-  it('takes a reporter spelled as one name', () => {
+  it('takes a reporter spelled as one name, as the tuple an array of reporters holds', () => {
     expect(withTestSelection({ reporter: 'dot' }).reporter).toEqual([
-      'dot',
+      ['dot'],
       [SELECTION_REPORTER, {}],
     ]);
+  });
+
+  it('passes an array of reporters through as it was, for Playwright to judge', () => {
+    // A bare name inside an array is outside the type and Playwright refuses it; the wrapper does not repair it.
+    const own = ['dot', ['html', { open: 'never' }]] as unknown as ReadonlyArray<readonly [string, unknown?]>;
+
+    expect(withTestSelection({ reporter: own }).reporter).toEqual(['dot', ['html', { open: 'never' }], [SELECTION_REPORTER, {}]]);
   });
 });
 

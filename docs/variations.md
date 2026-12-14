@@ -1,30 +1,25 @@
 # Measure what a variant changes, not just that it changed
 
-Your suite has variants: a feature flag's second version, the same page in the dark
-scheme, a story at a narrow viewport, a route whose backend answers with the empty
-state. What each of them does to the page is the difference you care about, and it
-is the one difference an ordinary run never reports. This page is for making a run
-measure it instead.
+To check what a feature flag changes on screen, link the variant to its
+control. The run compares the two designs and reports the difference even
+when both match their own baselines.
 
-A **subject** is one named UI state you asked for and can ask for again,
-identified by a stable id like `story:checkout--empty`. Each variant is an
-ordinary subject with its own baseline, and every run compares it only to
-itself. So the difference the variant exists **for** is the one difference
-nothing measures: a story added behind `checkout-v2` is `new` on its first run —
-one baseline written, an empty diff, nothing reported — and green from then on
-until somebody edits it. What the flag *does to the page* is visible by opening
-two pictures and using your eyes, and is recorded nowhere.
-
-Link the variant to the subject it varies and the run reads both, compares them to
-each other, and reports that difference with an identity of its own.
+A **subject** is one named UI state you can capture again under a stable id,
+such as `story:checkout--empty`. In a [route run with durable baselines](start-routes.md#run-the-first-review-loop),
+the first capture of a subject with no approved baseline is `new`.
+Review the candidate and [accept its id](start.md#run-the-first-review-loop). Later runs compare
+each subject with its own approved baseline. Linking the subjects adds the
+comparison between them.
 
 ## What a linked pair reports
 
+This example shows a checkout variant with a different label.
+
 ```text
-story:checkout--new-flow ← story:checkout--default (content, structure)
-  `story:checkout--new-flow` differs from `story:checkout--default` in content
-  and structure, led by `Checkout`. The difference is `v1:9f2a11c4e77b`, and it
-  is unchanged for as long as the two subjects keep moving together.
+story:checkout--new-flow ← story:checkout--default (content)
+  `story:checkout--new-flow` differs from `story:checkout--default` in content,
+  led by `Checkout`. The difference is `v1:9f2a11c4e`, and it is unchanged for
+  as long as the two subjects keep moving together.
   components: Checkout, Button
 ```
 
@@ -34,11 +29,10 @@ edit that turns the whole suite red leaves it exactly where it was — and it
 changes when the variation gains or loses something its parent does not
 have.
 
-That distinguishes two events a reviewer currently has to distinguish by hand:
-
-- **everything changed**, and the flag still does what it did — already
-  approved, nothing new to look at;
-- **the flag now does something else**, which is a review nobody has done.
+A stable digest means the measured difference between the designs stayed
+the same. Both designs may have changed together. Check their individual
+verdicts before approving either one. A different digest is a reason to
+inspect what changed between the two designs.
 
 A variation that renders identically to its parent is reported as identical. It
 means the flag changed nothing this run could read, which is a finding when the
@@ -248,8 +242,16 @@ after the run is outside this surface.
 
 ## Read it
 
-`variance report --config variance.config.json` prints a run's variations, as
-pairs, when it has any.
+After you [capture both designs](a-b-testing.md#compare-the-two-arms-of-an-experiment),
+list the pairs in the report or ask about one variant by its id.
+
+```bash
+npm exec -- variance ask variations
+npm exec -- variance ask variations --subject story:checkout--new-flow
+```
+
+`variance report --config variance.config.json` includes these pairs in the
+full report.
 
 The same content is in the run artifact — the machine-readable record a run writes —
 and an agent asks for it by name:

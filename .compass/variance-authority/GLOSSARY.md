@@ -1009,9 +1009,9 @@ One answer per **cause** on the review surface, with the reviewer's name on it.
 
 ### Meaning
 
-What a reviewer suspects about one **subject**: a title, optionally a place on
+What a reviewer suspects, or only remarks, about one **subject**: a title, optionally a place on
 the render, evidence and a hypothesis, and an append-only trail from open to
-investigating to resolved. Kept apart from the **decision** on the same subject:
+investigating to resolved, or *noted* when it asks for nothing. Kept apart from the **decision** on the same subject:
 neither settles the other.
 
 ### Bounded context
@@ -1020,8 +1020,8 @@ neither settles the other.
 
 ### Product appearance
 
-*Looks suspicious* in a subject page's bar, the concerns card in its column, and
-a count on the build's header.
+*Looks suspicious* in a subject page's bar, the *Notes* card in its column,
+the notes page, an item's notes in the catalog, and a count on the build's header.
 
 ## **Changelog**
 

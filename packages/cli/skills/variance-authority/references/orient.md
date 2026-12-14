@@ -1,10 +1,11 @@
 # Where you are, and what runs here
 
-Four questions answer where code sits and what runs it. They read the source
-index `variance index` publishes and the latest test-selection recording, and
-they need no run and no config. `variance ask` with no question prints each
-one's arguments and what it answers; this page says which to ask and how to read
-the answer. Run them from the checkout you are asking about.
+Run `variance ask` from the checkout you are asking about. With no question
+it lists the arguments for each one. Source questions use the index
+published by `variance index`. To ask what a test ran, you also need a
+recording with the relevant case data. `containment` reads Git history and
+`concurrent` checks worktrees and, when available, open pull requests.
+The questions read existing evidence without starting a test run.
 
 | You have | Ask |
 |---|---|
@@ -12,6 +13,7 @@ the answer. Run them from the checkout you are asking about.
 | files from a stack trace, a ticket, your editor or a search | `orient --files <path>[:<line>][,...]` |
 | one file, and the words of a task | `journey-map --file <path> --query <words>` |
 | one test, and the question of what only it runs | `test-composition --file <test> --name <words>` |
+| a test file or a folder, and the question of which tests run the same code | `test-composition --file <path>` |
 | one test, and the question of whether it does what its name says | `test-claims --file <test> --name <words>` |
 | one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
 | a history, and the question of how far its commits reached | `containment`, with `--after` and a date or a span such as `1w` for another window than the last two weeks |
@@ -28,6 +30,13 @@ With no files it prints the code map: every package in a few areas, each row
 with its size, its dependency layers, the packages the rest of the repository
 imports most from it, and the areas it imports from. The number at the start of
 a row is the id `--area` takes.
+
+A package is a directory whose `package.json` has a `name`, or whose Maven
+`pom.xml` states an `artifactId` of its own, not its parent's, so each module of
+a multi-module Maven build is a package. A `pom.xml` of `pom` packaging, an
+aggregator or a parent, builds no code and names none, and neither does an
+`artifactId` a property fills in, such as `${name}`: its files belong to the
+package above. Where both sit in one directory, the named `package.json` names it.
 
 A root package is on the map beside the packages nested in it when its manifest
 has a `name`, it holds source, and it declares no workspaces: no entry in
@@ -66,17 +75,18 @@ from it:
   written in. A member counts from the line of its name. `at the top level of
   the module` means no declaration the index records encloses the line, such as
   a blank line between two functions; a function written inside a top-level
-  block, such as an `if`, is not recorded. Members are read from JavaScript and
-  TypeScript only, so in another language a line in a class or a type, or in no
-  declaration, may be in a member, and the answer says so. `the index holds no
+  block, such as an `if`, is not recorded. Members are read from JavaScript,
+  TypeScript and Java top-level and member types only, so in another language a line in a class or a
+  type, or in no declaration, may be in a member, a line in a Java type may be in a member of
+  a local or an anonymous class, and the answer says so. `the index holds no
   parse of its declarations` means the line may be in any declaration. A file
   changed since `variance index` parsed it is not answered from that parse, as
   its lines may have moved; `variance index` updates it.
 - **`Declared at the top level`** lists each file's own declarations from the
   source index, by line: the kind, the name, and `exported` when an export
   binds it. A class's, an interface's or a type's members follow it, one row
-  per line that declares them; members are read from JavaScript and TypeScript only, and a file in
-  another language says so. A file shows at most 40 declaration and member
+  per line that declares them; members are read from JavaScript and TypeScript files and Java top-level and member types only, and a file in
+  another language says what it leaves out. A file shows at most 40 declaration and member
   rows, and one line counts the declarations and member lines it left out; ask
   `symbol --name <name>` for one of those. A name the file only binds, such as
   `const { A } = require('./a')`, takes no row unless an export is known to bind it:
@@ -143,6 +153,24 @@ available and qualifies the missing continuation. `--budget=none` preserves
 these qualifications and the 64-binding traversal bound; it removes output
 cuts, not the scope of the source query.
 
+### `orient --roles <folder>`
+
+Each counted file under the folder (`.` for all) has one role. **Production**
+is what a root reaches. **Test** is a test by its path; a pattern in
+`entrypoints` that matches one leaves it a test. **Support** is what tests reach
+and no root does. A **loose end** is what neither reaches. A root is declared,
+never guessed from a framework: a package manifest's entries (`manifest`), a
+pattern in the root config's `entrypoints` (`config`), or, in a package whose
+manifest offers nothing, the files its own code never imports outside the
+directories `entrypoints` names (`graph`). The answer counts the roles, names
+the roots that reach the folder, and lists up to 30 loose ends, each with its
+folder and the files that import it. Settle a loose end by declaring its root
+in `entrypoints`, such as `"site": ["app/**/page.tsx"]` for an application's
+pages, or by deleting it. Declaring a directory also stops its computed roots,
+so a dead file under it then shows as a loose end; a pattern that starts at no
+file, matching none or only tests, is named among the roots. With `--files`, each file's role and roots follow the
+counts. Roles are kept only for a checkout git lists.
+
 ## `journey-map`
 
 The code around one file, from what the recorded tests ran: how many tests ran
@@ -164,6 +192,17 @@ inferred from what each test ran: a piece runs the same code, which does not
 establish that it checks the same thing, so a test with neither may still check
 something its pieces do not. It reads execution: a mocked module is entered by
 nobody, so a test that mocks its pieces lists none.
+
+With no `--name`, a file of several tests is answered as groups: the tests of
+one group ran exactly the same regions. What more than half of the file's tests
+ran, those that ran no recorded code aside, is told once, as the shared part, and each group by what it runs beyond it
+and what of it the group does not run. A group shares code. Its tests may
+differ in input or in what they assert, and the answer compares neither, so
+read them before you make a group one parameterised test, and never delete a
+test because it is in one. A folder is answered by file, the file with the
+largest group first, with the next question to ask when a file has a group of
+several. A title the file repeats is numbered, `adds#1`. Long lists are cut and
+what is left out is counted; `--name` reads one test of the file.
 
 ## `test-claims`
 

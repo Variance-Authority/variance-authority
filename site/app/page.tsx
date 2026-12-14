@@ -5,6 +5,7 @@ import Hero from "./components/Hero";
 import Integration from "./components/Integration";
 import OperatingBargain from "./components/OperatingBargain";
 import QuestionMap from "./components/QuestionMap";
+import RealTerminals from "./components/RealTerminals";
 import Reveal from "./components/Reveal";
 import SectionHead from "./components/SectionHead";
 import { EXAMPLE_BUILD } from "./links";
@@ -25,6 +26,10 @@ export default function Page() {
 
       <main id="main-content" className="relative mx-auto max-w-6xl px-6">
         <Hero />
+
+        <Reveal>
+          <RealTerminals />
+        </Reveal>
 
         <Reveal>
           <QuestionMap />

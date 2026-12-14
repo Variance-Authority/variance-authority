@@ -77,11 +77,13 @@
  */
 
 import { resolve } from 'node:path';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import { readingLines, type ExecutionNarrowing, type FileReading, type SelectionCause, type TestDistance } from '@variance-authority/sense/test-selection';
 import { jsonOf } from './select-json.js';
 import { many } from './prose-counts.js';
 import { declinedNotes, ignoredNotes, recordingNotes, unreadNotes } from './select-notes.js';
 import type { SelectInstall } from './select-beyond.js';
+import type { LeftToMainline } from './select-markdown.js';
 import type { RecordSource } from './suite-base.js';
 
 /** How the answer is written for whoever is about to run the tests. */
@@ -114,6 +116,8 @@ export type SelectGround =
        * which then cuts nothing by hops.
        */
       readonly stale?: string;
+      /** The test files left to the mainline, which `narrowing.entered` no longer holds (`select-markdown.ts`). */
+      readonly mainline?: LeftToMainline;
     }
   | { readonly kind: 'no-journal' }
   | { readonly kind: 'no-coverage' }
@@ -236,6 +240,8 @@ export interface TestSelection {
   readonly distances?: readonly TestDistance[];
   /** The test files the run landed at HEAD left unrun: a leg past 0 hops also runs the nearer of them. Present when a leg was cut beside such a run. */
   readonly unrunAtHead?: readonly string[];
+  /** The test files in `skip` that no record holds: the mainline added them, and they are left to it. */
+  readonly added?: readonly string[];
   /**
    * Under `--local`, the rung a reading the record could not answer fell to
    * (the changed files' importers), the reason, the test files that rung
@@ -315,8 +321,10 @@ export function skippableTests(input: SelectInput): TestSelection {
   }
 
   const { whole, entered, unread, declined, ignored, stale, readings, because, incomplete } = input.ground.narrowing;
+  const { mainline } = input.ground;
   const notes = [
     ...base.notes,
+    ...(mainline === undefined ? [] : mainline.says),
     ...unreadNotes(unread),
     ...declinedNotes(declined ?? []),
     ...ignoredNotes(ignored ?? []),
@@ -342,16 +350,17 @@ export function skippableTests(input: SelectInput): TestSelection {
     };
   }
 
-  const reached = new Set(entered);
-  const skip = whole.filter((test) => !reached.has(test));
+  const reached = new Set([...entered, ...(mainline?.tests ?? [])]);
+  const unreached = whole.filter((test) => !reached.has(test));
 
   return {
     ...measured,
-    skip,
+    skip: mainline === undefined ? unreached : [...unreached, ...mainline.tests, ...mainline.added].sort(codeUnitOrder),
+    ...(mainline === undefined || mainline.added.length === 0 ? {} : { added: mainline.added }),
     ...(because === undefined ? {} : { causes: because }),
     because:
-      `skipping ${skip.length} of ${many(whole.length, 'test file')} recorded whole: none covered a changed ` +
-      `line${input.install === undefined ? '' : ' or entered a file the install moved'}; every other test file runs`,
+      `skipping ${unreached.length} of ${many(whole.length, 'test file')} recorded whole: none covered a changed ` +
+      `line${input.install === undefined ? '' : ' or entered a file the install moved'}; ${mainline === undefined || mainline.tests.length === 0 ? '' : `${mainline.tests.length} left to the mainline; `}every other test file runs`,
   };
 }
 

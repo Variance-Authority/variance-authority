@@ -3,9 +3,10 @@
 Every narrow question takes a subject id, and you have a description. `locate`
 goes the other way. It searches the names the run recorded while comparing
 subjects: ids, examples, accessible names, visible text, components, creators,
-declaring files, roles, custom properties, and the regions a journey covered. It
-does not read the repository and it is not code search; for a name in the
-source, ask `search` in the [workspace API](workspace-api.md).
+declaring files, roles, custom properties and regions a journey covered.
+A text-only query searches the recording. The `--from` and `--to` filters
+also need the corresponding checkout. For a source name use `search` in
+the [workspace API](workspace-api.md).
 
 Hits are ranked by how many of your words matched, then by how many pairs of
 adjacent words a hit says side by side in one value, then by how rare each word
@@ -102,11 +103,10 @@ On a relation answer, read three things before acting:
 
 ## Every hit is already a place
 
-`where:` names the thing on that surface that shows your words, the file and
-line it is declared at, and what encloses it. A production build strips the
-line, so the place reads `in CarrierPicker · src/dispatch/CarrierPicker.tsx`: a
-source to open rather than a coordinate. Do not spend a second question asking
-where something lives.
+Use the subject id in the result. When present, `where:` can add the
+matching element, its enclosing components and a declaring file. An exact
+line requires source information from the build. An id-only capture has
+no location to open.
 
 ## Read the header before reading an empty answer
 

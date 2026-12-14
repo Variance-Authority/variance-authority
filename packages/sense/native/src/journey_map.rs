@@ -346,18 +346,15 @@ pub(crate) fn map(masks: &mut JourneyMasks, file: &str, terms: &[String]) -> Res
 
 /// The kept cases, smallest journey first, each with the kept cases whose journey is the same.
 fn tests_of(masks: &mut JourneyMasks, kept: &[bool], sizes: &[u32]) -> Result<Vec<JourneyCase>, String> {
-    let journeys = masks.masks(kept)?;
-    let mut alike: HashMap<&Vec<u32>, u32> = HashMap::new();
-    for mask in journeys.values() {
-        *alike.entry(mask).or_default() += 1;
-    }
     let mut cases: Vec<u32> = (0..kept.len() as u32).filter(|&case| kept[case as usize]).collect();
+    // A case that entered no region is like no other.
+    let ran: Vec<u32> = cases.iter().copied().filter(|&case| sizes[case as usize] > 0).collect();
+    let mut same = vec![0u32; kept.len()];
+    for group in masks.alike(&ran, |_| 0)? {
+        for &case in &group {
+            same[case as usize] = group.len() as u32 - 1;
+        }
+    }
     cases.sort_by_key(|&case| (sizes[case as usize], case));
-    cases
-        .into_iter()
-        .map(|case| {
-            let same = journeys.get(&case).and_then(|mask| alike.get(mask)).map_or(0, |n| n - 1);
-            case_of(masks, case, sizes[case as usize], Some(same))
-        })
-        .collect()
+    cases.into_iter().map(|case| case_of(masks, case, sizes[case as usize], Some(same[case as usize]))).collect()
 }

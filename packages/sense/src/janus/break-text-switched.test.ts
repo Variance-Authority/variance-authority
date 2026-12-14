@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { parseSync } from 'oxc-parser';
 import { sourceCut } from '../test-selection/coverage-rows.js';
-import { breakText, switchedText, type RegionOperator } from './break-text.js';
+import type { Block } from '../instrument/index.js';
+import { breakText, enteredThrows, switchedText, type RegionOperator } from './break-text.js';
 import { EXTREME } from './extreme-policy.js';
 
 /** One file whose regions hold a function of each body, a branch with an else, and a handler. */
@@ -107,5 +109,67 @@ describe('switchedText', () => {
     const span = (sourceCut(source, 'nested.js', 'presence')?.blocks ?? []).find((block) => block.kind === 'branch' && !('reason' in breakText('nested.js', source, block, 'skipped')))!;
 
     expect(switchedText('nested.js', source, [{ span, operator: 'skipped', on: 'on(0)' }]).made).toEqual([true]);
+  });
+
+  it('switches a function whose directive has no semicolon to return nothing, on the directive line', () => {
+    const source = ['export function size(n) {', "  'use strict'", '  return n;', '}', ''].join('\n');
+    const span = (sourceCut(source, 'size.js', 'presence')?.blocks ?? []).find(({ kind }) => kind === 'function')!;
+    const answer = switchedText('size.js', source, [{ span, operator: 'returnsNothing', on: 'on(0)' }]);
+
+    expect(answer.made).toEqual([true]);
+    expect(answer.text.split('\n')).toEqual(['export function size(n) {', "  'use strict'; if (on(0)) return;", ...source.split('\n').slice(2)]);
+  });
+});
+
+describe('enteredThrows', () => {
+  // A break is planned only in a region of a kind the policy breaks.
+  const planned = (source: string, path: string): Block[] => (sourceCut(source, path, 'presence')?.blocks ?? []).filter(({ kind }) => kind in EXTREME.breaks);
+  const blocksOf = (source: string, path: string): Map<number, Block> => new Map((sourceCut(source, path, 'presence')?.blocks ?? []).map((block) => [block.ordinal, block]));
+  const spans = planned(SOURCE, 'switched.js');
+  const blocks = blocksOf(SOURCE, 'switched.js');
+  const thrown = (text: string): unknown[] => outcomes(text, () => false).map((each) => ((each as { thrown?: string }).thrown === 'canary' ? 'canary' : each));
+
+  it('loads as written and inserts no line, with the function around every kind of region made to throw', () => {
+    const made = enteredThrows('switched.js', SOURCE, blocks, spans, 'canary');
+
+    expect([new Set(spans.map(({ kind }) => kind)), made.split('\n').length]).toEqual([new Set(['function', 'continuation', 'branch', 'handler']), SOURCE.split('\n').length]);
+    expect(thrown(made)).toEqual(outcomes(SOURCE, () => false).map(() => 'canary'));
+  });
+
+  it.each(spans.filter(({ kind }) => kind !== 'function').map((span) => [`${span.kind} at ${span.start}`, span] as const))(
+    'throws once the code enters the function around the region, and runs as written where it does not: %s',
+    (_title, span) => {
+      const made = enteredThrows('switched.js', SOURCE, blocks, [span], 'canary');
+      const before = outcomes(SOURCE, () => false);
+      const after = thrown(made);
+
+      expect(after).toContain('canary');
+      expect(after.filter((each) => each !== 'canary')).toEqual(before.filter((_each, at) => after[at] !== 'canary'));
+    },
+  );
+
+  it('throws once in a function whose regions include an `if` with no `else` and a directive with no semicolon', () => {
+    const source = ['export function size(n) {', "  'use strict'", '  if (n < 0) n = -n;', '  return n;', '}', ''].join('\n');
+    const all = planned(source, 'size.js');
+    const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), all, 'canary');
+
+    expect(all.some(({ kind, start, end }) => kind === 'branch' && start === end)).toBe(true);
+    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; throw new Error("canary");`, ...source.split('\n').slice(2)]);
+  });
+
+  it('throws first thing in the module, after its directives, for a region no function holds, which a case enters by loading the module in its run', () => {
+    const source = ["'use strict'", 'export let mode = 0;', 'if (globalThis.wide) mode = 1;', ''].join('\n');
+    const top = planned(source, 'mode.js').filter(({ kind }) => kind === 'branch');
+    const made = enteredThrows('mode.js', source, blocksOf(source, 'mode.js'), top, 'canary');
+
+    expect([top.length, made.split('\n')]).toEqual([2, [`'use strict'; throw new Error("canary");`, ...source.split('\n').slice(1)]]);
+  });
+
+  it('throws first thing in the module after its hashbang line, where no function holds a region, and the text still parses', () => {
+    const source = ['#!/usr/bin/env node', 'export let mode = 0;', 'if (globalThis.wide) mode = 1;', ''].join('\n');
+    const top = planned(source, 'mode.js').filter(({ kind }) => kind === 'branch');
+    const made = enteredThrows('mode.js', source, blocksOf(source, 'mode.js'), top, 'canary');
+
+    expect([parseSync('mode.js', made).errors, made.split('\n')]).toEqual([[], ['#!/usr/bin/env node', 'throw new Error("canary"); export let mode = 0;', ...source.split('\n').slice(2)]]);
   });
 });

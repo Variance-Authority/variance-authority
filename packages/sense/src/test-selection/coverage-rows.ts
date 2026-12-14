@@ -16,6 +16,7 @@ import type { CoverageBlock, CoverageModule } from './index.js';
 import type { CapturedModule } from './instrumented-modules.js';
 import type { RunCoverage } from './format.js';
 import type { RunCrossings } from './run-crossings.js';
+import { regionKey, type Region } from './region-key.js';
 import { sourceLines, type ExtentOf, type RecordedFrame } from './source-lines.js';
 
 /** The coverage row a captured module makes once its crossings are known. */
@@ -173,20 +174,6 @@ export function recordedBlocks(
       return { ...row, startLine: shared.startLine, endLine: shared.endLine };
     }),
   ], frame.text);
-}
-
-/** A region as a walk names it, apart from the ordinal the walk gave it. */
-export interface Region {
-  readonly kind: string;
-  readonly name: string;
-  readonly path: string;
-  /** The region spans text of its own, as `CoverageBlock.source` records it. */
-  readonly source: boolean;
-}
-
-/** What names a region in a walk: two that claim text apart are not one region. */
-export function regionKey(region: Region): string {
-  return `${region.kind}\0${region.name}\0${region.path}\0${region.source ? 1 : 0}`;
 }
 
 function ownsText(block: Block): Region {

@@ -1,11 +1,13 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
-import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
+import { cacheRootFor } from '../test-selection/cache-layers.js';
+import { sourceCut } from '../test-selection/coverage-rows.js';
+import { regionKey } from '../test-selection/region-key.js';
 import { EXTREME } from './extreme-policy.js';
-import { keepVerdicts, keptVerdicts, type KeptAsk } from './kept.js';
+import { keepVerdicts, keptStrength, keptVerdicts, type KeptAsk } from './kept.js';
 import type { RepeatedVerdict } from './repeated.js';
 import { keptAnswer, learnable, reuseOf, type Kept } from './reuse.js';
 
@@ -40,7 +42,7 @@ async function keptAfter(edit: (root: string) => void, { walked = true, digests 
     preconditions: [{ name: 'test/m.check.mjs', digest: digestString(CHECK) }],
     modules: [{ module: 'src/m.mjs', digests: digests ?? [cut.sourceDigest], ...(walked ? { mode: 'presence' as const, regions } : {}) }],
   };
-  await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads }]]), verdicts: [{ key: 'k', test: 't', verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }] });
+  await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads, cases: 1 }]]), verdicts: [{ key: 'k', test: 't', verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }] });
   edit(ask.root);
   return (await keptVerdicts(ask, ['t'])).verdict('k', 't');
 }
@@ -48,6 +50,12 @@ async function keptAfter(edit: (root: string) => void, { walked = true, digests 
 describe('kept verdicts', () => {
   it('answer from what was written, through the file the next ask reads', async () => {
     expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
+  });
+
+  it('answer nothing to an ask whose policy gives a break another deadline, since a verdict judged under one allowance is not the other\'s', async () => {
+    const kept = await keptAfter(() => {});
+    const policy = { ...EXTREME, attempt: { ...EXTREME.attempt, floor: EXTREME.attempt.floor * 2 } };
+    expect([kept, (await keptVerdicts({ ...ask, policy }, ['t'])).verdict('k', 't')]).toEqual([{ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }, undefined]);
   });
 
   it('still answer once a region the test did not enter changed', async () => {
@@ -83,7 +91,22 @@ describe('kept verdicts', () => {
 
   it('answer nothing once a later ask learnt no reads for the test', async () => {
     expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
-    await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads: undefined }]]), verdicts: [] });
+    await keepVerdicts(ask, { deadline: 1000, tests: new Map([['t', { reads: undefined, cases: 1 }]]), verdicts: [] });
+    expect((await keptVerdicts(ask, ['t'])).verdict('k', 't')).toBeUndefined();
+  });
+
+  it.each([
+    [2, 'a failure under a whole region\'s break could read proven'],
+    [3, 'an attempt after one stopped in an awaited assertion could read not judged'],
+    [4, 'a test its runner failed after its body ended could read survived'],
+    [5, 'a test that crashed before any check could read proven'],
+    [6, 'a test could read survived where another of its name failed'],
+    [7, 'a Jest run said no error\'s name, so no test could read proven there'],
+  ])('answer nothing from a file kept at version %i, while %s', async (version) => {
+    expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
+    const held = join(cacheRootFor(ask.root), 'proves');
+    const [name] = readdirSync(held);
+    writeFileSync(join(held, name!), JSON.stringify({ ...JSON.parse(readFileSync(join(held, name!), 'utf8')), version }));
     expect((await keptVerdicts(ask, ['t'])).verdict('k', 't')).toBeUndefined();
   });
 
@@ -93,18 +116,25 @@ describe('kept verdicts', () => {
     await keepVerdicts(ask, { deadline: 1000, tests: new Map(), verdicts: [] });
     expect((await keptVerdicts(ask, ['t'])).seamless).toBeUndefined();
   });
+
+  it('say the ask ran one run at a time once an ask did, its runs at once colliding, and no longer once a later ask ran wide', async () => {
+    await keepVerdicts(ask, { deadline: 1000, alone: true, tests: new Map(), verdicts: [] });
+    expect((await keptVerdicts(ask, ['t'])).alone).toBe(true);
+    await keepVerdicts(ask, { deadline: 1000, tests: new Map(), verdicts: [] });
+    expect((await keptVerdicts(ask, ['t'])).alone).toBeUndefined();
+  });
 });
 
 describe('what kept verdicts leave an ask to run', () => {
   /** Tests `a`, judged with a verdict on break `x` alone, and `b`, left out of every verdict, both still reading what they read. */
   const kept = (deadline: number | undefined, holding: Kept['holding']): Kept =>
     ({ ...(deadline === undefined ? {} : { deadline }), holding, verdict: (key, test) => (key === 'x' && test === 'a' ? { verdict: 'noticed' } : undefined) });
-  const both = new Map([['a', {}], ['b', { left: 'it stops' }]]);
+  const both = new Map([['a', { cases: 2 }], ['b', { left: 'it stops', cases: 1 }]]);
   const breaks = [{ key: 'x', tests: ['a', 'b'] }, { key: 'y', tests: ['a'] }];
 
   it('is the break no verdict answers, with the unbroken run kept, while every test still reads what it read', () => {
     expect(reuseOf(kept(40, both), ['a', 'b'], breaks)).toEqual({
-      unbroken: { deadline: 40, left: [undefined, 'it stops'], learnt: new Map() },
+      unbroken: { deadline: 40, left: [undefined, 'it stops'], cases: new Map([['a', 2], ['b', 1]]), learnt: new Map() },
       needed: [new Set(), new Set(['a'])],
       run: [1],
       fromKept: [0],
@@ -113,8 +143,8 @@ describe('what kept verdicts leave an ask to run', () => {
 
   it('is the unbroken runs again and the tests left out before, once a test reads otherwise, or every test was left out, or nothing was kept', () => {
     const fresh = { needed: [new Set(['b']), new Set(['a'])], run: [0, 1], fromKept: [] };
-    expect(reuseOf(kept(40, new Map([['a', {}]])), ['a', 'b'], breaks)).toEqual(fresh);
-    expect(reuseOf(kept(40, new Map([['a', { left: 'it stops' }], ['b', { left: 'it stops' }]])), ['a', 'b'], breaks).unbroken).toBeUndefined();
+    expect(reuseOf(kept(40, new Map([['a', { cases: 1 }]])), ['a', 'b'], breaks)).toEqual(fresh);
+    expect(reuseOf(kept(40, new Map([['a', { left: 'it stops', cases: 1 }], ['b', { left: 'it stops', cases: 1 }]])), ['a', 'b'], breaks).unbroken).toBeUndefined();
     expect(reuseOf(kept(undefined, both), ['a', 'b'], breaks)).toEqual(fresh);
   });
 
@@ -126,5 +156,62 @@ describe('what kept verdicts leave an ask to run', () => {
   it('keeps of what a run of a break said the verdicts of the tests it ran for, save hung', () => {
     const verdicts = new Map<string, RepeatedVerdict>([['a', 'noticed'], ['b', 'hung'], ['c', 'survived']]);
     expect(learnable('x', new Set(['a', 'b']), verdicts, new Map([['a', { at: 'test/m.check.mjs:2' }]]))).toEqual([{ key: 'x', test: 'a', verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }]);
+  });
+});
+
+describe('kept strength', () => {
+  /** Keep verdicts of `t` on two breaks of `used` and one of `idle`, by the key `protectionOf` keeps a break by: its file and its region's key first. */
+  async function kept(source = SOURCE): Promise<string> {
+    writeFileSync(join(ask.root, 'src/m.mjs'), source);
+    const cut = sourceCut(source, join(ask.root, 'src/m.mjs'), 'presence')!;
+    const regions = cut.rows.filter((row) => row.kind === 'module' || row.name === 'used').map((row) => ({ key: regionKey(row), digest: row.digest! }));
+    const reads = { preconditions: [{ name: 'test/m.check.mjs', digest: digestString(CHECK) }], modules: [{ module: 'src/m.mjs', digests: [cut.sourceDigest], mode: 'presence' as const, regions }] };
+    const used = regionKey({ kind: 'function', name: 'used', path: 'entry', source: true });
+    const idle = regionKey({ kind: 'function', name: 'idle', path: 'entry', source: true });
+    // The region's own digest and the digest of its whole text, as `protectionOf` keys a break.
+    const key = (region: string, operator: string) => {
+      const row = cut.rows.find((one) => one.source && regionKey(one) === region)!;
+      const block = cut.blocks.find((one) => one.ordinal === row.ordinal)!;
+      return JSON.stringify(['src/m.mjs', region, row.digest, digestString(source.slice(block.start, block.end)), operator]);
+    };
+    await keepVerdicts(ask, {
+      deadline: 1000,
+      tests: new Map([['t', { reads, cases: 1 }]]),
+      verdicts: [
+        { key: key(used, 'empty'), test: 't', verdict: 'noticed' },
+        { key: key(used, 'return'), test: 't', verdict: 'survived' },
+        { key: key(idle, 'empty'), test: 't', verdict: 'notReached' },
+      ],
+    });
+    return used;
+  }
+
+  it('counts the breaks of each region a held verdict judged, and those every test let through, by file', async () => {
+    const used = await kept();
+    expect(await keptStrength(ask.root)).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 2, survived: 1 }]])]]));
+  });
+
+  it('ignores verdicts kept before logical switches preserved direct eval scope', async () => {
+    await kept();
+    const directory = join(cacheRootFor(ask.root), 'proves');
+    const path = join(directory, readdirSync(directory).find((file) => file.endsWith('.json'))!);
+    const store = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    writeFileSync(path, JSON.stringify({ ...store, version: 9 }));
+
+    expect(await keptStrength(ask.root)).toEqual(new Map());
+  });
+
+  it('counts nothing once a region the judged test entered changed', async () => {
+    await kept();
+    writeFileSync(join(ask.root, 'src/m.mjs'), SOURCE.replace('n * RATE', 'n + RATE'));
+    expect(await keptStrength(ask.root)).toEqual(new Map());
+  });
+
+  it('counts nothing of a region whose whole text changed in a function inside it the judged test did not enter', async () => {
+    const nested = 'export function used(n) {\n  const inner = () => {\n    return 1;\n  };\n  return n * 2;\n}\nexport function idle() {\n  return 0;\n}\n';
+    const used = await kept(nested);
+    expect(await keptStrength(ask.root)).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 2, survived: 1 }]])]]));
+    writeFileSync(join(ask.root, 'src/m.mjs'), nested.replace('return 1;', 'return 3;'));
+    expect(await keptStrength(ask.root)).toEqual(new Map());
   });
 });

@@ -365,7 +365,7 @@ A recurring difference has two honest answers, and only one of them is an ignore
 The same fingerprint serves both, which is the point of having one:
 
 ```bash
-variance accept --shape v1:2c4f9a1e0b7d3856a91c4e2f8b06d735
+npm exec -- variance accept --shape v1:2c4f9a1e0b7d3856a91c4e2f8b06d735
 ```
 
 The command selects subjects whose complete region list contains only the
@@ -380,9 +380,9 @@ Matching a fingerprint alone does not authorize promotion.
 | No region matches, including a subject with no recorded regions | Leave the subject out of the selection; refuse the command if no subject matches |
 | A selected subject has unabsorbed instability | Refuse, even if its verdict is `unchanged` |
 | A declaration absorbs the instability | Apply the remaining checks; absorption alone does not authorize promotion |
-| A selected subject is already `unchanged`, with no unabsorbed instability | Report that it is already the baseline; promote nothing |
+| A selected subject is already `unchanged`, with no unabsorbed instability | Usually already the baseline. When the renderer identity changed or the stored snapshot needs refreshing, an available candidate can update the metadata. The CLI counts this separately from accepted changes. |
 | A selected, changed subject does not reproduce in a clean world | Refuse: the candidate depends on shared state |
-| A selected subject has no candidate image, or its image or sidecar cannot be read | Refuse: approval never renders a replacement |
+| A selected subject has no candidate or a required file cannot be read | Refuse. Approval cannot replace missing evidence. Subjects with no regions are outside shape selection. |
 | The candidate was painted under another identity than the baseline | Apply the same checks; the moved identity is the change's cause, not a reason to refuse |
 
 The command reports refusals by subject and promotes eligible subjects. Review

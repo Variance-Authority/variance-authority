@@ -26,6 +26,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./load-failure": {
+      "types": "./dist/load-failure.d.ts",
+      "default": "./dist/load-failure.js"
     }
   },
   "main": "./dist/index.js",

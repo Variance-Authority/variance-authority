@@ -97,7 +97,7 @@ fn folded_marked(name: &str, marks: &[&str]) -> (Fixture, Read) {
     paths.sort_by(|a, b| crate::order::code_unit(a, b));
     let read = read(&root.to_string_lossy(), &layers, Some(&paths), &crate::orient_map_inputs::Notes::new(&root, false, None, crate::resolve::Tsconfig::Auto), || {
         marks.iter().map(|path| (*path).to_owned()).collect()
-    });
+    }, &[]);
     (Fixture(root), read)
 }
 
@@ -247,7 +247,7 @@ fn metadata_only_map_reuse_checks_actual_emitted_entries() {
     let git = |args: &[&str]| assert!(std::process::Command::new("git").args(args).current_dir(&root.0).status().unwrap().success());
     git(&["init", "-q"]);
     git(&["add", "-A"]);
-    let prepare = || crate::orient_map::uncarried(&checkout, &index, None, false, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
+    let prepare = || crate::orient_map::uncarried(&checkout, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
     prepare();
     assert!(prepare().kept);
     let before: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::orient_map::map_path(&index)).unwrap()).unwrap();

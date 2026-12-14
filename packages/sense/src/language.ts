@@ -105,14 +105,22 @@ export function languageOf(suffix: string): LanguageId | undefined {
 }
 
 /**
- * Whether the scan records the members a file in this language declares.
+ * How much of what a file in this language declares the scan records as
+ * members: all of it, the members of its types, or none.
  *
- * Only `module`. A member — a property, a method, a field — is read off the
- * `oxc` parse, and no tree-sitter reader records one, so a member question
- * answers for JavaScript and TypeScript and has to say so for the rest.
+ * A member — a property, a method, a field — is read off the `oxc` parse for
+ * `module`, and off a Java type's body by `jvm_members.rs`, a member type's
+ * included, which leaves out a class declared in a method body or written as
+ * an anonymous class; no other reader records one, so a member question has to
+ * say so for the rest.
  */
+export function membersReadOf(id: LanguageId): 'all' | 'types' | 'none' {
+  return id === 'module' ? 'all' : id === 'java' ? 'types' : 'none';
+}
+
+/** Whether the scan records any member a file in this language declares, as {@link membersReadOf} says. */
 export function readsMembers(id: LanguageId): boolean {
-  return id === 'module';
+  return membersReadOf(id) !== 'none';
 }
 
 /**

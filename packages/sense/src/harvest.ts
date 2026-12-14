@@ -49,10 +49,11 @@ export type SourceSymbolKind =
  * of its language knows: its file alone (an ES module, a Swift or Kotlin
  * `private`), its module and the modules inside it (a Rust item that is not
  * `pub`), or any module that imports it by name, kept out of `from … import *`
- * by a leading underscore or by `__all__` (Python). Absent when the reader
+ * by a leading underscore or by `__all__` (Python), or its package (a Java
+ * type without `public`). Absent when the reader
  * cannot tell.
  */
-export type SourceSymbolReach = 'file' | 'module' | 'underscore' | 'all';
+export type SourceSymbolReach = 'file' | 'module' | 'underscore' | 'all' | 'package';
 
 /** One top-level declaration, reduced while the parser still holds its AST. */
 export interface SourceSymbol {
@@ -64,4 +65,10 @@ export interface SourceSymbol {
   readonly signature?: TextSpan;
   readonly doc?: TextSpan;
   readonly reach?: SourceSymbolReach;
+  /**
+   * The types it writes after `extends`, `implements` or Kotlin's `:`, each as
+   * it spells the name. Only the Java and Kotlin reader reads them, so a
+   * declaration of another language carries none.
+   */
+  readonly supertypes?: readonly string[];
 }

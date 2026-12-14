@@ -17,6 +17,7 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::fs;
 
+use crate::case_id;
 use crate::case_said::{self, Heard};
 use crate::journey_lazy::{Handle, Lazy};
 use crate::crossing_sets::decode_set;
@@ -199,6 +200,15 @@ impl Journey {
 
     pub fn test_name(&self, test: usize) -> Result<&str, String> {
         self.text(self.lazy.word(self.columns.test_names, test)?)
+    }
+
+    /// The case's name, numbered when its file repeats it: `adds#1`. The bare
+    /// name where the case's id is not one a fold gave.
+    pub fn test_numbered_name(&self, test: usize) -> Result<&str, String> {
+        match case_id::numbered_name(self.test_id(test)?, self.test_file(test)?) {
+            Some(name) => Ok(name),
+            None => self.test_name(test),
+        }
     }
 
     /// How the case settled, when the file says.

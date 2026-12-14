@@ -431,6 +431,11 @@
   },
   {
     "idiom": "timer",
+    "at": "packages/sense/src/test-selection/case-breaks.cts",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
     "at": "packages/sense/src/test-selection/index-lock.ts",
     "count": 1
   },
@@ -520,8 +525,8 @@
     "count": 1
   },
   {
-    "idiom": "timer",
-    "at": "packages/sense/src/test-selection/vitest-case-breaks.cts",
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/vitest-plugin.ts",
     "count": 1
   },
   {

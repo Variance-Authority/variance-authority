@@ -86,10 +86,10 @@ describe('knowing which halves are talking', () => {
   });
 
   it('says nothing to a deployment from the same release', () => {
-    // API 8 is the release that raises a concern at its own path; a CLI from it
+    // API 11 is the release that lists every kept picture of a subject; a CLI from it
     // that called itself the older half sends somebody after a version number
     // that is not the problem.
-    expect(versionNote({ known: true, api: 8 }, SHARE)).toBeUndefined();
+    expect(versionNote({ known: true, api: 11 }, SHARE)).toBeUndefined();
   });
 
   it('names every capability a deployment lacks, and only those this project uses', () => {
@@ -101,21 +101,25 @@ describe('knowing which halves are talking', () => {
     expect(first).not.toContain('/share/');
     expect(versionNote({ known: true, api: 1 }, SHARE)).toContain('404 under /share/');
 
-    // A project whose share is not at this deployment loses nothing at API 2,
-    // so a push there says nothing rather than asking for a redeploy.
-    expect(versionNote({ known: true, api: 2 }, NOTHING)).toBeUndefined();
+    // API 8 drops the origin every push now states.
+    expect(versionNote({ known: true, api: 8 }, NOTHING)).toContain('where a subject comes from');
+
+    // API 9 refuses the state a note is in, which only a project that reads the
+    // deployment's concerns can ask for.
+    expect(versionNote({ known: true, api: 9 }, SHARE)).toContain('--state noted');
+    expect(versionNote({ known: true, api: 9 }, NOTHING)).toBeUndefined();
 
     // API 4 keeps concerns but predates the share token reading what review
     // settled; only a project whose share token is for this deployment would
     // read with it.
     expect(versionNote({ known: true, api: 4 }, SHARE)).toContain('refuses the share token');
-    expect(versionNote({ known: true, api: 4 }, NOTHING)).toBeUndefined();
+    expect(versionNote({ known: true, api: 4 }, NOTHING)).not.toContain('refuses the share token');
 
     // API 5 describes a baseline without saying whether it kept a snapshot of
     // its nodes, and this CLI refuses a description that does not say. Only a
     // project that reads its baselines from that deployment asks for one.
     expect(versionNote({ known: true, api: 5 }, BASELINES)).toContain('kept a snapshot of its nodes');
-    expect(versionNote({ known: true, api: 5 }, SHARE)).toBeUndefined();
+    expect(versionNote({ known: true, api: 5 }, SHARE)).not.toContain('kept a snapshot');
     expect(versionNote({ known: true, api: 2 }, SHARE)).not.toContain('kept a snapshot');
   });
 

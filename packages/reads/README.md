@@ -2,8 +2,8 @@
 
 # @variance-authority/reads
 
-> Say, on the element that shows it, which files a page showed, so an edit to
-> one of them photographs only the pages that show it.
+> Identify the files a page displayed so a later run can select that page
+> when one of them changes.
 
 Part of [Variance Authority](https://variance-authority.dev).
 Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt).
@@ -49,10 +49,16 @@ several files names them all — `reads(a.path, [b.path, c.path])` — and an
 element inside another one names its own: the page run reads the attribute on
 the subject's root and on every element under it, and unions the paths.
 
-Each path is repository-relative, the way `git` names the file. The page run
-reads the file at that path in the checkout and keeps its digest; a path the
-checkout does not hold is kept as nothing, so the edit that adds the file is a
-change no record names, and that runs every page.
+Use the repository-relative path exactly as Git lists it.
+[Configure the route collector](https://variance-authority.dev/reference/packages/route-collector#photographing-only-the-pages-an-edit-reached)
+with `tests`, name the suite and record a run against the instrumented
+build. The collector stores the digest of each named file it can read in
+the checkout.
+
+A missing file has no recorded digest. If you add it later, the suite's
+selection rules determine which pages run. A path in `before` runs every
+page. With `relations: false`, an unmeasured path outside `before` can
+select no pages.
 
 ## What it returns
 

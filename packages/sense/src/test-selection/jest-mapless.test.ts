@@ -153,21 +153,24 @@ module.exports = {
 
 describe('a Jest transformer over a built package, a file that names its own source map', () => {
   const BUILT = "export function pick(value) {\n  return value ? 'left' : 'right';\n}\n//# sourceMappingURL=pick.js.map\n";
+  const SOURCE = "export function pick(value: boolean): string {\n  return value ? 'left' : 'right';\n}\n";
 
   /**
    * A package built from `src/pick.ts`, and a transformer that prepends a line
    * and returns a map: back to the file it was handed, or, with `composes`,
    * composed onto the build's map, as a transformer that reads that map does.
+   * `embedded` is the source text the build's map carries, if any.
    */
-  async function built(composes: boolean): Promise<{ root: string; path: string; done: string; handed: string[] }> {
+  async function built(composes: boolean, embedded?: string): Promise<{ root: string; path: string; done: string; handed: string[] }> {
     const root = await mkdtemp(resolve(tmpdir(), 'variance-jest-built-after-'));
     temporary.push(root);
     await mkdir(resolve(root, 'src'), { recursive: true });
     await mkdir(resolve(root, 'dist'), { recursive: true });
     await writeFile(resolve(root, 'package.json'), '{"name":"fixture","private":true}\n');
-    await writeFile(resolve(root, 'src/pick.ts'), "export function pick(value: boolean): string {\n  return value ? 'left' : 'right';\n}\n");
+    await writeFile(resolve(root, 'src/pick.ts'), SOURCE);
     await writeFile(resolve(root, 'dist/pick.js'), BUILT);
-    await writeFile(resolve(root, 'dist/pick.js.map'), JSON.stringify({ version: 3, sources: ['../src/pick.ts'], names: [], mappings: 'AAAA;AACA;AACA' }));
+    const carried = embedded === undefined ? {} : { sourcesContent: [embedded] };
+    await writeFile(resolve(root, 'dist/pick.js.map'), JSON.stringify({ version: 3, sources: ['../src/pick.ts'], names: [], mappings: 'AAAA;AACA;AACA', ...carried }));
     const transformer = resolve(root, `prepend-${composes}.cjs`);
     await writeFile(
       transformer,
@@ -208,5 +211,12 @@ describe('a Jest transformer over a built package, a file that names its own sou
     expect(handed[1]).toContain('__va(');
     expect(done).toContain('globalThis.__VA__');
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('probes a build whose map embeds the source as it is, and leaves one built from an older text to its own name, which the default leaves out', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    expect((await built(false, SOURCE)).done).toContain('globalThis.__VA__');
+    expect((await built(false, SOURCE.replace('left', 'up'))).done).not.toContain('globalThis.__VA__');
   });
 });

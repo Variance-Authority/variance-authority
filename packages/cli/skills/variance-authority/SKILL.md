@@ -23,12 +23,13 @@ main questions; pick the one that fits what you hold, each is one command:
 | Any other task text, with the paths and code names in it | [what its words name, what each file they name declares, and the areas the rest point to](references/workspace-classify.md) | `variance ask classify --query 'retry in src/billing/invoice.ts and PaymentRetry'` |
 | Nothing yet | [the map: packages, areas, layers](references/orient.md#orient) | `variance ask orient` |
 | A file | [its place on that map, and what it declares on which lines](references/orient.md#orient) | `variance ask orient --files src/billing/invoice.ts` |
+| A folder whose files you need sorted | [each file's role: production, test, support or loose end, and its roots](references/orient.md#orient---roles-folder) | `variance ask orient --roles packages/billing` |
 | A file and line you need to understand | [the enclosing declaration, condition constants and recorded neighbors within the default budget](references/orient.md#orient) | `variance ask orient --files <file>:<line>` |
 | Files you plan to change, before editing | [the other worktrees and open pull requests that already change them, and where lines meet](references/orient.md#concurrent) | `variance ask concurrent --files <file>:<first>-<last>` |
 | What a thing does | [the names that do it](references/workspace-search.md) | `variance ask search --query "retry payment" --from src/billing/` |
 | A name, or several | [where each is declared: `--name <name>[,...]`](references/workspace-symbol.md) | `variance ask symbol --name PaymentRetry,RetryPolicy` |
 | A name | [every file that imports it; `--from` sorts them, it does not narrow](references/workspace-uses.md) | `variance ask uses --name PaymentRetry` |
-| A member: a method or a property | [where it is declared and the lines that use it](references/workspace-uses.md), read from JavaScript and TypeScript only: for a member of a Python, Rust, Java, Kotlin or Swift file, go to `rg` or that language's server at once | `variance ask uses --name Tree.has` |
+| A member: a method or a property | [where it is declared and the lines that use it](references/workspace-uses.md), read from JavaScript, TypeScript and Java top-level and member types, and the lines that use it from JavaScript, TypeScript and Java files: for a member of a Python, Rust, Kotlin or Swift file or of a Java local or anonymous class, go to `rg` or that language's server at once | `variance ask uses --name Tree.has` |
 | A name and one importing file | [the source lines that use its binding](references/workspace-uses.md) | `variance ask uses --name PaymentRetry --consumer src/billing/invoice.ts` |
 | A name and an area | [the files there that import it](references/workspace-discover.md) | `variance ask discover --imports src/billing/retry.ts#PaymentRetry --path '^src/checkout/'` |
 | A file | [what it reaches through its imports, nearest first; `--declares <regex>` keeps the ones declaring a name](references/workspace-discover.md) | `variance ask discover --from src/billing/invoice.ts --declares Retry` |
@@ -74,11 +75,14 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | Command | `variance.config.json` | Other input |
 |---|---|---|
 | `ask` about a run (`summary`, `changes`, `composition`, `locate`, `describe`, …), `ask costs`, `ask decisions`, `ask concerns`, `adjudicate`, `report`, `changelog`, `accept` | required | the report a finished run left; for `costs`, the mainline's published costs unless you name a report; for `decisions` and `concerns`, and `changelog` on a `remote` store, the review deployment, read with the share token |
-| `ask` about a running suite (`self`, `run-signals`, `waiting`, `test-signals`, `ran`, `diff --at`) | required, though never read | a watcher's address; for `ran`, the checkout the application was built from |
+| `ask` about a running suite (`self`, `run-signals`, `waiting`, `test-signals`, `ran`) | none | a watcher's address; for `ran`, the checkout the application was built from |
+| `ask diff --at <address>` | required | a watcher's address. Compares its state with the previous successful reading |
 | `view [--suite <name>] [--since <n>d\|<n>w]` | optional; the share and the mainline, for History | reads the nearest recording and writes the whole record as one self-contained HTML page (test files, cases, timeline, modules, regions, every section), and a History tab of every mainline record the share keeps in the window, default 14 days; prints its path |
 | `trace [--format otlp] [--suite <name>]` | none | reads the nearest recording and prints a run as OTLP/JSON spans — run, file, phase, case — for any trace viewer; a file whose runner gave no start has no span, and a run with none says so on stderr |
-| `ask` about the source (`packages`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`, `intersection`, `gaps`, `orient`, `journey-map`, `test-composition`, `test-claims`, `containment`, `stack`, `slowest-tests`, `retried-tests`, `not-run`) | none | what `variance index` published: a question never updates it, so after you edit, run `variance index`, then ask ([workspace API](references/workspace-api.md)) |
-| `ask concurrent` | none | git and, when it is installed and signed in, `gh`: the other worktrees of the checkout and the open pull requests ([orient](references/orient.md#concurrent)) |
+| `ask` about the source (`packages`, `classify`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`, `intersection`, `gaps`, `orient`, `stack`) | none | what `variance index` published: a question never updates it, so after you edit, run `variance index`, then ask ([workspace API](references/workspace-api.md)); `orient` and `search` can include recorded cases when available. `grep --test` needs a recording, and `intersection` uses the evidence required by its questions |
+| `ask` about recorded tests (`slowest-tests`, `retried-tests`, `not-run`, `journey-map`, `test-composition`, `test-claims`) | none | the record a supported runner wrote. See [the runner setup](references/selection-wiring.md) and [recording gaps](references/recording-gaps.md) |
+| `ask containment` | none | git history and the checkout's workspace list |
+| `ask concurrent` | none | git and, when it is installed and signed in, `gh`: a mainline ref, the other worktrees of the checkout and the open pull requests ([orient](references/orient.md#concurrent)) |
 | `ask landed` | none | git, the published source index for exported names, and the test-selection record when one is recorded: what landed on an area of the mainline over a window ([orient](references/orient.md#landed)) |
 | `watch`, `distill`, `reach` | none | see the reference that owns it |
 | `index` | none | the checkout; it writes what [test selection](references/test-selection.md) and [orient](references/orient.md) read |
@@ -109,7 +113,8 @@ Take its next step before you read it as an answer:
 |---|---|
 | the package manager finds no `variance` to run, or offers to fetch one | run it from the folder whose `package.json` lists `@variance-authority/cli` |
 | `no readable workspace snapshot`, or a source index `written in format version <n>, and this release reads version <m>` | run `variance index`, then ask again; when the task forbids writing to the checkout, use `rg` or `git grep` instead |
-| no member answer for a method of a Python, Rust, Java, Kotlin or Swift file | `rg`, or that language's server: members are read from JavaScript and TypeScript only |
+| no member answer for a method of a Python, Rust, Kotlin or Swift file or of a Java local or anonymous class | `rg`, or that language's server: members are read from JavaScript and TypeScript files and Java top-level and member types only |
+| `stopped itself holding <n> MiB of memory`, or `holds <n> MiB of memory, past half its limit` | a defect in variance: report the command with its output. Raising `VARIANCE_AUTHORITY_MEMORY_LIMIT` (in MiB, 20 GiB by default) does not fix it |
 | `proves`: `<n> more break(s) not tried` | ask again: [variance-testing](../variance-testing/SKILL.md#see-which-regions-a-test-would-not-notice-broken) says how |
 
 ## Open the reference for the question
@@ -119,7 +124,7 @@ when its condition holds, not before.
 
 | Question | Read | Then, only if |
 |---|---|---|
-| What did the last run find, and what changed? What did review decide on a subject? | [ask a run](references/ask-a-run.md) | you have a description, not a subject id: [locate](references/locate.md) |
+| What did the last run find, and what changed? Where are its before, after and diff pictures? What did review decide on a subject? | [ask a run](references/ask-a-run.md) | you have a description, not a subject id: [locate](references/locate.md) |
 | I changed UI code. Did the edit land, what else moved, and which declaration moved it? | [check an edit](references/check-an-edit.md) | |
 | What is a suite that has not finished doing? | [live run](references/live-run.md) | nothing arrives: [producers](references/producers.md) |
 | A reading, a field or a domain is unavailable | [producers](references/producers.md) | |

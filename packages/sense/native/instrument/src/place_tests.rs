@@ -90,6 +90,42 @@ fn code_only_the_transform_wrote_carries_no_probe() {
 }
 
 #[test]
+fn a_local_only_the_transform_wrote_a_function_for_is_handed_nothing() {
+    let authored = "export const a = 1;\n";
+    let transformed = "export const a = 1;\nfunction helper() { const got = load(); return got ? 1 : 2 }\n";
+    let placed = place(authored, transformed, "a.js", "AAAA", 0, "a.js@00", false, false).expect("it parses");
+    // No probe visits the function, so no step stands for what its call returned.
+    assert!(!placed.cut.code.contains("\"=got@"), "{}", placed.cut.code);
+    assert!(!placed.cut.code.contains("\"@"), "{}", placed.cut.code);
+}
+
+#[test]
+fn a_function_hands_over_under_the_authored_region_its_probe_fires_and_one_only_the_transform_wrote_hands_nothing() {
+    let authored = "function f(x) { const got = load(x); return got ? x : 0 }\n";
+    let helper = "function helper(y) { return y }\n";
+    let points: Vec<_> = (0..authored.len() as u32 - 1).map(|column| (1, column, 0, column)).collect();
+    let placed = place(authored, &format!("{helper}{authored}"), "f.js", &map(&points), 0, "f.js@00", false, false).expect("it parses");
+    let code = &placed.cut.code;
+    assert!(code.contains("__va(1);__vaL&&__vaL(1,\"@^x\",f,x);"), "{code}");
+    assert!(code.contains("__vaP(1,\"=got@1:45\",got) ? x : 0"), "{code}");
+    assert!(code.contains("function helper(y) {void 0; return y }"), "{code}");
+}
+
+#[test]
+fn a_function_fires_the_code_inlined_into_it_before_its_own_region_and_hands_over_under_that() {
+    // `K` is module code and `g` another function: what is inlined of them fires first.
+    let authored = "const K = 1;\nfunction f(x) { return x + K + g(x) }\nfunction g(y) { return y * 2 }\n";
+    let transformed = "const K = 1;\nfunction f(x) { return x + 1 + x * 2 }\nfunction g(y) { return y * 2 }\n";
+    let mut points: Vec<_> = (0..12).map(|column| (0, column, 0, column)).collect();
+    points.extend((0..27).map(|column| (1, column, 1, column)));
+    points.extend([(1, 27, 0, 10), (1, 31, 2, 23), (1, 36, 1, 36)]);
+    points.extend((0..30).map(|column| (2, column, 2, column)));
+    let placed = place(authored, transformed, "f.js", &map(&points), 0, "f.js@00", false, false).expect("it parses");
+    let code = &placed.cut.code;
+    assert!(code.contains("__va(0),__va(2),__va(1);__vaL&&__vaL(1,\"^x\",f,x);"), "{code}");
+}
+
+#[test]
 fn a_region_with_no_origin_in_front_of_it_in_an_enclosing_region_is_module_code() {
     // With no map at all, nothing vouches for either function: both fire when
     // the module loads, over-charged rather than recorded as never running.
@@ -127,7 +163,7 @@ fn a_region_without_an_origin_is_fired_by_the_code_enclosing_it_in_front_of_it()
     let points: Vec<_> = (0..32).map(|column| (0, column, 0, column)).collect();
     let placed = place(authored, authored, "a.js", &map(&points), 0, "a.js@00", false, false).expect("it parses");
     assert!(placed.cut.code.contains(".T();__va(2);"), "{}", placed.cut.code);
-    assert!(placed.cut.code.contains("function f() {__va(1); return 1 }"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function f() {__va(1); return (__vaL||__vaT)(1,\"<f\",1) }"), "{}", placed.cut.code);
     assert!(placed.cut.code.contains("function g() {void 0; return 2 }"), "{}", placed.cut.code);
 }
 
@@ -139,7 +175,7 @@ fn a_region_with_only_a_sibling_in_front_of_it_is_module_code() {
     let points: Vec<_> = (20..32).map(|column| (0, column, 0, column)).collect();
     let placed = place(authored, authored, "a.js", &map(&points), 0, "a.js@00", false, false).expect("it parses");
     assert!(placed.cut.code.contains(".T();__va(2);"), "{}", placed.cut.code);
-    assert!(placed.cut.code.contains("function f() {__va(1); return 1 }"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function f() {__va(1); return (__vaL||__vaT)(1,\"<f\",1) }"), "{}", placed.cut.code);
 }
 
 #[test]
@@ -152,7 +188,7 @@ fn a_position_past_the_end_of_its_line_names_nothing_on_the_line_below() {
     let transformed = authored.replacen("import { fn } from './lib.js';", written, 1);
     let placed = place(authored, &transformed, "a.js", &identity(&transformed), 0, "a.js@00", false, false).expect("it parses");
     assert!(!placed.cut.code.contains(".T();__va(1);"), "{}", placed.cut.code);
-    assert!(placed.cut.code.contains("function helper() {__va(1); return 1 }"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function helper() {__va(1); return (__vaL||__vaT)(1,\"<helper\",1) }"), "{}", placed.cut.code);
 }
 
 #[test]
@@ -234,7 +270,7 @@ fn an_import_a_compiler_wrote_fires_nothing_from_the_code_it_names() {
     points.extend((0..32).map(|column| (1, column, 0, column)));
     let placed = place(authored, transformed, "a.js", &map(&points), 0, "a.js@00", false, false).expect("it parses");
     assert!(!placed.cut.code.contains(".T();__va(1);"), "{}", placed.cut.code);
-    assert!(placed.cut.code.contains("function f() {__va(1); return 1 }"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function f() {__va(1); return (__vaL||__vaT)(1,\"<f\",1) }"), "{}", placed.cut.code);
 }
 
 #[test]
@@ -271,7 +307,7 @@ fn a_branch_with_no_origin_fires_at_its_function_s_entry_not_a_compiler_s_branch
     let mut points: Vec<_> = (0..23).map(|column| (0, column, 0, column)).collect();
     points.extend((32..37).map(|column| (0, column, 0, column - 9)));
     let placed = place(authored, transformed, "a.js", &map(&points), 0, "a.js@00", false, false).expect("it parses");
-    assert!(placed.cut.code.contains("function f(v) {__va(1),__va(2),__va(3),__va(4);__vaL&&__vaL(1,\"v\",v); if ($) {void 0; g(v); } else{void 0;}"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function f(v) {__va(1),__va(2),__va(3),__va(4);__vaL&&__vaL(1,\"^v\",f,v); if ($) {void 0; g(v); } else{void 0;}"), "{}", placed.cut.code);
 }
 
 #[test]
@@ -283,7 +319,7 @@ fn code_a_compiler_s_branch_holds_fires_at_the_function_s_entry() {
     let transformed = "export function f(v) { if ($) { g(v) } }\n";
     let points: Vec<_> = (32..36).map(|column| (0, column, 0, column - 9)).collect();
     let placed = place(authored, transformed, "a.js", &map(&points), 0, "a.js@00", false, false).expect("it parses");
-    assert!(placed.cut.code.contains("function f(v) {__va(1);__vaL&&__vaL(1,\"v\",v); if ($) {void 0; g(v) }"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function f(v) {__va(1);__vaL&&__vaL(1,\"^v\",f,v); if ($) {void 0; g(v) }"), "{}", placed.cut.code);
 }
 
 #[test]
@@ -308,7 +344,7 @@ fn an_author_s_branch_inside_a_compiler_s_branch_fires_at_the_region_around_the_
     let mut points: Vec<_> = (0..23).map(|column| (0, column, 0, column)).collect();
     points.extend((32..47).map(|column| (0, column, 0, column - 9)));
     let placed = place(authored, transformed, "a.js", &map(&points), 0, "a.js@00", false, false).expect("it parses");
-    assert!(placed.cut.code.contains("function f(v) {__va(1),__va(2),__va(3);__vaL&&__vaL(1,\"v\",v); if ($) {void 0; if (v) {void 0; g(v) }"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function f(v) {__va(1),__va(2),__va(3);__vaL&&__vaL(1,\"^v\",f,v); if ($) {void 0; if (v) {void 0; g(v) }"), "{}", placed.cut.code);
 }
 
 #[test]
@@ -321,5 +357,24 @@ fn a_region_whose_origin_a_compiler_moved_into_a_closure_fires_at_the_function_s
     let mut points: Vec<_> = (0..23).map(|column| (0, column, 0, column)).collect();
     points.extend((41..46).map(|column| (0, column, 0, column - 18)));
     let placed = place(authored, transformed, "a.js", &map(&points), 0, "a.js@00", false, false).expect("it parses");
-    assert!(placed.cut.code.contains("function f(v) {__va(1),__va(2),__va(3);__vaL&&__vaL(1,\"v\",v); const k = () => {"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("function f(v) {__va(1),__va(2),__va(3);__vaL&&__vaL(1,\"^v\",f,v); const k = () => {"), "{}", placed.cut.code);
+}
+
+#[test]
+fn a_site_is_named_only_where_the_map_states_its_position() {
+    // Two calls of one name on one line: a transform moved the first by as many columns as stand between them.
+    let authored = "function f(ctx, k) { return (ctx.a.get(k) ?? 0) + (ctx.b.get(k) ?? 1) }\n";
+    let transformed = "function f(ctx, k) { return (/*012345678901234567*/ctx.a.get(k) ?? 0) + (ctx.b.get(k) ?? 1) }\n";
+    let prefix: Vec<_> = (0..30).map(|column| (0, column, 0, column)).collect();
+    // A map that states nothing past the moved text names no site: counted on from the last position it states, the
+    // first call would stand at the second's.
+    let placed = place(authored, transformed, "f.js", &map(&prefix), 0, "f.js@00", false, false).expect("it parses");
+    assert!(!placed.cut.code.contains("\"=get@"), "{}", placed.cut.code);
+    // One that states where each call came from names each at its own.
+    let mut points = prefix.clone();
+    points.extend([(0, 51, 0, 29), (0, 73, 0, 51)]);
+    let placed = place(authored, transformed, "f.js", &map(&points), 0, "f.js@00", false, false).expect("it parses");
+    let code = &placed.cut.code;
+    assert!(code.contains("__vaP(1,\"=get@1:30\",ctx.a.get(k))"), "{code}");
+    assert!(code.contains("__vaP(1,\"=get@1:52\",ctx.b.get(k))"), "{code}");
 }

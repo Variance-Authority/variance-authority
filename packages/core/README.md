@@ -378,9 +378,11 @@ three distinct states through every type in this package. A band the profile
 could not see reports `UNOBSERVED`, and a geometry digest is absent rather than
 empty under a profile without layout.
 
-**Two results whose identities differ never compare.** A ruleset bump, a
-different viewport, a different intervention — each changes the identity, and
-the comparison is refused rather than reported as a difference in the product.
+**Check the comparison you are using.** A [variation](https://variance-authority.dev/docs/variations)
+can compare subjects across profiles. Look at the bands each side could
+observe. For a [visual comparison](https://variance-authority.dev/docs/information#verdicts),
+a different renderer identity can explain a difference against an
+existing baseline.
 
 ---
 

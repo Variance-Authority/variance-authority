@@ -278,12 +278,15 @@ describe('a read that fetches nothing', () => {
     expect(JSON.parse(answer.out)).toEqual({ refused: 'unrecorded' });
   });
 
-  it('is not answered by it through `variance covering`', async () => {
+  it('names the fetch from the mainline selected by `variance covering` once', async () => {
     await fetchedForRelease();
+    vi.mocked(readerMainline).mockClear();
 
     const answer = await ask(['covering', '--file', 'src/total.ts', '--suite', 'unit', '--format', 'refs']);
 
     expect(answer.out + answer.err).not.toContain('test/total.test.ts');
+    expect(answer.err).toContain('variance share --suite unit');
+    expect(vi.mocked(readerMainline).mock.calls).toHaveLength(1);
   });
 
   it('is not read for `--hops` under `--execution`, which is no declared record', async () => {
