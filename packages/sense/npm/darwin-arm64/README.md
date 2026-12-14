@@ -9,9 +9,8 @@ Install `@variance-authority/sense` instead of this. It names one of these
 packages per platform as an optional dependency, and your package manager
 unpacks the one your machine matches. Nothing imports this package by name.
 
-The source index requires this native scanner. On a platform without a
-prebuilt package, build the addon locally as described in the
-[native-code platform guide](https://variance-authority.dev/docs/native-code#platforms-and-architectures); the index does not fall back to a TypeScript scan.
+The source index requires this native scanner. For macOS on another architecture,
+[build the addon locally](https://variance-authority.dev/docs/native-code#platforms-and-architectures); the index has no TypeScript fallback.
 
 Recording a test run needs this binary: it places the probes, and without it
 the run stops at its first module.

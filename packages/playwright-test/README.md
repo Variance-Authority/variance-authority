@@ -14,6 +14,8 @@ returns an observation. In-place capture screenshots the live locator instead.
 `assertUnchanged` fails on a different verdict; where source evidence is
 available, the result can name components behind changed pixels:
 
+## What an observation returns
+
 ```
 cart/empty: changed — 1530 pixels differ
 2 region(s), ordered by area — no causes were supplied, so this

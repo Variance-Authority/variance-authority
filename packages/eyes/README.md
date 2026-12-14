@@ -247,14 +247,14 @@ test's story is not recorded.
 **1. Install.**
 
 ```bash
-npm install --save-dev @variance-authority/eyes @variance-authority/playwright-test @playwright/test
+npm install --save-dev @variance-authority/eyes @playwright/test
 npx playwright install chromium
 ```
 
 **2. Set up [Playwright recording](https://variance-authority.dev/reference/packages/playwright-test).**
-Wrap the configuration in `withTestSelection`. The following example starts
-from Playwright's base test. If you already have an extended test, start
-there instead.
+Follow that guide to wrap the configuration with `withTestSelection` and extend
+your test with `varianceFixtures`. The example below imports that extended test
+from `./recorded-test`; replace this with your own extension module.
 
 **3. Add `eyesFixtures` after `varianceFixtures`.** Each attempt's journal
 goes to the recorded case at teardown. Import `test` from this fixture
@@ -262,11 +262,9 @@ module in the specs you want to record.
 
 ```ts
 // tests/fixtures.ts
-import { test as base } from '@playwright/test';
-import { varianceFixtures } from '@variance-authority/playwright-test';
+import { test as recorded } from './recorded-test';
 import { eyesFixtures } from '@variance-authority/eyes/playwright';
 
-const recorded = base.extend(varianceFixtures);
 export const test = recorded.extend(eyesFixtures);
 ```
 

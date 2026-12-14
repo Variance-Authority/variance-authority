@@ -11,6 +11,8 @@ A recorded run knows which of those tests executed that function, and only
 those run, and [where the runner can](supported-frameworks.md#skip-the-cases-a-change-did-not-reach) only the cases that did. Each run updates
 the record, so your next edit is measured from what ran last.
 
+## Try a recorded edit
+
 Wrap the runner configuration once and run the suite once. That run writes the
 [record](execution-record.md): which test file executed which lines of which
 module, at which commit, kept in [your cache](cache.md). By default the cache

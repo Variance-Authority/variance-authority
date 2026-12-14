@@ -309,9 +309,9 @@ what an install moved and what the harness rests on, are `beyondReach` and
 
 ## Where the snapshot lives, and when it is rebuilt
 
-`withTestSelection` writes operational state rather than source. By default the
-cache is `node_modules/.cache/variance-authority` inside the checkout; a clean
-install or ignored-file cleanup can remove it.
+`withTestSelection` writes coverage data as operational state, not source. By
+default the cache is `node_modules/.cache/variance-authority` inside the
+checkout; a clean install or ignored-file cleanup can remove it.
 
 ```text
 <cache>/test-selection/<digest>/coverage.bin

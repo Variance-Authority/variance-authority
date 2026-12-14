@@ -40,7 +40,7 @@ When the suite records individual cases, the [per-case index](#the-per-case-inde
 adds sections to that same `coverage.bin` file.
 
 For two million modules, linear extrapolation gives a first scan of
-50 seconds to just under three minutes, a source index of 0.6 to 1.5 GB
+50 seconds to just under three minutes, a [source index](source-index.md) of 0.6 to 1.5 GB
 and about 770 MB of file-level data at the fixture's rate. No measurement
 here covers a repository that large.
 

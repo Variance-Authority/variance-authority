@@ -8,24 +8,6 @@ already trust. New to [Variance Authority](README.md)?
 [Your first run](start.md) takes one UI state through capture, review and
 acceptance end to end.
 
-For a CLI-driven path, set up the host and configuration first, then install
-and run the CLI through your package manager:
-
-```bash
-npm install --save-dev @variance-authority/cli
-npm exec -- variance run --config variance.config.json
-```
-
-Review the report and the `cart/empty` capture before approving that subject:
-
-```bash
-npm exec -- variance accept --config variance.config.json cart/empty
-```
-
-Run again with the same inputs to check the approved subject is unchanged.
-In-test assertions and direct API calls have their own approval paths; the
-[first review loop](start.md#run-the-first-review-loop) routes each one.
-
 Start with the harness that already gets the app into that state
 and declare it ready. Keep that lifecycle where it works, then choose what to
 capture and where to render it. A Storybook or route host does not require
@@ -43,6 +25,26 @@ A comparison against an approved baseline reports what changed. Where the
 capture supplies the necessary source evidence, a changed region can be
 [attributed to a component and a `file:line`](attribution.md). Review the
 available evidence before deciding whether to approve it.
+
+## Run and review a CLI comparison
+
+For a CLI-driven path, set up the host and configuration first, then install
+and run the CLI through your package manager:
+
+```bash
+npm install --save-dev @variance-authority/cli
+npm exec -- variance run --config variance.config.json
+```
+
+Review the report and the `cart/empty` capture before approving that subject:
+
+```bash
+npm exec -- variance accept --config variance.config.json cart/empty
+```
+
+Run again with the same inputs to check the approved subject is unchanged.
+In-test assertions and direct API calls have their own approval paths; the
+[first review loop](start.md#run-the-first-review-loop) routes each one.
 
 ## Built or served Storybook
 
