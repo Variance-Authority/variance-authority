@@ -20,9 +20,16 @@ export interface RstestHost {
   readonly modifyRstestConfig?: (change: (config: ResolvedRstest) => { globalSetup: readonly string[] } | undefined) => void;
 }
 
+interface SetupObservation {
+  /** Rstest copies the resolved setup entries when it splits a project by test environment. */
+  readonly setup: string;
+  readonly record: string;
+  files?: readonly string[];
+}
+
 interface SetupInputs {
   readonly declared: ReadonlySet<string>;
-  readonly record?: string;
+  readonly observation?: SetupObservation;
 }
 
 const setups = new WeakMap<SelectionRun, Map<string | undefined, SetupInputs>>();
@@ -40,7 +47,10 @@ export function captureRstestSetup(run: SelectionRun, host: RstestHost, declared
     if (root === undefined) return undefined;
     const wrapped = bracket(run, root, name, globalSetup);
     if (wrapped === undefined) return undefined;
-    inputs.set(config, { declared, record: wrapped.record });
+    const setup = JSON.stringify([root, globalSetup]);
+    const previous = inputs.get(config)?.observation;
+    const observation = previous?.setup === setup ? previous : { setup, record: wrapped.record };
+    inputs.set(config, { declared, observation });
     for (const file of wrapped.entries) loaded.add(resolve(root, file));
     return { globalSetup: wrapped.entries };
   });
@@ -79,17 +89,38 @@ export default function finish() {
   return { entries: [begin, ...entries, end], record };
 }
 
+/**
+ * Read each setup's own observation and group equivalent resolved setup
+ * declarations. Only one of a project's environment partitions runs setup.
+ * A partition with its own observation uses that reading.
+ */
+function setupInputs(run: SelectionRun, projects: ReadonlyMap<string | undefined, SetupInputs>): ReadonlyMap<string, ReadonlySet<string>> {
+  const groups = new Map<string, Set<string>>();
+  for (const { observation } of projects.values()) {
+    if (observation === undefined) continue;
+    if (existsSync(observation.record)) {
+      const ids = JSON.parse(readFileSync(observation.record, 'utf8')) as readonly ModuleId[];
+      rmSync(observation.record);
+      observation.files = observedSetupInputs(run, ids);
+    }
+    if (observation.files === undefined) continue;
+    const files = groups.get(observation.setup) ?? new Set<string>();
+    for (const file of observation.files) files.add(file);
+    groups.set(observation.setup, files);
+  }
+  return groups;
+}
+
 /** Join the inputs of each setup Rstest ran before the coverage fold reads its case journals. */
 export function recordRstestSetupInputs(run: SelectionRun): void {
-  for (const [key, { declared, record }] of setups.get(run) ?? []) {
+  const projects = setups.get(run);
+  if (projects === undefined) return;
+  const groups = setupInputs(run, projects);
+  for (const [key, { declared, observation }] of projects) {
     const inputs = declared === run.preconditions ? [] : [...declared];
-    if (record !== undefined) {
-      // Rstest runs setup for only one of its environment partitions. Leave an
-      // unobserved partition to the record's fallback for unknown configurations.
-      if (!existsSync(record)) continue;
-      const ids = JSON.parse(readFileSync(record, 'utf8')) as readonly ModuleId[];
-      rmSync(record);
-      for (const file of observedSetupInputs(run, ids)) inputs.push(file);
+    if (observation !== undefined) {
+      const observed = observation.files ?? groups.get(observation.setup);
+      if (observed !== undefined) inputs.push(...observed);
     }
     if (key === undefined) {
       for (const file of inputs) run.preconditions.add(file);

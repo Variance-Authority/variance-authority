@@ -10,10 +10,10 @@ if (coverageFile === undefined) {
 }
 
 const selection = { coverageFile, include: (file) => file.startsWith(source), preconditions: ['rstest.global-setup.config.mjs'] };
-const base = withTestSelection({ root, globals: true }, selection);
+const base = withTestSelection({ root, name: 'withSetup', globals: true }, selection);
 const withSetup = {
   extends: [base, { globalSetup: ['<rootDir>/test/global-setup.mjs'] }],
-  include: ['test/uses-global-setup.ts'],
+  include: ['test/uses-global-setup-dom.ts', 'test/uses-global-setup.ts'],
 };
 const sibling = {
   extends: [base],

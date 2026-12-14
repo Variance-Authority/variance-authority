@@ -107,14 +107,16 @@ describe('the Rstest integration', () => {
     const bytes = await readFile(coverageFile);
     const coverage = decodeTestCoverage(bytes);
     const input = at('src/setup-input.ts');
-    const test = at('test/uses-global-setup.ts');
-    const governed = coverage.tests.find(({ file }) => file === test);
-    expect(governed?.preconditions.map(({ name }) => name)).toEqual(expect.arrayContaining([input, at('src/decide.ts')]));
+    const tests = [at('test/uses-global-setup-dom.ts'), at('test/uses-global-setup.ts')];
+    for (const test of tests) {
+      const governed = coverage.tests.find(({ file }) => file === test);
+      expect(governed?.preconditions.map(({ name }) => name), test).toEqual(expect.arrayContaining([input, at('src/decide.ts')]));
+    }
     const other = coverage.tests.find(({ file }) => file === at('test/gamma.injected.ts'));
     expect(other?.preconditions.map(({ name }) => name)).toBeDefined();
     expect(other?.preconditions.map(({ name }) => name)).not.toContain(input);
     const diff = `--- a/${input}\n+++ b/${input}\n@@ -2,1 +2,1 @@\n-  return 'alpha';\n+  return 'gamma';`;
-    await expect(selectTestFiles(coverageFile, diff)).resolves.toEqual([test]);
+    await expect(selectTestFiles(coverageFile, diff)).resolves.toEqual(tests);
 
     const index = decodeExecutionIndex(bytes);
     const file = at('src/decide.ts');
