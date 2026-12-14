@@ -1,6 +1,6 @@
 # Decide what a test checks, then write it to be read
 
-`grow` names the holes and `grow --closes` judges the test written against one.
+`grow` names the unguarded regions and `grow --closes` judges the test written against one.
 Neither says what the test should assert or how it should read. This page does:
 where the requirement comes from, how to find what the code must keep true, how
 to show a test notices a break, and the shape a reader can check at a glance.

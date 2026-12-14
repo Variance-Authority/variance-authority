@@ -17,7 +17,8 @@ application, or a rendered interface, depending on your task.
 ## Choose or record tests
 
 - [Record which tests ran each line](supported-frameworks.md#record-which-tests-ran-each-line)
-  with the runner you already use.
+  with the runner you already use, on a [JVM](jvm.md), with [pytest](python.md)
+  or with [Cargo](rust.md) too.
 - [Choose tests for an edit](how-to-choose-tests.md) from a recorded run.
 - [Find which cases ran a line](test-level-coverage.md).
 - [Split a suite across CI jobs](sharding.md) using recorded test times.
@@ -25,6 +26,11 @@ application, or a rendered interface, depending on your task.
   or [investigate one test](distill.md).
 - [Turn a reported bug into a regression test](own-fewer-tests.md#turn-a-reported-bug-into-a-regression-test)
   with a reproducible example.
+- [List the regions a change leaves unguarded](../packages/cli/README.md#commands)
+  with `variance grow`, and check which breaks of a region a test notices with
+  `variance proves`.
+- [Run the old tests on the new code](janus.md) with `variance janus`, when a
+  change edits a test together with the code it tests.
 
 ## Investigate a test run or running app
 

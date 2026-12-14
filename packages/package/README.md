@@ -37,6 +37,11 @@ removed  /@acme~1parser/names/./VERSION
 Node 22 or newer. Every `@variance-authority/*` package is ESM-only
 (`"type": "module"`), so import it from a module, not a `require`.
 
+The readers need the native addon of `@variance-authority/sense`, which installs
+as an optional dependency on macOS on Apple silicon, Linux on x64 and arm64 with
+glibc, and Windows on x64. Where it did not install, a reader throws and names
+why.
+
 There is no CLI. The first step is to write a script — a Node module, a Vitest
 test, whatever your release check already is — and call the reader from it.
 
@@ -44,9 +49,10 @@ What it reads to find your packages:
 
 | Question | Answer |
 | --- | --- |
-| Which packages are in the workspace | The root package, then the root `package.json` `workspaces` field, as an array or as `{ "packages": [...] }`, in the order it is written. Each entry is a glob for directories, read as pnpm reads it: the package is the `package.json` inside a matched directory. So a symbolic link to a package directory is a package, a wildcard does not match a directory name that starts with a dot, and an entry starting with `!` leaves out the package in each directory it matches but not the packages nested below it. |
+| Which packages are in the workspace | The root package, then the root `package.json` `workspaces` field, as an array or as `{ "packages": [...] }`, in the order it is written. Each entry is a glob for directories, read as pnpm reads it: the package is the `package.json` inside a matched directory. So a symbolic link to a package directory is a package, a wildcard does not match a directory name that starts with a dot, and an entry starting with `!` leaves out the package in each directory it matches but not the packages nested below it. A `{a,b}` entry is expanded. A symbolic link is followed within the checkout; one that loops, dangles or points out of the checkout lists no member. |
+| A sparse checkout | A member the cone leaves out of the working tree is listed from Git's index, and its manifest, its `tsconfig.json` and the source its entrypoints open are read from their blobs, as a full checkout of the same commit reads them. |
 | A `pnpm-workspace.yaml` | Its `packages:` list, read the same way when the root `package.json` lists no `workspaces`. A directory whose manifest is a `package.yaml` is a package too. |
-| A member list that is not a list of globs | Throws an error naming the file: a `pnpm-workspace.yaml` that is not YAML or not a mapping, and a `workspaces` or `packages:` entry that is empty or is not a string. |
+| A member list that is not a list of globs | Throws an error naming the file: a `pnpm-workspace.yaml` that is not YAML or not a mapping, a `workspaces` or `packages:` entry that is empty or is not a string, and an entry that is an extglob, holds an escape or is an absolute path. |
 | A repository with one package and no `workspaces` | Read as a single package. This is a supported case, not a degenerate one. |
 | A repository with no root `package.json` | Publishes nothing, which is an answer rather than an error. `readHelp` still reads every name the source exports. |
 | `private: true` | The only filter. A private package is skipped. |

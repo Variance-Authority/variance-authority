@@ -39,6 +39,12 @@ question and check a proposed test change.
 | a recorded test run | Which test cases are closest to their limit, and which test files and cases did the runner spend longest in, under these tests or in the tests that ran this code? | `variance ask slowest-tests [--from <path>[,...]] [--to <path>[,...]] [--over <time>] [--limit <n>]` | `docs_slowest_tests` on the workspace API server |
 | a recorded test run | Which test cases did the runner retry in the recorded run, and which of them failed on one attempt and passed on another, or passed in one run and threw in another over the same code? | `variance ask retried-tests [--limit <n>]` | `docs_retried_tests` on the workspace API server |
 | a recorded test run | Which checks did a test declare and an attempt of it pass without executing? | `variance ask not-run` | `docs_not_run` on the workspace API server |
+| a recorded test run | What code around this file did the recorded tests run, along which paths, and what beyond it did most of them run? | `variance ask journey-map --file <path> [--query <words>]` | `docs_journey_map` on the workspace API server |
+| a recorded test run | Which smaller tests sit inside this test, which larger ones hold it, and which of its code did no smaller test run? | `variance ask test-composition --file <path> [--name <name>]` | `docs_test_composition` on the workspace API server |
+| a recorded test run | Does this test check what its name says: what it ran, what only it covers, and which branches it did not take? | `variance ask test-claims --file <path> [--name <name>]` | `docs_test_claims` on the workspace API server |
+| Git history | How far did the commits of a window cross package boundaries? | `variance ask containment [--after <date>]` | `docs_containment` on the workspace API server |
+| the times the mainline published | Where does the suite spend its time? | `variance ask costs [--limit <n>] [--from <path>[,...]]` | `variance_costs` |
+| a review deployment and its share token | What did reviewers decide, and what do they suspect about a render? | `variance ask decisions` and `variance ask concerns` | `variance_decisions` and `variance_concerns` |
 
 For [source orientation](orientation.md), start with `symbol` if you know
 the name or `search` if you can describe it. Read the named lines and check

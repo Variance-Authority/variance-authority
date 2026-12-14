@@ -57,6 +57,9 @@ a recorded run to investigate test execution, a watcher to inspect a running
 application, or a rendered state to compare an interface.
 
 - [Choose tests for an edit](how-to-choose-tests.md) from a recorded run.
+- [Write the tests a change needs](how-to.md#choose-or-record-tests) with
+  `variance grow`, check what they notice with `variance proves`, and run the
+  old tests on the new code with [`variance janus`](janus.md).
 - [Find out why a test failed or hangs](path-test-failure.md).
 - [Review a visual change](path-visual-review.md) with your existing harness.
 

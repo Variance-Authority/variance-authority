@@ -279,7 +279,7 @@ your line, and which one ran it is not known. So is a line of a region a run in
 part landed an edit over: the cases that ran the region before it ran another
 text there, and the record lost which of them ran each line, even once a later
 run numbers its lines in your text again. Every line of
-that region is said so under `--line`, `--lines` and `--function`, unless a case
+that region is said so under `--line` and `--function`, unless a case
 called into a region that holds the line: that case ran it, so the line is not
 in `overwritten`. The whole file says it of the range and `--since` of the
 region, and one a named case entered says it also holds one. A line the
@@ -339,7 +339,7 @@ src/pay.ts is the text the other test file named here ran over, in a run that la
   text is not known, is named. A file the group's commit lacks is said not to
   have existed where it ran; a commit or text this clone lacks leaves it not
   known. Every file a group read and its verdict is said.
-- For `--line`, `--lines` and `--function`, a named group's line says whether
+- For `--line` and `--function`, a named group's line says whether
   that region is the same in both texts, gone from yours, or why that is not
   known. It is the same when the edit between the texts changed nothing that
   runs there, as when it only wrote a comment. Under `--function` it says nothing of the region when the record does
@@ -464,8 +464,8 @@ variance covering --file src/checkout/total.ts --cases last --format refs
 their regions. Every file has a module row, for the lines no function holds;
 the other rows are its functions, each its own row however deeply it nests,
 plus any branch or loop of a function the record says something different of:
-another kind, or another reach, such as a hole in a function nobody could have
-reached. Each suite's record is read, and a file's lines are said in the text of
+another kind, or another reach, such as a `hole` in a function nobody could
+have reached. Each suite's record is read, and a file's lines are said in the text of
 the first suite that recorded it: a record made at another commit joins it
 through the diff between the two, so an edit that renumbered a branch never lends one region's
 cases to another, and a region only that record's text holds is a row of its
@@ -530,7 +530,7 @@ through `globalThis`, `window` or `self`, without handing the result on, is an
 never a test to write. Each line under its row names the effect and the move
 that would expose it: return the value it writes for module state, and take
 the clock, the random source or `fetch` as a function argument for the others.
-A write a test can still see is no hole: one to an exported binding, or to a
+A write a test can still see is no observability hole: one to an exported binding, or to a
 binding a function that returns a value or is exported reads, in its own body
 or a callback inside it. A write to a member of an imported binding is that
 module's state, not this one's. A read is handed on only to a call of an
@@ -543,13 +543,13 @@ parameter, local or import of the clock's, random source's or `fetch`'s name is
 not the global. What a function does is read in the text the record of its
 rows was cut from, so the row and its effects come from one text, and only in
 a JavaScript or TypeScript module: a Markdown file, or one the text no longer
-holds, has no functions to read. The holes
+holds, has no functions to read. The observability holes
 are listed under "Observability holes", after the unguarded rows; one the
 record cannot place stays under "Unknown". `--format json` keeps them in
 `unguarded`, each with `move: "expose"` and its `unobserved` effects, and the
 last line counts them apart. An asked file whose effects were not read, because
 that text could not be read or does not parse, or holds no function where the
-record has one, is named on a line of its own, and `effectsUnread` in the JSON: a row of it may be a hole offered as a test. Under `--since`, a changed
+record has one, is named on a line of its own, and `effectsUnread` in the JSON: a row of it may be an observability hole offered as a test. Under `--since`, a changed
 line no region of the record holds, such as a function written after the
 recording, is said there too, per file: `changed since the record; no region
 of the record holds lines a–b`, and `unplaced` in the JSON. A neighbour its own tests run
@@ -829,31 +829,33 @@ is not judged:
   holds is refused: ask with `--suite` to leave it out.
 
 A claim the gate judges is `rejected` with the first of these reasons, in the
-order they are checked, or `accepted`:
+order they are checked, or `accepted`; the word before each is its `reason`
+under `--format json`:
 
-- the record holds no case by that name: the answer names the recorded cases
+- `unrecorded`: the record holds no case by that name: the answer names the recorded cases
   of the test file whose names end in `> ` and the name asked, or else one a
   typo away. With none, run the case first. This is checked before the
   refusals about the base;
-- a test of the region's package entered it on the base: it was guarded before
+- `guarded`: a test of the region's package entered it on the base: it was guarded before
   the change, and no test closes it;
-- the region is an observability hole: no test can see what it does until it
+- `unexposed`: the region is an observability hole: no test can see what it does until it
   is exposed, so expose it first and then write the test;
-- no `--cites`, or a cited line outside the test's own `it`;
-- the record does not show the test entering the region;
-- the test belongs to another package, and `grow` counts only the region's own;
-- its run read another text of the test file, the region's file or a file it
-  entered than the checkout holds: stale, named with those files. Run it again;
-- a `red` test passed an attempt on the code as it is: it pins nothing the
+- `uncited`: no `--cites`, or a test whose `it` cannot be placed or read;
+- `outside`: a cited line outside the test's own `it`;
+- `missed`: the record does not show the test entering the region;
+- `foreign`: the test belongs to another package, and `grow` counts only the region's own;
+- `stale`: its run read another text of the test file, the region's file or a file it
+  entered than the checkout holds, named with those files. Run it again;
+- `passing`: a `red` test passed an attempt on the code as it is: it pins nothing the
   change does;
-- the record does not say how the test ended: unknown, since absent is not
+- `unknown`: the record does not say how the test ended, since absent is not
   empty. That is a run whose text cannot be placed, as when no runs record
   lies beside the record, a `red` test whose last attempt was no reported
   failure (a skip, an interrupted run), or no kept attempt at all. A record
   keeps every attempt its runner reported, the one attempt of a case run once
   included, and a record written before it did keeps none;
-- any other test, a `pin` most often, had an attempt that did not pass, a
-  retried one that left no row included: unstable.
+- `unstable`: any other test, a `pin` most often, had an attempt that did not
+  pass, a retried one that left no row included.
 
 How the test ended is read from the attempts each suite's recorded run kept,
 in the suites whose run shows it entering the region, never from another

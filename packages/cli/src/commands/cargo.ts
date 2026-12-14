@@ -3,9 +3,7 @@
 
 import { recordCargo } from '@variance-authority/sense/test-selection';
 import type { ParsedCargo } from '../cargo-args.js';
-
-/** Cargo's exit when a test or the build failed, kept so a script reads it as it reads `cargo test`'s. */
-const CARGO_FAILED = 101;
+import { CARGO_FAILED } from '../exit.js';
 
 /** Record `parsed`'s suite, answering 0 when every test passed and Cargo's failure exit otherwise. */
 export async function runCargo({ suite, args }: ParsedCargo, cwd = process.cwd()): Promise<number> {

@@ -94,8 +94,13 @@ report and images.
   answer. Agents can discover the guides through
   [`llms.txt`](https://variance-authority.dev/llms.txt).
 - [Connect a test runner](docs/supported-frameworks.md#record-which-tests-ran-each-line)
-  to record the cases that ran and [choose how CI passes that record to the
-  next checkout](docs/record-lifecycle.md).
+  to record the cases that ran, on a [JVM](docs/jvm.md), with
+  [pytest](docs/python.md) or with [Cargo](docs/rust.md) too, and [choose how
+  CI passes that record to the next checkout](docs/record-lifecycle.md).
+- [Write the tests a change needs](docs/how-to.md#choose-or-record-tests):
+  `variance grow` lists the regions no test guards, `variance proves` breaks
+  each region to show which tests notice, and [`variance janus`](docs/janus.md)
+  runs the old tests on the new code.
 - [Choose a visual review setup](docs/flows.md) for local review, CI, or a
   review service you deploy.
 

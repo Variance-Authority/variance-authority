@@ -217,6 +217,11 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `trace` | prints a recorded Playwright run as OTLP spans for any trace viewer; [Trace](https://variance-authority.dev/docs/trace) says where to send them |
 | `view` | writes the whole recording as one HTML page to open from disk: test files, cases, a timeline, modules, regions and every section; [View](https://variance-authority.dev/docs/view) says what each tab shows |
 | `covering` | names the tests that covered one source file, line or function, nearest first with `--hops` |
+| `grow` | before a change, sorts the regions of the files it touches into those a test of their own package ran, to read, and those no test guards, each with its next move; `--closes` checks that a test written against one closes it. [Before a change](skills/variance-authority/references/covering.md#before-a-change-what-to-read-and-what-is-unguarded) says what each row means |
+| `proves` | breaks each region a test file's recorded tests entered, runs the tests under each break, and names the tests that noticed and those that passed anyway; [What `variance proves` breaks](skills/variance-testing/references/proves.md) says how each break runs and what each row says |
+| `coverage` | counts how much of the source each kind of suite runs, and what changed it ([below](#coverage-how-much-each-kind-of-suite-runs-and-what-changed-it)) |
+| `layers` | numbers every package by the longest chain of packages it imports; [Boundaries](https://variance-authority.dev/docs/boundaries) says how to read and hold the layers |
+| `restrictions` | checks the imports against the rules every `.relations.json` writes, and exits 1 when one is broken; [Boundaries](https://variance-authority.dev/docs/boundaries#restrictions-say-what-is-not-allowed) says how to write them |
 | `review` | prints what a change did, after the suite ran it: the edits, the changed code no case covered, the cases added, and what changed outside any import |
 | `report` | re-reads what `run` wrote |
 | `adjudicate` | re-reads it against what you said you were doing |
@@ -224,9 +229,13 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `changelog` | reads back why the baselines are what they are |
 | `journeys` | finalizes one runner's journey artifact, stitches artifacts from CI shards, or reads back which regions this run's subjects covered differently |
 | `push` | sends a finished run to a review surface for somebody to decide |
+| `comment` | renders the pull request comment body from one or more reports, for a platform whose CI posts it itself |
 | `doctor` | prints what this machine can observe, before a run, not after one, and whether each declared suite has recorded; `--baselines` asks only what the baseline store holds, with no browser opened, and exits 2 on a checkout of git-LFS pointers git-lfs cannot fetch here |
 | `prune` | removes the cache entries whose checkout, worktree, process or commit is gone, now |
 | `janus` | runs a command with the files it names rolled back to their text at a ref, so the old tests run on the new code, with nothing checked out |
+| `job` | runs a command and records, as one suite, the files it and its children read and wrote ([below](#job-record-what-a-build-read)) |
+| `cargo` | runs `cargo test` and records the Rust suite ([below](#cargo-record-a-cargo-suite)) |
+| `python` | runs pytest and records the Python suite ([below](#python-record-a-pytest-suite)) |
 | `collect` | reads the suite index's facts with no baseline, comparison or image, one part per shard; `collect merge` checks the parts are one build and folds them into the index |
 | `share` | prints what the share holds for your mainline, or publishes this run, or every shard of one build, to its line; `--suite <name>` does either for one suite, and a repository that configures no project takes the only suite it declares's record alone; `--purge-older-than <days>` removes the records kept by commit that are older |
 | `carry` | prints the paths and cache keys a CI job restores before a run and saves after it, from the config |
@@ -282,8 +291,8 @@ through `Sourced.tree` only then.
 `published`, `exported` and `loose` sections, each with its `total` and the rows
 `shown`. Those rows are candidates, not every match: for every tracked line that
 writes a word, run `git grep -i <word>`. The generation is the `generatedAt`
-field rather than a footer line. Every other question answers in text and
-refuses the flag by name.
+field rather than a footer line. `containment` prints its counts as data too.
+Every other question answers in text and refuses the flag by name.
 
 ### Ask: the agent answers, without an agent protocol
 
@@ -2886,8 +2895,12 @@ up fails nothing, since the base not looking for it is often the point. An open
 is not a read here: Rstest opens a test file it then compiles from the disk.
 
 Jest, Vitest, Playwright Test and `node:test` read test files through Node, and
-run the rolled-back text. Rstest does not yet: it compiles test files through
-Rspack, which reads them itself, so every run under it fails as unread. Jest 30
+run the rolled-back text. Rspack under Rstest, and Rolldown under `vite build`,
+read source themselves, so the recording hands them the rolled-back text: the
+`withTestSelection` loader under Rstest and the `testSelectionProbes` plugin
+under `vite build`; without it every such run fails as unread. An app Rspack
+builds through `testSelectionRule`, such as an Rsbuild app or a Storybook
+preview, is not served, and its run fails as unread. Jest 30
 and Vitest on Vite 8 resolve imports in Rust, below both preloads: under them a
 deleted module is not found, so the run fails and names it unread, and an added
 one is not hidden from their resolution. A deleted test file runs only under a runner that finds its test files through
@@ -3270,6 +3283,12 @@ a CI job gates on.
 
 `variance review` has no verdict of its own and exits `0` or `2`, unless a project
 asks for one with [`--fail-on-uncovered` or `--fail-on-lost`](#review-what-a-change-did-for-the-person-merging-it).
+`variance grow --closes` exits `1` when it rejects the test, and `variance
+restrictions` when a rule is broken. `job` and `janus` exit with the command they
+run, and `janus` with `1` when that command passed without reading a file it was
+served; `cargo` exits `101` when a test or the build failed, and `python` `1`
+when pytest did not pass. Each command's
+`--help` gives its own codes.
 
 **A verdict and a crash never share a code.** A red build that could mean either
 "a component changed" or "the store did not answer" is a red build nobody
