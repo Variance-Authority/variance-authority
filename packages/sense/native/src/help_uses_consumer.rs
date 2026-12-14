@@ -1,4 +1,5 @@
-//! The use lines of one indexed import binding in one consumer's current source.
+//! The use lines of one name in one consumer's current source: those of each indexed import
+//! binding of a declaration, and those of the file that declares it.
 
 // compass: variance-authority.report.agent-surface
 
@@ -9,12 +10,15 @@ use crate::chain_lookup;
 use crate::help_symbol_rows::Site;
 use super::Asking;
 
-/// Show only sites credited to a declaration in the requested file. Each group
-/// has its declaration's location, so imports of namesakes stay separate.
+/// Show only sites credited to a declaration in the requested file, and the
+/// lines of the file that declares it where it uses it. Each group has its
+/// declaration's location, so imports of namesakes stay separate; `nothing` is
+/// said when the requested file holds none of them.
 pub(super) fn answer<'s>(
     asking: &Asking<'_>,
     consumer: &str,
-    declarations: impl Iterator<Item = (String, Vec<Site<'s>>)>,
+    declarations: impl Iterator<Item = (String, Vec<Site<'s>>, Vec<u32>)>,
+    nothing: &str,
 ) -> String {
     let mut listed = asking.listed.borrow_mut();
     listed.sites.clear();
@@ -32,8 +36,8 @@ pub(super) fn answer<'s>(
         }
     };
     let mut sections = Vec::new();
-    for (declaration, sites) in declarations {
-        let mut uses = BTreeSet::new();
+    for (declaration, sites, own) in declarations {
+        let mut uses: BTreeSet<u32> = own.into_iter().collect();
         let mut notes = Vec::new();
         for site in sites.iter().filter(|site| site.at == consumer) {
             if site.whole || site.off {
@@ -68,9 +72,14 @@ pub(super) fn answer<'s>(
         sections.push(lines.join("\n"));
     }
     if sections.is_empty() {
-        sections.push(format!("No indexed import of `{}` in {consumer} resolves to the requested declaration.", asking.name));
+        sections.push(nothing.to_owned());
     }
     sections.join("\n\n")
+}
+
+/// What a consumer that holds no import of an exported `name` is told.
+pub(super) fn no_import(name: &str, consumer: &str) -> String {
+    format!("No indexed import of `{name}` in {consumer} resolves to the requested declaration.")
 }
 
 /// Check the identity of the bytes being quoted before putting indexed line
