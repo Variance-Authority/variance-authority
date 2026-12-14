@@ -80,7 +80,15 @@ It lists them longest first, each with how many of its package's cases and
 other packages' cases ran it, whether a story said what it was handed, and how
 many breaks of it a kept `proves` verdict says survived. Under the list it
 counts the functions no story has read and the files no `proves` verdict has
-judged, with the command that would read each. `grow` runs nothing. A function's
+judged, with the command that would read each. `grow` runs nothing.
+Each function carries a grade from the record alone, `F` when no case entered
+it, `E` when its own region was entered, `D` when half its regions were and `C`
+when every one was, and the one requirement it still misses, with the lines no
+case entered. A module is graded by the median of its functions, a folder by
+that of its modules, and the project by that of its folders: between two middle
+grades the lower counts, and each scope says how many functions sit at each
+grade, so a median does not hide the `F`s. `--target <grade>` lists only the
+scopes below that grade, worst first. A function's
 length is the size of the place, not a measurement of how well it is tested.
 
 To judge an experience rather than a package, give `grow` the test or journey

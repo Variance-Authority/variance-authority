@@ -27,9 +27,14 @@ export interface ParsedGrow {
   readonly limit: number;
   /** `--entered-by <file>[:<name>]`: the test file, or its one case, whose cases' functions are the area, said as under a folder. */
   readonly enteredBy?: { readonly file: string; readonly name?: string };
+  /** `--target <grade>`: under a folder, list only the scopes graded below it, worst first. */
+  readonly target?: string;
   /** `--closes <id> --test <file>:<name> [--cites <file>:<line>]`: whether that test closes the region `grow` named by that id. */
   readonly closes?: GrowClaim;
 }
+
+/** The ladder of grades, lowest first, as the native reader spells it. */
+const GRADES: readonly string[] = ['F', 'E', 'D', 'C', 'CC', 'CCC', 'B', 'BB', 'BBB', 'A', 'AA', 'AAA'];
 
 /** How many functions an answer over a folder lists: a page an agent reads whole. `--limit` cuts names, never this. */
 export const SCOPE_ROWS = 20;
@@ -73,12 +78,18 @@ export function parseGrowArgs(flags: Flags): ParsedGrow {
   oneRecord(suite, execution, '--execution');
   const limit = countOf(flags.values.get('--limit'), 'own tests to name for each region, states no call reached for each function, and files each `Not read:` line names under a folder') ?? DEEP_TESTS;
   const closes = claimOf(flags, root);
+  const target = flags.values.get('--target');
+  if (target !== undefined) {
+    if (!GRADES.includes(target)) throw new OperatorError(`\`--target\` takes a grade, ${GRADES.join(', ')}, not \`${target}\`.`);
+    if (scopes.length === 0 && enteredBy === undefined) throw new OperatorError('`--target` lists the scopes below a grade under a folder: ask with `--file <folder>`.');
+  }
   return {
     command: 'grow',
     root,
     files: [...new Set(files)],
     scopes: [...new Set(scopes)],
     ...(enteredBy === undefined ? {} : { enteredBy }),
+    ...(target === undefined ? {} : { target }),
     functions: [...new Set(functions)],
     ...(since === undefined ? {} : { since }),
     ...(suite === undefined ? {} : { suite }),

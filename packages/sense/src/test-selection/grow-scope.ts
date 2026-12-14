@@ -29,6 +29,10 @@ export interface ScopeFunction {
   readonly inputs?: { readonly stories: number; readonly unhanded?: number; readonly generator?: true; readonly guardsUnread?: true };
   /** What the kept `proves` verdicts say of it: absent when none judged it. */
   readonly strength?: KeptStrength;
+  /** The grade the record gives it, the one requirement it still misses, and the regions no case entered. */
+  readonly grade: string;
+  readonly next: 'enter' | 'half' | 'every' | 'breaks';
+  readonly missing: readonly { readonly startLine: number; readonly endLine: number }[];
 }
 
 /** The area's answer: the first `rows` functions, longest first, how many there are, and what was not read, `limit` named of each. */
@@ -40,6 +44,13 @@ export interface ScopeAnswer {
   readonly unstoried: { readonly functions: number; readonly record: readonly string[]; readonly files: number; readonly unrun: number };
   /** Files no kept verdict judged, by their longest function: the first `limit`, each with a test file whose cases ran it, how many in all, and how many no case ran. */
   readonly unproved: { readonly files: number; readonly judge: readonly { readonly file: string; readonly test: string }[]; readonly unrun: number };
+  /** The median of what was asked with the functions at each grade, and the scopes listed: `level` says a folder holding a manifest is a `package`. */
+  readonly grades: {
+    readonly median: string;
+    readonly counts: readonly number[];
+    readonly below: number;
+    readonly scopes: readonly { readonly path: string; readonly level: 'module' | 'folder' | 'package' | 'project'; readonly median: string; readonly counts: readonly number[] }[];
+  };
   /** Under a test: how many of its cases the records hold, and those that stopped before they finished, the first `limit` and how many. */
   readonly cases?: { readonly read: number; readonly stopped: readonly string[]; readonly stoppedCases: number };
 }
@@ -76,13 +87,14 @@ export function scopeAnswer(
   now: Pick<GrowAreaOf, 'regions' | 'rows'> | undefined,
   values: readonly FunctionValues[],
   strength: ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>,
+  isPackage: (folder: string) => boolean = () => false,
 ): ScopeAnswer {
   // A function is its lines and name: `areaOf` folds callbacks of one name on the same lines into one, and so does the reader.
   const at = (file: string, startLine: number, endLine: number, name: string): string => `${file}\0${startLine}\0${endLine}\0${name}`;
   const valued = new Map(values.map((one) => [`${one.file}\0${one.startLine}\0${one.name}`, one]));
   // bound: the regions of the files of the rows shown.
   const regions = new Map([...(now?.regions ?? [])].filter(([, region]) => region.region === 'function').map(([, region]) => [at(region.file, region.startLine, region.endLine, region.name), region]));
-  const functions = read.rows.map(({ file, name, path, startLine, endLine }): ScopeFunction => {
+  const functions = read.rows.map(({ file, name, path, startLine, endLine, grade, next, missing }): ScopeFunction => {
     const found = regions.get(at(file, startLine, endLine, name));
     const judged = strength.get(file)?.get(regionKey({ kind: 'function', name, path, source: true }));
     const value = valued.get(`${file}\0${startLine}\0${name}`);
@@ -95,6 +107,9 @@ export function scopeAnswer(
       ...(found === undefined ? {} : { reach: { kind: found.kind, own: found.own ?? 0, foreign: found.foreign.cases } }),
       ...(value === undefined ? {} : { inputs: inputsOf(value) }),
       ...(judged === undefined ? {} : { strength: judged }),
+      grade,
+      next,
+      missing,
     };
   });
   return {
@@ -102,6 +117,7 @@ export function scopeAnswer(
     total: read.total,
     unstoried: { functions: read.unstoried, record: read.record, files: read.recordFiles, unrun: read.unrun },
     unproved: { files: read.unjudged, judge: read.judge, unrun: read.unrunFiles },
+    grades: { ...read.grades, scopes: read.grades.scopes.map((one) => ({ ...one, level: one.level === 'folder' && isPackage(one.path) ? ('package' as const) : one.level })) },
     ...(read.cases == null ? {} : { cases: { read: read.cases, stopped: read.stopped, stoppedCases: read.stoppedCases } }),
   };
 }
