@@ -184,61 +184,16 @@ This package ships no storage: the row contract, the arithmetic, and the wire
 protocol, but no database. The database is `@variance-authority/server`, which
 you run yourself — a process, a port, and a bearer token you set.
 
-**1. Start the service.**
+For a local run use the [two-terminal history setup](https://variance-authority.dev/docs/history#start-the-service-and-point-your-config-at-it).
+It keeps the server running at `http://127.0.0.1:7788` and gives the CLI
+the same `VARIANCE_HISTORY_TOKEN`. Keep that server and its database for
+later runs. The client below uses the same project, `shop`.
 
-```bash
-npm install --save-dev @variance-authority/server
-
-VARIANCE_HISTORY_TOKEN=$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))") \
-VARIANCE_HISTORY_DB=/srv/variance/history.db \
-VARIANCE_HISTORY_PORT=7788 \
-variance-authority-server
-```
-
-The bearer token is the one you generate here and nothing else: the service has
-no accounts and no identity of its own. It refuses to start without one, and
-refuses one shorter than 16 characters. `VARIANCE_HISTORY_PORT` defaults to
-`7788` and `VARIANCE_HISTORY_HOST` to `127.0.0.1`.
-
-**2. Point the CLI at it.** The CLI is a devDependency, which is why every
-command below is `variance`:
-
-```bash
-npm install --save-dev @variance-authority/cli
-```
-
-In `variance.config.json`:
-
-```json
-{
-  "history": {
-    "endpoint": "http://history.internal:7788",
-    "token": { "env": "VARIANCE_HISTORY_TOKEN" },
-    "project": "shop"
-  }
-}
-```
-
-`{ "env": "NAME" }` names the variable whose value is the bearer token, so the
-secret stays out of the file you commit. `project` is optional and defaults to
-the config's own `project`.
-
-**3. Give the run an identity.** A row that cannot be joined to a build is a row
-nothing can ask about, so `variance run` writes nothing until it can name itself:
-
-```bash
-variance run --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA"
-```
-
-Inside GitHub Actions, GitLab CI or Bitbucket Pipelines you can leave both flags
-off — the id and commit are read from the variables those systems already
-export, as a pair or not at all. Anywhere else, supply them. A run with a store
-and no identity records nothing and prints that in its warnings; no id is
-invented for you.
-
-With that in place, `variance run` records the run, its observations and its
-resolved token values, and `variance accept <subject>` records the approval —
-which is what makes the change countable, since drift sums approved changes only.
+The CLI needs a unique run id and its commit to record the run. A later
+`variance accept` against that report records separate approvals. Check
+the CLI output for the accepted ids and the count history recorded. The approved
+images live in your configured baseline store. Drift totals use the
+approval records in history.
 
 ## Call the service from your own code
 
@@ -247,7 +202,7 @@ import { detectDrift, describeDrift, isKept } from '@variance-authority/history'
 import { createHttpHistoryStore } from '@variance-authority/history/client';
 
 const store = createHttpHistoryStore({
-  endpoint: 'http://history.internal:7788',
+  endpoint: 'http://127.0.0.1:7788',
   token: process.env['VARIANCE_HISTORY_TOKEN']!,
   project: 'shop',
 });

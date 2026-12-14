@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use crate::compact::Layer;
 use crate::harvest::is_bound;
 use crate::help_declared::DeclaredName;
-use crate::help_members::MemberSite;
+use crate::help_members::Member;
 use crate::help_path_landing::landing;
 use crate::help_origin::declaration_exported;
 use crate::help_symbol_published::Declaration;
@@ -29,7 +29,7 @@ pub(crate) struct Readings<'r, 'a> {
     pub exports: &'r [Export<'a>],
     /// Every file that keeps the name to itself or only binds it, as the answer orders them.
     pub declared: &'r [DeclaredName],
-    pub members: &'r [MemberSite],
+    pub members: &'r [Member],
 }
 
 /// The declarations `read` holds, in the order an answer says them: the

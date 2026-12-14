@@ -12,6 +12,7 @@ use super::*;
 use super::written::Payloads;
 use crate::orient_map_head::{Basis, Head};
 use crate::orient_map_inputs::Notes;
+use crate::entrypoints::Entrypoint;
 use crate::publication_inputs;
 
 /// Fold the index at `index` into the code map and write it beside the index.
@@ -24,7 +25,7 @@ use crate::publication_inputs;
 /// or a file off the disk that moved, is updated from what moved, which writes
 /// only what that moved. One that reads is folded
 /// whole only for a reason the line names.
-pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, workspaces: bool, tsconfig: Tsconfig) -> napi::Result<Option<OrientMapPrepared>> {
+pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, relisted: bool, workspaces: bool, tsconfig: Tsconfig, entrypoints: &[Entrypoint]) -> napi::Result<Option<OrientMapPrepared>> {
     // The reason alone: the caller says what was not prepared.
     let fail = napi::Error::from_reason;
     let path = map_path(index);
@@ -43,7 +44,7 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(fail(format!("{index} did not read: {error}"))),
         };
-        let keep = Keep { index, root, path: &path, checkout: &checkout, snapshot, tracked: tracked.as_deref(), workspaces, configured: &configured, env: &env };
+        let keep = Keep { index, root, path: &path, checkout: &checkout, snapshot, tracked: tracked.as_deref(), workspaces, configured: &configured, entrypoints, env: &env };
         if let Some((head, basis, stands)) = keep.head().map_err(fail)? {
             let content = crate::index_chain::content_identity(&manifest);
             match stands {
@@ -98,9 +99,9 @@ pub(super) fn prepare(root: &str, index: &str, snapshot: Option<Listed>, reliste
     let reads = std::mem::take(&mut start.reads);
     let (read, state) = crate::orient_map_read::finish(&layers_read, start, || marks.unwrap_or_default()
         .split(|&byte| byte == 0).filter(|path| !path.is_empty())
-        .map(|path| String::from_utf8_lossy(path).into_owned()).collect());
+        .map(|path| String::from_utf8_lossy(path).into_owned()).collect(), entrypoints);
     let folded = fold(&read, workspaces);
-    let inputs = notes.inputs(attributes, env, configured, reads);
+    let inputs = notes.inputs(attributes, env, configured, entrypoints, reads);
     let (made, unmade, pages, placed) = match folded {
         Ok((made, pages, placed)) => (Some(made), None, pages, placed),
         Err(unmade) => (None, Some(unmade.to_owned()), Vec::new(), Vec::new()),
@@ -168,6 +169,7 @@ struct Keep<'a> {
     tracked: Option<&'a str>,
     workspaces: bool,
     configured: &'a str,
+    entrypoints: &'a [Entrypoint],
     env: &'a str,
 }
 
@@ -210,6 +212,7 @@ impl Keep<'_> {
         let settings = [
             (head.workspaces == self.workspaces, "the workspaces setting"),
             (inputs.tsconfig == self.configured, "the tsconfig setting"),
+            (inputs.entrypoints == self.entrypoints, "the entrypoints setting"),
             (inputs.env == self.env, "the variables that say which repository git reads"),
         ];
         if let Some((_, setting)) = settings.iter().find(|(same, _)| !same) {

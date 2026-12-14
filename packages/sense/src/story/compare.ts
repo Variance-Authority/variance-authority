@@ -40,6 +40,7 @@ import storyFrames from '../instrument/story-frames.cjs';
 import moduleIds from '../test-selection/module-id.cjs';
 import { inCheckout, placesOf, regionsOfStory, type Place, type Region, type StoryEntry } from './read.js';
 import stories from './format.cjs';
+import { unrendered } from './rendered.js';
 import { steady } from './steady.js';
 
 /** The readings one side of a comparison is made of, and what to call it. */
@@ -113,6 +114,8 @@ export interface Comparison {
   readonly unsteady: { readonly places: number; readonly said: number; readonly order: number };
   /** Files left out of the comparison, in code-unit order: each ran at a text whose regions the record cannot name, beside another text. */
   readonly leftOut: readonly string[];
+  /** Readings missing part of their run: visits or lines past what the tape keeps, or a page gone before it was read. */
+  readonly incomplete: number;
   /** Whether a side holds one reading, so no difference can be told from a run that just went another way. */
   readonly single: boolean;
 }
@@ -194,6 +197,7 @@ export function compareLoaded(root: string, sides: readonly LoadedSide[]): Compa
     })),
     unsteady: { places: places.unsteady.length, said: said.unsteady.length, order: order.unsteady },
     leftOut: [...unmatched].sort(codeUnitOrder),
+    incomplete: sides.flatMap((side) => side.readings).filter(({ story }) => story.untaped > 0 || story.unnoted > 0 || story.lost === true).length,
     single: reads.some((side) => side.length < 2),
   };
 }
@@ -254,12 +258,15 @@ function summary(side: LoadedSide): SideSummary {
 
 // A ref a story gives an object is the order its run first met it, so one more
 // object early in a run renumbers every ref after it. Across runs a handed
-// value is its kind, and a ref says only that it is an object.
-const REF = /(?<=^(?:handed|holds) (?:.*, )?[\p{ID_Continue}$]+=)ref\d+(?!\d)/gu;
+// value is its kind, and a ref says only that it is an object. It is held by a
+// name, or one level below one: `app`, `app.routes`, `args[0]`, and a guard
+// site's reading adds its line and column: `again@8:10`.
+const REF = /(?<=^(?:handed|holds|returned) (?:.*, )?[\p{ID_Continue}$]+(?:\.[\p{ID_Continue}$]+|\[\d+\])?(?:@\d+:\d+)?=)ref\d+(?!\d)/gu;
 
-/** What a line said means in another run: a handed object's ref without its number. */
+/** What a line said means in another run: a handed object's ref without its number, and no instance or render. */
 export function acrossRuns(said: string): string {
-  return said.startsWith('handed ') || said.startsWith('holds ') ? said.replace(REF, 'ref') : said;
+  // An instance and its render are numbered the same way, by the order the run met them.
+  return unrendered(said).replace(REF, 'ref');
 }
 
 /**
@@ -287,11 +294,15 @@ function readReading(
     if (!read.first.has(key)) read.first.set(key, clock);
     clock += 1;
   };
+  // The file of the visit the walk last read: the step a note stands on.
+  let stepFile: string | undefined;
   const hear = (said: string): void => {
     // What the browser reports of its frames is placed and spelled by its
-    // timing, so it is not compared; it keeps its tick, which the lines and
-    // parts cut after it count.
-    if (storyFrames.fromFrames(said)) {
+    // timing, so it is not compared, and a guard's value is named by its line
+    // and column in its file's text, so on the step of a file left out it has
+    // no counterpart; each keeps its tick, which the lines and parts cut after
+    // it count.
+    if (storyFrames.fromFrames(said) || (said.startsWith('returned ') && stepFile !== undefined && unmatched.has(stepFile))) {
       clock += 1;
       return;
     }
@@ -302,6 +313,7 @@ function readReading(
   };
   const walk = (visits: Int32Array, notes: readonly (readonly [number, string])[]): void => {
     let note = 0;
+    stepFile = undefined;
     for (let at = 0; at <= visits.length; at += 1) {
       for (; note < notes.length && notes[note]![0] <= at; note += 1) hear(notes[note]![1]);
       if (at === visits.length) break;
@@ -310,6 +322,7 @@ function readReading(
       const row = rowAt(bases, index);
       const ordinal = index - bases[row]!;
       const file = shown[row]!;
+      stepFile = file;
       const own = regions[row]?.[ordinal];
       const coordinate = declarations[row]?.at[ordinal];
       const left = unmatched.has(file);

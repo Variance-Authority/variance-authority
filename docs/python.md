@@ -26,7 +26,7 @@ Record the whole suite once, from the directory pytest runs in. What follows
 `--` goes to pytest:
 
 ```bash
-variance python --suite unit -- tests/ -q
+npm exec -- variance python --suite unit -- tests/ -q
 ```
 
 It exits `0` when every test passed and `1` when one failed. Record without `-k`
@@ -37,7 +37,7 @@ Now change a function and hand pytest the files to leave out, through its own
 `--ignore`, from the repository root:
 
 ```bash
-pytest tests/ -q $(variance select --suite unit --since origin/main | sed 's/^/--ignore=/')
+pytest tests/ -q $(npm exec -- variance select --suite unit --since origin/main | sed 's/^/--ignore=/')
 ```
 
 ## What you get
@@ -55,7 +55,7 @@ empty list means every test file runs.
 ### Ask which tests ran a function
 
 ```bash
-variance covering --file pkg/calc.py --function add
+npm exec -- variance covering --file pkg/calc.py --function add
 ```
 
 ```text

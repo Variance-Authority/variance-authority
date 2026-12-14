@@ -50,7 +50,7 @@ Name the case with `--test` and the file that declares it with `--file`.
 names that file alone:
 
 ```bash
-variance distill --file test/checkout.spec.ts --test 'checkout > submits'
+npm exec -- variance distill --file test/checkout.spec.ts --test 'checkout > submits'
 ```
 
 When more than one case fits, Distill prints the ids of up to five of them and
@@ -196,20 +196,27 @@ would still witness after a substitution.
 
 ## Imports nothing ever calls
 
-Read a file-level answer twice before you act on it. A named import runs its
-module's top level and nothing else, so a test can reach a file without
-exercising a line of it:
+A module can load even when a test never calls its exports. For example,
+when `points` is empty this component renders `EmptyState` and skips the
+chart.
 
 ```tsx
 import { HeavyChart } from './heavy-chart';
 
-// The chart is imported, loaded, and never rendered.
+// In this case, points is empty.
 return points.length === 0 ? <EmptyState /> : <HeavyChart points={points} />;
 ```
 
-A spy creates the same situation from the other side. `vi.spyOn(totals,
-'formatTotal')` leaves the module loaded and its function unreached, and the
-import statement above it still reads as a use.
+A Vitest spy calls the original function by default. To substitute a
+result for calls through that property, give the spy a return value.
+
+```ts
+vi.spyOn(totals, 'formatTotal').mockReturnValue('$4.50');
+```
+
+Other code can still call the original function through an earlier
+reference. Check what the module ran during initialization and what the
+test called afterwards.
 
 Distill separates the two. Every covered module is read
 [region by region](execution-record.md#blocks):
@@ -239,7 +246,7 @@ loads its whole tree with the file, even when no case clicks. Name the file
 alone to see that cost; the output opens with:
 
 ```bash
-variance distill --file test/dialog.test.tsx
+npm exec -- variance distill --file test/dialog.test.tsx
 ```
 
 ```text
@@ -321,7 +328,7 @@ for each test file under the scope, split into what is part of a test and what
 is not:
 
 ```bash
-variance distill --from packages/distill
+npm exec -- variance distill --from packages/distill
 ```
 
 ```text

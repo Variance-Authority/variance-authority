@@ -12,18 +12,20 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { plural } from '@variance-authority/help/tools';
 import { GROW_KINDS, growCounts, type GrowArea, type GrowCounts, type GrowReading, type GrowRegion, type Unobserved } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
-import { addedSince, unloadedFile } from './covering-unloaded.js';
-import type { Grow } from './grow.js';
+import { addedSince, testFile, unloadedFile } from './covering-unloaded.js';
+import type { Grow, ScopedGrow } from './grow.js';
 import type { GrowRecord } from './grow-readings.js';
-import { valuesText } from './grow-values-text.js';
+import { formatScope } from './grow-scope-text.js';
+import { areaValuesText, valuesText } from './grow-values-text.js';
 
 /** Say the answer as asked. */
-export function formatGrow(answer: Grow, format: 'text' | 'json'): string {
+export function formatGrow(answer: Grow | ScopedGrow, format: 'text' | 'json', limit: number): string {
+  if ('scope' in answer) return formatScope(answer, format);
   if (format === 'json') return `${JSON.stringify({ ...answer, counts: growCounts(answer) }, undefined, 2)}\n`;
-  return `${growText(answer).join('\n')}\n`;
+  return `${growText(answer, limit).join('\n')}\n`;
 }
 
-function growText(answer: Grow): readonly string[] {
+function growText(answer: Grow, limit: number): readonly string[] {
   const lines = [`Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Lines are as recorded.`];
   const known = answer.unguarded.filter((region) => region.kind !== 'unknown' && region.move !== 'expose');
   const holes = answer.unguarded.filter((region) => region.kind !== 'unknown' && region.move === 'expose');
@@ -84,7 +86,9 @@ function growText(answer: Grow): readonly string[] {
     lines.push('', 'Tests:');
     for (const test of tests) lines.push(`  ${test.ref} ${test.file}${test.line === undefined ? '' : `:${test.line}`} ${test.name}`, `    ${test.story}`);
   }
-  if (answer.values !== undefined && answer.values.length > 0) lines.push('', ...valuesText(answer.values));
+  if (answer.values !== undefined && answer.values.length > 0) {
+    lines.push('', ...(answer.every === true ? areaValuesText(answer.values, limit) : valuesText(answer.values)));
+  }
   if (answer.unrecorded.length > 0) {
     // Bounded by the files asked, so every one is named.
     lines.push('', `${plural(answer.unrecorded.length, 'asked file')} no record holds: ${answer.unrecorded.join(', ')}`);
@@ -210,14 +214,9 @@ export function growRefusal(
 ): OperatorError | undefined {
   if (said.unrecorded.length === area.length) return unheld(said.unrecorded[0]!, records[0]!);
   if (said.unrecorded.length + said.uninstrumented.length + said.testFiles.length === area.length) {
-    return said.uninstrumented.length > 0 ? uninstrumented(said.uninstrumented[0]!) : testFile(said.testFiles[0]!);
+    return said.uninstrumented.length > 0 ? uninstrumented(said.uninstrumented[0]!) : testFile(said.testFiles[0]!.file, said.testFiles[0]!.cases);
   }
   return said.unnamed.length > 0 ? unnamedScopes(said.unnamed, readings, area) : undefined;
-}
-
-/** Every asked file a record holds is a test file: the record holds its cases, and no line of code a test guards. */
-function testFile({ file, cases }: Grow['testFiles'][number]): OperatorError {
-  return new OperatorError(`\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said.`);
 }
 
 /** Every asked file a record holds was loaded uninstrumented: no region of the area is measured. */

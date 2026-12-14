@@ -1,17 +1,17 @@
 # Native code
 
-Installing [Variance Authority](README.md) does not need a compiler. There is no
-`cargo`, no `rustc`, no `node-gyp` and no build step on install: the compiled
-code arrives as prebuilt binaries that your package manager downloads for your
-platform, and no package in this product runs an install or postinstall script.
-
-This page says what lands on your disk, on which platforms, what your CI image
-needs, and what happens on a machine where a binary does not arrive.
+Installing [Variance Authority](README.md) needs no compiler on
+[supported platforms](#platforms-and-architectures). Your package manager
+downloads prebuilt binaries. The [CLI](../packages/cli/README.md#install)
+ships a Node launcher and can install a native executable.
 
 ## What installs
 
-Five pieces of compiled code sit under a run, and four of them arrive with the
-install.
+On macOS arm64 and glibc Linux x64 or arm64, the CLI's `postinstall` script
+replaces the Node launcher with the executable from the optional platform
+package when available. The Node launcher stays in place on Windows, when
+install scripts are disabled or when the executable is missing. Scanning
+source still requires the [scanner addon](#when-a-binary-does-not-arrive).
 
 | Piece | What it does | How it arrives |
 |---|---|---|
@@ -19,7 +19,7 @@ install.
 | the scanner in [`@variance-authority/sense`](../packages/sense) | reads, parses, resolves and records a whole cold checkout without returning a syntax tree to JavaScript, and places the probes in every module a test run records | the same way: one optional dependency per platform, named for the platform it serves |
 | `sharp`, through [`@variance-authority/png-sharp`](../packages/png-sharp) | decodes screenshots for the raster comparison, and encodes the lossless WebP an accept keeps | the same way: `sharp` resolves one prebuilt libvips addon for your platform |
 | zstd, SHA-256 | compresses the selection index, digests documents | already in Node, as `node:zlib` and `node:crypto` |
-| Chromium | paints the pages you compare | `npx playwright install chromium`, a separate step you already run |
+| Chromium | paints pages for browser comparisons | `npx playwright install chromium` when the job needs this browser |
 
 `@variance-authority/cli` depends on `@variance-authority/png-sharp` outright,
 so installing the CLI installs `sharp`. What is optional per platform is the
@@ -70,14 +70,12 @@ index is stored in zstd-compressed columns. No upper bound is declared.
 
 ### CI images
 
-Your image needs Node 22.15 or later, your installed dependencies, and a
-Chromium. The addons come down with the install like any other package, so
-nothing in this product is built inside the image.
+For source questions, use Node 22.15 or later on a supported platform and
+install the project dependencies, including the optional platform packages.
+You can build the index and ask about imports without installing a browser.
 
-Chromium is the one thing you add deliberately. It is Playwright's browser, it
-is what paints the pages a run compares, and it is installed the same way
-whether or not you use Variance Authority's Playwright integration. If your
-suite already runs `npx playwright install chromium`, you are done.
+If the job renders pages with Chromium, run `npx playwright install chromium`
+unless the image already includes the browser your Playwright version uses.
 
 One thing your image does decide: pixels made on different machines differ, and
 a run names the identity fields that moved between them as the cause of every

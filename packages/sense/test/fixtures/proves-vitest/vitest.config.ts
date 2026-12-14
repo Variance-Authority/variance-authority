@@ -14,7 +14,7 @@ const suite = declaredSuites(resolve(root, '../../../../..'))?.[0]?.name;
 export default withTestSelection(
   defineConfig({
     root,
-    test: { include: ['test/*.case.ts'], environment: 'node' },
+    test: { include: ['test/*.case.ts'], exclude: ['test/projects.case.ts'], environment: 'node' },
   }),
   {
     ...(suite === undefined ? {} : { suite }),

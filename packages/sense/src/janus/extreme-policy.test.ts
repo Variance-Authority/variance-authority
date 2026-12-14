@@ -3,10 +3,29 @@ import { EXTREME } from './extreme-policy.js';
 
 describe('EXTREME.leftOut', () => {
   it('judges a test that ends clean in every unbroken run, and leaves out one that stops in all, in some, or in a run that leaves no record', () => {
-    expect(EXTREME.leftOut([false, false, false], 0)).toBeUndefined();
-    expect(EXTREME.leftOut([true, true], 1)).toBe('it stops with nothing broken (exit 1)');
-    expect(EXTREME.leftOut([false, true, true], 1)).toMatch(/^it stops in 2 of 3 unbroken runs at once, so a break it stops on cannot be told from runs that collide/);
-    expect(EXTREME.leftOut([false, undefined], 0)).toBe('the command leaves no record of how it ended');
+    const ended = (exit: number, ...stopped: (boolean | undefined)[]) => EXTREME.leftOut(stopped.map((each) => ({ stopped: each, exit })), exit);
+
+    expect(ended(0, false, false, false)).toBeUndefined();
+    expect(ended(1, true, true)).toBe('it stops with nothing broken (exit 1)');
+    expect(ended(1, false, true, true)).toMatch(/^it stops in 2 of 3 unbroken runs at once, so a break it stops on cannot be told from runs that collide/);
+    expect(ended(0, false, undefined)).toBe('the command leaves no record of how it ended');
+  });
+
+  it('judges a test whose record says only that its body ended, when the run it ended in exited 0', () => {
+    const body = (threw: boolean | undefined, exit: number) => EXTREME.leftOut([{ stopped: undefined, threw, exit }], exit);
+
+    expect(body(false, 0)).toBeUndefined();
+    expect([body(false, 1), body(undefined, 0), body(true, 0)]).toEqual(Array.from({ length: 3 }, () => 'the command leaves no record of how it ended'));
+  });
+});
+
+describe('EXTREME.collides', () => {
+  it('reads a collision only where a test ended clean in some unbroken runs and stopped, or left no record, in the others', () => {
+    const collides = (...stopped: (boolean | undefined)[]) => EXTREME.collides(stopped.map((each) => ({ stopped: each, exit: 1 })));
+
+    // A copy that could not start, as a server whose port a copy beside it holds, leaves no record of the test.
+    expect([collides(false, true, true, true), collides(false, undefined), collides(false, true, undefined)]).toEqual([true, true, true]);
+    expect([collides(false, false), collides(true, true), collides(true), collides(undefined, undefined), collides(true, undefined)]).toEqual([false, false, false, false, false]);
   });
 });
 
@@ -23,41 +42,44 @@ describe('EXTREME.stop', () => {
 });
 
 describe('EXTREME.verdict', () => {
-  it('reads proven only from a failure in the asked test file that its runner names an assertion, noticed by code from any other named stop, failed from a failure its runner names no error for, and survived or not reached from a test that passed', () => {
-    const ended = (error: string | undefined, frame: string | undefined) =>
-      EXTREME.verdict({ stopped: true, entered: true, asked: 'test/total.test.ts', last: { ended: 'failed', ...(error === undefined ? {} : { error }), ...(frame === undefined ? {} : { frame }) } });
+  it('reads a stop under a fine break noticed when the language itself threw it, and any other named stop by where it was thrown: noticed by code in a file the record probes, proven in the test, a helper or a library alone; failed from a failure its runner names no error for, and survived or not reached from a test that passed', () => {
+    const sources = new Set(['src/total.ts', 'src/log.ts']);
+    const ended = (error: string | undefined, frame: string | undefined, known: ReadonlySet<string> | null = sources) =>
+      EXTREME.verdict({ stopped: true, entered: true, fine: true, asked: 'test/total.test.ts', ...(known === null ? {} : { sources: known }), last: { ended: 'failed', ...(error === undefined ? {} : { error }), ...(frame === undefined ? {} : { frame }) } });
 
     expect(ended('AssertionError', 'test/total.test.ts:5')).toBe('proven');
-    expect(ended('AssertionError', 'test/total.test.tsx:5')).toBe('noticed');
-    // An assertion in a helper, or in the code itself, is not the asked test's.
-    expect(ended('AssertionError', 'test/helpers.ts:9')).toBe('noticed');
-    expect(ended('TypeError', 'test/total.test.ts:5')).toBe('noticed');
+    // A check that throws a plain error is the test's judgement.
+    expect(ended('Error', 'test/total.test.ts:5')).toBe('proven');
+    // A line of the test, a helper or a library that could not run on what the break gave checked nothing.
+    expect(['TypeError', 'SyntaxError', 'ReferenceError', 'RangeError'].map((name) => ended(name, 'test/total.test.ts:5'))).toEqual(['noticed', 'noticed', 'noticed', 'noticed']);
+    expect([ended('TypeError', 'test/helpers.ts:9'), ended('SyntaxError', undefined)]).toEqual(['noticed', 'noticed']);
+    expect(ended('AssertionError', 'test/helpers.ts:9')).toBe('proven');
+    // A throw with no frame in the checkout came from a library alone, such as a property runner the test hands its body to.
+    expect(ended('Error', undefined)).toBe('proven');
+    // The asked source, or one it calls, crashing on what the break gave, whatever its error is named.
     expect(ended('TypeError', 'src/total.ts:2')).toBe('noticed');
+    expect(ended('AssertionError', 'src/total.ts:2')).toBe('noticed');
+    expect(ended('TypeError', 'src/log.ts:4')).toBe('noticed');
+    // Where the record names no source, a throw outside the asked test file cannot be told from a crash.
+    expect(ended('AssertionError', 'test/helpers.ts:9', null)).toBe('noticed');
+    expect(ended('AssertionError', 'test/total.test.ts:5', null)).toBe('proven');
     // A failure its runner names no error for, as every failure under Playwright, is neither an assertion nor shown to be none.
     expect(ended(undefined, 'test/total.test.ts:5')).toBe('failed');
     expect(ended(undefined, 'src/total.ts:2')).toBe('failed');
-    expect(ended('AssertionError', undefined)).toBe('noticed');
     expect(EXTREME.verdict({ stopped: false, entered: true })).toBe('survived');
     expect(EXTREME.verdict({ stopped: false, entered: false })).toBe('notReached');
     expect(EXTREME.verdict({ stopped: undefined, entered: true })).toBe('unjudged');
   });
-});
 
-describe('EXTREME.predicted', () => {
-  it('predicts a region from a passed attempt that counted no assertion, and from nothing else', () => {
-    expect(EXTREME.predicted({ ended: 'passed', assertions: 0 })).toBe('noExpectRan');
-    expect(EXTREME.predicted({ ended: 'passed', assertions: 1 })).toBeUndefined();
-    expect(EXTREME.predicted({ ended: 'passed' })).toBeUndefined();
-    expect(EXTREME.predicted({ ended: 'failed', assertions: 0 })).toBeUndefined();
-    expect(EXTREME.predicted(undefined)).toBeUndefined();
+  it('reads every stop under the break of a whole region failed, wherever its error was thrown', () => {
+    const under = (frame: string) => EXTREME.verdict({ stopped: true, entered: true, asked: 'test/total.test.ts', sources: new Set(['src/total.ts']), last: { ended: 'failed', error: 'AssertionError', frame } });
+
+    expect([under('test/total.test.ts:5'), under('test/helpers.ts:9'), under('src/total.ts:2')]).toEqual(['failed', 'failed', 'failed']);
   });
-});
 
-describe('EXTREME.uncounted', () => {
-  it('counts apart a test with no kept attempt or a passed one nobody counted, and not one that failed or was counted', () => {
-    expect(EXTREME.uncounted(undefined)).toBe(true);
-    expect(EXTREME.uncounted({ ended: 'passed' })).toBe(true);
-    expect(EXTREME.uncounted({ ended: 'passed', assertions: 0 })).toBe(false);
-    expect(EXTREME.uncounted({ ended: 'failed' })).toBe(false);
+  it('leaves a pass unjudged when its run saw the function entered but not the broken site reached, and judges a stop in that run as any other', () => {
+    expect(EXTREME.verdict({ stopped: false, entered: true, unseen: true })).toBe('unjudged');
+    expect(EXTREME.verdict({ stopped: false, entered: false, unseen: true })).toBe('notReached');
+    expect(EXTREME.verdict({ stopped: true, entered: true, fine: true, unseen: true, asked: 'test/a.test.ts', last: { ended: 'failed', error: 'AssertionError', frame: 'test/a.test.ts:3' } })).toBe('proven');
   });
 });

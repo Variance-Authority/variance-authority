@@ -128,6 +128,42 @@ describe('a leg read from a real record and a real graph', () => {
     expect([...asked.skip].sort()).toEqual([FAR, GHOST, IDLE]);
   });
 
+  // The widget's own test calls `other` and never `widget`; the caller's test
+  // calls `widget`, and so does the outer one, a hop further. Both changed.
+  it('runs, under a budget, the nearest test entering the changed region the own test left', async () => {
+    const TWO = [WIDGET, 'export function other(): string {', "  return 'b';", '}', ''].join('\n').replace('}\n\nexport', '}\nexport');
+    const { root, head } = checkout({ 'src/widget.ts': TWO });
+    const recorded = snapshot(head);
+    const block = (ordinal: number, name: string, startLine: number, testFiles: readonly string[]) => ({
+      source: true, ordinal, kind: 'function' as const, owner: 0, digest: digestString(name), name, path: name, startLine, endLine: startLine + 2, testFiles: [...testFiles],
+    });
+    await writeTestCoverage(testCoverageFile(root), {
+      ...recorded,
+      tests: recorded.tests.map((test) => ({ ...test, duration: 1_000 })),
+      modules: [
+        {
+          file: 'src/widget.ts',
+          sourceDigest: digestString(TWO),
+          instrumented: true,
+          blocks: [
+            { source: true, ordinal: 0, kind: 'module', digest: digestString('src/widget.ts'), name: 'src/widget.ts', path: 'module', startLine: 1, endLine: 6, testFiles: [FAR, MID, NEAR] },
+            block(1, 'widget', 1, [FAR, MID]),
+            block(2, 'other', 4, [NEAR]),
+          ],
+        },
+        ...recorded.modules.slice(1),
+      ],
+    });
+    writeFileSync(join(root, 'src/widget.ts'), TWO.replace("return 'a';", "return 'z';").replace("return 'b';", "return 'y';"));
+    process.chdir(root);
+    await indexOutput({ cwd: root });
+
+    const guided = await selectSuite({ root, budget: 15 });
+
+    expect([...guided.skip].sort()).toEqual([FAR, GHOST, IDLE]);
+    expect(guided.notes).toContain('own tests entered 1 of 2 changed regions the selected tests entered; 1 other test file enters 1 more');
+  });
+
   // `BOTH` imports the widget, and imports the caller that imports it too: it
   // is written for the caller, and loads the widget beside it.
   it('runs a test that imports the changed file beside a module of its own that imports it as an importer, not as the file\'s own test', async () => {
@@ -186,6 +222,38 @@ describe('a leg read from a real record and a real graph', () => {
     const placedIn = /never saw whole and the change did not enter (is|are) placed in this leg/;
     expect(near.notes).toContain('1 test file the record never saw whole and the change did not enter is placed in this leg by the hops it ran to a changed file');
     expect(end.notes.filter((note: string) => placedIn.test(note))).toEqual([]);
+  });
+
+  it('runs, under a budget with no distance asked, a test the record never saw whole within two imports of the change', async () => {
+    const { root, head } = checkout({
+      'src/spare.ts': SPARE,
+      'src/relay.ts': "import { untouched } from './spare';\nexport const relay = () => untouched();\n",
+      [PARTIAL]: "import { relay } from '../src/relay';\nrelay();\n",
+    });
+    const recorded = snapshot(head);
+    await writeTestCoverage(testCoverageFile(root), {
+      ...recorded,
+      tests: [...recorded.tests, { file: PARTIAL, complete: false, preconditions: [] }].map((test) => ({ ...test, duration: 1_000 })),
+      modules: [
+        ...recorded.modules,
+        spareModule(),
+        {
+          file: 'src/relay.ts',
+          sourceDigest: digestString("import { untouched } from './spare';\nexport const relay = () => untouched();\n"),
+          instrumented: true,
+          blocks: [{ source: true, testFiles: [PARTIAL], ordinal: 0, kind: 'module', digest: digestString('src/relay.ts'), name: 'src/relay.ts', path: 'module', startLine: 1, endLine: 2 }],
+        },
+      ],
+    });
+    writeFileSync(join(root, 'src/spare.ts'), SPARE.replace("return 'b';", "return 'y';"));
+    process.chdir(root);
+    await indexOutput({ cwd: root });
+
+    const guided = await selectSuite({ root, budget: 15 });
+
+    expect(guided.reading.distances).toContainEqual(expect.objectContaining({ test: PARTIAL, hops: 2 }));
+    expect(guided.skip).not.toContain(PARTIAL);
+    expect(guided.notes).toContain('1 test file within two imports the record never saw whole runs as well');
   });
 
   // A file whose every case skipped, such as a browser file with no page built,

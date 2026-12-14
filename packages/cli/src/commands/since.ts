@@ -492,8 +492,8 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** One git invocation in `repository`, answering its stdout and throwing when git fails. */
+/** One git invocation in `repository`, with `env` beside the process's own, answering its stdout and throwing when git fails. */
 export const gitIn =
-  (repository: string) =>
+  (repository: string, env: Readonly<Record<string, string>> = {}) =>
   (...args: string[]): string =>
-    execFileSync('git', args, { cwd: repository, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+    execFileSync('git', args, { cwd: repository, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });

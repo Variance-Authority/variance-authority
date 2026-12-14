@@ -39,7 +39,7 @@ Run the suite the way you already run it, then ask about the line you are
 considering:
 
 ```bash
-variance covering --file src/cart/total.ts --line 14
+npm exec -- variance covering --file src/cart/total.ts --line 14
 ```
 
 ```text
@@ -66,8 +66,9 @@ known. `--format json` hands the same reading to whatever reads it next,
 which is the form an agent needs when it is about to change a line and needs the
 tests to run after.
 
-The command reads no project configuration and finds the index where the
-recorded run wrote it, so the question is one flag long; `--execution <path>`
+The command needs no visual configuration. It reads suite and cache settings
+from the root config when present and finds the index where the recorded run
+wrote it; `--execution <path>`
 names an index recorded somewhere else. A missing index is refused rather than
 answered empty, because an empty list here reads as *no test covers this line* —
 the sentence that gets a test deleted. `coveringTests` and `coveringTestsInFile`
@@ -106,8 +107,8 @@ gap is the answer's `gap`.
 When the list is long, narrow it to the tests that sit near the code:
 
 ```bash
-variance covering --file src/cart/total.ts --line 14 --at-distance 0-3
-variance covering --file src/cart/total.ts --line 14 --in-package
+npm exec -- variance covering --file src/cart/total.ts --line 14 --at-distance 0-3
+npm exec -- variance covering --file src/cart/total.ts --line 14 --in-package
 ```
 
 `--at-distance` counts import hops from the file to the test's own file, and
@@ -134,6 +135,63 @@ change. Keep the smallest set of tests that can expose the risks you would act
 on, at the boundaries that own those risks, for as long as those decisions
 remain live.
 
+## Ask which tests run the same code
+
+Start from a folder when you do not know where the repeats are. The command
+reads the index from [the section above](#ask-which-tests-cover-a-line) and
+lists the folder's test files, the one with the most tests that ran the same
+code first:
+
+```bash
+npm exec -- variance ask test-composition --file src/cart
+```
+
+```text
+src/cart: 31 tests in 3 test files, the file with the largest group first. The tests of a group ran exactly the same regions; inputs and assertions were not compared.
+  src/cart/total.test.ts  9 tests, 4 groups, largest 5
+  src/cart/Cart.test.tsx  14 tests, 11 groups, largest 3
+  src/cart/flow.test.tsx  8 tests, 8 groups, largest 1
+
+Next: `variance ask test-composition --file src/cart/total.test.ts`
+```
+
+Asked about one file, it names the tests of each group. The code more than half
+of the file's tests ran is the shared part, listed once, and each group then
+shows only how it differs from that:
+
+```text
+src/cart/total.test.ts: 9 tests in 4 groups. The tests of a group ran exactly the same regions.
+Inputs and assertions were not compared: a group of several is a candidate for one parameterised test, not a set of duplicates.
+
+Shared part, run by more than half of the tests (2 regions):
+  src/cart/total.ts:8-31  function total
+
+5 tests, 2 regions each:
+  adds one item
+  adds three items
+  …
+runs the shared part and nothing else
+
+2 tests, 3 regions each:
+  applies a coupon
+  applies an expired coupon
+beyond the shared part (1 region):
+  src/cart/total.ts:40-52  function applyDiscount
+…
+```
+
+To settle a group, read its tests, then break a line they all ran and run the
+group:
+
+- **Every break fails all of them.** You found nothing that tells them apart.
+  Make them rows of one parameterised test.
+- **A break fails only some of them.** Their inputs or assertions catch
+  something the others miss. Keep those, as tests or as rows.
+- **A break fails none of them.** They run that line and do not check it. An
+  assertion is missing, whatever you do with the group.
+
+Merge one group at a time, and run the breaks again after each.
+
 ## Ask what one test is made of
 
 A flow test that checks out a cart also prices it, applies the coupon and
@@ -145,7 +203,7 @@ command reads the same per-case index your runner's recorder writes, from
 [the section above](#ask-which-tests-cover-a-line):
 
 ```bash
-variance ask test-composition --file src/cart/flow.test.tsx --name 'checks out'
+npm exec -- variance ask test-composition --file src/cart/flow.test.tsx --name 'checks out'
 ```
 
 ```text
@@ -231,7 +289,7 @@ each test opens `watchTest(screen)`, and then its claims are the queries it
 made.
 
 ```bash
-variance ask test-claims --file src/spec/signup.spec.mjs --name 'retries a failed post'
+npm exec -- variance ask test-claims --file src/spec/signup.spec.mjs --name 'retries a failed post'
 ```
 
 ```text
@@ -305,7 +363,7 @@ the same per-case [execution index](execution-record.md) the first section
 records, and parts each workspace package's coverage:
 
 ```bash
-variance coverage --packages
+npm exec -- variance coverage --packages
 ```
 
 The table parts each package's coverage over its own regions into what its
@@ -317,7 +375,7 @@ kind of suite gets a column of what the package's own tests of that kind ran.
 The figures are illustrative:
 
 ```text
-coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests
+coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests; `own` is a share of every source file in the package's folder, or in its declared entry points and what they import, generated code, helpers and files no suite loaded among them
                  regions  coverage  own ≤1 hop  own further  consumers only  nothing  unit   e2e    by
   packages/cli   9,790    81.9%     38.2%       43.7%        0.0%            18.1%    72.4%  41.0%
   packages/help  2,327    88.9%     21.4%       57.7%        9.8%            11.1%    79.1%  12.3%  packages/cli 229
@@ -327,6 +385,13 @@ run only by other packages' tests
     tools/            210  packages/cli 210
       uses-of.ts      32   packages/cli 32
       uses.ts         28   packages/cli 28
+what nothing ran, by file
+  packages/cli/                   1,772
+    src/generated/parser.js       1,204
+    src/commands/coverage.ts      311
+    in files no suite loaded      257
+  packages/help/                  258
+    src/tools/render.ts           258
 ```
 
 A region is the package's own when one of its own tests ran it, whoever else
@@ -335,7 +400,9 @@ other packages' tests ran down to their files, largest first, so the first file
 it names is the first place to ask whether the package needs a test of its own.
 A package is a workspace the root `package.json` names, and a file belongs to
 the deepest one that holds it. A suite you keep at the repository root belongs
-to `.`, so everything it runs in a package counts as another package's.
+to `.`, so everything it runs in a package counts as another package's. The
+list after the tree names the files that hold what no test ran, so a share left
+by one loaded file, such as generated code, reads as that file.
 
 Owning a region is not testing it closely: a package's own flow test can reach a
 helper four imports down. `--at-distance` counts each region by the nearest test
@@ -343,8 +410,8 @@ that ran it, in any suite, measured in import hops from that test's own file
 (`0`) and the modules it imports directly (`1`) outward:
 
 ```bash
-variance coverage --at-distance 0-1
-variance coverage --at-distance 2-
+npm exec -- variance coverage --at-distance 0-1
+npm exec -- variance coverage --at-distance 2-
 ```
 
 ```text
@@ -460,7 +527,7 @@ unrelated failure in those tests blocks the change. `--fan-in` reads both ends
 from the same per-case [execution index](execution-record.md):
 
 ```bash
-variance coverage --fan-in
+npm exec -- variance coverage --fan-in
 ```
 
 ```text
@@ -537,7 +604,7 @@ source maps into the functions the record holds, and lists the ones your run
 entered and no recorded case did:
 
 ```bash
-variance coverage --session manual=manual.json --served dist
+npm exec -- variance coverage --session manual=manual.json --served dist
 ```
 
 That list is where a missing test is most likely to matter, since somebody
@@ -572,6 +639,33 @@ nearer test at the boundary that owns that risk, and keep one downstream test
 for the real join. Run both before treating an older case as redundant: path
 distance can identify candidates, but it cannot show that two assertions detect
 the same failure.
+
+### Turn a reported bug into a regression test
+
+Reproduce the failure with the reported input and state the expected result.
+With [per-case coverage](#ask-which-tests-cover-a-line), ask about the
+function that made the decision. Substitute your file and function here.
+
+```bash
+npm exec -- variance grow --file src/fine.ts --function admit
+```
+
+`grow` reads the record without running tests. Inspect the assertions in
+the cases it lists. For example, if `admit(cut, cheap)` requires both
+`cut === 0` and `cheap`, a test of `admit(0, true)` passes with either
+`&&` or `||`. To catch a call accepted in error, try asserting that
+`admit(0, false)` returns `false`.
+
+Amend a case or add one. Run it on the buggy version and check that the
+assertion fails for the reported reason. Fix the code, rerun the case and
+record the affected suite again. Check that both pass.
+
+For a closer check, [`variance proves`](../packages/cli/README.md#commands)
+can rerun a recording command with individual operators changed under
+Vitest or Jest with `jest-circus`. A `survived` result means the case still
+passed. If the command warns that it could not verify the change ran,
+reproduce it before drawing conclusions. Otherwise, check whether the
+change affects the required behaviour.
 
 ## Fan out where variation is the risk
 

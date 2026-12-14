@@ -134,6 +134,11 @@ export interface SubjectView {
   /** Which images this build kept. Absent means the run did not save one. */
   readonly has: { readonly before: boolean; readonly after: boolean; readonly diff: boolean };
   /**
+   * The same pictures by the ids the catalog serves them by, for an address that
+   * outlasts this build: a build pushed again has other ones. Absent when it kept neither.
+   */
+  readonly pictures?: { readonly before?: string; readonly after?: string };
+  /**
    * The candidate's dimensions, when it kept one.
    *
    * Carried so a viewer can place region rectangles over the image without

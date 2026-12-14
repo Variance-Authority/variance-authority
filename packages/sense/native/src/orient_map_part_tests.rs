@@ -370,7 +370,7 @@ fn a_workspace_glob_edited_in_a_root_that_names_no_package_moves_nothing_the_map
     std::fs::write(&manifest, r#"{"private": true, "workspaces": ["packages/*/*"]}"#).unwrap();
     git(&root, &["init", "-q"]);
     git(&root, &["add", "-A"]);
-    let prepare = || prepare_orient_map(&root, &index, None, true, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
+    let prepare = || prepare_orient_map(&root, &index, None, true, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
     prepare();
     std::fs::write(&manifest, r#"{"private": true, "workspaces": ["packages/ui/*", "packages/server/*", "packages/data/*", "packages/tools/*"]}"#).unwrap();
     git(&root, &["add", "-A"]);

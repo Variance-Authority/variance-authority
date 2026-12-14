@@ -67,6 +67,9 @@ const STORY_DIRECTORY = 'VARIANCE_AUTHORITY_TEST_SELECTION_STORY';
  */
 const ROOT = 'VARIANCE_AUTHORITY_TEST_SELECTION_ROOT';
 
+/** Set by `proves` to a plan of breaks to switch on case by case. Mirrors `PLAN_VARIABLE` in `case-breaks.cts`, loaded only then. */
+const BREAKS = 'VARIANCE_AUTHORITY_BREAKS';
+
 /** This realm's collector, so a second evaluation of this file finds the first. */
 const COLLECTOR = Symbol.for('variance-authority.test-selection.collector');
 const HOST = Symbol.for('variance-authority.test-selection.host');
@@ -106,5 +109,7 @@ function environmentInputs(): void {
 }
 
 install();
+// The switch is asked on this realm's global, by modules a project's own setup files may load.
+if (process.env[BREAKS]) require('./case-breaks.cjs');
 
 export = Object.assign(install, { environmentInputs });

@@ -29,7 +29,7 @@ cost:
 | The record | What `select` runs |
 | --- | --- |
 | at your merge base with the mainline | the tests your change needs |
-| behind your merge base, as when a pull request's check merges into a mainline tip newer than the last publish | those, plus the tests the mainline's commits between the record and your merge base change |
+| behind your merge base, as when a pull request's check merges into a mainline tip newer than the last publish | those, plus the tests the mainline's commits between the record and your merge base change; a branch that changes [only Markdown no test reads](sharing.md#a-suite-your-checkout-has-not-recorded) leaves those to the mainline |
 | past your merge base, as when your branch has not taken the mainline's latest commits | those, plus the tests the mainline's commits between your merge base and the record change |
 | none, or one this version cannot read | every test file |
 

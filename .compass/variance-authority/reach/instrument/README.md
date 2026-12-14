@@ -117,6 +117,9 @@ its own probes handed back with none in it, carry the same mark.
   hands to another realm as text, found from the calls that send them
 - `packages/sense/native/instrument/src/place.rs` — `place`: the authored
   cut, placed on the transformed text through the composed map
+- `packages/sense/native/instrument/src/fires.rs` — `Fires`: the authored
+  regions each transformed region fires, in order, and the one a function hands
+  over under
 - `packages/sense/native/instrument/src/carry.rs` — the project's map moved
   past the probes placed in the text it maps
 - `packages/sense/src/test-selection/unmapped-transforms.ts` — the plugins

@@ -6,13 +6,12 @@ counts, in one answer under 5,000 characters. Of the root
 `variance.config.json` it reads only `suites` and `cacheRoot`, to find where
 stories are kept.
 
-Named with `--name` (and `--file`) for a test no story is recorded for, it
-explains the test from the coverage record every run keeps: each line of the
-test's body in the order first reached, its source, its time and share of the
-test, and the functions it was the first to run, by package, with a hook's
-apart. It has no order beyond first visits and no counts. Ask it before you
-record: it answers "what does this line of the test reach" and "which line is
-slow" with no run.
+Before recording a new story, ask with `--name` and `--file`. If no story
+exists and the coverage record includes first visits for that case, the
+answer lists the test lines in the order first reached and the functions
+each first ran, by package. Hook visits are separate. Use any recorded
+timings to find slow steps. First visits alone give no repeat counts or
+order for later visits.
 
 It is for a close look at a few tests, never at a suite. Record one only when
 you can write the question in one line about named tests: which path does this
@@ -24,9 +23,9 @@ question open:
   runs**: a call through an interface, a plugin, a handler registered
   elsewhere. Ask `covering --file <path> --function <name> --hops` for the
   tests that run it. `--hops` lists the nearest test files first; record the
-  first three tests it lists, and no more. Their steps
-  name the files and lines to open. A branch marked `✗` is code they never ran,
-  so they pass whatever an edit there does.
+  first three tests it lists, and no more. Open the files and lines the
+  steps name. A `✗` marks a branch the reading did not observe. Rerun
+  after an edit before drawing conclusions about whether the tests pass.
 - **A test's result surprises you and nothing names the cause**: an assertion
   failed on a value made elsewhere, or a test passes when it should not. Find
   the step where the route left the path you expected, or the `✗` on the
@@ -78,10 +77,11 @@ Never record:
   are, an object as a ref and its kind, such as `ref5 Object` or
   `ref3 react.memo`, never its contents. A React kind such as `react.memo`
   needs `@variance-authority/react/story` in the suite's setup files; without
-  it, a memo or a context is `Object`, and no note says when a `Suspense`
-  boundary fell back or unlocked. Add a `console.log` of the value in
-  the code under test, not in the test, and record again, or use a debugger at
-  the line it names.
+  it, a memo or a context is `Object`, no note says when a `Suspense`
+  boundary fell back or unlocked, and no component's `handed` line opens with its
+  instance and render, such as `#3.2`: instance 3, the second props it was given.
+  Add a `console.log` of the value in the code under test, not in the test, and
+  record again, or use a debugger at the line it names.
 - **When a stack trace already names the line.** Open that line.
 
 ```bash
@@ -127,12 +127,16 @@ level — with `~2` on the second declaration of one name, `handle~2/if#0/then`.
 Match places across readings by `at`; line numbers move with every edit. A
 file the story cannot place has its path alone as `at`.
 
-The answer fits a page. It is drawn at the finest level that fits in 5,000
-characters — every step, then steps with other workspace packages passed
-through, then declarations, files, packages — and the header names the level
-and how long the next one down would be. A short test comes back step by step,
-with a key for the marks and each step's branches and loops drawn as the code
-nests them:
+The whole answer, its header and key included, is under 5,000 characters. It is
+drawn at the finest level that fits — every step, then steps with other
+workspace packages passed through, then declarations, files, packages — and the
+header names the level and how long the answer would be one level down. What
+was said before the first step gives way first, counted as `» and 12 more
+lines`. When even the coarsest level does not fit, it is cut, and ends in `…
+and 40 more files`. `--whole` prints every step and the lines cut before the
+first one, at any length. `--format json` is drawn at the same level and is
+never cut. A short test comes back step by step, with a key for the marks and
+each step's branches and loops drawn as the code nests them:
 
 ```text
   1  Cart/removeItem  cart.ts:13-23
@@ -204,7 +208,12 @@ The answer prints a key for its marks. What the key leaves out:
 - `» text` under a step is a line the code emitted at that step: a `console`
   line as `console.log …`, an Eyes entry as `eyes …` with a query's arguments
   and what it found, a `vae` announcement as `vae …`. `» handed a=1, b=ref2
-  Object` is what the function was bound to on entry, and `» holds …` what a
+  Object` is what the function was bound to on entry, `» gave total=12` and
+  `» threw parse=RangeError 'no *'` a primitive its own `return` gave and what
+  its own `throw` threw, once a test for each value, a callback under the
+  name the walk gives it (`gave f/map.arg0=2`) and an `async` function's
+  `return p` of a promise not at all, where `return await p` is said, and
+  `» holds …` what a
   module's top level declared: at its step when the test loaded it, in the
   header for every test that goes through it when it loaded with the file. One ref is one object everywhere in
   the run: the same ref at two steps is the same value handed on. Lines
@@ -262,8 +271,54 @@ compare  src/checkout.test.ts > saves the total it charges
 - *nothing separates the sides* means the difference is in a value no line
   prints, or in code that is not instrumented. Add a `console.log` of the value
   you suspect in the code under test, not in the test, record both sides again,
-  and compare again. *in the files compared* after it means a file was left
-  out, and that file may still hold the difference.
+  and compare again.
+- *cannot tell* means nothing separates the sides in what was compared, and a
+  file was left out or a story is incomplete. The difference may be there.
+
+### Every case of a run
+
+Labels with no `--name` compare every case that has a reading under each.
+`--file` and `--project` narrow it. To see what a change does under tests that
+stay green, record the test files as they are, then with the changed files
+served at their base text by `variance janus`:
+
+```bash
+VARIANCE_AUTHORITY_STORY=head yarn vitest run src/pay.test.ts
+VARIANCE_AUTHORITY_STORY=base variance janus --since origin/main --file src/pay.ts -- yarn vitest run src/pay.test.ts
+variance story --compare head,base
+```
+
+```text
+compare  4 cases with a reading under head and base
+  2 parted, nothing separates 1, cannot tell 1
+  one reading on a side in 4 cases: what differs there may be a run that went another way, not the side
+
+  cannot tell, because nothing separates the sides in what was compared:
+    1 case left out src/pay.ts, run at a text whose regions the record cannot name
+
+  2 cases, none threw
+    only under head: said » handed rate=2, total=10
+    only under base: said » handed rate=1, total=10
+    variance story --file src/pay.test.ts --name charges --compare head,base
+```
+
+- An entry is the cases whose first listed difference is the same. Its last
+  line opens one of them, with everything that separates its sides.
+- *none threw* means no assertion reacted to the difference in those cases.
+  Whether one should have is yours to judge. *the end of 1 not seen* means the
+  recorder did not see how that case ended, so it may have thrown.
+- *cannot tell* is not *nothing separates*: a file was left out, or the story is
+  incomplete, and the difference may be there.
+- *an incomplete story* under an entry means a side lost part of its run, so what
+  it lacks may have run. Read that case before you act on the entry.
+- After you edit the code, record under a new label. A label keeps its earlier
+  readings, and what differs among them is left out.
+- *no reading under* counts cases one label ran and the other did not. They are
+  not compared.
+- With *one reading on a side*, record both labels again before you act on an
+  entry: a time or a random value parts every case that is handed one.
+- A runner whose build reads files below Node, such as Rstest, is not served by
+  `janus`, so it has no base side to record this way.
 
 The step before another is where the test came from, not always its caller.
 The recording keeps which code ran, not calls and returns, so no step names a

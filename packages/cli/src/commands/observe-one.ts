@@ -11,7 +11,8 @@ import { settle, type BaselineKey, type Settlement } from '@variance-authority/r
 import type { ComparedPixels } from '@variance-authority/png';
 import { again } from './again.js';
 import { alone } from './alone.js';
-import { keyFor, type Collected, type PlannedSubject } from './collector.js';
+import type { Collected, PlannedSubject } from './collector.js';
+import { keyFor } from './plan.js';
 import { liveIgnores, scopedTo } from './ignores.js';
 import { images } from './images.js';
 import {

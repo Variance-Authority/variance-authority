@@ -1,7 +1,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { FileSet, Link, Tool, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
 import { entryPoints, nextPage, pageAt, pageOf, paged, refusalFor, spellingOf } from '@variance-authority/mcp/tools';
-import type { NameHit } from '@variance-authority/sense';
+import { dispatchNotes, type NameHit } from '@variance-authority/sense';
 import { startPointNeeded } from './area.js';
 import { atLine, chainsEnd, ownSteps } from './format.js';
 import { foundOf, type Found } from './discover-names.js';
@@ -89,6 +89,8 @@ interface Operand {
   readonly lines?: (file: string) => readonly number[];
   /** What the set could not read, so a set short of files says so. */
   readonly unread?: string;
+  /** The files a call may reach it from by dispatch, which no import shows; a walk to one file only. */
+  readonly dispatch?: readonly string[];
 }
 
 const counted = (count: number): string => `${count} ${count === 1 ? 'file' : 'files'}`;
@@ -156,7 +158,7 @@ function holesOf(tree: Tree, files: ReadonlySet<string>, along: boolean, said: s
  * Against the imports, `file#name` for a file the tree holds starts at the
  * imports of that name rather than at the file.
  */
-function reach(term: string, tree: Tree, along: boolean, root: string | undefined, out: boolean): Operand {
+function reach(term: string, tree: Tree, along: boolean, root: string | undefined, out: boolean, shell?: string): Operand {
   if (!along) {
     const named = nameOf(term);
     if (named.name !== undefined && tree.has(named.spec)) return reachingName(term, named.spec, named.name, tree, root, out);
@@ -187,6 +189,7 @@ function reach(term: string, tree: Tree, along: boolean, root: string | undefine
     },
     lines: () => [],
     ...(holes === undefined ? {} : { unread: holes }),
+    ...(along || out || root === undefined || !tree.has(term) ? {} : { dispatch: dispatchNotes(root, term, shell) }),
   };
 }
 
@@ -329,7 +332,7 @@ function operandsOf(input: Readonly<Record<string, unknown>>, tree: Tree, invoca
     const key = (name: string): string => (prefix === '' ? name : `${prefix}${name[0]!.toUpperCase()}${name.slice(1)}`);
     const operands: Operand[] = [];
     for (const term of listArg(input, key('from'))) operands.push(reach(term, tree, true, root, prefix !== ''));
-    for (const term of listArg(input, key('to'))) operands.push(reach(term, tree, false, root, prefix !== ''));
+    for (const term of listArg(input, key('to'))) operands.push(reach(term, tree, false, root, prefix !== '', invocation?.shell));
     for (const written of listArg(input, key('imports'))) operands.push(importsOf(written, tree, found, root));
     const declares = textArg(input, key('declares'));
     if (declares !== undefined) operands.push(declaresOf(declares, tree, found()));
@@ -437,6 +440,7 @@ function answered(input: Readonly<Record<string, unknown>>, invocation: ToolInvo
   // One index answers every name set, so a note two sets share is said once.
   const notes = [...new Set([...kept, ...out].flatMap((operand) => (operand.unread === undefined ? [] : [operand.unread])))];
   const unread = [...notes];
+  notes.push(...new Set(kept.flatMap((operand) => operand.dispatch ?? [])));
 
   const matched = new Map<string, Evidence[]>();
   if (text !== undefined && answer.length > 0) {

@@ -33,7 +33,7 @@ export { refreshDependencyLexiconNative, queryDependencyLexiconNative, dependenc
  * alternative is a caller carrying its own extension list that drifts from this
  * one the first time a language is added.
  */
-export { CODE_EXTENSIONS, LANGUAGES, READABLE, languageOf, grainOf, readsMembers, type LanguageId } from './language.js';
+export { CODE_EXTENSIONS, LANGUAGES, READABLE, languageOf, grainOf, membersReadOf, readsMembers, type LanguageId } from './language.js';
 
 /**
  * One module's component index, read off its tree: where each component it
@@ -114,7 +114,7 @@ export { classifyNames, type ClassifiedNames } from './classify-names.js';
 export { classifiedAreas, type AreasAsked, type ClassifiedAreas, type RankedArea } from './classified-areas.js';
 export { packageOwner, pathKinds, type PathKind, type PathKinds, type SourceTrees } from './package-owner.js';
 export { isTestPath } from './test-path.js';
-export { fileSizes, matchesGlob, sourceScope, type FileSize, type SourceScope } from './source-scope.js';
+export { fileSizes, matchesGlob, scopeDirectory, sourceScope, type FileSize, type SourceScope } from './source-scope.js';
 
 export {
   packagesAround,
@@ -185,12 +185,14 @@ export {
 export { restrictedChains, type ChainViolation } from './restrictions-transitive.js';
 export {
   codeMapPage,
+  codeRoles,
   declaredRoles,
   packageLayers,
   prepareCodeMap,
   shippedFiles,
   type CodeMapRead,
   type PreparedCodeMap,
+  type RolesAsk,
 } from './code-map.js';
 export {
   type NativeOrientPackageLayer as PackageLayer,
@@ -205,6 +207,7 @@ export {
   type NativeDeclaredRoleFinding as DeclaredRoleFinding,
   type NativeOrientShipped as ShippedFiles,
 } from './native-orient.js';
+export type { NativeOrientRole as CodeRole, NativeOrientRoles as CodeRoles, NativeOrientRoot as CodeRoot } from './native-orient-roles.js';
 export { loadedUnprobed, modulePath } from './module-path.js';
 export { checkoutListing, checkoutPath, commonDirectory, existedAt, existingAt, filesNamed, type CheckoutListing, type CheckoutPath } from './checkout-path.js';
 export { passedAt, type PassedAt } from './passed-at.js';
@@ -220,6 +223,7 @@ export {
   pathsThrough,
   prepareJourneys,
   testCompositions,
+  testGroups,
   testsRan,
   type SuiteJourneyMap,
   type JourneysAround,
@@ -260,6 +264,11 @@ export {
   type NativeTestComposition as TestComposition,
   type NativeTestRan as TestRan,
 } from './native-journeys.js';
+export {
+  type NativeJourneyPart as JourneyPart,
+  type NativeTestGroup as TestGroup,
+  type NativeTestGroups as TestGroups,
+} from './native-test-groups.js';
 
 export { gitDigests } from './tree.js';
 export { seedPaths } from './files.js';
@@ -282,15 +291,12 @@ export {
   exportLine,
   encodeHelpStore,
   importersOf,
-  memberDeclarationsOf,
-  membersOn,
   namesFilterOf,
   readHelp,
   sourcePublicationIdentity,
   reusableHelpPublication,
   ripgrepNative,
   type Alias,
-  type ContainerMember,
   type EncodedStore,
   type ExportedDeclaration,
   type Grepped,
@@ -299,8 +305,6 @@ export {
   type HelpEntry,
   type HelpReading,
   type ImportAsked,
-  type MemberDeclarations,
-  type MemberSite,
   type NameHit,
   type NamesFound,
   type PublishOpening,
@@ -312,7 +316,8 @@ export {
   type StorePackage,
   type StoreUse,
 } from './help-reading.js';
-export { answerGaps, answerSymbol, answerUses, type NameAnswer, type NameAsked } from './native-names.js';
+export { memberDeclarationsOf, membersOn, type ContainerMember, type MemberDeclarations, type MemberSite } from './help-members.js';
+export { answerGaps, answerSymbol, answerUses, dispatchNotes, type NameAnswer, type NameAsked } from './native-names.js';
 export {
   openSourceTree,
   sourceTreeOf,

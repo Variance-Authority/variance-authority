@@ -28,8 +28,10 @@ use std::collections::HashSet;
 
 use oxc_ast::ast::*;
 use oxc_ast::AstKind;
+
+use crate::walk::guarded::{bare, method_of};
 use oxc_ast_visit::{walk, Visit};
-use oxc_semantic::{Semantic, SemanticBuilder};
+use oxc_semantic::{Scoping, Semantic, SemanticBuilder};
 
 /// Each method that sends a function's source to a page, and the argument it sends.
 ///
@@ -58,15 +60,21 @@ pub const CROSSINGS: [(&str, usize); 8] = [
 /// Scope analysis is built only for a module that names a function at a
 /// crossing call; most modules write theirs at the call or cross nothing.
 pub fn crossing<'a>(program: &'a Program<'a>) -> HashSet<(u32, u32)> {
+    scoped(program).0
+}
+
+/// [`crossing`], with the program's scopes when it built them.
+pub fn scoped<'a>(program: &'a Program<'a>) -> (HashSet<(u32, u32)>, Option<Scoping>) {
     let mut sites = Sites { found: HashSet::new(), named: false, semantic: None };
     sites.visit_program(program);
     if !sites.named {
-        return sites.found;
+        return (sites.found, None);
     }
     let built = SemanticBuilder::new().with_build_nodes(true).build(program);
     let mut sites = Sites { found: sites.found, named: false, semantic: Some(&built.semantic) };
     sites.visit_program(program);
-    sites.found
+    let found = sites.found;
+    (found, Some(built.semantic.into_scoping()))
 }
 
 struct Sites<'s, 'a> {
@@ -94,30 +102,9 @@ impl<'a> Visit<'a> for Sites<'_, 'a> {
 
 /// The argument a crossing call sends, when the call is one.
 fn sent<'b, 'a>(call: &'b CallExpression<'a>) -> Option<&'b Expression<'a>> {
-    let method = match bare(&call.callee) {
-        Expression::StaticMemberExpression(it) => it.property.name.as_str(),
-        Expression::ComputedMemberExpression(it) => match &it.expression {
-            Expression::StringLiteral(name) => name.value.as_str()?,
-            _ => return None,
-        },
-        _ => return None,
-    };
+    let (_, method) = method_of(&call.callee)?;
     let (_, index) = CROSSINGS.iter().find(|(name, _)| *name == method)?;
     call.arguments.get(*index)?.as_expression()
-}
-
-/// The expression under parentheses and type assertions, which cross with it.
-fn bare<'b, 'a>(mut expression: &'b Expression<'a>) -> &'b Expression<'a> {
-    loop {
-        expression = match expression {
-            Expression::ParenthesizedExpression(it) => &it.expression,
-            Expression::TSAsExpression(it) => &it.expression,
-            Expression::TSSatisfiesExpression(it) => &it.expression,
-            Expression::TSNonNullExpression(it) => &it.expression,
-            Expression::TSTypeAssertion(it) => &it.expression,
-            _ => return expression,
-        };
-    }
 }
 
 fn function_span(expression: &Expression) -> Option<(u32, u32)> {

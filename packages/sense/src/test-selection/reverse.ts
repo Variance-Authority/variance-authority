@@ -129,10 +129,24 @@ export interface CoveringOptions {
   /**
    * The file graph. A region that ran only while its module evaluated names
    * the cases whose files import the module through it ({@link
-   * ExecutionBlock.loaded}); without it those cases are not named, and
-   * {@link ranWhileLoading} says the list is short.
+   * ExecutionBlock.loaded}); without it or {@link CoveringOptions.loadedBy}
+   * those cases are not named, and {@link ranWhileLoading} says the list is
+   * short.
    */
   readonly relations?: Relations;
+  /**
+   * The test files the record says loaded the module asked about
+   * (`testFilesLoadingFromView`). Their cases are named on a region that ran
+   * while it evaluated, in place of those the file graph names; absent or
+   * empty leaves the graph to name them. A file that mocks the module is none.
+   */
+  readonly loadedBy?: readonly string[];
+  /**
+   * The test files the record says loaded one region while its module
+   * evaluated (`testFilesLoadingFromView` asked of the region). They stand in
+   * for {@link CoveringOptions.loadedBy} on that region; empty leaves it the module's.
+   */
+  readonly loadedIn?: (block: ExecutionBlock) => readonly string[];
   /** The cases {@link coveringTestsInFile} names, whose ranges fold over what is left; absent keeps every case. */
   readonly keep?: (test: CoveringTest) => boolean;
 }
@@ -170,22 +184,23 @@ export function coveringTests(
 ): readonly CoveringTest[] {
   const module = index.modules.find((candidate) => candidate.file === target.file);
   if (module === undefined) return [];
-  const blocks = blocksOfTarget(ownedBlocks(index, module, options.relations), target);
-  return withLoaders(testsForBlocks(index, blocks), blocks, loadersOf(index, module.file, options.relations));
+  const blocks = blocksOfTarget(ownedBlocks(index, module, options.relations, options.loadedBy), target);
+  return withLoaders(testsForBlocks(index, blocks), blocks, loadersAt(index, module.file, options)(blocks));
 }
 
 /**
  * Whether the region a target names ran while its module evaluated.
  *
- * The cases that loaded it are named only through the file graph, so a reader
- * that asked {@link coveringTests} without one holds a list that may be short,
+ * The cases that loaded it are named only through the file graph and the
+ * record's loaders, so a reader that asked {@link coveringTests} without them
+ * holds a list that may be short,
  * and this is how it finds out. An empty list and a region that only ran
  * during load are opposite answers to *did anything go here*. With a graph, a
  * run the graph lays to a mock alone does not count: see `loadOwned`.
  */
 export function ranWhileLoading(index: ExecutionIndex, target: SourceTestTarget, options: CoveringOptions = {}): boolean {
   const module = index.modules.find((candidate) => candidate.file === target.file);
-  return module !== undefined && blocksOfTarget(ownedBlocks(index, module, options.relations), target).some((block) => block.loaded === true);
+  return module !== undefined && blocksOfTarget(ownedBlocks(index, module, options.relations, options.loadedBy), target).some((block) => block.loaded === true);
 }
 
 /**
@@ -204,7 +219,7 @@ export function stoppedBefore(
 ): readonly ExecutionTest[] | undefined {
   const module = index.modules.find((candidate) => candidate.file === target.file);
   if (module === undefined) return undefined;
-  return outside(index, stoppedIn(index, module, options.relations), blocksOfTarget(ownedBlocks(index, module, options.relations), target));
+  return outside(index, stoppedIn(index, module, options.relations), blocksOfTarget(ownedBlocks(index, module, options.relations, options.loadedBy), target));
 }
 
 /** Find named tests for every indexed source line, grouped into equal adjacent ranges. */
@@ -215,9 +230,9 @@ export function coveringTestsInFile(
 ): readonly SourceTestRange[] {
   const module = index.modules.find((candidate) => candidate.file === file);
   if (module === undefined) return [];
-  const loaders = loadersOf(index, file, options.relations);
+  const loaders = loadersAt(index, file, options);
   const stopped = stoppedIn(index, module, options.relations);
-  const blocksOwned = ownedBlocks(index, module, options.relations);
+  const blocksOwned = ownedBlocks(index, module, options.relations, options.loadedBy);
 
   const boundaries = new Set<number>();
   for (const block of blocksOwned) {
@@ -233,7 +248,7 @@ export function coveringTestsInFile(
     const endLine = lines[at + 1]! - 1;
     const blocks = blocksChargedAt(blocksOwned, startLine);
     if (blocks.length === 0) continue;
-    const named = withLoaders(testsForBlocks(index, blocks), blocks, loaders);
+    const named = withLoaders(testsForBlocks(index, blocks), blocks, loaders(blocks));
     const tests = options.keep === undefined ? named : named.filter(options.keep);
     const loaded = blocks.some((block) => block.loaded === true);
     const short = outside(index, stopped, blocks);
@@ -297,29 +312,51 @@ function sameTests(left: readonly CoveringTest[], right: readonly CoveringTest[]
 }
 
 /**
- * The cases whose files import this module, by the file graph.
- *
- * `affectedBy` is the owner: it walks the edges the scan read and leaves out a
- * file whose mocks cut every trail, which is the reading the
- * file-grain selector gives the same module. Absent without a graph, and when
- * the graph does not hold the module, because then it cannot say who imports
- * it and an empty list would say nobody does. Absent too when the graph names
- * none of the recorded cases: the flag is only ever set inside a case's run, so
- * somebody loaded the module, and a graph that finds nobody did not see how —
- * a page-side module a browser spec reached through the page, not an import.
+ * The cases whose files loaded this module: the record's `loadedBy` where it names any, a spec that reached it
+ * through a page included, and a file that shared a realm another loaded it in too; otherwise the importers
+ * `affectedBy` walks. Absent when neither names a recorded case: the flag is set only inside a case's run.
  */
 export function loadersOf(
   index: ExecutionIndex,
   file: string,
   relations: Relations | undefined,
+  loadedBy: readonly string[] = [],
 ): readonly CoveringTest[] | undefined {
-  if (relations === undefined) return undefined;
-  const affected = affectedBy(relations, [file], { through: RUNTIME_EDGES });
-  if (affected.missing.length > 0) return undefined;
-  const files = new Set(affected.files);
+  // A file that mocks the module ran the mock, so its load is not the module's, as `loadOwned` disowns it.
+  const files = loadedBy.length > 0
+    ? new Set(loadedBy.filter((one) => relations?.shadows.get(one)?.includes(file) !== true))
+    : importersOf(relations, file);
+  if (files === undefined) return undefined;
   const loaders = index.tests.filter((test) => files.has(test.file));
   if (loaders.length === 0) return undefined;
   return sortTests(loaders.map((test) => ({ ...test, distance: 0, loaded: true as const })));
+}
+
+/** The loaders of the regions among `blocks` that ran during load: each one's own loaded set, or the module's. */
+function loadersAt(
+  index: ExecutionIndex,
+  file: string,
+  options: CoveringOptions,
+): (blocks: readonly ExecutionBlock[]) => readonly CoveringTest[] | undefined {
+  const whole = loadersOf(index, file, options.relations, options.loadedBy);
+  const own = options.loadedIn;
+  if (own === undefined) return () => whole;
+  return (blocks) => {
+    const byId = new Map<string, CoveringTest>();
+    for (const block of blocks) {
+      if (block.loaded !== true) continue;
+      const set = own(block);
+      for (const test of (set.length > 0 ? loadersOf(index, file, options.relations, set) : whole) ?? []) byId.set(test.id, test);
+    }
+    return byId.size === 0 ? undefined : sortTests([...byId.values()]);
+  };
+}
+
+/** The files that import `file` at run time; absent when the graph is, or does not hold it. */
+export function importersOf(relations: Relations | undefined, file: string): ReadonlySet<string> | undefined {
+  if (relations === undefined) return undefined;
+  const affected = affectedBy(relations, [file], { through: RUNTIME_EDGES });
+  return affected.missing.length > 0 ? undefined : new Set(affected.files);
 }
 
 /** Callers first, then the loaders of any region among `blocks` that ran during load. */

@@ -447,16 +447,14 @@ pub(super) fn resolve_all(
                             reached.candidates.extend(resolvers.alias_candidates(root, &from, &request.value, requests));
                             resolvers.resolve_from(root, &from, &request.value, known, requests, &mut reached.candidates).into_iter().collect()
                         },
-                        _ => world.resolve(language, file, &request.value, request.item),
+                        _ => world.resolve(language, file, &request.value, request.item, &mut reached.candidates),
                     };
                     let mut landed = landed.into_iter();
                     reached.first.push(landed.next().unwrap_or_default());
                     reached.more.extend(landed.map(|file| (index as u32, file)));
                 }
-                if matches!(language, Language::Module | Language::Style) {
-                    reached.candidates.sort_unstable();
-                    reached.candidates.dedup();
-                }
+                reached.candidates.sort_unstable();
+                reached.candidates.dedup();
                 reached
             }))
             .collect()

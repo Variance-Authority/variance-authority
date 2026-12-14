@@ -32,12 +32,14 @@ import type { AskedLine, FileDeclarations, LineHeld } from './orient.js';
 import type { NativeCasesEntered, NativeDependencyLexicon, NativeExternalOrientation, NativeOrientation, NativeOrientMapListing, NativeOrientMaps } from './native-orient.js';
 import type { NativeCommitTexts } from './native-commit-text.js';
 import type { NativeMainlineKept } from './native-mainline-kept.js';
+import type { NativeMemoryCeiling } from './memory-ceiling.js';
 import type { NativePaths } from './package-owner.js';
 import type { NativeSourceIndexes } from './native-source-index.js';
 import type { NativeDistill } from './native-distill.js';
 import type { NativeSaid } from './native-said.js';
 import type { NativeRunCrossingsFold } from './native-run-crossings.js';
 import type { NativeJourneys, NativeJourneysListing } from './native-journeys.js';
+import type { NativeScopeAsk, NativeScopeRead } from './native-scope.js';
 import type { NativeRecords } from './native-record.js';
 import type { NativeCheckouts } from './native-checkout.js';
 import type { NativeModuleReaders, NativeModuleReferences, NativeModuleVerdict } from './native-module-reads.js';
@@ -165,7 +167,7 @@ export interface NativeAttemptsRun {
   ran?: string[] | undefined;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**
@@ -342,6 +344,8 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   caseCutApart?(index: readonly NativeCaseRegion[], snapshot: readonly NativeCaseRegion[]): boolean;
   /** Read a run's case journals for the case index a reporter lays. */
   openCaseJournals?(directory: string, root: string): NativeCaseJournals;
+  /** The functions under folders in journey files, longest first, cut at `rows`, and the counts of what was not read: `native/src/journey_scope.rs`. */
+  scopeFunctions?(ask: NativeScopeAsk): NativeScopeRead;
   /** A journey file cut down to the changed modules, with cases only on the regions the change can ask about. */
   projectJourneys?(file: string, changed: NativeJourneyChange[]): NativeJourneyProjection;
   /** The test files a change needs, read off a journey file and the file graph; unsorted. */

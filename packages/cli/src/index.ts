@@ -63,7 +63,8 @@ export {
 export type { ExitCode, ReviewableReport } from './exit.js';
 
 export { run } from './commands/run.js';
-export { collectorPath, loadCollector, matchesGlob, planList, planStorybook } from './commands/collector.js';
+export { collectorPath, loadCollector, matchesGlob } from './commands/collector.js';
+export { planList, planStorybook } from './commands/plan.js';
 export { readCliRunReport, writeCliRunReport } from './commands/run-report.js';
 export { recordOf } from './commands/record.js';
 export { settle } from '@variance-authority/raster';

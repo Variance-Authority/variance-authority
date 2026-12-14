@@ -38,11 +38,9 @@ You review images. Two separate things are involved in producing one:
   bytes of every resource the subtree references, fetched with the page's own
   `fetch` against the server that served them. It is the input to a paint, and
   it is not stored as the baseline.
-- The **baseline** is an **image**. The Vitest process paints that reading into
-  a PNG, and the approved PNG is what the next run compares against. It is
-  stored with a JSON sidecar recording the renderer identity that painted it and
-  the per-component hashes of the reading, which is what lets a later diff rank
-  regions by which component's own content changed.
+- The directory store keeps an approved **image** as lossless WebP. Its
+  JSON sidecar records the renderer identity and the component hashes
+  used to explain a difference.
 
 Reading the mount rather than screenshotting the tab is what lets the same
 subject be painted again later and compared byte for byte, and what lets the
@@ -56,7 +54,7 @@ would normally assert on must already resolve.
 Install the integration and the Chromium binary that paints the baseline:
 
 ```bash
-npm install --save-dev @variance-authority/vitest-browser vitest-browser-react
+npm install --save-dev @variance-authority/vitest-browser vitest-browser-react @vitest/browser-playwright
 npx playwright install chromium
 ```
 
@@ -73,9 +71,10 @@ plugin is what registers that command. Without it, `variance()` throws with an
 error that names the missing plugin.
 
 ```ts
-// vitest.config.ts
+// vitest.config.mts
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { playwright } from '@vitest/browser-playwright';
 import { variancePlugin } from '@variance-authority/vitest-browser/node';
 
 export default defineConfig({
@@ -83,7 +82,7 @@ export default defineConfig({
   test: {
     browser: {
       enabled: true,
-      provider: 'playwright',
+      provider: playwright(),
       instances: [{ browser: 'chromium' }],
     },
   },
@@ -107,11 +106,11 @@ builds its own command map and you want to decide when the browser closes.
 
 ### Commit the baselines
 
-The baseline directory is tracked, ordinary files, and it is how CI finds the
-approved state. A run that cannot read what the last run wrote does not fail —
-it reports every subject `new` and records whatever is on screen. If your
-repository ignores `.variance/`, exclude its contents rather than the directory
-so git still descends into it:
+Commit the approved image and metadata so CI can find them. A missing
+baseline gives `new`. By default it remains unapproved until you request
+an update. Check the configured path if many subjects unexpectedly appear
+as `new`. If the repository ignores `.variance/`, exclude its contents
+while keeping the baseline directory.
 
 ```gitignore
 .variance/*
@@ -141,7 +140,7 @@ import { assertUnchanged, variance } from '@variance-authority/vitest-browser';
 import { SaveButton } from './SaveButton';
 
 test('save button, disabled', async () => {
-  const screen = render(<SaveButton disabled />);
+  const screen = await render(<SaveButton disabled />);
   await expect.element(screen.getByRole('button')).toBeVisible();
 
   assertUnchanged(await variance(screen.container, { subjectId: 'save-button/disabled' }));
@@ -240,28 +239,36 @@ it asserts exactly what its name says.
 
 ## Run the first review loop
 
-```bash
-npx vitest run
-```
-
-The first run has nothing to compare against, so the subject reports `new` and
-the assertion fails. Approve it the way you approve the snapshots in the same
-suite:
+These commands assume the example above is the only test in
+`SaveButton.test.tsx`. The first run should fail with
+`save-button/disabled: new` when there is no baseline.
 
 ```bash
-npx vitest run -u
+npx vitest run SaveButton.test.tsx
 ```
 
-That promotes the image this run already painted — not a fresh one — so the
-bytes that became the baseline are the bytes the run produced. Open the PNG it
-wrote before you commit it. Run the suite again and the subject reports
-`unchanged`.
+Inspect the disabled button in the browser and check which tests ran.
+With the default plugin settings, `-u` takes a **fresh capture** and updates
+snapshots across the selected tests. Limit the command to the intended
+file and test name.
 
-`--update` reaches every selected test and adopts what `variance accept --all`
-adopts: every changed candidate, whatever identity painted its baseline. Set
-`accept: false` on the plugin to keep baselines out of `--update` altogether, or
-`accept: true` for a job whose whole purpose is to write them, which adopts
-every image it painted.
+```bash
+npx vitest run SaveButton.test.tsx -t 'save button, disabled' -u
+```
+
+**The update can still fail the assertion.** The plugin returns the verdict
+it saw before writing. Check the failure and inspect the new `.webp` and
+`.json` under `.variance/baselines`. If the files are missing or the state
+is wrong, investigate before committing. Verify the same test without `-u`.
+
+```bash
+npx vitest run SaveButton.test.tsx -t 'save button, disabled'
+```
+
+Expect `unchanged` and a passing assertion. An explicit plugin option
+overrides Vitest's flag. `accept: false` prevents promotion even with `-u`,
+and `accept: true` enables it even on a normal run. Remove that override
+before checking a baseline.
 
 ## Read a failure
 
@@ -280,11 +287,9 @@ digest of the document it was painted from.
 
 ## Make CI judge a baseline you approved locally
 
-A baseline is filed under the **renderer identity** that painted it: the
-renderer and its engine build, the OS and architecture, the device scale factor,
-the fonts the renderer actually had, and digests of the stabilization and raster
-settings it used. It is recorded in the `.json` beside the `.png`, and the
-path names only the engine.
+The `.json` beside the approved `.webp` records the renderer and engine
+build, platform and architecture, scale factor, fonts and rendering
+settings. The default path names the engine.
 
 This is why the tab's own screenshot is not used. A live screenshot has nothing
 behind it that records which machine, which scale and which font stack produced
@@ -296,10 +301,9 @@ subject names the fields that moved as the cause of its change — rather than
 reporting a day of changed pixels nobody caused. Two ways to get a verdict about
 your code instead of the machine:
 
-- **Approve on the machine that judges.** Run the suite with `-u` in the CI
-  image, commit what it wrote, and every later CI run compares against a
-  baseline its own identity painted. Running the same suite on your laptop then
-  names the machine as the cause of every change those subjects report.
+- **Approve on the machine that judges.** Use the [scoped update](#run-the-first-review-loop)
+  inside the CI image. Inspect the fresh capture and metadata before you
+  commit them. A run on your laptop may still show differences.
 - **Point every run at one renderer.** Pass `renderer` to the plugin — any
   `Renderer`, including one `connectRenderer` from
   `@variance-authority/remote/renderer` opens against a pinned machine running

@@ -41,8 +41,8 @@ export function useProvesEnvironment(): void {
  * `unfinished` records the file's run as one that did not finish, and each of
  * `also` is one more test of the file, by its name and its check.
  */
-export function records(name: string, check: string, { file, exit, unbrokenOnly = false, unfinished = false, args = [], also = [] }: { file?: string; exit?: number; unbrokenOnly?: boolean; unfinished?: boolean; args?: readonly string[]; also?: readonly (readonly [string, string])[] } = {}): string[] {
-  return [process.execPath, RECORDER, '--name', name, ...also.flatMap(([other, its]) => ['--also', other, its]), ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(unbrokenOnly ? ['--unbroken-only'] : []), ...(unfinished ? ['--unfinished'] : []), check, ...args];
+export function records(name: string, check: string, { file, exit, unbrokenOnly = false, unfinished = false, args = [], also = [], suite }: { file?: string; exit?: number; unbrokenOnly?: boolean; unfinished?: boolean; args?: readonly string[]; also?: readonly (readonly [string, string])[]; suite?: string } = {}): string[] {
+  return [process.execPath, RECORDER, '--name', name, ...also.flatMap(([other, its]) => ['--also', other, its]), ...(file === undefined ? [] : ['--file', file]), ...(exit === undefined ? [] : ['--exit', String(exit)]), ...(unbrokenOnly ? ['--unbroken-only'] : []), ...(unfinished ? ['--unfinished'] : []), ...(suite === undefined ? [] : ['--suite', suite]), check, ...args];
 }
 
 const MANY = Array.from({ length: 21 }, (_, at) => `f${String(at).padStart(2, '0')}`);
@@ -57,14 +57,16 @@ export const SOURCES: Record<string, string> = {
   'test/broken.check.mjs': 'process.exit(1);\n',
   // A test that waits on `ready`: emptied, it never returns true.
   'test/wait.check.mjs': "import { ready } from '../src/ready.mjs';\nwhile (!ready()) {}\n",
-  // A test that reads `ready` in its first runs, as many as its second argument says, and on every later one stalls before it reads anything. A shared run, which the plan in its environment names, is not counted: it starts beside the unbroken runs, and which of them came third would decide which stalls.
+  // A test that calls `ready` in its first runs, as many as its second argument says, and on every later one stalls before it reads anything. A shared run, which the plan in its environment names, is not counted: it starts beside the unbroken runs, and which of them came third would decide which stalls.
   'test/stall.check.mjs':
-    "import { openSync } from 'node:fs';\nimport { join } from 'node:path';\nconst [dir, reads] = process.argv.slice(2);\nlet run = 0;\nif (process.env.VARIANCE_AUTHORITY_BREAKS === undefined) for (;; run += 1) {\n  try {\n    openSync(join(dir, String(run)), 'wx');\n    break;\n  } catch {}\n}\nif (run >= Number(reads)) setInterval(() => {}, 1000);\nelse await import('../src/ready.mjs');\n",
+    "import { openSync } from 'node:fs';\nimport { join } from 'node:path';\nconst [dir, reads] = process.argv.slice(2);\nlet run = 0;\nif (process.env.VARIANCE_AUTHORITY_BREAKS === undefined) for (;; run += 1) {\n  try {\n    openSync(join(dir, String(run)), 'wx');\n    break;\n  } catch {}\n}\nif (run >= Number(reads)) setInterval(() => {}, 1000);\nelse (await import('../src/ready.mjs')).ready();\n",
   // One more function than one ask breaks, each on its own line, and a test that calls them all.
   'src/many.mjs': MANY.map((name) => `export function ${name}() { return 0; }\n`).join(''),
   'test/many.check.mjs': `import * as many from '../src/many.mjs';\n${MANY.map((name) => `many.${name}();\n`).join('')}`,
   // A branch the test enters and does not assert, and a continuation it does.
   'src/sign.mjs': 'export function sign(n) {\n  if (n < 0) {\n    return -1;\n  }\n  return 1;\n}\n',
+  // A test that reaches `sign`'s condition and does not take it.
+  'test/sign-skips.mjs': "import { sign } from '../src/sign.mjs';\nif (sign(5) !== 1) process.exit(1);\n",
   'test/sign.check.mjs': "import { sign } from '../src/sign.mjs';\nsign(-2);\nif (sign(5) !== 1) process.exit(1);\n",
   // Two callbacks the walk names alike: the test reads what the first returns, and only how many the second does.
   'src/both.mjs': 'export function both(xs) {\n  const up = xs.map((x) => x + 1);\n  const down = xs.map((x) => x - 1);\n  return up[0] + down.length;\n}\n',
@@ -104,7 +106,7 @@ const ENTERED: Readonly<Record<string, Readonly<Record<string, readonly number[]
   'src/twin.mjs': { 'twin entry': [8], 'twin/map.arg0 entry': [8] },
   'src/many.mjs': Object.fromEntries(MANY.map((name) => [`${name} entry`, [3]])),
   'src/ready.mjs': { 'ready entry': [2, 6] },
-  'src/sign.mjs': { 'sign entry': [4], 'sign if#0/then': [4], 'sign if#0/after': [4] },
+  'src/sign.mjs': { 'sign entry': [4, 11], 'sign if#0/then': [4], 'sign if#0/after': [4, 11] },
   'src/total.mjs': { 'total entry': [0, 1] },
 };
 
@@ -132,9 +134,8 @@ export function snapshot(root: string): Record<string, string> {
  * `total` too, `waits` and `stalls` entered `ready`, `calls` entered each of `MANY`, and
  * `signs` entered `sign`, its `if` and what follows it, `maps both` entered `both` and its two callbacks, `calls noop` entered `noop`, and `twins` entered `twin` and its two callbacks. `extra` files are written beside them first.
  * Given `suites`, the checkout declares them and each holds that same record.
- * Each test `unasserted` names holds one attempt, a pass that ran no `expect`.
  */
-export async function recorded(extra: Readonly<Record<string, string>> = {}, suites: readonly string[] = [], unasserted: readonly string[] = []): Promise<string> {
+export async function recorded(extra: Readonly<Record<string, string>> = {}, suites: readonly string[] = []): Promise<string> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-proves-')));
   execFileSync('git', ['init', '--quiet', '--initial-branch', 'main'], { cwd: root, stdio: 'pipe' });
   const declared = suites.length === 0 ? {} : { 'variance.config.json': JSON.stringify({ suites: Object.fromEntries(suites.map((suite) => [suite, { kind: 'unit' }])) }) };
@@ -159,8 +160,9 @@ export async function recorded(extra: Readonly<Record<string, string>> = {}, sui
     { id: 'i', file: 'test/twin.check.mjs', name: 'twins' },
     { id: 'p', file: 'test/pair.check.mjs', name: 'pairs' },
     { id: 'r', file: 'test/mirror.check.mjs', name: 'mirrors' },
+    { id: 'k', file: 'test/sign.check.mjs', name: 'skips' },
   ];
-  const files = tests.map(({ file }) => file);
+  const files = [...new Set(tests.map(({ file }) => file))];
   const fileOf = (test: number) => tests[test]?.file ?? '';
   const modules = Object.entries(ENTERED).map(([file, entered]) => {
     const cut = sourceCut(SOURCES[file]!, join(root, file), 'presence')!;
@@ -189,8 +191,7 @@ export async function recorded(extra: Readonly<Record<string, string>> = {}, sui
     })),
   }, owners);
   writeFileSync(shard, withCaseSections(readFileSync(at), { index }));
-  const attempts = tests.filter(({ name }) => unasserted.includes(name)).map(({ id }) => ({ case: id, attempt: 1, ended: 'passed' as const, assertions: 0 }));
-  const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })), attempts } }]);
+  const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: files.map((file) => ({ file, complete: true })) } }]);
   writeFileSync(at, withCaseSections(readFileSync(at), sections));
   for (const suite of suites.slice(1)) {
     const into = testCoverageFile(root, { suite });

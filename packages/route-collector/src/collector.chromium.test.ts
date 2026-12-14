@@ -112,11 +112,20 @@ if (!BROWSER_AVAILABLE) {
 }
 
 chromium_('a run over routes', () => {
-  it('returns the plan the run computed, rather than inventing one', async () => {
+  it('returns the plan the run computed, each subject with the address declared for it', async () => {
     // The `list` arm's whole shape: the CLI plans from `subjects.ids` and the
     // collector says where each id lives. A collector that planned for itself
     // would make the config's ids decorative.
-    await expect(collector!.plan()).resolves.toEqual(PLAN);
+    const { subjects, ...rest } = await collector!.plan();
+    expect({ ...rest, subjects: subjects.map(({ address: _, ...planned }) => planned) }).toEqual(PLAN);
+
+    const paths = subjects.map(({ subject, address }) => [subject.id, address && new URL(address).pathname]);
+    expect(Object.fromEntries(paths)).toEqual({
+      'page/ready': '/ready',
+      'page/deferred': '/deferred',
+      'page/missing': undefined,
+      'page/prose': '/prose',
+    });
   });
 
   it('collects a served page as a document and a snapshot from one read', async () => {

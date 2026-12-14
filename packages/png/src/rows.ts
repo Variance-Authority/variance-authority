@@ -6,9 +6,9 @@
 import type { RowSpan } from '@variance-authority/raster';
 import type { PairedRows } from './align.js';
 import { edits, type Edit } from './edit-script.js';
-import { inPlace } from './in-place.js';
+import { forgivenOf, inPlace } from './in-place.js';
 import type { DecodedImage } from './mask.js';
-import { straddled } from './straddle.js';
+import { footRow, straddled } from './straddle.js';
 
 /**
  * A pairing of two columns of rows, and what it and position leave differing.
@@ -77,13 +77,23 @@ export function pairWords(
   // What each after row's pairing leaves differing, read once: the fractional
   // pass and the weighing both need it. A head or tail row is its own copy.
   const costs = new Int32Array(afterHeight);
-  const lift = afterHeight - beforeHeight;
+  const page = { before: { from: 0, to: beforeHeight }, after: { from: 0, to: afterHeight } };
   for (let y = 0; y < afterHeight; y += 1) {
     const from = initial.source[y]!;
-    const copied = (y < head && from === y) || (y >= afterHeight - tail && from === y - lift);
+    const copied = (y < head && from === y) || (y >= afterHeight - tail && from === footRow(page, y));
     costs[y] = from < 0 ? width : copied ? 0 : cost(from, y);
   }
-  const rows = inPlace(straddled(initial, was, now, beforeHeight, width, cost, costs), was, now, width, threshold, cost, costs);
+  const placed = inPlace(straddled(initial, was, now, beforeHeight, width, cost, costs), was, now, width, threshold, cost, costs);
+  // How much of what each band's foot pairs differs by more than the policy
+  // forgives: the reader's measure of whether the band was redrawn.
+  const forgiven = forgivenOf(was, now, width, threshold);
+  const forgivenShare = (band: PairedRows['rewritten'][number]): number => {
+    const paired = Math.min(band.before.to - band.before.from, band.after.to - band.after.from);
+    let differing = 0;
+    for (let y = band.after.to - paired; y < band.after.to; y += 1) differing += forgiven(footRow(band, y), y);
+    return differing / (paired * width);
+  };
+  const rows = { ...placed, rewritten: placed.rewritten.map((band) => ({ ...band, differing: forgivenShare(band) })) };
 
   let paired = 0;
   for (let y = head; y < afterHeight; y += 1) paired += costs[y]!;
@@ -257,6 +267,7 @@ function pairing(
   const removed: { from: number; to: number; at: number }[] = [];
   const grown: RowSpan[] = [];
   const shrunk: { from: number; to: number; at: number }[] = [];
+  const rewritten: { before: RowSpan; after: RowSpan; differing: number }[] = [];
   const shifted: { from: number; to: number; by: number }[] = [];
 
   const pair = (beforeFrom: number, afterFrom: number, rows: number): void => {
@@ -307,6 +318,7 @@ function pairing(
       pair(beforeTo - rows, afterTo - rows, rows);
       if (afterFrom < afterTo - rows) insert(afterFrom, afterTo - rows);
       if (beforeFrom < beforeTo - rows) removed.push({ from: beforeFrom, to: beforeTo - rows, at: afterFrom });
+      rewritten.push({ before: { from: beforeFrom, to: beforeTo }, after: { from: afterFrom, to: afterTo }, differing: 0 });
     } else {
       pair(beforeFrom, afterFrom, rows);
       if (afterFrom + rows < afterTo) insert(afterFrom + rows, afterTo);
@@ -350,5 +362,5 @@ function pairing(
   }
   settle();
 
-  return { source, inserted, removed, shifted, grown, shrunk };
+  return { source, inserted, removed, shifted, grown, shrunk, rewritten };
 }

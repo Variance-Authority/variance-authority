@@ -2056,6 +2056,10 @@
         ".": {
           "types": "./dist/index.d.ts",
           "default": "./dist/index.js"
+        },
+        "./load-failure": {
+          "types": "./dist/load-failure.d.ts",
+          "default": "./dist/load-failure.js"
         }
       },
       "files": [
@@ -2072,6 +2076,9 @@
       ".": {
         "keepImage": "function",
         "sharpDecoder": "const"
+      },
+      "./load-failure": {
+        "sharpLoadAdvice": "function"
       }
     }
   },
@@ -2565,6 +2572,7 @@
         "SensitivityState": "type",
         "SensitivityUsage": "interface",
         "SubjectLexicon": "interface",
+        "SubjectOrigin": "interface",
         "SubjectPiecesRecord": "interface",
         "SubjectReach": "interface",
         "SubjectShareRecord": "interface",
@@ -2599,6 +2607,7 @@
         "isUnstable": "function",
         "methodLine": "function",
         "mixedAges": "function",
+        "originOf": "function",
         "parseCommitMessage": "function",
         "parseRoot": "function",
         "promotionOf": "function",
@@ -2783,6 +2792,10 @@
           "types": "./dist/test-selection/cache-root.d.ts",
           "default": "./dist/test-selection/cache-root.js"
         },
+        "./memory-ceiling": {
+          "types": "./dist/memory-ceiling.d.ts",
+          "default": "./dist/memory-ceiling.js"
+        },
         "./side-effects": {
           "types": "./dist/side-effects.d.ts",
           "default": "./dist/side-effects.js"
@@ -2898,6 +2911,9 @@
         "CodeMapRead": "interface",
         "CodeMapRow": "interface",
         "CodeMapShare": "interface",
+        "CodeRole": "type",
+        "CodeRoles": "interface",
+        "CodeRoot": "interface",
         "CommitChange": "interface",
         "CommitChanges": "interface",
         "ConditionDefinition": "interface",
@@ -2940,6 +2956,7 @@
         "JourneyMapBranch": "interface",
         "JourneyMapFunction": "interface",
         "JourneyMapPlace": "interface",
+        "JourneyPart": "interface",
         "JourneyPath": "interface",
         "JourneyPiece": "interface",
         "JourneySide": "interface",
@@ -3025,6 +3042,7 @@
         "RecordedTrace": "type",
         "RelationRule": "interface",
         "RetriedCase": "interface",
+        "RolesAsk": "interface",
         "RuleFile": "interface",
         "RunGraphOptions": "interface",
         "SOURCE_INDEX_PIECE": "const",
@@ -3068,6 +3086,8 @@
         "TaintTable": "type",
         "Tainted": "interface",
         "TestComposition": "interface",
+        "TestGroup": "interface",
+        "TestGroups": "interface",
         "TestRan": "interface",
         "TextSpan": "interface",
         "TierCap": "interface",
@@ -3110,6 +3130,7 @@
         "classifiedAreas": "function",
         "classifyNames": "function",
         "codeMapPage": "function",
+        "codeRoles": "function",
         "commonDirectory": "function",
         "conditionDefinitions": "function",
         "decidesResolution": "function",
@@ -3124,6 +3145,7 @@
         "dependenciesAround": "function",
         "dependencyStackNative": "function",
         "describedWordsNative": "function",
+        "dispatchNotes": "function",
         "encodeHelpStore": "function",
         "existedAt": "function",
         "existingAt": "function",
@@ -3163,6 +3185,7 @@
         "mayMock": "function",
         "memberDeclarationsOf": "function",
         "membersOn": "function",
+        "membersReadOf": "function",
         "memoryParseCache": "function",
         "mergedQuestionsRows": "function",
         "mockTaint": "function",
@@ -3226,6 +3249,7 @@
         "ripgrepNative": "function",
         "runGraphOf": "function",
         "saturationNative": "function",
+        "scopeDirectory": "function",
         "seedPaths": "function",
         "shadowReach": "function",
         "shippedFiles": "function",
@@ -3242,6 +3266,7 @@
         "taintRecords": "function",
         "taintTable": "function",
         "testCompositions": "function",
+        "testGroups": "function",
         "testsRan": "function",
         "tierLabel": "function",
         "tierMoves": "function",
@@ -3455,6 +3480,7 @@
         "JourneySelectionOptions": "interface",
         "KeptEntry": "interface",
         "KeptInstall": "type",
+        "KeptStrength": "interface",
         "KeptTexts": "type",
         "KindOverlap": "interface",
         "LaidRun": "interface",
@@ -3497,7 +3523,6 @@
         "PassedOver": "interface",
         "Placement": "interface",
         "Precision": "type",
-        "Prediction": "type",
         "Protection": "interface",
         "ProtectionAsk": "interface",
         "PruneEntry": "interface",
@@ -3536,6 +3561,8 @@
         "STORY_AGE_MS": "const",
         "SUITE_KINDS": "const",
         "Said": "type",
+        "ScopeAnswer": "interface",
+        "ScopeFunction": "interface",
         "Seeded": "type",
         "SelectionCause": "interface",
         "SelectionReason": "type",
@@ -3710,6 +3737,7 @@
         "kept": "function",
         "keptBehind": "function",
         "keptDigests": "function",
+        "keptStrength": "function",
         "keptTexts": "function",
         "landCases": "function",
         "landRun": "function",
@@ -3779,6 +3807,7 @@
         "readJourneyChange": "function",
         "readOwnLayer": "function",
         "readRowlessFromView": "function",
+        "readScope": "function",
         "readSplit": "function",
         "readTestCoverage": "function",
         "readTextsAt": "function",
@@ -3819,6 +3848,8 @@
         "runsAsBefore": "function",
         "saidAcross": "function",
         "saidRow": "function",
+        "scopeAnswer": "function",
+        "scopePlan": "function",
         "seedTestCoverage": "function",
         "selectJourneyFile": "function",
         "selectTestFiles": "function",
@@ -3845,6 +3876,7 @@
         "stoppedBefore": "function",
         "structuralParent": "function",
         "testCoverageFile": "function",
+        "testFilesLoadingFromView": "function",
         "testHops": "function",
         "testPlaces": "function",
         "testsDeclaringFromView": "function",
@@ -3884,6 +3916,10 @@
       },
       "./cache-root": {
         "cacheRootFor": "function"
+      },
+      "./memory-ceiling": {
+        "NativeMemoryCeiling": "interface",
+        "guardMemory": "function"
       },
       "./side-effects": {
         "declaresSideEffects": "function"
@@ -4046,6 +4082,7 @@
         "RecordedExplanation": "interface",
         "Region": "interface",
         "Route": "interface",
+        "SAID": "const",
         "STORY_VARIABLE": "const",
         "Side": "interface",
         "SideSummary": "interface",
@@ -4593,7 +4630,8 @@
         "Decision": "type",
         "DecisionRecord": "interface",
         "MoveConcern": "interface",
-        "RaiseConcern": "interface",
+        "RaiseConcern": "type",
+        "RaisedOn": "type",
         "RepeatedIn": "interface",
         "Repeats": "interface",
         "ReviewError": "class",

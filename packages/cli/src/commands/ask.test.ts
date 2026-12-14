@@ -8,11 +8,10 @@ import type { RenderIdentity } from '@variance-authority/core/format';
 import type { VantageState } from '@variance-authority/vantage';
 import type { VantageReading } from '@variance-authority/vantage/attach';
 import { readHelp, readWorkspace } from '@variance-authority/help';
-import { HELP_TOOLS, type Help } from '@variance-authority/help/tools';
-import { TOOLS, VANTAGE_TOOLS, toolByName, vantageToolByName, verbOf } from '@variance-authority/mcp/tools';
+import type { Help } from '@variance-authority/help/tools';
+import { toolByName, vantageToolByName } from '@variance-authority/mcp/tools';
 import { ask, askSource, type Sourced } from './ask.js';
 import { ASKED } from './ask-previous.js';
-import { questions } from './ask-questions.js';
 import type { CliRunReport } from './run-report.js';
 
 const IDENTITY: RenderIdentity = {
@@ -62,41 +61,6 @@ function asking(
 ): Parameters<typeof ask>[0] {
   return { question, report: path, read: () => Promise.resolve(REPORT), ...rest };
 }
-
-/** The questions listed under one heading, in the order they are printed. */
-function listed(heading: string): readonly string[] {
-  const lines = questions().split('\n');
-  const from = lines.indexOf(heading);
-  const rest = lines.slice(from + 1).join('\n').split(/^[A-Z ]+$/m)[0]!;
-
-  return rest.split('\n').flatMap((line) => /^([a-z][a-z-]*)(?: |$)/.exec(line)?.[1] ?? []);
-}
-
-describe('the questions', () => {
-  it('offers every tool an MCP client is offered, and invents none', () => {
-    // The whole claim of this command: an agent that cannot host a server is not
-    // holding a smaller product. A tool added to either MCP set and not to this
-    // list would make that false silently, in the one direction nobody checks.
-    expect(listed('ABOUT THE LAST RUN')).toEqual(TOOLS.map(verbOf));
-    expect(listed('ABOUT A SUITE THAT IS STILL RUNNING')).toEqual(VANTAGE_TOOLS.map(verbOf));
-    expect(listed('ABOUT THE WORKSPACE SOURCE')).toEqual(HELP_TOOLS.map(verbOf));
-  });
-
-  it('lists the question that is both under both, because it answers about both', () => {
-    // `diff` is one function over either subject. Printing it once would make a
-    // reader in the half it was left out of believe it cannot be asked there.
-    expect(listed('ABOUT THE LAST RUN')).toContain('diff');
-    expect(listed('ABOUT A SUITE THAT IS STILL RUNNING')).toContain('diff');
-  });
-
-  it('names each question after its tool, without the transport in the name', () => {
-    expect(verbOf(toolByName('variance_trace_component')!)).toBe('trace-component');
-  });
-
-  it('answers without a report, because nothing about a run decides what may be asked', () => {
-    expect(questions()).toContain('summary');
-  });
-});
 
 /**
  * A workspace with one published name, read the way every answer is: its

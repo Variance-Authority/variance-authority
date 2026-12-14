@@ -12,6 +12,8 @@
  * `testSelectionProbes` ends each with its virtual module under Vite.
  */
 
+// TODO: hand Rspack the text `variance janus` serves, as the Rstest loader does through `servedText`; until then a build through this rule compiles the file on disk, and its run fails as unread.
+
 import { fileURLToPath } from 'node:url';
 import type { InstrumentMode } from '../instrument/index.js';
 import type { ProbePlacement } from './instrumented-modules.js';

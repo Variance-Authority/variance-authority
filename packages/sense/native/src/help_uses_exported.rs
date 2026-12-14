@@ -51,9 +51,9 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     let landed = landed(asking, paths, &exports);
     if let Some(consumer) = asking.consumer {
         let sites = declarations.iter().zip(&read.groups).map(|((_, held), group)| {
-            (exported_at(held), namesake_sites(held, paths, &landed, group))
+            (exported_at(held), namesake_sites(held, paths, &landed, group), Vec::new())
         });
-        return Ok(super::consumer::answer(asking, consumer, sites))
+        return Ok(super::consumer::answer(asking, consumer, sites, &super::consumer::no_import(name, consumer)))
     }
     // Asked for no file, the lead is the declaration most places import by name, then the most that may read it, then the first in file order.
     if file.is_none() {
@@ -93,6 +93,8 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     let kinds: BTreeSet<_> = primary.iter().filter_map(|held| held.declaration).collect();
     let kinds = kinds.into_iter().collect::<Vec<_>>().join(", ");
     let mut lines = vec![headline(asking, &kinds, None, Some((&format!("{}{passed}", exported_at(primary)), member.as_deref())), home, &sites, !strays.dead.is_empty() || !strays.unresolved.is_empty())];
+    // Nothing imports it: a supertype it names may reach it by dispatch.
+    if sites.is_empty() { lines.extend(crate::help_supertypes::uses_notes(layers, &primary[0].declared_at, name, asking.surface)) }
     // Asked for no file, each other declaration is one line; `--file` answers the ones a file declares, each in full.
     let folded = file.is_none();
     let namesakes = others.iter().enumerate().map(|(at, (_, held))| {

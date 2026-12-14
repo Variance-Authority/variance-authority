@@ -164,6 +164,13 @@ impl RuntimeReach<'_> {
         self.tree.tree.graph.id(file).is_some_and(|id| self.reached[id as usize] != 0)
     }
 
+    /// Whether `file` mocks the module this reach starts from, as `shadows` names it.
+    pub(crate) fn mocks(&self, file: &str) -> bool {
+        self.tree.tree.graph.id(file).is_some_and(|id| {
+            self.tree.cuts.iter().any(|(cut, targets)| *cut == id && targets.contains(&self.seed))
+        })
+    }
+
     /// A mock is evidence against ownership only when it accounts for the load
     /// and every other recorded case's route was read.
     pub(crate) fn owns_load<'a>(&self, files: impl Iterator<Item = &'a str>) -> bool {

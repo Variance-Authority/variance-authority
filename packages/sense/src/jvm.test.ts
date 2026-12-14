@@ -7,18 +7,80 @@ import type { Read } from './read.js';
  *
  * Nothing in a JVM import separates this repository's packages from the
  * platform's, so every request is a guess and a miss is silence. What a file
- * does say for certain is its own package, and the edges that come from it are
- * the majority of a JVM codebase's real ones: two classes in one package see
- * each other with no import at all, and a reader that only reads `import`
- * statements reports them as unrelated.
+ * does say for certain is its own package: two classes in one package see each
+ * other with no import at all, and a reader that only reads `import`
+ * statements reports them as unrelated. A Java file names the types it uses,
+ * so it asks for those; a Kotlin function may live in any file of its package.
  */
 
 describe('what a JVM file asks for', () => {
-  it('asks for its own package, which nothing in the file imports', () => {
-    const java = readJava('package a.b;\nclass Thing {}\n');
+  it('asks its own package for each name a Java file uses where a type stands, which nothing in the file imports', () => {
+    const java = readJava([
+      'package a.b;',
+      'import a.c.Shadow;',
+      'class Thing<T> extends Base {',
+      '  Helper helper; Shadow shadow; T held; Inner inner;',
+      '  static class Inner {}',
+      '  @Mark void go() { Util.run(); Runnable later = Ref::call; long at = Clock.NOW; }',
+      '}',
+      '',
+    ].join('\n'));
+
+    // `Shadow` is imported, `T` and `Inner` are the file's own, and each hides a same-package type of its name.
+    expect(java.requests.filter((request) => request.item !== true).map((request) => request.value)).toEqual([
+      'a.c.Shadow', 'a.b.Base', 'a.b.Helper', 'a.b.Mark', 'a.b.Util', 'a.b.Runnable', 'a.b.Ref', 'a.b.Clock',
+    ]);
+    expect(java.requests.find((request) => request.value === 'a.b.Util')?.line).toBe(6);
+  });
+
+  it('reads the type a record pattern and a qualified annotation name, which the grammar spells as plain identifiers', () => {
+    const java = readJava([
+      'package a.b;',
+      '@Config.Property class Thing {',
+      '  void go(Object held) { if (held instanceof Point(int x, int y)) {} }',
+      '}',
+      '',
+    ].join('\n'));
+
+    expect(java.requests.filter((request) => request.item !== true).map((request) => request.value)).toEqual(['a.b.Config', 'a.b.Object', 'a.b.Point']);
+  });
+
+  it('asks for each prefix of a qualified name a Java body writes, as an item bound to its last part, unless a value or an imported type heads it', () => {
+    const java = readJava([
+      'package com.example.app;',
+      'import a.c.Shadow;',
+      'public class Inline {',
+      '    private final int first = com.example.util.Numbers.one();',
+      '    private com.example.util.Counter counter = new com.example.util.Counter();',
+      '    private Ledger ledger; private Shadow.Inner held;',
+      '    int two() {',
+      '        ledger.books.post(); this.counter.add(); switch (held) { case Shadow.Inner p -> p.x.y(); default -> {} }',
+      '        return com.example.util.Numbers.TWO;',
+      '    }',
+      '}',
+      '',
+    ].join('\n'));
+
+    const items = java.requests.filter((request) => request.item === true);
+    expect(items.map((request) => [request.value, request.bindings[0]?.local, request.line])).toEqual([
+      ['com.example', 'example', 4],
+      ['com.example.util', 'util', 4],
+      ['com.example.util.Numbers', 'Numbers', 4],
+      ['com.example.util.Counter', 'Counter', 5],
+      ['com.example.util.Numbers.TWO', 'TWO', 9],
+    ]);
+    expect(items.every((request) => request.guessed === true)).toBe(true);
+  });
+
+  it('reads the annotation a package-info file puts on its package', () => {
+    const java = readJava(['@Owned', 'package a.b;', ''].join('\n'));
+
+    expect(java.requests.map((request) => request.value)).toEqual(['a.b.Owned']);
+  });
+
+  it('asks a Kotlin file for its whole package, since a top-level function may live in any file of it', () => {
     const kotlin = readKotlin('package a.b\n\nclass Thing\n');
 
-    expect(java.requests[0]?.value).toBe('a.b.*');
     expect(kotlin.requests[0]?.value).toBe('a.b.*');
   });
 
@@ -36,28 +98,55 @@ describe('what a JVM file asks for', () => {
     expect(kotlin.requests.map((request) => request.value)).toEqual(['a.c.*', 'a.d.Named']);
   });
 
+  it('asks a Java package imported on demand for each type the body names, as an item whose binding is in scope, not one it declares or imports by name', () => {
+    const java = readJava('package a.b;\nimport a.c.*;\nimport a.d.Named;\nclass Thing {\n  Widget widget; Named named; Thing next;\n}\n');
+
+    const items = java.requests.filter((request) => request.item === true);
+    expect(items.map((request) => [request.value, request.bindings[0]?.local, request.line, request.binds])).toEqual([['a.c.Widget', 'Widget', 5, true]]);
+    expect(java.requests.find((request) => request.value === 'a.c.*')).toBeDefined();
+  });
+
   it('binds a Kotlin import under its alias', () => {
     const read = readKotlin('import a.c.Other as Renamed\n');
 
     expect(read.requests[0]?.bindings[0]?.local).toBe('Renamed');
   });
 
-  it('publishes the top-level declarations of either language', () => {
+  it('publishes the public top-level declarations of either language', () => {
     const java = readJava('package a;\npublic class Thing {}\ninterface Seen {}\n');
     const kotlin = readKotlin(
       'package a\n\nclass Thing\nfun parse() {}\nobject Registry\ntypealias Name = String\nval version = 1\n',
     );
 
-    expect((java.exports ?? []).map((entry) => entry.exported)).toEqual(['Thing', 'Seen']);
+    expect((java.exports ?? []).map((entry) => entry.exported)).toEqual(['Thing']);
     expect((kotlin.exports ?? []).map((entry) => entry.exported))
       .toEqual(['Thing', 'parse', 'Registry', 'Name', 'version']);
   });
 
-  it('publishes a top-level Java class whatever its modifiers, since none keeps one to its file', () => {
-    const read = readJava('package a;\n\nfinal class Thing {}\nabstract class Other {}\n');
+  it('keeps a top-level Java type without `public` to its package, and publishes a `public` one whatever its other modifiers', () => {
+    const read = readJava([
+      'package a;',
+      '',
+      'final class Thing {}',
+      'abstract class Other {}',
+      'interface Port {}',
+      'enum Mode { ON }',
+      'record Point(int x) {}',
+      '@interface Mark {}',
+      '@Deprecated public final class Open {}',
+      '',
+    ].join('\n'));
 
-    expect((read.exports ?? []).map((entry) => entry.exported)).toEqual(['Thing', 'Other']);
-    expect(read.symbols?.map(({ reach }) => reach)).toEqual([undefined, undefined]);
+    expect((read.exports ?? []).map((entry) => entry.exported)).toEqual(['Open']);
+    expect(read.symbols?.map(({ name, reach }) => ({ name, reach }))).toEqual([
+      { name: 'Thing', reach: 'package' },
+      { name: 'Other', reach: 'package' },
+      { name: 'Port', reach: 'package' },
+      { name: 'Mode', reach: 'package' },
+      { name: 'Point', reach: 'package' },
+      { name: 'Mark', reach: 'package' },
+      { name: 'Open', reach: undefined },
+    ]);
   });
 
   it('keeps a top-level Kotlin `private` to its file, and publishes an `internal` one to its module', () => {
@@ -97,6 +186,28 @@ describe('what a Java or Kotlin file declares', () => {
 
     expect(spelled(contents, readKotlin(contents))).toEqual([
       { name: 'relaunch', kind: 'function', line: 4, signature: 'fun relaunch(argv: List<String>): Int', doc: '* Start again. ' },
+    ]);
+  });
+
+  it('records the types a Java class and a Kotlin class extend or implement, as each writes them', () => {
+    const java = readJava([
+      'package com.acme.adapters;',
+      'import com.acme.app.Port;',
+      '@Singleton',
+      'public class PortImpl extends Base<String> implements Port, com.acme.app.Closer {}',
+      'interface Wider extends Port {}',
+      'class Alone {}',
+    ].join('\n'));
+    const kotlin = readKotlin('package com.acme.adapters\n\nclass PortImpl : Base<String>(), Port, com.acme.app.Closer\nclass Alone\n');
+
+    expect(java.symbols?.map(({ name, supertypes }) => ({ name, supertypes }))).toEqual([
+      { name: 'PortImpl', supertypes: ['Base', 'Port', 'com.acme.app.Closer'] },
+      { name: 'Wider', supertypes: ['Port'] },
+      { name: 'Alone', supertypes: undefined },
+    ]);
+    expect(kotlin.symbols?.map(({ name, supertypes }) => ({ name, supertypes }))).toEqual([
+      { name: 'PortImpl', supertypes: ['Base', 'Port', 'com.acme.app.Closer'] },
+      { name: 'Alone', supertypes: undefined },
     ]);
   });
 });

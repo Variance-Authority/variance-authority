@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { regionKey, sourceCut } from '../test-selection/coverage-rows.js';
+import { sourceCut } from '../test-selection/coverage-rows.js';
+import { regionKey } from '../test-selection/region-key.js';
 import { breakText, type RegionOperator } from './break-text.js';
 import { EXTREME } from './extreme-policy.js';
 

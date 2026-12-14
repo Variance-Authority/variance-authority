@@ -80,18 +80,11 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
   const listed = request.since === undefined ? undefined : await listedChange(request.since, request.root);
   if (listed !== undefined && listed.lines.size === 0) throw nothingChanged(request.since!);
   // Every changed file is asked: whether a record holds it is the record's to say, through a built output or not at all.
-  const area = request.files.length > 0 ? request.files : [...listed!.lines.keys()].sort(codeUnitOrder);
-  const source = {
-    command: 'covering' as const,
-    root: request.root,
-    format: 'json' as const,
-    ...(request.suite === undefined ? {} : { suite: request.suite }),
-    ...(request.execution === undefined ? {} : { execution: request.execution }),
-  };
-  const suites = suitesToRead(source);
+  const named = request.files.length > 0 ? request.files : [...listed!.lines.keys()].sort(codeUnitOrder);
+  const { source, suites } = sourceOf(request);
   const answers = suites === undefined
-    ? [{ ...(await wholeFiles(source, area, graphOnce(request.root))), suite: request.suite ?? 'execution' }]
-    : await askEach(request.root, suites, (one, graph) => wholeFiles({ ...source, suite: one.name }, area, graph));
+    ? [{ ...(await wholeFiles(source, named, graphOnce(request.root))), suite: request.suite ?? 'execution' }]
+    : await askEach(request.root, suites, (one, graph) => wholeFiles({ ...source, suite: one.name }, named, graph));
 
   const readings: GrowReading[] = [];
   const read: string[] = [];
@@ -109,7 +102,59 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
   }
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
   await joinCuts(readings, request.root);
-  return { area, readings, read, records, refused, ...(listed === undefined ? {} : { listed }) };
+  return { area: named, readings, read, records, refused, ...(listed === undefined ? {} : { listed }) };
+}
+
+/**
+ * Each suite's record a folder is read from, nearest first, as `growReadings` finds them: the native reader walks
+ * them where they lie, so nothing of the area is read here.
+ */
+export async function scopeRecords(request: ParsedGrow): Promise<{ readonly records: readonly string[]; readonly read: readonly string[]; readonly refused: readonly { readonly suite: string; readonly reason: string }[] }> {
+  const { source, suites } = sourceOf(request);
+  const answers = suites === undefined
+    ? [{ ...(await recordFrom(source)), suite: request.suite ?? 'execution' }]
+    : await askEach(request.root, suites, (one) => recordFrom({ ...source, suite: one.name }));
+  const records: string[] = [];
+  const read: string[] = [];
+  const refused: { suite: string; reason: string }[] = [];
+  for (const one of answers) {
+    if ('reason' in one) refused.push({ suite: one.suite, reason: one.reason });
+    else {
+      records.push(one.from);
+      read.push(one.suite);
+    }
+  }
+  if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
+  return { records, read, refused };
+}
+
+/** A refusal to read a record, with what the mainline answered when no record was held. */
+function withMissed(error: unknown, found: Awaited<ReturnType<typeof recordedOrMainline>> | undefined): unknown {
+  const missed = missedSaid(found);
+  if (!(error instanceof OperatorError) || missed === undefined) return error;
+  return new OperatorError(`${error.message} ${missed}.`, { ...(error.kind === undefined ? {} : { kind: error.kind }), cause: error });
+}
+
+/** The record source `grow` asks, and the suites it reads, as `covering` reads them. */
+function sourceOf(request: ParsedGrow) {
+  const source = {
+    command: 'covering' as const,
+    root: request.root,
+    format: 'json' as const,
+    ...(request.suite === undefined ? {} : { suite: request.suite }),
+    ...(request.execution === undefined ? {} : { execution: request.execution }),
+  };
+  return { source, suites: suitesToRead(source) };
+}
+
+/** Where one suite's record lies, refused as `wholeFiles` refuses it. */
+async function recordFrom(source: Parameters<typeof wholeFiles>[0]): Promise<{ readonly from: string }> {
+  const found = source.execution === undefined ? await recordedOrMainline(source) : undefined;
+  try {
+    return { from: (await recordAt(source, found)).from };
+  } catch (error) {
+    throw withMissed(error, found);
+  }
 }
 
 /**
@@ -148,13 +193,13 @@ async function readingOf(one: WholeFiles & { readonly suite: string }, request: 
  */
 async function wholeFiles(
   source: { readonly command: 'covering'; readonly root: string; readonly format: 'json'; readonly suite?: string; readonly execution?: string },
-  area: readonly string[],
+  named: readonly string[],
   graph: Graph,
 ): Promise<WholeFiles> {
   const found = source.execution === undefined ? await recordedOrMainline(source) : undefined;
   try {
     const { from, record } = await recordAt(source, found);
-    const changed = new Map(area.map((file) => [file, WHOLE]));
+    const changed = new Map(named.map((file) => [file, WHOLE]));
     const { index } = await readIndex(from, changed);
     const at = record?.at;
     const laid = { ...(found?.origin === undefined ? {} : { origin: found.origin }), ...(found?.pinned === undefined ? {} : { pinned: found.pinned }) };
@@ -163,9 +208,7 @@ async function wholeFiles(
       changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at }),
     };
   } catch (error) {
-    const missed = missedSaid(found);
-    if (!(error instanceof OperatorError) || missed === undefined) throw error;
-    throw new OperatorError(`${error.message} ${missed}.`, { ...(error.kind === undefined ? {} : { kind: error.kind }), cause: error });
+    throw withMissed(error, found);
   }
 }
 

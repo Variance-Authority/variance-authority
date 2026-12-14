@@ -27,7 +27,7 @@ import { asOperator, nothingRecorded } from './suite-record.js';
 export interface SuiteRefusal {
   readonly suite: string;
   readonly kind: SuiteKind;
-  /** Present when a program can act on the refusal: `unrecorded`, `unloaded` for a file the suite never loaded, or `older` for one its record predates. */
+  /** Present when a program can act on the refusal: `unrecorded`, `unloaded` for a file the suite never loaded, `older` for one its record predates, or `test` for a test file. */
   readonly refused?: RefusalKind;
   readonly reason: string;
   /** The run that would answer the question the refusal leaves open, when one would (`evidence-gap.ts`). */
@@ -42,7 +42,7 @@ export async function recordAt(
   request: CoveringSource,
   found: FoundRecord | undefined,
 ): Promise<{ readonly from: string; readonly record: Awaited<ReturnType<typeof recordOf>> }> {
-  const from = request.execution ?? (await recordedExecutionFile(request.root, request.suite, found?.at));
+  const from = request.execution ?? (await recordedExecutionFile(request.root, request.suite, found));
   const record = await recordOf(found === undefined ? request : { ...request, record: found.at }, from);
   return { from, record };
 }

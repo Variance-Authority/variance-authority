@@ -273,9 +273,9 @@ describe('a case that runs in a page, when stories are asked', () => {
       const story = decodeStory(await readFile(resolve(directory, only!)));
       expect(story).toMatchObject({ file: filepath, name: 'checkout > charges a premium', stopped: true });
       expect(story.lines.map(([, line]) => line)).toEqual([2, 3]);
-      expect(story.notes.map(([, text]) => text)).toEqual(['handed amount=20', 'console.log charged 1']);
-      // What was handed came under line 2, and what it printed under line 3.
-      expect(story.lines.map(([, , said]) => said)).toEqual([0, 1]);
+      expect(story.notes.map(([, text]) => text)).toEqual(['handed amount=20', 'gave price=1', 'console.log charged 1']);
+      // What was handed and given back came under line 2, and what it printed under line 3.
+      expect(story.lines.map(([, , said]) => said)).toEqual([0, 2]);
       expect(story.visits.length).toBeGreaterThan(0);
       // The page still printed it.
       expect(printed).toEqual([['charged', 1]]);

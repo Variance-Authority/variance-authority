@@ -72,7 +72,7 @@ function clientThat(): ReviewClient & { readonly decided: [string, Decision][] }
     async decide(_build: string, on: string, decision: Decision) {
       decided.push([on, decision]);
     },
-    concerns: async () => ({ concerns: [], tally: { open: 0, investigating: 0, resolved: 0 } }),
+    concerns: async () => ({ concerns: [], tally: { open: 0, investigating: 0, resolved: 0, noted: 0 } }),
     raise: never,
     moveConcern: never,
     imageUrl: () => '',
@@ -327,6 +327,9 @@ describe('every move is a button and a key', () => {
 
     await act(async () => button('Investigate').click());
     expect(host.querySelector<HTMLInputElement>('input[name="state"][value="investigating"]')?.checked).toBe(true);
+
+    await act(async () => button('Write a note').click());
+    expect(host.querySelector<HTMLInputElement>('input[name="state"][value="noted"]')?.checked).toBe(true);
   });
 
   it('sets the open form to the asked state each time it is asked, and keeps what was typed', async () => {
@@ -397,7 +400,7 @@ describe('a reader decides nothing', () => {
     );
 
     const labels = [...host.querySelectorAll('button')].map((button) => button.textContent ?? '');
-    for (const word of ['Approve', 'Reject', 'Looks suspicious', 'Investigate']) {
+    for (const word of ['Approve', 'Reject', 'Looks suspicious', 'Investigate', 'Write a note']) {
       expect(labels.filter((label) => label.includes(word))).toEqual([]);
     }
   });

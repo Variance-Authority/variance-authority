@@ -24,7 +24,8 @@ import type { ExecutionIndex } from '@variance-authority/sense/test-selection';
 import type { ParsedCovering } from '../covering-args.js';
 import type { RefusalKind } from '../exit.js';
 import { gapScope, selectionRun, type EvidenceGap } from './evidence-gap.js';
-import { declaredSuite, shareCommand } from './execution-input.js';
+import { declaredSuite } from './execution-input.js';
+import type { FoundRecord } from './suite-base.js';
 import { graphOnce, selectedFor, type Graph } from './gap-selection.js';
 
 /** What a refusal knows beyond its kind. */
@@ -35,6 +36,8 @@ export interface RefusalContext {
   readonly record?: string | undefined;
   /** The file graph the invocation already reads, so selection is asked over the same one. */
   readonly graph?: Graph;
+  /** The suite and fetch resolved when the reader selected its record. */
+  readonly found?: FoundRecord | undefined;
 }
 
 /**
@@ -53,27 +56,24 @@ export async function refusalGap(
   const target = request.line !== undefined ? { line: request.line } : request.lines === undefined ? undefined : { lines: request.lines };
   const scope = gapScope(request.file, target);
   if (kind === 'older') return olderGap(request, scope, whole, context, context.graph ?? graphOnce(request.root));
-  if (kind === 'unrecorded') return unrecordedGap(request.root, scope, request.suite);
+  if (kind === 'unrecorded') {
+    const fetchCommand = context.found?.fetchCommand;
+    const suite = context.found?.suite ?? request.suite;
+    return unrecordedGap(scope, fetchCommand === undefined ? [] : [fetchCommand], suite);
+  }
   return undefined;
 }
 
-/**
- * The gap of no record of `suite`, or of the one the root config declares when
- * none is named: the share's fetch when the suite is given to it, and otherwise
- * one recorded run. Several suites with no record each give theirs, and the
- * answer of every suite joins them (`covering-suites.ts`).
- */
-async function unrecordedGap(root: string, scope: string, suite: string | undefined): Promise<EvidenceGap> {
-  const fetch = await shareCommand(root, suite);
-  const name = suite ?? (await declaredSuite(root, undefined))?.name;
+/** The record gap for the scope asked, closed by the available fetches or one recorded run. */
+export function unrecordedGap(scope: string, fetches: readonly string[], suite?: string): EvidenceGap {
   return {
     question: 'which tests ran it',
     scope,
     known: 'no run is recorded',
     reason: 'absent',
     remedy: 'record',
-    ...(fetch === undefined ? { run: name === undefined ? {} : { suite: name } } : {}),
-    next: fetch === undefined ? [] : [fetch],
+    ...(fetches.length === 0 ? { run: suite === undefined ? {} : { suite } } : {}),
+    next: fetches,
   };
 }
 

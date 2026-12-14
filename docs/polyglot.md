@@ -7,13 +7,20 @@ stylesheets, Python, Rust, Java, Kotlin and Swift into one graph.
 
 ## Run the tests a mixed-language change reaches
 
-`variance reach` compares your working tree with the merge base of `HEAD` and
-the Git ref you give `--since`. You can run it before configuring Variance
-Authority or recording any tests. Here the change touches the component and
-the pricing rule.
+Install the CLI in the project first:
 
 ```bash
-variance reach --since origin/main
+npm install --save-dev @variance-authority/cli
+```
+
+`variance reach` compares your working tree with the merge base of `HEAD` and
+the Git ref you give `--since`. After installing the CLI, you can run it before
+configuring Variance Authority or recording tests. The commands below use the
+local CLI through `npm exec`. Here the change touches the component and the
+pricing rule.
+
+```bash
+npm exec -- variance reach --since origin/main
 ```
 
 ```text
@@ -25,11 +32,19 @@ services/pricing/rules.py
 services/pricing/tests/test_rules.py
 ```
 
-One list, two runners:
+One list, two runners. In a shell script, stop if `reach` fails before using
+its output. Run each matched test with its own runner:
 
-```bash
-variance reach --since origin/main | grep '\.test\.tsx$' | xargs -r vitest run
-variance reach --since origin/main | grep '/test_.*\.py$' | xargs -r pytest
+```sh
+#!/bin/sh
+set -eu
+reached=$(npm exec -- variance reach --since origin/main)
+printf '%s\n' "$reached" | while IFS= read -r file; do
+  case "$file" in
+    *.test.tsx) npm exec -- vitest run "$file" ;;
+    */test_*.py) pytest "$file" ;;
+  esac
+done
 ```
 
 The list includes the changed files when their edits can change what runs.
@@ -210,9 +225,27 @@ the source root is derived from what the files themselves declare rather than
 from a convention list — a file at `a/b/c/Thing.java` declaring `package b.c`
 sits under root `a`, and Maven and Gradle layouts fall out of that instead of
 being assumed. Types in the same package are visible with no import at all, so
-every file depends on its own package as well; on a JVM codebase those are most
-of the real edges, and leaving them out would report a class and the class
-beside it as unrelated. Kotlin adds one difference: a top-level function may
+a Java file depends on each file of its own package whose type its code names.
+A type its code names by its package, `com.example.util.Counter`, with no
+import, is a dependency on that type's file too.
+A name that matches no file, such as `String`, adds no edge in a Java-only
+package, and reaches each Kotlin file in a mixed one, as a Java import of such a
+name does. A Kotlin file depends on its whole package, because a top-level
+function it calls may live in any file there. When two source roots hold a file
+for the same name, the import lands where the build would compile it. A test root's copy is passed
+over while a copy the importer's build sees exists: a build sees a test root
+only from that root and from the tests of its own module, the directory whose
+`pom.xml`, `build.gradle` or `build.gradle.kts` sits nearest above the root,
+below the repository's top. Of
+the copies left, one in the importer's own source root comes first, then one in
+its own module, then a main copy before a test copy. Copies nothing tells apart
+are each an edge. Main code never compiles against a test root, so a main
+file looks no name up in one: an import of a class whose only files named for
+it are in test roots reaches none of them, as an import of a name from a jar
+reaches nothing in the workspace,
+and a wildcard import or a Kotlin name of a package reaches only the package's
+files in main roots. A test keeps its best copy, since a test dependency on
+another module's tests is not in the layout. Kotlin adds one difference: a top-level function may
 live in any file of its package, because Kotlin has no filename rule. To select
 Java tests from what they ran rather than from this graph, see [Java
 tests](jvm.md).

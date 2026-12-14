@@ -223,6 +223,35 @@ above) applied per commit; we found no work that publishes a record that way.
 models a record behind the merge base, what selection over it can promise,
 and measures its lag here.
 
+### How far a change widens
+
+A dependency-based selector runs the tests of the changed unit and of
+everything downstream of it. **Mill** (Li Haoyi, *Faster CI with Selective
+Testing*, 2024, https://mill-build.org/blog/3-selective-testing.html) works that
+way over its task graph. It maps a git diff to the modules that own the changed
+files and walks breadth-first to every downstream module. The post names what
+this costs: the graph is coarse, so a change to a shared module reruns tests
+that never use the changed code. Many tests exercise the same setup. End-to-end
+tests depend on almost everything, so nearly every change selects them. Cutting
+the walk at a depth N is offered as a heuristic, and the post leaves open which
+heuristic would help. It names a full run after the merge, with bisection and a
+revert, as the net under any approximate selection.
+
+How far to widen is a covering question. **Rothermel, Untch, Chu and Harrold**
+(*Prioritizing Test Cases For Regression Testing*, TSE 2001) order tests by
+*additional* coverage: next comes the test that covers the most requirements
+no earlier test covered. Coverage-based test impact analysis in industry
+(Teamscale, below) runs that order over the changed methods.
+
+**What it means here.** The record already answers what Mill's graph cannot:
+which tests ran the changed lines. A depth N is the right cut for neither a
+file with no own test, whose nearest test may sit five imports out, nor a file
+whose own tests already ran every changed region, which needs no importer at
+all. So with no distance asked, `VARIANCE_AUTHORITY_BUDGET` runs the own
+tests and then widens by additional coverage over the changed regions they
+left. Distance only breaks a tie. Mill's net carries over as it stands: CI runs
+every selected file in its legs, and the budget only defers.
+
 ### Parallel changes seen before the merge
 
 **Proactive conflict detection** finds where unmerged changes meet before any

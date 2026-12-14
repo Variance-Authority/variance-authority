@@ -2,49 +2,53 @@
 
 # @variance-authority/cli
 
-> Run the Variance Authority workflow from a project config: collect subjects, compare, render what changed, report, accept.
-
-Part of [Variance Authority](https://variance-authority.dev).
-Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt).
-
-`variance` is the executable. It captures every **subject** your project
-declares — one named UI state you asked for and can ask for again: one story,
-one route at one viewport, one component mounted in a test, under an id you
-choose such as `cart/empty` — compares each against the baseline you approved,
-writes one report, and returns the exit code CI gates on. When pixels moved, the
-report names the component that drew them and the `file:line` it was written at.
-
-Use this package when a command reading a config file in your repository is the
-integration you want. If navigation and readiness already live in Playwright
-tests, use
-[`@variance-authority/playwright-test`](https://variance-authority.dev/reference/packages/playwright-test)
-instead — it runs the same comparison from inside a test rather than from a
-separate command.
+Query your source, investigate recorded tests and live runs, and review rendered
+changes from the shell. [Choose a workflow](https://variance-authority.dev/agents)
+for the question you need to answer or to connect your MCP client. Point your coding agent at
+[`llms.txt`](https://variance-authority.dev/llms.txt).
 
 ## Install
 
-The CLI never mounts your application. A **collector** — the module that mounts
-a subject and reports when it is ready to be captured — owns that boundary, so
-you install one beside the executable. For a Storybook:
+Use Node 22.15 or newer.
 
 ```bash
-npm install --save-dev @variance-authority/cli @variance-authority/storybook-collector
+npm install --save-dev @variance-authority/cli
+npm exec -- variance ask
+```
+
+Bare `ask` lists the questions and what they take. For source questions,
+run `npm exec -- variance index`, then ask about a symbol or start from
+`npm exec -- variance ask orient`. This setup needs a checkout and no browser
+or test recording. Use `yarn variance` or `pnpm exec variance` in a project
+that uses one of those package managers.
+
+To inspect recorded tests, start with the
+[supported runner setup](https://variance-authority.dev/docs/supported-frameworks#record-which-tests-ran-each-line).
+A running suite or application can report to a
+[watcher](https://variance-authority.dev/docs/vantage).
+
+## Integrate the CLI
+
+Use the steps below when you want a configured visual run. The CLI asks a
+collector to reach and capture the UI states you name, compares them with
+approved baselines, and writes the report that CI can check. The report can
+name the component and the source line behind a rendered change.
+
+For Storybook, install its collector and a browser. The commands below assume
+that the CLI is already installed.
+
+```bash
+npm install --save-dev @variance-authority/storybook-collector
 npx playwright install chromium
 ```
 
-Playwright's browser binaries do not arrive with an `npm install`, which is what
-the second command is for.
-[`@variance-authority/route-collector`](https://variance-authority.dev/reference/packages/route-collector)
-is the other shipped adapter, for served routes, a sitemap or a static build.
-Anything else is a module you write, and step 1 has its shape.
-
-The package installs one command, `variance`. Run it through your package
-manager (`yarn variance`, `pnpm exec variance`, or a `package.json` script),
-which finds the installed copy and never fetches another. A workflow step has no
-package manager in front, so the steps on this page run `npx --no-install
-variance`.
-
-## Integrate the CLI
+For served routes, a sitemap, or a static build, use
+[`@variance-authority/route-collector`](https://variance-authority.dev/reference/packages/route-collector).
+If an existing Playwright test owns navigation and readiness, use
+[`@variance-authority/playwright-test`](https://variance-authority.dev/reference/packages/playwright-test)
+to compare from the test. The next step shows the module shape for your own
+collector. Workflow steps below use `npx --no-install variance` to call the
+installed CLI.
 
 ### 1. Write the collector module
 
@@ -104,7 +108,7 @@ different config than the one the operator is reading.
 ### 3. Diagnose the environment
 
 ```bash
-variance doctor --config variance.config.json
+npx --no-install variance doctor --config variance.config.json
 ```
 
 Run this in the same machine or CI image that will execute `variance run`.
@@ -122,16 +126,24 @@ a first run, so it leaves the exit code alone.
 ### 4. Run, review, accept, rerun
 
 ```bash
-variance run --config variance.config.json
-variance report --config variance.config.json --format html > out/report.html
-variance accept --config variance.config.json story:checkout--empty
-variance run --config variance.config.json
+npx --no-install variance run --config variance.config.json
+npx --no-install variance report --config variance.config.json --format html --embed-images > variance-report.html
 ```
 
-The first successful durable run reports its subjects `new` and exits `0`:
-nothing moved, and nothing is approved either. Review the generated candidates, accept the intended subject ids explicitly,
-then rerun. An unchanged run exits `0`; a configuration, browser, collector, or
-store failure exits `2`.
+Stop here and open `variance-report.html`. Review each candidate against the
+intended state before you choose a subject id. A first successful durable run
+may report subjects as `new` and exit `0`; that status does not approve a
+baseline. Accept only a reviewed subject, then rerun normally:
+
+```bash
+npx --no-install variance accept --config variance.config.json story:checkout--empty
+npx --no-install variance run --config variance.config.json
+```
+
+A subject-level failure recorded in the report, a missing subject outcome, or a
+change that needs review exits `1`. A run-level operational failure before a usable report exists, such as invalid
+configuration or failure to initialize the browser or store, exits `2`. An
+unchanged rerun exits `0`.
 
 `run` prints what it found, in the order it decided it:
 
@@ -166,16 +178,16 @@ variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]
 variance trace   [--format otlp] [--suite <name>]
 variance view    [--suite <name>] [--since <days>d|<weeks>w]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
-variance grow    --file <path>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
+variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
 variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
 variance report  [--config <path>] [--format text|json|html [--embed-images]] [--subject <id>] [--exit-zero-on-changes] [<report>...]
-variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--area <id>] [--declarations] [--budget <tokens|none>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]
+variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--area <id>] [--roles <folder>] [--declarations] [--budget <tokens|none>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]
 variance distill [--test <name>] [--file <path> | --from <dir>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json|jsonl]
 variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]
-variance proves  --file <path> [--name <name>] [--source <path>] -- <command>...
+variance proves  --file <path> [--name <name>] [--source <path>] [--function <name>] -- <command>...
 variance watch
 variance adjudicate [--config <path>] --claims <path> [--exit-zero-on-changes] [<report>...]
 variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
@@ -220,14 +232,16 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `carry` | prints the paths and cache keys a CI job restores before a run and saves after it, from the config |
 | `watch` | listens to a suite that is still running, so `ask` has something live to ask |
 | `distill` | combines one test's portable Eyes attention and Sense execution evidence into reduction opportunities |
-| `story` | draws the route one case took through the code: the files and declarations it went through, with the steps it reached each, then the part of the route you ask for, each loop drawn once; with `--compare` or several `--name`, lists what every recorded run on some sides did and no run on the others did |
+| `story` | draws the route one case took through the code: the files and declarations it went through, with the steps it reached each, then the part of the route you ask for, each loop drawn once; with `--compare` or several `--name`, lists what every recorded run on some sides did and no run on the others did; with two labels and no `--name`, compares every case of a run |
 | `serve` | exposes the last run's report, and the source questions `ask` answers, to an MCP client over stdio |
 | `ask` | the same questions `serve` answers, without an MCP client |
 
-`--shape` accepts a difference **shape**: a fingerprint computed from the diff
-itself, which identifies a category of visual difference so it can be matched
-across subjects. It promotes a subject wherever that shape accounts for the
-whole change, and refuses by name any subject where something else changed too.
+`--shape` selects subjects where that difference **shape** accounts for the
+whole recorded change. A shape is a fingerprint computed from the diff and can
+match more than one subject. The command refuses subjects with other changes or
+ineligible or unreadable candidates. Inspect its accepted and refused results;
+they identify what was actually promoted. [Review the selection](https://variance-authority.dev/docs/ignores#accepting-a-shape-instead-of-silencing-it)
+before accepting it.
 
 `--by <name>` writes who accepted on each approval row, as `by`, where a history
 is kept. It is for a caller that knows; the action passes the person who ticked.
@@ -556,7 +570,9 @@ suite that never loaded the file costs one line at the end. A suite whose record
 was made before the file existed says so, with the commit it recorded at, since
 only its next run can answer. When no suite answers, each says why in full,
 with the record it read, since a wrong path is
-then the likely cause. The record names files from the repository root, so give
+then the likely cause. A test file is refused as one by each suite that holds
+its cases, with their number and the question to ask instead, and the suites
+that never loaded it are left out. The record names files from the repository root, so give
 `--file` that way, or as an absolute path; one outside the root is refused. A
 refusal names the path you asked and no other: `apps/shop/src/checkout/total.ts`
 is a different file from `src/checkout/total.ts`, and so is any other recorded
@@ -564,8 +580,8 @@ path of the same name.
 
 In JSON the answer is a `suites` list. Each entry is that suite's own answer
 with its `suite` and `kind`, or its `reason` with `refused` set to `unrecorded`,
-to `unloaded` for a file the suite never loaded, or to `older` for a file its
-record predates. A file the suite loaded without
+to `unloaded` for a file the suite never loaded, to `older` for a file its
+record predates, or to `test` for a test file. A file the suite loaded without
 instrumenting it is answered with `preconditionOf`, the test files that loaded
 it. Beside the list, `marks` cuts the file into runs of lines and gives each
 the one state the suites that ran it make together, with their names, so an
@@ -1465,6 +1481,12 @@ suite the root config declares and that has not recorded is printed as
 regions, the regions one cut has and the other does not are counted as not
 joined.
 
+When none of the requested suites has a case index, `coverage` exits `2`. For
+a requested suite configured to share whose checkout has no record of its own,
+the refusal gives `variance share --suite <name>` once a mainline can be chosen
+for the share; with none, it names no command. Run that command from the
+checkout named by the refusal, then ask for coverage again.
+
 Each row leads with what ran over the text you hold, and the last column says
 what ran in any text and how much of that ran over another. A suite recorded
 before your last edit to a file ran the file as it was then: a region the edit
@@ -1612,6 +1634,10 @@ paths relative to each directory, where `*` matches within one path segment and
 A directory with no entry points declared starts from every file under it, and
 the first line prints that. A pattern that matches no file is named.
 
+The same declaration starts production in the code map, beside each package
+manifest's entries: `variance ask orient --roles <folder>` reads a file they
+reach as production, and a file no root and no test reaches as a loose end.
+
 To leave a part of the repository out of the count — a marketing site nothing
 measures, say — declare the repository root as the directory (`"."`), with a
 pattern for each top-level directory you do count. What the patterns do not
@@ -1638,7 +1664,7 @@ parts each package's coverage over its own regions (the figures are
 illustrative):
 
 ```text
-coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests
+coverage of each package, over its own regions: what its own tests ran within one import hop and further, what only its consumers' tests ran, what nothing ran, and each kind of suite's own tests; `own` is a share of every source file in the package's folder, or in its declared entry points and what they import, generated code, helpers and files no suite loaded among them
                  regions  coverage  own ≤1 hop  own further  consumers only  nothing  unit   e2e    by
   packages/cli   9,790    81.9%     38.2%       43.7%        0.0%            18.1%    72.4%  41.0%
   packages/help  2,327    88.9%     21.4%       57.7%        9.8%            11.1%    79.1%  12.3%  packages/cli 229
@@ -1648,6 +1674,13 @@ run only by other packages' tests
     tools/            210  packages/cli 210
       uses-of.ts      32   packages/cli 32
       uses.ts         28   packages/cli 28
+what nothing ran, by file
+  packages/cli/                   1,772
+    src/generated/parser.js       1,204
+    src/commands/coverage.ts      311
+    in files no suite loaded      257
+  packages/help/                  258
+    src/tools/render.ts           258
 ```
 
 Every share is over the package's own regions, test files left out, and the
@@ -1663,7 +1696,8 @@ the import walk `--at-distance` uses: without `relations` in the suites, and
 under `--at-distance`, whose band is already the distance, the two own columns
 are one, and *nothing* reads *not in band*: a region a test outside the band
 ran is in it. With more than one package, `all` adds up every package the run
-covers, a package no test ran among them, though that package gets no row.
+covers, a package no test ran among them, though that package gets no row: a
+line under the table names each one.
 
 A region is the package's own when one of the package's tests ran it, whoever
 else did too. A region that only other packages' tests ran is counted apart,
@@ -1675,6 +1709,15 @@ left out. A package here is a row of the table, and a file belongs to the
 deepest one that holds it, so a suite kept at the repository root belongs to
 `.` and everything it runs elsewhere is another package's. `--format json`
 lists every file under `ownership`.
+
+The list after it names the files behind the *nothing* column: for the five
+packages some test ran with the most of it, the package's figure, the five
+files holding the most regions no case called into, and what files no suite
+loaded hold. *Own* is a share of every source file in the package's folder, or
+in its declared entry points and what they import, generated code and helpers
+among them, so a low share can be one file, and the list names it first. The
+files and the line for what no suite loaded add up to the package's figure.
+Under `--at-distance` it names the files behind *not in band* instead.
 
 Owning a region is not the same as testing it closely. A package's own
 integration test can reach a helper four imports down, and an import chain can
@@ -1817,6 +1860,7 @@ what one that does reports. Start the suite in one shell and ask from another:
 ```bash
 variance ask self --at http://127.0.0.1:54321
 variance ask run-signals --at http://127.0.0.1:54321
+variance ask waiting --at http://127.0.0.1:54321
 variance ask ran --at http://127.0.0.1:54321
 variance ask test-signals --test 'checkout settles' --at http://127.0.0.1:54321
 ```
@@ -1828,7 +1872,8 @@ run that reported somewhere else from one that has not started. `run-signals`
 marks the test still going with `▸`; `test-signals` gives everything one test
 announced, in order, with the realm that announced each and the work that
 started without finishing — the answer a timeout cannot give, because a runner
-reports only the condition a test was waiting for.
+reports only the condition a test was waiting for. `waiting` lists tests paused
+at an observation. Use the address your watcher printed in place of `54321`.
 
 `ask diff --at` works here too, against the reading the watcher handed out last.
 The watcher keeps that state, not a file, because this process exits
@@ -1915,7 +1960,13 @@ was. `accept` can write that explanation into the thing that survives — a
 commit:
 
 ```bash
-variance accept --all --message-file .variance/commit-message.txt
+npx --no-install variance report --config variance.config.json --format html --embed-images > variance-report.html
+```
+
+Review `variance-report.html`, then name only the subject ids you approved:
+
+```bash
+npx --no-install variance accept story:checkout--empty --message-file .variance/commit-message.txt
 git add -- .variance/baselines
 git commit -F .variance/commit-message.txt
 ```
@@ -2442,7 +2493,8 @@ A stage can print more than once: a directory git does not list prints git's
 listing and then the disk's, and a writer that lost a race opens and walks
 again.
 
-No `variance.config.json` is read.
+No visual run configuration is required. The root config's cache and suite
+settings are read when present.
 
 ### `select`: what your own runner may skip
 
@@ -2655,8 +2707,8 @@ It is named rather than selected, because the missing edge is what you fix.
 The journal's own commit is what the diff is measured from, because its line
 numbers are coordinates in that commit's text. `--since <ref>` names a base only
 for a journal recorded outside a checkout, which names no commit of its own.
-No `variance.config.json` is read, so a repository that uses this tool for
-nothing else can still ask.
+No visual run configuration is required. When the root config declares suites,
+`select` reads their settings and needs `--suite` if more than one is declared.
 
 #### Selecting a merge queue's group of one
 
@@ -2947,16 +2999,21 @@ single-file component, not the files an Angular component names in `templateUrl`
 and `styleUrls`, and not an alias declared only in a bundler's configuration.
 [The source scan's
 limits](https://variance-authority.dev/docs/source#limits) say what each leaves
-out. It prints the files a diff reaches, one per line, and it is meant to be
-piped:
+out. Print the reached files before choosing a runner:
 
 ```bash
-variance reach --since origin/main | grep '_test\.py$' | xargs pytest
-variance reach --since origin/main | grep '\.rs$' | xargs -r cargo check --
+npm exec -- variance reach --since origin/main
 ```
 
-What counts as a test, and how your runner takes a list of them, stays in your
-shell — where it is already written, in a form matching the repository you have.
+For example, if the answer includes files in a crate at `crates/pricing`, check
+that crate by its manifest, not by passing Rust source paths to Cargo:
+
+```bash
+cargo check --manifest-path crates/pricing/Cargo.toml
+```
+
+[Run a mixed-language change](https://variance-authority.dev/docs/polyglot#run-the-tests-a-mixed-language-change-reaches)
+shows a script that checks `reach` succeeded before handing paths to runners.
 
 An import over-approximates: `import x` means this file *may* depend on that one,
 so the list is a superset of everything affected. That is what makes the graph
@@ -2996,9 +3053,9 @@ the same facts for a program that decides for itself.
 which is the list a file-by-file import graph gives. It is never shorter than
 the default list, so running both shows what the reading left out.
 
-No `variance.config.json` is read, and there is no default for `--since`: without
-a ref there is no diff, and the honest answer would be every file in the
-checkout.
+No visual run configuration is required; the root cache settings are read when
+present. There is no default for `--since`: without a ref there is no diff, and
+the honest answer would be every file in the checkout.
 
 ### `collect`: the suite index without a visual run
 
@@ -3305,8 +3362,9 @@ owns its own collector, renderer, storage, or review surface:
   hide coverage. Use the CLI's `report` command when the report must be loaded
   from disk first.
 - `accept` receives the report directory as `reportDir`, the baseline `store`,
-  and a candidate `read` function. `all` promotes every changed candidate;
-  explicit subjects are safer. `shapes` selects a fingerprint only when it is
+  and a candidate `read` function. `all` selects every observation and evaluates
+  promotion eligibility for each one; individual candidates can still be refused.
+  Explicit subjects make the intended scope clear. `shapes` selects a fingerprint only when it is
   the whole change. `project` scopes optional history rows; omit it when no
   history store is supplied.
 - `renderComment` accepts `runUrl` when the published artifact has a reviewable
@@ -3925,7 +3983,9 @@ first screen, and each further cause's in the fold. The change is the
 `change.png` a run writes beside a subject's diff: each of the largest changed
 regions with the rows around it, before beside after, at one image pixel per
 pixel. Each row sits level with the row it became, with striped filler opposite
-rows only one side has. Every window is the same width, framed, under the
+rows only one side has; a section redrawn at another height is shown old
+beside new from its top, with filler under the shorter side. Every window is the
+same width, framed, under the
 subject's name and a label per column: `Before` the baseline, `After` this run.
 What changed is washed in red on the before and green on the after, and a blue
 arrow between them runs beside rows that only moved; a blank gap or
@@ -3944,7 +4004,7 @@ deletes when the pull request closes.
 | Symptom | What it means | Next check |
 | --- | --- | --- |
 | Exit `2` before any docket | The run failed operationally rather than finding a reviewable change. | Run `variance doctor` in the same environment; then inspect browser, collector, renderer, and store diagnostics. Do not suppress this with `|| true`. |
-| Every subject is `new` after changing browser or renderer settings | The environment identity changed, so old and new images are intentionally partitioned. | Confirm the engine, viewport scale, fonts, and stabilization inputs. Establish new baselines only when the identity change was intended. |
+| An existing baseline is non-comparable after a renderer identity change | The run found a baseline under a different renderer identity; that is not the same as an unseen subject. | Confirm the engine, viewport scale, fonts, and stabilization inputs. Accept a new baseline only after reviewing the candidate. |
 | A planned subject is absent from the report | Coverage accounting failed; a complete run must account for observed, excluded, or failed subjects. | Inspect collector failures and, for shards, verify the subject globs cover the whole plan without overlap. |
 | HTML report images are broken | Image paths are relative to the JSON report. | Upload or move the HTML report together with its report and image directory, or write it with `--embed-images` so it carries its pictures. |
 | A ready selector times out | The collector opened the subject but its project-owned completion marker never appeared. | Check the collector module's id-to-selector map; do not replace the marker with an arbitrary sleep. |

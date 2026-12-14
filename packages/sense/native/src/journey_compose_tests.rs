@@ -46,22 +46,26 @@ fn at_the_threshold() -> JourneyMasks {
     masks_of(&names, |case| format!("w{case}.test.ts"), &modules, &[&called])
 }
 
-fn block(kind: &str, name: &str, start: u32, end: u32) -> Block {
+pub(crate) fn block(kind: &str, name: &str, start: u32, end: u32) -> Block {
     Block { kind: kind.to_owned(), name: name.to_owned(), path: String::new(), start_line: start, end_line: end, source: true }
 }
 
-fn module(file: &str, blocks: Vec<Block>) -> Module {
+pub(crate) fn module(file: &str, blocks: Vec<Block>) -> Module {
     Module { id: file.to_owned(), file: file.to_owned(), owners: Some(owners_by_lines(&blocks)), blocks }
 }
 
 /// A recording of `names`, each case in the file `file` names, where
 /// `entered[m][b]` lists the cases that entered block `b` of module `m`.
-fn masks_of(names: &[&str], file: impl Fn(usize) -> String, modules: &[Module], entered: &[&[&[u32]]]) -> JourneyMasks {
+pub(crate) fn masks_of(names: &[&str], file: impl Fn(usize) -> String, modules: &[Module], entered: &[&[&[u32]]]) -> JourneyMasks {
     let tests: Vec<Test> = names
         .iter()
         .enumerate()
         .map(|(case, name)| Test { id: format!("t{case}"), file: file(case), name: (*name).to_owned(), project: None, runner: None, settled: FINISHED, heard: None })
         .collect();
+    masks_of_tests(&tests, modules, entered)
+}
+
+pub(crate) fn masks_of_tests(tests: &[Test], modules: &[Module], entered: &[&[&[u32]]]) -> JourneyMasks {
     let mut sets = SetPool::new(tests.len());
     let called: Vec<Vec<_>> = entered.iter().map(|blocks| blocks.iter().map(|members| sets.intern(members)).collect()).collect();
     let loaded: Vec<Vec<bool>> = modules.iter().map(|module| vec![false; module.blocks.len()]).collect();
@@ -70,7 +74,7 @@ fn masks_of(names: &[&str], file: impl Fn(usize) -> String, modules: &[Module], 
         .enumerate()
         .map(|(at, module)| EncodedModule { module, called: &called[at], loaded: &loaded[at], overwritten: &[] })
         .collect();
-    let bytes = encode(&tests, &CaseExtras::default(), &encoded, &mut sets, None).unwrap();
+    let bytes = encode(tests, &CaseExtras::default(), &encoded, &mut sets, None).unwrap();
     JourneyMasks::of(Journey::of("recorded", bytes).unwrap()).unwrap()
 }
 

@@ -154,6 +154,7 @@ fn entry(
     let index = layers.top.join("source-index.bin");
     let config = super::root_config(root)?;
     let tsconfig = source::tsconfig(root, config.as_ref())?;
+    let entrypoints = source::entrypoints(config.as_ref())?;
     if config.as_ref().and_then(|config| config.pointer("/share/sourceIndex")).and_then(serde_json::Value::as_bool)
         == Some(true)
     {
@@ -171,7 +172,7 @@ fn entry(
         // checkout is listed first; one they refuse is handed back before anything is reserved.
         launcher => Mode::Launch { detach: matches!(launcher, Asked::Detach), listing: Listing::of(root, index, layers.parse_store_paths())? },
     };
-    run(root_text, index, turn_path, recordings, tsconfig, no_git, mode, waiting, layers).transpose()
+    run(root_text, index, turn_path, recordings, (tsconfig, &entrypoints), no_git, mode, waiting, layers).transpose()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -180,7 +181,7 @@ fn run(
     index: &str,
     turn_path: &str,
     recordings: Vec<journeys::Record>,
-    tsconfig: Tsconfig,
+    (tsconfig, entrypoints): (Tsconfig, &[crate::entrypoints::Entrypoint]),
     no_git: bool,
     mode: Mode,
     waiting: &mut impl FnMut(&str),
@@ -250,9 +251,9 @@ fn run(
     // the other two then run side by side: their peaks no longer add to the map's, and the map's
     // time adds to the wall time instead.
     let result = crate::stages::timed("index/map", || if let Some(tree) = &tree {
-        orient_map::prepare_listed(tree, root, index, manifests.workspaces, tsconfig.clone())
+        orient_map::prepare_listed(tree, root, index, manifests.workspaces, tsconfig.clone(), entrypoints)
     } else {
-        orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone())
+        orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone(), entrypoints)
     });
     let map = match result {
         Ok(prepared) => orient_map::said(prepared.as_ref()),

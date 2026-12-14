@@ -56,6 +56,26 @@ it('says an execution that settled while the realm was in another one left for i
   expect(parts.take('b')).toMatchObject({ at: [0], keys: ['b'] });
 });
 
+it('puts a note given a region on the step its entry marked, and keeps none when the region marked none', () => {
+  const root = { a: 1, s: null };
+  const parts = storyParts.createParts({ root, current: () => ({ key: 'a' }) }, storyParts.PART_LIMIT, { ids: ['app.js'], bases: [0] });
+  // The caller's region 1 marks its entry, then the callee's region 2 says what it was handed.
+  parts.tape(1);
+  parts.mark('app.js\x001');
+  parts.tape(2);
+  parts.note("handed s='a b'");
+  parts.note('returned parts=ref1 Array(2)', 'app.js\x001');
+  parts.note('returned got=1', 'app.js\x003');
+
+  expect(parts.take('a')).toMatchObject({
+    notes: [
+      [1, 'a', 'returned parts=ref1 Array(2)'],
+      [2, 'a', "handed s='a b'"],
+    ],
+    unnoted: 1,
+  });
+});
+
 it('keeps no note of a visit it did not keep, so nothing is told under the step before', () => {
   const root = { a: 1, s: null };
   const parts = storyParts.createParts({ root, current: () => ({ key: 'a' }) }, 1, { ids: ['app.js'], bases: [0] });

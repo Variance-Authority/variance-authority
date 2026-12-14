@@ -8,10 +8,11 @@
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { ReviewApp } from '../src/ui/review.js';
-import type { Route } from '../src/ui/route.js';
-import { CHANGED, replayClient, replayed } from './replay.js';
+import type { Compared, Route } from '../src/ui/route.js';
+import { BASE, CHANGED, replayClient, replayed, subjectOf } from './replay.js';
 
 const client = replayClient();
+const PRIMARY = 'story:case-surface--button-primary';
 
 const meta = {
   title: 'Tribunal/Pages',
@@ -34,4 +35,38 @@ export const SubjectPending = at({ page: 'subject', build: CHANGED, subject: 'st
 export const SubjectApproved = at({ page: 'subject', build: CHANGED, subject: 'story:case-surface--button-primary' });
 export const SubjectUnchanged = at({ page: 'subject', build: CHANGED, subject: 'story:case-surface--loading' });
 export const Run = at({ page: 'run', build: CHANGED });
+export const Catalog = at({ page: 'catalog' });
+export const CatalogSearch = at({ page: 'catalog', query: 'button' });
+export const Notes = at({ page: 'notes' });
+export const NotesSearch = at({ page: 'notes', query: 'padding', state: 'noted' });
+const afterOf = (build: string, subject: string): Compared => ({
+  subject,
+  picture: subjectOf(build, subject).pictures!.after!,
+  from: `after:${build}`,
+});
+export const CompareVersions = at({
+  page: 'compare',
+  a: afterOf(BASE, PRIMARY),
+  b: afterOf(CHANGED, PRIMARY),
+});
+export const CompareDifference: Story = {
+  ...CompareVersions,
+  play: async (context) => {
+    await replayed();
+    [...context.canvasElement.querySelectorAll<HTMLButtonElement>('.va-modes button')]
+      .find((each) => each.textContent === 'difference')
+      ?.click();
+    await replayed();
+  },
+};
+export const CompareVariants = at({
+  page: 'compare',
+  a: afterOf(CHANGED, PRIMARY),
+  b: afterOf(CHANGED, 'story:case-surface--button-secondary'),
+});
+export const CompareExpired = at({
+  page: 'compare',
+  a: { subject: PRIMARY, picture: 'expired', from: 'before:ci-100' },
+  b: afterOf(CHANGED, PRIMARY),
+});
 export const Changelog = at({ page: 'changelog' });

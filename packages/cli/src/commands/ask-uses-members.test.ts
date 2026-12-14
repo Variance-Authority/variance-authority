@@ -5,6 +5,7 @@ import { sourceIndexPath } from '@variance-authority/sense';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { checkout, run } from './ask-packages.fixture.js';
+import { ACCOUNTS, JAVA_MEMBERS } from './java-members.fixture.js';
 
 /**
  * `variance ask uses` over a member of an interface, a type literal or a
@@ -42,7 +43,7 @@ const SCANNER = {
 };
 
 const STOP =
-  "A use is listed here only where its line writes the value's type. A use through an inferred value, a generic, a subtype by `extends`, " +
+  "A use is listed here only where the value's type is written, on its line or on the value's declaration. A use through an inferred value, a generic, a subtype by `extends`, " +
   "a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.";
 const ROUTE = "Ask TypeScript for those: its language service's find-references on `Scanner.resolveThings` at packages/lib/src/native.ts:2.";
 
@@ -163,9 +164,9 @@ describe('variance ask uses over a member', () => {
     expect(code).toBe(EXIT_CLEAN);
     expect(err).toBe('');
     expect(out).toContain('`scan_things` is not published by this workspace');
-    expect(out).toContain('No file in this workspace declares `scan_things` at its top level, and no JavaScript or TypeScript file declares it as a member.');
+    expect(out).toContain('No file in this workspace declares `scan_things` at its top level, and no member read from JavaScript and TypeScript files and Java top-level and member types has that name.');
     expect(out).toContain(
-      "Members are read from JavaScript and TypeScript files only, and this workspace's Python files were not read for them: " +
+      "Members are read from JavaScript and TypeScript files and Java top-level and member types only, and this workspace's Python files were not read for them: " +
         "if `scan_things` is a member there, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });
@@ -177,7 +178,7 @@ describe('variance ask uses over a member', () => {
     const { code, out } = await run(['ask', 'uses', '--name', 'resolveThings']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain(
-      `${STOP}\n${ROUTE}\nMembers are read from JavaScript and TypeScript files only, and this workspace's Python files were not read for them: ` +
+      `${STOP}\n${ROUTE}\nMembers are read from JavaScript and TypeScript files and Java top-level and member types only, and this workspace's Python files were not read for them: ` +
         "if `resolveThings` is a member there too, ask their language server's workspace symbols for it, then its find-references on the declaration.",
     );
   });
@@ -191,6 +192,98 @@ describe('variance ask uses over a member', () => {
     expect(err).toBe('');
     expect(out).toContain('`scan_things` is not published by this workspace');
     expect(out).not.toContain('Members are read');
+  });
+
+  it('lists the line of a Java file that calls a Java member through a parameter written as its type', async () => {
+    const teller = 'lib/src/main/java/p/Teller.java';
+    checkout({ ...JAVA_MEMBERS, [teller]: 'package p;\npublic class Teller {\n    void run(Accounts accounts) { accounts.closeAndSettle("a"); }\n}\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Accounts.closeAndSettle']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(`\`Accounts.closeAndSettle\`, declared at ${ACCOUNTS}:7, is used in 1 place:`);
+    expect(out).toMatch(/^lib\/src\/main\/java\/p\/Teller\.java:3 — (\S+, )?read$/m);
+    expect(out).not.toContain('read from JavaScript and TypeScript files only');
+    expect(out).not.toContain("TypeScript's language service");
+    expect(out).toContain("Ask the declaration's own language for those: its language server's find-references");
+  });
+
+  it("sends a member declared in Java and in TypeScript to each declaration's own type checker", async () => {
+    checkout({ ...JAVA_MEMBERS, 'web/src/accounts.ts': 'export class Accounts {\n  closeAndSettle(id: string) {}\n}\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Accounts.closeAndSettle']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain("each declaration's own language server's go-to-implementation");
+    expect(out).toContain("Ask the declaration's own language's type checker for those: its find-references");
+  });
+
+  it('names the Kotlin importer of a Java member as unread, and never says no line uses it', async () => {
+    const teller = 'lib/src/main/kotlin/q/Teller.kt';
+    checkout({ ...JAVA_MEMBERS, [teller]: 'package q\n\nimport p.Accounts\n\nfun run(accounts: Accounts) = accounts.closeAndSettle("a")\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Accounts.closeAndSettle']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(`Lines that use a member are read from JavaScript, TypeScript and Java files only, so none is listed for \`Accounts\` at ${ACCOUNTS}:7 from ${teller}.`);
+    expect(out).not.toContain('No line uses');
+  });
+
+  it('lists, in a consumer, the line that calls a member through a value written as the imported type', async () => {
+    const consumer = 'packages/lib/src/walk.ts';
+    checkout({
+      ...SCANNER,
+      [consumer]: "import type { Scanner } from './native.js';\n\nexport function walk(held: Scanner) {\n  return held.resolveThings?.('.');\n}\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Scanner', '--consumer', consumer]);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain("  3: export function walk(held: Scanner) {\n  4: return held.resolveThings?.('.');\n");
+  });
+
+  it('lists the line that calls a member through a value written as the name a barrel re-exports its type as', async () => {
+    const consumer = 'packages/lib/src/walk.ts';
+    checkout({
+      ...SCANNER,
+      'packages/lib/src/barrel.ts': "export type { Scanner as Reader } from './native.js';\n",
+      [consumer]: "import type { Reader } from './barrel.js';\n\nexport function walk(held: Reader) {\n  return held.resolveThings?.('.');\n}\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'resolveThings']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toMatch(new RegExp(`^${consumer.replaceAll('.', '\\.')}:4\\b`, 'm'));
+  });
+
+  it('lists, in a consumer that imports the type through a barrel, the method that implements a member, and not one the type does not declare', async () => {
+    const consumer = 'packages/lib/src/real.ts';
+    checkout({
+      ...SCANNER,
+      'packages/lib/src/barrel.ts': "export type { Scanner } from './native.js';\n",
+      [consumer]: "import type { Scanner } from './barrel.js';\n\nexport class Real implements Scanner {\n  resolveThings(root: string) { return [root]; }\n  helper() { return 1; }\n}\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Scanner', '--file', 'packages/lib/src/native.ts', '--consumer', consumer]);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain('  3: export class Real implements Scanner {\n  4: resolveThings(root: string) { return [root]; }\n');
+    expect(out).not.toMatch(/^ {2}5: /m);
+  });
+
+  it('lists, in a consumer, the method that implements a member of a type exported under another name', async () => {
+    const consumer = 'packages/lib/src/real.ts';
+    checkout({
+      ...SCANNER,
+      'packages/lib/src/shapes.ts': 'interface Internal {\n  resolveThings(root: string): string[];\n}\nexport type { Internal as Public };\n',
+      [consumer]: "import type { Public } from './shapes.js';\n\nexport class Real implements Public {\n  resolveThings(root: string) { return [root]; }\n  helper() { return 1; }\n}\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Public', '--file', 'packages/lib/src/shapes.ts', '--consumer', consumer]);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain('  3: export class Real implements Public {\n  4: resolveThings(root: string) { return [root]; }\n');
+    expect(out).not.toMatch(/^ {2}5: /m);
   });
 
   it('refuses a name nothing publishes, saying no source index is published, when the source index is gone', async () => {

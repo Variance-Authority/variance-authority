@@ -26,8 +26,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Use } from '@variance-authority/package/help';
-import { LANGUAGES, type LanguageId, languageOf, memberDeclarationsOf, readsMembers } from '@variance-authority/sense';
-import type { Spelling } from '@variance-authority/mcp/tools';
+import { LANGUAGES, type LanguageId, languageOf, memberDeclarationsOf, membersReadOf } from '@variance-authority/sense';
 
 /** The declarations of a member by one name. */
 export interface Members {
@@ -71,81 +70,27 @@ export function memberName(name: string): { readonly member: string; readonly on
   return { member: name.slice(dot + 1), on: name.slice(0, dot) };
 }
 
-/** Which uses the answer lists, and which it leaves to a type checker, said once under the uses. */
-export const TYPED =
-  "A use is listed here only where its line writes the value's type. A use through an inferred value, a generic, a subtype by `extends`, " +
-  "a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.";
-
-/** Whose go-to-definition or go-to-implementation answers past what the bodies read here declare, by `checkerOf`'s answer. */
-const CHECKER = {
-  typescript: "TypeScript's language service's",
-  other: "its language server's",
-  mixed: "each declaration's own language server's",
-} as const;
-
-/** Whose type checker answers for declarations in these files: TypeScript's for JavaScript and TypeScript alone, `other` for one other language, `mixed` for several. */
-function checkerOf(files: readonly string[]): 'typescript' | 'other' | 'mixed' {
-  const languages = new Set(files.map(languageOf));
-  return languages.size > 1 ? 'mixed' : languages.size === 0 || languages.has('module') ? 'typescript' : 'other';
-}
-
 /**
- * Where the uses no line types are found: find-references on the one
- * declaration of member `name`, or, when several declare it, on the one the
- * reader means among those the answer lists, which `package` narrows to when
- * the list is cut. It is asked of the type checker of the language the
- * declarations are written in: TypeScript's language service for JavaScript
- * and TypeScript, that language's own language server for any other, and each
- * declaration's own when they are written in more than one. Its
- * go-to-implementation on the same declaration names the implementations
- * that take their type from where they go, which write none on their line.
- */
-export function routes(members: Members, spell: Spelling): readonly string[] {
-  const name = members.member;
-  const only = members.declared.length === 1 ? members.declared[0]! : undefined;
-  // A container with a name is one `used` lists; one without is named by the member alone.
-  const named = members.used.some(({ declared }) => declared === only);
-  const at =
-    only === undefined
-      ? `the declaration you mean, each listed above with its file and line (\`${spell.input('package')}\` narrows the declarations to one package)`
-      : `\`${named ? `${only.by}.${name}` : name}\` at ${only.at}:${only.line}`;
-  const checker = checkerOf(members.declared.map((site) => site.at));
-  const ask =
-    checker === 'mixed'
-      ? "Ask the declaration's own language's type checker for those: its find-references"
-      : checker === 'typescript'
-        ? "Ask TypeScript for those: its language service's find-references"
-        : "Ask the declaration's own language for those: its language server's find-references";
-  // An object that takes the container from where it goes implements the member with no type on its line; a class that writes `implements` is a use.
-  const which = only === undefined ? 'the declaration you mean' : `${only.at}:${only.line}`;
-  const gap =
-    `An implementation of \`${named && only !== undefined ? `${only.by}.${name}` : name}\` that takes its type from where it goes — an argument, a property, a returned value — ` +
-    `writes no type on its line and is not listed: ${CHECKER[checker]} go-to-implementation on ${which} names it.`;
-  const stop = membersStop(members);
-  return ['', gap, TYPED, `${ask} on ${at}.`, ...(stop === undefined ? [] : [stop])];
-}
-
-/**
- * What each language whose members the scan does not record is called in a
- * sentence. A stylesheet declares no members, so it has no name here.
+ * What each language whose members the scan does not record, or records only
+ * in part, is called in a sentence. A stylesheet declares no members, so it
+ * has no name here; Java's members are read from its top-level and member
+ * types, and not from a local or an anonymous class.
  */
 const UNREAD_MEMBERS: Readonly<Record<Exclude<LanguageId, 'module' | 'style'>, string>> = {
-  python: 'Python',
-  rust: 'Rust',
-  java: 'Java',
-  kotlin: 'Kotlin',
-  swift: 'Swift',
+  python: 'Python files',
+  rust: 'Rust files',
+  java: 'Java local and anonymous classes',
+  kotlin: 'Kotlin files',
+  swift: 'Swift files',
 };
 
 /**
- * The languages of files by these `extensions` whose members the scan does
- * not record, by name, in the order a reader is looked for.
+ * What of the files by these `extensions` the scan does not record members
+ * of, by name, in the order a reader is looked for.
  */
 function unreadMemberLanguages(extensions: readonly string[]): readonly string[] {
   const held = new Set(extensions.map(languageOf));
-  return LANGUAGES.filter((id): id is keyof typeof UNREAD_MEMBERS => held.has(id) && !readsMembers(id) && id in UNREAD_MEMBERS).map(
-    (id) => UNREAD_MEMBERS[id],
-  );
+  return LANGUAGES.filter((id): id is keyof typeof UNREAD_MEMBERS => held.has(id) && id in UNREAD_MEMBERS).map((id) => UNREAD_MEMBERS[id]);
 }
 
 /** The languages whose members were not read, within `files` when given; none when the source index does not read. */
@@ -161,8 +106,8 @@ export function membersUnreadOf(root: string, name: string, files?: ReadonlySet<
 
 /**
  * Where a reading of the member asked for stops, given the languages `elsewhere`
- * names: members are read from JavaScript and TypeScript only, so a member of
- * those languages' files is their language server's to find, beside any
+ * names: members are read from JavaScript and TypeScript files and Java top-level
+ * and member types only, so a member of the rest is their language server's to find, beside any
  * declaration the answer lists. Nothing when there are none, or the
  * declarations were not read.
  */
@@ -189,12 +134,21 @@ export function unreadStop(languages: readonly string[]): string | undefined {
 
 const unread = (languages: readonly string[]): string => {
   const named = languages.length === 1 ? languages[0]! : `${languages.slice(0, -1).join(', ')} and ${languages.at(-1)!}`;
-  return `Members are read from JavaScript and TypeScript files only, and this workspace's ${named} files were not read for them`;
+  return `Members are read from ${READ_FROM} only, and this workspace's ${named} were not read for them`;
 };
 
-/** The name of `file`'s language when the scan records no members of it; absent when it does. */
-export function memberlessLanguageOf(file: string): string | undefined {
-  return unreadMemberLanguages([file])[0];
+/** What the scan records members of, as a sentence names it. */
+export const READ_FROM = 'JavaScript and TypeScript files and Java top-level and member types';
+
+/**
+ * How much of `file`'s members the scan records: all of them, those of its
+ * types but not of a class declared in a method body or written as an
+ * anonymous one, or none. A stylesheet, and a file in no language the scan
+ * reads, declares no member, so none of its is missing.
+ */
+export function membersReadIn(file: string): 'all' | 'types' | 'none' {
+  const language = languageOf(file);
+  return language === undefined || language === 'style' ? 'all' : membersReadOf(language);
 }
 
 /** The kinds the index stores for a declaration that may hold members: a type, a class or a module. */
@@ -205,10 +159,13 @@ export function holdsMembers(kind: string): boolean {
   return HOLDERS.has(kind);
 }
 
-/** Why no member of `file` is listed when its language's members are not read; nothing when they are. */
+/**
+ * Why a member of `file` may be missing from its list, when the scan records
+ * none of its members; nothing when it records those of its types, as the
+ * list holds no class declared in code, whose members alone go unread.
+ */
 export function membersNotReadIn(file: string): string | undefined {
-  const language = memberlessLanguageOf(file);
-  return language === undefined ? undefined : `the index reads members from JavaScript and TypeScript only, so none of this ${language} file is listed`;
+  return membersReadIn(file) === 'none' ? `the index reads members from ${READ_FROM} only, so none of this file's is listed` : undefined;
 }
 
 /** `N places`, in words a sentence takes. */

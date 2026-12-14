@@ -12,12 +12,20 @@
 
 import { native, nativeRefusal } from './addon.js';
 import { openWorkspace } from './checkout-texts.js';
-import type { NativeDeclaredRoleCheck, NativeOrientLayers, NativeOrientMapAnswer, NativeOrientMapPrepared, NativeOrientShipped } from './native-orient.js';
+import type {
+  NativeDeclaredRoleCheck,
+  NativeOrientLayers,
+  NativeOrientMapAnswer,
+  NativeOrientMapPrepared,
+  NativeOrientShipped,
+} from './native-orient.js';
+import type { NativeOrientEntrypoint, NativeOrientRoles } from './native-orient-roles.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
+import { declaredEntrypoints } from './test-selection/entrypoints.js';
 import { declaredTsconfig } from './typescript.js';
 
-function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'checkDeclaredRoles'>(name: Name) {
+function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'checkDeclaredRoles'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -51,9 +59,11 @@ export async function prepareCodeMap(
   // A manifest's entry lands where the scan that built the index put it.
   const tsconfig = declaredTsconfig(root);
   const workspaces = openWorkspace(root).declares();
+  // Where the roots no manifest offers start: an application's pages, a script.
+  const entrypoints: NativeOrientEntrypoint[] = [...(declaredEntrypoints(root) ?? [])].map(([directory, patterns]) => ({ directory, patterns }));
   const prepared = await (carried !== undefined
-    ? carried(root, index, workspaces, tsconfig)
-    : entry('prepareOrientMap')(root, index, scanned !== undefined && scanned.listing === undefined ? true : null, workspaces, tsconfig));
+    ? carried(root, index, workspaces, tsconfig, entrypoints)
+    : entry('prepareOrientMap')(root, index, scanned !== undefined && scanned.listing === undefined ? true : null, workspaces, tsconfig, entrypoints));
   return prepared === null ? { index } : { index, prepared };
 }
 
@@ -88,6 +98,24 @@ export function packageLayers(root: string, index: string = sourceIndexPath(root
  */
 export function shippedFiles(root: string, index: string = sourceIndexPath(root)): NativeOrientShipped | undefined {
   return entry('orientShipped')(index) ?? undefined;
+}
+
+/** What a roles question asks: the directory, files to name, and how many loose ends to list. */
+export interface RolesAsk {
+  /** Repository-relative; every counted file when absent. */
+  readonly from?: string;
+  readonly files?: readonly string[];
+  readonly limit: number;
+}
+
+/**
+ * What each counted file under `ask.from` is for — production, test, support
+ * or a loose end — with the roots that reach them, from the code map's state
+ * kept beside `index`. Absent when none is kept there: no map, or a checkout
+ * git does not list, whose map is never updated and so keeps no state.
+ */
+export function codeRoles(root: string, ask: RolesAsk, index: string = sourceIndexPath(root)): NativeOrientRoles | undefined {
+  return entry('orientRoles')(index, ask.from ?? null, ask.files ?? null, ask.limit) ?? undefined;
 }
 
 /**

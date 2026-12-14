@@ -1,5 +1,7 @@
 // compass: variance-authority.retention
 
+import type { SubjectRef } from '@variance-authority/core/format';
+
 /**
  * Which baseline a store is asked for, and what a file-backed store names it by.
  *
@@ -38,6 +40,12 @@ export interface BaselineKey {
 
   /** The subject's own name under its title: a story's name, a test's title. */
   readonly name?: string;
+
+  /** What sort of subject it is. Read by a store that lists subjects, and never by a path. */
+  readonly kind?: SubjectRef['kind'];
+
+  /** A route's URL, or its path when the run served the page itself. Read as `kind` is. */
+  readonly address?: string;
 
   /**
    * The runner's project that observed it: a Playwright project's `name`.

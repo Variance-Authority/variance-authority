@@ -1,73 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { Raster, RenderIdentity } from '@variance-authority/core/format';
-import type { BaselineKey, RasterStore } from '@variance-authority/raster';
-import { createEphemeralStore } from '@variance-authority/raster';
 import type { ObservationRecord } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
 import { accept, formatAcceptance } from './accept.js';
-import type { CliObservationRecord, CliRunReport } from './run-report.js';
+import { CANDIDATE, observation, recordingStore, reportOf } from './accept.fixture.js';
 import { keptRaster } from '@variance-authority/store/keep';
-
-const IDENTITY: RenderIdentity = {
-  renderer: 'playwright-chromium',
-  engine: 'chromium@131',
-  platform: 'linux/x64',
-  deviceScaleFactor: 1,
-  fonts: [],
-};
-
-const CANDIDATE: Raster = {
-  documentDigest: 'sha256-candidate' as Raster['documentDigest'],
-  identity: IDENTITY,
-  width: 100,
-  height: 40,
-  // A one-pixel PNG: an accept keeps a WebP of it, so the bytes must be an image.
-  bytes: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWP4z8DwHwAFAAH/e+m+7wAAAABJRU5ErkJggg==',
-  missingFonts: [],
-};
 
 /** What the store is handed for the candidate: the accept keeps it as a lossless WebP first. */
 const KEPT = await keptRaster(CANDIDATE);
-
-function observation(overrides: Partial<CliObservationRecord>): CliObservationRecord {
-  return {
-    subject: 'fixture:a',
-    verdict: 'changed',
-    because: '86 pixel(s) differ',
-    changedPixels: 86,
-    regions: [],
-    images: { after: 'images/fixture%3Aa.after.png' },
-    ...overrides,
-  };
-}
-
-function reportOf(observations: readonly CliObservationRecord[]): CliRunReport {
-  return {
-    runVersion: 1,
-    at: '2026-08-01T00:00:00.000Z',
-    identity: IDENTITY,
-    retention: 'durable',
-    observations,
-    notObserved: [
-      { subject: 'fixture:skipped', kind: 'failed', because: 'the story never became ready' },
-    ],
-  };
-}
-
-/** An ephemeral store that records what was promoted, since it keeps nothing itself. */
-function recordingStore(): { store: RasterStore; puts: [BaselineKey, Raster][] } {
-  const puts: [BaselineKey, Raster][] = [];
-  return {
-    puts,
-    store: {
-      ...createEphemeralStore(),
-      retention: 'durable',
-      async put(key, raster) {
-        puts.push([key, raster]);
-      },
-    },
-  };
-}
 
 describe('accept', () => {
   it('promotes the image the run already produced, and reads no renderer', async () => {
@@ -445,47 +384,5 @@ describe('accepting a difference shape', () => {
     );
 
     expect(result.accepted.map((entry) => entry.subject)).toEqual(['fixture:a', 'fixture:b']);
-  });
-});
-
-/**
- * Where an accepted image is written, for a store that names it by path.
- *
- * `accept` never re-plans — it reads a report and the images beside it — so the
- * file, title and name have to arrive in the report or not at all. Losing them
- * here is silent and total: every accepted baseline is named off its id, the
- * next run looks at the path the template renders from the plan, finds nothing,
- * and reports `new`.
- */
-describe('the placement an acceptance carries', () => {
-  it('hands the store the file, title and name the run recorded', async () => {
-    const { store, puts } = recordingStore();
-    const baselineKey = { file: 'src/ui/shell/HatBar.stories.tsx', title: 'Shell/HatBar', name: 'Accepted' };
-
-    await accept({
-      report: reportOf([observation({ baselineKey })]),
-      reportDir: '/reports',
-      store,
-      subjects: ['fixture:a'],
-      all: false,
-      read: async () => CANDIDATE,
-    });
-
-    expect(puts[0]?.[0]).toEqual({ subject: 'fixture:a', ...baselineKey });
-  });
-
-  it('keys by the subject alone when the run recorded nothing more, rather than inventing a file', async () => {
-    const { store, puts } = recordingStore();
-
-    await accept({
-      report: reportOf([observation({})]),
-      reportDir: '/reports',
-      store,
-      subjects: ['fixture:a'],
-      all: false,
-      read: async () => CANDIDATE,
-    });
-
-    expect(puts[0]?.[0]).toEqual({ subject: 'fixture:a' });
   });
 });

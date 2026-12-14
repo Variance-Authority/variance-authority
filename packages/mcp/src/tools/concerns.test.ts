@@ -69,6 +69,14 @@ describe('variance_concerns', () => {
     ]);
   });
 
+  it('lists a note raised on a baseline, and counts the notes when the deployment does', () => {
+    const { build: _, ...raised } = SUBJECT.concerns[1]!;
+    const noted = { ...SUBJECT, concerns: [{ ...raised, state: 'noted' as const }], tally: { ...SUBJECT.tally!, noted: 1 } };
+    const answer = concerns.run(noted, { build: 'ci-2', state: 'noted' }).split('\n');
+    expect(answer[1]).toBe('build ci-2, over every subject it showed: 1 open, 1 investigating, 0 resolved, 1 noted.');
+    expect(answer[3]).toBe('  #5  noted  story:b  baseline  "Wrong font"');
+  });
+
   it('narrows to a subject and a state, and says which it read', () => {
     const answer = concerns.run(SUBJECT, { subject: 'story:a', state: 'investigating' }).split('\n');
     expect(answer[0]).toBe(
@@ -96,7 +104,7 @@ describe('variance_concerns', () => {
       state: 'open',
     });
     expect(() => concernsQuery({ build: 'ci-1', state: 'closed' })).toThrow(
-      /`state` is one of open, investigating, resolved/,
+      /`state` is one of open, investigating, resolved, noted/,
     );
     expect(() => concernsQuery({ subject: 7 })).toThrow(/subject/);
   });

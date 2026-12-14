@@ -140,13 +140,16 @@ Neither is anything under `node_modules`, nor a module its package lists in
 
 ## Run it in Vitest
 
-Vitest's `isolate: false` keeps each worker's modules loaded from one test file
-to the next, which saves loading them again for every file, and lets every
-file see what the files before it left in them. The isolator takes the second
-part away: each file is collected against the values its modules were loaded
-with, and each test reads what its file wrote while it was collected and in
-its `beforeAll` and `afterAll` hooks, while what the test and its `beforeEach`
-and `afterEach` write is gone before the next test.
+With `isolate: false`, Vitest reuses a worker's modules across test files.
+For rewritten modules, the isolator starts each file with the values from
+module initialization. Each test starts with the file's state, including
+writes during collection and `beforeAll`. Changes made within the test's
+session disappear when the driver's `afterEach` closes it.
+
+Vitest runs `beforeEach` cleanup and fixture teardown after that hook.
+With `sequence.hooks` set to `'list'` or `'parallel'`, another `afterEach`
+can also write after the session closes. Those writes change the file's
+state and can affect the next test.
 
 ```ts
 // vitest.config.ts

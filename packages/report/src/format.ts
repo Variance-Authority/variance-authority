@@ -2,6 +2,7 @@ import type { ComponentBands } from '@variance-authority/core/attribute';
 import type { AccessibilitySnapshot, RenderIdentity } from '@variance-authority/core/format';
 import type { FindingRecord } from './finding-record.js';
 import type { NotObserved } from './not-observed.js';
+import type { SubjectOrigin } from './origin.js';
 import type { RegionRecord } from './region-record.js';
 import type { CompositionReport } from './composition.js';
 import type { IgnoreLedger, SensitivityLedger } from './declarations.js';
@@ -231,6 +232,9 @@ export interface RunReport {
 
 export interface ObservationRecord {
   readonly subject: string;
+
+  /** Where the subject comes from. Absent when the plan stated no origin. */
+  readonly origin?: SubjectOrigin;
 
   /**
    * `ignored` is green and is not `unchanged`.

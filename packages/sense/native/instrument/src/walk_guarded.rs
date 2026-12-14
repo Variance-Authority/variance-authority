@@ -1,0 +1,455 @@
+//! Where a function tests what it was handed, and what of it: the one reading
+//! of a guard's place that both its readers share. The story tap's dormant
+//! call names the paths a function's guards test, so a story notes what each
+//! held (`walk_capture.rs`); the addon's guard reader (`region_guards.rs`)
+//! lays the same guards beside what the stories noted. Each resolves which
+//! expression is a parameter its own way: the reader by oxc's scope, the walk
+//! by the function's own parameter names. Where an inner declaration shadows
+//! a parameter or a local that holds a path, the two disagree: the walk can
+//! name a path the reader drops, which is a note nobody reads, or miss one the
+//! reader keeps, which the reader sees as a case that noted the parameter and
+//! not the path, and so names no class there as not handed.
+//!
+//! A test is a condition's truthiness — of `if`, `while`, `do`, `for`, `?:`,
+//! `!`, `&&` and `||` — a comparison with what the resolver takes for a
+//! literal, or `??` and `?.` — or a member read of a path, which throws on
+//! `undefined` and `null` as `?.` steps past them. What it tests is a value,
+//! its `typeof`, its `.length`, or a path one level below it: a property named
+//! in the text, or an element at a whole-number index. A local declared to hold
+//! a path is told to each reader, which reads a test of the local's value as one
+//! of the path.
+//!
+//! A value no parameter holds is read where a guard reads it: [`super::reads`]
+//! decides which, by scope, and under what key, for the walk and the reader both.
+
+use std::collections::HashSet;
+
+use oxc_ast::ast::*;
+use oxc_ast_visit::{walk, Visit};
+use oxc_span::GetSpan;
+use oxc_syntax::operator::{BinaryOperator, LogicalOperator, UnaryOperator};
+use oxc_syntax::scope::ScopeFlags;
+
+/// What of an expression a test reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Subject {
+    Value,
+    Typeof,
+    Length,
+    /// One level below it, as the story note spells it: `.constructor`, `[1]`.
+    Path(String),
+}
+
+impl Subject {
+    /// The guard's subject as the Values reader reads it: a path is a value of its own name.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Subject::Typeof => "typeof",
+            Subject::Length => "length",
+            Subject::Value | Subject::Path(_) => "value",
+        }
+    }
+}
+
+/// An expression with its parentheses and TypeScript's assertions taken off.
+pub fn bare<'e, 'a>(expression: &'e Expression<'a>) -> &'e Expression<'a> {
+    match expression.get_inner_expression() {
+        Expression::TSNonNullExpression(it) => bare(&it.expression),
+        other => other,
+    }
+}
+
+/// The method a call names and the object it is called on, when the callee spells the
+/// name: `xs.reverse()` and `xs['reverse']()` alike.
+pub fn method_of<'e, 'a>(callee: &'e Expression<'a>) -> Option<(&'e Expression<'a>, &'e str)> {
+    match bare(callee) {
+        Expression::StaticMemberExpression(it) => Some((&it.object, it.property.name.as_str())),
+        Expression::ComputedMemberExpression(it) => match &it.expression {
+            Expression::StringLiteral(name) => Some((&it.object, name.value.as_str()?)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// A member one level below its object, as the note spells it, with the object:
+/// `.name` for a property named in the text, `[n]` for a whole-number index, and
+/// nothing for `.length`, which is a subject of its own, or a computed key.
+pub fn member_path<'e, 'a>(member: &'e MemberExpression<'a>) -> Option<(&'e Expression<'a>, String)> {
+    match member {
+        MemberExpression::StaticMemberExpression(it) if it.property.name != "length" => Some((&it.object, format!(".{}", it.property.name))),
+        MemberExpression::ComputedMemberExpression(it) => match bare(&it.expression) {
+            Expression::NumericLiteral(index) if index.value >= 0.0 && index.value.fract() == 0.0 && index.value < 4_294_967_295.0 => {
+                Some((&it.object, format!("[{}]", index.value as u64)))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// [`member_path`] of an expression that is a member.
+pub fn path_of<'e, 'a>(expression: &'e Expression<'a>) -> Option<(&'e Expression<'a>, String)> {
+    bare(expression).as_member_expression().and_then(member_path)
+}
+
+/// The expression a test reads, and what of it.
+pub fn subject_of<'e, 'a>(expression: &'e Expression<'a>) -> (&'e Expression<'a>, Subject) {
+    match bare(expression) {
+        Expression::UnaryExpression(it) if it.operator == UnaryOperator::Typeof => (&it.argument, Subject::Typeof),
+        Expression::StaticMemberExpression(it) if it.property.name == "length" => (&it.object, Subject::Length),
+        other => match path_of(other) {
+            Some((object, path)) => (object, Subject::Path(path)),
+            None => (other, Subject::Value),
+        },
+    }
+}
+
+/// The call an initializer is, or awaits: `split(value)`, `await split(value)` and `cache?.get(value)` alike.
+pub fn call_of<'e, 'a>(init: &'e Expression<'a>) -> Option<&'e CallExpression<'a>> {
+    match bare(init) {
+        Expression::CallExpression(it) => Some(it),
+        Expression::ChainExpression(it) => match &it.expression {
+            ChainElement::CallExpression(it) => Some(it),
+            _ => None,
+        },
+        Expression::AwaitExpression(it) => match bare(&it.argument) {
+            Expression::AwaitExpression(_) => None,
+            argument => call_of(argument),
+        },
+        _ => None,
+    }
+}
+
+/// The call a guard's subject is, when the pass-through can wrap it whole: a call, an optional chain that ends in
+/// one, or an `await` of either. A call after a `?.` inside a chain is none: wrapped alone, it would step out of the
+/// chain's short circuit.
+pub fn subject_call<'e, 'a>(subject: &'e Expression<'a>) -> Option<&'e CallExpression<'a>> {
+    let call = call_of(subject)?;
+    let whole = match bare(subject) {
+        Expression::AwaitExpression(it) => bare(&it.argument),
+        other => other,
+    };
+    (matches!(whole, Expression::ChainExpression(_)) || !in_chain(&call.callee)).then_some(call)
+}
+
+/// Whether an expression holds an optional link below it, so the call it is the callee of is inside a chain.
+fn in_chain(expression: &Expression) -> bool {
+    match expression {
+        Expression::StaticMemberExpression(it) => it.optional || in_chain(&it.object),
+        Expression::ComputedMemberExpression(it) => it.optional || in_chain(&it.object),
+        Expression::PrivateFieldExpression(it) => it.optional || in_chain(&it.object),
+        Expression::CallExpression(it) => it.optional || in_chain(&it.callee),
+        _ => false,
+    }
+}
+
+/// The name a call's guard site is noted under: its callee's last name, `getQueryData` for
+/// `ctx.client.getQueryData(k)`, or `call` for a callee that names none. It holds no `=` and no `,`.
+pub fn callee_name(call: &CallExpression) -> String {
+    match bare(&call.callee) {
+        Expression::Identifier(it) => it.name.to_string(),
+        Expression::StaticMemberExpression(it) => it.property.name.to_string(),
+        Expression::PrivateFieldExpression(it) => it.field.name.to_string(),
+        Expression::Super(_) => "super".to_owned(),
+        _ => "call".to_owned(),
+    }
+}
+
+/// A comparison's operator, and the same comparison read from its other side.
+pub fn comparison(operator: BinaryOperator) -> Option<(&'static str, &'static str)> {
+    Some(match operator {
+        BinaryOperator::StrictEquality => ("===", "==="),
+        BinaryOperator::StrictInequality => ("!==", "!=="),
+        BinaryOperator::Equality => ("==", "=="),
+        BinaryOperator::Inequality => ("!=", "!="),
+        BinaryOperator::LessThan => ("<", ">"),
+        BinaryOperator::LessEqualThan => ("<=", ">="),
+        BinaryOperator::GreaterThan => (">", "<"),
+        BinaryOperator::GreaterEqualThan => (">=", "<="),
+        _ => return None,
+    })
+}
+
+/// What a reader of guards is told as [`Sites`] walks a program.
+pub trait Tests<'a> {
+    /// One test: of `object`'s `subject`, as `test` (`truthy`, `nullish`, `compare`, `member`), with a comparison's
+    /// operator read with the subject on its left and what it compares with.
+    fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, operator: Option<&'static str>, with: Option<&Expression<'a>>, at: u32);
+    /// A local declared to hold `object`'s `path`, as `const ctor = o.constructor`.
+    fn holds(&mut self, _local: &BindingIdentifier<'a>, _object: &Expression<'a>, _path: String) {}
+    /// A local a declaration statement, ending at `end`, assigns from `call`, as `const parts = split(value)`.
+    fn returns(&mut self, _local: &BindingIdentifier<'a>, _call: &CallExpression<'a>, _end: u32) {}
+    /// A `||` or `&&` used for its value, not as a condition, picks `object` by its truth and may hand it on, as
+    /// `return first(v) || []` does: a test of more than the truth a condition reads.
+    fn picks(&mut self, _object: &Expression<'a>, _at: u32) {}
+    /// A local a variable declaration binds, however destructured.
+    fn declares(&mut self, _local: &BindingIdentifier<'a>) {}
+    /// A function's parameter list, unless it is a generator's.
+    fn bind(&mut self, _params: &FormalParameters<'a>) {}
+    /// Where a generator's body starts.
+    fn generator(&mut self, _body_at: u32) {}
+    /// A function, generator or not, entered.
+    fn entered(&mut self) {}
+    /// The function last entered, left.
+    fn left(&mut self) {}
+    /// A member written, deleted or updated.
+    fn writes(&mut self, _member: &MemberExpression<'a>) {}
+    /// A method that changes an array's length, called on `object`.
+    fn mutating_call(&mut self, _object: &Expression<'a>, _length: bool) {}
+    /// What a `new` constructs, or a decorator: a member read there is the callee's, which nothing may stand in for,
+    /// since `new f().C` and `@f().d` read another member than `new o.C` and `@o.d`.
+    fn constructs(&mut self, _callee: (u32, u32)) {}
+}
+
+/// The methods that change the length of the array they are called on.
+const MUTATING: [&str; 5] = ["push", "pop", "shift", "unshift", "splice"];
+/// The methods that move or replace the elements of the array they are called on and keep its length.
+const REORDERING: [&str; 4] = ["sort", "reverse", "fill", "copyWithin"];
+
+/// The walk that tells a [`Tests`] where each test is.
+pub struct Sites<'t, T> {
+    tests: &'t mut T,
+    /// Each `||` and `&&` a condition reads, by span: its operands are conditions too, not values it hands on.
+    conditions: HashSet<(u32, u32)>,
+}
+
+impl<'t, 'a, T: Tests<'a>> Sites<'t, T> {
+    pub fn new(tests: &'t mut T) -> Self {
+        Sites { tests, conditions: HashSet::new() }
+    }
+
+    fn condition(&mut self, expression: &Expression<'a>) {
+        match bare(expression) {
+            Expression::UnaryExpression(it) if it.operator == UnaryOperator::LogicalNot => self.condition(&it.argument),
+            Expression::LogicalExpression(it) if it.operator != LogicalOperator::Coalesce => {
+                self.conditions.insert((it.span.start, it.span.end));
+                self.condition(&it.left);
+                self.condition(&it.right);
+            }
+            other => {
+                let (object, subject) = subject_of(other);
+                self.tests.tested(object, subject, "truthy", None, None, other.span().start);
+            }
+        }
+    }
+
+    /// The left of a `||` or `&&` whose value is handed on: each operand a chain of them can give is picked, so in
+    /// `a() || b() || []` both calls are.
+    fn pick(&mut self, expression: &Expression<'a>) {
+        match bare(expression) {
+            Expression::LogicalExpression(it) if it.operator != LogicalOperator::Coalesce => {
+                self.pick(&it.left);
+                self.pick(&it.right);
+            }
+            other => {
+                let (object, subject) = subject_of(other);
+                if subject == Subject::Value {
+                    self.tests.picks(object, other.span().start);
+                }
+            }
+        }
+    }
+
+    /// `object.…`: a member test of a path, or of a name that may hold one; the reader drops the rest. A member of
+    /// what a call returned is a chain's next link, which nobody wrote as a test.
+    fn member(&mut self, object: &Expression<'a>, at: u32) {
+        let (object, subject) = subject_of(object);
+        if matches!(subject, Subject::Path(_)) || (subject == Subject::Value && matches!(bare(object), Expression::Identifier(_))) {
+            self.tests.tested(object, subject, "member", None, None, at);
+        }
+    }
+
+    /// `object?.…`: a nullish test of what stands before the `?.`.
+    fn optional(&mut self, object: &Expression<'a>, at: u32) {
+        let (object, subject) = subject_of(object);
+        if subject != Subject::Typeof && subject != Subject::Length {
+            self.tests.tested(object, subject, "nullish", None, None, at);
+        }
+    }
+}
+
+impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
+    /// A declaration in a list of statements, not a loop's head, which the tap can note after.
+    fn visit_statements(&mut self, it: &oxc_allocator::Vec<'a, Statement<'a>>) {
+        for statement in it {
+            if let Statement::VariableDeclaration(declaration) = statement {
+                for declarator in &declaration.declarations {
+                    if let (BindingPattern::BindingIdentifier(local), Some(call)) = (&declarator.id, declarator.init.as_ref().and_then(call_of)) {
+                        self.tests.returns(local, call, declaration.span.end);
+                    }
+                }
+            }
+        }
+        walk::walk_statements(self, it);
+    }
+
+    fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
+        if it.generator {
+            if let Some(body) = &it.body {
+                self.tests.generator(body.span.start);
+            }
+        } else {
+            self.tests.bind(&it.params);
+        }
+        self.tests.entered();
+        walk::walk_function(self, it, flags);
+        self.tests.left();
+    }
+
+    fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
+        self.tests.bind(&it.params);
+        self.tests.entered();
+        walk::walk_arrow_function_expression(self, it);
+        self.tests.left();
+    }
+
+    /// A class field's initializer runs as each instance is made, or as the class is: no guard of the function the
+    /// class stands in.
+    fn visit_property_definition(&mut self, it: &PropertyDefinition<'a>) {
+        self.tests.entered();
+        walk::walk_property_definition(self, it);
+        self.tests.left();
+    }
+
+    fn visit_accessor_property(&mut self, it: &AccessorProperty<'a>) {
+        self.tests.entered();
+        walk::walk_accessor_property(self, it);
+        self.tests.left();
+    }
+
+    fn visit_new_expression(&mut self, it: &NewExpression<'a>) {
+        let callee = it.callee.span();
+        self.tests.constructs((callee.start, callee.end));
+        walk::walk_new_expression(self, it);
+    }
+
+    fn visit_decorator(&mut self, it: &Decorator<'a>) {
+        let expression = it.expression.span();
+        self.tests.constructs((expression.start, expression.end));
+        walk::walk_decorator(self, it);
+    }
+
+    fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
+        for local in it.id.get_binding_identifiers() {
+            self.tests.declares(local);
+        }
+        if let (BindingPattern::BindingIdentifier(local), Some(init)) = (&it.id, &it.init) {
+            if let Some((object, path)) = path_of(init) {
+                self.tests.holds(local, object, path);
+            }
+        }
+        walk::walk_variable_declarator(self, it);
+    }
+
+    fn visit_if_statement(&mut self, it: &IfStatement<'a>) {
+        self.condition(&it.test);
+        walk::walk_if_statement(self, it);
+    }
+
+    fn visit_while_statement(&mut self, it: &WhileStatement<'a>) {
+        self.condition(&it.test);
+        walk::walk_while_statement(self, it);
+    }
+
+    fn visit_do_while_statement(&mut self, it: &DoWhileStatement<'a>) {
+        self.condition(&it.test);
+        walk::walk_do_while_statement(self, it);
+    }
+
+    fn visit_for_statement(&mut self, it: &ForStatement<'a>) {
+        if let Some(test) = &it.test {
+            self.condition(test);
+        }
+        walk::walk_for_statement(self, it);
+    }
+
+    fn visit_conditional_expression(&mut self, it: &ConditionalExpression<'a>) {
+        self.condition(&it.test);
+        walk::walk_conditional_expression(self, it);
+    }
+
+    fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
+        if it.operator == UnaryOperator::LogicalNot {
+            self.condition(&it.argument);
+        }
+        if it.operator == UnaryOperator::Delete {
+            if let Some(member) = bare(&it.argument).as_member_expression() {
+                self.tests.writes(member);
+            }
+        }
+        walk::walk_unary_expression(self, it);
+    }
+
+    fn visit_logical_expression(&mut self, it: &LogicalExpression<'a>) {
+        if it.operator == LogicalOperator::Coalesce {
+            let (object, subject) = subject_of(&it.left);
+            self.tests.tested(object, subject, "nullish", None, None, it.left.span().start);
+        } else {
+            self.condition(&it.left);
+            if !self.conditions.contains(&(it.span.start, it.span.end)) {
+                self.pick(&it.left);
+            }
+        }
+        walk::walk_logical_expression(self, it);
+    }
+
+    fn visit_binary_expression(&mut self, it: &BinaryExpression<'a>) {
+        if let Some((left, right)) = comparison(it.operator) {
+            let (object, subject) = subject_of(&it.left);
+            self.tests.tested(object, subject, "compare", Some(left), Some(&it.right), it.span.start);
+            let (object, subject) = subject_of(&it.right);
+            self.tests.tested(object, subject, "compare", Some(right), Some(&it.left), it.span.start);
+        }
+        walk::walk_binary_expression(self, it);
+    }
+
+    fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
+        if let Some(member) = it.as_member_expression() {
+            self.tests.writes(member);
+        }
+        walk::walk_simple_assignment_target(self, it);
+    }
+
+    fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
+        if it.optional {
+            self.optional(&it.callee, it.span.start);
+        }
+        if let Some((object, method)) = method_of(&it.callee) {
+            if MUTATING.contains(&method) || REORDERING.contains(&method) {
+                self.tests.mutating_call(object, MUTATING.contains(&method));
+            }
+        }
+        walk::walk_call_expression(self, it);
+    }
+
+    fn visit_static_member_expression(&mut self, it: &StaticMemberExpression<'a>) {
+        if it.optional {
+            self.optional(&it.object, it.span.start);
+        } else {
+            self.member(&it.object, it.span.start);
+        }
+        walk::walk_static_member_expression(self, it);
+    }
+
+    fn visit_computed_member_expression(&mut self, it: &ComputedMemberExpression<'a>) {
+        if it.optional {
+            self.optional(&it.object, it.span.start);
+        } else {
+            self.member(&it.object, it.span.start);
+        }
+        walk::walk_computed_member_expression(self, it);
+    }
+}
+
+/// Whether an expression is a literal a guard compares with: a number, a
+/// string, a template with no expression, a boolean, `null` or `undefined`.
+pub fn literal(expression: &Expression) -> bool {
+    match bare(expression) {
+        Expression::NumericLiteral(_) | Expression::StringLiteral(_) | Expression::BooleanLiteral(_) | Expression::NullLiteral(_) => true,
+        Expression::UnaryExpression(it) if it.operator == UnaryOperator::UnaryNegation => matches!(bare(&it.argument), Expression::NumericLiteral(_)),
+        Expression::TemplateLiteral(it) => it.expressions.is_empty(),
+        Expression::Identifier(it) => it.name == "undefined",
+        _ => false,
+    }
+}

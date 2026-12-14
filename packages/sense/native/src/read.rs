@@ -70,31 +70,7 @@ pub struct Read {
     pub(crate) signature: Option<Vec<u32>>,
 }
 
-pub(crate) struct Lines(Vec<usize>);
-
-impl Lines {
-    pub(crate) fn new(source: &str) -> Self {
-        let mut starts = vec![0];
-        starts.extend(source.match_indices('\n').map(|(at, _)| at + 1));
-        Self(starts)
-    }
-
-    pub(crate) fn at(&self, offset: u32) -> u32 {
-        self.0.partition_point(|start| *start <= offset as usize) as u32
-    }
-
-    /// The line a span ends on: the line of its last byte, so a declaration
-    /// ending at a line break ends on the line it closes, and an empty span
-    /// on the line it starts.
-    pub(crate) fn last(&self, span: oxc_span::Span) -> u32 {
-        self.at(span.end.saturating_sub(1).max(span.start))
-    }
-
-    /// The byte each line starts at, the first line first.
-    pub(crate) fn starts(&self) -> &[usize] {
-        &self.0
-    }
-}
+pub(crate) use variance_sense_instrument::native::Lines;
 
 struct ImportGroup {
     at: u32,
@@ -177,7 +153,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
     }
     imports.sort_by_key(|group| group.at);
     let static_request = |value, kind, bindings, line, republishes| Request {
-        value, kind, bindings, line, republishes, guessed: false, item: false,
+        value, kind, bindings, line, republishes, guessed: false, item: false, binds: false,
     };
     for mut group in imports {
         let line = lines.at(group.at);
@@ -370,7 +346,7 @@ pub(crate) fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &
         members,
         binding_members,
         member_declarations,
-        member_uses: member_uses_in(&parsed.program, &lines),
+        member_uses: member_uses_in(&parsed.program, scoping, &lines),
         own_uses: own_uses_in(&parsed.program, scoping, &lines),
         unknown: (!reasons.is_empty()).then(|| reasons.join("; ")),
         not_held: false,

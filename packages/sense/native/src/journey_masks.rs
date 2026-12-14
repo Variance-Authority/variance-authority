@@ -14,7 +14,7 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::journey_read::Journey;
@@ -162,6 +162,60 @@ impl JourneyMasks {
             }
         }
         Ok(masks)
+    }
+
+    /// The cases split into those that entered the same regions, each split in
+    /// recording order. `class` names the split each case starts in: two cases of
+    /// different classes are never together.
+    ///
+    /// The classes are refined by one set of cases at a time, so no case's regions
+    /// are ever listed.
+    pub fn alike(&mut self, cases: &[u32], class: impl Fn(u32) -> u32) -> Result<Vec<Vec<u32>>, String> {
+        const ABSENT: u32 = u32::MAX;
+        let mut held = vec![ABSENT; self.journey.tests()];
+        let mut size: Vec<u32> = Vec::new();
+        for &case in cases {
+            let at = class(case);
+            held[case as usize] = at;
+            if size.len() <= at as usize {
+                size.resize(at as usize + 1, 0);
+            }
+            size[at as usize] += 1;
+        }
+        let sets: HashSet<u32> = self.bits.iter().filter(|bit| bit.shape != Shape::Module).map(|bit| bit.called).collect();
+        for set in sets {
+            let members = self.members(set)?;
+            let mut met: HashMap<u32, u32> = HashMap::new();
+            for &case in members.iter() {
+                if let Some(&at) = held.get(case as usize).filter(|&&at| at != ABSENT) {
+                    *met.entry(at).or_default() += 1;
+                }
+            }
+            // A class the set holds whole is not split by it; any other gives its members in the set a class of their own.
+            let mut moved: HashMap<u32, u32> = HashMap::new();
+            for (at, count) in met {
+                if count < size[at as usize] {
+                    size[at as usize] -= count;
+                    moved.insert(at, size.len() as u32);
+                    size.push(count);
+                }
+            }
+            if moved.is_empty() {
+                continue;
+            }
+            for &case in members.iter() {
+                if let Some(to) = held.get(case as usize).and_then(|at| moved.get(at)) {
+                    held[case as usize] = *to;
+                }
+            }
+        }
+        let mut split: HashMap<u32, Vec<u32>> = HashMap::new();
+        for &case in cases {
+            split.entry(held[case as usize]).or_default().push(case);
+        }
+        let mut split: Vec<Vec<u32>> = split.into_values().collect();
+        split.sort_unstable();
+        Ok(split)
     }
 
     /// The innermost recorded function of `file` whose span holds `line`.

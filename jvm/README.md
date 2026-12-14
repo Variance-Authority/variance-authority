@@ -84,11 +84,17 @@ Each top-level test class becomes one row. Each test JVM keeps its own rows
 under `.jvm/records` beside the record and, when its plan finishes, merges
 every finished JVM's rows into `record.jsonl`. Every module and fork of the
 build shares that directory and merges in turn, so the last one to finish
-writes the whole suite, whichever module it ran. A
-rerun replaces the rows of the classes it ran and keeps the rest, so
-`-Dtest=AddTest` leaves the other classes' rows in place. A row that read a file
-whose text has changed since is dropped, and its class runs until it is recorded
-again.
+writes the whole suite, whichever module it ran. A whole-class rerun replaces
+the rows of the classes it ran and keeps the rest, so `-Dtest=AddTest` leaves the
+other classes' rows in place. A method or tag replay keeps any current
+whole-class row. When such a replay is the first observation of a class,
+selection keeps that class eligible to run. The same applies when the launcher
+cannot establish whole-class scope or when a test skips, aborts, or fails.
+Each engine refreshes its own observations
+when multiple engines run the same class. After upgrading the jars, use a
+fresh cache and record the whole suite. Earlier rows lack the scope information
+required for selection to exclude a class. A change to a file an engine's row
+read keeps the class eligible until that engine records it again.
 
 | Setting | Where | Default | |
 | --- | --- | --- | --- |

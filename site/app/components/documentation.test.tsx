@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 import { routedDocument } from "../content/routed-docs";
-import { documentationIndex } from "../navigation";
+import { documentationIndex, navigationItem, NAVIGATION } from "../navigation";
 import DocsPage from "./DocsPage";
 import DocumentationIndex from "./DocumentationIndex";
 import MarkdownDocument from "./MarkdownDocument";
@@ -48,6 +48,85 @@ describe("documentation index presentation", () => {
     expect(Boolean(row?.closest(".docs-content"))).toBe(false);
     expect(Boolean(row?.querySelector("p")?.closest(".docs-content"))).toBe(false);
   });
+});
+
+it("labels every all-pages entry by its primary purpose without changing its links or headings", () => {
+  const index = documentationIndex("/docs/all")!;
+  const items = index.sections.flatMap(({ items }) => items);
+  const document = documentOf(renderToStaticMarkup(<DocumentationIndex index={index} />));
+  const rows = [...document.querySelectorAll("article section li a")];
+  expect(rows.map((row) => row.getAttribute("href"))).toEqual(items.map((item) => `${item.href}${item.fragment ?? ""}`));
+  expect(new Set(rows.map((row) => row.getAttribute("href"))).size).toBe(rows.length);
+  expect([...document.querySelectorAll("article section h2")].map((heading) => heading.id)).toEqual([
+    "tutorials", "golden-paths", "theory--testing-and-dependencies", "theory--changes-and-evidence",
+    "code-exploration--orient-in-a-codebase", "code-exploration--review-a-package",
+    "your-test-suite--test-coverage-and-scope", "your-test-suite--your-test-runner",
+    "your-test-suite--run-less-of-the-suite", "your-test-suite--make-one-test-cost-less",
+    "visual-review-integrations", "investigate-a-run--understand-an-execution",
+    "investigate-a-run--understand-an-interface", "investigate-a-run--explain-a-change",
+    "investigate-a-run--keep-comparisons-reliable", "investigate-a-run--compose-an-observation",
+    "investigate-a-run--decide-and-retain", "investigate-a-run--adopt-visual-review", "agents",
+    "comparisons--tool-comparisons", "case-studies--test-selection-case-studies",
+    "reference--source-and-execution-records", "reference--supported-inputs-and-integrations",
+    "reference--ui-and-runtime-evidence", "reference--system-and-package-contracts",
+  ]);
+  const purposes = new Map(rows.map((row) => [row.getAttribute("href"), row.querySelector("small")?.textContent]));
+  for (const [href, purpose] of purposes) {
+    expect(["Tutorial", "How-to", "Reference", "Explanation", "Index"], href ?? "").toContain(purpose);
+  }
+  expect(purposes.get("/docs/tutorial-source")).toBe("Tutorial");
+  expect(purposes.get("/docs/how-to-choose-tests")).toBe("How-to");
+  expect(purposes.get("/docs/source-index")).toBe("Reference");
+  expect(purposes.get("/docs/on-testing")).toBe("Explanation");
+  expect(purposes.get("/docs/changes-before-and-beyond")).toBe("Explanation");
+  expect(purposes.get("/docs/tutorials")).toBe("Index");
+  expect(purposes.get("/reference/packages")).toBe("Index");
+  expect(purposes.get("/agents/cli")).toBe("Reference");
+  expect(purposes.get("/docs/cache")).toBe("Explanation");
+  expect(purposes.get("/docs/distance")).toBe("How-to");
+  expect(purposes.get("/docs/test-stories")).toBe("How-to");
+  expect(purposes.get("/docs/understand-execution")).toBe("Explanation");
+  expect(purposes.get("/docs/vitest")).toBe("Reference");
+});
+
+it("groups reference lookups by the answer a reader needs", () => {
+  const sections = documentationIndex("/docs/reference")!.sections;
+  expect(sections.map(({ label }) => label)).toEqual([
+    "Commands and inputs", "Supported inputs and integrations", "Source and execution records",
+    "UI and runtime evidence", "System and package contracts",
+  ]);
+  const links = (label: string) => sections.find((section) => section.label === label)!.items.map(({ href }) => href);
+  expect(links("Commands and inputs")).toContain("/agents/live-run");
+  expect(links("Supported inputs and integrations")).toContain("/docs/supported-frameworks");
+  expect(links("Supported inputs and integrations")).toContain("/docs/polyglot");
+  expect(links("UI and runtime evidence")).toContain("/docs/information");
+  const rendered = documentOf(renderToStaticMarkup(<DocumentationIndex index={documentationIndex("/docs/reference")!} />));
+  expect(rendered.querySelector('a[href="/docs/supported-frameworks#what-each-runner-does"]')).not.toBeNull();
+  expect(rendered.querySelector('a[href="/docs/source#limits"]')).not.toBeNull();
+  expect(rendered.querySelector('a[href="/docs/information#verdicts"]')).not.toBeNull();
+  expect(rendered.querySelector("#system-and-package-contracts")).not.toBeNull();
+
+  const listed = sections.flatMap(({ items }) => items.map(({ href }) => href));
+  const canonical = NAVIGATION.find(({ label }) => label === "Reference")!.items;
+  for (const item of canonical) expect(listed.filter((href) => href === item.href)).toHaveLength(1);
+  for (const href of listed) expect(navigationItem(href), href).toBeDefined();
+
+  const all = documentationIndex("/docs/all")!.sections.flatMap(({ items }) => items.map(({ href }) => href));
+  expect(new Set(all).size).toBe(all.length);
+});
+
+it("includes a new canonical reference group without a second list", () => {
+  const item = NAVIGATION.find(({ label }) => label === "Reference")!.items
+    .find(({ href }) => href === "/docs/source-index")! as { cluster: string };
+  const original = item.cluster;
+  try {
+    item.cluster = "Another reference group";
+    const group = documentationIndex("/docs/reference")!.sections
+      .find(({ label }) => label === "Another reference group");
+    expect(group?.items.map(({ href }) => href) ?? []).toContain("/docs/source-index");
+  } finally {
+    item.cluster = original;
+  }
 });
 
 describe("what a page says it showed", () => {
@@ -96,6 +175,23 @@ describe("what a page says it showed", () => {
   });
 });
 
+it.each([["desktop", DocsSidebar], ["mobile", DocsMobileNavigation]] as const)("%s offers learning, tasks, reference and explanation from the documentation home", (_, Component) => {
+  route.pathname = "/docs";
+  const document = documentOf(renderToStaticMarkup(<Component />));
+  const navigation = document.querySelector('nav[aria-label="Documentation"]')!;
+  const primary = [...navigation.querySelectorAll(":scope > ul a")].map((link) => link.getAttribute("href"));
+  expect(primary.slice(0, 5)).toEqual([
+    "/docs", "/docs/tutorials", "/docs/how-to", "/docs/reference", "/docs/theory",
+  ]);
+  expect(primary).toContain("/start");
+  expect(primary).toContain("/agents");
+
+  route.pathname = "/docs/how-to";
+  const tasks = documentOf(renderToStaticMarkup(<Component />));
+  expect(tasks.querySelector('nav[aria-label="Documentation"] a[href="/docs/test-an-edit"]')).not.toBeNull();
+  expect(tasks.querySelector('nav[aria-label="Documentation"] a[href="/docs/flakiness"]')).not.toBeNull();
+});
+
 describe("complete secondary navigation", () => {
   it.each(["/docs/theory", "/docs/tests", "/docs/reasoning"])("shows all theory groups at %s", (path) => {
     route.pathname = path;
@@ -136,7 +232,7 @@ it.each([["desktop", DocsSidebar], ["mobile", DocsMobileNavigation]] as const)("
 
     route.pathname = "/docs/test-an-edit";
     await act(() => root.render(<Component />));
-    expect(container.querySelector('a[href="/docs"]')?.className).toContain("border-orange");
+    expect(container.querySelector('a[href="/docs/how-to"]')?.className).toContain("border-orange");
     expect(container.querySelector('a[href="/docs/flakiness"]')).not.toBeNull();
   } finally {
     await act(() => root.unmount());

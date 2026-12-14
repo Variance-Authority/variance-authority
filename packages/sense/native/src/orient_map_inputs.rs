@@ -136,12 +136,12 @@ impl<'a> Notes<'a> {
     /// the marks were read from, and what each package's entries read,
     /// `packages`; `None` when nothing was noted or the reading is not
     /// vouched for, which no `attributes` says.
-    pub(crate) fn inputs(&self, attributes: Option<Attributes>, env: String, tsconfig: String, mut packages: Vec<Reads>) -> Option<Inputs> {
+    pub(crate) fn inputs(&self, attributes: Option<Attributes>, env: String, tsconfig: String, entrypoints: &[crate::entrypoints::Entrypoint], mut packages: Vec<Reads>) -> Option<Inputs> {
         let seen = self.seen.as_ref()?;
         let Attributes { sources, settings } = attributes?;
         let (disk, _) = seen.taken(self.checkout);
         packages.par_sort_unstable_by(|a, b| crate::order::code_unit(&a.directory, &b.directory));
-        Some(Inputs { env, tsconfig, disk, attributes: sources, settings: Some(settings), packages: Some(packages) })
+        Some(Inputs { env, tsconfig, entrypoints: entrypoints.to_vec(), disk, attributes: sources, settings: Some(settings), packages: Some(packages) })
     }
 }
 
@@ -169,6 +169,9 @@ impl Attributes {
 pub(crate) struct Inputs {
     pub(crate) env: String,
     pub(crate) tsconfig: String,
+    /// What the root config's `entrypoints` declared; none in a basis noted before it was read.
+    #[serde(default)]
+    pub(crate) entrypoints: Vec<crate::entrypoints::Entrypoint>,
     /// The files git read the marks from, as read off the disk.
     pub(crate) disk: Vec<crate::publication_inputs::Input>,
     /// The files git read the marks from (`held_listing::attribute_sources`): `disk` vouches for their bytes,

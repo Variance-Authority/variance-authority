@@ -26,7 +26,7 @@ pub(super) struct Declared {
     pub(super) slot: Slot,
 }
 
-impl Walker {
+impl Walker<'_> {
     /// An empty edit where the block's statements start, for the probes of the
     /// crossing declarations it holds, when it holds one a branch can precede.
     ///

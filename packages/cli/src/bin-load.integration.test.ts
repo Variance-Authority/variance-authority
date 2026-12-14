@@ -95,11 +95,15 @@ describe('what the program loads before it answers', () => {
 
   // `ci-info` is read before any command, to know whether the program may leave work running; the
   // flag table refuses a mistyped flag and a path outside the checkout with one module each.
+  // Every process, this one too, watches its own memory before it answers, through the
+  // memory ceiling's entry and the addon it calls, and nothing else of `sense`.
   it('loads no package root outside the CLI to print its version', async () => {
     const outside = (await modulesLoaded(['--version'])).filter((url) => url.startsWith('file:') && !url.includes('/packages/cli/'));
     expect(outside.filter((url) => !url.includes('/node_modules/ci-info/')).map((url) => /\/packages\/(.+)$/.exec(url)?.[1] ?? url)).toEqual([
       'core/dist/nearest.js',
       'sense/dist/checkout-path.js',
+      'sense/dist/memory-ceiling.js',
+      'sense/dist/addon.js',
     ]);
   });
 

@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use napi_derive::napi;
 
-use crate::path::{extension, is_test_path, package_owner};
+use crate::path::{extension, is_test_below, package_owner};
 
 /// How `HEAD`'s files are listed, as a refusal names it.
 const LS_TREE: [&str; 5] = ["ls-tree", "-r", "-z", "--name-only", "HEAD"];
@@ -76,7 +76,7 @@ impl PathKinds {
     }
 
     fn test(&self, file: &str, owner: &str) -> bool {
-        is_test_path(if owner == "." { file } else { &file[owner.len() + 1..] })
+        is_test_below(owner, file)
     }
 
     fn source(&self, file: &str, test: bool) -> bool {

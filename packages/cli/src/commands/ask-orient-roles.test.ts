@@ -1,0 +1,138 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
+import { EXIT_CLEAN } from '../exit.js';
+
+/**
+ * `variance ask orient --roles`, through the command a person types: what each
+ * counted file is for, read from the code map `variance index` derived, and a
+ * loose end settled by declaring its root in `entrypoints`.
+ */
+
+const cwd = process.cwd();
+
+beforeEach(() => {
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-roles-cache-')));
+});
+
+afterEach(() => {
+  process.chdir(cwd);
+  vi.unstubAllEnvs();
+});
+
+/** A package whose manifest offers `index.ts`, its test, a helper only the test imports, and a script nothing imports. */
+const KIT = {
+  '.gitignore': 'node_modules\n',
+  'package.json': JSON.stringify({ private: true, workspaces: ['packages/*'] }),
+  'packages/kit/package.json': JSON.stringify({ name: '@t/kit', exports: { '.': './src/index.ts' } }),
+  'packages/kit/src/index.ts': "export { util } from './util.js';\n",
+  'packages/kit/src/util.ts': 'export const util = 1;\n',
+  'packages/kit/src/index.test.ts': "import { util } from './index.js';\nimport { made } from './make.js';\nexport const checked = util === made;\n",
+  'packages/kit/src/make.ts': 'export const made = 1;\n',
+  'packages/kit/scripts/seed.ts': "import { util } from '../src/util.js';\nexport const seeded = util;\n",
+};
+
+/** `files` written and committed in a new checkout, which is where the test now stands. */
+function repository(files: Readonly<Record<string, string>>): string {
+  // The cache is keyed by the path the checkout is at, which a temporary directory's name is not on macOS.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-roles-')));
+  const write = (path: string, text: string): void => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  for (const [path, text] of Object.entries(files)) write(path, text);
+  const git = (args: readonly string[]): void => {
+    execFileSync('git', args, { cwd: root, stdio: 'pipe' });
+  };
+  git(['init', '--quiet', '--initial-branch', 'main']);
+  git(['config', 'user.email', 'fixture@example.test']);
+  git(['config', 'user.name', 'Fixture']);
+  git(['add', '-A']);
+  git(['commit', '--quiet', '-m', 'the checkout']);
+  process.chdir(root);
+  return root;
+}
+
+async function run(argv: readonly string[]): Promise<{ code: number; out: string; err: string }> {
+  let out = '';
+  let err = '';
+  const code = await main(argv, { out: (text) => { out += text; }, err: (text) => { err += text; } });
+  return { code, out, err };
+}
+
+describe('variance ask orient --roles', () => {
+  it('counts each role, names the roots and lists the loose ends with what imports them', async () => {
+    repository(KIT);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const sorted = await run(['ask', 'orient', '--roles', '.']);
+    expect(sorted.code).toBe(EXIT_CLEAN);
+    expect(sorted.err).toBe('');
+    expect(sorted.out).toMatchInlineSnapshot(`
+      "# 5 counted files under the checkout: 2 production, 1 test, 1 support, 1 loose end
+
+      Roots (manifest: its package.json; config: \`entrypoints\`; graph: what its own package never imports), by files reached here:
+      - @t/kit (manifest): 2 from 1 start
+
+      Loose ends — no root or test reaches them; declare a root in \`entrypoints\` of the root config, or delete the file:
+      - packages/kit/scripts/seed.ts (in packages/kit/scripts; nothing imports it)
+      "
+    `);
+
+    const asked = await run(['ask', 'orient', '--roles', 'packages/kit/', '--files', 'packages/kit/src/make.ts,packages/kit/src/util.ts,src/gone.ts']);
+    expect(asked.code).toBe(EXIT_CLEAN);
+    expect(asked.out).toMatchInlineSnapshot(`
+      "# 5 counted files under packages/kit: 2 production, 1 test, 1 support, 1 loose end
+      packages/kit/src/make.ts: support
+      packages/kit/src/util.ts: production, reached from @t/kit
+      src/gone.ts: not counted by the code map
+
+      Roots (manifest: its package.json; config: \`entrypoints\`; graph: what its own package never imports), by files reached here:
+      - @t/kit (manifest): 2 from 1 start
+
+      Loose ends — no root or test reaches them; declare a root in \`entrypoints\` of the root config, or delete the file:
+      - packages/kit/scripts/seed.ts (in packages/kit/scripts; nothing imports it)
+      "
+    `);
+  });
+
+  it('names what imports a loose end, read off the source index', async () => {
+    repository({ ...KIT, 'packages/kit/scripts/seed.ts': "import { util } from '../src/util.js';\nimport { lib } from './lib.js';\nexport const seeded = util + lib;\n", 'packages/kit/scripts/lib.ts': 'export const lib = 1;\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const { out } = await run(['ask', 'orient', '--roles', 'packages/kit/scripts']);
+    expect(out).toContain('- packages/kit/scripts/lib.ts (in packages/kit/scripts; imported by packages/kit/scripts/seed.ts)');
+    expect(out).toContain('- packages/kit/scripts/seed.ts (in packages/kit/scripts; nothing imports it)');
+  });
+
+  it('words an `entrypoints` the reader refuses once, on the code map `variance index` could not prepare', async () => {
+    repository({ ...KIT, 'variance.config.json': JSON.stringify({ entrypoints: { '../elsewhere': ['*.ts'] } }) });
+    const { code, out } = await run(['index']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toMatch(/^code map: not prepared: .*variance\.config\.json: "entrypoints\.\.\.\/elsewhere" is not a directory inside the repository/mu);
+  });
+
+  it('refuses a folder that climbs out of the checkout, as `--from` refuses it', async () => {
+    repository(KIT);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const climbed = await run(['ask', 'orient', '--roles', '../elsewhere']);
+    expect(climbed.code).not.toBe(EXIT_CLEAN);
+    expect(climbed.err).toContain('"../elsewhere" is not a directory inside the repository');
+  });
+
+  it('makes a loose end production once the root config declares its root in entrypoints', async () => {
+    repository({ ...KIT, 'variance.config.json': JSON.stringify({ entrypoints: { 'packages/kit': ['scripts/*.ts'] } }) });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    expect((await run(['ask', 'orient', '--roles', '.'])).out).toMatchInlineSnapshot(`
+      "# 5 counted files under the checkout: 3 production, 1 test, 1 support, 0 loose ends
+
+      Roots (manifest: its package.json; config: \`entrypoints\`; graph: what its own package never imports), by files reached here:
+      - @t/kit (manifest): 2 from 1 start
+      - packages/kit: scripts/*.ts (config): 2 from 1 start
+      "
+    `);
+  });
+});

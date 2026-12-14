@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { relative } from 'node:path';
 import { spellingOf, type Tree } from '@variance-authority/mcp/tools';
+import { guardMemory } from '@variance-authority/sense/memory-ceiling';
 import { ask, askSearch, askSearchJson, inputFrom, invocationOf, toolNamed, verbs } from './ask.js';
 import { foundNothingAnswer, refusalFooter, snapshotLine } from './caught-up.js';
 import { readWorkspaceForAnswer } from './read.js';
@@ -131,6 +132,10 @@ function withoutRoot(args: readonly string[]): readonly string[] {
 }
 
 const [, , ...args] = process.argv;
+
+// Before anything answers: a process past its memory limit stops itself, as
+// `memory-ceiling.ts` says, and the server this starts lives as long as its client.
+guardMemory(['variance-authority-help', ...args].join(' '));
 
 if (args.includes('--help') || args.includes('-h')) {
   process.stdout.write(`${USAGE}\n`);

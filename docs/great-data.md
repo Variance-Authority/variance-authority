@@ -1,28 +1,23 @@
 # Ask one run more than whether it passed
 
-Your build went green, or you approved the diff and closed the report. Everything a
-[Variance Authority](README.md) run observed while getting there is still
-there, and most of what you can now ask it has nothing to do with pixels.
+After a review, the saved [Variance Authority](README.md) report can
+still answer questions about a [subject](information.md#things-a-run-addresses),
+one named UI state. Start with [what the capture kept](information.md#the-named-evidence-producers).
+A screenshot alone cannot identify which code executed.
 
-`toHaveScreenshot`, Percy, Chromatic and Argos end at the comparison. They
-answer a red build with a pixel count and two images, and once you have reviewed
-the diff there is nothing more to ask it. A Variance Authority run also writes
-down what it observed while it ran: which
-[**subject**](information.md#things-a-run-addresses) rendered — one named UI
-state you asked for and can ask for again — and which components drew which
-regions, at which `file:line`. Add a semantic snapshot, a [source
-index](source-index.md) or an execution journal to the run and the same record
-also gains the accessible names, roles and visible text, the declaring files,
-the custom properties the cascade resolved, and the source regions the execution
-covered. That record stays readable after the verdict, and the rest of this page
-is what you can ask it once the diff is closed.
+A semantic snapshot can supply accessible names, roles and visible text.
+Component ownership and a [source index](source-index.md) can add declaring
+files. To ask which regions of source ran, record [journeys](journeys.md).
+Each missing input limits the questions you can ask.
 
 ## Ask a closed report a question that is not about pixels
 
-Search the run for a subject you can only describe:
+From the project containing the saved CLI report, search for a subject
+you can describe. If you only have a test failure, [check how to obtain
+a report](#get-a-record-you-can-ask-questions-of) first.
 
 ```bash
-variance ask locate --query "footer chips"
+npm exec -- variance ask locate --query "footer chips"
 ```
 
 ```text
@@ -35,18 +30,16 @@ page/footer--counts · 7 boundaries · example of TodoFooter
   chips: components `Chip`
 ```
 
-No baseline was consulted and no browser opened. The answer came out of markup,
-the cascade the component boundaries resolved through, and React's owner chain,
-all of it captured during the comparison run and kept afterwards. The second
-line tells you which word classes the record covers and which it does not, so a
-miss reads as a reading that was never taken rather than as an absence of
-matches. [Finding a subject](locate.md) covers the whole of that entrance.
+Here the report retained searchable terms from the markup, cascade and
+React owner chain. The query needed no browser or baseline. Read the
+header to tell a field that had no match from one that was never
+searched. [Finding a subject](locate.md) covers both cases.
 
 ## Rule a subject out without rendering it
 
-Selection reads the same record from the other end. `variance run --since
-origin/main` rules a subject out by naming the components its baseline records
-and showing that the diff touched none of them:
+Selection has a different input. With recorded component ownership on an
+approved baseline and sufficient evidence about the change, `variance run
+--since origin/main` can explain why a subject was left out.
 
 ```text
 [not observed] story:checkout--summary
@@ -102,10 +95,9 @@ cause.
 
 That is the same [evidence field](evidence-field.md) the readings above draw on:
 
-- The source scan narrows the states worth rendering before a browser does
-  any work.
-- Provenance and composition turn many changed images into one cause and a
-  source location.
+- A source scan and prior evidence can narrow the states worth rendering.
+- [Attribution](attribution.md) and composition can connect several
+  changed images to a common cause when the component data is available.
 - Journeys distinguish subjects that render the same component but cover
   different handlers or branches.
 - Presentation inspects grouping, spacing, alignment and repetition in one state
@@ -141,8 +133,8 @@ You pay in three places, and none of them is per seat:
   source index, the [execution record](execution-record.md) and the
   [lexicon](lexicon.md) are sized in [addressing scale](scale.md) against the
   modules in your checkout, the modules your suite covers, and the subjects it
-  captures. The scan's caches sit in [your cache](cache.md), outside the work
-  tree unless you name a place inside it, so nothing about them is committed.
+  captures. The scan's caches sit in [your cache](cache.md), by default under
+  `node_modules/.cache/variance-authority` inside the checkout.
 - **What accumulates across runs lives in a service you run.** It runs in your
   own infrastructure, and it stores no pixels.
 
@@ -152,22 +144,19 @@ variable per worker and returns nothing when it is unset.
 
 ## Get a record you can ask questions of
 
-One run produces it. In a Playwright test you already have, install the package
-and add one `observe` call and one assertion:
+[Configure a collector](start.md) for a built Storybook, a served route
+or saved unit captures. Run the installed CLI from the directory containing
+`variance.config.json`.
 
 ```bash
-npm install --save-dev @variance-authority/playwright-test @playwright/test
-npx playwright install chromium
+npm exec -- variance run --config variance.config.json
+npm exec -- variance ask summary
 ```
 
-Storybook, application routes, unit tests and custom collectors run the same
-loop from the CLI instead:
+Check the reported source and run before using its subject ids. For
+`ask locate`, [check which fields were recorded](locate.md#what-you-need).
+An id-only report cannot answer a question about visible text.
 
-```bash
-variance run --config variance.config.json
-```
-
-Either way the first run writes the record this page describes, and
-`variance ask locate` is the cheapest question to put to it.
-[Observe one state](start.md) takes one subject through capture, review and
-acceptance, and chooses the harness to start from.
+A [Playwright observation](start-playwright.md) returns evidence directly
+to the test. Its assertion alone creates no CLI report. Inspect the result
+there, or capture the state with a CLI collector to use the questions above.

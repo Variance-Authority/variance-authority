@@ -8,6 +8,8 @@
  * `native/src/journeys.rs` prepares and `native/src/journeys_read.rs` answers.
  */
 
+import type { NativeTestGroups } from './native-test-groups.js';
+
 /** What preparing the journeys walked and kept. */
 export interface NativeJourneysPrepared {
   /** The file was already stamped with this recording and this index. */
@@ -450,6 +452,8 @@ export interface NativeJourneys {
   journeyMap?(recording: string, file: string, terms?: string[] | null, known?: NativeJourneyMapFile | null): NativeJourneyMap;
   /** What the test declared in `file`, chosen by `name` among several, is made of. */
   testComposition?(recording: string, file: string, name?: string | null): NativeTestComposition;
+  /** The tests declared in `path`, a test file or a folder, grouped by the regions they entered. */
+  testGroups?(recording: string, path: string): NativeTestGroups;
   /** Which regions each test declared in `file`, chosen by its name among several or the file's one test for `null`, entered, in every module it entered: one answer to a name, in order, read in one pass. */
   testsRan?(recording: string, file: string, names: (string | null)[]): NativeTestRan[];
   /** Where each of `lines` of `file` stood at `commit`: `null` for a line written since. */

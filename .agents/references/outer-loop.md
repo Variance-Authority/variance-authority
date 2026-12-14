@@ -39,10 +39,13 @@ because you are blocked on something outside the repository, takes
 has finished, and the report says why.
 
 **A cycle ends in one of those two states, never with `agent:debugging` left on.**
-Nothing tells you when the last check turns green. A failure, a comment or a
-conflict reaches you; a PR that simply finishes passing does not, and one left
-labelled `agent:debugging` then says somebody is working on a PR that is ready.
-So every cycle that is not stopping blocked, including one woken by a comment
+Nothing wakes a session when its checks finish, so the
+[`agent label`](../../.github/workflows/agent-label.yml) workflow takes
+`agent:debugging` off once every check on the head but `site` has passed,
+unless it went on after the last of them finished. It puts nothing on: a PR
+with neither label then reads as one nobody is working on, which is true of a
+session that stopped. Handing over still needs the checks read, so
+every cycle that is not stopping blocked, including one woken by a comment
 with nothing to fix, ends by watching the checks until each but `site` has
 finished, then reading them. Where a foreground `sleep` is refused, run the
 watch in the background. It stops when `gh` fails, a PR with no checks

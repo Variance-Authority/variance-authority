@@ -10,8 +10,8 @@
  * `<!-- idea-verdict: <name> -->`, so the queue needs nothing but the issues.
  */
 
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { graph, graphql, labelledAt } from './github.mjs';
 
 const LABEL = 'idea: build';
 const NAMES = /^(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of) #(\d+)/i;
@@ -48,12 +48,10 @@ export const issueOf = (body) => {
 /** Why the issue does not approve the change, or nothing when it does. */
 export const refusal = (n, issue) => {
   if (!carries(issue, LABEL)) return `#${n} does not carry '${LABEL}': its idea has not passed review.`;
-  const labelled = labelledAt(issue);
+  const labelled = labelledAt(issue, LABEL);
   if (issue.lastEditedAt && labelled && issue.lastEditedAt > labelled)
     return `#${n} was edited at ${issue.lastEditedAt}, after '${LABEL}' was put on at ${labelled}. Review it again (refine, "The idea loop").`;
 };
-
-const labelledAt = (issue) => issue.timelineItems.nodes.filter((event) => event.label?.name === LABEL).at(-1)?.createdAt;
 
 const carries = (issue, name) => issue.labels.nodes.some((label) => label.name === name);
 
@@ -110,16 +108,6 @@ export const ranked = (issues) =>
     .toSorted((a, b) => stalled(a) - stalled(b) || isBrief(b) - isBrief(a) || tierOf(a) - tierOf(b) || (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1) || b.number - a.number)
     .map((issue) => ({ number: issue.number, title: issue.title, brief: isBrief(issue), score: scoreOf(issue) }));
 
-/** `gh` fills `{owner}` and `{repo}` from the checkout's remote; CI's sparse checkout names the repository in the environment. */
-const gh = (query, variables, ...flags) => {
-  const [owner, name] = (process.env.GITHUB_REPOSITORY ?? '{owner}/{repo}').split('/');
-  const fields = Object.entries({ owner, name, ...variables }).flatMap(([key, value]) => ['-F', `${key}=${value}`]);
-  const out = execFileSync('gh', ['api', 'graphql', ...flags, '-f', `query=${query}`, ...fields], { encoding: 'utf8', maxBuffer: 2 ** 28 });
-  return JSON.parse(out);
-};
-
-const graph = (query, variables) => gh(query, variables).data.repository;
-
 const QUEUE = `query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) {
   mergeQueue(branch: $branch) { entries(first: 100) { nodes { position headCommit { oid } pullRequest { number } } } } } }`;
 const PULL = `query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) {
@@ -136,7 +124,7 @@ const OPEN = `query($owner: String!, $name: String!, $endCursor: String) { repos
       nodes { ... on LabeledEvent { createdAt label { name } } ... on ReopenedEvent { createdAt } } } } } } }`;
 
 const queue = () => {
-  const issues = gh(OPEN, {}, '--paginate', '--slurp').flatMap((page) => page.data.repository.issues.nodes);
+  const issues = graphql(OPEN, {}, '--paginate', '--slurp').flatMap((page) => page.data.repository.issues.nodes);
   console.log(JSON.stringify(ranked(issues.filter(pending)), null, 2));
 };
 

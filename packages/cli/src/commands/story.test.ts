@@ -172,7 +172,7 @@ describe('a story read as a route', () => {
       [
         'story  src/cart.test.ts > cart > removes the last item',
         '  goes through 5 files in 300 steps',
-        '  drawn by files: by declarations it would be 7798 characters, and a story is kept under 5000;',
+        '  drawn by files: by declarations it would be 8189 characters, and a story is kept under 5000;',
         '  narrow it with --in <file>, --package <name> or --around <step>, or read every step with --whole',
         '',
         '  src/a.ts  steps 1-150',
@@ -188,7 +188,7 @@ describe('a story read as a route', () => {
       [
         'story  src/cart.test.ts > cart > removes the last item',
         '  goes through 2 files in 302 steps',
-        '  drawn by steps: by every step it would be 8882 characters, and a story is kept under 5000;',
+        '  drawn by steps: by every step it would be 9541 characters, and a story is kept under 5000;',
         '  narrow it with --in <file>, --package <name> or --around <step>, or read every step with --whole',
         '  passed through @acme/ui, one line for each series of steps in a row there; open one with --package <name>',
         ...KEY,
@@ -311,8 +311,8 @@ describe('a story read as a route', () => {
     ]);
   });
 
-  it('keeps what the code printed at a step when a loop handed the function more than the lines a step shows', () => {
-    const handed = Array.from({ length: 6 }, (_, row) => `handed row=${row}`);
+  it('keeps what the code printed at a step when a loop handed the function more than the lines a step shows, what a call returned counted as handed', () => {
+    const handed = [...Array.from({ length: 5 }, (_, row) => `handed row=${row}`), 'returned parts=ref1 Array(2)'];
     const said: Route = {
       ...ROUTE,
       before: [],
@@ -374,7 +374,7 @@ describe('a story read as a route', () => {
     const long: Route = { ...ROUTE, before: [], route: [1, 2, 3].flatMap(() => through('src/a.ts', 100)) };
     expect(JSON.parse(formatStory({ route: long }, 'json'))).toMatchObject({
       reading: { level: 'declarations', visits: [{ file: 'src/a.ts' }] },
-      finer: { level: 'every step', characters: 6863 },
+      finer: { level: 'every step', characters: 7597 },
     });
   });
 

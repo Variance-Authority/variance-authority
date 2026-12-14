@@ -121,7 +121,7 @@ const intersection = intersectionOf<Help>(ALONE);
  * It sits here because it reads the recording `docs_orient` reads.
  * `docs_journey_map` reads it around one file, nearest first;
  * `docs_test_composition` around one test: its pieces, its wholes, and what no
- * piece entered; `docs_test_claims` sets that test's name and recorded steps
+ * piece entered, or a file's tests grouped by the code they ran; `docs_test_claims` sets that test's name and recorded steps
  * beside what it ran, adds and passed by. `docs_containment` reads git.
  *
  * `docs_stack` answers what a location may import that nobody wrote: the
