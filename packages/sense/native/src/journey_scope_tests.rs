@@ -295,3 +295,20 @@ fn a_target_lists_only_the_scopes_below_it_worst_first_and_each_function_names_i
     assert_eq!(next("halved"), ("every".to_owned(), vec![26]));
     assert_eq!(next("whole"), ("breaks".to_owned(), vec![]));
 }
+
+#[test]
+fn a_region_belongs_to_the_innermost_function_around_it_and_a_function_is_not_a_region_of_the_one_around_it() {
+    let file = record(&[(
+        "src/n.ts",
+        vec![
+            ("function", "outer", 1, 20, vec![0]),
+            ("function", "inner", 5, 12, vec![0]),
+            ("branch", "", 6, 8, vec![]),
+        ],
+    )]);
+    let read = read(&ScopeAsk { limit: 10, ..ask(vec![file.clone()], &["src"], 10) }).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    // `inner` holds the branch no case entered: its own region of two is entered, so half. `outer` holds no region but its own: every one.
+    assert_eq!((grade_of(&read, "outer"), grade_of(&read, "inner")), ("C".to_owned(), "D".to_owned()));
+}
