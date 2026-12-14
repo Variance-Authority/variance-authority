@@ -36,7 +36,7 @@ export { blocksOfTarget, functionsUnder, innermostAt, lineGrain, marksLoadTime, 
 export { NAME_BOUNDARY, NameGrammarError, nameIndex, parseNameGrammar, structuralParent } from './name-grammar.js';
 export type { AxisStep, GrammarAxis, NameGrammar, NameIndex, NamedAxis, StructuralLink, StructuralName } from './name-grammar.js';
 export { caseHeard, heardSplit, heldText, heldValues, readSplit, readsOf, rowOf, saidAcross, saidRow, valued, type CaseHeard, type CasePrecondition, type Misuse, type Said } from './case-said.js';
-export { changeInRecord, hunksByFile, placeAcross, placeInText, placeInTexts, type ChangeRead, type HeldLines, type Hunk, type Placement } from './placed.js';
+export { changeInRecord, changeReadOf, hunksByFile, placeAcross, placeInText, placeInTexts, type ChangeRead, type HeldLines, type Hunk, type Placement, writtenOf } from './placed.js';
 export { joinedRecord, outermostOf, reachOf, regionRecord, stateOf, type RangeState, type Reach, type ReachRecord, type ReachedRegion } from './range-state.js';
 export { areaOf, GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowArea, type GrowAreaOf, type GrowAsk, type GrowCounts, type GrowKind, type GrowMove, type GrowPackage, type GrowReading, type GrowRegion, type GrowRole, type GrowTest, type RegionEffects, type Unobserved } from './grow-area.js';
 export { regionEffects } from './region-effects.js';

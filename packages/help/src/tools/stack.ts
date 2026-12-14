@@ -11,7 +11,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Tool } from '@variance-authority/mcp/tools';
-import { START_POINT_SCHEMA, nextPage, pageAt, pageOf, spellingOf, startPointArg, type Page, type Spelling } from '@variance-authority/mcp/tools';
+import { nextPage, OFFSET_SCHEMA, START_POINT_SCHEMA, pageAt, pageOf, spellingOf, startPointArg, type Page, type Spelling } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import { dependencyStack, type DependencySkill, type Stack, type StackRow } from '../dependency-lexicon.js';
 import { firstSentence } from './held-sentence.js';
@@ -89,7 +89,7 @@ export const stack: Tool<Help> = {
         description: `${START_POINT_SCHEMA.from.description} The manifest owning it decides what is usable: pass the file you are editing.`,
       },
       limit: { type: 'integer', minimum: 1, description: `Rows per page; ${SHOWN} when not said.` },
-      offset: { type: 'integer', minimum: 0, description: 'Rows to skip, 0 when not said; an answer with more names the next.' },
+      offset: OFFSET_SCHEMA,
     },
     required: ['from'],
     additionalProperties: false,

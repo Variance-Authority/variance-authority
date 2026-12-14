@@ -17,7 +17,7 @@ import { unmergedChanges, type FilesOnly, type ListedPullRequest, type PlannedPl
 import { operatorError } from '../operator.js';
 import type { ForgeWords } from './forge-read.js';
 import { mainlineRemote, proposalsOn } from './forge.js';
-import { plural } from './format.js';
+import { plural, span } from './format.js';
 import { filesOf, placesOf } from './orient.js';
 
 /** The ref the mainline is read at, and the remote it tracks, whose open proposals are read. */
@@ -27,11 +27,20 @@ export interface Mainline {
 }
 
 /**
- * The mainline when the caller selected none: the branch `origin` names as its
- * head, as a fetch leaves it — what the CLI's selection answers for a checkout
- * with no share configured. The CLI hands its own selection in.
+ * The mainline the host selected, or a refusal naming the host that selects one.
+ *
+ * Selection reads the share configuration, which `variance` owns and this
+ * package cannot see, so it is handed in rather than defaulted here: a default
+ * would answer from one line while `variance ask` refuses or reads another.
  */
-export const MAINLINE: Mainline = { ref: 'refs/remotes/origin/HEAD', remote: 'origin' };
+export function selectedMainline(tool: string, invocation: { readonly mainline?: Mainline } | undefined): Mainline {
+  const mainline = invocation?.mainline;
+  if (mainline !== undefined) return mainline;
+  throw operatorError(
+    `\`${tool}\` measures from the mainline, and this host selected no mainline. ` +
+      'Ask `variance`, which selects it from the share configuration: `variance serve`, or `variance ask` from a shell.',
+  );
+}
 
 /**
  * What became of the open proposals of the mainline's remote: read by the CLI
@@ -84,7 +93,7 @@ export function plannedOf(said: readonly string[]): readonly PlannedPlace[] {
  * are named. The forge of the mainline's remote is asked only when there is
  * something to compare.
  */
-export function concurrentOf(root: string, mainline: Mainline = MAINLINE, planned: readonly PlannedPlace[] = []): Concurrent {
+export function concurrentOf(root: string, mainline: Mainline, planned: readonly PlannedPlace[] = []): Concurrent {
   let pulls: ReturnType<typeof openProposals> | undefined; // set only when the comparison asked for them
   const listed = (): readonly ListedPullRequest[] => {
     pulls = openProposals(root, mainline.remote);
@@ -112,7 +121,7 @@ function placeOf(place: UnmergedPlace): string {
 }
 
 const spans = (ranges: readonly { readonly start: number; readonly end: number }[]): string =>
-  ranges.map(({ start, end }) => (start === end ? String(start) : `${String(start)}-${String(end)}`)).join(', ');
+  ranges.map(span).join(', ');
 
 function shared(one: Sharing): readonly string[] {
   // Two places of one change: the pull request is the second, so a worktree leads.
@@ -182,7 +191,7 @@ export const concurrent: Tool<unknown> = {
   run: (_subject, input, invocation) => {
     const root = invocation?.root;
     if (root === undefined) throw new Error('`docs_concurrent` reads the worktrees of a checkout, and this host named none');
-    return formatConcurrent(concurrentOf(root, MAINLINE, plannedIn(input)), spellingOf(invocation));
+    return formatConcurrent(concurrentOf(root, selectedMainline('docs_concurrent', invocation), plannedIn(input)), spellingOf(invocation));
   },
 };
 

@@ -12,7 +12,7 @@
 
 // compass: variance-authority.reach
 
-import { execFileSync } from 'node:child_process';
+import { gitRead as git } from './git-plain.js';
 
 /** One commit on the line, and the paths it touched, from the root of the checkout. */
 export interface CommitChange {
@@ -37,10 +37,6 @@ const FIELD = '\u0001';
 /** A commit's token, whole: a path may hold the character, and only a NUL ends one. */
 const HEADER = new RegExp(`^${FIELD}([0-9a-f]{40,64})${FIELD}([^${FIELD}]*)${FIELD}([0-9a-f ]*)${FIELD}([^${FIELD}]*)${FIELD}$`, 'u');
 
-function git(root: string, args: readonly string[]): string {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: Infinity, stdio: ['ignore', 'pipe', 'pipe'] });
-}
-
 /** `-z` ends the format and each path with a NUL, and puts a newline before a commit's first path. */
 function commitsIn(log: string): readonly CommitChange[] {
   const commits: (CommitChange & { readonly files: string[] })[] = [];
@@ -56,25 +52,28 @@ function commitsIn(log: string): readonly CommitChange[] {
   return commits;
 }
 
-/** The first-parent line `revisions` name, newest first, each commit compared with its first parent. */
-function lineOf(root: string, ...revisions: readonly string[]): readonly CommitChange[] {
+/** The first-parent line `revisions` name, newest first, each commit compared with its first parent and limited to `paths` when any are given, each read as the path it spells and never as a pattern. */
+function lineOf(root: string, revisions: readonly string[], paths: readonly string[] = []): readonly CommitChange[] {
   return commitsIn(git(root, [
-    'log', '-z', '--no-show-signature', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--relative',
-    `--format=${FIELD}%H${FIELD}%an${FIELD}%P${FIELD}%s${FIELD}`, ...revisions, '--',
+    '--literal-pathspecs', 'log', '-z', '--no-show-signature', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--relative',
+    `--format=${FIELD}%H${FIELD}%an${FIELD}%P${FIELD}%s${FIELD}`, ...revisions, '--', ...paths,
   ]));
 }
 
 /**
- * The commits on `HEAD`'s first-parent line committed on or after `after`, a
+ * The commits on `line`'s first-parent line committed on or after `after`, a
  * `YYYY-MM-DD` read as midnight UTC, newest first. Git left to read the bare
- * date takes the time of day it is now.
+ * date takes the time of day it is now. The date filters the whole line rather
+ * than ending the walk, so a commit dated before the window does not hide its
+ * ancestors inside it; that takes git 2.37. `paths`, when given, keeps the commits
+ * that touched one of them, and each commit's files are those paths' alone.
  */
-export function firstParentChanges(root: string, after: string): CommitChanges {
-  const commits = lineOf(root, `--since=${after}T00:00:00Z`, 'HEAD');
+export function firstParentChanges(root: string, after: string, line = 'HEAD', paths: readonly string[] = []): CommitChanges {
+  const commits = lineOf(root, [`--since-as-filter=${after}T00:00:00Z`, line], paths);
   return { commits, shallow: git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true' };
 }
 
 /** The commits on `to`'s first-parent line that `from` does not hold, newest first: what landed between the two. */
 export function firstParentChangesBetween(root: string, from: string, to: string): readonly CommitChange[] {
-  return lineOf(root, `${from}..${to}`);
+  return lineOf(root, [`${from}..${to}`]);
 }

@@ -83,6 +83,7 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `ask` about recorded tests (`slowest-tests`, `retried-tests`, `not-run`, `journey-map`, `test-composition`, `test-claims`) | none | the record a supported runner wrote. See [the runner setup](references/selection-wiring.md) and [recording gaps](references/recording-gaps.md) |
 | `ask containment` | none | git history and the checkout's workspace list |
 | `ask concurrent` | none | git and, for the host of the mainline's remote, the `glab` or `gh` that owns it: a mainline ref, the other worktrees of the checkout and the open merge or pull requests ([orient](references/orient.md#concurrent)) |
+| `ask landed` | none | git, the published source index for exported names, and the test-selection record when one is recorded: what landed on an area of the mainline over a window ([orient](references/orient.md#landed)) |
 | `watch`, `distill`, `reach` | none | see the reference that owns it |
 | `index` | none | the checkout; it writes what [test selection](references/test-selection.md) and [orient](references/orient.md) read |
 | `covering`, `story`, `select`, `coverage`, `review` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording; with more than one suite declared, `--suite <name>`; `variance --help` lists the flags of `coverage` and `review` |
