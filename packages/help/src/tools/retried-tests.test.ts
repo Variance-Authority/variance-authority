@@ -87,6 +87,35 @@ describe('the recorded cases whose attempts ended differently, as printed', () =
   });
 });
 
+describe('the recorded cases that passed in one run and threw in another, as printed', () => {
+  it('lists each beside the attempts, with how many runs read each end and the command that compares them', () => {
+    expect(printed([{
+      ...READ,
+      differed: [],
+      differing: 0,
+      retried: 0,
+      cases: 40,
+      ranBothWays: [{ file: 'test/a.test.ts', name: "pays > it's twice", passed: 1, threw: 2 }],
+      ranBothWaysTotal: 3,
+    }])).toBe([
+      RECORD,
+      '',
+      'Ended differently across attempts: none; no case of the 40 recorded ran more than once.',
+      '',
+      'Ended differently across runs over the same code:',
+      "  test/a.test.ts  pays > it's twice  passed 1 run, threw 2 runs",
+      "    compare them: variance story --compare outcome --file test/a.test.ts --name 'pays > it'\\''s twice'",
+      '1 of 3 case(s) shown.',
+    ].join('\n'));
+  });
+
+  it('says no case ended both ways across the runs the record kept, and says nothing where it kept none', () => {
+    expect(printed([{ ...READ, unkept: true, ranBothWays: [], ranBothWaysTotal: 0 }]).split('\n').at(-1))
+      .toBe('Ended differently across runs over the same code: none of the runs the record keeps of a case run again.');
+    expect(printed([{ ...READ, differed: [], differing: 0, retried: 0, cases: 40 }])).not.toContain('across runs');
+  });
+});
+
 describe('the question', () => {
   it('refuses to read a checkout its host did not name', () => {
     expect(() => retriedTests.run(undefined, {})).toThrow(/named no checkout/);

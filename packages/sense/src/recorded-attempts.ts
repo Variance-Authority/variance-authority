@@ -8,7 +8,10 @@
  * last attempt as the case's outcome, so a case that failed and then passed
  * reads as passed everywhere else; the attempts beside the case index
  * (`test-selection/attempts-record.ts`) are what tell the two apart. Nothing
- * here runs a test or retries one, and it speaks of one recorded run.
+ * here runs a test or retries one. Attempts speak of one recorded run; the
+ * readings the record keeps of a case run again over the same code
+ * (`test-selection/case-readings.ts`) speak of the runs before it, so a case
+ * that threw in one run and passed when the run was repeated is listed too.
  *
  * A record whose run kept no attempts is answered as that, never as a run in
  * which no case was retried.
@@ -21,10 +24,11 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { endedDifferently, type RecordedAttempt } from './test-selection/attempts-record.js';
 import { keptAttemptsOf, retriedRows } from './test-selection/attempts-kept.js';
 import { caseSectionsOf, keepsCases } from './test-selection/case-record.js';
-import { newestRegions } from './test-selection/case-readings.js';
+import { newestRegions, readingsOf } from './test-selection/case-readings.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
 import { nearestRecord, type RecordOrigin } from './test-selection/record-location.js';
+import { decodeReadings } from './test-selection/readings-bytes.js';
 import { declaredSuites } from './test-selection/suites.js';
 import { takenAt } from './recorded-durations.js';
 
@@ -36,6 +40,26 @@ export interface RetriedCase {
   /** The milliseconds its runner allowed one attempt; absent where no limit was recorded. */
   readonly limit?: number;
   readonly attempts: readonly Omit<RecordedAttempt, 'case'>[];
+}
+
+/** A case whose runs over the same code, as the record keeps them, passed and threw, and how many runs read each end. */
+export interface RanBothWays {
+  readonly file: string;
+  readonly name: string;
+  readonly passed: number;
+  readonly threw: number;
+}
+
+/**
+ * The cases whose kept runs over the same code ended both ways, a case whose
+ * attempts ended differently left to its attempts; absent where the record
+ * keeps no readings, which says nothing of whether a case ran again.
+ */
+interface RunsEnded {
+  /** In path and then name order, at most the limit asked for. */
+  readonly ranBothWays?: readonly RanBothWays[];
+  /** Every such case. */
+  readonly ranBothWaysTotal?: number;
 }
 
 /** One suite's retried cases, or why its record does not say. */
@@ -53,9 +77,9 @@ export type RecordedAttempts = { readonly suite?: string; readonly recording: st
       readonly retried: number;
       /** Every case the record holds: a case it lacks, or one its runner could not name apart, has no attempts to count. */
       readonly cases: number;
-    }
+    } & RunsEnded
   /** The record holds cases and no attempts: a build older than them wrote it, its runner reports none, a shard kept none, or its run carried cases from a record that kept none. */
-  | { readonly commit?: string; readonly landed?: string; readonly unkept: true }
+  | ({ readonly commit?: string; readonly landed?: string; readonly unkept: true } & RunsEnded)
   | { readonly unread: string }
 );
 
@@ -76,9 +100,11 @@ export function recordedAttempts(root: string, limit: number): readonly Recorded
       const tests = decodeExecutionTests(record);
       const taken = takenAt(recording, askCoverageFile(recording, (view) => view.commit));
       const retried = retriedAmong(record, tests);
-      if (retried === undefined) return { ...read, ...taken, unkept: true };
-      const differed = retried.filter(({ attempts }) => endedDifferently(attempts));
-      return { ...read, ...taken, differed: differed.slice(0, limit), differing: differed.length, retried: retried.length, cases: tests.length };
+      const differed = retried?.filter(({ attempts }) => endedDifferently(attempts)) ?? [];
+      const both = ranBothWaysAmong(record, tests, new Set(differed.map(caseKey)));
+      const ran = both === undefined ? {} : { ranBothWays: both.slice(0, limit), ranBothWaysTotal: both.length };
+      if (retried === undefined) return { ...read, ...taken, unkept: true, ...ran };
+      return { ...read, ...taken, differed: differed.slice(0, limit), differing: differed.length, retried: retried.length, cases: tests.length, ...ran };
     } catch (error) {
       return { ...read, unread: error instanceof Error ? error.message : String(error) };
     }
@@ -159,4 +185,32 @@ function retriedAmong(record: Uint8Array, tests: ReturnType<typeof decodeExecuti
       return { file: named.file, name: named.name, ...(named.limit === undefined ? {} : { limit: named.limit }), attempts };
     })
     .sort((left, right) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));
+}
+
+/**
+ * Every case the readings in `record` hold both a passing and a throwing run
+ * of, apart from those `listed` names by {@link caseKey}, in code-unit order
+ * of path and then of name; absent where the record keeps no readings. Only
+ * the cases run again over the same code keep readings, so this reads those
+ * and never the whole index.
+ */
+function ranBothWaysAmong(record: Uint8Array, tests: ReturnType<typeof decodeExecutionTests>, listed: ReadonlySet<string>): RanBothWays[] | undefined {
+  const { index, readings } = caseSectionsOf(record);
+  if (index === undefined || readings === undefined) return undefined;
+  const named = new Map(tests.map((test) => [test.id, test]));
+  const found: RanBothWays[] = [];
+  for (const id of decodeReadings(readings).cases.keys()) {
+    const test = named.get(id);
+    if (test === undefined || listed.has(caseKey(test))) continue;
+    const read = readingsOf(readings, index, id) ?? [];
+    const runs = (stopped: boolean): number => read.reduce((sum, reading) => sum + (reading.stopped === stopped ? reading.count : 0), 0);
+    const [passed, threw] = [runs(false), runs(true)];
+    if (passed > 0 && threw > 0) found.push({ file: test.file, name: test.name, passed, threw });
+  }
+  return found.sort((left, right) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name));
+}
+
+/** A case by its file and name, which name one case in one record. */
+function caseKey({ file, name }: { readonly file: string; readonly name: string }): string {
+  return `${file}\0${name}`;
 }

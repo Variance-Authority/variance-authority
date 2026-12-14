@@ -10,6 +10,7 @@ import { withCaseSections } from './test-selection/case-record.js';
 import { commitRunsFile } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { encodeExecutionIndex } from './test-selection/execution-format.js';
+import { encodeAsSetExecutionIndex } from './test-selection/execution-set-format.js';
 import { encodeTestCoverage } from './test-selection/format.js';
 import { testCoverageFile } from './test-selection/record-location.js';
 import type { ExecutionIndex } from './test-selection/index.js';
@@ -147,5 +148,44 @@ describe('the recorded cases whose attempts ended differently', () => {
     const v1 = record(Buffer.from(`${JSON.stringify({ version: 1, attempts: [failed('a', 1), passed('a', 2)] })}\n`));
 
     expect(retriedIn(readFileSync(v1))).toBeUndefined();
+  });
+});
+
+describe('the recorded cases that passed in one run and threw in another over the same code', () => {
+  /** A readings section keeping of each case one run per entry of `stopped`, each crossing nothing. */
+  function readingsOf(kept: Readonly<Record<string, readonly boolean[]>>): Buffer {
+    const text = (value: string) => [value.length, ...Buffer.from(value)];
+    const ids = Object.keys(kept).sort();
+    const own = (stopped: readonly boolean[]) => [0, stopped.length, ...stopped.flatMap((one) => [1, (one ? 3 : 1) | 4, 0])];
+    return Buffer.from([ids.length, ...ids.flatMap((id) => [0, ...text(id), own(kept[id]!).length, ...own(kept[id]!)]), 0]);
+  }
+  function recordWithReadings(kept: Readonly<Record<string, readonly boolean[]>>, attempts?: readonly RecordedAttempt[]): void {
+    const at = testCoverageFile(root);
+    mkdirSync(dirname(at), { recursive: true });
+    const bytes = encodeTestCoverage({ version: 3, instrumentation: 'fixture-instrumentation', commit: COMMIT, tests: [], modules: [] });
+    writeFileSync(at, withCaseSections(bytes, {
+      index: encodeAsSetExecutionIndex(CASES),
+      readings: readingsOf(kept),
+      ...(attempts === undefined ? {} : { attempts: attemptsSection(attempts, CASES.tests.map((test) => test.id)) }),
+    }));
+    writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest: LANDED, runs: 2, landings: [] }));
+  }
+
+  it('lists a case whose readings hold both ends with how many runs read each', () => {
+    recordWithReadings({ a: [false, true, true], b: [false, false] });
+
+    expect(recordedAttempts(root, 10)[0]).toMatchObject({ ranBothWays: [{ file: 'test/a.test.ts', name: 'pays > twice', passed: 1, threw: 2 }], ranBothWaysTotal: 1 });
+  });
+
+  it('lists a case once when its attempts ended differently and its readings did too', () => {
+    recordWithReadings({ a: [false, true] }, [failed('a', 1), passed('a', 2)]);
+
+    expect(recordedAttempts(root, 10)[0]).toMatchObject({ differing: 1, ranBothWays: [], ranBothWaysTotal: 0 });
+  });
+
+  it('says nothing of runs where the record keeps no readings', () => {
+    record([failed('a', 1), passed('a', 2)]);
+
+    expect(recordedAttempts(root, 10)[0]).not.toHaveProperty('ranBothWays');
   });
 });

@@ -401,7 +401,13 @@ gives an earlier attempt a message only under `logErrorsBeforeRetry`. `ended unr
 worker died first. The retried cases whose attempts all ended the same way are
 counted and not listed.
 
-The answer is about one run. It does not say how often the case fails. A case
+After the attempts come the cases that passed in one run and threw in another
+over the same code, from the earlier runs the record keeps of a case run again:
+a job re-run at one commit is one. Each names how many runs read each end and
+the `variance story --compare outcome` command that compares those runs; run it
+next. A case listed by its attempts is not listed again.
+
+The attempts are about one run. Neither list says how often the case fails. A case
 the record holds that the answer lacks was not reported as retried in that run;
 a case the record does not hold, as every case of a file recorded as a whole,
 is unknown. A record that kept no attempts says so: read that as unknown, not

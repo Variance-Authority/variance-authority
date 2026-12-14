@@ -400,8 +400,23 @@ them, how long it ran, the frame inside the checkout and the message it failed
 with. Jest and Rstest time no single attempt, and Jest names what an earlier
 attempt failed with only under
 `jest.retryTimes(n, { logErrorsBeforeRetry: true })`. An attempt whose worker
-died before the runner said how it ended reads `ended unreported`. The answer
-says what the one run recorded and nothing about any other run of the case.
+died before the runner said how it ended reads `ended unreported`. The
+attempts are what the one run recorded.
+
+The record also keeps the earlier runs of a case that ran again over the same
+code, such as a CI job re-run at one commit. A case that passed in one of those
+runs and threw in another is listed after the attempts, with how many runs read
+each end and the command that compares them:
+
+```text
+Ended differently across runs over the same code:
+  src/cart/add.test.ts  add > merges lines  passed 2 runs, threw 1 run
+    compare them: variance story --compare outcome --file src/cart/add.test.ts --name 'add > merges lines'
+1 of 1 case(s) shown.
+```
+
+A case listed under its attempts is not listed again here, and a record that
+kept no earlier runs prints no such list.
 
 A record that kept no attempts says so and lists nothing, which is different
 from a record whose run retried no case: its runner reports no attempts, as a

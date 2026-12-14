@@ -295,7 +295,7 @@ variance ask describe --subject story:card
 variance ask search --query viewport    # the code, and the cases the last run recorded: no report and no config needed
 variance ask costs --from src           # where the suite's time goes under src, from the mainline's published times
 variance ask slowest-tests --over 3s --from src   # the cases under src that ran at least 3 s, closest to their limit first
-variance ask retried-tests              # the cases the runner retried whose attempts ended differently: failed, then passed
+variance ask retried-tests              # the cases whose attempts, or runs over the same code, ended differently: failed, then passed
 variance ask not-run                    # the checks a test declared and an attempt passed without executing
 variance ask containment --after 2026-01-01    # how far commits since that day reached across package boundaries
 variance ask concurrent                 # which other worktrees and open pull requests change what this checkout changes
