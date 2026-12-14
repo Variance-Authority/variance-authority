@@ -58,16 +58,6 @@ public final class Presence {
     return java.util.Arrays.copyOf(hit, k);
   }
 
-  /**
-   * One record row for {@code owner}: the methods hit since the last drain, cleared
-   * as they are read. {@code unknown} names the classes entered whose source file
-   * could not be resolved, and every class that failed to instrument so far; either
-   * makes the row unable to exclude its owner.
-   */
-  public static String row(String owner) {
-    return row(owner, null, false);
-  }
-
   /** A test class row, carrying its engine and whether JUnit observed the whole class under it. */
   public static String row(String owner, String engine, boolean wholeClass) {
     return row(owner, drain(), engine, wholeClass);
@@ -78,6 +68,12 @@ public final class Presence {
     return row(owner, hit, null, false);
   }
 
+  /**
+   * One record row for {@code owner}: the methods in {@code hit}. {@code unknown}
+   * names the classes entered whose source file could not be resolved, and every
+   * class that failed to instrument so far; either makes the row unable to exclude
+   * its owner.
+   */
   private static String row(String owner, int[] hit, String engine, boolean wholeClass) {
     StringBuilder line = new StringBuilder("{\"owner\":").append(quote(owner));
     if (engine != null) line.append(",\"classEngine\":").append(quote(engine));
