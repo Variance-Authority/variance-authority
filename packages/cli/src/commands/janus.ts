@@ -19,7 +19,7 @@
 import { realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { serveBase } from '@variance-authority/sense/test-selection';
-import { OperatorError } from '../exit.js';
+import { EXIT_REVIEW, OperatorError } from '../exit.js';
 import type { ParsedJanus } from '../janus-args.js';
 import type { Streams } from './configless.js';
 import { diffPoint } from './since.js';
@@ -43,7 +43,7 @@ export async function runJanus({ since, files, run }: ParsedJanus, streams: Pick
       unread.map((file) => `  ${relative(cwd, file)}\n`).join('') +
       'Run the tests these files hold, or a runner that reads them through Node.\n',
   );
-  return exit === 0 ? 1 : exit;
+  return exit === 0 ? EXIT_REVIEW : exit;
 }
 
 /**

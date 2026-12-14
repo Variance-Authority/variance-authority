@@ -3,9 +3,7 @@
 
 import { recordPython } from '@variance-authority/sense/test-selection';
 import type { ParsedPython } from '../python-args.js';
-
-/** Pytest's exit when a test failed, kept so a script reads it as it reads `pytest`'s. */
-const PYTEST_FAILED = 1;
+import { PYTEST_FAILED } from '../exit.js';
 
 /** Record `parsed`'s suite, answering 0 when every test passed and pytest's failure exit otherwise. */
 export async function runPython({ suite, args }: ParsedPython, cwd = process.cwd()): Promise<number> {

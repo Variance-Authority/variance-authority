@@ -829,31 +829,33 @@ is not judged:
   holds is refused: ask with `--suite` to leave it out.
 
 A claim the gate judges is `rejected` with the first of these reasons, in the
-order they are checked, or `accepted`:
+order they are checked, or `accepted`; the word before each is its `reason`
+under `--format json`:
 
-- the record holds no case by that name: the answer names the recorded cases
+- `unrecorded`: the record holds no case by that name: the answer names the recorded cases
   of the test file whose names end in `> ` and the name asked, or else one a
   typo away. With none, run the case first. This is checked before the
   refusals about the base;
-- a test of the region's package entered it on the base: it was guarded before
+- `guarded`: a test of the region's package entered it on the base: it was guarded before
   the change, and no test closes it;
-- the region is an observability hole: no test can see what it does until it
+- `unexposed`: the region is an observability hole: no test can see what it does until it
   is exposed, so expose it first and then write the test;
-- no `--cites`, or a cited line outside the test's own `it`;
-- the record does not show the test entering the region;
-- the test belongs to another package, and `grow` counts only the region's own;
-- its run read another text of the test file, the region's file or a file it
-  entered than the checkout holds: stale, named with those files. Run it again;
-- a `red` test passed an attempt on the code as it is: it pins nothing the
+- `uncited`: no `--cites`, or a test whose `it` cannot be placed or read;
+- `outside`: a cited line outside the test's own `it`;
+- `missed`: the record does not show the test entering the region;
+- `foreign`: the test belongs to another package, and `grow` counts only the region's own;
+- `stale`: its run read another text of the test file, the region's file or a file it
+  entered than the checkout holds, named with those files. Run it again;
+- `passing`: a `red` test passed an attempt on the code as it is: it pins nothing the
   change does;
-- the record does not say how the test ended: unknown, since absent is not
+- `unknown`: the record does not say how the test ended, since absent is not
   empty. That is a run whose text cannot be placed, as when no runs record
   lies beside the record, a `red` test whose last attempt was no reported
   failure (a skip, an interrupted run), or no kept attempt at all. A record
   keeps every attempt its runner reported, the one attempt of a case run once
   included, and a record written before it did keeps none;
-- any other test, a `pin` most often, had an attempt that did not pass, a
-  retried one that left no row included: unstable.
+- `unstable`: any other test, a `pin` most often, had an attempt that did not
+  pass, a retried one that left no row included.
 
 How the test ended is read from the attempts each suite's recorded run kept,
 in the suites whose run shows it entering the region, never from another

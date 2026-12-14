@@ -43,6 +43,12 @@ export const EXIT_REVIEW = 1;
  */
 export const EXIT_OPERATOR = 2;
 
+/** `variance cargo`'s exit when a test or the build failed: Cargo's own, so a script reads it as it reads `cargo test`'s. */
+export const CARGO_FAILED = 101;
+
+/** `variance python`'s exit when pytest did not pass: pytest's own failure code, so a script reads it as it reads `pytest`'s. */
+export const PYTEST_FAILED = 1;
+
 export type ExitCode = typeof EXIT_CLEAN | typeof EXIT_REVIEW | typeof EXIT_OPERATOR;
 
 /**

@@ -3286,7 +3286,8 @@ asks for one with [`--fail-on-uncovered` or `--fail-on-lost`](#review-what-a-cha
 `variance grow --closes` exits `1` when it rejects the test, and `variance
 restrictions` when a rule is broken. `job` and `janus` exit with the command they
 run, and `janus` with `1` when that command passed without reading a file it was
-served; `cargo` exits `101` and `python` `1` when a test failed. Each command's
+served; `cargo` exits `101` when a test or the build failed, and `python` `1`
+when pytest did not pass. Each command's
 `--help` gives its own codes.
 
 **A verdict and a crash never share a code.** A red build that could mean either

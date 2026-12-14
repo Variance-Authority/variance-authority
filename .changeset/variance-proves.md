@@ -4,7 +4,7 @@
 "@variance-authority/cli": minor
 ---
 
-Add `variance proves --file <test file> -- <command>...`: it breaks each region the record says a test of the file entered, runs the command under each break, and says which tests noticed. `--name <name>` asks one test, `--source <path>` breaks one source file and `--function <name>` one function; the three compose.
+Add `variance proves --file <test file> -- <command>...`: it breaks each region the record says a test of the file entered, runs the command under each break, and says which tests noticed. `--name <name>` asks one test, `--source <path>` breaks one source file, and `--function <name>` one function, or the functions inside a scope as `covering --function` reads a name, giving it the whole cap of runs of their own; a name no region the test entered carries is refused, naming the functions it did. The three compose.
 
 A whole region is broken every way its kind allows: a function returns nothing, a branch is skipped and taken always, a continuation or handler is skipped. Each condition, operator and value of a function's own code is also broken on its own, a fine break: a condition negated, `&&` and `||` swapped, a comparison at its edge, a number bumped, a call statement or an object's property removed. A break keeps the file's line count, is served to the processes the command starts, and writes no file of the checkout; the command records to a scratch directory, so the record stays as it was.
 

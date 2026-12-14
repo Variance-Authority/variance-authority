@@ -14,6 +14,8 @@
  * synopsis carries an order and a spelling no list of flags could produce.
  */
 
+import { CARGO_FAILED, EXIT_OPERATOR, EXIT_REVIEW, PYTEST_FAILED } from './exit.js';
+
 export const COMMANDS = [
   'run',
   'index',
@@ -266,23 +268,24 @@ export function synopsisFor(command: (typeof COMMANDS)[number]): string {
  * command returns `0` when it did what was asked and `2` when it could not, and
  * a help text that offered them `1` would describe an outcome the command has no
  * way to produce — `accept` promotes a baseline or refuses, and a reader waiting
- * for its `1` is waiting for a code that is never coming. `review` is apart: it
- * reaches no verdict about the UI, and answers `1` only when a project asked it to.
+ * for its `1` is waiting for a code that is never coming. The commands that answer
+ * another code without a verdict about the UI are in {@link OWN_EXIT}.
  */
 const REVIEWS: readonly string[] = ['run', 'report', 'adjudicate'];
 
 /**
  * The exit line of each command that answers more than `0` or `2`: a verdict of
- * its own, or the exit of the command it runs.
+ * its own, or the exit of the command it runs. Each code is the constant the
+ * command returns, so the line cannot name one the command does not.
  */
-const OWN_EXIT: Partial<Record<(typeof COMMANDS)[number], string>> = {
-  review: 'exit codes: 0 done, 1 --fail-on-uncovered counted a changed function no case ran or --fail-on-lost counted a region no longer run, 2 operator error.',
-  grow: 'exit codes: 0 done, 1 --closes rejected the test, 2 operator error.',
-  restrictions: 'exit codes: 0 done, 1 a rule is broken, 2 operator error.',
-  job: "exit codes: the command's own, 2 operator error.",
-  janus: "exit codes: the command's own, 1 when it passed without reading a file it was served, 2 operator error.",
-  cargo: "exit codes: 0 every test passed, 101 a test failed, 2 operator error.",
-  python: "exit codes: 0 every test passed, 1 a test failed, 2 operator error.",
+export const OWN_EXIT: Partial<Record<(typeof COMMANDS)[number], string>> = {
+  review: `exit codes: 0 done, ${EXIT_REVIEW} --fail-on-uncovered counted a changed function no case ran or --fail-on-lost counted a region no longer run, ${EXIT_OPERATOR} operator error.`,
+  grow: `exit codes: 0 done, ${EXIT_REVIEW} --closes rejected the test, ${EXIT_OPERATOR} operator error.`,
+  restrictions: `exit codes: 0 done, ${EXIT_REVIEW} a rule is broken, ${EXIT_OPERATOR} operator error.`,
+  job: `exit codes: the command's own, ${EXIT_OPERATOR} operator error.`,
+  janus: `exit codes: the command's own, ${EXIT_REVIEW} when it passed without reading a file it was served, ${EXIT_OPERATOR} operator error.`,
+  cargo: `exit codes: 0 every test passed, ${CARGO_FAILED} a test or the build failed, ${EXIT_OPERATOR} operator error.`,
+  python: `exit codes: 0 every test passed, ${PYTEST_FAILED} pytest did not pass, ${EXIT_OPERATOR} operator error.`,
 };
 
 /**
@@ -329,8 +332,8 @@ export function helpFor(command: (typeof COMMANDS)[number]): string {
       ? ['--fail-on-lost: exit 1 when a suite no longer runs regions its base ran, or no longer loads a file the checkout holds and its base ran. It reads `--coverage`; a base that cannot be read is said on stderr and does not fail.']
       : []),
     REVIEWS.includes(command)
-      ? 'exit codes: 0 nothing needs review, 1 changes need review, 2 operator error.'
-      : OWN_EXIT[command] ?? 'exit codes: 0 done, 2 operator error.',
+      ? `exit codes: 0 nothing needs review, ${EXIT_REVIEW} changes need review, ${EXIT_OPERATOR} operator error.`
+      : OWN_EXIT[command] ?? `exit codes: 0 done, ${EXIT_OPERATOR} operator error.`,
   ].join('\n');
 }
 
