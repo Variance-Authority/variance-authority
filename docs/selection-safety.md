@@ -326,18 +326,21 @@ suite set to share, `variance select` reads the one your mainline
 restoring by hand:
 
 ```bash
-variance select --suite unit --format json > selection.json || rm -f selection.json
+variance select --suite unit --format json > "${TMPDIR:-/tmp}/selection.json" || rm -f "${TMPDIR:-/tmp}/selection.json"
 # then your whole suite, as it runs today, with your runner's report of failed files
 ```
 
-Selection can refuse, for instance when a record exists and cannot be read; the
-`|| rm -f` keeps the whole suite running and leaves that pull request out of the
-comparison.
+Write the answer outside the checkout, as above: a file inside it is read as part
+of the change. Selection can refuse, for instance when a record exists and cannot
+be read; the `|| rm -f` keeps the whole suite running and leaves that pull
+request out of the comparison. The checkout needs the history the record is
+found by, as [what a CI checkout needs](selecting.md#what-a-ci-checkout-needs)
+says.
 
 Then read the two together, for each test file that failed in the whole run.
 **A failed file in `skip` is a miss**: selection would have left it out, so keep
 the pull request, the file and the diff that did it. A failed file anywhere else
-in `selection.json`, or in none of it, such as a test file the record has never
+in the answer, or in none of it, such as a test file the record has never
 seen, is one selection would have run. When `widened` is set, selection fell
 back to the whole suite: the first line on stderr reads `skipping nothing: <why>.`,
 `skip` is empty, and nothing can be a miss.
