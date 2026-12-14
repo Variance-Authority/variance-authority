@@ -419,13 +419,14 @@ a count of the rest, and the command that lists them all:
     compare them: variance story --compare outcome --file src/checkout/total.test.ts --name 'total > pays once'
 ```
 
-What one side reached and the other did not is the likely cause, and the first
-line under the attempts says why it is only likely: one retry holds one attempt
-of each end, so a region can be listed that another run of the failing attempt
-would not reach. The comparison reads the case's earlier runs the record still
-keeps beside the attempts, and a region that differs between runs of one end
-is left out and counted. Runs that reached the same code from the same
-lines say so, and name `VARIANCE_AUTHORITY_STORY=1`: run the test with it to
+What one side reached and the other did not is the likely cause. The comparison
+reads the case's earlier runs the record still keeps beside the attempts, and
+a region that differs between runs of one end is left out and counted. Where
+an end has one run, as one retry with no earlier run has, the first line under
+the attempts says so: a region can be listed that another run of that end
+would not reach. Where each end has two runs or more, earlier ones included,
+the line is not printed. Runs that no region and no test-line charge separates
+say so, and name `VARIANCE_AUTHORITY_STORY=1`: run the test with it to
 record the order of what each attempt did, and the same command compares the
 stories. An attempt the runner gave up on at its timeout is not told from its
 retry: where the attempts were not kept apart, what the line names comes from

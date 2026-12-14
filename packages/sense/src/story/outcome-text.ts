@@ -34,6 +34,41 @@ export function chargeText({ line, hook }: Charge): string {
   return hook ? `${at}, in a hook` : at;
 }
 
+/** The heading of the regions only the runs that passed reached. */
+export const ONLY_PASSED = 'reached only when it passed';
+
+/** The heading of the regions only the runs that threw reached. */
+export const ONLY_THREW = 'reached only when it threw';
+
+/**
+ * The headings of a region charged to another test line or hook, in the order
+ * they are listed: an earlier or a later line, a line recorded on one side
+ * alone, or the same line in a hook on one side alone.
+ */
+export const MOVED = [
+  'charged to an earlier line when it threw',
+  'charged to a later line when it threw',
+  'no line recorded only when it threw',
+  'no line recorded only when it passed',
+  'charged to a hook only when it threw',
+  'charged to a hook only when it passed',
+] as const;
+
+/** Which of `MOVED` names how a region's charge differs between the outcomes. */
+export function movedHeading({ passed, threw }: { readonly passed: Charge; readonly threw: Charge }): (typeof MOVED)[number] {
+  const at = threw.line === undefined ? 2
+    : passed.line === undefined ? 3
+    : threw.line < passed.line ? 0
+    : threw.line > passed.line ? 1
+    : threw.hook ? 4 : 5;
+  return MOVED[at]!;
+}
+
+/** A region charged differently by the outcomes, with what each charged it to. */
+export function movedText({ region, passed, threw }: { readonly region: OutcomeRegion; readonly passed: Charge; readonly threw: Charge }): string {
+  return `${regionText(region)}  ${chargeText(passed)} when it passed, ${chargeText(threw)} when it threw`;
+}
+
 /** The warning a comparison with one run on a side carries. */
 export const SINGLE = 'one run on a side: what differs below may be a run that went another way, not the outcome';
 

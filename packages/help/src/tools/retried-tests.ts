@@ -12,7 +12,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Tool } from '@variance-authority/mcp/tools';
-import { chargeText, NOTHING_SEPARATES, regionText, SINGLE, STORY_VARIABLE, unsteadyText, type OutcomeComparison } from '@variance-authority/sense/story';
+import { movedHeading, movedText, NOTHING_SEPARATES, ONLY_PASSED, ONLY_THREW, regionText, SINGLE, STORY_VARIABLE, unsteadyText, type OutcomeComparison } from '@variance-authority/sense/story';
 import { recordedAttempts, type RanBothWays, type RecordedAttempts, type RetriedCase } from '@variance-authority/sense';
 import { limitOf, shellWord, spellingOf } from '@variance-authority/mcp/tools';
 import { RECORDING } from './format.js';
@@ -103,16 +103,17 @@ function comparedLines(file: string, name: string, compared: OutcomeComparison |
   const left = unsteadyText(unsteady);
   if (onlyThrew.length + onlyPassed.length + moved.length === 0) {
     const tape = `run it with ${STORY_VARIABLE}=1 to record what each did, then ${compareThem(file, name)}`;
-    if (left === undefined) return [`    the runs that passed and threw, these attempts among them, reached the same code from the same test lines; ${tape}`];
+    // Regions reached alike with no line recorded on either side are no evidence the lines matched, so the line claims no more than the record held.
+    if (left === undefined) return [`    no region or test-line charge separates the runs that passed from those that threw, these attempts among them${single ? ', one run on a side' : ''}; ${tape}`];
     return [`    ${NOTHING_SEPARATES}`, `    ${left}`, `    ${tape}`];
   }
   const first = <Each,>(said: string, all: readonly Each[], line: (each: Each) => string): string[] =>
     all.length === 0 ? [] : [`    ${said}: ${line(all[0]!)}${all.length === 1 ? '' : `, and ${all.length - 1} more`}`];
   return [
     ...(single ? [`    ${SINGLE}`] : []),
-    ...first('reached only when it threw', onlyThrew, regionText),
-    ...first('reached only when it passed', onlyPassed, regionText),
-    ...first('charged to another test line', moved, ({ region, passed, threw }) => `${regionText(region)}  ${chargeText(passed)} when it passed, ${chargeText(threw)} when it threw`),
+    ...first(ONLY_THREW, onlyThrew, regionText),
+    ...first(ONLY_PASSED, onlyPassed, regionText),
+    ...(moved.length === 0 ? [] : first(movedHeading(moved[0]!), moved, movedText)),
     ...(left === undefined ? [] : [`    ${left}`]),
     `    ${compareThem(file, name)}`,
   ];

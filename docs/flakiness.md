@@ -474,7 +474,8 @@ probe per function.
 
 **For one unit test that fails on some runs, compare its runs.** The coverage
 record keeps the runs of each test over the same code, and each attempt of a
-test its runner retried, and `variance story --compare outcome` compares them
+test its runner retried where the runner landed its own run, not a record
+landed from shards, which keeps the attempts' union, and `variance story --compare outcome` compares them
 by the regions each run reached and the test line each was charged to, with
 nothing recorded first. A test that failed and then passed on a retry is listed
 by `variance ask retried-tests` with what told its passing runs from its throwing ones, its attempts among them. When that names nothing,

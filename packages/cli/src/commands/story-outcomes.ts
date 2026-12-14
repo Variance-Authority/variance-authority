@@ -3,7 +3,7 @@
  * `--compare outcome` falls back here, and `compareOutcomes` says what it tells.
  */
 
-import { chargeText, compareOutcomes, NOTHING_SEPARATES, recordedReadings, regionText, SINGLE, unsteadyText, type OutcomeComparison, type StoryEntry } from '@variance-authority/sense/story';
+import { compareOutcomes, MOVED, movedHeading, movedText, NOTHING_SEPARATES, ONLY_PASSED, ONLY_THREW, recordedReadings, regionText, SINGLE, unsteadyText, type OutcomeComparison, type StoryEntry } from '@variance-authority/sense/story';
 import { OperatorError } from '../exit.js';
 import { LISTED, listed } from './story-compare.js';
 
@@ -77,23 +77,10 @@ export function formatOutcomes(comparison: OutcomeComparison, format: 'text' | '
   }
   // A region crossed with no line is one a run recorded without cadence, or drained after a drain ran past its bound; the record does not say which.
   const rows: [string, string[]][] = [
-    ['charged to an earlier line when it threw', []],
-    ['charged to a later line when it threw', []],
-    ['no line recorded only when it threw', []],
-    ['no line recorded only when it passed', []],
-    ['charged to a hook only when it threw', []],
-    ['charged to a hook only when it passed', []],
-    ['reached only when it passed', comparison.onlyPassed.map(regionText)],
-    ['reached only when it threw', comparison.onlyThrew.map(regionText)],
+    ...MOVED.map((heading): [string, string[]] => [heading, comparison.moved.filter((moved) => movedHeading(moved) === heading).map(movedText)]),
+    [ONLY_PASSED, comparison.onlyPassed.map(regionText)],
+    [ONLY_THREW, comparison.onlyThrew.map(regionText)],
   ];
-  for (const { region, passed, threw } of comparison.moved) {
-    const row = threw.line === undefined ? 2
-      : passed.line === undefined ? 3
-      : threw.line < passed.line ? 0
-      : threw.line > passed.line ? 1
-      : threw.hook ? 4 : 5;
-    rows[row]![1].push(`${regionText(region)}  ${chargeText(passed)} when it passed, ${chargeText(threw)} when it threw`);
-  }
   for (const [heading, listed] of rows) {
     if (listed.length === 0) continue;
     text.push('', `  ${heading}, on every run:`);
