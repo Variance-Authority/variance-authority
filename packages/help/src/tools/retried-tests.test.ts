@@ -34,6 +34,69 @@ describe('the recorded cases whose attempts ended differently, as printed', () =
     ].join('\n'));
   });
 
+  it('names what only the attempts that threw reached, and what they reached under another test line', () => {
+    const region = (name: string, startLine: number) => ({ file: 'src/stock.ts', name, path: name, startLine, endLine: startLine + 2 });
+    expect(printed([{
+      ...READ,
+      differed: [{
+        file: 'test/stock.test.ts',
+        name: 'reads the stock',
+        attempts: [{ attempt: 1, ended: 'failed' }, { attempt: 2, ended: 'passed' }],
+        compared: {
+          file: 'test/stock.test.ts',
+          name: 'reads the stock',
+          passed: 1,
+          threw: 1,
+          onlyPassed: [region('fromWarehouse', 6)],
+          onlyThrew: [region('fromCache', 1), region('stale', 10)],
+          moved: [{ region: region('inStock', 12), passed: { line: 9 }, threw: { line: 9, hook: true } }],
+          unsteady: 0,
+          single: true,
+        },
+      }],
+      differing: 1,
+      retried: 1,
+      cases: 40,
+    }])).toBe([
+      RECORD,
+      '',
+      'Ended differently across attempts:',
+      '  test/stock.test.ts  reads the stock',
+      '    attempt 1  failed',
+      '    attempt 2  passed',
+      '    reached only when it threw: src/stock.ts:1 fromCache, and 1 more',
+      '    reached only when it passed: src/stock.ts:6 fromWarehouse',
+      '    reached from another test line: src/stock.ts:12 inStock, from line 9 when it passed and a hook at line 9 when it threw',
+      "    compare them: variance story --compare outcome --file test/stock.test.ts --name 'reads the stock'",
+      '1 of 1 case(s) shown.',
+    ].join('\n'));
+  });
+
+  it('says attempts that reached the same code tell no cause, and names the story that would', () => {
+    expect(printed([{
+      ...READ,
+      differed: [{
+        file: 'test/stock.test.ts',
+        name: 'reads the stock',
+        attempts: [{ attempt: 1, ended: 'failed' }, { attempt: 2, ended: 'passed' }],
+        compared: { file: 'test/stock.test.ts', name: 'reads the stock', passed: 1, threw: 1, onlyPassed: [], onlyThrew: [], moved: [], unsteady: 0, single: true },
+      }],
+      differing: 1,
+      retried: 1,
+      cases: 40,
+    }])).toBe([
+      RECORD,
+      '',
+      'Ended differently across attempts:',
+      '  test/stock.test.ts  reads the stock',
+      '    attempt 1  failed',
+      '    attempt 2  passed',
+      '    its attempts reached the same code from the same test lines; run it with VARIANCE_AUTHORITY_STORY=1 to record what each did, then compare them: ' +
+        "variance story --compare outcome --file test/stock.test.ts --name 'reads the stock'",
+      '1 of 1 case(s) shown.',
+    ].join('\n'));
+  });
+
   it('names the suite, leaves out a limit and a duration nobody recorded, and counts what it did not show', () => {
     expect(printed([{
       ...READ,

@@ -64,6 +64,9 @@ pub struct CaseIndexFold {
     pub passes: u32,
     /// Logical test-to-region pairs represented by the compact sets.
     pub crossings: f64,
+    /// The readings of each attempt of every case the run retried, as the
+    /// record's readings section lays them; absent where no case was retried.
+    pub attempts: Option<Buffer>,
 }
 
 /// One run's case journals, read: the cases they name, before the fold.
@@ -278,11 +281,13 @@ fn folded(
         .collect();
     let durations = durations.iter().map(|duration| duration_word(Some(*duration))).collect();
     let budget = budget_bytes.map_or(DEFAULT_BUDGET, |value| value as usize);
+    let again = (!detail.retried.is_empty()).then(|| placed.iter().map(|at| Placed { module: at.module.clone(), ordinals: at.ordinals.clone() }).collect());
+    let attempts = again.map(|placed| super::case_attempts::attempt_readings(run, &detail.retried, placed, &shape, budget)).transpose()?.flatten();
     let folded = fold(run, placed, budget, Some(&shape), |modules, lines, sets| {
         let extras = CaseExtras { durations, limits, times: detail.times.clone(), lines, always_timed: true };
         journey_format::encode(&tests, &extras, modules, sets, None)
     })?;
-    Ok(CaseIndexFold { bytes: folded.bytes.into(), passes: folded.passes, crossings: folded.crossings as f64 })
+    Ok(CaseIndexFold { bytes: folded.bytes.into(), passes: folded.passes, crossings: folded.crossings as f64, attempts: attempts.map(Buffer::from) })
 }
 
 /// `durationWord`: whole milliseconds, `None` for a value no runner could have meant.

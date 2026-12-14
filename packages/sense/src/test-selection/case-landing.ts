@@ -37,6 +37,8 @@ export interface LaidRun {
   readonly inputs?: ReadonlyMap<string, string>;
   /** How each attempt of each case the run ran ended, one row for a case run once; absent when the run kept no attempts. */
   readonly attempts?: readonly RecordedAttempt[];
+  /** The readings of each attempt of every case the run retried, as the readings section lays them; absent when it retried none. */
+  readonly retried?: Uint8Array;
 }
 
 /** The text each module of a case index was cut from, by file, as the coverage beside the index names it. */
@@ -140,7 +142,7 @@ export async function layCases(
       }),
     }),
     before: true,
-  }, given, previous.readings, run.inputs);
+  }, given, previous.readings, run.inputs, run.retried);
   const prior = lastCaseRunOf(previous);
   const { merged, cases, last, announced, before: retired, beforeModules, unlined, readings } = await laying;
   const again = run.commit !== undefined && prior?.commit === run.commit;

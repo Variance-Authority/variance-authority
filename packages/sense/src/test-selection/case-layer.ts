@@ -85,11 +85,12 @@ export async function layCaseRun(
   edits: ReadonlyMap<string, Edit | undefined | Error>,
   kept: Uint8Array | undefined,
   inputs?: ReadonlyMap<string, string>,
+  attempts?: Uint8Array,
 ): Promise<CaseRunLaid> {
   const lay = native()?.layCaseRun;
   if (lay === undefined) throw new Error(`the case layering requires the Sense native addon: ${whyAbsent('layCaseRun')}`);
   const given = Array.from(edits, ([file, edit]) => edit instanceof Error ? { file, error: edit.message } : { file, edit: nativeEdit(edit) });
-  const { layers, readings } = await lay(previous, fresh, files, given, kept, inputs === undefined ? undefined : [...inputs]);
+  const { layers, readings } = await lay(previous, fresh, files, given, kept, inputs === undefined ? undefined : [...inputs], attempts);
   const { merged, cases, last, announced, before, beforeModules, unlined } = layers;
   return {
     merged,

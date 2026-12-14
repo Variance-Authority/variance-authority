@@ -398,7 +398,12 @@ checkout and the message. Start from that frame. Jest and Rstest time no single
 attempt, and a limit reads `timedOut` only under Playwright: elsewhere it is
 `failed`, told from a failure by its message where the attempt has one. Jest
 gives an earlier attempt a message only under `logErrorsBeforeRetry`. `ended unreported` is an attempt whose
-worker died first. The retried cases whose attempts all ended the same way are
+worker died first. Under its attempts a case is listed with what told them
+apart, where the record kept each attempt's reach: a region only the attempts
+that threw reached, one only those that passed did, or one reached from another
+test line, then the `variance story --compare outcome` command that lists them
+all. Attempts that reached the same code say so and name
+`VARIANCE_AUTHORITY_STORY=1`, which records the order a comparison needs. The retried cases whose attempts all ended the same way are
 counted and not listed.
 
 After the attempts come the cases that passed in one run and threw in another

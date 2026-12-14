@@ -341,6 +341,26 @@ describe('how a case settles', () => {
     expect(settled).toEqual([['returned', false], ['threw', true], ['rejected', true], ['abandoned', true]]);
   });
 
+  it('settles a case once, however much of its work outlives it, so a retry is told by a second settling alone', async () => {
+    const holder: Record<PropertyKey, unknown> = {};
+    const collector = collectors.scoped(holder, true);
+    const scope = holder[CASE_SCOPE] as Scope;
+    const probe = new Function('globalThis', `${probeRuntime('m', 4)}__vaE();return __va;`)(holder) as Probe;
+    let late: Promise<void> | undefined;
+    await scope.enter(caseOwner.packCase(FILE, 'leaves work', '0'), async () => {
+      probe(1);
+      late = new Promise((settle) => setTimeout(settle, 5)).then(() => probe(2));
+    });
+    await late;
+
+    const frames = journals.unpackFrames(journals.packFrames(collector.finish(FILE).frames ?? []));
+    const settled = frames.map((frame) => caseOwner.unpackCase(journals.decodeJournal(frame).testFile))
+      .filter((unpacked) => unpacked.name !== '')
+      .map((unpacked) => [unpacked.name, unpacked.stopped]);
+
+    expect(settled).toEqual([['leaves work', false], ['leaves work', undefined]]);
+  });
+
   it('names a case that handed out a journey by both its settling and its journey', () => {
     const holder: Record<PropertyKey, unknown> = {};
     const collector = collectors.scoped(holder, true);

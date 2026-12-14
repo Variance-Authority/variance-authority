@@ -274,7 +274,8 @@ function scoped(
     // Read before the bucket closes: the case's end is its last statement's.
     const times = cuts?.times(bucket);
     const view = engine.close(bucket);
-    const settled = stopped.get(bucket.key);
+    // Work that outlived its case did not settle it again: a second settling is a second attempt.
+    const settled = outlived.has(bucket) ? undefined : stopped.get(bucket.key);
     const journey = journeys.get(bucket.key);
     // What the case said it arranged and what the code read in it; the file's
     // own bucket is no case.
@@ -291,6 +292,8 @@ function scoped(
     foldInto(union, view);
     return view;
   };
+  // The buckets opened for work that outlived its case, until the case enters again.
+  const outlived = new WeakSet<Bucket>();
   const bucketFor = (key: string): Bucket => {
     let bucket = buckets.get(key);
     if (bucket === undefined) {
@@ -329,6 +332,7 @@ function scoped(
       // the same key, and the reader joins the two frames into one case.
       const again = bucketFor(bucket.key);
       again.open = false;
+      outlived.add(again);
       return again;
     });
   }
@@ -418,6 +422,7 @@ function scoped(
     }
     const bucket = bucketFor(key);
     bucket.open = true;
+    outlived.delete(bucket);
     cuts?.time(bucket);
     if (inFlight.size > 0) crowded = true;
     inFlight.add(bucket);

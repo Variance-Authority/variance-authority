@@ -403,6 +403,29 @@ attempt failed with only under
 died before the runner said how it ended reads `ended unreported`. The
 attempts are what the one run recorded.
 
+The record keeps what each attempt of a retried case reached, so under its
+attempts a case is listed with what told the attempts that passed from those
+that threw: a region only one side reached, or one both reached from another
+test line. Each is the first in file and line order, with a count of the rest,
+and the command that lists them all:
+
+```text
+  src/stock/read.test.ts  reads the stock
+    attempt 1  failed  src/stock/read.test.ts:9  expected 0 to be 3
+    attempt 2  passed
+    reached only when it threw: src/stock/cache.ts:4 fromCache
+    reached only when it passed: src/stock/warehouse.ts:12 fromWarehouse
+    compare them: variance story --compare outcome --file src/stock/read.test.ts --name 'reads the stock'
+```
+
+The likely cause is what one side reached and the other did not. One run holds
+one attempt of each end, so a region can be listed that another run of the
+failing attempt would not reach. Attempts that reached the same code from the
+same lines say so, and name `VARIANCE_AUTHORITY_STORY=1`: run the test with it
+to record the order of what each attempt did, and the same command compares the
+stories. A record whose runner did not keep the attempts apart lists no such
+line.
+
 The record also keeps the earlier runs of a case that ran again over the same
 code, such as a test run again before any file it reads changed. A case that passed in one of those
 runs and threw in another is listed after the attempts, with how many runs read

@@ -16,6 +16,8 @@ use crate::record_layout::LAYOUT;
 pub(crate) mod journey_fold;
 #[path = "case_run.rs"]
 pub(crate) mod case_run;
+#[path = "case_attempts.rs"]
+pub(crate) mod case_attempts;
 #[path = "case_layer_sets.rs"]
 pub(crate) mod case_layer_sets;
 #[path = "case_layer_landing.rs"]

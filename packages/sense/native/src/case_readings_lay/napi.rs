@@ -29,7 +29,7 @@ pub fn lay_readings(
             Err(_) => Err(napi::Error::from_reason("an input is a file and its digest")),
         }).collect::<napi::Result<HashMap<_, _>>>())
         .transpose()?;
-    let run = fresh.as_deref().map(|fresh| Run { fresh, announced: Announced::Cases(announced.into_iter().collect()), same: same.into_iter().collect(), inputs });
+    let run = fresh.as_deref().map(|fresh| Run { fresh, announced: Announced::Cases(announced.into_iter().collect()), same: same.into_iter().collect(), inputs, attempts: None });
     let cases: HashSet<String> = cases.into_iter().collect();
     lay(kept.as_deref(), previous.as_deref(), landed.as_deref(), &cases, run.as_ref()).map(|bytes| bytes.map(Buffer::from)).map_err(napi::Error::from_reason)
 }
@@ -109,4 +109,19 @@ fn region(region: Region<'_>) -> CaseRegion {
         end: region.end as f64,
         value: region.value.map(|value| value as f64),
     }
+}
+
+/// One retried case: its id, and the ids its attempts hold in an index, in the order they ran.
+#[napi(object)]
+pub struct CaseAttempts {
+    pub id: String,
+    pub attempts: Vec<String>,
+}
+
+/// The readings section of each case's attempts in `index`, the last attempt
+/// first, for a driver that joins its attempts outside the case journals.
+#[napi(catch_unwind)]
+pub fn attempt_readings(index: Buffer, cases: Vec<CaseAttempts>) -> napi::Result<Buffer> {
+    let cases: Vec<(String, Vec<String>)> = cases.into_iter().map(|case| (case.id, case.attempts)).collect();
+    super::attempts::section(&index, &cases).map(Buffer::from).map_err(napi::Error::from_reason)
 }

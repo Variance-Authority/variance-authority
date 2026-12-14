@@ -122,6 +122,19 @@ export interface ObservedCase {
    * the driver does not hear attempts end, which is not a case that ran once.
    */
   readonly attempts?: readonly ObservedAttempt[];
+  /**
+   * Each attempt's own journal, in the order they ran, where more than one
+   * source settled the case: a retry in a fresh worker. Absent where one
+   * source did, whose `journal` is then all its attempts.
+   */
+  readonly tries?: readonly ObservedTry[];
+}
+
+/** One attempt of a case, as the source that ran it saw it. */
+export interface ObservedTry {
+  readonly stopped?: boolean;
+  readonly journal: ExecutionJournal;
+  readonly lines?: CaseJournal['lines'];
 }
 
 /**

@@ -473,9 +473,11 @@ that and nothing finer, for a suite that needs the signal at the price of one
 probe per function.
 
 **For one unit test that fails on some runs, compare its runs.** The coverage
-record keeps the runs of each test over the same code, and `variance story
---compare outcome` compares them by the regions each run reached and the test
-line each was charged to, with nothing recorded first. When that names nothing,
+record keeps the runs of each test over the same code, and each attempt of a
+test its runner retried, and `variance story --compare outcome` compares them
+by the regions each run reached and the test line each was charged to, with
+nothing recorded first. A test that failed and then passed on a retry is listed
+by `variance ask retried-tests` with what told its attempts apart. When that names nothing,
 record the test's [story](test-stories.md) on each run: the functions and
 branches it ran, in order. The order of async code is different on every run, so two stories
 of one test always differ, and a different order is not the flake. `variance

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordedAttempts, retriedIn } from './recorded-attempts.js';
 import type { RecordedAttempt } from './test-selection/attempts-record.js';
 import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
+import { encodeReadings } from './test-selection/__fixtures__/readings.js';
 import { withCaseSections } from './test-selection/case-record.js';
 import { commitRunsFile } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
@@ -191,6 +192,32 @@ describe('the recorded cases that passed in one run and threw in another over th
       ranBothWays: [{ file: 'test/a.test.ts', name: 'never pays', passed: 1, threw: 1 }],
       ranBothWaysTotal: 1,
     });
+  });
+
+  it('compares the attempts of a case that failed and then passed, naming what only the failed one reached', () => {
+    const cache = ['src/stock.ts', 'fromCache', 'fromCache', 1, 3, null] as const;
+    const warehouse = ['src/stock.ts', 'fromWarehouse', 'fromWarehouse', 6, 8, null] as const;
+    const at = record([failed('a', 1), passed('a', 2)]);
+    writeFileSync(at, withCaseSections(encodeTestCoverage({ version: 3, instrumentation: 'fixture-instrumentation', commit: COMMIT, tests: [], modules: [] }), {
+      index: encodeAsSetExecutionIndex(CASES),
+      attempts: attemptsSection([failed('a', 1), passed('a', 2)], CASES.tests.map((test) => test.id)),
+      readings: encodeReadings([['a', [{ count: 1, stopped: false, regions: [warehouse] }, { count: 1, stopped: true, regions: [cache] }]]], []),
+    }));
+
+    const [{ differed }] = recordedAttempts(root, 10) as [{ differed: readonly { compared?: unknown }[] }];
+    expect(differed[0]!.compared).toMatchObject({
+      passed: 1,
+      threw: 1,
+      onlyThrew: [{ file: 'src/stock.ts', name: 'fromCache', startLine: 1 }],
+      onlyPassed: [{ file: 'src/stock.ts', name: 'fromWarehouse', startLine: 6 }],
+    });
+  });
+
+  it('compares nothing of a retried case the record keeps no attempt readings of', () => {
+    record([failed('a', 1), passed('a', 2)]);
+
+    const [{ differed }] = recordedAttempts(root, 10) as [{ differed: readonly object[] }];
+    expect(differed[0]).not.toHaveProperty('compared');
   });
 
   it('says nothing of runs where the record keeps no readings', () => {

@@ -158,7 +158,7 @@ export interface NativeCaseJournals {
     durations: number[],
     limits: number[],
     budgetBytes?: number,
-  ): Promise<{ bytes: Buffer; passes: number; crossings: number }>;
+  ): Promise<{ bytes: Buffer; passes: number; crossings: number; attempts?: Buffer | null }>;
 }
 
 /** One module's edit between two texts, as git's `-U0` hunks and the selector's reading. */
