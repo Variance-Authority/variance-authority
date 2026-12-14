@@ -91,9 +91,11 @@ function compareThem(file: string, name: string): string {
 }
 
 /**
- * What separated the attempts that passed from those that threw, worded as
- * `story --compare outcome` words it: the first region of each kind, then the
- * command that lists them all; nothing where the record kept no reading of each.
+ * What separated the runs of a retried case that passed from those that threw
+ * — its attempts, and the earlier runs over the same code the record keeps —
+ * worded as `story --compare outcome` words it: the first region of each kind,
+ * then the command that lists them all; nothing where the record kept no
+ * reading of each.
  */
 function comparedLines(file: string, name: string, compared: OutcomeComparison | undefined): string[] {
   if (compared === undefined) return [];
@@ -101,7 +103,7 @@ function comparedLines(file: string, name: string, compared: OutcomeComparison |
   const left = unsteadyText(unsteady);
   if (onlyThrew.length + onlyPassed.length + moved.length === 0) {
     const tape = `run it with ${STORY_VARIABLE}=1 to record what each did, then ${compareThem(file, name)}`;
-    if (left === undefined) return [`    its attempts reached the same code from the same test lines; ${tape}`];
+    if (left === undefined) return [`    the runs that passed and threw, these attempts among them, reached the same code from the same test lines; ${tape}`];
     return [`    ${NOTHING_SEPARATES}`, `    ${left}`, `    ${tape}`];
   }
   const first = <Each,>(said: string, all: readonly Each[], line: (each: Each) => string): string[] =>
@@ -116,7 +118,7 @@ function comparedLines(file: string, name: string, compared: OutcomeComparison |
   ];
 }
 
-/** One case and, under it, each attempt: how it ended, how long it ran, and where and with what it failed; then what told its attempts apart. */
+/** One case and, under it, each attempt: how it ended, how long it ran, and where and with what it failed; then what told its runs that passed from those that threw. */
 function caseLines({ file, name, limit, attempts, compared }: RetriedCase): string[] {
   return [
     `  ${file}  ${name}${limit === undefined ? '' : `  (limit ${spent(limit)})`}`,

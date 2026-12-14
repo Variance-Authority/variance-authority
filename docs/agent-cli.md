@@ -404,8 +404,8 @@ died before the runner said how it ended reads `ended unreported`. The
 attempts are what the one run recorded.
 
 The record keeps what each attempt of a retried case reached, so under its
-attempts a case is listed with what told the attempts that passed from those
-that threw: a region only one side reached, or one both reached but charged
+attempts a case is listed with what told its runs that passed from those that
+threw, the attempts among them: a region only one side reached, or one both reached but charged
 to a different line of the test. Each is the first in file and line order, with
 a count of the rest, and the command that lists them all:
 
@@ -424,12 +424,13 @@ line under the attempts says why it is only likely: one retry holds one attempt
 of each end, so a region can be listed that another run of the failing attempt
 would not reach. The comparison reads the case's earlier runs the record still
 keeps beside the attempts, and a region that differs between runs of one end
-is left out and counted. Attempts that reached the same code from the same
+is left out and counted. Runs that reached the same code from the same
 lines say so, and name `VARIANCE_AUTHORITY_STORY=1`: run the test with it to
 record the order of what each attempt did, and the same command compares the
 stories. An attempt the runner gave up on at its timeout is not told from its
-retry, and a record whose runner did not keep the attempts apart lists no such
-line.
+retry: where the attempts were not kept apart, what the line names comes from
+the earlier runs alone, and no line is printed where those hold no run of
+each end.
 
 The record also keeps the earlier runs of a case that ran again over the same
 code, such as a test run again before any file it reads changed. A case that passed in one of those

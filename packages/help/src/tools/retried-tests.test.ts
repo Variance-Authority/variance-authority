@@ -92,7 +92,7 @@ describe('the recorded cases whose attempts ended differently, as printed', () =
       '  test/stock.test.ts  reads the stock',
       '    attempt 1  failed',
       '    attempt 2  passed',
-      '    its attempts reached the same code from the same test lines; run it with VARIANCE_AUTHORITY_STORY=1 to record what each did, then compare them: ' +
+      '    the runs that passed and threw, these attempts among them, reached the same code from the same test lines; run it with VARIANCE_AUTHORITY_STORY=1 to record what each did, then compare them: ' +
         "variance story --compare outcome --file test/stock.test.ts --name 'reads the stock'",
       '1 of 1 case(s) shown.',
     ].join('\n'));
