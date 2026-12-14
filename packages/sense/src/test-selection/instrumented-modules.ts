@@ -48,8 +48,8 @@ export function cleanId(id: string): string {
  * A `*.config.[cm]?[jt]s` file is read by a loader rather than by the test
  * environment, so the setup shim that installs the probe log has never run
  * where one evaluates: instrumented, its first probe throws and takes the run
- * with it. The precise exclusion is the resolved config's own `globalSetup` list
- * (`vitest.ts`); this is the backstop for what no config names, itself first.
+ * with it. Vitest also excludes declared `globalSetup` entries because they
+ * run outside the workers' case records.
  */
 export function defaultInclude(file: string): boolean {
   return (

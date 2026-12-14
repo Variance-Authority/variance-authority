@@ -21,7 +21,8 @@ async function generatorFor(
     const generators: Generate[] = [];
     const vitest = { config: { sequence: {}, reporters: [] }, logger: { printBanner() {} } };
     plugin?.configResolved?.({ configFile: undefined, configFileDependencies: [] });
-    plugin?.configureVitest?.({ vitest, [name]: (generate: Generate) => generators.push(generate) });
+    const project = { config: { globalSetup: [] } };
+    plugin?.configureVitest?.({ vitest, project, [name]: (generate: Generate) => generators.push(generate) });
     return { root, runner: config.test!.runner as string, generators };
   } finally {
     await rm(root, { recursive: true, force: true });
