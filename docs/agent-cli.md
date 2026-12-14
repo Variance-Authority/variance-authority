@@ -405,25 +405,30 @@ attempts are what the one run recorded.
 
 The record keeps what each attempt of a retried case reached, so under its
 attempts a case is listed with what told the attempts that passed from those
-that threw: a region only one side reached, or one both reached from another
-test line. Each is the first in file and line order, with a count of the rest,
-and the command that lists them all:
+that threw: a region only one side reached, or one both reached but charged
+to a different line of the test. Each is the first in file and line order, with
+a count of the rest, and the command that lists them all:
 
 ```text
   src/checkout/total.test.ts  total > pays once
     attempt 1  failed  src/checkout/total.test.ts:9  expected 0 to be 3
     attempt 2  passed
-    reached only when it threw: src/checkout/total.ts:4 cachedRate
-    reached only when it passed: src/checkout/total.ts:12 fetchRate
+    one run on a side: what differs may be a run that went another way, not the outcome
+    reached only when it threw: cachedRate  src/checkout/total.ts:4-6
+    reached only when it passed: fetchRate  src/checkout/total.ts:12-15
     compare them: variance story --compare outcome --file src/checkout/total.test.ts --name 'total > pays once'
 ```
 
-The likely cause is what one side reached and the other did not. One run holds
-one attempt of each end, so a region can be listed that another run of the
-failing attempt would not reach. Attempts that reached the same code from the
-same lines say so, and name `VARIANCE_AUTHORITY_STORY=1`: run the test with it
-to record the order of what each attempt did, and the same command compares the
-stories. A record whose runner did not keep the attempts apart lists no such
+What one side reached and the other did not is the likely cause, and the first
+line under the attempts says why it is only likely: one retry holds one attempt
+of each end, so a region can be listed that another run of the failing attempt
+would not reach. The comparison reads the case's earlier runs the record still
+keeps beside the attempts, and a region that differs between runs of one end
+is left out and counted. Attempts that reached the same code from the same
+lines say so, and name `VARIANCE_AUTHORITY_STORY=1`: run the test with it to
+record the order of what each attempt did, and the same command compares the
+stories. An attempt the runner gave up on at its timeout is not told from its
+retry, and a record whose runner did not keep the attempts apart lists no such
 line.
 
 The record also keeps the earlier runs of a case that ran again over the same

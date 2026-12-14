@@ -364,6 +364,39 @@ describe('how a case settles', () => {
     expect(settled).toEqual([['leaves work', false], ['leaves work', undefined]]);
   });
 
+  /** Two attempts of one case whose first leaves work behind, released by `late` before or while the second runs; each frame as its case's name and how it settled. */
+  async function retriedWithLateWork(late: 'before' | 'during'): Promise<(string | boolean | undefined)[][]> {
+    const holder: Record<PropertyKey, unknown> = {};
+    const collector = collectors.scoped(holder, true);
+    const scope = holder[CASE_SCOPE] as Scope;
+    const probe = new Function('globalThis', `${probeRuntime('m', 4)}__vaE();return __va;`)(holder) as Probe;
+    let release!: () => void;
+    const after = new Promise<void>((settle) => { release = settle; });
+    let left: Promise<void> | undefined;
+    await expect(scope.enter(caseOwner.packCase(FILE, 'retried', '0'), async () => {
+      probe(1);
+      left = after.then(() => probe(2));
+      throw new Error('first attempt');
+    })).rejects.toThrow('first attempt');
+    if (late === 'before') { release(); await left; }
+    await scope.enter(caseOwner.packCase(FILE, 'retried', '0'), async () => {
+      if (late === 'during') { release(); await left; }
+      probe(3);
+    });
+    return journals.unpackFrames(journals.packFrames(collector.finish(FILE).frames ?? []))
+      .map((frame) => caseOwner.unpackCase(journals.decodeJournal(frame).testFile))
+      .filter((unpacked) => unpacked.name !== '')
+      .map((unpacked) => [unpacked.name, unpacked.stopped]);
+  }
+
+  it('writes the work an attempt left behind before its retry, unsettled, so the retry settles on its own', async () => {
+    expect(await retriedWithLateWork('before')).toEqual([['retried', true], ['retried', undefined], ['retried', false]]);
+  });
+
+  it('keeps the settling of a retry while the attempt before it still works, writing that work before the retry', async () => {
+    expect(await retriedWithLateWork('during')).toEqual([['retried', true], ['retried', undefined], ['retried', false]]);
+  });
+
   it('names a case that handed out a journey by both its settling and its journey', () => {
     const holder: Record<PropertyKey, unknown> = {};
     const collector = collectors.scoped(holder, true);

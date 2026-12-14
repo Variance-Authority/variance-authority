@@ -18,8 +18,9 @@ const TRY = '\u0000';
 /**
  * The readings section of every attempt of each case in `observed` that holds
  * its {@link ObservedCase.tries}, the last attempt first; absent when none
- * does. Each attempt is folded as a case of its own over `modules`, the file's
- * ambient work with it, as the run's index folds the case.
+ * does. Each attempt is folded as a case of its own over `modules`, from its
+ * own journal alone: the file's ambient work is in neither side, so it tells
+ * no attempt from another.
  */
 export function retriedReadings(observed: readonly ObservedCase[], modules: ReadonlyMap<ModuleId, CapturedModule>): Buffer | undefined {
   const attempts: ObservedCase[] = observed.flatMap((one) => (one.tries ?? []).map((attempt, at): ObservedCase => ({

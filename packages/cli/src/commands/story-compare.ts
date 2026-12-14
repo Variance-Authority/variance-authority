@@ -14,7 +14,9 @@
  */
 
 import {
+  armWords,
   compareReadings,
+  lines,
   type Comparison,
   type Moment,
   type PlaceDifference,
@@ -236,18 +238,4 @@ export function momentText(moment: Moment): string {
 function declarationText(place: PlaceDifference['place']): string {
   const name = place.name === '' ? '(top level)' : place.name;
   return `${name}  ${place.file}${place.startLine === undefined ? '' : `:${lines(place.startLine, place.endLine)}`}`;
-}
-
-export function lines(start: number, end: number | undefined): string {
-  return end === undefined || end === start ? `${start}` : `${start}-${end}`;
-}
-
-/** A region's path as the arm it names: `for#0/body/if#1/else` is the `else` of an `if`. */
-export function armWords(path: string): string {
-  const parts = path.split('/');
-  const arm = parts.at(-1)!;
-  const construct = parts.at(-2)?.replace(/#\d+$/u, '');
-  if (construct === undefined) return arm.replace(/#\d+$/u, '');
-  if (arm === 'after') return `past the ${construct}`;
-  return `the ${arm} of the ${construct}`;
 }

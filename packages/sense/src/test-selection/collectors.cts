@@ -275,7 +275,8 @@ function scoped(
     const times = cuts?.times(bucket);
     const view = engine.close(bucket);
     // Work that outlived its case did not settle it again: a second settling is a second attempt.
-    const settled = outlived.has(bucket) ? undefined : stopped.get(bucket.key);
+    const settled = outliving.get(bucket.key) === bucket ? undefined : stopped.get(bucket.key);
+    if (outliving.get(bucket.key) === bucket) outliving.delete(bucket.key);
     const journey = journeys.get(bucket.key);
     // What the case said it arranged and what the code read in it; the file's
     // own bucket is no case.
@@ -292,8 +293,14 @@ function scoped(
     foldInto(union, view);
     return view;
   };
-  // The buckets opened for work that outlived its case, until the case enters again.
-  const outlived = new WeakSet<Bucket>();
+  // Per case, the bucket of work that outlived its settled attempt, apart from
+  // the bucket of any attempt running now, and written before that attempt is:
+  // a frame that settles nothing joins the attempt written before it.
+  const outliving = new Map<string, Bucket>();
+  const writeOutlived = (key: string): void => {
+    const left = outliving.get(key);
+    if (left !== undefined) close(left, key);
+  };
   const bucketFor = (key: string): Bucket => {
     let bucket = buckets.get(key);
     if (bucket === undefined) {
@@ -330,9 +337,12 @@ function scoped(
       if (!bucket.closed) return bucket;
       // Its bucket is written already, so the late work opens a second under
       // the same key, and the reader joins the two frames into one case.
-      const again = bucketFor(bucket.key);
-      again.open = false;
-      outlived.add(again);
+      let again = outliving.get(bucket.key);
+      if (again === undefined) {
+        again = engine.open(bucket.key);
+        again.open = false;
+        outliving.set(bucket.key, again);
+      }
       return again;
     });
   }
@@ -367,7 +377,10 @@ function scoped(
       current = ambient;
       engine.use(ambient);
     }
-    if (!bucket.closed) close(bucket, bucket.key);
+    if (!bucket.closed) {
+      writeOutlived(bucket.key);
+      close(bucket, bucket.key);
+    }
     if (tap === undefined || bucket.key === AMBIENT) return;
     // A case's story is its attempt, the hooks after its body with it: where
     // the runner said an attempt began, the story waits for it to end.
@@ -420,9 +433,9 @@ function scoped(
       engine.use(ambient);
       return body();
     }
+    writeOutlived(key);
     const bucket = bucketFor(key);
     bucket.open = true;
-    outlived.delete(bucket);
     cuts?.time(bucket);
     if (inFlight.size > 0) crowded = true;
     inFlight.add(bucket);
@@ -486,8 +499,10 @@ function scoped(
         // timed it out and moved on, and its journey stopped where it stood.
         // The file's own bucket is no case, and has nothing to settle.
         if (bucket.open && key !== AMBIENT) stopped.set(key, true);
+        writeOutlived(key);
         close(bucket, key === AMBIENT ? ambientKey(testFile) : key);
       }
+      for (const key of outliving.keys()) writeOutlived(key);
       recorder.finish();
       return { modules: union, frames: tangled ? undefined : frames };
     },
