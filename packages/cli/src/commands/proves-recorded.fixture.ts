@@ -43,11 +43,11 @@ export function provesRecorded(fixture: string, runner: readonly [string, ...str
   });
 
   return {
-    /** What `variance proves` prints for `file` and `source`, or every file its tests entered where `source` is undefined, run by the runner on that file alone, the file asked as `spelt`. */
-    async proves(file: string, source: string | undefined, spelt = `${fixture}/${file}`): Promise<string[]> {
+    /** The result of asking about one test file, optionally narrowed to a source file and function scope. */
+    async proves(file: string, source: string | undefined, { spelt = `${fixture}/${file}`, scope }: { spelt?: string; scope?: string } = {}): Promise<string[]> {
       let out = '';
       const code = await runProves(
-        { command: 'proves', file: spelt, ...(source === undefined ? {} : { source: `${fixture}/${source}` }), run: [...runner, `${fixture}/${file}`] },
+        { command: 'proves', file: spelt, ...(source === undefined ? {} : { source: `${fixture}/${source}` }), ...(scope === undefined ? {} : { function: scope }), run: [...runner, `${fixture}/${file}`] },
         { out: (text) => { out += text; } },
         repository,
       );
