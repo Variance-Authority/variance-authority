@@ -135,6 +135,8 @@ export interface NativeRecords {
     index: Buffer | undefined,
     id: string,
   ): { count: number; stopped?: boolean; regions: { module: string; name: string; path: string; start: number; end: number; value?: number }[] }[] | null;
+  /** The first `limit` cases `section` keeps both a passing and a throwing reading of, apart from `skip`, as `ranBothWays` documents it. */
+  casesRanBothWays?(section: Buffer, limit: number, skip: string[]): { cases: { id: string; passed: number; threw: number }[]; total: number };
   /**
    * The regions case `id` crossed as `index` holds its newest run, as `newestRegions` documents it;
    * `null` when the index holds no such case.

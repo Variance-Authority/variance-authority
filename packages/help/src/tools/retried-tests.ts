@@ -1,6 +1,7 @@
 /**
  * `docs_retried_tests` — which recorded test cases ended differently from one
- * attempt to the next, with every attempt of each.
+ * attempt to the next, with every attempt of each, and which passed in one run
+ * and threw in another over the same code.
  *
  * Nothing here runs a test or retries one: `recordedAttempts` owns what the
  * runner said of each attempt. A runner reports a retried case as its last
@@ -11,8 +12,8 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Tool } from '@variance-authority/mcp/tools';
-import { recordedAttempts, type RecordedAttempts, type RetriedCase } from '@variance-authority/sense';
-import { limitOf, spellingOf } from '@variance-authority/mcp/tools';
+import { recordedAttempts, type RanBothWays, type RecordedAttempts, type RetriedCase } from '@variance-authority/sense';
+import { limitOf, shellWord, spellingOf } from '@variance-authority/mcp/tools';
 import { RECORDING } from './format.js';
 import { eachSuite, spent } from './slowest-format.js';
 
@@ -24,6 +25,8 @@ const MESSAGE_WIDTH = 120;
 
 const NAMED = 'Ended differently across attempts';
 
+const RUNS = 'Ended differently across runs over the same code';
+
 /** An attempt the record has no row of: the process running it died before the runner said how it ended. */
 const UNSAID = 'ended unreported';
 
@@ -33,6 +36,37 @@ export function formatRetried(suites: readonly RecordedAttempts[], now: number):
 }
 
 function told(suite: RecordedAttempts, named: string): string[] {
+  const runs = 'unread' in suite ? [] : ranLines(suite, named.replace(NAMED, RUNS), ('differed' in suite ? suite.differed?.length ?? 0 : 0) > 0);
+  return runs.length === 0 ? attemptLines(suite, named) : [...attemptLines(suite, named), '', ...runs];
+}
+
+/**
+ * The cases whose kept runs over the same code passed and threw; nothing where
+ * the record kept no such runs. The cases shown by their attempts are left out
+ * of these, so where there are any, `none` says none beyond them.
+ */
+function ranLines({ ranBothWays, ranBothWaysTotal }: { readonly ranBothWays?: readonly RanBothWays[]; readonly ranBothWaysTotal?: number }, named: string, beyond: boolean): string[] {
+  if (ranBothWays === undefined) return [];
+  if (ranBothWays.length === 0) {
+    return [beyond
+      ? `${named}: none beyond the cases above; no other case the record kept runs of passed in one and threw in another.`
+      : `${named}: none; no case the record kept runs of passed in one and threw in another.`];
+  }
+  return [
+    `${named}:`,
+    ...ranBothWays.flatMap(({ file, name, passed, threw }) => [
+      `  ${file}  ${name}  passed ${counted(passed, 'run')}, threw ${counted(threw, 'run')}`,
+      `    compare them: variance story --compare outcome --file ${shellWord(file)} --name ${shellWord(name)}`,
+    ]),
+    `${ranBothWays.length} of ${ranBothWaysTotal ?? ranBothWays.length} case(s) shown.`,
+  ];
+}
+
+function counted(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+function attemptLines(suite: RecordedAttempts, named: string): string[] {
   if ('unread' in suite) return [`${named}: none read from ${suite.recording}, ${suite.unread}.`];
   if ('unkept' in suite) {
     return [
@@ -74,17 +108,16 @@ function firstLine(message: string | undefined): string | undefined {
 export const retriedTests: Tool<unknown> = {
   name: 'docs_retried_tests',
   description:
-    'The test cases in the latest run of each suite whose attempts ended differently, such as one that ' +
-    'failed and then passed on retry, which its runner reported as passed. Each lists every attempt: ' +
-    'how it ended, how long it ran, and for a failure its frame and the first line of the error. It ' +
-    `speaks of one run, not of how often a case fails. ${RECORDING}; runs nothing.`,
+    'Test cases that ended both ways: attempts of the latest run (failed, then passed on retry) with how ' +
+    'each ended, its duration, frame and first error line; then cases the record kept passing and throwing ' +
+    `runs of over unchanged code. Not a failure rate. ${RECORDING}; runs nothing.`,
   inputSchema: {
     type: 'object',
     properties: {
       limit: {
         type: 'integer',
         minimum: 1,
-        description: `Cases per suite; ${RETRIED} when not said.`,
+        description: `Cases per list per suite; ${RETRIED} when not said.`,
       },
     },
     additionalProperties: false,

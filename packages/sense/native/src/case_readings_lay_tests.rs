@@ -46,3 +46,29 @@ fn reads_the_region_a_module_holds() {
 fn refuses_an_index_whose_modules_leave_a_region_out() {
     assert_eq!(open(&index(vec![0, 0])).err(), Some("module columns disagree".to_owned()));
 }
+
+/// A readings section holding each case's runs as `(count, stopped)`.
+fn section(cases: &[(&str, &[(u64, Option<bool>)])]) -> Vec<u8> {
+    let bytes: Vec<(&str, Vec<u8>)> = cases
+        .iter()
+        .map(|(id, runs)| (*id, crate::case_readings::case_bytes(&runs.iter().map(|&(count, stopped)| Stored { count, stopped, regions: Some(Vec::new()), ..Stored::default() }).collect::<Vec<_>>())))
+        .collect();
+    write_readings(bytes, &HashMap::new())
+}
+
+#[test]
+fn lists_the_cases_kept_both_passing_and_throwing_with_their_runs() {
+    let kept = section(&[
+        ("a.test.ts > both", &[(1, Some(false)), (2, Some(true))]),
+        ("a.test.ts > passes", &[(3, Some(false))]),
+        ("a.test.ts > unseen", &[(1, Some(true)), (1, None)]),
+    ]);
+    assert_eq!(ran_both_ways(&kept, 10, &HashSet::new()).unwrap(), (vec![("a.test.ts > both".to_owned(), 1, 2)], 1));
+}
+
+#[test]
+fn lists_the_first_cases_by_id_and_counts_them_all_apart_from_those_skipped() {
+    let both: &[(u64, Option<bool>)] = &[(1, Some(false)), (1, Some(true))];
+    let kept = section(&[("c", both), ("a", both), ("b", both)]);
+    assert_eq!(ran_both_ways(&kept, 1, &HashSet::from(["a"])).unwrap(), (vec![("b".to_owned(), 1, 1)], 2));
+}

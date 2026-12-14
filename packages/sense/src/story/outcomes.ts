@@ -103,7 +103,9 @@ export function recordedReadings(root: string, name: string, file?: string): Rec
  * holds none. A region is told when every reading of one outcome and none of
  * the other reached it; when both reached it under another line; or when both
  * charged one line but one side a hook's statement, or one side recorded no
- * line for it, which the record does not say the cause of.
+ * line for it, which the record does not say the cause of. Its passed and
+ * threw are the native `ran_both_ways`'s (`case_readings_lay.rs`), which lists
+ * the cases `ask retried-tests` names; change both together.
  */
 export function compareOutcomes({ file, name, readings }: RecordedCase): OutcomeComparison | undefined {
   const sides = [readings.filter((reading) => reading.stopped === false), readings.filter((reading) => reading.stopped === true)];
