@@ -55,17 +55,24 @@ describe('`variance cargo` on a crate that declares one suite', () => {
   it('reports the recorded Rust case with a plain Cargo replay when break planning is unavailable', async () => {
     expect(recorded).toBe(EXIT_CLEAN);
     const args = ['proves', '--file', 'src/lib.rs', '--name', 'tests::adds', '--source', 'src/lib.rs', '--function', 'add'];
-    const { code, out, err } = await run([...args, '--', 'cargo', 'test', 'tests::adds', '--', '--exact']);
-    expect([code, err]).toEqual([EXIT_CLEAN, '']);
-    expect(out).toContain('tests::adds');
-    expect(out).toContain('not broken: Rust break planning is unavailable');
-    expect(out).toContain('Keep the original Cargo options and target flags. Pass the recorded case name before `-- --exact`.');
+    const cargoCommands = [
+      ['cargo', 'test', 'tests::adds', '--', '--exact'],
+      ['cargo', '--locked', 'test', '--lib'],
+      ['variance', 'cargo', '--suite', 'unit', '--', '--lib'],
+    ];
+    for (const command of cargoCommands) {
+      const { code, out, err } = await run([...args, '--', ...command]);
+      expect([code, err]).toEqual([EXIT_CLEAN, '']);
+      expect(out).toContain('not broken: Rust break planning is unavailable');
+      expect(out).toContain('not judged: tests::adds');
+      expect(out).toContain('Keep the original Cargo options and target flags. Pass the recorded case name before `-- --exact`.');
+    }
 
     const otherRunner = await run([...args, '--', process.execPath, '-e', 'process.exit(8)']);
     expect([otherRunner.code, otherRunner.err]).toEqual([EXIT_CLEAN, '']);
     expect(otherRunner.out).toContain('not broken: Rust break planning is unavailable');
-    expect(otherRunner.out).toContain('Replay the edited source with the original test command and select the recorded case.');
-    expect(otherRunner.out).not.toContain('cargo test');
+    expect(otherRunner.out).toContain('Replay the edited source with the original test runner and select the recorded case.');
+    expect(otherRunner.out).toContain('For a Cargo libtest case, use plain `cargo test`.');
 
     const all = await run(['proves', '--file', 'src/lib.rs', '--source', 'src/lib.rs', '--function', 'add', '--', 'cargo', 'test']);
     expect([all.code, all.err]).toEqual([EXIT_CLEAN, '']);

@@ -12,7 +12,6 @@
  * why.
  */
 
-import { basename } from 'node:path';
 import { EXTREME, protectionOf, repositoryRoot } from '@variance-authority/sense/test-selection';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
 import type { ParsedProves } from '../proves-args.js';
@@ -27,11 +26,6 @@ export async function runProves({ file, function: named, name, run, source }: Pa
   const root = repositoryRoot(cwd);
   const answer = await protectionOf({ root, file, ...(name === undefined ? {} : { name }), ...(source === undefined ? {} : { source }), ...(named === undefined ? {} : { function: named }), command: run, cwd, limit: CAP, policy: EXTREME });
   if ('refused' in answer) throw new OperatorError(`\`proves\`: ${answer.refused}`);
-  const subcommand = run[1]?.startsWith('+') ? run[2] : run[1];
-  const cargo = basename(run[0], '.exe') === 'cargo' && subcommand === 'test';
-  const replay = cargo
-    ? 'Replay the edited source with `cargo test`. Keep the original Cargo options and target flags. Pass the recorded case name before `-- --exact`.'
-    : 'Replay the edited source with the original test command and select the recorded case.';
-  streams.out(protectionText(answer, CAP, replay));
+  streams.out(protectionText(answer, CAP));
   return EXIT_CLEAN;
 }
