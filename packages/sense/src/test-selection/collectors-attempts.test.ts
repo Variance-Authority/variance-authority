@@ -14,7 +14,7 @@ const collectors = createRequire(import.meta.url)(
 ) as typeof import('./collectors.cjs');
 
 type Probe = (ordinal: number) => void;
-type Scope = { enter<Result>(key: string, body: () => Result): Result };
+type Scope = { enter<Result>(key: string, body: () => Result): Result; begin(): void; leave(): void };
 
 const CASE_SCOPE = Symbol.for('variance-authority.test-selection.cases');
 const FILE = 'file.test.js';
@@ -74,5 +74,30 @@ describe('the attempts of a case', () => {
 
   it('keeps the settling of a retry while the attempt before it still works, writing that work before the retry', async () => {
     expect(await retriedWithLateWork('during')).toEqual([['retried', true], ['retried', undefined], ['retried', false]]);
+  });
+
+  it('ends an attempt the runner gave up on where it says the retry begins, so a body that never settled is an attempt of its own', async () => {
+    const holder: Record<PropertyKey, unknown> = {};
+    const collector = collectors.scoped(holder, true);
+    const scope = holder[CASE_SCOPE] as Scope;
+    const probe = new Function('globalThis', `${probeRuntime('m', 4)}__vaE();return __va;`)(holder) as Probe;
+    let release!: () => void;
+    const hung = new Promise<void>((settle) => { release = settle; });
+    // The runner times the first body out and moves on: it never settles here.
+    scope.begin();
+    const first = scope.enter(caseOwner.packCase(FILE, 'timed out', '0'), async () => { probe(1); await hung; });
+    scope.leave();
+    scope.begin();
+    await scope.enter(caseOwner.packCase(FILE, 'timed out', '0'), async () => { probe(2); });
+    scope.leave();
+    // The abandoned body settling late settles no attempt again.
+    release();
+    await first;
+
+    const frames = journals.unpackFrames(journals.packFrames(collector.finish(FILE).frames ?? []))
+      .map((frame) => journals.decodeJournal(frame))
+      .map((journal) => [caseOwner.unpackCase(journal.testFile), journal] as const)
+      .filter(([unpacked]) => unpacked.name !== '');
+    expect(frames.map(([unpacked]) => [unpacked.name, unpacked.stopped])).toEqual([['timed out', true], ['timed out', false]]);
   });
 });

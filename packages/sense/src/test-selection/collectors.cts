@@ -318,25 +318,50 @@ function scoped(
   // A case is over when its body settles, not when it returns: an async case
   // returns a promise at its first await and everything past that await is
   // still the case. A synchronous one has no promise and is over on return.
+  // A body the runner gave up on settles no attempt when it settles at last:
+  // its attempt ended where the retry began.
+  const settled = (bucket: Bucket, stop: boolean): void => {
+    if (abandoned.has(bucket)) return;
+    stopped.set(bucket.key, stop);
+    release(bucket);
+  };
   const settling = <Result,>(bucket: Bucket, body: () => Result): Result => {
     let answered: Result;
     try {
       answered = body();
     } catch (thrown) {
-      stopped.set(bucket.key, true);
-      release(bucket);
+      settled(bucket, true);
       throw thrown;
     }
     const thenable = answered as { then?: unknown } | null | undefined;
     if (thenable == null || typeof thenable.then !== 'function') {
-      stopped.set(bucket.key, false);
-      release(bucket);
+      settled(bucket, false);
       return answered;
     }
     return (answered as unknown as Promise<unknown>).then(
-      (value) => { stopped.set(bucket.key, false); release(bucket); return value; },
-      (thrown: unknown) => { stopped.set(bucket.key, true); release(bucket); throw thrown; },
+      (value) => { settled(bucket, false); return value; },
+      (thrown: unknown) => { settled(bucket, true); throw thrown; },
     ) as unknown as Result;
+  };
+  // Where the runner said an attempt began, a case whose body is still open
+  // from the attempt before was given up on: it stopped there, and its frame
+  // is written apart from the retry's. Jest says no such edge, so a body it
+  // timed out and retried joins its retry, and the fold splits by settling.
+  const abandoned = new WeakSet<Bucket>();
+  let begun = false;
+  const abandon = (key: string): void => {
+    const left = buckets.get(key);
+    if (left === undefined || !left.open || key === AMBIENT) return;
+    abandoned.add(left);
+    stopped.set(key, true);
+    left.open = false;
+    inFlight.delete(left);
+    if (current === left) {
+      current = ambient;
+      engine.use(ambient);
+    }
+    writeOutlived(key);
+    close(left, key);
   };
   const enter = <Result,>(key: string, body: () => Result, token?: unknown): Result => {
     recorder.entered(key, token);
@@ -348,6 +373,8 @@ function scoped(
       engine.use(ambient);
       return body();
     }
+    if (begun) abandon(key);
+    begun = false;
     writeOutlived(key);
     const bucket = bucketFor(key);
     bucket.open = true;
@@ -379,6 +406,7 @@ function scoped(
   const begin = (token?: unknown): void => {
     attempted();
     ended();
+    begun = true;
     owed = [];
     recorder.begin(token);
     attention?.scope.begin();

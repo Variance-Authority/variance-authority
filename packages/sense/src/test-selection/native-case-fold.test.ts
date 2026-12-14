@@ -17,6 +17,7 @@ import { rowOf } from './case-said.js';
 import caseOwner from './case-owner.cjs';
 import journalFormat from './journal-format.cjs';
 import { nativeModule } from './native-modules.js';
+import { retriedReadings } from './attempt-readings.js';
 
 const temporary: string[] = [];
 
@@ -192,6 +193,33 @@ describe.runIf(nativeAvailable())('the native case fold', () => {
     ]);
     expect(answered).toMatchObject({ tests: 2, modules: 1, crossings: 5 });
   });
+  it('reads a retried case\'s attempts as the stage fold does, whichever fold the runner\'s cases take', async () => {
+    // One history: `alpha` threw through one branch, then passed through the
+    // other. A Jest worker writes it as two settled frames of one coordinate,
+    // and a Playwright stage holds it as two tries; each runner folds its own.
+    const cases = await directory();
+    const module = branchModule();
+    const owner = packCase('/repo/test/branch.test.ts', 'alpha', '1');
+    await writeFile(resolve(cases, 'worker.vac'), packFrames([
+      journalFormat.encodeJournal(caseOwner.settledCase(owner, true), new Map([['src/branch.ts', counters(3, [0, 1])]])),
+      journalFormat.encodeJournal(caseOwner.settledCase(owner, false), new Map([['src/branch.ts', counters(3, [0, 2])]])),
+    ]));
+    const journal = (hits: number[]) => ({ instrumentation: '', modules: [{ id: 'src/branch.ts', hits, shared: [] }] });
+
+    const jest = (await foldCases(cases, '/repo', new Map([['src/branch.ts', module]]), { budget: 64 })).retried;
+    const playwright = retriedReadings(
+      [{ file: 'test/branch.test.ts', name: 'alpha', id: '1', stopped: false, journal: journal([0, 1, 2]), tries: [
+        { stopped: true, journal: journal([0, 1]) },
+        { stopped: false, journal: journal([0, 2]) },
+      ] }],
+      new Map([['src/branch.ts', module]]),
+    );
+
+    const read = (section: Buffer | undefined) => native()!.readingsOfCase!(section!, undefined, 'test/branch.test.ts > alpha');
+    expect(read(playwright)).toEqual(read(jest));
+    expect(read(jest)!.map(({ stopped }) => stopped)).toEqual([false, true]);
+  });
+
   it('names the region around each region, as the object fold does, and a stitch keeps it', async () => {
     const cases = await directory();
     // The module holds a function, and the function two branches.

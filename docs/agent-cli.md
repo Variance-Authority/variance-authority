@@ -428,8 +428,9 @@ would not reach. Where each end has two runs or more, earlier ones included,
 the line is not printed. Runs that no region and no test-line charge separates
 say so, and name `VARIANCE_AUTHORITY_STORY=1`: run the test with it to
 record the order of what each attempt did, and the same command compares the
-stories. An attempt the runner gave up on at its timeout is not told from its
-retry: where the attempts were not kept apart, what the line names comes from
+stories. Under Jest, an attempt the runner gave up on at its timeout is not
+told from its retry, because Jest does not say where a retry begins; Vitest,
+Rstest and Playwright do, and keep it apart. Where the attempts were not kept apart, what the line names comes from
 the earlier runs alone, and no line is printed where those hold no run of
 each end. A test whose run reached code past a process boundary, a server
 its requests reached, keeps its attempts joined the same way: that code is in
