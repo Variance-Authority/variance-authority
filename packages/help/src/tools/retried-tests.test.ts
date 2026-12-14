@@ -204,6 +204,12 @@ describe('the recorded cases that passed in one run and threw in another, as pri
       .toBe('Ended differently across runs over the same code: none; no case the record kept runs of passed in one and threw in another.');
     expect(printed([{ ...READ, differed: [], differing: 0, retried: 0, cases: 40 }])).not.toContain('across runs');
   });
+
+  it('says no other case ended both ways across runs where the cases above by their attempts are left out of them', () => {
+    const differed = [{ file: 'test/a.test.ts', name: 'pays > twice', attempts: [{ attempt: 1, ended: 'failed' as const }, { attempt: 2, ended: 'passed' as const }] }];
+    expect(printed([{ ...READ, differed, differing: 1, retried: 1, cases: 40, ranBothWays: [], ranBothWaysTotal: 0 }]).split('\n').at(-1))
+      .toBe('Ended differently across runs over the same code: none beyond the cases above; no other case the record kept runs of passed in one and threw in another.');
+  });
 });
 
 describe('the question', () => {

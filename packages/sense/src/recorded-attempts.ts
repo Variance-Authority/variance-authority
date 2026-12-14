@@ -110,10 +110,11 @@ export function recordedAttempts(root: string, limit: number): readonly Recorded
       const retried = held?.map(({ retried }) => retried);
       const differing = held?.filter(({ retried }) => endedDifferently(retried.attempts)) ?? [];
       const compared = comparedIn(record);
-      const differed = differing.slice(0, limit).map(({ id, retried }) => compared(id, retried));
-      const ran = ranBothWaysAmong(record, tests, differing.map(({ id }) => id), limit) ?? {};
+      // Only the cases shown by their attempts are left out of the runs: one the limit cut is listed there.
+      const shown = differing.slice(0, limit);
+      const ran = ranBothWaysAmong(record, tests, shown.map(({ id }) => id), limit) ?? {};
       if (retried === undefined) return { ...read, ...taken, unkept: true, ...ran };
-      return { ...read, ...taken, differed, differing: differing.length, retried: retried.length, cases: tests.length, ...ran };
+      return { ...read, ...taken, differed: shown.map(({ id, retried }) => compared(id, retried)), differing: differing.length, retried: retried.length, cases: tests.length, ...ran };
     } catch (error) {
       return { ...read, unread: error instanceof Error ? error.message : String(error) };
     }
