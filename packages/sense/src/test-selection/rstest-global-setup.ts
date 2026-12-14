@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { digestString } from '../digest.js';
 import type { ModuleId } from '../instrument/index.js';
 import { observedSetupInputs, recordConfigInputs } from './governing-config.js';
-import { projectKey } from './rstest-entries.js';
+import { projectKey, projectOwner } from './rstest-entries.js';
 import { seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
 
 interface ResolvedRstest {
@@ -23,6 +23,7 @@ export interface RstestHost {
 interface SetupObservation {
   /** Rstest copies the resolved setup entries when it splits a project by test environment. */
   readonly setup: string;
+  readonly wrapper: object;
   readonly record: string;
   files?: readonly string[];
 }
@@ -35,7 +36,7 @@ interface SetupInputs {
 const setups = new WeakMap<SelectionRun, Map<string | undefined, SetupInputs>>();
 
 /** Bracket the setup Rstest resolved and remember which reported project governs its inputs. */
-export function captureRstestSetup(run: SelectionRun, host: RstestHost, declared: ReadonlySet<string>, loaded: Set<string>): void {
+export function captureRstestSetup(run: SelectionRun, host: RstestHost, wrapper: object, declared: ReadonlySet<string>, loaded: Set<string>): void {
   host.modifyRstestConfig?.(({ globalSetup, root, name }) => {
     const config = name === undefined ? undefined : projectKey(name);
     let inputs = setups.get(run);
@@ -49,7 +50,7 @@ export function captureRstestSetup(run: SelectionRun, host: RstestHost, declared
     if (wrapped === undefined) return undefined;
     const setup = JSON.stringify([root, globalSetup]);
     const previous = inputs.get(config)?.observation;
-    const observation = previous?.setup === setup ? previous : { setup, record: wrapped.record };
+    const observation = previous?.setup === setup ? previous : { setup, wrapper, record: wrapped.record };
     inputs.set(config, { declared, observation });
     for (const file of wrapped.entries) loaded.add(resolve(root, file));
     return { globalSetup: wrapped.entries };
@@ -94,9 +95,9 @@ export default function finish() {
  * declarations. Only one of a project's environment partitions runs setup.
  * A partition with its own observation uses that reading.
  */
-function setupInputs(run: SelectionRun, projects: ReadonlyMap<string | undefined, SetupInputs>): ReadonlyMap<string, ReadonlySet<string>> {
-  const groups = new Map<string, Set<string>>();
-  for (const { observation } of projects.values()) {
+function setupInputs(run: SelectionRun, projects: ReadonlyMap<string | undefined, SetupInputs>): ReadonlyMap<object, ReadonlyMap<string, ReadonlySet<string>>> {
+  const groups = new Map<object, Map<string, Set<string>>>();
+  for (const [key, { observation }] of projects) {
     if (observation === undefined) continue;
     if (existsSync(observation.record)) {
       const ids = JSON.parse(readFileSync(observation.record, 'utf8')) as readonly ModuleId[];
@@ -104,9 +105,12 @@ function setupInputs(run: SelectionRun, projects: ReadonlyMap<string | undefined
       observation.files = observedSetupInputs(run, ids);
     }
     if (observation.files === undefined) continue;
-    const files = groups.get(observation.setup) ?? new Set<string>();
+    const owner = projectOwner(run, key) ?? observation.wrapper;
+    const project = groups.get(owner) ?? new Map<string, Set<string>>();
+    const files = project.get(observation.setup) ?? new Set<string>();
     for (const file of observation.files) files.add(file);
-    groups.set(observation.setup, files);
+    project.set(observation.setup, files);
+    groups.set(owner, project);
   }
   return groups;
 }
@@ -119,7 +123,8 @@ export function recordRstestSetupInputs(run: SelectionRun): void {
   for (const [key, { declared, observation }] of projects) {
     const inputs = declared === run.preconditions ? [] : [...declared];
     if (observation !== undefined) {
-      const observed = observation.files ?? groups.get(observation.setup);
+      const owner = projectOwner(run, key) ?? observation.wrapper;
+      const observed = observation.files ?? groups.get(owner)?.get(observation.setup);
       if (observed !== undefined) inputs.push(...observed);
     }
     if (key === undefined) {

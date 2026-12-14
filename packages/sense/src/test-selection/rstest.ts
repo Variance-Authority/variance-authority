@@ -436,6 +436,7 @@ function nameFiltersOf(run: SelectionRun): Set<() => unknown> {
  * `-t`, which skips every test it does not name.
  */
 function pagePlugin(setupId: string, run: SelectionRun, mode: InstrumentMode, taping: boolean, own: Set<string>, entries: readonly string[], loaded: Set<string>) {
+  const wrapper = {};
   return {
     name: 'variance-authority:test-selection',
     async setup(api: RsbuildPluginApi): Promise<void> {
@@ -447,7 +448,7 @@ function pagePlugin(setupId: string, run: SelectionRun, mode: InstrumentMode, ta
       const exposed = api.useExposed('rstest');
       // `-t` is merged in here too, and watch mode's `t` sets it between cycles.
       if (exposed !== undefined) {
-        captureRstestSetup(run, exposed, own, loaded);
+        captureRstestSetup(run, exposed, wrapper, own, loaded);
         nameFiltersOf(run).add(() => exposed.getRstestConfig().testNamePattern);
       }
       if (exposed?.getRstestConfig().browser?.enabled !== true) return;
