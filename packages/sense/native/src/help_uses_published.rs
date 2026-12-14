@@ -53,11 +53,11 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     let exports: Vec<_> = groups.iter().flat_map(|(_, held)| held.iter().map(|one| &one.export)).collect();
     let landed = landed(asking, paths, &exports);
     if let Some(consumer) = asking.consumer {
-        let doors = answers.into_iter().map(|(one, sites)| (format!("{}:{}", one.at, one.doors[0].line), sites));
+        let doors = answers.into_iter().map(|(one, sites)| (format!("{}:{}", one.at, one.doors[0].line), sites, Vec::new()));
         let others = groups.iter().zip(apart).map(|((_, held), group)| {
-            (crate::help_unpublished::exported_at(held), namesake_sites(held, paths, &landed, group))
+            (crate::help_unpublished::exported_at(held), namesake_sites(held, paths, &landed, group), Vec::new())
         });
-        return Some(super::consumer::answer(asking, consumer, doors.chain(others)))
+        return Some(super::consumer::answer(asking, consumer, doors.chain(others), &super::consumer::no_import(name, consumer)))
     }
     let rank = |sites: &[Site<'_>]| { let count = Counts::of(sites, ""); (count.certain, count.off + count.whole) };
     let most = (0..answers.len()).fold(0, |best, at| if rank(&answers[at].1) > rank(&answers[best].1) { at } else { best });
