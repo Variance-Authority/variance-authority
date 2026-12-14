@@ -6,10 +6,10 @@ what each label of a row means.
 
 ## How the breaks run
 
-With `<command>` the command that runs the tests of that file, it breaks each
-region the record says a test of the file entered, every way its kind allows:
-a function returns nothing; a branch is skipped, and taken always, its
-condition made `true` or `false`; a continuation or handler is skipped. Each
+Give `proves` the command that runs the tests of the file. It breaks the
+supported regions the recorded tests entered. A function returns nothing. A
+branch is skipped or taken always by setting its condition to `true` or
+`false`. A continuation or handler is skipped. Each
 condition, operator and value of a function's own code is broken on its own
 too, a fine break: a condition negated, `&&` and `||` swapped, a comparison at
 its edge, a number bumped, a call statement or an object's property removed.
@@ -97,9 +97,8 @@ A function with no fine break has no row that can read proven.
 A fine break changes one condition, operator, value, call or property and
 leaves the rest of the region working, so only its row counts the tests that
 proved it. Vitest tries fine breaks, and so does Jest with jest-circus, its default runner:
-under Rstest and Playwright no row reads proven. Every region is broken,
-however its tests check: a test that judges by throwing, with no `expect`
-called, is judged by what each break makes it do, like any other.
+under Rstest and Playwright no row reads proven. The same verdict rules apply
+to a test that checks by throwing and a test that calls `expect`.
 
 `Survived` is a test that
 passed with the region broken: its assertions read nothing that region does, or
