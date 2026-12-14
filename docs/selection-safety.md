@@ -305,6 +305,55 @@ Read the output of your next run with three questions:
 A run with none of these left is as sure as its record: every skipped test ran
 before and did not touch what you changed.
 
+## Try it before it skips anything
+
+You can watch selection on your own pull requests before it leaves out a single
+test file. Keep running the whole suite, ask `variance select` what it would
+have run for the same change, and compare the answer with the test files that
+failed. Nothing in CI is skipped, so the cost is the whole run you already pay,
+plus [recording](selecting.md#what-recording-costs-while-the-suite-runs) it.
+
+Ask first, then run. The run writes its own record on the checkout, and an
+answer asked afterwards reads that record, not the mainline's it would have
+skipped against. After the checkout has restored the mainline record:
+
+```bash
+variance select --suite unit --format json > selection.json
+# then your whole suite, as it runs today, with your runner's report of failed files
+```
+
+Then read the two together, for each test file that failed in the whole run:
+
+- **In `skip`**: selection would have left it out, so this is a miss. Keep the
+  pull request, the file and the diff that did it.
+- **In `selected`, or in `incomplete`**: selection would have run it. Those
+  files run whatever changed, so they are never a miss.
+- **Anywhere, when `widened` is set**: selection fell back to the whole suite,
+  so it would have run everything. The first line on stderr then reads
+  `skipping nothing: <why>.`, and `skip` is empty.
+
+A fallback and "nothing to run" are different answers, and the first line tells
+them apart. `skipping nothing: <why>.` means selection could not establish what
+to run, and [every doubt](#every-doubt-about-the-record-is-named-first) is named
+there. `skipping 878 of 878 test files recorded whole: none covered a changed line`
+means it could, and found nothing the change reached. Count how often each
+appears: a team whose pull requests mostly fall back would save little, however
+few misses it sees.
+
+What this path cannot tell you:
+
+- **Zero misses is not proof.** Most pull requests fail nothing, and only a
+  failing one can show a miss. With no misses in 30 failing pull requests, the
+  rate could still be as high as one in ten at 95% confidence; 300 bring that
+  bound to one in a hundred. Report a miss count with the number it was counted
+  over, never alone.
+- **It reads whole test files.** `select` names files; whether a failing case
+  inside a selected file was one the edit reached is a question for
+  [`variance covering`](agent-code-review.md), one change at a time.
+- **It keeps nothing for you.** `variance select` answers one change. Saving
+  each `selection.json`, joining it to that run's failures and counting over a
+  window is yours to do.
+
 ## Where to go next
 
 - [Test an edit](test-an-edit.md): wire the seam into Vitest, Jest or
