@@ -4,7 +4,7 @@
 "@variance-authority/cli": patch
 ---
 
-A case its runner retried keeps what each attempt reached as a reading of its own, under Vitest, Jest and Playwright, so `variance story --compare outcome` compares the attempt that threw with the one that passed. The case index still holds the union of the attempts, and a case run once keeps nothing more.
+A case its runner retried keeps what each attempt reached as a reading of its own, under Jest and Playwright, so `variance story --compare outcome` compares the attempt that threw with the one that passed. The case index still holds the union of the attempts, and a case run once keeps nothing more.
 
 `variance ask retried-tests` lists under a case's attempts what told them apart, worded as `story --compare outcome` words it: the first region only the attempts that threw reached, only those that passed reached, or charged to a different test line, with the warning that one run on a side may differ by chance and the command that lists them all. Attempts that reached the same code say so and name `VARIANCE_AUTHORITY_STORY=1`. `RetriedCase` carries the comparison as `compared`, and `@variance-authority/sense/story` exports the comparison's wording: `regionText`, `chargeText`, `unsteadyText`, `armWords`, `lines`, `SINGLE` and `NOTHING_SEPARATES`.
 

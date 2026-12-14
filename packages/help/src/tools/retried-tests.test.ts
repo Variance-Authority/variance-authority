@@ -64,7 +64,7 @@ describe('the recorded cases whose attempts ended differently, as printed', () =
       '  test/stock.test.ts  reads the stock',
       '    attempt 1  failed',
       '    attempt 2  passed',
-      '    one run on a side: what differs may be a run that went another way, not the outcome',
+      '    one run on a side: what differs below may be a run that went another way, not the outcome',
       '    reached only when it threw: fromCache  src/stock.ts:1-3, and 1 more',
       '    reached only when it passed: fromWarehouse  src/stock.ts:6-8',
       '    charged to another test line: inStock  src/stock.ts:12-14  line 9 when it passed, line 9, in a hook when it threw',

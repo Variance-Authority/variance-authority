@@ -35,7 +35,7 @@ export function chargeText({ line, hook }: Charge): string {
 }
 
 /** The warning a comparison with one run on a side carries. */
-export const SINGLE = 'one run on a side: what differs may be a run that went another way, not the outcome';
+export const SINGLE = 'one run on a side: what differs below may be a run that went another way, not the outcome';
 
 /** What a comparison that separates nothing says. */
 export const NOTHING_SEPARATES = 'nothing separates the outcomes: whatever differs between them differs between runs of one outcome too';

@@ -413,7 +413,7 @@ a count of the rest, and the command that lists them all:
   src/checkout/total.test.ts  total > pays once
     attempt 1  failed  src/checkout/total.test.ts:9  expected 0 to be 3
     attempt 2  passed
-    one run on a side: what differs may be a run that went another way, not the outcome
+    one run on a side: what differs below may be a run that went another way, not the outcome
     reached only when it threw: cachedRate  src/checkout/total.ts:4-6
     reached only when it passed: fetchRate  src/checkout/total.ts:12-15
     compare them: variance story --compare outcome --file src/checkout/total.test.ts --name 'total > pays once'
