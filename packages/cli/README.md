@@ -1481,6 +1481,12 @@ suite the root config declares and that has not recorded is printed as
 regions, the regions one cut has and the other does not are counted as not
 joined.
 
+When none of the requested suites has a case index, `coverage` exits `2`. For
+a requested suite configured to share whose checkout has no record of its own,
+the refusal gives `variance share --suite <name>` once a mainline can be chosen
+for the share; with none, it names no command. Run that command from the
+checkout named by the refusal, then ask for coverage again.
+
 Each row leads with what ran over the text you hold, and the last column says
 what ran in any text and how much of that ran over another. A suite recorded
 before your last edit to a file ran the file as it was then: a region the edit

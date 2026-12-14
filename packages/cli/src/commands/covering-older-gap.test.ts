@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
 import { updateSourceIndex } from '@variance-authority/sense';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
@@ -185,7 +185,10 @@ describe('a suite given to the share with no recording', () => {
     const root = await mkdtemp(join(tmpdir(), 'variance-older-gap-unrecorded-'));
     made.push(root);
     execFileSync('git', ['init', '--quiet', root]);
-    await writeFile(join(root, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share' } } }));
+    await writeFile(join(root, 'variance.config.json'), JSON.stringify({
+      suites: { unit: { kind: 'unit', carry: 'share' } },
+      share: { kind: 'directory', root: join(root, 'share'), mainlines: ['main'] },
+    }));
 
     const { text, gap } = await gapOf(root, 'src/pay.ts');
 
@@ -198,5 +201,24 @@ describe('a suite given to the share with no recording', () => {
       next: ['variance share --suite unit'],
     });
     expect(text).toContain('Next, Record:\n  variance share --suite unit\n');
+  });
+
+  it('leaves the fetch out when the share has no mainline to ask', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'variance-older-gap-no-mainline-'));
+    made.push(root);
+    execFileSync('git', ['init', '--quiet', root]);
+    await writeFile(join(root, 'variance.config.json'), JSON.stringify({
+      suites: { unit: { kind: 'unit', carry: 'share' } },
+      share: { kind: 'directory', root: join(root, 'share') },
+    }));
+    vi.stubEnv('GITHUB_EVENT_PATH', undefined);
+    try {
+      const { text, gap } = await gapOf(root, 'src/pay.ts');
+
+      expect(gap).toMatchObject({ run: { suite: 'unit' }, next: [] });
+      expect(text).not.toContain('variance share --suite');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
