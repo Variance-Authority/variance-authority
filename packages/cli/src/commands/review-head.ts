@@ -12,6 +12,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { remoteOf } from '@variance-authority/help';
 import { workingTreeChanges } from '@variance-authority/sense';
 import { pullRequestHead, type Env } from '../share-lines.js';
 import type { Review } from './review.js';
@@ -54,8 +55,8 @@ async function blobOf(commit: string, here: string): Promise<string | undefined>
   return `https://github.com/${repository}/blob/${commit}${prefix === '' ? '' : `/${prefix}`}`;
 }
 
-/** `owner/name` of a GitHub remote, in its HTTPS or SSH form. */
+/** `owner/name` of a remote on github.com, its host and path read as `remoteOf` reads every remote's. */
 function githubRepository(url: string): string | undefined {
-  const match = /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([^/]+\/[^/]+?)(?:\.git)?\/?$/u.exec(url);
-  return match?.[1];
+  const remote = remoteOf(url);
+  return remote?.host === 'github.com' && /^[^/]+\/[^/]+$/u.test(remote.path) ? remote.path : undefined;
 }

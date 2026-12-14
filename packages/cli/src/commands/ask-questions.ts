@@ -59,7 +59,7 @@ export function questions(): string {
     '`orient` and `search` can include recorded cases. `grep --test` needs a recording.',
     '`intersection` uses the evidence required by the questions it combines.',
     'Recorded test questions read what a supported runner recorded. Run the suite with recording enabled.',
-    'Git questions read the checkout and its history. `concurrent` uses a mainline ref and asks `gh` about open pull requests when available.',
+    'Git questions read the checkout and its history. `concurrent` uses a mainline ref and asks the `gh` or `glab` that owns the host of the mainline\'s remote about its open pull or merge requests.',
     'Costs are the mainline\'s, read from the share, unless report paths are named.',
     'Decisions and concerns are read from the review deployment with the share token, which never decides.',
     '',

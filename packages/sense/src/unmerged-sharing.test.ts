@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { meeting, merged, sharingOf, together, type UnmergedPlace } from './unmerged-sharing.js';
 
-const place: UnmergedPlace = { kind: 'pull-request', number: 7, branch: 'seven' };
+const words = { cli: 'gh', noun: 'pull request', sigil: '#', cut: 'lists only its first 100 files' };
+const place: UnmergedPlace = { kind: 'pull-request', number: 7, branch: 'seven', words };
 const at = (start: number, end = start) => ({ start, end });
 
 describe('meeting', () => {
@@ -37,7 +38,7 @@ describe('sharingOf', () => {
 });
 
 describe('together', () => {
-  const pull = (number: number): UnmergedPlace => ({ kind: 'pull-request', number, branch: String(number) });
+  const pull = (number: number): UnmergedPlace => ({ kind: 'pull-request', number, branch: String(number), words });
 
   it('names together the places whose readings share the same, and apart those that do not', () => {
     const five = new Map([['a.ts', [at(5)]]]);
