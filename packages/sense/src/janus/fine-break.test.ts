@@ -1,4 +1,3 @@
-import { transformSync } from '@swc/core';
 import { describe, expect, it } from 'vitest';
 import { sourceCut } from '../test-selection/coverage-rows.js';
 import { switchedText } from './break-text.js';
@@ -139,21 +138,25 @@ describe('fineSites', () => {
     expect(run(switched.text, true)).toEqual(run(source.replace(before, after), false));
   });
 
-  it('keeps the surrounding bindings of direct eval after lowering TypeScript', () => {
-    const source = 'function decide(pass: boolean) { return pass && (eval as typeof eval)("typeof _ref"); }';
-    const functions = (sourceCut(source, 'decide.ts', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
-    const site = fineSites('decide.ts', source, functions[0]!, functions)[0]!;
-    const switched = switchedText('decide.ts', source, [{ span: site, operator: site.operator, on: 'on(0)' }]);
-    const run = (text: string, enabled: boolean) => {
-      const { code } = transformSync(text, { jsc: { parser: { syntax: 'typescript' }, target: 'es2019' } });
-      const decide = new Function('on', `${code}\nreturn decide;`)(() => enabled) as (pass: boolean) => unknown;
-      return [decide(true), decide(false)];
-    };
+  it.each([
+    ['called', '(left && right)()'],
+    ['optionally called', '(left && right)?.()'],
+    ['used as a tag', '(left && right)`text`'],
+  ] as const)('returns a value with no receiver when the result is %s', (_case, expression) => {
+    const source = `function decide(left, right) { return ${expression}; }`;
+    const functions = (sourceCut(source, 'decide.cjs', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const site = fineSites('decide.cjs', source, functions[0]!, functions)[0]!;
+    const switched = switchedText('decide.cjs', source, [{ span: site, operator: site.operator, on: 'on(0)' }]);
+    const withoutReceiver = new Function('"use strict"; return this === undefined;');
+    const run = (text: string, enabled: boolean, left: boolean) =>
+      new Function('on', 'left', 'right', `${text}\nreturn decide(left, right);`)(() => enabled, left, withoutReceiver);
 
     expect(switched.made).toEqual([true]);
-    expect(run(switched.text, false)).toEqual(run(source, false));
+    expect(run(source, false, true)).toBe(true);
+    expect(run(switched.text, false, true)).toBe(true);
     const { before, after } = site.replacement!;
-    expect(run(switched.text, true)).toEqual(run(source.replace(before, after), false));
+    expect(run(source.replace(before, after), false, false)).toBe(true);
+    expect(run(switched.text, true, false)).toBe(true);
   });
 
   it('bumps a computed key\'s number and no written key\'s, swaps the operator and not its spelling in a comment beside it, and gives the operand itself when its `!` is dropped', () => {
