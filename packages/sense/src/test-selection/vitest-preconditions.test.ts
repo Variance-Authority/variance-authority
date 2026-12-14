@@ -116,6 +116,22 @@ describe('the configuration a Vitest run rests on', () => {
     expect(await finish()).toEqual(['case.test.ts', 'setup.ts', 'shared.ts']);
   });
 
+  it('leaves a module global setup loads from outside the checkout out of the preconditions', async ({ onTestFinished }) => {
+    const { plugin, resolved, finish } = seam({}, true);
+    const outside = await mkdtemp(resolve(tmpdir(), 'variance-vitest-outside-'));
+    onTestFinished(() => rm(outside, { recursive: true, force: true }));
+    const input = resolve(outside, 'shared.ts');
+    const code = 'const setupValue = () => 1; setupValue();\n';
+    await writeFile(input, code, 'utf8');
+    inController(() => {
+      resolved({ configFile: undefined, configFileDependencies: [] }, [resolve(root, 'setup.ts')]);
+      const dependency = plugin.transform?.handler(code, input);
+      if (dependency !== null && dependency !== undefined) new Function(dependency.code)();
+    });
+
+    expect(await finish()).toEqual(['case.test.ts', 'setup.ts']);
+  });
+
   it("leaves a project with no specifications out of the run's preconditions", async () => {
     const { resolved, finish } = seam({});
     inController(() => resolved({

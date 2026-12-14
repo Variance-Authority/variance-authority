@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { cadence, type CutSourceMap } from '../instrument/cadence.js';
 import type { InstrumentMode } from '../instrument/index.js';
 import { heldOriginal, pathOf, type Captured, type CapturedAfter, type ComposedMap } from './captured-modules.js';
-import { cleanId, fileOrNone, mayTake, projectPath, type ProbePlacement } from './instrumented-modules.js';
+import { cleanId, fileOrNone, insideRoot, mayTake, projectPath, type ProbePlacement } from './instrumented-modules.js';
 import { readFinished, type FinishedFile } from './finished-files.js';
 import { pageTaping } from './carried-stories.js';
 import { browserSetupSource } from './worker-source.js';
@@ -93,7 +93,7 @@ export function selectionPlugin(
   root: string,
   setupId: string,
   runnerId: string,
-  globalSetup: Set<string>,
+  { globalSetup, controllerReads }: { readonly globalSetup: Set<string>; readonly controllerReads: Map<string, () => void> },
   run: SelectionRun,
   taken: { readonly include: (file: string) => boolean; readonly unprobed: ((file: string) => boolean) | undefined },
   { capture, after }: {
@@ -206,11 +206,13 @@ export function selectionPlugin(
         const require = createRequire(import.meta.resolve('@variance-authority/sense/vitest'));
         const collectors = require('./collectors.cjs') as typeof import('./collectors.cjs');
         const controller = collectors.attach(globalThis as { __VA__?: unknown }, false);
-        (run.collectPreconditions ??= new Map()).set(key, () => {
+        controllerReads.set(key, () => {
           const observed: string[] = [];
           for (const id of controller.registered()) {
             const module = modules.get(id);
-            if (module !== undefined) observed.push(resolve(root, module.file));
+            const file = module === undefined ? undefined : resolve(root, module.file);
+            // A module outside the checkout is no file a diff of it can name.
+            if (file !== undefined && insideRoot(root, file)) observed.push(file);
           }
           recordConfigInputs(run, key, observed);
         });

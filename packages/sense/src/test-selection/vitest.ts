@@ -150,13 +150,12 @@ export function withTestSelection(
   const run = runFor(coverageFile, root, mode);
   const setupId = seamModuleId(configRoot, run, 'setup');
   const runnerId = seamModuleId(configRoot, run, 'case-runner');
-  // Global setup runs outside the worker's case record. Leave its declared
-  // entry unprobed while shared imports stay eligible for recording in workers.
-  const globalSetup = new Set(
-    array((config.test as { globalSetup?: string | readonly string[] } | undefined)?.globalSetup)
-      .filter((file): file is string => typeof file === 'string')
-      .map((file) => resolve(configRoot, file)),
-  );
+  // Global setup runs outside the worker's case record: each project's
+  // resolved entries are left unprobed (`selectionPlugin`), while what they
+  // import stays eligible for recording in workers.
+  const globalSetup = new Set<string>();
+  // What each configuration's global setup read in the controller, read into its inputs as the run is folded.
+  const controllerReads = new Map<string, () => void>();
   const chosen = options.include ?? defaultInclude;
   const include = (file: string): boolean => !globalSetup.has(file) && chosen(file);
   const marked = options.unprobed;
@@ -191,7 +190,11 @@ export function withTestSelection(
   const reporters = [{ onInit: seedInBanner }, ...(config.test?.reporters === undefined ? ['default'] : array(config.test.reporters))];
   // A run that records nothing lands nothing, so nothing is folded, probed or written.
   const recording = options.record !== false;
-  const settle = recording ? foldRun(run, { coverageFile, shims: [setupId, runnerId] }) : undefined;
+  const fold = recording ? foldRun(run, { coverageFile, shims: [setupId, runnerId] }) : undefined;
+  const settle = fold && ((files: Parameters<typeof fold>[0]) => {
+    for (const read of controllerReads.values()) read();
+    return fold(files);
+  });
   // Asked of the mode, not of `run.cases`: a page clears that on the run, and
   // Vitest loads the configuration again for its browser server, in this process.
   const story = recording && probesRegions(mode) ? askedForStories(coverageFile) : undefined;
@@ -223,7 +226,7 @@ export function withTestSelection(
       } satisfies ConfigPlugin]
       // Under `loads` no region is probed, so no line of a test can be said to
       // have reached one first: the cut would cost a call per statement for nothing.
-      : selectionPlugin(root, setupId, runnerId, globalSetup, run, { include, unprobed }, { capture, after }, mode, declared, settle,
+      : selectionPlugin(root, setupId, runnerId, { globalSetup, controllerReads }, run, { include, unprobed }, { capture, after }, mode, declared, settle,
         options.cadence === false || (!run.cases && story === undefined) ? undefined : testFiles(config, configRoot),
         options.placement ?? 'after-transforms', story);
   return {
