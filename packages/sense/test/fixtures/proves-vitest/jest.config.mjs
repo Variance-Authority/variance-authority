@@ -17,7 +17,10 @@ export default withTestSelection({
   testEnvironment: 'node',
   testMatch: cases.map((name) => `<rootDir>/test/${name}.case.ts`),
   moduleNameMapper: { '^vitest$': '<rootDir>/as-vitest.cjs', '^(\\.{1,2}/(?:src/)?[\\w-]+)\\.js$': ['$1.ts', '$1.js'] },
-  transform: { '\\.ts$': ['@swc/jest', { jsc: { parser: { syntax: 'typescript' } } }] },
+  transform: {
+    '[/\\\\]src[/\\\\]fine\\.ts$': ['@swc/jest', { jsc: { parser: { syntax: 'typescript' }, target: 'es2019' } }],
+    '\\.ts$': ['@swc/jest', { jsc: { parser: { syntax: 'typescript' } } }],
+  },
 }, {
   ...(suite === undefined ? {} : { suite }),
   // The helper beside the cases, which `vitest.config.ts` leaves unprobed by including `src` alone.

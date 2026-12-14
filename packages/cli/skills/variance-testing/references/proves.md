@@ -6,6 +6,10 @@ what each label of a row means.
 
 ## How the breaks run
 
+`proves` plans breaks from the suites that recorded coverage and lists suites
+that recorded cases without coverage. Baseline and break runs use the readable
+suite records they produce.
+
 Give `proves` the command that runs the tests of the file. It breaks the
 supported regions the recorded tests entered. A function returns nothing. One
 break skips a branch. Another takes it every time by setting its condition to
@@ -96,6 +100,13 @@ a function fails once it returns `undefined`, so the failure does not say that
 a check reads what the region works out: the same test can pass with the
 function's `&&` made `||`. Look for that in the fine breaks of the same lines.
 A function with no fine break has no row that can read proven.
+
+When a row swaps a logical operator, it gives the expression before and after
+as quoted strings. Use the full replacement to replay the break. For the first
+`&&` in `a && b && c`, replacing `a && b` with `(a || b)` preserves the
+grouping the break ran. The column still locates the operator. If a test reads
+source text from a runtime error, apply the replacement directly and run the test
+to check its verdict.
 
 A fine break changes one condition, operator, value, call or property and
 leaves the rest of the region working, so only its row counts the tests that

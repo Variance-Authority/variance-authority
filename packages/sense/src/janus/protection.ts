@@ -23,7 +23,7 @@ import { languageFor, parseWay } from '../files.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import caseBreaks from '../test-selection/case-breaks.cjs';
 import { configuredCacheRoot } from '../test-selection/cache-layers.js';
-import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
+import { askedOrder, cutOf, extremeBreak, judgedBy, readBy, refusalFor, type Cut, type ExtremeRefusal, type ExtremeRegion, type TestRead } from './extreme.js';
 import { askedTests, reachingCondition, type Entering } from './asked-tests.js';
 import { canaryOf } from './canary.js';
 import type { Block } from '../instrument/index.js';
@@ -42,8 +42,8 @@ export interface ProtectedRegion {
   readonly region: ExtremeRegion;
   /** The break the row is for; absent when the region could not be broken any way. */
   readonly operator?: BreakOperator;
-  /** What a fine break changes, as a reader names it, and the column of the token it changes; the region then stands at the token's line. */
-  readonly change?: { readonly text: string; readonly column: number };
+  /** What a fine break changes, where its token stands and the grouped replacement when needed. */
+  readonly change?: Pick<FineSite, 'column' | 'replacement'> & { readonly text: string };
   /** Test name to its verdict; empty when the region was not broken, with the reason in `unbroken`. */
   readonly verdicts: ReadonlyMap<string, RepeatedVerdict>;
   /** Test name to how it stopped, for each test that failed under the break whose run's record says. */
@@ -64,6 +64,8 @@ export interface Protection {
   readonly tests: number;
   /** Tests left out of every verdict, each with why: the recording does not name one suite for it, or it stops or leaves no record with nothing broken. */
   readonly left: readonly string[];
+  /** Configured suites that could not supply coverage for the ask, with the reason. */
+  readonly unread?: readonly string[];
   readonly regions: readonly ProtectedRegion[];
   /** How many regions the rows are of: a region broken two ways has a row for each. */
   readonly regionCount: number;
@@ -150,7 +152,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const source = place?.path;
   const asked = askedTests(root, file, name);
   if ('refused' in asked) return asked;
-  const { left } = asked;
+  const { left, unread } = asked;
+  const refuse = refusalFor(unread);
   // A stop is judged by where it was thrown: in a file the record probes, entered or not, since a break may send the code into one no test entered, or on the test's side.
   const sources = new Set(asked.tests.flatMap(({ probed }) => probed));
   const judging: ExtremePolicy = { ...policy, verdict: (end) => policy.verdict({ ...end, sources }) };
@@ -170,9 +173,13 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   if (all.length === 0) {
     if (named !== undefined) {
       const functions = [...new Set(breakable.flatMap(({ region }) => region.function == null ? [] : [region.function]))];
-      return { refused: `\`${named}\` is not a function or scope of a region a test of ${file} entered${source === undefined ? '' : ` in ${source}`}. ${functions.length === 0 ? 'No region they entered has a function.' : `It has ${functions.join(', ')}.`}` };
+      const entered = unread.length === 0 ? 'a test of' : 'the readable coverage shows a test of';
+      const without = unread.length === 0 ? 'No region they entered has a function.' : 'The recorded regions name no function.';
+      const available = functions.length === 0 ? without : `It has ${functions.join(', ')}.`;
+      return refuse(`\`${named}\` is not a function or scope of a region ${entered} ${file} entered${source === undefined ? '' : ` in ${source}`}. ${available}`);
     }
-    return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
+    const record = unread.length === 0 ? 'the recording' : 'the readable coverage';
+    return refuse(`${record} holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered`);
   }
   const cuts = new Map<string, Cut | undefined>();
   const files = new Set(all.map(({ region }) => region.file));
@@ -186,7 +193,10 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const rows: Row[] = [];
   const answered = new Map<Row, ProtectedRegion>();
   const said = ({ region, operator, site }: Row, verdicts: ProtectedRegion['verdicts'], stops: ProtectedRegion['stops'], reason?: string): ProtectedRegion => ({
-    region, ...(operator === undefined ? {} : { operator }), ...(site === undefined ? {} : { change: { text: site.change, column: site.column } }),
+    region, ...(operator === undefined ? {} : { operator }),
+    ...(site === undefined ? {} : { change: {
+      text: site.change, column: site.column, ...(site.replacement === undefined ? {} : { replacement: site.replacement }),
+    } }),
     verdicts, stops, ...(reason === undefined ? {} : { unbroken: reason }),
   });
   const unbroken = (row: Row, reason: string, unjudgedCases?: readonly string[]): void => {
@@ -259,6 +269,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       ...(source === undefined ? {} : { source }),
       tests,
       left,
+      ...(unread.length === 0 ? {} : { unread }),
       regions: shown.map((row) => answered.get(row)!),
       regionCount: new Set(shown.map(({ each }) => each.key)).size,
       ...(canary === undefined ? {} : { canary }),
@@ -302,7 +313,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const verifyStart = performance.now();
   // Refused only where a run would start: an answer the record gives runs nothing, wherever it is asked.
   const unsafe = refusedBeforeRuns(root);
-  if (unsafe !== undefined) return unsafe;
+  if (unsafe !== undefined) return refuse(unsafe.refused);
   const scratch = await mkdtemp(join(tmpdir(), 'variance-extreme-'));
   const ran = runIn(scratch, command, cwd);
   let repeating: Repeating | undefined;
@@ -327,7 +338,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       }
       repeating = repeatedRun(ran, join(scratch, 'alone'), root, file, repeats, judging, width);
     }
-    if ('refused' in unbroken) return unbroken;
+    if ('refused' in unbroken) return refuse(unbroken.refused);
     const { deadline } = unbroken;
     everyTest.forEach(([each], at) => {
       const why = unbroken.left[at];

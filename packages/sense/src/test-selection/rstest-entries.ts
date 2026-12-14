@@ -17,7 +17,18 @@ import { refuseUnreadable } from './precondition-entries.js';
 import type { SelectionRun } from './selection-run.js';
 
 const building = new WeakSet<SelectionRun>();
+const projectOwners = new WeakMap<SelectionRun, Map<string, object>>();
 const declared = new WeakMap<SelectionRun, { own: Set<string>; entries: readonly string[] }[]>();
+
+/** An Rstest configuration under the name the runner reports for its files. */
+export function projectKey(name: string): string {
+  return `project:${name}`;
+}
+
+/** The inline project that Rstest exposed under a reporter name. */
+export function projectOwner(run: SelectionRun, key: string | undefined): object | undefined {
+  return key === undefined ? undefined : projectOwners.get(run)?.get(key);
+}
 
 /** Whether this run has a test file to build, as far as a plugin of the seam heard. */
 export const isBuilding = (run: SelectionRun): boolean => building.has(run);
@@ -36,15 +47,23 @@ export function joinEntries(run: SelectionRun, configs: readonly (readonly strin
 }
 
 /**
- * Tells a run that a project it cannot wrap made a compiler. Rstest reads no
- * plugin from the configuration that lists the projects, so each project written
- * inline in that list carries this.
+ * Mark each inline project before Rstest splits its environments. The same
+ * plugin instance then sees the reporter names of that project's partitions.
  */
 export function buildingPlugin(run: SelectionRun) {
+  const owner = {};
   return {
     name: 'variance-authority:test-selection-building',
-    setup(api: { readonly onBeforeCreateCompiler: (handler: () => void) => void }): void {
+    setup(api: {
+      readonly onBeforeCreateCompiler: (handler: () => void) => void;
+      readonly useExposed?: (id: string) => { readonly getRstestConfig: () => { readonly name?: string } } | undefined;
+    }): void {
       api.onBeforeCreateCompiler(() => noteBuilding(run));
+      const name = api.useExposed?.('rstest')?.getRstestConfig().name;
+      if (name === undefined) return;
+      let names = projectOwners.get(run);
+      if (names === undefined) projectOwners.set(run, (names = new Map()));
+      names.set(projectKey(name), owner);
     },
   };
 }

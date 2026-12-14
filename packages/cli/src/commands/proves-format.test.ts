@@ -6,6 +6,11 @@ const region = { file: 'src/a.ts', line: 1, end: 3, kind: 'function', key: 'a', 
 
 describe('protectionText', () => {
   it('counts the tests that proved a fine break apart from those that noticed it by code and those that failed with no error named, counts under the break of a whole region only those that failed, names each break of a region on its own row by its change where it has one, counts the region once, names the breaks past the cap, counts the fine breaks a runner without the seam could not try, a canary that said nothing, and the tests left out', () => {
+    const change = {
+      text: '`&&` → `||`',
+      column: 9,
+      replacement: { before: 'a && b', after: '(a || b)' },
+    };
     const protection: Protection = {
       file: 'test/a.test.ts',
       source: 'src/a.ts',
@@ -13,8 +18,9 @@ describe('protectionText', () => {
       left: ['fails: it stops with nothing broken (exit 1)'],
       regions: [
         { region, operator: 'returnsNothing', verdicts: new Map([['one', 'failed'], ['two', 'survived'], ['three', 'hung'], ['four', 'notReached'], ['six', 'unjudged'], ['seven', 'failed']]), stops: new Map([['one', { at: 'test/a.test.ts:4' }], ['seven', { at: 'src/a.ts:2' }]]) },
-        { region: { ...region, line: 2, end: 2 }, operator: 'swapped', change: { text: '`&&` → `||`', column: 9 }, verdicts: new Map([['one', 'proven'], ['two', 'survived'], ['three', 'hung'], ['four', 'notReached'], ['five', 'noticed'], ['six', 'unjudged'], ['seven', 'failed']]), stops: new Map([['seven', { at: 'src/a.ts:2' }]]) },
+        { region: { ...region, line: 2, end: 2 }, operator: 'swapped', change, verdicts: new Map([['one', 'proven'], ['two', 'survived'], ['three', 'hung'], ['four', 'notReached'], ['five', 'noticed'], ['six', 'unjudged'], ['seven', 'failed']]), stops: new Map([['seven', { at: 'src/a.ts:2' }]]) },
         { region, operator: 'skipped', verdicts: new Map(), stops: new Map(), unbroken: 'the command could not be started' },
+        { region: { ...region, line: 2, end: 2 }, operator: 'swapped', change, verdicts: new Map(), stops: new Map(), unbroken: 'its switch would join the preceding line' },
       ],
       regionCount: 1,
       canary: 'its run was still going at the deadline',
@@ -30,8 +36,9 @@ describe('protectionText', () => {
       'test/a.test.ts  in src/a.ts  6 tests, 1 region, 1 run in 0.5 s',
       '',
       '  src/a.ts:1-3  function  returns nothing  2/6 failed: 1 at src/a.ts:2, 1 at test/a.test.ts:4; 1 hung, 1 not reached, 1 not judged; survived: two',
-      '  src/a.ts:2  function  `&&` → `||` at column 9  1/7 proven; 1 noticed by code; 1 failed with no error named: 1 at src/a.ts:2; 1 hung, 1 not reached, 1 not judged; survived: two',
+      '  src/a.ts:2  function  `&&` → `||` at column 9, replace "a && b" with "(a || b)"  1/7 proven; 1 noticed by code; 1 failed with no error named: 1 at src/a.ts:2; 1 hung, 1 not reached, 1 not judged; survived: two',
       '  src/a.ts:1-3  function  skipped  not broken: the command could not be started',
+      '  src/a.ts:2  function  `&&` → `||` at column 9  not broken: its switch would join the preceding line',
       '  1 more break not tried: one ask gives at most 20 a run of their own, fewest other tests first',
       '  3 fine breaks not tried: the runner repeats no case in place, the only run a fine break gets',
       '',

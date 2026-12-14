@@ -1,20 +1,9 @@
-// A command for `proves.integration.test.ts` to run: the stand-in for a test runner that records.
-//
-//   node proves-recorder.fixture.mjs --name <test name> [--also <test name> <check file>]... [--file <test file>] [--exit <code>] [--unbroken-only] [--unfinished] <check file> [args...]
-//
-// It runs the check file, then records into the cache the environment names
-// how that run went, for the test `--file` names (the check file when it does
-// not): the test stopped when the check exited non-zero, and it entered the
-// regions among the ones `PROVES_REGIONS` declares (`{ "src/x.mjs": ["name
-// path", ...] }`) whose function V8 saw called, or whose module it saw loaded
-// when it names no such function, and for a callback the one starting on its line. A module the run did not load has no row.
-// The command exits with `--exit` when given, so a test can part the exit code
-// from what its record says, and with `--unbroken-only` records only a run that
-// read every declared file as the checkout's commit holds it, and with
-// `--unfinished` records the file's run as one that did not finish, as a
-// runner does for a file some of whose tests it did not run. It records each
-// test's one attempt as a runner does: how it ended and, when the check died on
-// an uncaught error, its name, its message and the first frame inside the checkout.
+// A stand-in for a test runner used by the `proves` integration tests.
+// It runs the checks and records case ends and attempts in the environment's cache.
+// V8 coverage supplies entry into the regions `PROVES_REGIONS` names.
+// `--exit` overrides the exit code. `--unbroken-only` records runs over committed text.
+// `--unfinished` marks the file's run incomplete. `--case-only-suite` adds a
+// sibling record with cases and no coverage.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -35,6 +24,8 @@ for (let at = args.indexOf('--also'); at !== -1; at = args.indexOf('--also')) {
 }
 const name = take('--name');
 const exit = take('--exit');
+const suite = take('--suite');
+const caseOnlySuite = take('--case-only-suite');
 const unbrokenAt = args.indexOf('--unbroken-only');
 const unbrokenOnly = unbrokenAt !== -1;
 if (unbrokenOnly) args.splice(unbrokenAt, 1);
@@ -99,14 +90,14 @@ const committed = (file) => spawnSync('git', ['show', `HEAD:${file}`], { cwd: ro
 const asCommitted = () => Object.keys(declared).filter(seenBy).every((file) => readFileSync(join(root, file), 'utf8') === committed(file));
 if (unbrokenOnly && !asCommitted()) process.exit(exit === undefined ? status ?? 1 : Number(exit));
 const { instrumentationId } = await import(process.env.PROVES_SENSE_INSTRUMENT);
-const { encodeAsSetExecutionIndex, landCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } = await import(process.env.PROVES_SENSE_TEST_SELECTION);
+const { encodeAsSetExecutionIndex, landCases, recordOfCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } = await import(process.env.PROVES_SENSE_TEST_SELECTION);
 const tests = cases.map(({ id, name, stopped }) => ({ id, file: testFile, name, stopped }));
 const modules = Object.entries(declared).filter(([file]) => seenBy(file)).map(([file, regions]) => {
   const cut = sourceCut(readFileSync(join(root, file), 'utf8'), join(root, file), 'presence');
   return { file, sourceDigest: cut.sourceDigest, rows: cut.rows.map((row) => ({ row, entered: regions.includes(`${row.name} ${row.path}`) ? cases.flatMap(({ seen }, at) => (wasEntered(seen, file, row) ? [at] : [])) : [] })) };
 });
 const none = 0xffffffff;
-const at = testCoverageFile(root);
+const at = testCoverageFile(root, { suite });
 mkdirSync(dirname(at), { recursive: true });
 await writeTestCoverage(at, {
   version: 3,
@@ -131,4 +122,9 @@ writeFileSync(shard, withCaseSections(readFileSync(at), { index: encodeAsSetExec
 }, modules.map(({ rows }) => Uint32Array.from(rows, ({ row }) => row.owner ?? none))) }));
 const { sections } = await landCases(at, {}, root, [{ path: shard, coverage: { tests: [{ file: testFile, complete }], attempts: cases.map(({ attempt }) => attempt) } }]);
 writeFileSync(at, withCaseSections(readFileSync(at), sections));
+if (caseOnlySuite !== undefined) {
+  const sibling = testCoverageFile(root, { suite: caseOnlySuite });
+  mkdirSync(dirname(sibling), { recursive: true });
+  writeFileSync(sibling, recordOfCases({ index: encodeAsSetExecutionIndex({ tests, modules: [] }) }));
+}
 process.exit(exit === undefined ? status ?? 1 : Number(exit));
