@@ -89,7 +89,7 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `carry` | optional; with `--config`, its baselines and report | what the host moves between jobs; `variance --help` lists its flags |
 | `layers`, `restrictions` | none | the checkout; `variance --help` lists their flags |
 | `grow` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording and the source; `--closes` also reads the mainline record the checkout's record was laid on ([covering](references/covering.md#before-a-change-what-to-read-and-what-is-unguarded)) |
-| `proves` | optional; refused when it names a `cacheRoot` | the test-selection recording and a command that runs the test file under `variance`; not on Windows ([the `variance-testing` skill](../variance-testing/references/proves.md)) |
+| `proves` | optional; refused when it names a `cacheRoot` | the test-selection recording and, after `--`, a command that runs the test file; not on Windows ([the `variance-testing` skill](../variance-testing/references/proves.md)) |
 | `janus` | none | a ref the checkout holds and a command that runs the tests ([story](references/story.md)) |
 | `journeys inspect` | none | the record whose storage directory is read |
 

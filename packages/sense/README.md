@@ -1206,8 +1206,8 @@ modules are product source, `mode`, `placement`, which at `'before-transforms'`
 runs it at `enforce: 'pre'` and places the probes in the file as read
 ([above](#place-the-probes-ahead-of-your-transforms)), and `journeys` with `label`, which install
 a journey head for a service bundle under that name (`build` by default).
-Under a Vite dev server the probed app loads in the browser, where the page is
-recorded, and when the server renders it. On Vite 5, an app the dev server
+Under a Vite dev server the probed app is recorded both where it loads in the
+browser and where the server renders it. On Vite 5, an app the dev server
 renders on the server under a `base` other than `/` needs
 `placement: 'before-transforms'`.
 
