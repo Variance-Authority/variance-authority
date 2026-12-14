@@ -82,6 +82,8 @@ describe('variance proves under Vitest', () => {
     expect(answer.filter((row) => row.includes('branch in firstNegative  always taken'))).toEqual([
       '  src/loop-guard.ts:3-5  branch in firstNegative  always taken  1/2 failed: 1 at test/loop-guard.case.ts:9; survived: takes the branch',
     ]);
+    // A case of the region around a branch that never reached its condition is not reached in the shared run, which needs no run of its own to say so; the first ask of the file runs every break.
+    expect(answer[0]).toBe('test/loop-guard.case.ts  in src/loop-guard.ts  9 tests, 12 regions, 37 breaks in shared runs');
   }, 300_000);
 
   it('looks past an ambiguous owner for the cases of an always-taken branch', async () => {
