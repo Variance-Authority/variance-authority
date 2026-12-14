@@ -6,6 +6,10 @@ what each label of a row means.
 
 ## How the breaks run
 
+`proves` plans breaks from the suites that recorded coverage and lists suites
+that recorded cases without coverage. Baseline and break runs use the readable
+suite records they produce.
+
 With `<command>` the command that runs the tests of that file, it breaks each
 region the record says a test of the file entered, every way its kind allows:
 a function returns nothing; a branch is skipped, and taken always, its

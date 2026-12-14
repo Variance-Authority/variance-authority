@@ -3,4 +3,4 @@
 "@variance-authority/sense": patch
 ---
 
-`variance proves` names suites with unreadable coverage and judges breaks from the suites whose recordings it can read.
+`variance proves` names suites that recorded cases without coverage and judges breaks using readable suite records.

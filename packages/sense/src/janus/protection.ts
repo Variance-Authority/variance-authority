@@ -172,7 +172,8 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     if (named !== undefined) {
       const functions = [...new Set(breakable.flatMap(({ region }) => region.function == null ? [] : [region.function]))];
       const entered = unread.length === 0 ? 'a test of' : 'the readable coverage shows a test of';
-      const available = functions.length === 0 ? 'The recorded regions name no function.' : `It has ${functions.join(', ')}.`;
+      const without = unread.length === 0 ? 'No region they entered has a function.' : 'The recorded regions name no function.';
+      const available = functions.length === 0 ? without : `It has ${functions.join(', ')}.`;
       return refuse(`\`${named}\` is not a function or scope of a region ${entered} ${file} entered${source === undefined ? '' : ` in ${source}`}. ${available}`);
     }
     const record = unread.length === 0 ? 'the recording' : 'the readable coverage';
