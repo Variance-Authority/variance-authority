@@ -11,7 +11,7 @@ it('admits a cheap call', () => {
   expect(admit(0, true)).toBe(true);
 });
 
-// `&&` → `||` there waits on its right side, which no switch can hold back, so it is not broken.
+// With `||`, the true left operand skips the call and the case still passes.
 it('loads later', async () => {
   expect(await later(true, async () => true)).toBe(true);
 });

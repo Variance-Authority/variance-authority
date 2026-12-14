@@ -124,13 +124,16 @@ export function fineSites(path: string, source: string, block: Span, functions: 
         const text = source.slice(start, end);
         return type === 'LogicalExpression' ? `(${text})` : text;
       };
-      const refusal = logicalRightRefusal(right);
-      const replacement = refusal === undefined ? {
+      const replacement = {
         before: source.slice(left.start, right.end),
         after: `(${operand(left)}${source.slice(left.end, at)}${swapped}${source.slice(at + op.length, right.start)}${operand(right)})`,
-      } : undefined;
-      add('swapped', at, `\`${op}\` → \`${swapped}\``, node, (on) =>
-        refusal ?? around(left.start, right.end, `((l, r) => (${on}) ? l ${swapped} r() : l ${op} r())(`, '))', { at, length: op.length, text: ', () => (' }), replacement);
+      };
+      add('swapped', at, `\`${op}\` → \`${swapped}\``, node, (on) => {
+        // Let the operator choose whether to read the right operand, in its original scope.
+        // A kept value is boxed in a truthy array. Using || avoids a temporary in the original scope when ?? is lowered.
+        const choose = `((value) => { let useRight = false; (${on}) ? value ${swapped} (useRight = true) : value ${op} (useRight = true); return useRight ? null : [value]; })(`;
+        return around(left.start, right.end, `(${choose}`, ')])[0]', { at, length: op.length, text: ') || [(' });
+      }, replacement);
     }
     if (node.type === 'Literal' && typeof node.value === 'number' && !(parent?.type === 'Property' && parent.key === node && !parent.computed)) {
       const raw = source.slice(node.start, node.end);
@@ -171,25 +174,6 @@ function called(expression: Node): boolean {
 /** A property key's name, when it is one. */
 function named(key: Node): unknown {
   return key.type === 'Identifier' ? key.name : key.value;
-}
-
-/** Why the right operand cannot run inside a function that a logical switch calls lazily. */
-function logicalRightRefusal(node: unknown): string | undefined {
-  if (node === null || typeof node !== 'object' || 'params' in node) return undefined;
-  const each = node as Node;
-  if (each.type === 'AwaitExpression' || each.type === 'YieldExpression') return 'its right side awaits or yields, which a switch cannot hold back';
-  if (each.type === 'CallExpression' && !each.optional) {
-    // Parentheses and erased TypeScript syntax preserve a direct call. A local
-    // binding named eval can hold the intrinsic, so lexical shadowing cannot clear a switch.
-    let callee = unwrapped(each.callee as Node);
-    while (TYPED.has(callee.type)) callee = unwrapped(callee.expression as Node);
-    if (callee.type === 'Identifier' && callee.name === 'eval') return 'its right side calls eval in the surrounding scope';
-  }
-  for (const child of Object.values(each)) {
-    const refusal = logicalRightRefusal(child);
-    if (refusal !== undefined) return refusal;
-  }
-  return undefined;
 }
 
 /** Text to name in a change, on one line and short. */

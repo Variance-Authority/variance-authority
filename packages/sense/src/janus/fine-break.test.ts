@@ -1,3 +1,4 @@
+import { transformSync } from '@swc/core';
 import { describe, expect, it } from 'vitest';
 import { sourceCut } from '../test-selection/coverage-rows.js';
 import { switchedText } from './break-text.js';
@@ -106,27 +107,53 @@ describe('fineSites', () => {
     expect(run(source.replace('&& b', '|| b'), () => false)).not.toEqual(run(switched.text, (id) => id === 0));
   });
 
-  it('refuses a logical switch that would move direct eval into another scope', () => {
-    const source = 'function decide(a, b) { const result = a && (eval)("var seen = true") && b; return typeof seen; }';
+  it.each([
+    [
+      'an ordinary function call',
+      'function inspect() { return inspect.caller === decide; } function decide(pass) { return pass || inspect(); }',
+      [true, true],
+    ],
+    [
+      'direct eval',
+      'function decide(pass) { pass && (eval)("var seen = true"); return typeof seen; }',
+      ['boolean', 'undefined'],
+    ],
+    [
+      'class evaluation',
+      'function decide(pass) { const result = pass && class { static { this.answer = eval("40 + 2"); } }; return result.answer ?? result; }',
+      [42, false],
+    ],
+  ] as const)('replays a logical swap without changing the operand scope for %s', (_case, source, clean) => {
     const functions = (sourceCut(source, 'decide.cjs', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
-    const sites = fineSites('decide.cjs', source, functions[0]!, functions);
-    const switched = switchedText('decide.cjs', source, sites.map((site, id) => ({ span: site, operator: site.operator, on: `on(${id})` })));
+    const decide = functions.find(({ start }) => source.slice(start).startsWith('(pass'))!;
+    const site = fineSites('decide.cjs', source, decide, functions).find(({ operator }) => operator === 'swapped')!;
+    const switched = switchedText('decide.cjs', source, [{ span: site, operator: site.operator, on: 'on(0)' }]);
+    const run = (text: string, enabled: boolean) => {
+      const decide = new Function('on', `${text}\nreturn decide;`)(() => enabled) as (pass: boolean) => unknown;
+      return [decide(true), decide(false)];
+    };
 
-    expect(switched.made).toEqual(['its right side calls eval in the surrounding scope', true]);
-    expect(sites[0]!.replacement).toBeUndefined();
-    const make = (text: string) => new Function('on', `${text}\nreturn decide;`)(() => false) as (a: boolean, b: boolean) => string;
-    expect(make(source)(true, true)).toBe('boolean');
-    expect(make(switched.text)(true, true)).toBe('boolean');
+    expect(switched.made).toEqual([true]);
+    expect(run(switched.text, false)).toEqual(clean);
+    const { before, after } = site.replacement!;
+    expect(run(switched.text, true)).toEqual(run(source.replace(before, after), false));
   });
 
-  it('refuses direct eval through erased TypeScript syntax', () => {
-    const source = 'function decide(pass: boolean) { return pass && (eval as typeof eval)("local"); }';
+  it('keeps the surrounding bindings of direct eval after lowering TypeScript', () => {
+    const source = 'function decide(pass: boolean) { return pass && (eval as typeof eval)("typeof _ref"); }';
     const functions = (sourceCut(source, 'decide.ts', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
-    const sites = fineSites('decide.ts', source, functions[0]!, functions);
-    const switched = switchedText('decide.ts', source, sites.map((site, id) => ({ span: site, operator: site.operator, on: `on(${id})` })));
+    const site = fineSites('decide.ts', source, functions[0]!, functions)[0]!;
+    const switched = switchedText('decide.ts', source, [{ span: site, operator: site.operator, on: 'on(0)' }]);
+    const run = (text: string, enabled: boolean) => {
+      const { code } = transformSync(text, { jsc: { parser: { syntax: 'typescript' }, target: 'es2019' } });
+      const decide = new Function('on', `${code}\nreturn decide;`)(() => enabled) as (pass: boolean) => unknown;
+      return [decide(true), decide(false)];
+    };
 
-    expect(switched.made).toEqual(['its right side calls eval in the surrounding scope']);
-    expect(sites[0]!.replacement).toBeUndefined();
+    expect(switched.made).toEqual([true]);
+    expect(run(switched.text, false)).toEqual(run(source, false));
+    const { before, after } = site.replacement!;
+    expect(run(switched.text, true)).toEqual(run(source.replace(before, after), false));
   });
 
   it('bumps a computed key\'s number and no written key\'s, swaps the operator and not its spelling in a comment beside it, and gives the operand itself when its `!` is dropped', () => {
@@ -222,7 +249,7 @@ describe('fineSites', () => {
     expect(made('  go(a); // done')).toEqual([true]);
   });
 
-  it('removes a call statement awaited or chained, breaks the code inside a type assertion and none of a type, and holds back no logical\'s right side that awaits, even after a function inside it, where one that awaits only inside a function is broken', () => {
+  it('removes a call statement awaited or chained, breaks the code inside a type assertion and none of a type, and switches logical expressions whose right operand awaits', () => {
     const source = [
       'export async function go(a: number, load: () => Promise<number>) {',
       '  type Five = 5;',
@@ -244,7 +271,7 @@ describe('fineSites', () => {
       ['5:23 `&&` → `||`', true],
       ['6:13 `>` → `>=`', true],
       ['6:15 `0` → `1`', true],
-      ['6:29 `&&` → `||`', 'its right side awaits or yields, which a switch cannot hold back'],
+      ['6:29 `&&` → `||`', true],
     ]);
   });
 });

@@ -131,11 +131,11 @@ describe.each<[string, readonly [string, ...string[]]]>([
     ]);
   }, 300_000);
 
-  it('reads a fine break proven at the case\'s assertion, noticed by code when the source crashes on it first, survived when the case passes under it, and not broken where its switch cannot go in, while a whole function that returns nothing only reads failed', async () => {
+  it('reads a fine break proven at the case\'s assertion, noticed by code when the source crashes on it first, survived when the case passes under it, including a logical swap with an awaited operand', async () => {
     const answer = rowsOf(await proves('test/fine.case.ts', 'src/fine.ts'));
 
     expect(answer.slice(0, 13)).toEqual([
-      'test/fine.case.ts  in src/fine.ts  3 tests, 4 regions, 10 breaks in shared runs',
+      'test/fine.case.ts  in src/fine.ts  3 tests, 4 regions, 11 breaks in shared runs',
       '',
       '  src/fine.ts:1  function settings  returns nothing  1/1 failed: 1 at src/fine.ts:2',
       '  src/fine.ts:1  function settings  property `limits` removed at column 39  0/1 proven; 1 noticed by code: 1 at src/fine.ts:2',
@@ -147,7 +147,7 @@ describe.each<[string, readonly [string, ...string[]]]>([
       '  src/fine.ts:3  function admit  `0` → `1` at column 78  1/1 proven: 1 at test/fine.case.ts:11',
       '  src/fine.ts:3  function admit  `&&` → `||` at column 80, replace "cut === 0 && cheap" with "(cut === 0 || cheap)"  0/1 proven; survived: admits a cheap call',
       '  src/fine.ts:4  function later  returns nothing  1/1 failed: 1 at test/fine.case.ts:16',
-      '  src/fine.ts:4  function later  `&&` → `||` at column 101  not broken: its right side awaits or yields, which a switch cannot hold back',
+      '  src/fine.ts:4  function later  `&&` → `||` at column 101, replace "ok && (await get())" with "(ok || (await get()))"  0/1 proven; survived: loads later',
     ]);
   }, 300_000);
 
