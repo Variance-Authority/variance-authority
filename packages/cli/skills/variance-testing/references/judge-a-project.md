@@ -219,9 +219,12 @@ treats the class differently. If a story can capture the missing values, use a
 [temporary source log in the story](../SKILL.md#see-a-value-the-story-does-not-show-print-it-from-the-code).
 When stories are unavailable, add a temporary log of the values at that line in
 the throwaway copy. Replay every covering file with the plain runner as in
-question 4 and capture its output. If the output does not attribute a value to
-a case, replay that case with the runner's exact file and case selector and
-check the log in its output. Remove the log after the replay.
+question 4 and capture its output. Attribute each value to the case's own
+execution, separate from collection or shared setup. If attribution is unclear,
+replay the case by its exact file and case selector only when that preserves
+the state and execution order that affect the value. Leave the input unjudged
+if you cannot attribute it to a case in that context. Remove the log after the
+replay.
 
 Write the answer as one of the marks of [the plan's ledger](plan.md#write-every-miss-in-one-ledger):
 
