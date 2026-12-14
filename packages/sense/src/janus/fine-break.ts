@@ -132,8 +132,8 @@ export function fineSites(path: string, source: string, block: Span, functions: 
         // Let the operator choose whether to read the right operand, in its original scope.
         // A kept value is boxed in a truthy array. Using || avoids a temporary in the original scope when ?? is lowered.
         const choose = `((value) => { let useRight = false; (${on}) ? value ${swapped} (useRight = true) : value ${op} (useRight = true); return useRight ? null : [value]; })(`;
-        // Return a value so a call or tag cannot use the array as its receiver.
-        return around(left.start, right.end, `(0, (${choose}`, ')])[0])', { at, length: op.length, text: ') || [(' });
+        // Return the value through a call so the array cannot become its receiver.
+        return around(left.start, right.end, `((result) => result)((${choose}`, ')])[0])', { at, length: op.length, text: ') || [(' });
       }, replacement);
     }
     if (node.type === 'Literal' && typeof node.value === 'number' && !(parent?.type === 'Property' && parent.key === node && !parent.computed)) {
