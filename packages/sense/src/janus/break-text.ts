@@ -19,11 +19,13 @@ import type { FineOperator, FineSite } from './fine-break.js';
  * The file parsed in the dialect the region walk reads it in, as the addon
  * spells it from `dialect` in the instrument crate: JSX on for `.js`, `.mjs` and
  * `.cjs`, each in the source type its extension gives. A region the walk names
- * is then a function this parse finds.
+ * is then a function this parse finds. An addon built before `parseDialect` is
+ * refused: oxc's extension default reads JSX in a `.js` file as an error.
  */
 export function parseRead(path: string, text: string): ReturnType<typeof parseSync> {
-  const dialect = instrumenter().parseDialect?.(path);
-  return parseSync(path, text, dialect ?? {});
+  const addon = instrumenter();
+  if (addon.parseDialect === undefined) throw new Error('proves needs the native scanner to name the walk\'s dialect: build the scanner again');
+  return parseSync(path, text, addon.parseDialect(path) ?? {});
 }
 
 /** One way a whole region is broken. */
