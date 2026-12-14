@@ -10,9 +10,12 @@
  * are each a separate callable that never routes through the bare one.
  */
 
-import { CASE_SCOPE_KEY } from './cases.js';
+import { CASE_SCOPE } from './cases.js';
 import { assertionSlotSource } from './assertion-slot-source.js';
 import { scopeGlobalsSource } from './precondition-source.js';
+
+/** The realm key {@link CASE_SCOPE} is, as the generated source has to spell it. */
+const CASE_SCOPE_KEY = Symbol.keyFor(CASE_SCOPE) ?? '';
 
 /**
  * The case scope for a runner that has no runner to replace, as source. The

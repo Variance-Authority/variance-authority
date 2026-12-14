@@ -142,9 +142,6 @@ import { linesAcross, linesOverIndex, type ReachedLines } from './reached-lines.
  */
 export const CASE_SCOPE = Symbol.for('variance-authority.test-selection.cases');
 
-/** The realm key {@link CASE_SCOPE} is, as source generated for a module or a runner has to spell it. */
-export const CASE_SCOPE_KEY = Symbol.keyFor(CASE_SCOPE) ?? '';
-
 /** What a case frame calls the bucket no case owns. */
 export const AMBIENT = '';
 

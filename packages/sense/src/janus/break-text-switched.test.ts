@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseSync } from 'oxc-parser';
 import { sourceCut } from '../test-selection/coverage-rows.js';
 import type { Block } from '../instrument/index.js';
-import { CASE_SCOPE, CASE_SCOPE_KEY } from '../test-selection/cases.js';
+import { CASE_SCOPE } from '../test-selection/cases.js';
 import { breakText, enteredThrows, switchedText, type RegionOperator } from './break-text.js';
 import { EXTREME } from './extreme-policy.js';
 
@@ -124,7 +124,7 @@ describe('switchedText', () => {
 
 describe('enteredThrows', () => {
   // What a function's throw asks first: whether the seam says the file is still loading.
-  const SCOPE = `globalThis[Symbol.for(${JSON.stringify(CASE_SCOPE_KEY)})]`;
+  const SCOPE = `globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(CASE_SCOPE))})]`;
   // A break is planned only in a region of a kind the policy breaks.
   const planned = (source: string, path: string): Block[] => (sourceCut(source, path, 'presence')?.blocks ?? []).filter(({ kind }) => kind in EXTREME.breaks);
   const blocksOf = (source: string, path: string): Map<number, Block> => new Map((sourceCut(source, path, 'presence')?.blocks ?? []).map((block) => [block.ordinal, block]));
