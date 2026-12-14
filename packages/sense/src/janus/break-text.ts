@@ -11,7 +11,7 @@
 
 import { parseSync } from 'oxc-parser';
 import type { Block } from '../instrument/index.js';
-import { CASE_SCOPE } from '../test-selection/cases.js';
+import { CASE_SCOPE_KEY } from '../test-selection/cases.js';
 import { nearestOwning } from '../instrument/spliced.js';
 import type { FineOperator, FineSite } from './fine-break.js';
 
@@ -223,7 +223,7 @@ export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
   // A function the module also calls as it loads throws only once its test is running: a throw at load fails the
   // runner's whole file before any case, and records none. Where no seam installed the case scope, it throws as entered.
-  const scope = `globalThis[Symbol.for(${JSON.stringify(CASE_SCOPE.description)})]`;
+  const scope = `globalThis[Symbol.for(${JSON.stringify(CASE_SCOPE_KEY)})]`;
   const entered = `if (!${scope}?.loading?.()) ${throws}`;
   const nearest = new Map(spans.map((span) => {
     const fn = nearestOwning(span, ({ kind }) => kind === 'function', ({ owner }) => (owner === undefined ? undefined : blocks.get(owner)));
