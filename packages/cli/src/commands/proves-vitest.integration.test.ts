@@ -76,6 +76,30 @@ describe('variance proves under Vitest', () => {
     expect(answer).not.toContain('survived');
   }, 300_000);
 
+  it('asks an always-taken branch of the cases recorded in its enclosing loop', async () => {
+    const answer = rowsOf(await proves('test/loop-guard.case.ts', 'src/loop-guard.ts'));
+
+    expect(answer.filter((row) => row.includes('branch in firstNegative  always taken'))).toEqual([
+      '  src/loop-guard.ts:3-5  branch in firstNegative  always taken  1/2 failed: 1 at test/loop-guard.case.ts:9; survived: takes the branch',
+    ]);
+    // A case of the region around a branch that never reached its condition is not reached in the shared run, which needs no run of its own to say so; the first ask of the file runs every break.
+    expect(answer[0]).toBe('test/loop-guard.case.ts  in src/loop-guard.ts  9 tests, 12 regions, 37 breaks in shared runs');
+  }, 300_000);
+
+  it('looks past an ambiguous owner for the cases of an always-taken branch', async () => {
+    const answer = rowsOf(await proves('test/loop-guard.case.ts', 'src/loop-guard.ts'));
+    const row = answer.find((each) => each.startsWith('  src/loop-guard.ts:13-15  branch') && each.includes('always taken'));
+
+    expect(row).toContain('1/4 failed');
+    expect(row).toContain('2 not reached');
+  }, 300_000);
+
+  it('keeps the ambiguous region of the function named in the ask', async () => {
+    const answer = rowsOf(await proves('test/loop-guard.case.ts', 'src/loop-guard.ts', { scope: 'b' }));
+
+    expect(answer).toContainEqual(expect.stringContaining('branch in b  not broken: its recording holds no one region at its lines'));
+  }, 300_000);
+
   it('answers a fine break whose switch cannot go in as not broken, and gives it no run of its own', async () => {
     const answer = rowsOf(await proves('test/joined.case.ts', 'src/joined.ts')).join('\n');
 
@@ -122,7 +146,7 @@ describe('variance proves under Vitest', () => {
   }, 300_000);
 
   it('reads a break proven at an assertion in the asked file however the file is spelt', async () => {
-    const answer = rowsOf(await proves('test/fine.case.ts', 'src/fine.ts', `./${fixture}/test/fine.case.ts`));
+    const answer = rowsOf(await proves('test/fine.case.ts', 'src/fine.ts', { spelt: `./${fixture}/test/fine.case.ts` }));
 
     expect(answer).toContain('  src/fine.ts:1  function settings  `2` → `3` at column 54  1/1 proven: 1 at test/fine.case.ts:6');
   }, 300_000);

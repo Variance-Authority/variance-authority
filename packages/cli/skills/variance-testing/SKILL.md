@@ -480,7 +480,10 @@ variance proves --file src/permissions.test.ts -- <command>...
    may expect a throw or call code that catches it. The command still
    judges each break, but you cannot rely on a survivor in this case.
 3. With a useful canary, investigate `survived` rows where the test ran
-   the break and passed. A break of a whole region, `returns nothing`, `skipped` or
+   the break and passed. When you judge a whole project, a survivor is a
+   candidate until
+   [its plain replay](references/judge-a-project.md#4-would-a-test-notice-its-code-broken)
+   passes. A break of a whole region, `returns nothing`, `skipped` or
    `always taken`, counts the tests that `failed`: they need the region to run,
    which is no proof that they check what it works out. Only a fine break, one
    condition, operator, value, call or property changed, reads `proven`: a test

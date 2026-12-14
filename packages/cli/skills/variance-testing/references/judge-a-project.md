@@ -96,7 +96,7 @@ is called a sample.
 ## 4. Would a test notice its code broken?
 
 ```bash
-variance covering --file src/cart.ts --line 42 --suite unit
+variance covering --file src/cart.ts --line 42 --suite unit --format json
 variance proves --file src/cart.test.ts --source src/cart.ts -- <the command that runs and records that file>
 ```
 
@@ -129,17 +129,51 @@ Remove the throw, change one condition, operator or value, then rerun
 the same tests. Rebuild first if they load compiled code. Keep this check
 to the places you chose.
 
-**A `survived` row whose test loads the package's built output**, not the
-source `proves` broke, is not judged: read the test's imports before you report
-the row.
+A `survived` row may come from a test that loads built output while `proves`
+broke the source. Use it as a lead for a plain replay. Read the test's imports
+to find the build it loads.
 
-**A candidate counts when** you have read the region, the break changes
-something a caller can see, the break ran under every test file of its layer
-that `covering --line --suite` names for the line, asked once for each suite of
-that kind, not only the nearest, and
-every one of them passed, and you can name the test file and the case that ran it and passed. A test that
-reads as if it checks nothing, such as an `expect` with no `await`, is a
-candidate only after that run: a rejected promise can still fail the run.
+**A candidate counts when** the exact source edit changes something a caller
+can see and passes every test file of its layer that `covering --line --suite`
+names for the edited lines. Ask once for each suite of that kind. Read the full
+file list with `--format json` or follow every page of the text output.
+
+Start a [findings row](#7-the-report) when you choose the case. Write its test
+path and exact title or ID. Fill in the source path and line, literal edit,
+and commands and results as you replay the baseline, the reach checks and the
+edit. If a script calls the runner, record the command with its resolved file
+and case arguments alongside the result.
+
+In the throwaway copy, use the project's own runner with the Variance wrap
+removed: export the config `withTestSelection` wraps as it is, and run the
+runner's own command, not under `variance`. When it reads built or served code, use the project's normal build or
+serve steps for each source version and check that the runner uses that version.
+
+1. Run the original source against every file `covering` named, with no case
+   filter.
+2. Verify that the named case reaches the exact expression or branch. For
+   example, run the case alone with a temporary distinctive throw at that
+   expression and check the failure names the case and the throw. If the code
+   catches the throw, log a distinctive marker there and check for it in that
+   case's output. Attribute the hit to the case's own execution. A hit from
+   collection or shared setup only shows that phase ran, and a file can cover
+   the line through another expression.
+3. Remove the probe, apply the exact edit, and rerun the same command as in
+   step 1. Both runs must exit successfully. Every required file and every
+   case that passed at baseline must run and pass with the edit. Match cases
+   by file and exact title, or by runner ID if titles repeat. Mark an ambiguous
+   match not judged. Record any missing case with its file and title beside the
+   replay result.
+4. Check that the named case reaches the edited site under the full edited-run
+   command. Use a trace or a temporary marker that lets the expression proceed.
+   If it needs a separate run, keep the same edit and case scope and require
+   the same passes as in step 3.
+
+Use these steps for hand breaks and `proves` survivors. Mark the candidate
+not judged when a baseline-passing case drops out or the exact edit or its
+reach could not be established. A test that reads as if it checks nothing, such
+as an `expect` with no `await`, is a candidate only after that run: a rejected
+promise can still fail the run.
 
 ## 5. Which inputs did no test hand over?
 
@@ -159,48 +193,73 @@ treats it differently, and the cases that ran that line without it.
 
 ## 6. Does another layer hold it?
 
-Ask `variance covering --file <path> --line <n>` for the cases of every suite.
-Then put the same break under each other layer as question 4 does under its
-own: one `variance proves --file <test file> --source <path> -- <its runner>`
-for each test file `covering --line --suite <suite>` names, asked for each suite
-of that kind, or look for the
-same input there.
+Ask `variance covering --file <path> --line <n> --format json` for the cases
+of every suite. Use the full range when the edit spans several lines.
+Treat a suite the text names on its `Not loaded by` line, or one JSON gives as
+`"refused": "unloaded"`, as evidence that no case reached the file when the whole
+suite ran and every expected case passed on the current text, and the recording
+setup would record the file if it ran. If the run was partial, a case stopped
+or failed, or the record's freshness or scope is unknown, mark that layer not
+judged.
+A `proven` row that `proves` gives a case of another layer on the same break
+holds it there, as [its steps](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
+read `proven`; it needs no replay. For a `survived` row or a hand break in
+another layer, use the plain-run steps from
+[question 4](#4-would-a-test-notice-its-code-broken): run the original and the
+exact edit under every file `covering --line --suite <suite>` names. Verify
+source reach for any case you name as reaching the edit. Keep the commands and
+results for each layer.
+For a missing input, check what each suite's cases handed over at the line that
+treats the class differently. A
+[source log](../SKILL.md#see-a-value-the-story-does-not-show-print-it-from-the-code)
+can fill a gap in the record.
 
 Write the answer as one of the marks of [the plan's ledger](plan.md#write-every-miss-in-one-ledger):
 
 | Answer | Mark |
 |---|---|
-| A case of another layer reads `proven` on the break, or a check of its rejects the changed value, or it hands the input over and checks the result | Held elsewhere, and the name of that case |
-| The break ran under every test `covering` names for the line, and none noticed it | Confirmed, with the break |
-| A case of another layer fails only as `noticed by code`, which is neither strong nor weak | *Does a test notice?*, with what failed |
+| A case of another layer reads `proven` on the break, or a test there rejects the changed value in the plain run, or hands the input over and checks the result | Held elsewhere, and the name of that case |
+| Every relevant suite answered `covering`, and the exact edit met question 4's checks in every layer that runs the line | Confirmed, with the break |
+| Every relevant suite answered `covering`, the inputs at the distinguishing line were observed in every covering file, and none belonged to the class | Confirmed, with the input and the observations |
+| A case handed over the class without a check of the effect | *Does a test notice?*, with the name of that case |
+| The edited run fails without an assertion rejecting the changed behavior | *Does a test notice?*, with what failed |
 | No other layer runs the line, and the break was not run | *Does a test notice?*, with that evidence |
-| The other layer could not be asked | *Does a test notice?*, and why it was not asked |
+| A layer could not be judged, its record is older, the replay could not establish what ran, or a missing-input check left inputs unobserved | *Does a test notice?*, and why it could not be judged |
 
 Lower layers are the place for classes of input and branches, upper layers for
 wiring, flow and what the user sees.
 
 ## 7. The report
 
-The package table and the weak tests are both tables, so a missing name shows
-as an empty cell rather than as a sentence that reads complete.
+Include both tables in the report you give the reader. The package table and
+the weak tests are both tables, so a missing name shows as an empty cell rather
+than as a sentence that reads complete.
 
-- **The table** of question 2, never trimmed: each cell judged, sampled or not
-  judged, and why. A package or a layer the report does not reach stays, marked
-  not judged.
+- **The table** of question 2. Keep a separate row for every package, or each
+  source area in a single-package project. Give each layer its own column, even
+  when it shares a runner. Mark each cell judged, sampled or not judged, and give
+  the reason.
 - **How the places were chosen**: each place with the row that chose it and its number.
-- **Weak tests**, one row each, by package and layer:
+- **Weak tests**, grouped by package and layer, with one row per finding.
 
-  | Test file › case | Source line | Break or missing input | Other layers |
-  |---|---|---|---|
+  | Test path and exact case title or ID | Source path and line | Exact before and after text or missing input | Commands and results | Other layers |
+  |---|---|---|---|---|
 
-  For a break, the case is the one question 4 named when its candidate counted.
-  For a missing input, it is a case that ran the line without that input, as
-  question 5 says. The break is the line before and after; a missing input
-  names the line that treats it differently. Other layers carries question 6's
-  mark with what it names: the case that holds it, the break, or, for *Does a
-  test notice?*, why. A source line with no case to name is not a weak test:
-  it goes under code no test ran when no case called into it, and is listed
-  under the place as not judged otherwise.
+  Copy each complete findings row into the report once question 6 marks it
+  Confirmed. For a missing input, record its distinguishing line, a case that
+  ran it without that input, and the commands and observations for each layer.
+  Give question 6's verdict and its evidence in the last column.
+
+  Before handing over, read each row across. The reader needs the test path
+  and exact case title or ID, the source path and line, the literal edit or
+  missing class, and the commands and results in the report. When findings
+  share a command, give it once with its full arguments and refer to it in
+  each row. Give any differing case filter in its row. Fill any empty field
+  from the replay notes.
+  Keep a candidate marked Held elsewhere or *Does a test notice?* beside the
+  place it concerns, with that mark and the evidence for it. Put a source
+  line with no named case under code no test ran when no case called into it,
+  or under the place as not judged otherwise.
 - **Code no test ran**, from question 2, where it carries the package's own
   behaviour: the file and lines, and the layers that could reach it. These are
   the files no suite loaded, from question 2, and the lines `covering` calls
@@ -216,8 +275,8 @@ as an empty cell rather than as a sentence that reads complete.
   the place's strength is not judged, and
   breaks made by hand go beside that verdict as tried and caught, such as
   `12 of 12 caught`.
-  A place with a `survived` row question 4 does not count, such as one whose
-  test loads built output, is not judged, and the row is named with its reason.
+  A place with a `survived` row question 4 could not verify is not judged.
+  Name the row and the check that could not be made.
 - **What to do first**: the gaps whose defect would cost a user most.
 
 Measuring ends with the report. Acting on it, writing a test for a gap or
