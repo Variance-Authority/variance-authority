@@ -197,7 +197,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     if (rust.has(region.file)) {
       unbroken(
         { each, region },
-        'Rust break planning is unavailable. Replay the edited source with `cargo test`, passing the recorded case name before `-- --exact`.',
+        'Rust break planning is unavailable.',
         [...each.tests.keys()],
       );
       continue;

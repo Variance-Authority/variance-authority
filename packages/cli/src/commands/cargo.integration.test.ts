@@ -59,7 +59,13 @@ describe('`variance cargo` on a crate that declares one suite', () => {
     expect([code, err]).toEqual([EXIT_CLEAN, '']);
     expect(out).toContain('tests::adds');
     expect(out).toContain('not broken: Rust break planning is unavailable');
-    expect(out).toContain('`cargo test`');
+    expect(out).toContain('Keep the original Cargo options and target flags. Pass the recorded case name before `-- --exact`.');
+
+    const otherRunner = await run([...args, '--', process.execPath, '-e', 'process.exit(8)']);
+    expect([otherRunner.code, otherRunner.err]).toEqual([EXIT_CLEAN, '']);
+    expect(otherRunner.out).toContain('not broken: Rust break planning is unavailable');
+    expect(otherRunner.out).toContain('Replay the edited source with the original test command and select the recorded case.');
+    expect(otherRunner.out).not.toContain('cargo test');
 
     const all = await run(['proves', '--file', 'src/lib.rs', '--source', 'src/lib.rs', '--function', 'add', '--', 'cargo', 'test']);
     expect([all.code, all.err]).toEqual([EXIT_CLEAN, '']);

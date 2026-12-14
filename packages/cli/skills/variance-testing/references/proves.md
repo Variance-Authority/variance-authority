@@ -76,9 +76,10 @@ independent verification in these cases.
 
 An unbroken Rust row names the recorded cases it could not judge. If the row
 counts more cases than it names, use `covering` on the same region to find them.
-To check a Rust break, apply the edit in a clean checkout. Use `cargo test`
-with the original target flags, the recorded case name, and `-- --exact`.
-Include the other covering cases when checking whether the break survives.
+To check a Rust break, apply the edit in a clean checkout and replay it under
+the original runner. For `cargo test`, keep the original Cargo options and
+target flags. Put the recorded case name before `-- --exact`. Include the
+other covering cases when checking whether the break survives.
 
 ## What each row says
 
