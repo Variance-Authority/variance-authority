@@ -19,6 +19,11 @@ import type { SelectionRun } from './selection-run.js';
 const building = new WeakSet<SelectionRun>();
 const declared = new WeakMap<SelectionRun, { own: Set<string>; entries: readonly string[] }[]>();
 
+/** An Rstest configuration under the name the runner reports for its files. */
+export function projectKey(name: string): string {
+  return `project:${name}`;
+}
+
 /** Whether this run has a test file to build, as far as a plugin of the seam heard. */
 export const isBuilding = (run: SelectionRun): boolean => building.has(run);
 

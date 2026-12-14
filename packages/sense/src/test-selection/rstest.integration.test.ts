@@ -108,9 +108,11 @@ describe('the Rstest integration', () => {
     const coverage = decodeTestCoverage(bytes);
     const input = at('src/setup-input.ts');
     const test = at('test/uses-global-setup.ts');
-    expect(coverage.tests[0]?.preconditions.map(({ name }) => name)).toEqual(expect.arrayContaining([
-      at('test/global-setup.mjs'), input, at('src/decide.ts'),
-    ]));
+    const governed = coverage.tests.find(({ file }) => file === test);
+    expect(governed?.preconditions.map(({ name }) => name)).toEqual(expect.arrayContaining([input, at('src/decide.ts')]));
+    const other = coverage.tests.find(({ file }) => file === at('test/gamma.injected.ts'));
+    expect(other?.preconditions.map(({ name }) => name)).toBeDefined();
+    expect(other?.preconditions.map(({ name }) => name)).not.toContain(input);
     const diff = `--- a/${input}\n+++ b/${input}\n@@ -2,1 +2,1 @@\n-  return 'alpha';\n+  return 'gamma';`;
     await expect(selectTestFiles(coverageFile, diff)).resolves.toEqual([test]);
 

@@ -30,16 +30,16 @@ Take it in this order, and read rather than assume:
    if there is one.
 3. **What the harness names but does not import.** A config names these as
    strings, and a string is not an import. The integrations already record some
-   of them on every test they ran: the Vitest integration records the config
-   file, the local modules it imports, `setupFiles`, `snapshotSerializers` and
-   the `diff` file; the Jest integration records `testEnvironment`,
-   `setupFiles` and `setupFilesAfterEnv`, when they are files of the
-   repository; the Rstest integration records `setupFiles`. The rest is yours:
-   `globalSetup` in every runner, Jest's `globalTeardown`, Jest's and Rstest's
-   config file, `moduleNameMapper` and `transform` targets, and everything a
-   Playwright config names. Name a recorded file too when its change must run
-   every test file: a recorded file reruns only the recorded tests that declared
-   it, and a `before` entry also runs the tests no recording has seen.
+   of them on every test they ran. Vitest records the config file, the local
+   modules it imports, `setupFiles`, `snapshotSerializers` and the `diff` file.
+   Jest records repository files in `testEnvironment`, `setupFiles` and
+   `setupFilesAfterEnv`. Rstest records `setupFiles`. Vitest and Rstest record the
+   checkout modules their global setups load under instrumentation as preconditions
+   for the configuration that ran them. Add unrecorded setup inputs to `before`,
+   along with Jest's `globalTeardown`, Jest's and Rstest's config files, Jest's
+   `moduleNameMapper` and `transform` targets, and everything a Playwright config
+   names. A `before` entry also runs the test files no recording has seen, so name
+   a recorded file there when its change must run the whole suite.
 4. **The build the tests run through**: `vite.config.*`, `next.config.*`,
    `webpack.config.*`, `babel.config.*`, `postcss.config.*`,
    `tailwind.config.*`, whichever the suite goes through. For a suite over the

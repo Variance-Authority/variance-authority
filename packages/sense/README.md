@@ -978,11 +978,14 @@ with the wrapper's mark after what your transformer wrote.
 ## Cut an Rstest run down to a diff
 
 Rstest builds the suite with Rspack and runs what it built, so the recording
-half is a loader rather than a plugin. Wrap the configuration once and it
-changes in three places:
+half is a loader rather than a plugin. The wrapper adds the pieces that record
+the run.
 
 - The rule is appended to `tools.rspack` rather than replacing it.
-- `setupFiles` keep their order and gain the counter factory at the start.
+- `setupFiles` gain the counter factory at the start.
+- For `globalSetup`, the wrapper installs the collector before the setup runs
+  and records the checkout modules it observes as preconditions of that
+  configuration's tests.
 - `reporters` gain one at the end.
 
 ```ts

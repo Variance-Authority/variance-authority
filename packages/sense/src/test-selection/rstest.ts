@@ -42,11 +42,11 @@ import { askedForStories } from '../story/directory.js';
 import { finishedCase } from './case-durations.js';
 import { rstestAttempts, type RstestAttempts } from './rstest-attempts.js';
 import { refuseUnreadable } from './precondition-entries.js';
-import { buildingPlugin, buildsTestFile, declareEntries, isBuilding, joinEntries, noteBuilding } from './rstest-entries.js';
+import { buildingPlugin, buildsTestFile, declareEntries, isBuilding, joinEntries, noteBuilding, projectKey } from './rstest-entries.js';
 import { governingPreconditions } from './governing-config.js';
 import { limitAcross } from './execution-set-columns.js';
 import { rootSelection, selectionPlugins } from './rstest-selection.js';
-import { captureRstestSetup, recordRstestSetupInputs } from './rstest-global-setup.js';
+import { captureRstestSetup, recordRstestSetupInputs, type RstestHost } from './rstest-global-setup.js';
 import type { SuiteSelection } from './suite-selection.js';
 
 export interface RstestTestSelectionOptions {
@@ -196,11 +196,6 @@ export interface RstestConfig {
   readonly projects?: unknown;
   readonly tools?: { readonly rspack?: unknown; readonly [key: string]: unknown };
   readonly [key: string]: unknown;
-}
-
-/** A project's own preconditions, under the name Rstest reports it by. */
-function projectKey(name: string): string {
-  return `project:${name}`;
 }
 
 /**
@@ -362,15 +357,13 @@ export function withTestSelection(
       cases: probesRegions(mode),
     }),
   );
-  const capturedSetup = captureRstestSetup(run, configRoot, config.name, array(config.globalSetup), own);
-  const loaded = new Set([...(capturedSetup ?? []), seam, ...setupFiles].map((file) => resolve(configRoot, file)));
+  const loaded = new Set([...globalSetup, ...[seam, ...setupFiles].map((file) => resolve(configRoot, file))]);
   return {
     ...config,
     // First, so a setup file of the project's that loads an instrumented
     // module finds the probe log its header resolves.
     setupFiles: [seam, ...setupFiles],
-    ...(capturedSetup === undefined ? {} : { globalSetup: capturedSetup }),
-    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries), ...selectionPlugins(options, coverageFile, root, configRoot)],
+    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries, loaded), ...selectionPlugins(options, coverageFile, root, configRoot)],
     reporters: [...reporters, reporter],
     tools: {
       ...config.tools,
@@ -417,12 +410,7 @@ export function withTestSelection(
 /** The part of Rsbuild's plugin API this seam reads. */
 interface RsbuildPluginApi {
   readonly onBeforeCreateCompiler: (handler: () => void) => void;
-  readonly useExposed: (id: string) => {
-    readonly getRstestConfig: () => {
-      readonly browser?: { readonly enabled?: boolean };
-      readonly testNamePattern?: string | RegExp;
-    };
-  } | undefined;
+  readonly useExposed: (id: string) => RstestHost | undefined;
 }
 
 const nameFilters = new WeakMap<SelectionRun, Set<() => unknown>>();
@@ -447,7 +435,8 @@ function nameFiltersOf(run: SelectionRun): Set<() => unknown> {
  * configuration with the command line merged in, so it is read there, and so is
  * `-t`, which skips every test it does not name.
  */
-function pagePlugin(setupId: string, run: SelectionRun, mode: InstrumentMode, taping: boolean, own: Set<string>, entries: readonly string[]) {
+function pagePlugin(setupId: string, run: SelectionRun, mode: InstrumentMode, taping: boolean, own: Set<string>, entries: readonly string[], loaded: Set<string>) {
+  const configs = new Set<string>();
   return {
     name: 'variance-authority:test-selection',
     async setup(api: RsbuildPluginApi): Promise<void> {
@@ -458,7 +447,10 @@ function pagePlugin(setupId: string, run: SelectionRun, mode: InstrumentMode, ta
       api.onBeforeCreateCompiler(() => noteBuilding(run));
       const exposed = api.useExposed('rstest');
       // `-t` is merged in here too, and watch mode's `t` sets it between cycles.
-      if (exposed !== undefined) nameFiltersOf(run).add(() => exposed.getRstestConfig().testNamePattern);
+      if (exposed !== undefined) {
+        captureRstestSetup(run, exposed, configs, loaded);
+        nameFiltersOf(run).add(() => exposed.getRstestConfig().testNamePattern);
+      }
       if (exposed?.getRstestConfig().browser?.enabled !== true) return;
       for (const file of entries) own.add(file);
       noteBuilding(run);
