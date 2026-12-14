@@ -151,7 +151,7 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
 
 /** The exact case in each readable suite of one replay. A case-only suite cannot answer what the case read or how it was judged. */
 function replayRecords(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): { ran: NativeTestRan; recording: string }[] {
-  return eachTestRan(root, file, [asked.name], cacheRoot).flatMap(({ ran: [one], recording }) =>
+  return [...eachTestRan(root, file, [asked.name], cacheRoot)].flatMap(({ ran: [one], recording }) =>
     one?.test?.name === asked.name && one.test.file === asked.file ? [{ ran: one, recording }] : [],
   );
 }
@@ -201,21 +201,24 @@ export function enteredRegions(
   names: readonly string[],
   recorded: (name: string) => boolean,
 ): { tests: ({ test: NativeJourneyCase; regions: Asked[]; probed: readonly string[] } | ExtremeRefusal)[]; unread: string[] } {
-  const read = eachTestRan(root, file, names);
+  const read = [...eachTestRan(root, file, names)];
   const unread = read.flatMap(({ suite, unread }) => unread === undefined ? [] : [suite === undefined ? unread.reason : `${suite}: ${unread.reason}`]);
   const suites = read.filter((suite) => suite.unread === undefined);
   const named = names.map((name, at) => {
     const candidates = suites.filter(({ ran }) => ran[at]!.test != null);
     const exact = candidates.filter(({ ran }) => ran[at]!.test?.name === name);
-    if (exact.length > 0) return exact;
+    if (exact.length > 0) return { matches: exact };
     // A recorded full name can belong to an unreadable suite. A substring cannot stand in for it.
-    return candidates.length > 0 && recorded(name) ? [] : candidates;
+    if ((candidates.length > 0 || unread.length > 0) && recorded(name)) {
+      return { matches: [], refused: `no readable suite record names the test \`${name}\`` };
+    }
+    return { matches: candidates };
   });
   // Each suite's recording read for the tests it alone recorded.
   const answered = new Map(
     suites.flatMap((suite) => {
       const { ran, recording } = suite;
-      const asked = named.flatMap((recorded, at) => (recorded.length === 1 && recorded[0] === suite ? [at] : []));
+      const asked = named.flatMap(({ matches }, at) => (matches.length === 1 && matches[0] === suite ? [at] : []));
       if (asked.length === 0) return [];
       return askCoverageFile(recording, (coverage) => {
         const probed = [...probedIn(coverage)];
@@ -224,11 +227,11 @@ export function enteredRegions(
     }),
   );
   const noTest = unread.length === 0 ? 'the recording names no test to read' : 'no readable suite record names the test';
-  const tests = names.map(
-    (_, at) =>
+  const tests = named.map(
+    ({ matches, refused }, at) =>
       answered.get(at) ??
-      (named[at]!.length === 0
-        ? { refused: suites.map((suite) => suite.ran[at]!.notRecorded).find((why) => why != null) ?? noTest }
+      (matches.length === 0
+        ? { refused: refused ?? suites.map((suite) => suite.ran[at]!.notRecorded).find((why) => why != null) ?? noTest }
         : { refused: 'more than one suite recorded the test, so which recording names the regions to break cannot be told: ask from a checkout whose record holds one suite for it' }),
   );
   return { tests, unread };

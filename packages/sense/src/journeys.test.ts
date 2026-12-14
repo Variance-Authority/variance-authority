@@ -3,13 +3,15 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { caseBody, forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions, testGroups } from './journeys.js';
+import { caseBody, forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions, testGroups, testsRan } from './journeys.js';
 import { updateSourceIndex } from './published.js';
 import { sourceIndexPath } from './source-index.js';
-import { withCaseSections } from './test-selection/case-record.js';
+import { recordOfCases, withCaseSections } from './test-selection/case-record.js';
 import { CrossingSets } from './test-selection/crossing-sets.js';
 import { encodeSetExecutionIndex } from './test-selection/execution-set-format.js';
 import { encodeTestCoverage } from './test-selection/format.js';
+import { framedHeader } from './test-selection/format-layout.js';
+import { RecordWithoutCoverage } from './test-selection/format-validation.js';
 import { testCoverageFile } from './test-selection/record-location.js';
 
 /**
@@ -73,6 +75,23 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env['XDG_CACHE_HOME'];
+});
+
+it('refuses the first case-only suite before opening later coverage', () => {
+  write('variance.config.json', JSON.stringify({ suites: { a: { kind: 'unit' }, z: { kind: 'integration' } } }));
+  const index = recording();
+  const coverage = encodeTestCoverage({ version: 3, instrumentation: 'fixture', commit: head(), tests: [], modules: [] });
+  const unsupported = withCaseSections(coverage, { index });
+  const header = framedHeader(unsupported)!;
+  unsupported.fill(0, 4, 4 + unsupported.readUInt32LE(0));
+  unsupported.write(JSON.stringify({ ...header, version: 1 }), 4);
+  for (const [suite, bytes] of [['a', recordOfCases({ index })], ['z', unsupported]] as const) {
+    const at = testCoverageFile(root, { suite });
+    mkdirSync(dirname(at), { recursive: true });
+    writeFileSync(at, bytes);
+  }
+
+  expect(() => testsRan(root, 'test/api.test.ts', 'gets')).toThrow(RecordWithoutCoverage);
 });
 
 describe('the journeys prepared beside the index', () => {

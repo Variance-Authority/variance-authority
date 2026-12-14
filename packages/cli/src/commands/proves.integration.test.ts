@@ -327,10 +327,10 @@ describe('variance proves', () => {
     expect(whole.out).toContain('  add: no readable suite record names the test');
   });
 
-  it('refuses the exact requested name when only the unreadable suite records it', async () => {
+  it.each(['adds again', 'look'])('refuses the exact requested name when only the unreadable suite records it (readable sibling: %s)', async (other) => {
     const root = await recorded({}, ['integration', 'browser', 'unit']);
     caseOnlyUnit(root, 'add');
-    await promisify(execFile)(process.execPath, records('adds again', 'test/total.check.mjs', { suite: 'browser' }).slice(1), { cwd: root });
+    await promisify(execFile)(process.execPath, records(other, 'test/total.check.mjs', { suite: 'browser' }).slice(1), { cwd: root });
     const named = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'add', '--source', 'src/total.mjs', '--', ...records('adds', 'test/total.check.mjs', { suite: 'integration' })]);
     expect([named.code, named.out]).toEqual([EXIT_OPERATOR, '']);
     expect(named.err).toContain('no readable suite record names the test');
