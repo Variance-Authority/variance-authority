@@ -9,7 +9,8 @@
 
 import { plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
-import { GRADES, type ScopeFunction } from '@variance-authority/sense/test-selection';
+import type { ScopeFunction } from '@variance-authority/sense/test-selection';
+import { GRADES } from '../grades.js';
 import type { ScopedGrow as Scoped } from './grow.js';
 
 export function formatScope(answer: Scoped, format: 'text' | 'json'): string {

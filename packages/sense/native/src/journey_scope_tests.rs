@@ -327,3 +327,13 @@ fn a_target_under_a_folder_lists_no_scope_above_it_and_a_branch_on_its_functions
     // The branch sharing the one-line function's line is that function's own region, not the module's: entered at its own region, one of two: half.
     assert_eq!(grade_of(&read, "line"), "D");
 }
+
+#[test]
+fn a_folder_asked_with_its_parent_is_graded_once() {
+    let file = graded();
+    let alone = read(&ScopeAsk { limit: 10, ..ask(vec![file.clone()], &["."], 10) }).unwrap();
+    let both = read(&ScopeAsk { limit: 10, ..ask(vec![file.clone()], &[".", "src"], 10) }).unwrap();
+    std::fs::remove_file(file).unwrap();
+
+    assert_eq!((both.grades.median, both.grades.counts), (alone.grades.median, alone.grades.counts));
+}

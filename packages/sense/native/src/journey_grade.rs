@@ -161,6 +161,8 @@ pub fn grade_scopes(files: &HashMap<String, Vec<usize>>, scopes: &[String], leve
     let said = |path: &str, node: &Node| ScopeGrade { path: path.to_owned(), level: level(path, node).to_owned(), median: GRADES[node.median].to_owned(), counts: node.counts.to_vec() };
     // What was asked: the one scope, or the median of the several.
     let asked: Vec<&String> = nodes.keys().filter(|path| within(path, scopes) && scopes.iter().any(|scope| scope.trim_end_matches('/') == path.as_str())).collect();
+    // A folder asked with its parent is already in the parent's answer.
+    let asked: Vec<&String> = asked.iter().copied().filter(|path| !asked.iter().any(|up| up != path && within(path, std::slice::from_ref(up)))).collect();
     let (root_median, root_counts) = {
         let mut ranks: Vec<usize> = asked.iter().map(|path| nodes[*path].median).collect();
         let mut counts = [0u32; 12];

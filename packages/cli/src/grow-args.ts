@@ -5,7 +5,8 @@ import { countOf, noPositionals, oneRecord, type Flags } from './args.js';
 import { checkoutFile } from './checkout-file.js';
 import { DEEP_TESTS } from './deep-tests.js';
 import { OperatorError } from './exit.js';
-import { GRADES, type GrowClaim } from '@variance-authority/sense/test-selection';
+import { GRADES } from './grades.js';
+import type { GrowClaim } from '@variance-authority/sense/test-selection';
 
 /** `variance grow`: the area asked about, what in it the change touches, and the record it is read from. */
 export interface ParsedGrow {
