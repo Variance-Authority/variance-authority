@@ -73,7 +73,7 @@ function bracket(
   run.shims.add(begin);
   run.shims.add(end);
 
-  const collector = `createRequire(${JSON.stringify(import.meta.url)})('./collectors.cjs').attach(globalThis, false)`;
+  const collector = `createRequire(${JSON.stringify(import.meta.url)})('./collector-realm.cjs').attach(globalThis, false)`;
   writeSeamModule(run, begin, `
 import { createRequire } from 'node:module';
 export default function begin() { ${collector}; }

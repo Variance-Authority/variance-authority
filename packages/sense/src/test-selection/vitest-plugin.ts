@@ -204,8 +204,8 @@ export function selectionPlugin(
         // Require the built collector as the worker shim does. A static import
         // puts its nested CommonJS requires through Vite's source transform.
         const require = createRequire(import.meta.resolve('@variance-authority/sense/vitest'));
-        const collectors = require('./collectors.cjs') as typeof import('./collectors.cjs');
-        const controller = collectors.attach(globalThis as { __VA__?: unknown }, false);
+        const realm = require('./collector-realm.cjs') as typeof import('./collector-realm.cjs');
+        const controller = realm.attach(globalThis as { __VA__?: unknown }, false);
         controllerReads.set(key, () => recordConfigInputs(run, key, observedSetupInputs(run, controller.registered())));
       }
       seedInBanner(context.vitest);

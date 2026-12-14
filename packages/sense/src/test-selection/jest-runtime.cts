@@ -19,7 +19,7 @@ import nodeModule = require('node:module');
 import nodeUrl = require('node:url');
 import nodeUtil = require('node:util');
 import path = require('node:path');
-import collectors = require('./collectors.cjs');
+import realm = require('./collector-realm.cjs');
 import presets = require('./jest-preset-file.cjs');
 import moduleIds = require('./module-id.cjs');
 import type { ModuleId } from '../instrument/index.js';
@@ -180,7 +180,7 @@ function inputs(entry: Cached, root: string): ModuleId[] {
     paths.add(file);
     pending.push(...module.children ?? []);
   }
-  const known = new Map(collectors.attach(globalThis as { __VA__?: unknown }, false).registered()
+  const known = new Map(realm.attach(globalThis as { __VA__?: unknown }, false).registered()
     .map((id) => [path.resolve(root, moduleIds.pathOf(id)), moduleIds.marked(id)]));
   return [...paths].flatMap((file) => {
     const id = known.get(file) ?? markOnce(root, file);
@@ -248,7 +248,7 @@ SelectionRuntime.preload = (reader: Mark): void => {
   if (preloaded) return;
   preloaded = true;
   observeNativeImports();
-  const root = collectors.attach(globalThis as { __VA__?: unknown }, false).root;
+  const root = realm.attach(globalThis as { __VA__?: unknown }, false).root;
   Object.defineProperty(root, Symbol.for('variance-authority.test-selection.host'), { value: globalThis, configurable: true });
 };
 
