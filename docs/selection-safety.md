@@ -10,6 +10,8 @@ there but cannot be read stops the command. A changed file that no import
 connects to a test runs no test, and is named so you can add a `/// <depends>`
 for it. The whole-suite run on your main branch is where a test a skip hid
 fails.
+To see what it would have done on your own pull requests before it skips
+anything, go to [try it before it skips anything](#try-it-before-it-skips-anything).
 
 ## One edit and its answer
 
@@ -315,7 +317,10 @@ plus [recording](selecting.md#what-recording-costs-while-the-suite-runs) it.
 
 Ask first, then run. The run writes its own record on the checkout, and an
 answer asked afterwards reads that record, not the mainline's it would have
-skipped against. After the checkout has restored the mainline record:
+skipped against. A fresh CI checkout has no record of its own; with the suite set to share,
+`variance select` reads the one your mainline
+[published](sharing.md#a-suite-your-checkout-has-not-recorded), so nothing needs
+restoring by hand:
 
 ```bash
 variance select --suite unit --format json > selection.json
