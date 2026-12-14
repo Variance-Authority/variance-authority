@@ -1,18 +1,19 @@
 # Changes before and beyond
 
-A config file outside the import graph or a change to an installed package
-can widen a test run. [Selection](selecting.md) reads harness inputs and the
-lockfile alongside the graph. Use [suite ignores](#what-a-suite-ignores) for
-files that cannot affect a test result.
-
-A wrapped Vitest test project records its `globalSetup` entries and the
-application modules observed in the controller before test reporting. Use `before` when a setup
-change must also run tests the record has never seen.
+Two changes widen a run that no import graph can narrow: a config file nothing
+imports, and a package you never wrote. Selection answers from the names files
+import from each other, so a change with no name in those imports is either the
+whole suite or nothing at all — and which of the two is a choice you make rather
+than one the walk makes for you. This page is about those two changes, about
+[the files a suite ignores](#what-a-suite-ignores) because none of its results
+can move with them, and [selection](selecting.md) is about everything between
+them.
 
 Read a run from left to right. The harness starts it, the tests it started run
 your code, and your code goes out into what the install provides and never comes
-back. The import graph tracks the middle stretch. Selection uses recorded or
-declared inputs for the harness and uses the lockfile for installed packages.
+back. Selection lives in the middle stretch, where a file has a name the record
+can store. What comes before it and what lies beyond it are both outside
+selection, for opposite reasons.
 
 ```mermaid
 flowchart LR
@@ -45,9 +46,10 @@ a file you wrote, and yet the code that imports the bumped package renders
 differently. That change is reachable, because the thing that changed has a
 name and your files import that name.
 
-**Before reach** is the far left. The Node version, harness config and bundler
-setup affect the run outside the ordinary import walk. A suite uses recorded
-preconditions and its `before` declarations to account for those changes.
+**Before reach** is the far left: the node version, the harness config, the
+bundler setup. Nothing imports them and they change everything downstream of
+themselves. That change is not reachable, and a diff that touches only it runs
+the whole suite.
 
 ## What a bumped package reaches
 
@@ -103,8 +105,8 @@ What is not decided is whether the run notices.
 A diff that is *only* a config file already runs everything when no execution
 record is kept, because a diff no part of which is in the graph shows nothing
 about which component changed. That stops being true the moment anything else
-is in the diff, or the run has a record. If the record has no row for the config file
-or precondition naming it, the edit keeps no subject by itself. A CI workflow edited
+is in the diff, or a record is kept: the record has no row for the config file,
+so it keeps no subject in the run. A CI workflow edited
 beside one component gives the walk a seed, and the run narrows to that
 component, though it never examined the change that seeded it.
 
@@ -127,20 +129,13 @@ A runner config names its setup files and its environment as strings —
 `setupFiles: ['./test/setup.ts']`, `testEnvironment: 'jsdom'` — and a string
 is not an import, so nothing in the graph runs from the config to them. The
 runner integrations record some of them on every test they run, as
-preconditions. Vitest records the config file Vite loaded, the local modules it
-imports, its `setupFiles`, `snapshotSerializers` and `diff` file. A wrapped test
-project also records its `globalSetup` entries and product modules observed in
-the controller before test reporting. Configurations that run setup in the same
-controller share its observed product inputs. Jest records `setupFiles` and
-`setupFilesAfterEnv` when they are files of the repository, and the environment
-it built for each test file — `testEnvironment` or the file's
-`@jest-environment` — with every repository file it loaded. Rstest records
-`setupFiles`. Every test a configuration runs declares its recorded
-preconditions, so a change to one selects the tests it governs.
-
-Use `before` for the other setup inputs. These include the root setup of a
-Vitest config that only lists projects, helpers first loaded during global
-teardown, other runners' global setup files, Jest's `globalTeardown`, Jest's and
+preconditions: Vitest records the config file Vite loaded, the local modules it
+imports, its `setupFiles`, `snapshotSerializers` and `diff` file; Jest records
+`setupFiles` and `setupFilesAfterEnv` when they are files of the repository,
+and the environment it built for each test file — `testEnvironment` or the
+file's `@jest-environment` — with every repository file it loaded; Rstest records `setupFiles`. Every test a configuration runs
+declares them, so a change to one selects every test it governs. Name the rest
+in `before`: `globalSetup` in every runner, Jest's `globalTeardown`, Jest's and
 Rstest's config file, Jest's `moduleNameMapper` and `transform` targets, and
 everything a Playwright config names. Name a recorded file too, as the example
 does with `vitest.config.ts`, when its change must run every test file: a
@@ -265,10 +260,11 @@ flowchart LR
   class theme,tokens,button sensed;
 ```
 
-The `before` walk stops at the first file `source.dirs` already covers. For an
-edit to `src/theme.ts`, selection follows its dependents and any recorded setup
-preconditions. Files it imports, such as `src/tokens.css`, stay outside the
-`before` walk too.
+The descent stops at the first file `source.dirs` already covers. A setup file
+that imports `src/theme.ts` does not drag it in: that file has dependents, a
+change to it is answered exactly by walking them, and pulling it in would trade
+an exact answer for a whole run. Everything below it is reached *through* it,
+so `src/tokens.css` stays out too.
 
 An entry the scan does not cover — a `.nvmrc`, a workflow, a `tsconfig` —
 has nothing under it to read. It contributes its own name, which is all it has,

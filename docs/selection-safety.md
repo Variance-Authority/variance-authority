@@ -44,12 +44,6 @@ both of these hold:
 - no region that run executed is a region your diff changed, read at the
   [precision](selecting.md#how-precisely-a-suite-selects) the suite declares.
 
-A changed setup precondition keeps the recorded tests that list it.
-Declare the setup your runner does not record in `before`. A `before` entry
-also keeps tests the record has never seen.
-[How a change before reach is declared](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
-shows the declaration.
-
 Everything else runs. Two kinds of test file never reach the skip list, so they
 always run:
 
@@ -134,6 +128,12 @@ When a suite declares nothing in `before`, every run says so:
 ```text
 the suite unit declares nothing before reach, so a change to its runner config or the setup it loads is read like any other file; name them in `before` in variance.config.json to run the whole suite when they change.
 ```
+
+Read that line as a to-do. Until your runner configuration and global setup are
+in `before`, a change to them is judged like any other file, and a file no test
+imports keeps no test in the run.
+[How a change before reach is declared](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
+shows the declaration.
 
 ## Ask for a local answer with `--local`
 
