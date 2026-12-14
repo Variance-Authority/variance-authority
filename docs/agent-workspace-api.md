@@ -703,7 +703,9 @@ not listed; a name no file here declares, such as `parseSync` from
 
 `consumer` is optional. Pass an importing file's workspace path to `docs_uses`,
 or use `--consumer` with `variance ask uses`, to read its numbered use lines.
-The answer quotes only when that exact file matches the indexed version. After
+For a name kept to its package or file, pass a file that can name it, including
+the declaring file. The answer quotes only when that exact file matches the
+indexed version. After
 you edit it, run `variance index --wait` before asking for a quote; the server
 reads the refreshed generation on its next call. Open the file yourself to read
 its surrounding code.
@@ -771,8 +773,10 @@ TypeScript with `oxc-parser` and resolves with `oxc-resolver`; no TypeScript
 language service runs behind it. Rust, Python, Swift, Java and Kotlin files are
 read with tree-sitter grammars, for their imports and their top-level
 declarations, and Rust files also for the declarations inside inline modules. A types target under an output directory is mapped back to that
-package's source. A consumer is a workspace package whose source imports the
-symbol; it is not a claim about runtime execution or external adoption. For a
+package's source. An importing consumer is a workspace package whose source
+imports the symbol. A `consumer` question can also name a file that can see a
+package-local or file-local declaration. Neither is a claim about runtime
+execution or external adoption. For a
 JavaScript or TypeScript top-level name, a site in another file is an import
 of the name or a read from an imported module. Java can also list a type named
 by its full package path without an import. Neither establishes that code ran.
