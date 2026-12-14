@@ -430,7 +430,8 @@ record the order of what each attempt did, and the same command compares the
 stories. An attempt the runner gave up on at its timeout is not told from its
 retry: where the attempts were not kept apart, what the line names comes from
 the earlier runs alone, and no line is printed where those hold no run of
-each end.
+each end. The attempts are kept apart where the runner lands its own run; a
+record `variance land` folded from shards keeps their union, as before.
 
 The record also keeps the earlier runs of a case that ran again over the same
 code, such as a test run again before any file it reads changed. A case that passed in one of those
