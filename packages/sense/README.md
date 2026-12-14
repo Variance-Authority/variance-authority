@@ -1206,6 +1206,10 @@ modules are product source, `mode`, `placement`, which at `'before-transforms'`
 runs it at `enforce: 'pre'` and places the probes in the file as read
 ([above](#place-the-probes-ahead-of-your-transforms)), and `journeys` with `label`, which install
 a journey head for a service bundle under that name (`build` by default).
+Under a Vite dev server the probed app loads in the browser, where the page is
+recorded, and when the server renders it. On Vite 5, an app the dev server
+renders on the server under a `base` other than `/` needs
+`placement: 'before-transforms'`.
 
 `testSelectionProbes` runs at `enforce: 'post'`, after your transforms, so a
 compiler that reads the syntax it compiles, such as a CSS-in-JS
@@ -2063,7 +2067,7 @@ Where both exist, `auditTaints` compares one with the other and names every
 disagreement as a coordinate to look at:
 
 ```ts
-import { auditTaints } from '@variance-authority/sense/taint';
+import { auditTaints } from '@variance-authority/sense';
 import { readTestCoverage, testCoverageFile } from '@variance-authority/sense/test-selection';
 
 // `relations` and `tainted` come from the sample above.

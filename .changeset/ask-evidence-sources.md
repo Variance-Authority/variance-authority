@@ -2,6 +2,4 @@
 '@variance-authority/cli': patch
 ---
 
-List `variance ask` questions by what answers them
-
-Recorded-test and Git questions now have their own sections and say what they read. `orient` remains with source questions and can include recorded cases when available. The Git section is read from the readers dispatch answers Git questions with.
+`variance ask` lists its questions by what answers them: recorded-test and Git questions each have a section that says what it reads, and `orient` stays with the source questions, adding recorded cases where the record holds them.

@@ -151,12 +151,16 @@ own test that asserts nothing the region produces leaves it unchecked though
 
 The process holds these rules:
 
-- **A test cites a hole.** It is written against a row `grow` named, or a region
+- **A test cites an unguarded region.** It is written against a row `grow` named, or a region
   you judged unchecked, and names it. A test that closes nothing is not kept.
 - **A rejected test does not stay.** Rejected for what it is, `uncited`,
   `outside`, `missed`, `foreign`, `passing` or `unstable`: delete it, or rewrite it and ask
-  again. Rejected for the record, `unrecorded`, `stale` or `unknown`: run it and
-  ask again.
+  again. Rejected for the region, `guarded`: a test of its package already
+  entered it, so delete the test or write it against another row. `unexposed`:
+  the region is an observability hole, so expose it first, as
+  [observability](references/observability.md) shows, then write the test.
+  Rejected for the record, `unrecorded`, `stale` or `unknown`: run it and ask
+  again.
 - **The stop is set by risk, never by a ratio.** A coverage percentage is
   reported; no decision reads it.
 

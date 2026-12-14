@@ -272,6 +272,20 @@ export function synopsisFor(command: (typeof COMMANDS)[number]): string {
 const REVIEWS: readonly string[] = ['run', 'report', 'adjudicate'];
 
 /**
+ * The exit line of each command that answers more than `0` or `2`: a verdict of
+ * its own, or the exit of the command it runs.
+ */
+const OWN_EXIT: Partial<Record<(typeof COMMANDS)[number], string>> = {
+  review: 'exit codes: 0 done, 1 --fail-on-uncovered counted a changed function no case ran or --fail-on-lost counted a region no longer run, 2 operator error.',
+  grow: 'exit codes: 0 done, 1 --closes rejected the test, 2 operator error.',
+  restrictions: 'exit codes: 0 done, 1 a rule is broken, 2 operator error.',
+  job: "exit codes: the command's own, 2 operator error.",
+  janus: "exit codes: the command's own, 1 when it passed without reading a file it was served, 2 operator error.",
+  cargo: "exit codes: 0 every test passed, 101 a test failed, 2 operator error.",
+  python: "exit codes: 0 every test passed, 1 a test failed, 2 operator error.",
+};
+
+/**
  * What `variance <command> --help` prints: that command, and nothing else.
  *
  * Assembled from the tables above rather than written out a seventeenth time, so a
@@ -316,9 +330,7 @@ export function helpFor(command: (typeof COMMANDS)[number]): string {
       : []),
     REVIEWS.includes(command)
       ? 'exit codes: 0 nothing needs review, 1 changes need review, 2 operator error.'
-      : command === 'review'
-        ? 'exit codes: 0 done, 1 --fail-on-uncovered counted a changed function no case ran or --fail-on-lost counted a region no longer run, 2 operator error.'
-        : 'exit codes: 0 done, 2 operator error.',
+      : OWN_EXIT[command] ?? 'exit codes: 0 done, 2 operator error.',
   ].join('\n');
 }
 

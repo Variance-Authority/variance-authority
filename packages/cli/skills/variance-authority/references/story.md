@@ -317,8 +317,9 @@ compare  4 cases with a reading under head and base
   not compared.
 - With *one reading on a side*, record both labels again before you act on an
   entry: a time or a random value parts every case that is handed one.
-- A runner whose build reads files below Node, such as Rstest, is not served by
-  `janus`, so it has no base side to record this way.
+- An app Rspack builds through `testSelectionRule`, such as an Rsbuild app or a
+  Storybook preview, is not served by `janus`, so it has no base side to record
+  this way.
 
 The step before another is where the test came from, not always its caller.
 The recording keeps which code ran, not calls and returns, so no step names a

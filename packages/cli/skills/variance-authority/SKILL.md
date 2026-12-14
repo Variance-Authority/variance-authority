@@ -88,6 +88,9 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `covering`, `story`, `select`, `coverage`, `review` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording; with more than one suite declared, `--suite <name>`; `variance --help` lists the flags of `coverage` and `review` |
 | `carry` | optional; with `--config`, its baselines and report | what the host moves between jobs; `variance --help` lists its flags |
 | `layers`, `restrictions` | none | the checkout; `variance --help` lists their flags |
+| `grow` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording and the source; `--closes` also reads the mainline record the checkout's record was laid on ([covering](references/covering.md#before-a-change-what-to-read-and-what-is-unguarded)) |
+| `proves` | optional; refused when it names a `cacheRoot` | the test-selection recording and a command that runs the test file under `variance`; not on Windows ([the `variance-testing` skill](../variance-testing/references/proves.md)) |
+| `janus` | none | a ref the checkout holds and a command that runs the tests ([story](references/story.md)) |
 | `journeys inspect` | none | the record whose storage directory is read |
 
 The config is `variance.config.json` in the working directory, or the file
@@ -97,7 +100,9 @@ variance.config.json`.
 
 Exit codes: `ask` exits `0` for every answer, including one that describes
 changes. `run`, `report` and `adjudicate` own the verdict and exit `1` when
-something needs review, `restrictions` exits `1` when a rule is broken, and
+something needs review, `restrictions` exits `1` when a rule is broken,
+`grow --closes` exits `1` when it rejects the test, `job` and `janus` exit with
+the command they run, and
 `review --fail-on-uncovered` exits `1` when a changed function holds code no
 case ran, and `review --fail-on-lost` when regions the mainline ran no longer
 run. `2` is an operator error: a crash, a missing config, a refused question. Do
