@@ -25,7 +25,7 @@ Record once, from the crate or the workspace root. What follows `--` goes to
 lists runs:
 
 ```bash
-variance cargo --suite unit -- --workspace --lib --locked
+npm exec -- variance cargo --suite unit -- --workspace --lib --locked
 ```
 
 It exits `0` when every test passed and `101` when a test or the build failed.
@@ -38,7 +38,7 @@ Doctests are not run, so run `cargo test --doc` beside it.
 Cargo does not leave targets out itself. After you change a function, ask:
 
 ```bash
-variance select --suite unit --since origin/main
+npm exec -- variance select --suite unit --since origin/main
 ```
 
 It prints the test files the change does not reach, one per line, and each is
@@ -49,7 +49,7 @@ change to `Cargo.toml`, `Cargo.lock` or a build script selects every target.
 ### Ask which tests ran a function
 
 ```bash
-variance covering --file src/lib.rs --function add
+npm exec -- variance covering --file src/lib.rs --function add
 ```
 
 ```text

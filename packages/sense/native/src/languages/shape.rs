@@ -58,9 +58,17 @@ pub struct Request {
     pub guessed: bool,
     /// The reader asked for the whole path as an item, one of several prefixes
     /// of a path nothing says the modules of: it names something only where
-    /// one segment is left past the modules. `Request.item` in `read.ts`.
+    /// one segment is left past the modules. A Java on-demand import's
+    /// `p.Name` is one too, so it lands only on the file it names exactly.
+    /// `Request.item` in `read.ts`.
     #[serde(skip_serializing_if = "is_false")]
     pub item: bool,
+    /// The item's binding is a name the file's scope holds, as an import's
+    /// is: a type a Java body uses through a package imported on demand. An
+    /// item without it is a reference at the request alone. `Request.binds`
+    /// in `read.ts`.
+    #[serde(skip_serializing_if = "is_false")]
+    pub binds: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -178,6 +186,7 @@ impl Requests {
             line,
             guessed,
             item: false,
+            binds: false,
         });
     }
 

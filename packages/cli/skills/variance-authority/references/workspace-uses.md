@@ -77,6 +77,11 @@ its members through a value written as it, as below, and in a class that
 The same lines are the ones `used on line …` names in the importer's row. Use the
 language service when the next reference depends on a type.
 
+A name kept to its package or its file, such as a Java class without `public`
+or a TypeScript function its file does not export, has no import to follow:
+`--consumer` reads the lines of that file that name it, the declaring file
+included, and a file that cannot name it is told which files can.
+
 A site from another package names its package after the line. Under `Source,
 inside <package>:` the heading already names it, so the row leaves it off:
 
@@ -276,9 +281,15 @@ it: one it inherits is not listed. A method is matched by its name alone, so an
 overload whose parameters match no member is listed too. A type the file
 names by its package with no import, `new com.example.util.Counter()`, makes
 the file its importer, and only the first line that names it is listed; a
-member reached through that name is not read. A type declared in another,
+member reached through that name is not read. A type the body names through
+a package imported on demand, `import p.*;`, makes the file its importer as an
+import of it by name would; a file that names no type of `p` imports none, and
+a name both the file's own package and `p` hold is listed for both, though Java
+takes its own package's. A type declared in another,
 `Limits.Paged`, is answered with the files that import it by its own name,
-`import p.Limits.Paged;`, and the lines there that use it, then with each line
+`import p.Limits.Paged;`, and the lines there that use it, with each file that
+imports through it, `import static p.Limits.Paged.MAX;` or
+`import p.Limits.Paged.Deep;`, on its import line, then with each line
 that writes it through its outer type, `Limits.Paged` or `new Limits.Paged()`,
 as a read; a longer name, `p.Limits.Paged`, is not read for it, since its
 first part may be a package, which only a resolver tells from a type. A value declared

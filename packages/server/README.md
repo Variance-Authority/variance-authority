@@ -13,11 +13,9 @@ change*, *has this page been reading differently from itself for a month*, or
 *what has `--va-space-3` drifted to across eleven approved edits* — those are
 questions about a record, and this is the process that keeps one.
 
-A **run** — one execution of the pipeline, recorded whether or not anything
-changed — posts **observations** (one row per component whose rendered hash
-changed, on a **subject**: one named UI state you asked for and can ask for
-again) and **approvals** (a reviewer accepting one subject's observations for
-one run). It stores both, and answers eight HTTP questions over them.
+Each **run** posts **observations** when a component's hash changes in a
+**subject**, a named UI state. A reviewer can later post an **approval**
+for one subject in that run. The service counts quiet runs too.
 
 You run it: a process, a port, a database file and a token you set. No instance
 is shared between operators, nothing in this package starts it for another
@@ -27,10 +25,8 @@ project, and every row in it was posted by your own code.
 
 - **Node 22 or newer.** The package is ESM-only (`"type": "module"`); there is
   no CommonJS build and no `require()` entry.
-- **`node:sqlite`**, for the shipped backend only. Node 22 prints
-  `ExperimentalWarning: SQLite is an experimental feature` on import; Node 24
-  and newer do not. No `--experimental-sqlite` flag is needed on any of them,
-  and `--disable-warning=ExperimentalWarning` silences the Node 22 line.
+- **`node:sqlite`** for the shipped backend. Use Node 22.15 or later
+  for the local example with the CLI.
 - **A writable database path.** One SQLite file, in WAL mode, owned by one
   process.
 
@@ -39,23 +35,22 @@ A backend you write yourself needs neither `node:sqlite` nor a file — see
 
 ## Run it
 
+Open two terminals on the same computer. In both, set
+`VARIANCE_HISTORY_TOKEN` through your secret manager to the same random
+value of at least 16 characters. Keep the value out of your configuration
+and logs. In the first terminal, start the service from a writable directory.
+
 ```bash
 npm install @variance-authority/server
+npm exec -- variance-authority-server
 ```
 
-```bash
-export VARIANCE_HISTORY_TOKEN=$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")
-
-VARIANCE_HISTORY_DB=/srv/variance/history.db \
-VARIANCE_HISTORY_PORT=7788 \
-variance-authority-server
-```
-
-It prints what it bound, what it opened, and not the token:
+Check the printed address and database path. Leave the service running
+and use the second terminal for the requests below.
 
 ```text
 variance-authority history service listening on http://127.0.0.1:7788
-  database: /srv/variance/history.db
+  database: /home/you/variance-history.db
   storage:  node:sqlite (Node 26.7.0)
   auth:     bearer token from VARIANCE_HISTORY_TOKEN
 ```
@@ -71,14 +66,12 @@ variance-authority history service listening on http://127.0.0.1:7788
 
 ### Check that it is up
 
-There is no health route and no unauthenticated path: every request is
-authenticated before its path is looked at, so an unknown path and a wrong
-token get the same `401`. Probe it with a real question instead — an empty
-store answers one truthfully.
+There is no health route. Query churn for the example project, `shop`.
+With a new database, expect zero runs and zero approved changes.
 
 ```bash
 curl -sS -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
-  'http://127.0.0.1:7788/v1/churn?component=Button'
+  'http://127.0.0.1:7788/v1/churn?project=shop&component=Button'
 ```
 
 ```json
@@ -103,7 +96,7 @@ curl -sS -X POST -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
 
 ```bash
 curl -sS -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
-  'http://127.0.0.1:7788/v1/last-changed?subject=checkout&component=Button'
+  'http://127.0.0.1:7788/v1/last-changed?project=shop&subject=checkout&component=Button'
 ```
 
 ```json
@@ -117,19 +110,20 @@ curl -sS -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
 }
 ```
 
-That row reads `accepted: false` after a review, and that is the record
-behaving: the run wrote it before anybody looked at it, and accepting a subject
-posts an approval to `/v1/approvals` rather than rewriting the row. `churn`
-joins the two, which is why it can report rejected runs separately.
+The observation keeps `accepted: false` even after review. The next
+request records the approval separately, as `variance accept` does.
 
 ```bash
 curl -sS -X POST -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
   -H 'content-type: application/json' \
   'http://127.0.0.1:7788/v1/approvals' \
-  -d '{"approvals":[{"project":"shop","subject":"checkout","run":"run-2","at":"2026-03-02T10:00:00.000Z","approver":"marina"}]}'
+  -d '{"approvals":[{"project":"shop","subject":"checkout","run":"run-2","at":"2026-03-02T10:00:00.000Z","by":"marina"}]}'
 ```
 
-In a pipeline, `variance accept <subject>` posts that for you.
+Repeat the [churn query](#check-that-it-is-up). With only this example
+in `shop`, expect `runs: 1`, `changedRuns: 1` and `rejectedRuns: 0`.
+`/v1/approvals` accepts POST only. The server reads individual approvals
+through its backend method `approvalsOf`.
 
 ## The words in the answers
 
@@ -473,37 +467,22 @@ loads `./sqlite`.
 
 ## Who writes to it
 
-A configured CLI, or a client you call yourself. `variance run` posts the run
-and its observations when the config includes a `history` block:
+The [local CLI setup](https://variance-authority.dev/docs/history#start-the-service-and-point-your-config-at-it)
+uses the same two terminals and the same `VARIANCE_HISTORY_TOKEN`. In
+the existing `variance.config.json` for project `shop`, add this field.
 
-```jsonc
+```json
 {
-  "project": "shop",
   "history": {
-    "endpoint": "https://history.internal.example/v1",
-    "token": "${VARIANCE_HISTORY_TOKEN}",
-  },
+    "endpoint": "http://127.0.0.1:7788",
+    "token": { "env": "VARIANCE_HISTORY_TOKEN" }
+  }
 }
 ```
 
-and when **the run can name itself**, which means a run id and a commit SHA
-arriving together from one source. Either you pass both —
-`variance run --run <id> --commit <sha>` — or the run reads a pair whole
-from the CI environment it is already inside:
-
-| CI | run id | commit |
-|---|---|---|
-| GitHub Actions | `GITHUB_RUN_ID` + `GITHUB_RUN_ATTEMPT` | `GITHUB_SHA` |
-| GitLab CI | `CI_PIPELINE_ID` | `CI_COMMIT_SHA` |
-| Bitbucket Pipelines | `BITBUCKET_BUILD_NUMBER` | `BITBUCKET_COMMIT` |
-
-Each pair is read whole: a run id from one system with a commit from another
-describes a run that never existed, so it is refused rather than completed from
-two sources. A run on a laptop with neither flag writes nothing and records that
-in its report.
-
-That is the usual reason a configured database is empty on day one. The other
-is that nothing has posted yet.
+Give each run a unique id and the commit it captured. In supported CI
+environments, the job can supply both together. Without the pair the CLI
+writes no history and reports why.
 
 `@variance-authority/history` ships the other half of this: the wire contract
 both ends agree on, the HTTP client `variance run` uses, and the arithmetic that

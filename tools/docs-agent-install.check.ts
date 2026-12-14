@@ -24,8 +24,8 @@ const HISTORY = /^(?:docs\/context\/|docs\/specs\/|backlog\/)/;
 /** The lines a reader runs that this cannot: each reaches the registry, for us or for a client. */
 const STANDS_IN = /^npm install |@modelcontextprotocol\/inspector/;
 
-const ORIENT = 'variance ask orient';
-const SYMBOL = 'variance ask symbol --name price';
+const ORIENT = 'npm exec -- variance ask orient';
+const SYMBOL = 'npm exec -- variance ask symbol --name price';
 
 const made: string[] = [];
 
@@ -140,7 +140,7 @@ async function connect(entry: Entry, cwd: string): Promise<Pick<Followed, 'tools
     });
     send({ method: 'notifications/initialized' });
     const listed = (await ask(2, 'tools/list', {})) as { tools: readonly { name: string }[] };
-    const called = (await ask(3, 'tools/call', { name: 'docs_orient', arguments: {} })) as {
+    const called = (await ask(3, 'tools/call', { name: 'docs_symbol', arguments: { name: 'price' } })) as {
       content: readonly { text: string }[];
     };
     return {
@@ -164,7 +164,7 @@ async function follow(fences: readonly Fence[], shape: Shape): Promise<Followed>
   const lines = shellLines(fences)
     .filter((line) => !STANDS_IN.test(line))
     .map((line) => {
-      const run = spawnSync('sh', ['-c', line], { cwd: root, encoding: 'utf8', env: asInstalled(root) });
+      const run = spawnSync('sh', ['-c', line], { cwd: root, encoding: 'utf8' });
       return { line, status: run.status, out: run.stdout, said: run.stderr };
     });
   const [entry] = entriesIn(fences);
@@ -219,8 +219,11 @@ describe(`${PAGE} connects an agent with no variance config`, () => {
   it('prints the install, the index, the check that the tools are listed and the skill link', () => {
     expect(shellLines(fences)).toEqual(
       expect.arrayContaining([
-        'npm install --save-dev @variance-authority/cli @variance-authority/help',
-        'variance index',
+        'npm install --save-dev @variance-authority/cli',
+        'npm exec -- variance index --wait',
+        SYMBOL,
+        ORIENT,
+        'npm install --save-dev @variance-authority/help',
         expect.stringContaining('--method tools/list'),
         expect.stringContaining('ln -s ../../node_modules/@variance-authority/cli/skills/variance-authority'),
       ]),
@@ -256,15 +259,15 @@ describe(`${PAGE} connects an agent with no variance config`, () => {
     expect(printedAnswers).toContain(symbolOf(followed));
   });
 
-  it('docs_orient returns what the shell printed', () => {
-    expect(asPrinted(followed?.answer)).toContain(orientOf(followed));
-    expect(asPrinted(alone?.answer)).toContain(orientOf(alone));
+  it('docs_symbol returns the declaration the shell printed', () => {
+    expect(asPrinted(followed?.answer)).toContain(symbolOf(followed));
+    expect(asPrinted(alone?.answer)).toContain(symbolOf(alone));
   });
 
   it('a use of a name the index holds waits for `variance index`, as the page says', () => {
     expect(edited.reused).toBe(edited.indexed);
     expect(edited.reindexed).toContain('src/use.ts');
-    expect(prose(PAGE)).toContain('after you edit, run `variance index`, then ask');
+    expect(prose(PAGE).replace(/\s+/g, ' ')).toContain('After an edit, run `npm exec -- variance index --wait` again');
   });
 
   // The run keeps the old signature.

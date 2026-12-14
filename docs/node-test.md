@@ -52,7 +52,7 @@ Set `VARIANCE_AUTHORITY_STORY=1` on the script for one file, then run
 ### Ask which tests cover a line
 
 ```bash
-variance covering --file src/label.cjs --function label
+npm exec -- variance covering --file src/label.cjs --function label
 ```
 
 It names the cases that ran `label`, each under its `describe` blocks, such as

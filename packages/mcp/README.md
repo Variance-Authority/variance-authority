@@ -2,27 +2,26 @@
 
 # @variance-authority/mcp
 
-> Let an agent ask questions about a test run that has already finished.
+> Let an agent inspect a finished report or a test run that is still in progress.
 
 Part of [Variance Authority](https://variance-authority.dev).
 Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt).
 
-Use this package only to hand an already-finished run, or an execution index,
-to an agent that speaks MCP.
+Use this package to hand a finished report or execution index to an MCP client,
+or to watch a suite while it runs.
 
-It is an MCP server over stdio. It reads a file something else produced — the
-JSON report a run wrote, or a record of which tests covered which source — and
-answers questions about it in plain text. It never runs tests, re-renders
+It is an MCP server over stdio. Report tools read a file something else produced;
+the watcher reads live announcements. Both answer in plain text. It never runs tests, re-renders
 anything, or changes a baseline, and it adds nothing to the evidence it was
 given.
 
 Skip it if there is no MCP client in the loop. Running the suite and reading its
 output yourself is [`@variance-authority/cli`](https://variance-authority.dev/reference/packages/cli)
 (`variance run`, `variance accept`), with no server or protocol involved. That
-same CLI also offers the report questions below as shell commands — `variance ask
-<question>` — so nothing here is available only through a client. What a
-connection adds is the other evidence an agent can be handed: an execution index,
-a suite still running, a record of what each test touched.
+same CLI also offers report and read-only watcher questions as shell commands —
+`variance ask <question>`. An MCP connection can also release a stopped test
+with `variance_continue`. The evidence depends on the producer: an execution
+index, a suite still running, or a record of what each test touched.
 
 ## Produce a report first
 
@@ -33,7 +32,7 @@ default, and nothing in this package produces it. It comes from the CLI:
 npm install --save-dev @variance-authority/cli
 npx playwright install chromium
 # write variance.config.json, then:
-variance run --config variance.config.json
+npm exec -- variance run --config variance.config.json
 ```
 
 `variance run` writes the report at the path the config's `report` key names,
@@ -55,7 +54,7 @@ from the checkout it is started in, so one declared server covers the run and
 the code behind it:
 
 ```bash
-variance serve --config variance.config.json   # MCP over stdio
+npm exec -- variance serve --config variance.config.json   # MCP over stdio
 ```
 
 When that report is not on disk, `variance serve` answers from the report CI
@@ -73,8 +72,8 @@ npm install --save-dev @variance-authority/mcp
 ```
 
 ```bash
-variance-authority-mcp .variance/report.json   # a run that finished
-variance-authority-mcp --watch                 # a run that has not
+npm exec -- variance-authority-mcp .variance/report.json   # a run that finished
+npm exec -- variance-authority-mcp --watch                 # a run that has not
 ```
 
 Either binary goes in the client's server list:
@@ -442,7 +441,7 @@ Every tool above answers about a run that is over. `--watch` answers about one
 that is not.
 
 ```bash
-variance-authority-mcp --watch
+npm exec -- variance-authority-mcp --watch
 ```
 
 It prints, on stderr, the one line the suite has to be started with:
@@ -492,9 +491,9 @@ clock is stopped while it stands still. `variance_waiting` lists which tests are
 stopped and where, and prints whatever they sent from those points;
 `variance_continue` takes one id, or nothing at all to release everything.
 
-Neither is offered by `variance ask`. A shell command owns no run, so there is
-nothing in it to release, and one that reported success while nothing happened
-would be worse than a missing one.
+`variance ask waiting` lists the same stopped tests from a shell, and
+`variance ask ran` reads executions from an application used by hand. Releasing
+a stopped test with `variance_continue` requires the MCP connection.
 
 `variance_test_signals` is the one a timeout cannot give. A runner reports what a test
 *wanted*; this reports what its execution actually **heard**, and from whom.
@@ -513,10 +512,11 @@ conclusion.
 `variance_diff` is served here too, so *what changed since I last asked* works
 against a suite in flight the same way it works against a report.
 
-The same three questions, and `variance_diff` with them, are on the command line
-without a client: `variance watch` hosts the run and `variance ask <question>
---at <address>` reads it. Same functions, same text, no client configuration to
-edit — see [ask a run from the command line](https://variance-authority.dev/agents/cli).
+The read-only watcher questions, including `waiting` and `ran`, are also on the
+command line: `variance watch` hosts the run and `variance ask <question> --at
+<address>` reads it. `ask diff --at` also needs `variance.config.json`.
+[Ask a run from the command line](https://variance-authority.dev/agents/cli)
+shows the commands.
 
 ## Serve several kinds of evidence at once
 

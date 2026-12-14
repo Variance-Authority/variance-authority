@@ -120,9 +120,6 @@
   "cases/storybook-case/src/suspense.chromium.test.js overview": [
     21
   ],
-  "docs/a-b-testing.md lead": [
-    16
-  ],
   "docs/agent-interrogate.md lead": [
     16
   ],
@@ -132,17 +129,14 @@
   "docs/better-tests.md lead": [
     19
   ],
-  "docs/cases.md lead": [
-    18
-  ],
   "docs/changelog.md lead": [
-    23
+    22
   ],
   "docs/changes-before-and-beyond.md lead": [
     41
   ],
   "docs/compare-coverage.md lead": [
-    18
+    16
   ],
   "docs/compare-visual-review.md lead": [
     35
@@ -163,10 +157,10 @@
     18
   ],
   "docs/flakiness.md lead": [
-    19
+    18
   ],
   "docs/flows.md lead": [
-    44
+    42
   ],
   "docs/framework-reference.md lead": [
     21
@@ -176,9 +170,6 @@
   ],
   "docs/history.md lead": [
     20
-  ],
-  "docs/information.md lead": [
-    16
   ],
   "docs/lexicon.md lead": [
     53
@@ -211,7 +202,7 @@
     22
   ],
   "docs/scale.md lead": [
-    63
+    44
   ],
   "docs/scenarios.md lead": [
     21
@@ -234,14 +225,8 @@
   "docs/start-custom.md lead": [
     16
   ],
-  "docs/start-routes.md lead": [
-    25
-  ],
   "docs/surface.md lead": [
     20
-  ],
-  "docs/test-an-edit.md lead": [
-    23
   ],
   "docs/understand-execution.md lead": [
     16
@@ -1498,7 +1483,7 @@
     9
   ],
   "packages/mcp/README.md lead": [
-    17
+    16
   ],
   "packages/mcp/scripts/locate-corpus.mjs overview": [
     27
@@ -1682,9 +1667,6 @@
   ],
   "packages/package/src/write.ts overview": [
     18
-  ],
-  "packages/playwright-test/README.md lead": [
-    22
   ],
   "packages/playwright-test/src/bundle.ts docblock": [
     11
@@ -3035,9 +3017,6 @@
   ],
   "packages/sense/src/working-tree-changes.ts docblock": [
     14
-  ],
-  "packages/server/README.md lead": [
-    16
   ],
   "packages/server/src/answers.ts docblock": [
     22,

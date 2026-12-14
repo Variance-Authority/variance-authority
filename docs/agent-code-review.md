@@ -1,12 +1,10 @@
 # Review a change against what the code did
 
-A review has the diff, and the diff is the one thing that cannot show which
-tests ran the changed lines. Two readings answer that from the same change
-set: the [execution record](execution-record.md) records which named cases
-covered each changed region, and composition counts how many of the subjects
-it affected are one decision. Both join a change set against what a run
-recorded at **one revision**, with no baseline anywhere in them, which is why
-an agent holding a patch can ask both before it forms an opinion.
+The diff shows what changed. To find which tests ran those lines, ask the
+[execution record](execution-record.md) for the cases that covered each changed
+region. For a UI change, [composition](composition.md) groups the affected
+subjects so you can review one shared change together. You can ask both
+questions about a single revision before accepting a visual baseline.
 
 ## What a review is asked, and what a diff can answer
 
@@ -45,19 +43,21 @@ reach the subject where that same component was expected to move and did not.
 Grouping is not a convenience here. It is what makes the exception visible at
 all.
 
-Both readings work on a single revision. That matters at review time more than
-it sounds: a branch you have been handed usually has no accepted baseline,
-nothing of it has been through the pipeline yet, and a comparison against a
-previous revision would answer a question you are not asking — you already know
-what changed, you are holding the diff. What you do not have is what the code
-*did*. The record and the run both answer that from the commit in front of you,
-which is why an agent can ask them the moment a patch exists rather than after
-somebody accepts something.
+Check which revision each reading describes. The patch alone gives you
+neither the tests that ran your edit nor the subjects it affected. Use a
+recording of the edited code for the first question and a visual run on that
+revision for the second.
 
 ## Ask the record what covered the change
 
+For named tests you need [test-level coverage](test-level-coverage.md).
+A run that records cases writes their index into `coverage.bin` alongside
+the file data. Vitest and Rstest in browser mode record by file, and
+`mode: 'loads'` records only module loads. Neither can name the case that
+ran a changed branch.
+
 ```bash
-variance covering --since main
+npm exec -- variance covering --since main
 ```
 
 ```text
@@ -100,12 +100,6 @@ over, and when their run landed, in one of three lines:
 Record on the change before you trust its cases: only the first line says they
 ran your code.
 
-This reading needs [test-level coverage](test-level-coverage.md) — the same
-recording with a case axis, which every run wrapped in `withTestSelection`
-writes beside the file-grain [record](execution-record.md). The file-grain
-record alone answers which test *files* covered a module and cannot name a
-case.
-
 ## Ask the run which of the changes are one change
 
 When the change updated pixels, the second reading is
@@ -113,8 +107,8 @@ When the change updated pixels, the second reading is
 this commit instead of to their baselines.
 
 ```bash
-variance ask composition
-variance ask composition --component Chip
+npm exec -- variance ask composition
+npm exec -- variance ask composition --component Chip
 ```
 
 For everything affected, composition checks whether an edited file, a moved
@@ -178,7 +172,7 @@ paste its output under what you wrote; an agent appends it to the file it
 passes to `gh pr create --body-file`:
 
 ```bash
-variance review --since origin/main --format handover
+npm exec -- variance review --since origin/main --format handover
 ```
 
 ```markdown

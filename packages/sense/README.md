@@ -309,8 +309,9 @@ what an install moved and what the harness rests on, are `beyondReach` and
 
 ## Where the snapshot lives, and when it is rebuilt
 
-`withTestSelection` writes outside your checkout by default: the coverage data
-a run records is operational state rather than source.
+`withTestSelection` writes coverage data as operational state, not source. By
+default the cache is `node_modules/.cache/variance-authority` inside the
+checkout; a clean install or ignored-file cleanup can remove it.
 
 ```text
 <cache>/test-selection/<digest>/coverage.bin
@@ -411,10 +412,11 @@ A changed file selects by how the snapshot records it.
   keeps its preconditions and `/// <depends>` edges, and is listed in `ignored`.
   A module that declares it answers by its own row, and one with no row as
   any unmeasured file does: by its importers, or declined. A
-  unit suite under jsdom paints nothing, so `ignore: ['**/*.css', '**/*.png']`
-  keeps a changed stylesheet from selecting every test that imports the
-  component. `variance select` passes the `ignore` list of the suite it reads,
-  from `variance.config.json`.
+  unit suite under jsdom paints nothing, but its assertions may still read
+  class names or asset values. Ignore a specific stylesheet or image only after
+  checking that its contents cannot affect that suite, for example when its
+  transform replaces that file with a fixed stub. `variance select` reads the
+  selected suite's `ignore` list from `variance.config.json`.
 
 Each changed file is first read from both of its texts, and the verdict decides
 what is charged, as [running less of the
@@ -2805,8 +2807,9 @@ which is whatever the host schedules, and where the per-case bracket goes.
 | Storybook | the story | the story, which is already the subject the preview shows |
 | Your runner, through `/runner` | the test file you observe | none: you call `observer.case` around each case |
 
-None of the five seams requires the project to change a runner option for the
-case axis, and every host writes the index beside its snapshot.
+None of the five seams requires a runner option to record cases. A host that
+records cases writes the case index into the same coverage record as the
+file-level snapshot.
 
 Two answers are properties of the record rather than of a host, so they read the
 same under every host:

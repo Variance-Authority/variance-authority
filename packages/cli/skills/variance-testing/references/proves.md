@@ -65,11 +65,12 @@ The command is the asker's: one that runs more than the asked tests judges
 every break by those tests too. Before the breaks that get a run of their
 own, one run serves every file a break is planned in with a throw first thing
 in the function around each region a break is planned in, or in the module
-where no function holds the region, so each test fails inside its own run. A test that still passes,
-because it expects a throw or the code it calls catches one, leaves the canary
-saying nothing: no survivor is vouched for, and every break is judged all the
-same. So does a canary run that could not start, whose files no process read, or that
-ran to its deadline, and the answer says so under its rows.
+where no function holds the region. Check that the intended tests fail.
+A test can pass because it expects a throw or the code it calls catches
+one. The canary is also inconclusive if it cannot start, no process
+reads the files or the run times out. Check the message below the rows.
+The command still judges individual breaks, but a survivor needs
+independent verification in these cases.
 
 ## What each row says
 
@@ -137,6 +138,11 @@ run and at least two seconds. `not broken` names why a region was left alone: it
 changed since the recording, the record holds no one region at its lines, or no
 process the command started read the file, which happens when a bundler or the
 browser reads it rather than Node. The breaks past the cap are counted on a
-line of their own. A fine break no test of the file proved, or a whole region's
-break none failed under, is one the file does not protect; it is the file's
-answer, so a test of another file may.
+line of their own.
+
+Treat a `survived` row as a candidate only when the canary worked, the
+test reached the break and the run recorded a pass. Check that the break
+changes behavior a caller can observe. Before concluding that the file
+misses it, check the other tests' outcomes too. A missing verdict, a timeout
+or a break no test reached leaves the question open. A test in another
+file can still detect the change.

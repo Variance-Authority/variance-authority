@@ -120,6 +120,20 @@ describe('variance ask over a Java type its own package names without an import'
     expect(search.out.indexOf(`Area [class] — the repository · ${SHAPES}/Area.java:3`)).toBeGreaterThan(kept);
   });
 
+  it('reads the lines of a file of its package as a consumer of a class without `public`, and tells a file of another package that none names it', async () => {
+    const plot = 'lib/src/main/java/org/example/plot/Plot.java';
+    checkout({ ...OWN_PACKAGE, [plot]: 'package org.example.plot;\n\npublic class Plot {\n    String label = "Area";\n}\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const inside = await run(['ask', 'uses', '--name', 'Area', '--consumer', `${SHAPES}/Rect.java`]);
+    expect(inside.code).toBe(EXIT_CLEAN);
+    expect(inside.out).toContain(`\`Area\` from ${SHAPES}/Area.java:3 in ${SHAPES}/Rect.java:\n  4: public double area(double w, double h) { return Area.of(w, h); }\n`);
+
+    const outside = await run(['ask', 'uses', '--name', 'Area', '--consumer', plot]);
+    expect(outside.code).toBe(EXIT_CLEAN);
+    expect(outside.out).toContain(`No indexed line of ${plot} names \`Area\`, declared at ${SHAPES}/Area.java:3, so only its package can name it.`);
+  });
+
   it('lists the file of its package that extends a public interface, which stays exported', async () => {
     checkout(OWN_PACKAGE);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
@@ -133,8 +147,12 @@ describe('variance ask over a Java type its own package names without an import'
 
 const STATIC_WILD = 'app/src/main/java/q/StaticWild.java';
 const NESTED_WILD = 'app/src/main/java/q/NestedWild.java';
+const PACKAGE_WILD = 'app/src/main/java/q/PackageWild.java';
+const NAMED_WILD = 'app/src/main/java/q/NamedWild.java';
+const BARE_WILD = 'app/src/main/java/q/BareWild.java';
+const MEMBER_WILD = 'app/src/main/java/q/MemberWild.java';
 
-/** Two on-demand imports of a type's members, which are not packages. */
+/** Two on-demand imports of a type's members, which are not packages, and three of a package. */
 const ON_DEMAND = {
   'settings.gradle': "include 'lib', 'app'\n",
   'lib/build.gradle': "plugins { id 'java' }\n",
@@ -144,6 +162,11 @@ const ON_DEMAND = {
     'package p;\n\npublic final class Limits {\n    public static final class PagedReadLimits {\n        public static final int MAX_PAGE = 100;\n    }\n}\n',
   [STATIC_WILD]: 'package q;\nimport static p.Units.*;\nclass StaticWild { int n = toCm(3); }\n',
   [NESTED_WILD]: 'package q;\nimport p.Limits.*;\nclass NestedWild { int n = PagedReadLimits.MAX_PAGE; }\n',
+  'lib/src/main/java/r/Limits.java': 'package r;\n\npublic final class Limits {}\n',
+  [PACKAGE_WILD]: 'package q;\nimport p.*;\nclass PackageWild {\n    Units units;\n    Units other() { return units; }\n}\n',
+  [NAMED_WILD]: 'package q;\nimport p.*;\nimport r.Limits;\nclass NamedWild {\n    Limits limits;\n}\n',
+  [BARE_WILD]: 'package q;\nimport p.*;\nclass BareWild {\n    String name;\n}\n',
+  [MEMBER_WILD]: 'package q;\nimport p.Units.*;\nclass MemberWild {\n    String name;\n}\n',
 };
 
 describe('variance ask over an on-demand import of a Java type', () => {
@@ -167,6 +190,36 @@ describe('variance ask over an on-demand import of a Java type', () => {
     const { code, out } = await run(['ask', 'uses', '--name', 'Units']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toMatch(new RegExp(`^${STATIC_WILD.replaceAll('.', '\\.')}:2\\b`, 'm'));
+  });
+
+  it('lists a package import on demand for the type its body names, and not for a type it does not name or imports by name', async () => {
+    checkout(ON_DEMAND);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const units = await run(['ask', 'uses', '--name', 'Units']);
+    expect(units.code).toBe(EXIT_CLEAN);
+    expect(units.out).toMatch(new RegExp(`^${PACKAGE_WILD.replaceAll('.', '\\.')}:4; used on lines 4, 5$`, 'm'));
+    expect(units.out).not.toContain(BARE_WILD);
+    expect(units.out).not.toContain(NAMED_WILD);
+
+    const own = await run(['ask', 'uses', '--name', 'Limits', '--file', 'lib/src/main/java/p/Limits.java']);
+    expect(own.code).toBe(EXIT_CLEAN);
+    expect(own.out).not.toContain(NAMED_WILD);
+    expect(own.out).not.toContain(BARE_WILD);
+
+    const named = await run(['ask', 'uses', '--name', 'Limits', '--file', 'lib/src/main/java/r/Limits.java']);
+    expect(named.code).toBe(EXIT_CLEAN);
+    expect(named.out).toMatch(new RegExp(`^${NAMED_WILD.replaceAll('.', '\\.')}:3\\b`, 'm'));
+  });
+
+  it('lists an on-demand import of a type for its import line alone, not for a name its body uses', async () => {
+    checkout(ON_DEMAND);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'Units']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toMatch(new RegExp(`^${MEMBER_WILD.replaceAll('.', '\\.')}:2$`, 'm'));
+    expect(out).not.toContain(`${MEMBER_WILD}:4`);
   });
 });
 

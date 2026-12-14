@@ -6,8 +6,8 @@ Record, that makes the record they read:
 
 | Gear | Reads | Commands |
 |---|---|---|
-| **Fast** | what is known without a run: the diff, the code, the source index | `git diff`, the source, `variance ask symbol\|uses\|search`, `variance select` |
-| **Smart** | what a run recorded: which cases ran which lines, at which commit, and what the last runs found, a flake told apart from a change | `variance covering`, `variance coverage`, `variance review`, `variance ask` about a run ([ask a run](ask-a-run.md)) |
+| **Fast** | what is known without a run: the diff, the code, the source index | `git diff`, the source, `variance ask symbol\|uses\|search`, `variance reach --since <ref>` |
+| **Smart** | what a run recorded: which cases ran which lines, at which commit, and what the last runs found, a flake told apart from a change | `variance select`, `variance covering`, `variance coverage`, `variance review`, `variance ask` about a run ([ask a run](ask-a-run.md)) |
 | **Deep** | one story per named case: the functions it called, in order, and the branches it took | `variance story`, on at most three tests ([story](story.md)) |
 | **Record** | nothing: it is a normal recorded run, and it writes the record Smart reads | the project's own runner, wrapped as [producers](producers.md) says |
 
@@ -71,11 +71,10 @@ beside `refused` and `reason`.
   run those cases under `VARIANCE_AUTHORITY_STORY=1`, then read each with
   `variance story` ([story](story.md)).
 - **Record what the gap names when the record is missing, stale or older than
-  the file.** That is a normal recorded run of the files it names; for a new
-  file, the test files selection runs for it; for no record,
-  the mainline's record fetched. Never a story, and never the whole suite
-  over a record that exists unless selection runs it. A story of a test
-  over text the record no longer has answers a question about another file.
+  the file.** Run the files the gap names with recording enabled. For a new
+  file, follow the gap's selection and reach steps. With no record, fetch
+  the mainline record if the suite uses the share. Otherwise configure the
+  producer and record the suite. An older story describes different code.
 - **Skip a gear only when its record cannot have the answer.** The source index
   cannot say which case ran a line, so that is Smart; the record cannot say
   which values a function was handed or in what order it ran, so that is Deep.

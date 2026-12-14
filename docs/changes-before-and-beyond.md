@@ -188,17 +188,19 @@ to an entry point runs the suite whole.
 
 ## What a suite ignores
 
-The opposite case is a file a suite imports but that cannot change any of its
-results. A unit test that imports a component also imports its stylesheet and
-its icons, but jsdom paints nothing, so a changed `.css` or `.png` leaves every
-assertion where it was. The graph still reaches each test that imports the
-component. List those files in the suite's `ignore`, as globs from the
-repository root:
+Ignore a file only if changing it cannot affect this suite. Even under
+jsdom, a test can read a CSS module export, check a computed style, snapshot
+a class name or assert on an image URL. Check how imports are transformed
+and what the application and tests read before excluding an asset.
+
+Suppose the unit suite substitutes fixed values for two imports regardless
+of their contents, while the stories use the real files. List just those
+paths in the unit suite's `ignore`, relative to the repository root.
 
 ```json
 {
   "suites": {
-    "unit": { "kind": "unit", "ignore": ["**/*.css", "**/*.png"] },
+    "unit": { "kind": "unit", "ignore": ["src/card.css", "src/card.png"] },
     "stories": { "kind": "visual" }
   }
 }

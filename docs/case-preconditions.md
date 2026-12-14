@@ -54,7 +54,7 @@ Record the suite with [test-level coverage](test-level-coverage.md), and
 `variance covering` answers which tests ran `total`, and in which state:
 
 ```bash
-variance covering --file src/checkout/total.ts --function total
+npm exec -- variance covering --file src/checkout/total.ts --function total
 ```
 
 ```text
@@ -154,7 +154,7 @@ The test does not need a second description of what its helpers already did.
 `--where` keeps only the covering tests that ran under a precondition:
 
 ```bash
-variance covering --file src/checkout/total.ts --function total --where mocks:prices=discounted
+npm exec -- variance covering --file src/checkout/total.ts --function total --where mocks:prices=discounted
 ```
 
 ```text
@@ -228,7 +228,7 @@ test that says the discount is on without setting the flag shows the gap:
 the test said, and takes the same forms:
 
 ```bash
-variance covering --file src/checkout/total.ts --function total --read flags:discount=true
+npm exec -- variance covering --file src/checkout/total.ts --function total --read flags:discount=true
 ```
 
 ```text
@@ -245,7 +245,7 @@ together keep the cases where both hold. So the cases whose claim never reached
 the code are one question:
 
 ```bash
-variance covering --file src/checkout/total.ts --function total --where flags:discount=true --read flags:discount=false
+npm exec -- variance covering --file src/checkout/total.ts --function total --where flags:discount=true --read flags:discount=false
 ```
 
 ## Reference

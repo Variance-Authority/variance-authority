@@ -1,10 +1,11 @@
 # Where you are, and what runs here
 
-Four questions answer where code sits and what runs it. They read the source
-index `variance index` publishes and the latest test-selection recording, and
-they need no run and no config. `variance ask` with no question prints each
-one's arguments and what it answers; this page says which to ask and how to read
-the answer. Run them from the checkout you are asking about.
+Run `variance ask` from the checkout you are asking about. With no question
+it lists the arguments for each one. Source questions use the index
+published by `variance index`. To ask what a test ran, you also need a
+recording with the relevant case data. `containment` reads Git history and
+`concurrent` checks worktrees and, when available, open pull requests.
+The questions read existing evidence without starting a test run.
 
 | You have | Ask |
 |---|---|
