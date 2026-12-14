@@ -74,6 +74,11 @@ reads the files or the run times out. Check the message below the rows.
 The command still judges individual breaks, but a survivor needs
 independent verification in these cases.
 
+Rust regions stay unjudged by `proves`. To check a Rust break, apply the edit
+in a clean checkout and replay the recorded case with `cargo test` and the
+target from the original run. Include the other covering cases when checking
+whether the break survives.
+
 ## What each row says
 
 Each row names one break and shows how many of its candidate tests failed or

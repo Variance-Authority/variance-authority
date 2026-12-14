@@ -52,6 +52,16 @@ describe('`variance cargo` on a crate that declares one suite', () => {
     expect(recorded).toBe(EXIT_CLEAN);
   });
 
+  it('reports the recorded Rust case with a plain Cargo replay when break planning is unavailable', async () => {
+    expect(recorded).toBe(EXIT_CLEAN);
+    const args = ['proves', '--file', 'src/lib.rs', '--name', 'tests::adds', '--source', 'src/lib.rs', '--function', 'add'];
+    const { code, out, err } = await run([...args, '--', 'cargo', 'test', 'tests::adds', '--', '--exact']);
+    expect([code, err]).toEqual([EXIT_CLEAN, '']);
+    expect(out).toContain('tests::adds');
+    expect(out).toContain('not broken: Rust break planning is unavailable');
+    expect(out).toContain('`cargo test`');
+  }, 120_000);
+
   it('names for `add` exactly the tests that ran it', async () => {
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     const { code, out } = await run(['covering', '--file', 'src/lib.rs', '--function', 'add']);

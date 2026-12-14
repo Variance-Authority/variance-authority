@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkoutPath } from '../checkout-path.js';
 import { digestString } from '../digest.js';
+import { languageFor, parseWay } from '../files.js';
 import type { NativeJourneyCase } from '../native-journeys.js';
 import caseBreaks from '../test-selection/case-breaks.cjs';
 import { CACHE_VARIABLE, configuredCacheRoot } from '../test-selection/cache-layers.js';
@@ -173,9 +174,11 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     return { refused: `the recording holds no region ${source === undefined ? '' : `of ${source} `}that a test of ${file} entered` };
   }
   const cuts = new Map<string, Cut | undefined>();
+  const files = new Set(all.map(({ region }) => region.file));
+  const rust = new Set([...files].filter((file) => languageFor(parseWay(file)) === 'rust'));
   for (const { mode, region } of all) {
     const key = `${mode}\0${region.file}`;
-    if (mode !== undefined && !cuts.has(key)) cuts.set(key, await cutOf(root, region.file, mode));
+    if (mode !== undefined && !rust.has(region.file) && !cuts.has(key)) cuts.set(key, await cutOf(root, region.file, mode));
   }
   const record = performance.now() - begun;
 
@@ -192,6 +195,10 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const plans: Plan[] = [];
   for (const each of all) {
     const { region, identity, mode } = each;
+    if (rust.has(region.file)) {
+      unbroken({ each, region }, 'Rust break planning is unavailable. Replay the edited source with `cargo test`.');
+      continue;
+    }
     const cut = mode === undefined ? undefined : cuts.get(`${mode}\0${region.file}`);
     const reason =
       mode === undefined ? 'its recording was made by probes this build does not cut, so no region of the file can be matched to it'
