@@ -15,6 +15,16 @@ import { CASE_SCOPE } from '../test-selection/cases.js';
 import { nearestOwning } from '../instrument/spliced.js';
 import type { FineOperator, FineSite } from './fine-break.js';
 
+/**
+ * The file parsed in the dialect the region walk reads it in: JSX on for `.js`,
+ * `.mjs` and `.cjs`, where most React components written in JavaScript live,
+ * and the extension's own dialect otherwise. `dialect` in the instrument crate
+ * holds the rule, so a region the walk names is a function this parse finds.
+ */
+export function parseRead(path: string, text: string): ReturnType<typeof parseSync> {
+  return parseSync(path, text, /\.[cm]?js$/.test(path) ? { lang: 'jsx' } : {});
+}
+
 /** One way a whole region is broken. */
 export type RegionOperator = 'returnsNothing' | 'skipped' | 'alwaysTaken';
 
@@ -96,7 +106,7 @@ function firstNode<T>(program: unknown, found: (node: object) => T | undefined):
  */
 const emptied = (source: string, path: string, { kind, start, end }: BrokenSpan, newlines: string): string | undefined => {
   if (kind !== 'function') return source[start] === '{' ? `{${newlines}}` : `;${newlines}`;
-  const body = bodyOf(parseSync(path, source).program, start, end);
+  const body = bodyOf(parseRead(path, source).program, start, end);
   if (body === undefined) return undefined;
   const head = source.slice(start, body.start);
   const rest = newlines.slice(head.split('\n').length - 1);
@@ -112,7 +122,7 @@ export function breakText(path: string, source: string, span: BrokenSpan, operat
   const text = operator === 'alwaysTaken' ? taken(source, span) : spanBroken(path, source, span);
   if ('reason' in text) return text;
   if (text.text === source) return { reason: operator === 'alwaysTaken' ? 'its condition takes it already, so taking it always changes nothing' : 'it is empty already, so breaking it changes nothing' };
-  return parseSync(path, text.text).errors.length === 0 ? text : { reason: 'the break does not parse' };
+  return parseRead(path, text.text).errors.length === 0 ? text : { reason: 'the break does not parse' };
 }
 
 function spanBroken(path: string, source: string, span: BrokenSpan): { text: string } | { reason: string } {
@@ -166,7 +176,7 @@ export function around(start: number, end: number, before: string, after: string
  * `breakText`, only a run whose switch says what it reached can read it.
  */
 export function switchedText(path: string, source: string, switched: readonly SwitchedBreak[]): { text: string; made: readonly (string | true)[] } {
-  const program = parseSync(path, source).program;
+  const program = parseRead(path, source).program;
   const statements = statementStarts(program, 'ExpressionStatement');
   const made: (string | true)[] = [];
   const kept: (readonly Insertion[])[] = [];
@@ -201,7 +211,7 @@ function statementStarts(program: unknown, type?: string): ReadonlySet<number> {
  * `(` there can join the line before, which the parse says and no token does.
  */
 function aloneOf(path: string, source: string, inserted: readonly Insertion[], statements: ReadonlySet<number>): readonly Insertion[] | string {
-  const parsed = parseSync(path, applied(source, inserted));
+  const parsed = parseRead(path, applied(source, inserted));
   if (parsed.errors.length > 0) return 'the break does not parse behind its switch';
   const opened = inserted.filter(({ side, at }) => side === 'open' && statements.has(at)).map(({ at }) => at);
   if (opened.length === 0) return inserted;
@@ -219,7 +229,7 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
  * inserted, so every line stands where the recording placed it.
  */
 export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): string {
-  const program = parseSync(path, source).program;
+  const program = parseRead(path, source).program;
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
   // A function the module also calls as it loads throws only once its test is running: a throw at load fails the
   // runner's whole file before any case, and records none. Where no seam installed the case scope, it throws as entered.
