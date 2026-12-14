@@ -143,6 +143,40 @@ pub fn probe_recipe(entries: bool) -> String {
     recipe(if entries { Mode::Entries } else { Mode::Presence })
 }
 
+/// The options `oxc-parser` reads a file with to parse it as the walk does.
+#[napi(object)]
+pub struct ParseDialect {
+    /// `js`, `jsx`, `ts`, `tsx` or `dts`.
+    pub lang: String,
+    /// `script`, `module`, `unambiguous` or `commonjs`.
+    pub source_type: String,
+}
+
+/// The dialect the walk reads `file` in (`dialect`), spelled as `oxc-parser`'s
+/// options, so a parse in JavaScript finds the regions the walk names; `None`
+/// for an extension the walk does not read.
+#[napi(js_name = "parseDialect")]
+pub fn parse_dialect(file: String) -> Option<ParseDialect> {
+    let read = variance_sense_instrument::native::dialect(&file)?;
+    let lang = match (read.is_typescript_definition(), read.is_typescript(), read.is_jsx()) {
+        (true, _, _) => "dts",
+        (false, true, true) => "tsx",
+        (false, true, false) => "ts",
+        (false, false, true) => "jsx",
+        (false, false, false) => "js",
+    };
+    let source_type = if read.is_commonjs() {
+        "commonjs"
+    } else if read.is_module() {
+        "module"
+    } else if read.is_script() {
+        "script"
+    } else {
+        "unambiguous"
+    };
+    Some(ParseDialect { lang: lang.into(), source_type: source_type.into() })
+}
+
 /// A cut test file, the `mappings` of the map back to the text it was handed,
 /// and the `[line, column, length]` shifts they were made from.
 #[napi(object)]

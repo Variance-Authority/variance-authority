@@ -181,6 +181,8 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   probeHeader(module: string, count: number): string;
   /** The instrumenter crate's `recipe()` for `presence`, or for `entries`. */
   probeRecipe(entries: boolean): string;
+  /** The options `oxc-parser` reads `file` with to parse it in the walk's dialect, or `null` for an extension the walk does not read (`native/src/instrument.rs`). */
+  parseDialect?(file: string): { readonly lang: 'js' | 'jsx' | 'ts' | 'tsx' | 'dts'; readonly sourceType: 'script' | 'module' | 'unambiguous' | 'commonjs' } | null;
   /**
    * The test file with a cut before each statement of its test and hook
    * bodies, the `mappings` back to `source` and the `[line, column, length]`
