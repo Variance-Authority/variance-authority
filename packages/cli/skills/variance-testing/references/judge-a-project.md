@@ -131,8 +131,13 @@ to find the build it loads.
 **A candidate counts when** the exact source edit changes something a caller
 can see and passes every test file of its layer that `covering --line --suite`
 names for the edited lines. Ask once for each suite of that kind. Read the full
-file list with `--format json` or follow every page of the text output. Name the
-test file and case that reached the edit and passed.
+file list with `--format json` or follow every page of the text output.
+
+Start a [findings row](#7-the-report) when you choose the case. Write its test
+path and exact title or ID. Fill in the source path and line, literal edit,
+and commands and results as you replay the baseline, the reach checks and the
+edit. If a script calls the runner, record the command with its resolved file
+and case arguments alongside the result.
 
 In the throwaway copy, use the project's own runner with the Variance wrap
 removed. When it reads built or served code, use the project's normal build or
@@ -161,10 +166,6 @@ serve steps for each source version and check that the runner uses that version.
 Use these steps for hand breaks and `proves` survivors. Mark the candidate
 not judged when a baseline-passing case drops out or the exact edit or its
 reach could not be established.
-
-When a break counts, record its source file and line, the exact text before
-and after the edit, and the commands and results for the baseline, the reach
-check and the edited run. Keep that replay with the named case.
 
 ## 5. Which inputs did no test hand over?
 
@@ -230,14 +231,17 @@ Include both tables in the report you give the reader.
   | Test path and exact case title or ID | Source path and line | Exact before and after text or missing input | Commands and results | Other layers |
   |---|---|---|---|---|
 
-  Include a break or missing input once question 6 marks it Confirmed.
-  Use the case title or ID the runner prints. For a break, give the literal
-  before and after text and the exact commands and results for the baseline,
-  the reach checks and the edited run. When findings share a command, give it
-  once in the report and name its file and case arguments in each finding's row.
-  For a missing input, name the line that treats it differently, a case that
+  Copy each complete findings row into the report once question 6 marks it
+  Confirmed. For a missing input, record its distinguishing line, a case that
   ran it without that input, and the commands and observations for each layer.
   Give question 6's verdict and its evidence in the last column.
+
+  Before handing over, read each row across. The reader needs the test path
+  and exact case title or ID, the source path and line, the literal edit or
+  missing class, and the commands and results in the report. When findings
+  share a command, give it once with its full arguments and refer to it in
+  each row. Give any differing case filter in its row. Fill any empty field
+  from the replay notes.
   Keep a candidate marked Held elsewhere or *Does a test notice?* beside the
   place it concerns, with that mark and the evidence for it. Put a source
   line with no named case under code no test ran when no case called into it,
