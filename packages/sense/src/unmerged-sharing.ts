@@ -8,13 +8,33 @@
 
 import type { LineRange } from './test-selection/diff-lines.js';
 
+/**
+ * How the forge that listed a proposal names it: its CLI, its noun, the sigil
+ * before its number, and how a cut file list is said. Set by whoever lists the
+ * proposal and carried onto its place unread.
+ */
+export interface ProposalWords {
+  readonly cli: string;
+  readonly noun: string;
+  readonly sigil: string;
+  readonly cut: string;
+}
+
+/** An open pull or merge request, with the words of the forge that listed it. */
+export interface ProposalPlace {
+  readonly kind: 'pull-request';
+  readonly number: number;
+  readonly branch: string;
+  readonly words: ProposalWords;
+}
+
 /** Where a change was seen: a worktree of this repository, or an open pull request. */
 export type UnmergedPlace =
   | { readonly kind: 'worktree'; readonly path: string; readonly branch?: string }
-  | { readonly kind: 'pull-request'; readonly number: number; readonly branch: string };
+  | ProposalPlace;
 
-/** Why a pull request was compared by the files its host lists. */
-export type FilesOnly = 'head-not-held' | 'lines-unread';
+/** Why a pull request was compared by the files its host lists: its head is not in this clone, git could not read its lines, or the host gave no head. */
+export type FilesOnly = 'head-not-held' | 'lines-unread' | 'head-not-given';
 
 /** What one other change shares with the asked one, each kind apart. */
 export interface Sharing {

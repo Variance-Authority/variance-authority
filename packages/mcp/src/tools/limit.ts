@@ -56,6 +56,9 @@ export function notShownPast(count: number, limit: number, spell: Spelling, rows
   return count > limit ? [notShown(count - limit, spell, rows)] : [];
 }
 
+/** `offset` as every paged question's schema says it, once: the answer names the next page itself. */
+export const OFFSET_SCHEMA = { type: 'integer', minimum: 0, description: 'Rows to skip; 0 when not said.' } as const;
+
 /** One page of an ordered list: `limit` rows after the first `offset`. */
 export interface Page {
   readonly offset: number;

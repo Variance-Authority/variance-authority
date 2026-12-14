@@ -4,7 +4,8 @@ Run `variance ask` from the checkout you are asking about. With no question
 it lists the arguments for each one. Source questions use the index
 published by `variance index`. To ask what a test ran, you also need a
 recording with the relevant case data. `containment` reads Git history and
-`concurrent` checks worktrees and, when available, open pull requests.
+`concurrent` checks worktrees and, when a CLI here owns the mainline's host, open
+pull or merge requests.
 The questions read existing evidence without starting a test run.
 
 | You have | Ask |
@@ -16,8 +17,9 @@ The questions read existing evidence without starting a test run.
 | a test file or a folder, and the question of which tests run the same code | `test-composition --file <path>` |
 | one test, and the question of whether it does what its name says | `test-claims --file <test> --name <words>` |
 | one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
-| a history, and the question of how far its commits reached | `containment`, with `--after <date>` for another window than the last two weeks |
+| a history, and the question of how far its commits reached | `containment`, with `--after` and a date or a span such as `1w` for another window than the last two weeks |
 | files you plan to change, or a change in progress, and the question of which other unmerged work touches them | `concurrent` |
+| an area you are about to change, and the question of what landed on it lately | `landed --files <path>[:<a>-<b>]`, with `--after` and a date or a span such as `1w` for another window than the last two weeks |
 | a place, and the question of what it may import | `stack --from <path>` |
 | a suite that is slow, or cases near their limit | `slowest-tests`, scoped with `--from` or `--to`, `--over 3s` for cases that ran at least 3s |
 | a suite whose runner retries, and the question of which passes failed first | `retried-tests` |
@@ -243,7 +245,9 @@ a line missing from the answer may still have run there.
 ## `containment`
 
 How far the commits of a window reached across package boundaries, counted from
-`git log` over the first parents of `HEAD`. Each line is a count over its own
+`git log` over the first parents of `HEAD`. The window is `--after`, read as
+`landed` reads it: a date, or `1d`, `1w`, `1m` back from today, two weeks when
+not said. Each line is a count over its own
 denominator: the commits that touched one package, the commits that edited a
 test in another package, the same among commits that did and did not edit their
 own tests, and the commits that edited a test in a test-only tree. A commit with
@@ -261,10 +265,11 @@ there are no figures.
 
 Which other unmerged work touches the files you plan to change, or what the
 checkout's change touches: every other git worktree of the repository, committed and uncommitted, and every open
-pull request `gh` lists. Each change is its diff from its merge base with the
+pull request or merge request on the forge of the mainline's remote. Each change is its diff from its merge base with the
 mainline `covering --since` measures from — the share's, else the remote's head
-branch; the `docs_concurrent` tool, which cannot select one, always uses the
-remote's head branch and names it — with untracked files read as additions. A
+branch, the same for the `docs_concurrent` tool `variance serve` mounts — with
+untracked files read as additions. Where none is selected it refuses and says how
+to name one. A
 change that is both a worktree and a pull request is matched by branch for a
 pull request from this repository, else by head commit, and each place is read
 on its own: the worktree with its uncommitted edits, the pull request on its own
@@ -289,13 +294,87 @@ variance ask concurrent --files <path>:<first>-<last>,<path>
 
 Sharing a line is where two changes meet, not a conflict, and sharing nothing
 is a finding within what was read. A pull request whose head this clone does not
-hold is compared by its files only, and says so; such a comparison also says
-when `gh` listed as many files as it gives, 100, or listed them against another
-branch than the mainline. Without a merge base, or with an index git cannot
-read, a worktree is named as not read. With no `gh`, or none signed
-in, the worktrees still answer and the pull requests are named as not read.
+hold, or a merge request GitLab gives no head for, is compared by its files
+only, and says so; such a comparison also says when the files may be cut —
+`gh` lists at most 100 for one pull request, and GitLab may list fewer paths
+than a merge request changes — or were listed against another branch than the
+mainline. Without a merge base, or with an index git cannot read, a worktree is
+named as not read.
+
+The forge is read through its own CLI, which holds the login; variance stores
+no token and adds no setting. Only the proposals of the remote the mainline
+tracks are read: the remote the share names, else `origin`, which
+`docs_concurrent` always uses. Its host is that of its fetch URL, or of its push
+URL when it fetches from this machine, without case and with an HTTPS port kept.
+`gh` is asked first. It owns the host when it stores a token for it, or when
+the host is its own (`GH_HOST` when set, else github.com) and it holds a token
+there, as `GH_TOKEN` gives one; it lists up to 200 open pull requests, and
+`GH_REPO` does not change the repository read. Otherwise `glab` owns the host
+when it names it as its own (`GITLAB_HOST` when set, as a host or a URL, else
+its configured host, else gitlab.com) or stores a token for that host itself —
+its config's root token never counts. It lists up to 100 open merge requests,
+named `!<n>`, in one GraphQL query that asks only for each one's number,
+branches, head and paths. `glab` reads the host it names as its own without a
+login, so a public project there is read anonymously.
+
+The credential sent follows which host it is. On the CLI's own host it lists
+with its environment, so a token there — `GH_TOKEN`, or `GITLAB_TOKEN` for the
+host `GITLAB_HOST` names — is sent even when it also stores a login, as the CLI
+itself prefers. On any other host, owned by a token it stores for that host, it
+lists with its token variables left out, so it sends that token and never one
+the environment holds for another host — `GH_ENTERPRISE_TOKEN` or
+`GITLAB_TOKEN` included.
+
+When the CLI that owns the host fails, the worktrees still answer and its
+proposals are named as not read, with its exit and the first line it wrote to
+stderr, or that it timed out after 30 s. When no CLI here reads the host — each
+is not installed or stores no login for it — the answer names the host and says
+its open proposals are not read, with each CLI's reason; nothing failed. When
+the mainline's remote fetches from and pushes to a repository on this machine —
+a path, a Windows drive path or a `file://` URL — no CLI is asked: there are no
+open proposals to read. When this clone has no remote by that name, or no host
+can be read from its URL, as with a remote helper's `<transport>::<address>`,
+no CLI is asked either, and the open proposals are named as not read.
 Nothing is written: no index is refreshed, and no pull request's title or body
 is read.
+
+## `landed`
+
+What landed on an area over a window: some files or folders — a package is its
+folder — or the lines of one file (`--files <path>:<a>-<b>`).
+The window is `--after`, a date or `1d`, `1w`, `1m` back from today, two weeks
+when not said. It reads the mainline `concurrent` reads by first parents, so a
+merged pull request is one commit and its branch's own commits are not listed.
+
+It names the window, the mainline and the commit it stood at, then the runs of
+lines more than one commit of the window changed, with the commits, newest
+first; the commits; and the exported names those lines declare, read from the
+published source index. Lines are numbered as the checkout holds them: each
+commit's lines are carried through what changed since, and a line deleted since
+is not counted. A commit that only deleted lines wrote none: it is listed, and
+gives no region. Asked about lines, it is listed when the lines it deleted stood
+inside them or at their edge.
+
+`variance ask landed` also joins the record `covering --since` reads, suite by
+suite. It asks only about the lines the window's commits wrote, inside the
+asked lines — not a branch's own commits, nor an edit not committed — and reads
+each recorded region they fall in as `covering` reads its reach: reached by a
+case, with how many and the first two by name; reached by no case; or not known to be reached, with why.
+The record was written at one commit and the change spans many, so the join is
+a projection and says so, and the regions written by commits the record's
+commit does not hold are listed. That is ancestry alone: a run can record text
+before it is committed, so it does not say no case ran them. A suite with no record
+says why. The `docs_landed` tool reads no record, and says so.
+
+The answer is `complete`, or `partial` with the reason: a file the window moved
+in from another path, whose history before the move is not read; a checkout
+that does not hold a commit of the window, whose lines it cannot number surely; a
+later commit that rewrote lines beside a commit's own in one hunk, so which line
+replaced which is not known; a file git reads as binary, as a commit wrote it
+or as the checkout holds it, whose lines git does not place; lines a commit
+deleted where a later commit changed the lines around them, so whether they stood inside the asked lines is not known,
+and the commit is listed; or a shallow clone. It is evidence and no verdict: nothing is scored, and no test is asked
+for. Open proposals on the area are `concurrent`'s.
 
 ## `variance layers`: dependencies of entry packages
 

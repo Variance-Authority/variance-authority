@@ -153,6 +153,33 @@ export interface ChangeRead {
   readonly hunks: ReadonlyMap<string, readonly Hunk[]>;
 }
 
+/** A `-U0` diff read as a {@link ChangeRead}: its changed lines and its hunks, per file. */
+export function changeReadOf(diff: string): ChangeRead {
+  return { lines: changedLines(diff), hunks: hunksByFile(diff) };
+}
+
+/**
+ * The part of a change that wrote lines. A hunk that only removed lines wrote
+ * none, so it goes, and the lines it charged go with it; a file left with no
+ * hunk goes whole. Read whole, the gap such a hunk opens is charged to its
+ * neighbours, which would credit them with lines nobody wrote there. `-U0` hunks' old sides are disjoint, so a line lies in at
+ * most one hunk, and `lines` and `hunks` stay one reading of the same hunks.
+ */
+export function writtenOf(change: ChangeRead): ChangeRead {
+  const lines = new Map<string, readonly LineRange[]>();
+  const hunks = new Map<string, readonly Hunk[]>();
+  for (const [file, all] of change.hunks) {
+    const wrote = all.filter((hunk) => hunk.newCount > 0);
+    if (wrote.length === 0) continue;
+    const cut = all.filter((hunk) => hunk.newCount === 0);
+    const removedOnly = (range: LineRange): boolean =>
+      cut.some((hunk) => range.start >= hunk.oldStart && range.end <= hunk.oldStart + hunk.oldCount - 1);
+    hunks.set(file, wrote);
+    lines.set(file, (change.lines.get(file) ?? []).filter((range) => !removedOnly(range)));
+  }
+  return { lines, hunks };
+}
+
 /** A hunk, with the lines `changedLines` charged to it alone. */
 interface ChargedHunk {
   readonly hunk: Hunk;
@@ -202,7 +229,7 @@ function listedParts(diff: string, listed: ChangeRead): string {
 function inRecord(ranges: readonly LineRange[] | undefined, hunks: readonly ChargedHunk[], change: readonly Hunk[] | undefined, whole: readonly LineRange[]): readonly LineRange[] {
   if (change === undefined || change.length === 0) return whole;
   if (ranges !== undefined && hunks.length === 0) return ranges;
-  const written = hunks.filter(({ hunk }) => change.some((other) => meet(hunk, other))).flatMap(({ lines }) => lines);
+  const written = hunks.filter(({ hunk }) => change.some((other) => hunksMeet(hunk, other))).flatMap(({ lines }) => lines);
   const held = hunks.map(({ hunk }) => hunk);
   return [...written, ...change.flatMap((hunk) => carried(hunk, held))].sort((one, other) => one.start - other.start || one.end - other.end);
 }
@@ -210,7 +237,7 @@ function inRecord(ranges: readonly LineRange[] | undefined, hunks: readonly Char
 /** The lines the record holds that a hunk of the change stands on: a line a hunk from the record wrote has none, and a removal no such hunk met opens a gap there. */
 function carried(change: Hunk, hunks: readonly Hunk[]): readonly LineRange[] {
   if (change.newCount === 0) {
-    if (hunks.some((hunk) => meet(hunk, change))) return [];
+    if (hunks.some((hunk) => hunksMeet(hunk, change))) return [];
     const line = backThrough(hunks, change.newStart);
     return line === undefined ? [] : [gapAfter(line)];
   }
@@ -226,7 +253,7 @@ function carried(change: Hunk, hunks: readonly Hunk[]): readonly LineRange[] {
 }
 
 /** Whether two hunks' new sides share a line of the tree. A pure removal has no line, so its position meets what touches it. */
-function meet(one: Hunk, other: Hunk): boolean {
+export function hunksMeet(one: Hunk, other: Hunk): boolean {
   const [from, to] = [treeSpan(one), treeSpan(other)];
   if (one.newCount === 0 || other.newCount === 0) return from.start <= to.end && to.start <= from.end;
   return from.start < to.end && to.start < from.end;

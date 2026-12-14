@@ -1,6 +1,6 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { FileSet, Link, Tool, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
-import { entryPoints, nextPage, pageAt, pageOf, paged, refusalFor, spellingOf } from '@variance-authority/mcp/tools';
+import { entryPoints, nextPage, OFFSET_SCHEMA, pageAt, pageOf, paged, refusalFor, spellingOf } from '@variance-authority/mcp/tools';
 import { dispatchNotes, type NameHit } from '@variance-authority/sense';
 import { startPointNeeded } from './area.js';
 import { atLine, chainsEnd, ownSteps } from './format.js';
@@ -353,7 +353,7 @@ export const discover: Tool<unknown> = {
     'The files in every one of several sets, nearest first, each with the line that puts it in each ' +
     'set. A set is what a path imports (`from`) or what imports it (`to`), the files importing a ' +
     'module or name (`imports`), declaring a matching name (`declares`), or whose path matches ' +
-    '(`path`); several values of one operand are several sets. `except…` operands take files out, and ' +
+    '(`path`); several values of one operand are several sets. `exceptFrom` and each other `except…` operand take out what its operand keeps, and ' +
     '`text` keeps the files with a ripgrep match. `declares` and `imports` read the source index. Use docs_intersection to cross whole questions ' +
     'instead.',
   inputSchema: {
@@ -365,13 +365,13 @@ export const discover: Tool<unknown> = {
       declares: { type: 'string', description: 'A Rust `regex` (no lookaround or backreferences), case-insensitive; the files declaring a matching name. `export default function make()` declares `make`.' },
       path: { type: 'string', description: 'A regular expression over repo-relative paths.' },
       text: { type: 'string', description: 'A ripgrep pattern over the files the other operands kept.' },
-      exceptFrom: { type: 'array', items: { type: 'string' }, description: 'As `from`, taken out.' },
-      exceptTo: { type: 'array', items: { type: 'string' }, description: 'As `to`, taken out.' },
-      exceptImports: { type: 'array', items: { type: 'string' }, description: 'As `imports`, taken out.' },
-      exceptDeclares: { type: 'string', description: 'As `declares`, taken out.' },
-      exceptPath: { type: 'string', description: 'As `path`, taken out.' },
+      exceptFrom: { type: 'array', items: { type: 'string' } },
+      exceptTo: { type: 'array', items: { type: 'string' } },
+      exceptImports: { type: 'array', items: { type: 'string' } },
+      exceptDeclares: { type: 'string' },
+      exceptPath: { type: 'string' },
       limit: { type: 'integer', description: `Files to show, the rest counted; ${SHOWN} when not said.` },
-      offset: { type: 'integer', minimum: 0, description: 'Rows to skip, 0 when not said; an answer with more names the next.' },
+      offset: OFFSET_SCHEMA,
     },
     additionalProperties: false,
   },

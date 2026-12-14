@@ -158,6 +158,16 @@ export interface ToolInvocation<Subject> {
    */
   readonly root?: string;
   /**
+   * The mainline the host selected for this checkout: its tracking ref, such
+   * as `refs/remotes/origin/main`, and the remote it tracks.
+   *
+   * Selecting it reads the host's configuration, which a tool never sees, so
+   * the host decides once and every surface measures from the same line.
+   * Absent means the host selected none, and a tool that measures from the
+   * mainline refuses rather than reading a default of its own.
+   */
+  readonly mainline?: { readonly ref: string; readonly remote: string };
+  /**
    * The command a shell asks these tools through, such as `variance ask`, where
    * the host is a shell rather than the wire.
    *

@@ -17,20 +17,20 @@
 
 // compass: variance-authority.reach
 
-import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { DIFF_UNDECORATED, GIT_PLAIN } from './git-plain.js';
+import { DIFF_LINES, gitRead as git } from './git-plain.js';
 import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
-import { changedLines, gapAfter, type LineRange } from './test-selection/diff-lines.js';
+import { gapAfter, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
-import { changeInRecord, hunksByFile, placeThrough, type ChangeRead, type Hunk } from './test-selection/placed.js';
-import { sharingOf, together, type FilesOnly, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
+import { changeInRecord, changeReadOf, placeThrough, type ChangeRead, type Hunk } from './test-selection/placed.js';
+import { sharingOf, together, type FilesOnly, type ProposalPlace, type ProposalWords, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
 
 /** An open pull request as its host lists it: the commit at its head and the paths it changes. */
 export interface ListedPullRequest {
   readonly number: number;
   readonly branch: string;
-  readonly head: string;
+  /** The commit at its head; absent when the host gave none, as GitLab may: only its files are then compared. */
+  readonly head?: string;
   readonly files: readonly string[];
   /** True when the head is on another repository, a fork: its branch name says nothing about a branch here. */
   readonly crossRepository?: boolean;
@@ -38,6 +38,8 @@ export interface ListedPullRequest {
   readonly filesCut?: boolean;
   /** The branch it is to merge into, which the host lists `files` against. */
   readonly base?: string;
+  /** How the forge that listed it names it, carried onto its place. */
+  readonly words: ProposalWords;
 }
 
 /** One change read from git: its merge base with the mainline, the files it changed, and their old-side lines at that base. */
@@ -69,34 +71,22 @@ export interface UnmergedChanges {
   readonly apart: number;
   /** Worktrees git lists that could not be read, by path. */
   readonly unread: readonly string[];
-  /** Pull requests compared by a file list their host cut short, by number: they may share more than is said. */
-  readonly filesCut: readonly number[];
+  /** Pull requests compared by a file list their host cut short: they may share more than is said. */
+  readonly filesCut: readonly ProposalPlace[];
   /** Pull requests compared by a file list against a branch that is not the mainline, with that branch. */
-  readonly otherBase: readonly { readonly number: number; readonly base: string }[];
+  readonly otherBase: readonly { readonly place: ProposalPlace; readonly base: string }[];
 }
 
 /**
  * Plumbing, not `git diff`: the porcelain writes the index it refreshed against
  * the working tree whatever `GIT_OPTIONAL_LOCKS` says, and `diff-index` reads
  * the files without writing anything. A file whose stat alone moved is no change.
+ * From `base` to the working tree of the checkout git runs in.
  */
-const SHOWN = ['-p', ...DIFF_UNDECORATED, '--no-renames', '-U0'];
-
-/** From `base` to the working tree of the checkout git runs in. */
-const toFiles = (base: string): readonly string[] => ['diff-index', ...SHOWN, base];
+const toFiles = (base: string): readonly string[] => ['diff-index', ...DIFF_LINES, base];
 
 /** From `base` to the commit `head`. */
-const toCommit = (base: string, head: string): readonly string[] => ['diff-tree', '-r', ...SHOWN, base, head];
-
-function git(at: string, args: readonly string[]): string {
-  return execFileSync('git', [...GIT_PLAIN, ...args], {
-    cwd: at,
-    encoding: 'utf8',
-    maxBuffer: Infinity,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
-  });
-}
+const toCommit = (base: string, head: string): readonly string[] => ['diff-tree', '-r', ...DIFF_LINES, base, head];
 
 function real(path: string): string {
   try {
@@ -147,7 +137,7 @@ function worktreeChange(path: string, head: string, mainline: string): ReadChang
   // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
   const untracked = git(path, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']).split('\0').filter((file) => file !== '');
   const diff = [git(path, toFiles(base)), ...untracked.map((file) => added(path, file))].join('\n');
-  return { base, at: path, head, untracked, lines: changedLines(diff), hunks: hunksByFile(diff) };
+  return { base, at: path, head, untracked, ...changeReadOf(diff) };
 }
 
 /** A commit's change from its merge base, or `undefined` when this clone does not hold the commit. */
@@ -155,7 +145,7 @@ function commitChange(root: string, head: string, mainline: string): ReadChange 
   const base = mergeBase(root, head, mainline);
   if (base === undefined) return undefined;
   const diff = git(root, toCommit(base, head));
-  return { base, head, lines: changedLines(diff), hunks: hunksByFile(diff) };
+  return { base, head, ...changeReadOf(diff) };
 }
 
 const filesOf = (change: ReadChange): ReadonlySet<string> => new Set(change.lines.keys());
@@ -316,7 +306,14 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
     const sameRepository = pull.crossRepository !== true;
     const named = sameRepository ? byBranch.get(pull.branch) : undefined;
     if (named === undefined && (pull.head === head || (sameRepository && ownBranch !== undefined && pull.branch === ownBranch))) continue;
-    const place: UnmergedPlace = { kind: 'pull-request', number: pull.number, branch: pull.branch };
+    const place: ProposalPlace = { kind: 'pull-request', number: pull.number, branch: pull.branch, words: pull.words };
+    if (pull.head === undefined) {
+      // No commit to share with another: it is its own change, keyed by its number.
+      const read = { filesOnly: 'head-not-given' } as const;
+      if (named === undefined) byHead.set(`#${String(pull.number)}`, { place, read, pull, pulled: [] });
+      else named.pulled.push({ place, read, pull });
+      continue;
+    }
     const read = commits.get(pull.head) ?? pullChange(here, pull.head, mainline);
     commits.set(pull.head, read);
     const seen = named ?? byHead.get(pull.head);
@@ -325,8 +322,8 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
   }
 
   const sharing: Sharing[] = [];
-  const filesCut: number[] = [];
-  const otherBase: { number: number; base: string }[] = [];
+  const filesCut: ProposalPlace[] = [];
+  const otherBase: { place: ProposalPlace; base: string }[] = [];
   const isMainline = mainlineBranch(here, mainline);
   let apart = 0;
   for (const candidate of byHead.values()) {
@@ -336,9 +333,9 @@ export function unmergedChanges(root: string, mainline: string, pullRequests: ()
     const shared: Sharing[] = [];
     for (const { place, read, pull } of readings) {
       const against = readAgainst(here, mine, read, pull?.files ?? []);
-      if (against.filesOnly !== undefined && pull !== undefined) {
-        if (pull.filesCut === true) filesCut.push(pull.number);
-        if (pull.base !== undefined && !isMainline(pull.base)) otherBase.push({ number: pull.number, base: pull.base });
+      if (against.filesOnly !== undefined && place.kind === 'pull-request' && pull !== undefined) {
+        if (pull.filesCut === true) filesCut.push(place);
+        if (pull.base !== undefined && !isMainline(pull.base)) otherBase.push({ place, base: pull.base });
       }
       const one = sharingOf(mine.lines, [place], against.theirs, against.carried, against.filesOnly);
       if (one !== undefined) shared.push(one);
