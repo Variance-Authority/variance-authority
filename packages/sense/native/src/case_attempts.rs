@@ -51,9 +51,11 @@ pub(crate) fn attempt_readings(
     shape: &CaseShape<'_>,
     budget: usize,
 ) -> Result<Option<Vec<u8>>, String> {
+    let retried = split_here(run, retried);
     if retried.is_empty() {
         return Ok(None);
     }
+    let retried = retried.as_slice();
     let (attempts, cases) = attempt_run(run, retried);
     let lined: Option<Vec<bool>> = shape.lined.map(|lined| retried.iter().flat_map(|(row, tried)| tried.iter().map(|_| lined[*row as usize])).collect());
     let shape = CaseShape { readings: shape.readings, lined: lined.as_deref() };
@@ -62,6 +64,15 @@ pub(crate) fn attempt_readings(
         journey_format::encode(&attempts.tests, &extras, modules, sets, None)
     })?;
     case_readings_lay::attempts::section(&folded.bytes, &cases).map(Some)
+}
+
+/// The retried cases of `run` whose attempts this fold can read whole. A case a
+/// part journal claims reached code past a process boundary that only the run's
+/// own fold joins, so its attempts are left joined, as the record held them,
+/// rather than read without that code and compared as if it were all.
+fn split_here(run: &CaseRun, retried: &[(u32, Vec<Attempt>)]) -> Vec<(u32, Vec<Attempt>)> {
+    let crossed: HashSet<u32> = run.part_tests.iter().flatten().copied().collect();
+    retried.iter().filter(|(row, _)| !crossed.contains(row)).cloned().collect()
 }
 
 /// `run` with each attempt of a retried case as a case, and every other frame
@@ -122,10 +133,34 @@ fn attempt_run(run: &CaseRun, retried: &[(u32, Vec<Attempt>)]) -> (CaseRun, Vec<
 mod tests {
     use super::*;
     use crate::journey_journal::{FINISHED, STOPPED};
+    use std::path::PathBuf;
 
     #[test]
     fn a_case_that_settled_once_has_no_attempts_whatever_late_work_followed() {
         assert_eq!(attempts_of(&[3, 7], &[STOPPED, UNSETTLED]), None);
+    }
+
+    #[test]
+    fn a_retried_case_a_part_journal_claims_keeps_its_attempts_joined() {
+        let test = |id: &str| Test { id: id.into(), file: "a.test.ts".into(), name: id.into(), project: None, runner: None, settled: FINISHED, heard: None };
+        let run = CaseRun {
+            root: PathBuf::new(),
+            paths: Vec::new(),
+            tests: vec![test("served"), test("local")],
+            frame_tests: Vec::new(),
+            path_frames: Vec::new(),
+            wanted: HashSet::new(),
+            tests_by_file: HashMap::new(),
+            parts: vec![PathBuf::from("server.journal")],
+            journey_tests: HashMap::new(),
+            part_tests: vec![vec![0]],
+            part_wanted: HashSet::new(),
+            unclaimed: Vec::new(),
+            heads: Vec::new(),
+            detail: None,
+        };
+        let tried = vec![Attempt { settled: STOPPED, frames: vec![0] }, Attempt { settled: FINISHED, frames: vec![1] }];
+        assert_eq!(split_here(&run, &[(0, tried.clone()), (1, tried.clone())]), vec![(1, tried)]);
     }
 
     #[test]

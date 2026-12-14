@@ -431,7 +431,9 @@ record the order of what each attempt did, and the same command compares the
 stories. An attempt the runner gave up on at its timeout is not told from its
 retry: where the attempts were not kept apart, what the line names comes from
 the earlier runs alone, and no line is printed where those hold no run of
-each end. The attempts are kept apart where the runner lands its own run; a
+each end. A test whose run reached code past a process boundary, a server
+its requests reached, keeps its attempts joined the same way: that code is in
+none of them apart. The attempts are kept apart where the runner lands its own run; a
 record landed from shards by `variance journeys <shards…>` keeps their union, as before.
 
 The record also keeps the earlier runs of a case that ran again over the same
