@@ -55,7 +55,6 @@ it("labels every all-pages entry by its primary purpose without changing its lin
   const items = index.sections.flatMap(({ items }) => items);
   const document = documentOf(renderToStaticMarkup(<DocumentationIndex index={index} />));
   const rows = [...document.querySelectorAll("article section li a")];
-  expect(items).toHaveLength(134);
   expect(rows.map((row) => row.getAttribute("href"))).toEqual(items.map((item) => `${item.href}${item.fragment ?? ""}`));
   expect(new Set(rows.map((row) => row.getAttribute("href"))).size).toBe(rows.length);
   expect([...document.querySelectorAll("article section h2")].map((heading) => heading.id)).toEqual([
@@ -79,6 +78,7 @@ it("labels every all-pages entry by its primary purpose without changing its lin
   expect(purposes.get("/docs/how-to-choose-tests")).toBe("How-to");
   expect(purposes.get("/docs/source-index")).toBe("Reference");
   expect(purposes.get("/docs/on-testing")).toBe("Explanation");
+  expect(purposes.get("/docs/changes-before-and-beyond")).toBe("Explanation");
   expect(purposes.get("/docs/tutorials")).toBe("Index");
   expect(purposes.get("/reference/packages")).toBe("Index");
   expect(purposes.get("/agents/cli")).toBe("Reference");

@@ -2,10 +2,37 @@ import { describe, expect, it } from 'vitest';
 import * as navigation from '../site/app/navigation';
 import { PRODUCT_DOCUMENTS } from '../site/app/content/product-docs';
 import { routedDocument } from '../site/app/content/routed-docs';
+import { PACKAGE_DOCUMENTS } from '../site/app/content/package-docs';
+import { MARKDOWN, PUBLIC_MARKDOWN, linksIn } from './markdown';
 
 const paths = navigation.NAVIGATION_ITEMS.map(({ href }) => href);
 
 describe('the public documentation catalogue', () => {
+  it('resolves absolute site documentation links through the published routes', () => {
+    const routes = new Set([
+      ...paths,
+      ...PACKAGE_DOCUMENTS.map(({ name }) => `/reference/packages/${name}`),
+    ]);
+    const files = new Set([
+      ...PUBLIC_MARKDOWN,
+      ...MARKDOWN.filter((file) => /^packages\/cli\/skills\/.*\.md$/.test(file) || /^packages\/sense\/npm\/[^/]+\/README\.md$/.test(file)),
+    ]);
+    const checked: string[] = [];
+    const missing: string[] = [];
+    for (const file of files) {
+      for (const { target, line } of linksIn(file)) {
+        if (!target.startsWith('https://variance-authority.dev/')) continue;
+        const url = new URL(target);
+        if (!/^\/(?:docs|start|agents|reference)(?:\/|$)/.test(url.pathname)) continue;
+        const route = url.pathname.replace(/\/index\.md$/, '').replace(/\/$/, '') || '/';
+        checked.push(`${file}:${line} → ${route}`);
+        if (!routes.has(route)) missing.push(`${file}:${line} → ${target}`);
+      }
+    }
+    expect(checked.length).toBeGreaterThan(0);
+    expect(missing).toEqual([]);
+  });
+
   it('publishes each path once', () => {
     expect(new Set(paths).size).toBe(paths.length);
   });

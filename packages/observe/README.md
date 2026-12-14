@@ -181,7 +181,7 @@ candidate, inspect it, then write the reviewed raster and its metadata
 with `store.put(key, raster)`. The `Observation` describes the result
 without returning the raster itself.
 
-If a [CLI run produced the report](https://variance-authority.dev/docs/start#run-the-first-review-loop),
+If a [CLI run produced the report](https://variance-authority.dev/start#run-the-first-review-loop),
 use `variance accept` against that report and its files. A standalone
 observation cannot supply them.
 

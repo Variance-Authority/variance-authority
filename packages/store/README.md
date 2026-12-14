@@ -180,7 +180,7 @@ npm install --save-dev @variance-authority/cli
 variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
 ```
 
-Use a [reviewed CLI report](https://variance-authority.dev/docs/start#run-the-first-review-loop)
+Use a [reviewed CLI report](https://variance-authority.dev/start#run-the-first-review-loop)
 and name the ids you checked. `--all` tries every observation. A shape
 selects complete matching differences. Either selection can still leave
 refused subjects.

@@ -117,7 +117,7 @@ request records the approval separately, as `variance accept` does.
 curl -sS -X POST -H "Authorization: Bearer $VARIANCE_HISTORY_TOKEN" \
   -H 'content-type: application/json' \
   'http://127.0.0.1:7788/v1/approvals' \
-  -d '{"approvals":[{"project":"shop","subject":"checkout","run":"run-2","at":"2026-03-02T10:00:00.000Z","approver":"marina"}]}'
+  -d '{"approvals":[{"project":"shop","subject":"checkout","run":"run-2","at":"2026-03-02T10:00:00.000Z","by":"marina"}]}'
 ```
 
 Repeat the [churn query](#check-that-it-is-up). With only this example

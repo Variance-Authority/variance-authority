@@ -132,7 +132,7 @@ A successful promotion returns `unchanged` and explains the prior verdict.
 Both `changed` and `all` enable updates. Playwright's default `missing`
 leaves these baselines alone. Inspect the new `.webp` and `.json` in
 `.variance/baselines` and repeat the first command without an update.
-The assertion should pass. See the [worked Playwright review](https://variance-authority.dev/docs/start-playwright#review-accept-and-prove-the-rerun).
+The assertion should pass. See the [worked Playwright review](https://variance-authority.dev/start/playwright#review-accept-and-prove-the-rerun).
 
 Use an explicit `subjectId` for long-lived baselines. When it is omitted, the id
 comes from the test title path; renaming the test then produces `new` instead of

@@ -183,7 +183,7 @@ defaults to absent, which means the socket is the only gate.
 }
 ```
 
-After a [CLI run and review](https://variance-authority.dev/docs/start#run-the-first-review-loop),
+After a [CLI run and review](https://variance-authority.dev/start#run-the-first-review-loop),
 replace `Button/primary` with the id you checked. Acceptance writes through
 the configured endpoint.
 

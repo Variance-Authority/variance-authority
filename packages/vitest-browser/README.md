@@ -162,37 +162,24 @@ explicitly for any baseline you expect to keep.
 
 ## Run it and approve the first baseline
 
-These commands assume the example above is the only test in
-`SaveButton.test.tsx`. The first run should fail with
-`save-button/disabled: new` when there is no baseline.
-
-```bash
-npx vitest run SaveButton.test.tsx
-```
-
-Inspect the disabled button in the browser and check which tests ran.
-With the default plugin settings, `-u` takes a **fresh capture** and updates
-snapshots across the selected tests. Limit the command to the intended
-file and test name.
+Run the intended test and inspect the state before updating. With the default
+plugin settings, scope `-u` to the file and test you reviewed:
 
 ```bash
 npx vitest run SaveButton.test.tsx -t 'save button, disabled' -u
 ```
 
-**The update can still fail the assertion.** The plugin returns the verdict
-it saw before writing. Check the failure and inspect the new `.webp` and
-`.json` under `.variance/baselines`. If the files are missing or the state
-is wrong, investigate before committing. Verify the same test without `-u`.
+The update takes a **fresh capture** and may still fail the assertion because
+the plugin returns the original verdict. Inspect the written `.webp` and
+`.json` under `.variance/baselines`, then rerun the same test without `-u`:
 
 ```bash
 npx vitest run SaveButton.test.tsx -t 'save button, disabled'
 ```
 
-Expect `unchanged` and a passing assertion. An explicit plugin option
-overrides Vitest's flag. `accept: false` prevents promotion even with `-u`,
-and `accept: true` enables it even on a normal run. Remove that override
-before checking a baseline.
-See the [browser workflow](https://variance-authority.dev/docs/start-vitest-browser#run-the-first-review-loop) for the distinction from a CLI run.
+Expect `unchanged` and a passing assertion. An explicit `accept` option can
+override Vitest's flag. The [browser workflow](https://variance-authority.dev/start/vitest-browser#run-the-first-review-loop)
+walks through the first review and its limits.
 
 ### Commit the baselines
 

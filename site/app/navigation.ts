@@ -124,7 +124,7 @@ export const NAVIGATION = [
       { href: "/docs/selection-safety", label: "What a skipped test promises", cluster: "Run less of the suite"  , purpose: "Explanation" },
       { href: "/docs/sharding", label: "Split a suite across CI jobs", cluster: "Run less of the suite" },
       { href: "/docs/file-tracer", label: "Skip a build by what it read", cluster: "Run less of the suite"  , purpose: "Explanation" },
-      { href: "/docs/changes-before-and-beyond", label: "Changes before and beyond", cluster: "Run less of the suite", theory: true, description: "Changes before execution begins, and dependencies beyond the code being tested." },
+      { href: "/docs/changes-before-and-beyond", label: "Changes before and beyond", cluster: "Run less of the suite", theory: true, description: "Changes before execution begins, and dependencies beyond the code being tested.", purpose: "Explanation" },
       { href: "/docs/distance", label: "Measure test distance", cluster: "Run less of the suite"  },
       { href: "/docs/optimize-a-test", label: "Make one test cost less", cluster: "Make one test cost less" },
       { href: "/docs/distill", label: "Distil a test to what it witnesses", cluster: "Make one test cost less"  , purpose: "Explanation" },

@@ -112,7 +112,7 @@ re-renders. It takes subject ids, `--all`, or `--shape <fingerprint>` as printed
 above. Shape selection refuses by name a subject with another change, which is
 why the checkout route is in `subjects` and not in `settles`. Eligibility,
 instability or an unreadable candidate can also prevent a write. Read the
-accepted and refused results after [reviewing the selection](https://variance-authority.dev/docs/start#run-the-first-review-loop).
+accepted and refused results after [reviewing the selection](https://variance-authority.dev/docs/ignores#accepting-a-shape-instead-of-silencing-it).
 
 `promotionOf(observation)` is the same rule as a function, for a caller that has
 to answer what accepting a subject would do without promoting it. A subject

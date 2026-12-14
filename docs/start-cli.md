@@ -96,7 +96,7 @@ npx playwright install chromium
   "profile": "chromium",
   "viewport": { "width": 1280, "height": 800 },
   "retention": "durable",
-  "subjects": { "kind": "collector", "collector": "variance/collector.mjs" },
+  "subjects": { "kind": "list", "ids": ["checkout/empty"], "collector": "variance/collector.mjs" },
   "baselines": { "kind": "directory", "root": ".variance/baselines" },
   "fonts": [],
   "report": ".variance/report.json"

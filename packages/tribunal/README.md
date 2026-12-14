@@ -21,7 +21,7 @@ Two deployments ship. The first needs no account.
 
 ## Run it on your own machine
 
-Start with an existing [CLI project](https://variance-authority.dev/docs/start-cli)
+Start with an existing [CLI project](https://variance-authority.dev/start/cli)
 on a named Git branch. This example uses `shop`, a writable directory and
 Node 22.15 or later. Open two terminals on the same computer. In both,
 use your secret manager to set `VARIANCE_TRIBUNAL_INGEST_TOKEN` to the

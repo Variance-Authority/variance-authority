@@ -127,7 +127,7 @@ a first run, so it leaves the exit code alone.
 
 ```bash
 npx --no-install variance run --config variance.config.json
-npx --no-install variance report --config variance.config.json --format html > variance-report.html
+npx --no-install variance report --config variance.config.json --format html --embed-images > variance-report.html
 ```
 
 Stop here and open `variance-report.html`. Review each candidate against the
@@ -240,7 +240,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 whole recorded change. A shape is a fingerprint computed from the diff and can
 match more than one subject. The command refuses subjects with other changes or
 ineligible or unreadable candidates. Inspect its accepted and refused results;
-they identify what was actually promoted. [Review the selection](https://variance-authority.dev/docs/start#run-the-first-review-loop)
+they identify what was actually promoted. [Review the selection](https://variance-authority.dev/docs/ignores#accepting-a-shape-instead-of-silencing-it)
 before accepting it.
 
 `--by <name>` writes who accepted on each approval row, as `by`, where a history
@@ -1954,7 +1954,7 @@ was. `accept` can write that explanation into the thing that survives — a
 commit:
 
 ```bash
-npx --no-install variance report --config variance.config.json --format html > variance-report.html
+npx --no-install variance report --config variance.config.json --format html --embed-images > variance-report.html
 ```
 
 Review `variance-report.html`, then name only the subject ids you approved:

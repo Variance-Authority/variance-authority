@@ -144,7 +144,7 @@ npm exec -- variance accept --config variance.config.json story:checkout--empty
 Check for `[accepted] story:checkout--empty`. Run `npm exec -- variance run`
 again without changing the preview. The accepted story should now be
 `unchanged`. Other new stories still need review. See the
-[Storybook procedure](https://variance-authority.dev/docs/start-storybook#run-the-first-loop)
+[Storybook procedure](https://variance-authority.dev/start/storybook#run-the-first-loop)
 before approving more stories.
 
 ### What you get
