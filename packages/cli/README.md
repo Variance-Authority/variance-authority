@@ -1469,7 +1469,8 @@ joined.
 
 When none of the requested suites has a case index, `coverage` exits `2`. For
 a requested suite configured to share whose checkout has no record of its own,
-the refusal gives `variance share --suite <name>`. Run that command from the
+the refusal gives `variance share --suite <name>` once a mainline can be chosen
+for the share; with none, it names no command. Run that command from the
 checkout named by the refusal, then ask for coverage again.
 
 Each row leads with what ran over the text you hold, and the last column says
