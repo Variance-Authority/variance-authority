@@ -157,7 +157,7 @@ describe('enteredThrows', () => {
     const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), all, 'canary');
 
     expect(all.some(({ kind, start, end }) => kind === 'branch' && start === end)).toBe(true);
-    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; if (!${SCOPE}?.loading?.()) throw new Error("canary");`, ...source.split('\n').slice(2)]);
+    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; if (!__varianceAuthorityLoading()) throw new Error("canary");`, ...source.split('\n').slice(2, -1), `function __varianceAuthorityLoading() { return ${SCOPE}?.loading?.(); }`]);
   });
 
   it('throws in a function only once the seam says the file has loaded, and as entered where no seam says', () => {
@@ -177,6 +177,25 @@ describe('enteredThrows', () => {
     };
 
     expect([called({ loading: () => true }), called({ loading: () => false }), called(undefined)]).toEqual([2, 'canary', 'canary']);
+  });
+
+  it('asks the seam through a function of its own, so a function that binds `globalThis` or `Symbol` itself still loads, and still throws once loaded', () => {
+    const source = ['export function size(n, Symbol) {', '  const globalThis = 1;', '  return n < 0 ? -n : n + globalThis;', '}', ''].join('\n');
+    const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), planned(source, 'size.js'), 'canary');
+    const called = (scope: unknown): unknown => {
+      const holder = globalThis as Record<symbol, unknown>;
+      const before = holder[CASE_SCOPE];
+      holder[CASE_SCOPE] = scope;
+      try {
+        return new Function(`${made.replace('export ', '')}\nreturn size(2, 'mine');`)();
+      } catch (error) {
+        return (error as Error).message;
+      } finally {
+        holder[CASE_SCOPE] = before;
+      }
+    };
+
+    expect([made.split('\n').length, called({ loading: () => true }), called({ loading: () => false })]).toEqual([source.split('\n').length, 3, 'canary']);
   });
 
   it('throws first thing in the module, after its directives, for a region no function holds, which a case enters by loading the module in its run', () => {

@@ -223,8 +223,13 @@ export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
   // A function the module also calls as it loads throws only once its test is running: a throw at load fails the
   // runner's whole file before any case, and records none. Where no seam installed the case scope, it throws as entered.
+  // It asks through a function declared at the module's end under a name the source does not spell, so no binding of
+  // the broken function, a `const globalThis` or a parameter `Symbol`, hides the global it reads.
+  let loading = '__varianceAuthorityLoading';
+  for (let more = 1; source.includes(loading); more += 1) loading = `__varianceAuthorityLoading${more}`;
   const scope = `globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(CASE_SCOPE))})]`;
-  const entered = `if (!${scope}?.loading?.()) ${throws}`;
+  const declared = `function ${loading}() { return ${scope}?.loading?.(); }`;
+  const entered = `if (!${loading}()) ${throws}`;
   const nearest = new Map(spans.map((span) => {
     const fn = nearestOwning(span, ({ kind }) => kind === 'function', ({ owner }) => (owner === undefined ? undefined : blocks.get(owner)));
     return [fn.ordinal, fn] as const;
@@ -238,7 +243,10 @@ export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<
     const opening = hashbang ? source.indexOf('\n', hashbang.end) + 1 : 0;
     return [firstStatement(body, opening, throws, `${throws} `)];
   });
-  return applied(source, inserted);
+  const made = applied(source, inserted);
+  if (![...nearest.values()].some(({ kind }) => kind === 'function')) return made;
+  // On the last line, which a file ending in a newline leaves empty, so no line moves; after it otherwise.
+  return source.endsWith('\n') ? `${made}${declared}` : `${made}\n${declared}`;
 }
 
 /**
