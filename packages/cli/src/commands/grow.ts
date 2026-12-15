@@ -91,7 +91,11 @@ export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
   const { unnamed: _, tests, ...rest } = said;
   // A function named reads it, and an area alone every function of it; a change alone reads no values.
   const entries = now.changed && request.functions.length === 0 ? undefined : listStories(request.root);
-  const hops = request.functions.length === 0 || !entries?.length ? undefined : await valueHops(area, now);
+  const hops = request.functions.length === 0 || !entries?.length
+    ? undefined
+    : await valueHops(area, new Set([...now.regions.values()]
+      .filter(({ role, region }) => role === 'touched' && region === 'function')
+      .map(({ file }) => file)));
   const values = entries === undefined ? undefined : valuesRead(request.root, now, cuts, request.limit, {
     entries,
     // An area reads only what each place said: a whole route per story costs minutes over thousands of functions.

@@ -3,9 +3,9 @@ import { resolve } from 'node:path';
 import type { Relations } from '@variance-authority/core/relate';
 import { storyDirectory } from '@variance-authority/sense/story';
 import {
-  distanceToSource, recordDigestAt, storyPlaces,
-  type GrowAreaOf, type GrowReading, type StoriesHeld,
+  recordDigestAt, storyPlaces, type GrowReading, type StoriesHeld,
 } from '@variance-authority/sense/test-selection';
+import { snapshotHops } from './snapshot-hops.js';
 
 interface ValueHopReadings {
   readonly records: readonly { readonly at?: string; readonly snapshot?: string; readonly storySnapshot?: string }[];
@@ -23,9 +23,8 @@ export function storySnapshotDigest(snapshot: string): string | undefined {
   }
 }
 
-/** The hop reading behind `covering --hops`, once per source file and suite of the asked functions. */
-export async function valueHops({ records, readings, graph, refused }: ValueHopReadings, now: GrowAreaOf): Promise<StoriesHeld['hops']> {
-  const files = new Set([...now.regions.values()].filter((row) => row.role === 'touched' && row.region === 'function').map((row) => row.file));
+/** Read test-file hops from each suite snapshot that supplied the named functions’ case record. */
+export async function valueHops({ records, readings, graph, refused }: ValueHopReadings, files: ReadonlySet<string>): Promise<StoriesHeld['hops']> {
   const measured = [];
   for (const [at, reading] of readings.entries()) {
     const { snapshot, storySnapshot, at: commit } = records[at]!;
@@ -38,9 +37,10 @@ export async function valueHops({ records, readings, graph, refused }: ValueHopR
         const relations = await graph();
         for (const { file, regions } of reading.changes) {
           if (!files.has(file) || regions.length === 0) continue;
-          const answer = await distanceToSource(snapshot, { file }, { relations }).catch(() => undefined);
-          if (answer?.audience.recorded) byFile.set(file, new Map(answer.distances.map(({ test, hops }) => [test, hops])));
+          const hops = await snapshotHops(snapshot, { file }, relations).catch(() => undefined);
+          if (hops !== undefined) byFile.set(file, hops);
         }
+        // The placements and hop map must still describe the snapshot that supplied the case record.
         if (storySnapshotDigest(snapshot) !== storySnapshot) {
           places = undefined;
           byFile.clear();
