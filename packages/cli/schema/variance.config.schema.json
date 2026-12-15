@@ -200,8 +200,15 @@
             "required": ["glob", "colour"],
             "additionalProperties": false,
             "properties": {
-              "glob": { "type": "string", "minLength": 1 },
-              "colour": { "enum": ["critical", "standard", "flexible"] }
+              "glob": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A file or directory pattern relative to the repository root. `*` matches within one path segment, and `**` can match across segments."
+              },
+              "colour": {
+                "enum": ["critical", "standard", "flexible"],
+                "description": "How matching scopes appear in `variance grow --target`. Critical scopes come before standard scopes. Flexible scopes keep their grades and are omitted from the below-target list."
+              }
             }
           },
           "description": "Ordered colours by repository-relative glob. A rule for a directory applies below it. The last matching rule wins."

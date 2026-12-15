@@ -268,6 +268,8 @@ describe('variance grow scope policy', () => {
     const listed = await answer(root, '--file', ROOT, ...FULL_SCOPES);
     expect(scope(listed, 'zz-critical')).toMatchObject({ colour: 'critical' });
     expect(scope(listed, 'aa-standard')).not.toHaveProperty('colour');
+    const text = await grow(root, '--file', ROOT, ...FULL_SCOPES);
+    expect(text.out).toContain('Fix history is incomplete. Some scope colours are unknown.');
   });
 
   it('uses a declaration when role evidence is unavailable and leaves other colours unknown', async () => {
