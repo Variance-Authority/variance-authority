@@ -115,6 +115,14 @@ describe('variance proves under Vitest', () => {
     expect(answer.filter((row) => row.includes('canary'))).toEqual([]);
   }, 300_000);
 
+  it('names a passing test that reached a fine break in a function the module also calls as it loads as surviving it', async () => {
+    const answer = rowsOf(await proves('test/loaded.case.ts', 'src/loaded.ts'));
+
+    expect(answer.filter((row) => row.includes('function double  `'))).toEqual([
+      expect.stringMatching(/ {2}1\/2 proven: 1 at test\/loaded\.case\.ts:5; survived: only calls$/u),
+    ]);
+  }, 300_000);
+
   it('vouches for no survivor when a case catches what the code it calls throws, and passes all the same', async () => {
     const answer = rowsOf(await proves('test/caught.case.ts', 'src/caught.ts'));
 

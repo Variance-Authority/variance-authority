@@ -148,14 +148,19 @@ describe('what kept verdicts leave an ask to run', () => {
     expect(reuseOf(kept(undefined, both), ['a', 'b'], breaks)).toEqual(fresh);
   });
 
+  it('runs again a break whose kept verdict is unjudged, as an older release kept it, and answers nothing from it', () => {
+    const store: Kept = { deadline: 40, holding: new Map([['a', { cases: 1 }]]), verdict: () => ({ verdict: 'unjudged' }) };
+    expect([reuseOf(store, ['a'], [{ key: 'x', tests: ['a'] }]).run, keptAnswer(store, 'x', ['a'], new Set(), new Set(['a']))[0]]).toEqual([[0], new Map()]);
+  });
+
   it('answers a break from its kept verdicts only for a judged test no run of this ask has to', () => {
     const store: Kept = { holding: new Map(), verdict: (_, test) => (test === 'c' ? undefined : { verdict: 'noticed', ...(test === 'b' ? { stop: { at: 'test/m.check.mjs:2' } } : {}) }) };
     expect(keptAnswer(store, 'x', ['a', 'b', 'c', 'd'], new Set(['a']), new Set(['a', 'b', 'c']))).toEqual([new Map([['b', 'noticed']]), new Map([['b', { at: 'test/m.check.mjs:2' }]])]);
   });
 
-  it('keeps of what a run of a break said the verdicts of the tests it ran for, save hung', () => {
-    const verdicts = new Map<string, RepeatedVerdict>([['a', 'noticed'], ['b', 'hung'], ['c', 'survived']]);
-    expect(learnable('x', new Set(['a', 'b']), verdicts, new Map([['a', { at: 'test/m.check.mjs:2' }]]))).toEqual([{ key: 'x', test: 'a', verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }]);
+  it('keeps of what a run of a break said the verdicts of the tests it ran for, save hung and unjudged, which no run judged and the next ask runs again', () => {
+    const verdicts = new Map<string, RepeatedVerdict>([['a', 'noticed'], ['b', 'hung'], ['c', 'survived'], ['d', 'unjudged']]);
+    expect(learnable('x', new Set(['a', 'b', 'd']), verdicts, new Map([['a', { at: 'test/m.check.mjs:2' }]]))).toEqual([{ key: 'x', test: 'a', verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } }]);
   });
 });
 

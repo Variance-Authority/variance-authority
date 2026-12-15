@@ -60,13 +60,19 @@ export interface Reuse {
   readonly fromKept: readonly number[];
 }
 
+/** The verdict `kept` holds on `test` under the break `key` that answers it: an `unjudged` one, which an older release kept, answers nothing. */
+function answering(kept: Kept, key: string, test: string): ReturnType<Kept['verdict']> {
+  const held = kept.verdict(key, test);
+  return held?.verdict === 'unjudged' ? undefined : held;
+}
+
 /** What `kept` leaves to run of the asked `tests`, and of each break by its key and the tests that entered its region. */
 export function reuseOf(kept: Kept, tests: readonly string[], breaks: readonly { readonly key: string; readonly tests: readonly string[] }[]): Reuse {
   const held = tests.map((each) => kept.holding.get(each));
   const whole = kept.deadline !== undefined && held.every((each) => each !== undefined) && held.some((each) => each!.left === undefined);
   const needed = breaks.map(({ key, tests: entered }) => new Set(entered.filter((each) => {
     const test = kept.holding.get(each);
-    return test === undefined || (test.left === undefined ? kept.verdict(key, each) === undefined : !whole);
+    return test === undefined || (test.left === undefined ? answering(kept, key, each) === undefined : !whole);
   })));
   const ids = needed.map((_, id) => id);
   return {
@@ -82,17 +88,21 @@ export function keptAnswer(kept: Kept, key: string, tests: Iterable<string>, nee
   const verdicts = new Map<string, RepeatedVerdict>();
   const stops = new Map<string, Stop>();
   for (const each of tests) {
-    const held = needed.has(each) || !judged.has(each) ? undefined : kept.verdict(key, each);
+    const held = needed.has(each) || !judged.has(each) ? undefined : answering(kept, key, each);
     if (held !== undefined) verdicts.set(each, held.verdict);
     if (held?.stop !== undefined) stops.set(each, held.stop);
   }
   return [verdicts, stops];
 }
 
-/** The verdicts a break's run gave that are worth keeping: those of the tests it was run for, save `hung`, which hangs on how long the run took and no read keys. */
+/**
+ * The verdicts a break's run gave that are worth keeping: those of the tests it was run for, save `hung`, which hangs
+ * on how long the run took and no read keys, and `unjudged`, which no run judged, so the next ask runs it again and a
+ * verdict kept by an older release is not read as this one's.
+ */
 export function learnable(key: string, needed: ReadonlySet<string>, verdicts: ReadonlyMap<string, RepeatedVerdict>, stops: ReadonlyMap<string, Stop>): Learnt['verdicts'] {
   return [...verdicts].flatMap(([test, verdict]) => {
-    if (!needed.has(test) || verdict === 'hung') return [];
+    if (!needed.has(test) || verdict === 'hung' || verdict === 'unjudged') return [];
     const stop = stops.get(test);
     return [{ key, test, verdict: verdict as Verdict, ...(stop === undefined ? {} : { stop }) }];
   });

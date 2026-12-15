@@ -113,7 +113,7 @@ describe.each<[string, readonly [string, ...string[]]]>([
     expect(answer.join('\n')).toContain('  src/leak.ts:4  function twice  returns nothing  0/1 failed; survived: remembers its first call and doubles without reading it');
     expect(answer[0]).toBe('test/leak.case.ts  in src/leak.ts  1 test, 2 regions, 4 runs');
     expect(answer.join('\n')).not.toContain('not broken');
-    expect(answer).toContain('  src/leak.ts:4  function twice  `2` → `3` at column 55  0/1 proven; 1 not judged');
+    expect(answer).toContain('  src/leak.ts:4  function twice  `2` → `3` at column 55  0/1 proven; survived: remembers its first call and doubles without reading it');
     // The canary throws where the case enters the file, inside the case's own run, which stops it: its survivor is vouched for.
     expect(answer.filter((line) => line.startsWith('The canary'))).toEqual([]);
   }, 300_000);
