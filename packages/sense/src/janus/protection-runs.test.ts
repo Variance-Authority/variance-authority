@@ -12,6 +12,10 @@ describe('unchecked', () => {
     expect(unchecked('/r/bin.ts', '#!/usr/bin/env node\nrun();\n')).toEqual({ text: '#!/usr/bin/env node\n// @ts-nocheck\nrun();\n', gained: 2 });
   });
 
+  it('turns a `@ts-check` the text holds, which would win as the later directive, into the same pragma, in place', () => {
+    expect(unchecked('/r/a.ts', '// @ts-check\nrun();\n')).toEqual({ text: '// @ts-nocheck\n// @ts-nocheck\nrun();\n', gained: 1 });
+  });
+
   it('leaves a JavaScript text and a hashbang alone as they are, gaining no line', () => {
     expect(unchecked('/r/a.js', 'run();\n')).toEqual({ text: 'run();\n' });
     expect(unchecked('/r/bin.ts', '#!/usr/bin/env node')).toEqual({ text: '#!/usr/bin/env node' });

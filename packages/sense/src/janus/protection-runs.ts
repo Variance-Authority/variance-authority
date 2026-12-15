@@ -9,6 +9,9 @@ import { servedRun } from './serve-base.js';
 /** A text the type checker reads: TypeScript's, whose checker a runner may run before the file does, as ts-jest and ts-node do. */
 const TYPED = /\.[cm]?tsx?$/u;
 
+/** A `@ts-check` directive: a `//` comment whose first word it is. */
+const CHECK = /^(\s*\/\/\s*)@ts-check\b/gmu;
+
 /** Where a test stopped, as a run read it, at the line the checkout holds. */
 export type Placed = (stop: Stop | undefined) => Stop | undefined;
 
@@ -30,7 +33,9 @@ export function unchecked(path: string, text: string): { readonly text: string; 
   const head = text.startsWith('#!') ? text.indexOf('\n') + 1 : 0;
   // A hashbang alone holds nothing to check.
   if (text.startsWith('#!') && head === 0) return { text };
-  return { text: `${text.slice(0, head)}// @ts-nocheck\n${text.slice(head)}`, gained: head === 0 ? 1 : 2 };
+  // TypeScript keeps the last check directive it reads, so a `@ts-check` the text holds would win over the pragma; it becomes the pragma in place, moving no line.
+  const rest = text.slice(head).replace(CHECK, '$1@ts-nocheck');
+  return { text: `${text.slice(0, head)}// @ts-nocheck\n${rest}`, gained: head === 0 ? 1 : 2 };
 }
 
 /** Where a test stopped, at the line the checkout holds: a frame below the line a served text `gained`, by its path from the root, is moved back over it. */
