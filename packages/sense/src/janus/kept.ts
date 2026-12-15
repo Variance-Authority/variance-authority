@@ -88,7 +88,13 @@ export async function keptVerdicts(ask: KeptAsk, tests: readonly string[]): Prom
 /** The verdict `store` kept of `test` on the break `key`, while the test's reads hold and it was judged on what they are now. */
 function heldVerdict(store: Store, holding: { has(test: string): boolean }, key: string, test: string): (KeptVerdict & { readonly of: string }) | undefined {
   const kept = store.verdicts[key]?.[test];
-  return kept === undefined || !holding.has(test) || kept.of !== store.tests[test]!.of ? undefined : kept;
+  return kept === undefined || !holding.has(test) || verdictOwner(store.tests, test, kept.of) === undefined ? undefined : kept;
+}
+
+/** The stored test whose unbroken reads produced a verdict. Whether those reads still hold is a separate check. */
+function verdictOwner(tests: Store['tests'], test: string, of: string): KeptTest | undefined {
+  const owner = tests[test];
+  return owner?.of === of ? owner : undefined;
 }
 
 /**
@@ -114,7 +120,7 @@ export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> 
   }
   const verdicts: Record<string, Record<string, KeptVerdict & { of: string }>> = {};
   for (const [key, byTest] of Object.entries(store?.verdicts ?? {})) {
-    for (const [test, kept] of Object.entries(byTest)) if (kept.of === tests[test]?.of) (verdicts[key] ??= {})[test] = kept;
+    for (const [test, kept] of Object.entries(byTest)) if (verdictOwner(tests, test, kept.of) !== undefined) (verdicts[key] ??= {})[test] = kept;
   }
   for (const { key, test, verdict, stop } of learnt.verdicts) {
     const of = tests[test]?.of;
@@ -189,8 +195,8 @@ export async function keptStrength(root: string, onBreak?: (one: KeptBreak) => v
     for (const [key, byTest] of Object.entries(store.verdicts)) {
       const [file, region, digest, whole, operator, start, end, text] = JSON.parse(key) as [string, string, string, string, string, number?, number?, string?];
       for (const [test, kept] of Object.entries(byTest)) {
-        const owner = store.tests[test];
-        if (owner === undefined || owner.of !== kept.of || kept.verdict === 'unjudged') continue;
+        const owner = verdictOwner(store.tests, test, kept.of);
+        if (owner === undefined || kept.verdict === 'unjudged') continue;
         const held = holding.has(test);
         const counts = held && (noticedBy(kept.verdict) || kept.verdict === 'survived');
         if (!counts && onBreak === undefined) continue;

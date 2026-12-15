@@ -1,9 +1,10 @@
 // compass: variance-authority.reach
 import { describe, expect, it } from 'vitest';
-import { appendFile, readFile, rm } from 'node:fs/promises';
+import { appendFile, readFile, realpath, rm, symlink } from 'node:fs/promises';
 import { digestString } from '@variance-authority/core/format';
 import { join } from 'node:path';
 import { EXTREME, cacheRootFor, scopeAnswer, type GrowAreaOf } from '@variance-authority/sense/test-selection';
+import { quoted } from '../direct-call.js';
 import { formatScope } from './grow-scope-text.js';
 import { keepVerdicts, keptBreakKey } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
 import { sourceCut } from '../../../sense/src/test-selection/coverage-rows.js';
@@ -82,14 +83,17 @@ describe('variance grow over a folder, a package or the project', () => {
     ].join('\n'));
     expect(out).toContain([
       'Not read: 3 files no `proves` verdict judged:',
-      '  variance proves --file packages/a/src/pay.test.ts --source packages/a/src/pay.ts -- <command>',
-      '  variance proves --file packages/b/src/use.test.ts --source packages/a/src/rate.ts -- <command>',
+      `  (cd ${quoted(root)} && variance proves --file packages/a/src/pay.test.ts --source packages/a/src/pay.ts -- <command>)`,
+      `  (cd ${quoted(root)} && variance proves --file packages/b/src/use.test.ts --source packages/a/src/rate.ts -- <command>)`,
       '  and 1 more file; --limit widens it.',
     ].join('\n'));
   });
 
   it('counts unlayered verdicts even when layer attribution needs a fresh ask', async () => {
-    const root = await checkout();
+    const target = await realpath(await checkout());
+    const elsewhere = await checkout();
+    const root = join(elsewhere, "operator's target");
+    await symlink(target, root, 'dir');
     // A test that read `pay.ts` whole holds its verdicts while the file's text does; `fee` is keyed as `protectionOf` keys a break.
     const fee = ['function', 'fee', 'entry', '1'].join('\0');
     const pay = { module: 'packages/a/src/pay.ts', digests: [digestString(await readFile(join(root, 'packages/a/src/pay.ts'), 'utf8'))] };
@@ -106,6 +110,12 @@ describe('variance grow over a folder, a package or the project', () => {
     expect(out).toContain('unit: exposure unknown, 1 reaching file');
     expect(out).toContain('--source packages/a/src/pay.ts --function fee -- <command>');
     expect(out.slice(out.indexOf('Not read: 2 files no'))).not.toContain('--source packages/a/src/pay.ts');
+    const prefix = `(cd '${elsewhere}/operator'\\''s target' && variance proves`;
+    const commands = out.split('\n').map((line) => line.trim());
+    expect(commands).toEqual(expect.arrayContaining([
+      `${prefix} --file packages/a/src/pay.test.ts --source packages/a/src/split.ts -- <command>)`,
+      `${prefix} --file packages/b/src/use.test.ts --name 'uses fee' --source packages/a/src/pay.ts --function fee -- <command>)`,
+    ]));
   });
 
   it('does not offer a replay that would choose another case with the same name', async () => {
@@ -411,7 +421,7 @@ describe('variance grow over a folder, a package or the project', () => {
     const region = { file: 'src/a.ts', name: 'held', region: 'function', startLine: 1, endLine: 3, kind: 'unknown', own: 0, foreign: { files: 7, cases: 103 } };
     const now = { regions: new Map([['r', region]]), rows: new Map() } as unknown as Pick<GrowAreaOf, 'regions' | 'rows'>;
     const scope = scopeAnswer({ ...counts, rows: [row('held', 1), row('lost', 5)] }, now, [], new Map(), () => false);
-    const text = formatScope({ read: ['unit'], refused: [], scope: { ...scope, under: ['src'] } }, 'text');
+    const text = formatScope({ root: process.cwd(), read: ['unit'], refused: [], scope: { ...scope, under: ['src'] } }, 'text');
     expect(text).toContain('src/a.ts:1-3 held, 3 lines: C, next: breaks a kept `proves` verdict caught; 0 own cases, 103 cases of other packages, reach unknown;');
     expect(text).toContain('src/a.ts:5-7 lost, 3 lines: E, next: a case that enters half of it; not entered: 6, 7-8; reach not read;');
     expect(scope.functions[1]!.reach).toBeUndefined();

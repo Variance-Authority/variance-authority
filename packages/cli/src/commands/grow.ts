@@ -41,6 +41,8 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
 
 /** `grow` under a folder or a test: its functions, longest first, and what was not read; the answer is said by them alone. */
 export interface ScopedGrow {
+  /** The checkout whose recorded verdicts the follow-up commands ask. */
+  readonly root: string;
   readonly read: readonly string[];
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
   /** `under` the folders asked, or `enteredBy` the test file or `<file>:<name>` case asked. */
@@ -129,5 +131,5 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     unread: refused.length > 0 || (area?.refused.length ?? 0) > 0,
     limit: request.limit,
   }) };
-  return { read, refused, scope };
+  return { root: request.root, read, refused, scope };
 }

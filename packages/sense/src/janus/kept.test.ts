@@ -235,6 +235,8 @@ describe('kept strength', () => {
       t: { ...noticing!.t, of: 'a different read' },
     });
     writeFileSync(path, JSON.stringify(store));
+    const [noticingKey] = Object.keys(store.verdicts);
+    expect((await keptVerdicts(ask, ['t'])).verdict(noticingKey!, 't')).toBeUndefined();
     const seen: string[] = [];
     expect(await keptStrength(ask.root, ({ operator }) => seen.push(operator))).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 1, survived: 1 }]])]]));
     expect(seen).toEqual(['return', 'empty']);

@@ -20,7 +20,7 @@ export function formatScope(answer: Scoped, format: 'text' | 'json'): string {
   return `${scopeText(answer).join('\n')}\n`;
 }
 
-function scopeText({ read, refused, scope }: Scoped): readonly string[] {
+function scopeText({ root, read, refused, scope }: Scoped): readonly string[] {
   const { functions, total, unstoried, unproved, cases, grades } = scope;
   const lines = [`Read the record${read.length === 1 ? '' : 's'} of ${read.join(', ')}. Lines are as recorded.`, ''];
   const where = 'under' in scope ? `under ${scope.under.join(', ')}` : `${plural(cases?.read ?? 0, 'case')} of ${scope.enteredBy} entered`;
@@ -30,7 +30,7 @@ function scopeText({ read, refused, scope }: Scoped): readonly string[] {
   lines.push('', `Functions ${where}, longest first: ${functions.length} of ${total}.`);
   for (const one of functions) {
     lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${one.grade}, ${nextOf(one)}; ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
-    lines.push(...breaksOf(one));
+    lines.push(...breaksOf(one, root));
   }
   if (total > functions.length) lines.push(`${plural(total - functions.length, 'more function')}; a narrower folder lists them.`);
   const stories: string[] = [];
@@ -44,7 +44,7 @@ function scopeText({ read, refused, scope }: Scoped): readonly string[] {
     lines.push('');
     if (unproved.files > 0) {
       lines.push(`Not read: ${plural(unproved.files, 'file')} no \`proves\` verdict judged:`);
-      for (const { file, test } of unproved.judge) lines.push(`  variance proves --file ${test} --source ${file} -- <command>`);
+      for (const { file, test } of unproved.judge) lines.push(`  ${provesCommand(root, test, file)}`);
       if (unproved.files > unproved.judge.length) lines.push(`  and ${plural(unproved.files - unproved.judge.length, 'more file')}; --limit widens it.`);
     }
     if (unproved.unrun > 0) lines.push(`${unproved.files > 0 ? '  ' : 'Not read: '}${plural(unproved.unrun, 'file')} no case runs, so no \`proves\` can judge ${unproved.unrun === 1 ? 'it' : 'them'}.`);
@@ -76,7 +76,7 @@ function strengthOf({ strength }: ScopeFunction): string {
   return strength === undefined ? 'no verdict' : `${strength.survived} of ${plural(strength.breaks, 'break')} survived`;
 }
 
-function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction): string[] {
+function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction, root: string): string[] {
   if (breaks === undefined) return [];
   const lines: string[] = [];
   let offeredReplay = false;
@@ -97,10 +97,8 @@ function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction): string[] {
         const { replay } = test;
         if (replay === undefined) continue;
         offeredReplay = true;
-        let caseArg = '';
         if (replay.scope === 'file') lines.push('          Ask the whole file to judge this case.');
-        else caseArg = ` --name ${quoted(replay.name)}`;
-        lines.push(`          variance proves --file ${quoted(test.file)}${caseArg} --source ${quoted(file)} --function ${quoted(name)} -- <command>`);
+        lines.push(`          ${provesCommand(root, test.file, file, name, replay.scope === 'case' ? replay.name : undefined)}`);
       }
       if (layer.moreMissing > 0) lines.push(`        and ${plural(layer.moreMissing, 'more case')}; --limit widens it.`);
     }
@@ -110,6 +108,15 @@ function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction): string[] {
   }
   if (moreBreaks !== undefined) lines.push(`    and ${plural(moreBreaks, 'more break')}; --limit widens break detail.`);
   return lines;
+}
+
+/** A replay runs from the checkout whose evidence the answer read. */
+function provesCommand(root: string, test: string, source: string, functionName?: string, caseName?: string): string {
+  const args = ['--file', test];
+  if (caseName !== undefined) args.push('--name', caseName);
+  args.push('--source', source);
+  if (functionName !== undefined) args.push('--function', functionName);
+  return `(cd ${quoted(root)} && variance proves ${args.map(quoted).join(' ')} -- <command>)`;
 }
 
 /** The grades that hold a function, lowest first: `F 3, C 2`. */
