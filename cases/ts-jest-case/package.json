@@ -1,0 +1,12 @@
+{
+  "name": "@variance-authority/case-ts-jest",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@jest/globals": "^30.5.2",
+    "@variance-authority/sense": "workspace:^",
+    "ts-jest": "^29.4.15",
+    "typescript": "^5.9.3"
+  }
+}

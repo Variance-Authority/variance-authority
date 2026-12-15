@@ -59,7 +59,11 @@ configuration. When it keeps no more, a test that stops in only some of its
 copies is left out, since its stop on a break could be the copies colliding. The break is served
 to the processes the command starts, so `variance` writes no file of the
 checkout, and the command records to a scratch directory, so the record stays
-as it was; what the command itself writes in the checkout stays there. Each run
+as it was; what the command itself writes in the checkout stays there. A
+TypeScript file is served with `// @ts-nocheck` on a line of its own in front of
+its code, after a hashbang, so a runner that type-checks what it loads, as
+ts-jest does with its diagnostics on, runs a break rather than failing the test
+file on it; a stop in that file names the line the checkout holds. Each run
 is judged by the record it leaves of how each test ended, in a scratch record
 directory of its own, never by the command's exit code, so the command is one
 that records, such as the runner under `variance`. A test that stops with

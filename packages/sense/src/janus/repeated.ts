@@ -20,6 +20,7 @@ import { observedAttempt, recordedAttempt } from '../test-selection/attempts-rec
 import { switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
 import type { FineSite } from './fine-break.js';
 import type { ExtremePolicy, Stop, Verdict } from './extreme-policy.js';
+import type { Placed } from './protection-runs.js';
 
 /** One break to try in the run: the file it is made in, its span and how it is broken, and the tests that entered it by their recorded names. */
 export interface RepeatedBreak {
@@ -33,12 +34,12 @@ export interface RepeatedBreak {
 /** What one test did under one break in the run, as a run of its own gives it. */
 export type RepeatedVerdict = Verdict | 'hung';
 
-/** A runner that runs the command with files served, extra environment, a module every Node process it starts requires first, and a signal that stops it. */
+/** A runner that runs the command with files served, extra environment, a module every Node process it starts requires first, and a signal that stops it; `placed`, from a runner that serves a text with lines it did not hold, reads a stop at the line the checkout holds. */
 export type RepeatRun = (
   files: Readonly<Record<string, string>>,
   deadline: number,
   extra: { readonly env: Readonly<Record<string, string>>; readonly preload: string; readonly signal: AbortSignal },
-) => Promise<{ readonly served: { readonly late: boolean; readonly unread: readonly string[] } | undefined }>;
+) => Promise<{ readonly served: { readonly late: boolean; readonly unread: readonly string[] } | undefined; readonly placed?: Placed }>;
 
 /** What one test did under one break, and how it stopped when it noticed it and its attempt says. */
 export interface RepeatedEnd {
@@ -77,7 +78,7 @@ type Line = NonNullable<ReturnType<typeof caseBreaks.lineOfEnd>>;
 /** One run of the split: whether its seam said what it planned, undefined when the run ended before it could; what it said once over, whether it went quiet and whether it exited on its own before its whole deadline, or undefined when it says nothing; and how to set its quiet deadline and stop it. */
 interface Shard {
   readonly seamed: Promise<boolean | undefined>;
-  readonly said: Promise<{ readonly lines: readonly Line[]; readonly idled: boolean; readonly exited: boolean } | undefined>;
+  readonly said: Promise<{ readonly lines: readonly Line[]; readonly idled: boolean; readonly exited: boolean; readonly placed?: Placed } | undefined>;
   idle(milliseconds: number): void;
   stop(): void;
 }
@@ -160,7 +161,7 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
     const asker = caseBreaks.askerIn(source);
     const switched = switchedText(path, source, ids.map((id) => ({ span: breaks[id]!.span, operator: breaks[id]!.operator, on: asker.asking(id) })));
     switched.made.forEach((each, at) => (made[ids[at]!] = each === true));
-    if (switched.made.some((each) => each === true)) served[path] = `${switched.text}\n${asker.declared}`; // appended, so no line moves
+    if (switched.made.some((each) => each === true)) served[path] = `${switched.text}\n${asker.declared}`; // appended, so the break moves no line
   }
   const cases = new Map<string, number[]>();
   breaks.forEach(({ tests }, id) => {
@@ -186,10 +187,10 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
     return Promise.all(split.map(async (shard, at) => {
       const said = await shards[at]?.said;
       if (said === undefined) return undefined;
-      const { lines, idled, exited } = said;
+      const { lines, idled, exited, placed } = said;
       const over = new Set(lines.flatMap((line) => ('reached' in line ? [`${line.name}\0${line.break}`] : [])));
       const under = lines.flatMap((line) => ('begun' in line && shard.has(line.name) && !over.has(`${line.name}\0${line.break}`) ? [line.break] : []));
-      return { lines, idled, under: idled || (exited && under.length > 0) ? under : undefined };
+      return { lines, idled, placed, under: idled || (exited && under.length > 0) ? under : undefined };
     }));
   };
   return {
@@ -208,7 +209,7 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
       const said = await ended();
       const idled = new Set(split.flatMap((shard, at) => (said[at]?.idled === true ? [...shard.keys()] : [])));
       const lines = said.flatMap((each) => each?.lines ?? []);
-      return judge(lines, breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, idled, root, file, fine, around, policy);
+      return judge(lines, breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, idled, root, file, fine, around, policy, said.find((each) => each?.placed !== undefined)?.placed ?? ((stop) => stop));
     },
     hits: async () => firstClean((await ended()).flatMap((each) => each?.lines ?? [])),
     stalled: async () => {
@@ -316,10 +317,10 @@ function shardRun(run: RepeatRun, dir: string, plan: { readonly file: string; re
       })();
       try {
         rearm();
-        const { served: ended } = await run(served, policy.unbrokenDeadline, { env: { [caseBreaks.PLAN_VARIABLE]: planFile }, preload: SEAM, signal: controller.signal });
+        const { served: ended, placed } = await run(served, policy.unbrokenDeadline, { env: { [caseBreaks.PLAN_VARIABLE]: planFile }, preload: SEAM, signal: controller.signal });
         finished = ended !== undefined && !controller.signal.aborted;
         if (ended === undefined || ended.unread.length > 0) return undefined;
-        return { lines: await linesIn(out), idled, exited: finished && !ended.late };
+        return { lines: await linesIn(out), idled, exited: finished && !ended.late, ...(placed === undefined ? {} : { placed }) };
       } finally {
         watcher?.close();
       }
@@ -368,9 +369,10 @@ async function linesIn(out: string): Promise<Line[]> {
  * any attempt, and without a test whose attempts do not say. A break attempt
  * says something only between two clean attempts that took the path of the
  * case's first. The caller says what judges a break left without a test:
- * another pass when its case stalled, or a run of its own.
+ * another pass when its case stalled, or a run of its own. `placed` reads a
+ * stop at the line the checkout holds.
  */
-function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, around: ReadonlySet<number>, policy: ExtremePolicy): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
+function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, around: ReadonlySet<number>, policy: ExtremePolicy, placed: Placed): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
   const outside = new Set<number>();
   const first = firstClean(lines);
   type Ended = Extract<Line, { reached: boolean }>;
@@ -440,7 +442,7 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
       const last = recordedAttempt(name, observedAttempt(1, 'fail', { message: end.message, stack: end.stack, name: end.error }), root);
       const run = { stopped: end.failed, entered: true, last, asked, fine: fine.has(id) };
       const verdict = policy.verdict(run);
-      const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(run) : undefined;
+      const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placed(policy.stop(run)) : undefined;
       verdicts.set(name, { verdict, ...(stop === undefined ? {} : { stop }) });
     }
     return verdicts;
