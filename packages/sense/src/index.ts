@@ -224,6 +224,7 @@ export {
   pathsThrough,
   prepareJourneys,
   testCompositions,
+  testFileEntered,
   testGroups,
   testsRan,
   type SuiteJourneyMap,
@@ -271,7 +272,6 @@ export {
   type NativeTestGroup as TestGroup,
   type NativeTestGroups as TestGroups,
 } from './native-test-groups.js';
-export { testFileEntered } from './test-file-entered.js';
 
 export { gitDigests } from './tree.js';
 export { seedPaths } from './files.js';

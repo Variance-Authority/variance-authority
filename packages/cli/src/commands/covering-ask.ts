@@ -22,7 +22,7 @@ import { OperatorError } from '../exit.js';
 import type { CoveringAt, CoveringQuestion } from '../covering-args.js';
 import { readExecutionFor } from './execution-input.js';
 import { identities, nearbyWitnesses } from './covering-reach.js';
-import { addedSince, testFile, unloadedFile, unreadCommit, unreadPreconditions, type Entered } from './covering-unloaded.js';
+import { addedSince, testFile, unloadedFile, unreadCommit, unreadPreconditions } from './covering-unloaded.js';
 import { heldAsPrecondition } from './held-as-precondition.js';
 import { listedIn } from './covering-where.js';
 import { staleAnswer } from './covering-stale.js';
@@ -76,7 +76,7 @@ export async function ask(
   if (module === undefined) {
     // A test file is recorded by its cases, read before `--cases`, `--where` and `--read` narrowed them.
     const declared = new Set(recorded.filter((test) => test.file === file).map((test) => test.name)).size;
-    if (declared > 0) throw testFile(file, declared, enteredBy(from, request.root, file));
+    if (declared > 0) throw testFile(file, declared, testFileEntered(from, request.root, file));
     const { text } = held;
     const holding = heldAsPrecondition(from, [file], text === undefined ? undefined : new Map([[file, text]]));
     const loaded = holding?.of.get(file);
@@ -209,16 +209,4 @@ export async function readIndex(
         'a run whose test files ran in a page writes none, and knows which files a test covered but not which case.',
     );
   }
-}
-
-/**
- * What the cases of the test file `file` entered in the record at `from`, or
- * `undefined` when the record or the loaded scanner cannot say: the refusal
- * then names the file without them, as it did before they were read.
- */
-function enteredBy(from: string, root: string, file: string): Entered | undefined {
-  const answer = testFileEntered(from, root, file);
-  if (answer === undefined || (answer.notRecorded ?? undefined) !== undefined) return undefined;
-  const { notRecorded: _, ...entered } = answer;
-  return entered;
 }

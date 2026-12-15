@@ -11,11 +11,12 @@ import { main } from '../bin.js';
 /**
  * Two packages and three test files: one whose case calls one module of its
  * own package, one whose cases call into both packages, and one whose case
- * entered no recorded region.
+ * entered no function.
  */
 const ONE = 'packages/a/src/one.test.ts';
 const CROSS = 'packages/a/src/cross.test.ts';
 const IDLE = 'packages/a/src/idle.test.ts';
+const LOOSE = 'packages/a/src/loose.test.ts';
 
 const INDEX = {
   tests: [
@@ -23,9 +24,11 @@ const INDEX = {
     { id: 'cross 1', file: CROSS, name: 'sends' },
     { id: 'cross 2', file: CROSS, name: 'adds' },
     { id: 'idle', file: IDLE, name: 'waits' },
+    { id: 'loose', file: LOOSE, name: 'reads' },
   ],
   modules: [
-    { file: 'packages/a/src/add.ts', blocks: [block('add', [0, 1, 2])] },
+    { file: 'lib/read.ts', blocks: [block('read', [4])] },
+    { file: 'packages/a/src/add.ts', blocks: [block('add', [0, 1, 2, 4])] },
     { file: 'packages/a/src/sub.ts', blocks: [block('sub', [])] },
     { file: 'packages/b/src/send.ts', blocks: [block('send', [1])] },
   ],
@@ -38,7 +41,7 @@ function block(name: string, tests: readonly number[]) {
 async function recordIn(at: string, suite: string | undefined) {
   const file = testCoverageFile(at, suite === undefined ? {} : { suite });
   await mkdir(dirname(file), { recursive: true });
-  const tests = [ONE, CROSS, IDLE].map((test) => ({ file: test, complete: true, preconditions: [] }));
+  const tests = [ONE, CROSS, IDLE, LOOSE].map((test) => ({ file: test, complete: true, preconditions: [] }));
   await writeTestCoverage(file, { version: 3, instrumentation: INSTRUMENTATION_ID, tests, modules: [] }, {
     index: encodeAsSetExecutionIndex(INDEX as Parameters<typeof encodeAsSetExecutionIndex>[0]),
   });
@@ -101,13 +104,19 @@ describe('a test file asked of a repository that declares no suite kinds', () =>
   it('says a case that entered no region entered none, which is no package', async () => {
     const { err } = await ask(['covering', '--file', IDLE, '--root', root]);
 
-    expect(err).toContain('Its 1 case entered no recorded region.');
+    expect(err).toContain('Its 1 case entered no function.');
+  });
+
+  it('counts a module outside every package apart, and not as a second package', async () => {
+    const { err } = await ask(['covering', '--file', LOOSE, '--root', root]);
+
+    expect(err).toContain('Its 1 case entered 2 modules, in 1 package: @shop/a, and 1 module in none. Of the 1, 0 entered one module, 0 entered more than one package.');
   });
 
   it('says what the record does not hold, and prints no kind of test', async () => {
     const { err } = await ask(['covering', '--file', CROSS, '--root', root]);
 
-    expect(err).toContain('Whether a case opened a page or started another process is not recorded.');
+    expect(err).toContain('Whether a case opened a page or started another process is not read here.');
     expect(err).not.toMatch(/\b(unit|integration|e2e|end to end|visual)\b/u);
   });
 

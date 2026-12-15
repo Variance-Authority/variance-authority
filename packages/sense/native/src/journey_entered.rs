@@ -6,7 +6,7 @@
 //! reader's to say from them, or the suite's declaration (ADR 0076): a page or
 //! another process is not in the record, so no fact here can name one.
 
-// compass: variance-authority.reach
+// compass: variance-authority.reach.relations
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -24,9 +24,9 @@ pub struct TestFileEntered {
     pub not_recorded: Option<String>,
     /// Cases the recording holds for the file.
     pub cases: u32,
-    /// Of those, the ones that entered no recorded region.
+    /// Of those, the ones that entered no function or inner region.
     pub idle: u32,
-    /// Modules its cases entered a region of, structure aside.
+    /// Modules its cases entered a function or inner region of.
     pub modules: u32,
     /// The packages those modules sit in, in code-unit order, the first
     /// `LISTED` of them.
@@ -53,14 +53,24 @@ fn empty(not_recorded: Option<String>) -> TestFileEntered {
 pub fn test_file_entered(recording: String, root: String, file: String) -> TestFileEntered {
     JourneyMasks::open(&recording)
         .and_then(|mut masks| entered(&mut masks, &root, &file))
-        .unwrap_or_else(|error| empty(Some(format!("the recording did not read ({error})"))))
+        .unwrap_or_else(|error| empty(Some(unread(&error))))
+}
+
+/// Why the recording did not read, said without its path: a case index in the
+/// row spelling holds no case masks, which is the common reason.
+fn unread(error: &str) -> String {
+    if error.contains("unsupported journey artifact version") {
+        "its case index is not in the spelling these facts are read from".to_owned()
+    } else {
+        format!("the recording did not read ({error})")
+    }
 }
 
 pub(crate) fn entered(masks: &mut JourneyMasks, root: &str, file: &str) -> Result<TestFileEntered, String> {
     let wanted: Vec<bool> = masks.journey.test_file_names()?.into_iter().map(|test| test == file).collect();
     let cases = wanted.iter().filter(|&&own| own).count() as u32;
     if cases == 0 {
-        return Ok(empty(Some(format!("The recording holds no case of {file}."))));
+        return Ok(empty(Some(format!("the recording holds no case of {file}"))));
     }
     let mut by_case: HashMap<u32, BTreeSet<u32>> = HashMap::new();
     for (case, bits) in masks.masks(&wanted)? {
@@ -77,7 +87,7 @@ pub(crate) fn entered(masks: &mut JourneyMasks, root: &str, file: &str) -> Resul
     let mut one_module = 0;
     for entered in by_case.values() {
         one_module += u32::from(entered.len() == 1);
-        let packages: BTreeSet<Option<u32>> = entered.iter().map(|module| package[module]).collect();
+        let packages: BTreeSet<u32> = entered.iter().filter_map(|module| package[module]).collect();
         crossing += u32::from(packages.len() > 1);
     }
     let (_, shown) = shown(&named);

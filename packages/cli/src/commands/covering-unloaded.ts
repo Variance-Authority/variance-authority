@@ -51,26 +51,31 @@ export class TestFileRefusal extends OperatorError {
  * them, never inferred here. The question that starts from a test is another
  * one, and the refusal names it.
  */
-export function testFile(file: string, cases: number, entered?: Entered): TestFileRefusal {
+export function testFile(file: string, cases: number, answer?: TestFileEntered): TestFileRefusal {
+  const unread = answer?.notRecorded ?? undefined;
+  const entered = answer === undefined || unread !== undefined ? undefined : withoutReason(answer);
+  const said = unread !== undefined ? `What its cases entered is not read: ${unread}. ` : entered === undefined ? '' : `${enteredText(entered)} `;
   return new TestFileRefusal(
     `\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said. ` +
-      (entered === undefined ? '' : `${enteredText(entered)} `) +
+      said +
       `To ask what its tests ran: \`variance ask test-composition --file ${file}\`.`,
     entered,
   );
 }
+
+const withoutReason = ({ notRecorded: _, ...entered }: TestFileEntered): Entered => entered;
 
 const counted = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /** What a test file's cases entered, in sentences, and what the record cannot say of them. */
 function enteredText(entered: Entered): string {
   const { cases, idle, modules, packages, more, unpackaged, oneModule, crossing } = entered;
-  const unsaid = 'Whether a case opened a page or started another process is not recorded.';
-  if (idle === cases) return `Its ${counted(cases, 'case')} entered no recorded region. ${unsaid}`;
+  const unsaid = 'Whether a case opened a page or started another process is not read here.';
+  if (idle === cases) return `Its ${counted(cases, 'case')} entered no function. ${unsaid}`;
   const owned = packages.length + more;
   const named = owned === 0 ? 'in no package' : `in ${counted(owned, 'package')}: ${packages.join(', ')}${more === 0 ? '' : `, and ${more} more`}`;
   const outside = owned === 0 || unpackaged === 0 ? '' : `, and ${counted(unpackaged, 'module')} in none`;
-  const of = idle === 0 ? '' : `, and ${idle} entered no recorded region`;
+  const of = idle === 0 ? '' : `, and ${idle} entered no function`;
   return `Its ${counted(cases, 'case')} entered ${counted(modules, 'module')}, ${named}${outside}. ` +
     `Of the ${cases}, ${oneModule} entered one module, ${crossing} entered more than one package${of}. ${unsaid}`;
 }
