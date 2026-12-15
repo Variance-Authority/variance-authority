@@ -46,6 +46,13 @@ fn a_path_whose_member_is_read_or_that_a_local_holds_is_named() {
 }
 
 #[test]
+fn a_path_a_destructured_local_holds_is_named_where_a_nested_function_tests_it() {
+    let out = code("function lock(props) {\n  const { returnFocus: r = false, persistent } = props;\n  const back = (el) => typeof r === 'function' || persistent === true;\n  return back;\n}\n", "f.js");
+    assert!(out.contains("__vaL&&__vaL(1,\"^props,props.returnFocus,props.persistent\",lock,props);"), "{out}");
+    assert!(!out.contains("=r@") && !out.contains("=persistent@"), "{out}");
+}
+
+#[test]
 fn a_path_compared_with_no_literal_or_only_read_is_not_named() {
     let out = code("function f(o, p) {\n  return o.a === p.b ? o.c : p.d;\n}\n", "f.js");
     assert!(out.contains("__vaL&&__vaL(1,\"^o,p\",f,o,p);"), "{out}");

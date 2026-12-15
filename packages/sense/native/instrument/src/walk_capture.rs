@@ -259,7 +259,7 @@ impl<'a> Tests<'a> for Paths {
         }
         let named = match subject {
             Subject::Path(path) if self.names.iter().any(|it| it == name.name.as_str()) => format!("{}{path}", name.name),
-            Subject::Value => match self.held.iter().rev().find(|(local, _)| local == name.name.as_str()) {
+            Subject::Value | Subject::Typeof => match self.held.iter().rev().find(|(local, _)| local == name.name.as_str()) {
                 Some((_, path)) => path.clone(),
                 None => return,
             },
@@ -272,6 +272,14 @@ impl<'a> Tests<'a> for Paths {
         if let Expression::Identifier(name) = bare(object) {
             if self.names.iter().any(|it| it == name.name.as_str()) {
                 self.held.push((local.name.to_string(), format!("{}{path}", name.name)));
+            }
+        }
+    }
+
+    fn defaults(&mut self, object: &Expression<'a>, path: String, at: u32) {
+        if let Expression::Identifier(name) = bare(object) {
+            if self.names.iter().any(|it| it == name.name.as_str()) {
+                self.out.push((at, format!("{}{path}", name.name)));
             }
         }
     }

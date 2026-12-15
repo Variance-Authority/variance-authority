@@ -16,8 +16,9 @@
 //! `undefined` and `null` as `?.` steps past them. What it tests is a value,
 //! its `typeof`, its `.length`, or a path one level below it: a property named
 //! in the text, or an element at a whole-number index. A local declared to hold
-//! a path is told to each reader, which reads a test of the local's value as one
-//! of the path.
+//! a path, by a read of it or a destructuring, is told to each reader, which
+//! reads a test of the local's value as one of the path; a destructuring's
+//! default is told as a test of the path for `undefined`.
 //!
 //! A value no parameter holds is read where a guard reads it: [`super::reads`]
 //! decides which, by scope, and under what key, for the walk and the reader both.
@@ -36,6 +37,36 @@ mod subject;
 #[cfg_attr(not(feature = "addon"), allow(unused_imports))]
 pub use subject::{bare, call_of, callee_name, comparison, literal, member_path, method_of, path_of, subject_call, subject_of, Subject};
 
+/// Each local a pattern binds one level below what it destructures, with that path as [`member_path`] spells it and
+/// where its default starts: `{ a: b = d }` binds `b` at `.a`, `[c]` binds `c` at `[0]`. A rest, a computed key, a
+/// `length` and a pattern nested deeper bind none.
+fn destructured<'p, 'a>(pattern: &'p BindingPattern<'a>) -> Vec<(&'p BindingIdentifier<'a>, String, Option<u32>)> {
+    fn one<'p, 'a>(value: &'p BindingPattern<'a>) -> Option<(&'p BindingIdentifier<'a>, Option<u32>)> {
+        match value {
+            BindingPattern::BindingIdentifier(local) => Some((local, None)),
+            BindingPattern::AssignmentPattern(it) => match &it.left {
+                BindingPattern::BindingIdentifier(local) => Some((local, Some(it.span.start))),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    match pattern {
+        BindingPattern::ObjectPattern(it) => it.properties.iter()
+            .filter_map(|property| match &property.key {
+                PropertyKey::StaticIdentifier(key) if !property.computed && key.name != "length" => {
+                    one(&property.value).map(|(local, default)| (local, format!(".{}", key.name), default))
+                }
+                _ => None,
+            })
+            .collect(),
+        BindingPattern::ArrayPattern(it) => it.elements.iter().enumerate()
+            .filter_map(|(at, element)| element.as_ref().and_then(one).map(|(local, default)| (local, format!("[{at}]"), default)))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// What a reader of guards is told as [`Sites`] walks a program.
 pub trait Tests<'a> {
     /// One test: of `object`'s `subject`, as `test` (`truthy`, `nullish`, `compare`, `member`), with a comparison's
@@ -43,6 +74,8 @@ pub trait Tests<'a> {
     fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, operator: Option<&'static str>, with: Option<&Expression<'a>>, at: u32);
     /// A local declared to hold `object`'s `path`, as `const ctor = o.constructor`.
     fn holds(&mut self, _local: &BindingIdentifier<'a>, _object: &Expression<'a>, _path: String) {}
+    /// A destructuring default of `object`'s `path`, starting at `at`: a test of it `=== undefined`.
+    fn defaults(&mut self, _object: &Expression<'a>, _path: String, _at: u32) {}
     /// A local a declaration statement, ending at `end`, assigns from `call`, as `const parts = split(value)`.
     fn returns(&mut self, _local: &BindingIdentifier<'a>, _call: &CallExpression<'a>, _end: u32) {}
     /// A `||` or `&&` used for its value, not as a condition, picks `object` by its truth and may hand it on, as
@@ -199,10 +232,23 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
         for local in it.id.get_binding_identifiers() {
             self.tests.declares(local);
         }
-        if let (BindingPattern::BindingIdentifier(local), Some(init)) = (&it.id, &it.init) {
-            if let Some((object, path)) = path_of(init) {
-                self.tests.holds(local, object, path);
+        match (&it.id, &it.init) {
+            (BindingPattern::BindingIdentifier(local), Some(init)) => {
+                if let Some((object, path)) = path_of(init) {
+                    self.tests.holds(local, object, path);
+                }
             }
+            // `const { a: b = d } = o` declares `b` to hold `o.a`, as `const b = o.a` does, and its default compares `o.a`
+            // with `undefined`.
+            (pattern, Some(init)) if matches!(bare(init), Expression::Identifier(_)) => {
+                for (local, path, default) in destructured(pattern) {
+                    if let Some(at) = default {
+                        self.tests.defaults(init, path.clone(), at);
+                    }
+                    self.tests.holds(local, init, path);
+                }
+            }
+            _ => {}
         }
         walk::walk_variable_declarator(self, it);
     }
