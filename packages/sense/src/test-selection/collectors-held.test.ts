@@ -50,6 +50,19 @@ describe('a throw held while the file loads', () => {
     },
   );
 
+  it('judges each attempt of a retried case apart: a retry that meets no throw of its own ends on the held one', () => {
+    const holder: Record<PropertyKey, unknown> = {};
+    const collector = collectors.scoped(holder, false);
+    const scope = holder[CASE_SCOPE] as Scope;
+    const held = new Error('held');
+    scope.hold(held);
+    collector.seal(FILE);
+    const key = caseOwner.packCase(FILE, 'retried', '0');
+
+    expect(scope.enter(key, () => scope.hold(new Error('its own')))).toBe(false);
+    expect(() => scope.enter(key, () => {})).toThrow(held);
+  });
+
   it('holds nothing for a case once the file has loaded, and raises nothing at its end', () => {
     const holder: Record<PropertyKey, unknown> = {};
     const collector = collectors.scoped(holder, false);
