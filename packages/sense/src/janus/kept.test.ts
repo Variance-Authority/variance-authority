@@ -213,6 +213,35 @@ describe('kept strength', () => {
     expect(await keptStrength(ask.root)).toEqual(new Map());
   });
 
+  it('offers no layered evidence when the broken module has been removed', async () => {
+    await kept();
+    rmSync(join(ask.root, 'src/m.mjs'));
+    const seen: unknown[] = [];
+    expect(await keptStrength(ask.root, (one) => seen.push(one))).toEqual(new Map());
+    expect(seen).toEqual([]);
+  });
+
+  it('only reports verdicts tied to the reads that produced them', async () => {
+    const used = await kept();
+    const directory = join(cacheRootFor(ask.root), 'proves');
+    const path = join(directory, readdirSync(directory).find((file) => file.endsWith('.json'))!);
+    const store = JSON.parse(readFileSync(path, 'utf8')) as {
+      tests: Record<string, { readonly of: string }>;
+      verdicts: Record<string, Record<string, { readonly of: string; readonly verdict: string }>>;
+    };
+    const [noticing] = Object.values(store.verdicts);
+    Object.assign(noticing!, {
+      removed: { ...noticing!.t },
+      t: { ...noticing!.t, of: 'a different read' },
+    });
+    writeFileSync(path, JSON.stringify(store));
+    const [noticingKey] = Object.keys(store.verdicts);
+    expect((await keptVerdicts(ask, ['t'])).verdict(noticingKey!, 't')).toBeUndefined();
+    const seen: string[] = [];
+    expect(await keptStrength(ask.root, ({ operator }) => seen.push(operator))).toEqual(new Map([['src/m.mjs', new Map([[used, { breaks: 1, survived: 1 }]])]]));
+    expect(seen).toEqual(['return', 'empty']);
+  });
+
   it('counts nothing of a region whose whole text changed in a function inside it the judged test did not enter', async () => {
     const nested = 'export function used(n) {\n  const inner = () => {\n    return 1;\n  };\n  return n * 2;\n}\nexport function idle() {\n  return 0;\n}\n';
     const used = await kept(nested);

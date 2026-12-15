@@ -37,6 +37,8 @@ export type GrowMove = 'red' | 'pin' | 'expose' | 'none';
 export interface GrowReading {
   /** Every region of the asked files, each with its address, as `coveringChange` reads it. */
   readonly changes: readonly CoveringChange[];
+  /** The cases that reading declares, including those outside the asked files' reach. */
+  readonly tests?: readonly Pick<ExecutionTest, 'file' | 'name'>[];
   /** Under a change: the lines it changed, in this record's numbers. */
   readonly touched?: ReadonlyMap<string, readonly LineRange[]>;
   /**
@@ -56,6 +58,8 @@ export interface GrowReading {
   readonly cut?: string;
   /** The suite this record is of, named where a region it measured no line of is said unknown. */
   readonly suite?: string;
+  /** The kind its suite declares, when this reading is of a declared suite. */
+  readonly suiteKind?: import('./suites.js').SuiteKind;
 }
 
 /** A file's package: the manifest directory that decides whose case is own, and the name a reader is shown. */

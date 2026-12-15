@@ -43,14 +43,19 @@ export interface Entering extends Asked {
 
 /** Cases of the nearest owner the record can identify, alongside the cases that took the branch. */
 export function reachingCondition(branch: Entering, cut: Cut, block: Block, entered: ReadonlyMap<string, Entering>): Entering['tests'] {
-  const recorded = (at: Block): Entering | undefined => {
+  const around = recordedConditionOwner(cut, block, (owner) => entered.get(enteredRegionKey(branch.mode, branch.region.file, owner.key, owner.row.digest)));
+  return around === undefined ? branch.tests : new Map([...around.tests, ...branch.tests]);
+}
+
+/** The nearest enclosing region that the cut and the reading both identify. */
+export function recordedConditionOwner<T>(cut: Cut, block: Block, read: (owner: Cut['rows'][number]) => T | undefined): T | undefined {
+  const recorded = (at: Block): T | undefined => {
     const owner = cut.rowsByBlock.get(at);
     if (owner === undefined || matchingCutRows(cut, owner.key, owner.row.digest).exact.length !== 1) return undefined;
-    return entered.get(enteredRegionKey(branch.mode, branch.region.file, owner.key, owner.row.digest));
+    return read(owner);
   };
   const owner = nearestOwning(block, (at) => at !== block && recorded(at) !== undefined, ({ owner }) => owner === undefined ? undefined : cut.blocks.get(owner));
-  const around = owner === block ? undefined : recorded(owner);
-  return around === undefined ? branch.tests : new Map([...around.tests, ...branch.tests]);
+  return owner === block ? undefined : recorded(owner);
 }
 
 /** The names of the tests the record holds for the test file `path`, in every suite. */

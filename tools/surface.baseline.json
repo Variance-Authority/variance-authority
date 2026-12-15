@@ -3506,6 +3506,7 @@
         "JourneyReadingOptions": "interface",
         "JourneyRegion": "interface",
         "JourneySelectionOptions": "interface",
+        "KeptBreak": "interface",
         "KeptEntry": "interface",
         "KeptInstall": "type",
         "KeptStrength": "interface",
