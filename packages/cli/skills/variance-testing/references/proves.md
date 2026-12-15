@@ -211,3 +211,23 @@ changes behavior a caller can observe. Before concluding that the file
 misses it, check the other tests' outcomes too. A missing verdict, a timeout
 or a break no test reached leaves the question open. A test in another
 file can still detect the change.
+
+## Close a survivor
+
+Read the break before you write an assertion. Once you know the break changes
+a required outcome, [choose the test boundary](writing.md#choose-the-test-boundary).
+Use `covering --line` to find the file at that boundary whose cases run the
+deciding line and can observe what the break changes. When more than one file
+could qualify, use `--hops` to order the files. Read their stories in that
+order to find the nearest file with cases that exercise the changed outcome.
+Within that file choose the case whose recorded path best matches the break.
+Extend an outer test for an outcome that only its boundary can observe.
+
+Run and record the new check with the source intact. Ask `proves` for that file
+with `--name <full case name>` and read that case's verdict for the same break.
+Look for `proven` on a fine break, or find the failing assertion under the
+exact edit when the runner cannot judge the fine break.
+After a hand edit, [restore the source and record it again](../SKILL.md#see-which-regions-a-test-would-not-notice-broken).
+For the break of a whole region, read where the test failed and check that
+the assertion sees the required outcome. Before relaxing an outer assertion
+that checks the same outcome, confirm the nearer check catches the break.

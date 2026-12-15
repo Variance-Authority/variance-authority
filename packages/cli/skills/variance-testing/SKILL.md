@@ -44,20 +44,8 @@ they are reminders, not a checklist or a ranking of test kinds.
   a test for each region it wrote that no case ran, or the region goes. A bug
   starts from a red test that reproduces it. A region no task touches and no
   caller reaches needs no test.
-- **Choose the degree of access.** White box tests use internal structure to
-  target branches and invariants, with coupling to that structure. Grey box
-  tests use selected internal knowledge, controls or signals while checking
-  broader behaviour. Black box tests use the supported interface to check a
-  consumer's contract, with less dependence on implementation and less detail
-  when a failure needs locating. These choices are independent of test size.
-  A tool recording internals, such as a story or the Eyes journal, does not by
-  itself change the test's degree of access.
-- **Read the right signal at the right boundary.** Choose the observation that
-  establishes the behaviour: a returned value, persisted data, emitted event
-  or rendered UI. A mocked call proves that interaction, which may be the
-  contract; it does not also prove the downstream outcome. A completion event
-  can tell you when to inspect the result; it does not replace that inspection
-  unless the event itself is the promised behaviour.
+- [Choose the test boundary](references/writing.md#choose-the-test-boundary)
+  for the behaviour and use an assertion that can observe its outcome.
 
 For asynchronous work, a useful readiness signal follows the relevant operation
 and its derived work. An arbitrary sleep or an unrelated request finishing
@@ -116,9 +104,12 @@ region is judged alike, whichever you ask about first.
 variance grow --file src/cart.ts --function removeItem --closes <id> --test "src/cart.test.ts:cart > removes the last item" --cites <test file>:<line>
 ```
 
-These tests are candidates. Choose the case whose assertion states the required
-behaviour, which may be a more distant integration test: proximity orders the
-list, it does not decide.
+[Choose the test boundary](references/writing.md#choose-the-test-boundary)
+for the required behaviour. When the requirement calls for a test in another
+package, keep the test that checks it and leave the `grow --closes` row open.
+Cite the assertion's file and line and its failing run in the change's test
+evidence. A red test fails on the pre-change code. A pin passes on intact code
+and fails under the deliberate break.
 
 Each move below is licensed by what an answer says, and counts only once its
 gate passes. Read `grow` again after every gate: its last line counts the rows
@@ -134,9 +125,9 @@ Beside `grow` and `grow --closes`, the process reads:
 
 | Signal | Move | Gate |
 |---|---|---|
-| A `pin` row | Pin it as it is: a test that passes on the code as it is, quirks included, each quirk named in it | `grow --closes` accepts it: a test of the region's package entered it, cites a line of its own body, and passed every attempt on the checkout's text. That the line reads the region is your claim; nothing checks it |
+| A `pin` row | [Choose the test boundary](references/writing.md#choose-the-test-boundary) and pin it with a test that passes on the code as it is, quirks included, each quirk named in it | `grow --closes` accepts it: a test of the region's package entered it, cites a line of its own body, and passed every attempt on the checkout's text. That the line reads the region is your claim; nothing checks it |
 | A neighbour whose own tests, from `grow --format json` or `covering --file <path> --function <name>`, assert nothing it produces, read with their stories | Pin it the same way | `grow --closes` rejects a region an own test entered on the base as `guarded`, so break a line of the region the pin is for, see its cited assertion fail, and restore it: [after the change](#after-the-change-what-it-left-unpinned) |
-| A `red` row, or a touched region whose behaviour the task changes | Amend, replace or add the test whose assertion states the new behaviour: never pin it | `grow --closes` accepts it as failing on the code as it is; on a region an own test entered on the base, which the gate rejects as `guarded`, the run fails at the assertion that states the behaviour. The edit then makes it pass |
+| A `red` row, or a touched region whose behaviour the task changes | [Choose the test boundary](references/writing.md#choose-the-test-boundary) and amend, replace or add a test whose assertion fails until the code meets the new requirement | `grow --closes` accepts it as failing on the code as it is; on a region an own test entered on the base, which the gate rejects as `guarded`, the run fails at the assertion that states the behaviour. The edit then makes it pass |
 | A class of value the "Values" section of `grow --function <name>` says no case handed to a parameter, or held at a path a guard tests one level below it (`o.constructor`, `key[1]`), or no call returned into a local a guard tests (`parts = split(value)`), with the guard that tells it apart, or a state of its guards no call reached, for a function the task touches or must not break: name that function in `--function`; with no function or change in view, `grow` without `--function` lists what none handed to each function of the area | Confirm it against the code: [candidates](../variance-authority/references/covering.md#before-a-change-what-to-read-and-what-is-unguarded) are read on the values handed, one guard at a time, so some no call can reach: name one of those with why, and leave it. Then write a case that hands it and names the class and its guard's line, or the state, its expected result taken from the requirement: a pin where the code already does what is required, a red test where it does not | Record the case with `VARIANCE_AUTHORITY_STORY=1` and read `grow --function` again: the candidate has left the lines of what no case handed, or the state is listed as reached with the new case |
 | A region whose effect no test or story can see: nothing returned, handed on or printed | Make it observable first, as a `refactor`: [observability](references/observability.md) | Every existing test ends as before, and the effect now shows, so the region can be pinned or turned red |
 | No unguarded row the task can break, or each one left named with why | Stop, and make the change | `grow`, read again |
@@ -151,11 +142,12 @@ own test that asserts nothing the region produces leaves it unchecked though
 
 The process holds these rules:
 
-- **A test cites an unguarded region.** It is written against a row `grow` named, or a region
-  you judged unchecked, and names it. A test that closes nothing is not kept.
-- **A rejected test does not stay.** Rejected for what it is, `uncited`,
-  `outside`, `missed`, `foreign`, `passing` or `unstable`: delete it, or rewrite it and ask
-  again. Rejected for the region, `guarded`: a test of its package already
+- **A test written to close a row cites its region.** It names a row `grow`
+  found or a region you judged unchecked. Keep a closure test once its gate
+  accepts it. The separately cited contract test follows the boundary rule above.
+- **A rejected closure needs an answer.** For `uncited`, `outside`, `missed`,
+  `passing` or `unstable`, delete the proposed test or rewrite it and ask again.
+  For `foreign`, check the boundary choice above before keeping the test. Rejected for the region, `guarded`: a test of its package already
   entered it, so delete the test or write it against another row. `unexposed`:
   the region is an observability hole, so expose it first, as
   [observability](references/observability.md) shows, then write the test.
@@ -500,9 +492,8 @@ variance proves --file src/permissions.test.ts -- <command>...
 4. Ask again while a line counts a `more break` as `not tried`. One ask gives at most
    20 breaks a run of their own; the next ask reuses the verdicts the earlier
    ones kept and tries the breaks after them.
-5. Read a survivor's region before you write its assertion: code its break is
-   equivalent to survives every assertion. Then ask again to see it proven, or
-   failed where the break takes a whole region.
+5. [Close the survivor](references/proves.md#close-a-survivor) at the boundary
+   that can check the changed outcome.
 6. Breaking code by hand is not this command: `proves` leaves the record as it
    was, and your broken run of the recorded command rewrites it. Restore the
    source, run the recorded command again, then ask the record anything.
