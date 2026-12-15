@@ -33,6 +33,12 @@ describe('the canary', () => {
     expect(await canaryEnding({ exit: 1, unread: [], unsought: [], late: true })).toEqual({ said: { silence: 'its run was still going at the deadline' }, deadline: EXTREME.unbrokenDeadline });
   });
 
+  it('says nothing, with how long its run took, when no process read its file', async () => {
+    const { said } = await canaryEnding({ exit: 0, unread: ['size.js'], unsought: [], late: false });
+
+    expect([said.silence, typeof said.took]).toEqual(['no process the command started read size.js', 'number']);
+  });
+
   it('gives how long its run took when the run ended on its own', async () => {
     const { said } = await canaryEnding({ exit: 0, unread: [], unsought: [], late: false });
 
