@@ -5,13 +5,14 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { readRoute } from '@variance-authority/sense/story';
-import { areaOf, valuesRead, type FunctionStates } from '@variance-authority/sense/test-selection';
+import { areaOf, valuesRead, type FunctionStates, type FunctionValues } from '@variance-authority/sense/test-selection';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**
- * The moves between a component's states, from a run that recorded stories to
- * the values `variance grow --function` prints: which instance a render belongs
- * to is React's to say, and the story must carry it there.
+ * The moves between a component's states, and a prop a component destructured
+ * and a callback tests, from a run that recorded stories to the values `variance
+ * grow --function` prints: which instance a render belongs to is React's to say,
+ * what the component was handed is the story's, and both must reach there.
  */
 
 const execute = promisify(execFile);
@@ -20,12 +21,14 @@ const repository = resolve(here, '../../..');
 const fixture = resolve(here, '../test/fixtures/story-moves');
 const vitest = resolve(repository, 'node_modules/vitest/vitest.mjs');
 const SOURCE = 'packages/react/test/fixtures/story-moves/src/orders.tsx';
+const LOCK = 'packages/react/test/fixtures/story-moves/src/lock.tsx';
 const LOADING = ['truthy', 'falsy'];
 const FAILED = ['falsy', 'truthy'];
 const SHOWN = ['falsy', 'falsy'];
 
 let directory: string;
 let states: ReadonlyMap<string, FunctionStates | undefined>;
+let lock: FunctionValues | undefined;
 
 beforeAll(async () => {
   directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-react-moves-'));
@@ -37,12 +40,17 @@ beforeAll(async () => {
   const routes = new Map((await readdir(stories)).filter((name) => name.endsWith('.story')).sort().map((name) => [name, readRoute(repository, resolve(stories, name))]));
   const entries = [...routes].map(([path, { file, name }]) => ({ path, file, name, visits: 1 }));
   const tests = entries.map(({ path, file, name }) => ({ id: path, file, name, distance: 0 }));
-  const regions = [['Orders', 2, 6], ['label', 9, 13]].map(([name, startLine, endLine]) => ({
-    kind: 'function' as const, name: name as string, startLine: startLine as number, endLine: endLine as number, stopped: [], address: `${name}\0entry\0${1}`, tests,
+  const regions = (spans: [string, number, number][]) => spans.map(([name, startLine, endLine]) => ({
+    kind: 'function' as const, name, startLine, endLine, stopped: [], address: `${name}\0entry\0${1}`, tests,
   }));
-  const now = areaOf([{ changes: [{ file: SOURCE, recorded: true, regions, cases: [] }] }], { packages: new Map(), functions: ['Orders', 'label'], limit: 10 });
-  const values = valuesRead(repository, now, new Map([[SOURCE, undefined]]), 10, { entries, route: (path) => routes.get(path)! });
+  const changes = [
+    { file: SOURCE, recorded: true, regions: regions([['Orders', 2, 6], ['label', 9, 13]]), cases: [] },
+    { file: LOCK, recorded: true, regions: regions([['Lock', 2, 9]]), cases: [] },
+  ];
+  const now = areaOf([{ changes }], { packages: new Map(), functions: ['Orders', 'label', 'Lock'], limit: 10 });
+  const values = valuesRead(repository, now, new Map([[SOURCE, undefined], [LOCK, undefined]]), 10, { entries, route: (path) => routes.get(path)! });
   states = new Map(values.map((one) => [one.name, one.states]));
+  lock = values.find((one) => one.name === 'Lock');
 });
 afterAll(() => rm(directory, { recursive: true, force: true }));
 
@@ -61,5 +69,18 @@ describe('the moves between a component\'s states', () => {
 
   it('reads no move of a function no instance calls, and says so', () => {
     expect(states.get('label')?.moves).toEqual({ unread: 2 });
+  });
+});
+
+describe('a prop a component destructured and a callback tests', () => {
+  it('names the function class no case handed it, at the callback\'s guard, beside the classes the cases did hand', () => {
+    expect(lock?.stories).toBe(2);
+    const prop = lock?.params.find((param) => param.name === 'props.returnFocus');
+    expect(prop?.handed.map((one) => one.class).sort()).toEqual(['false', 'true']);
+    // The destructuring's default tells `undefined` apart where it is written, and only that: `null` passes it.
+    expect(prop?.unhanded.map(({ class: kind, line, guard }) => ({ kind, line, guard }))).toEqual([
+      { kind: 'undefined', line: 3, guard: 'props.returnFocus === undefined' },
+      { kind: 'function', line: 5, guard: 'typeof props.returnFocus === "function"' },
+    ]);
   });
 });
