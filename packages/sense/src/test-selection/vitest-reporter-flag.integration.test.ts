@@ -56,7 +56,10 @@ describe('a run whose reporters were replaced on the command line', () => {
     const { stderr } = await execute(
       process.execPath,
       [vitest, 'run', '--reporter', 'dot', '--config', resolve(fixture, 'vitest.own-runner.config.ts')],
-      { cwd: fixture, env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: coverageFile, VARIANCE_AUTHORITY_CACHE: directory } },
+      {
+        cwd: fixture,
+        env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: coverageFile, VARIANCE_AUTHORITY_CACHE: directory, VARIANCE_AUTHORITY_STORY: '1' },
+      },
     );
 
     expect(stderr).toContain('variance-authority: this run recorded nothing.');

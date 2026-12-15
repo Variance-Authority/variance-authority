@@ -178,7 +178,8 @@ class JestCoverageReporter {
     if (!('journeyFile' in this.#config) && results.numTotalTestSuites > 0) this.#refuseUnreadable(this.#config.declared ?? []);
     this.#startedAt = Date.now();
     const recordFile = 'journeyFile' in this.#config ? this.#config.journeyFile : this.#config.coverageFile;
-    this.#runDirectory = resolve(dirname(recordFile), `.run-${process.pid}-${randomUUID()}`);
+    const stamp = `${process.pid}-${randomUUID()}`;
+    this.#runDirectory = resolve(dirname(recordFile), `.run-${stamp}`);
     process.env[RUN_DIRECTORY_VARIABLE] = this.#runDirectory;
     process.env[ROOT_VARIABLE] = this.#config.root;
     // A Jest started inside a recording run inherits its case scope; the
@@ -193,14 +194,17 @@ class JestCoverageReporter {
     process.env[CASE_DIRECTORY_VARIABLE] = this.#caseDirectory;
     if (this.#config.continuations === true) process.env[CONTINUATIONS_VARIABLE] = '1';
     const stories = askedForStories(recordFile);
-    if (stories !== undefined) process.env[STORY_DIRECTORY_VARIABLE] = stories;
+    if (stories !== undefined) {
+      storyRuns.writeStoryRun(this.#runDirectory, stamp);
+      process.env[STORY_DIRECTORY_VARIABLE] = stories;
+    }
   }
 
   async onRunComplete(_contexts: Iterable<JestTestContext>, results: JestRunResults): Promise<void> {
     const runDirectory = this.#runDirectory;
     if (runDirectory === undefined) return;
     const caseDirectory = this.#caseDirectory;
-    const storyRun = process.env[STORY_DIRECTORY_VARIABLE] === undefined ? undefined : storyRuns.storyRunOf(runDirectory);
+    const storyRun = process.env[STORY_DIRECTORY_VARIABLE] === undefined ? undefined : storyRuns.takeStoryRun(runDirectory);
     delete process.env[RUN_DIRECTORY_VARIABLE];
     delete process.env[CASE_DIRECTORY_VARIABLE];
     delete process.env[CONTINUATIONS_VARIABLE];

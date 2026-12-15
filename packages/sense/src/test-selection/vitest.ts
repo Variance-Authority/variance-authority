@@ -14,7 +14,7 @@ import { caseRunnerSource, setupSource } from './worker-source.js';
 import { foldRun } from './selection-fold.js';
 import { declareConfig } from './governing-config.js';
 import { refusal, selectionPlugin, type ConfigPlugin } from './vitest-plugin.js';
-import { runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
+import { prepareStoryRun, runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
 import { handedRecord, recordFileFor } from './record-location.js';
 import { takeReadFor } from './record-base.js';
 import { recordsAlone } from './mainline-layer.js';
@@ -215,6 +215,7 @@ export function withTestSelection(
   // `projects` is Vitest 3 and 4's name; Vitest 2 called it `workspace`. Read
   // structurally: the seam runs against whichever the project installed.
   const describesProjects = (config.test as { projects?: unknown } | undefined)?.projects !== undefined;
+  if (story !== undefined && !describesProjects) prepareStoryRun(run);
   // The realm's engine is decided once, by whichever of the two shims installs
   // it first, so both are handed the same answers.
   const continuations = run.cases && options.continuations === true;

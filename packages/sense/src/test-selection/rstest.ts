@@ -32,7 +32,7 @@ import { carriedJournal, statusesComplete } from './finished-files.js';
 import { pageTaping, writeCarriedStories } from './carried-stories.js';
 import { reportedDuration } from './reported-time.js';
 import { foldRun } from './selection-fold.js';
-import { removeSeamModules, reopenRun, runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
+import { removeSeamModules, prepareStoryRun, reopenRun, runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
 import { browserSetupSource, setupSource } from './worker-source.js';
 import { attendingSource, caseGlobalsSource } from './rstest-case-source.js';
 import { recordFileFor } from './record-location.js';
@@ -345,6 +345,7 @@ export function withTestSelection(
   // a mixed suite, and wrapping an absent one is skipped.
   const scope = caseGlobalsSource(`globalThis, globalThis[${JSON.stringify(RSTEST_API)}]`) +
     attendingSource(`globalThis[${JSON.stringify(RSTEST_API)}]`);
+  if (story !== undefined) prepareStoryRun(run);
   const seam = writeSeamModule(
     run,
     setupId,

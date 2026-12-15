@@ -51,7 +51,7 @@ import { reportedDuration } from './reported-time.js';
 import { finishedCase } from './case-durations.js';
 import { foldRun } from './selection-fold.js';
 import storyRuns from './story-run.cjs';
-import { newRun } from './selection-run.js';
+import { newRun, prepareStoryRun } from './selection-run.js';
 
 /** The environment variable that names the open recording to every process of the run. */
 export const RECORDING_VARIABLE = 'VARIANCE_AUTHORITY_RECORDING';
@@ -151,6 +151,7 @@ export function startRecording(options: RecordingOptions = {}): Recording {
   const coverageFile = recordFileFor(root, process.cwd(), options);
   const mode = options.mode ?? 'presence';
   const run = newRun(coverageFile, root, mode);
+  prepareStoryRun(run);
   // Under `loads` no case is told from another, so no case has a story.
   const story = probesRegions(mode) ? askedForStories(coverageFile) : undefined;
   for (const file of options.preconditions ?? []) run.preconditions.add(resolve(file));

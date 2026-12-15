@@ -7,7 +7,7 @@ import { backThrough } from './placed.js';
 import { declaredCaseKey } from './range-state.js';
 import type { CoveringTest } from './reverse.js';
 import { blocksOfTarget, lineGrain } from './source-target.js';
-import { storyRunFor } from './story-places.js';
+import { storyRunFor } from './test-places.js';
 import type { TestPlace as RecordedPlace } from './test-places.js';
 
 /** The hop map of each recorded file, with the directory of the stories taped beside this reading's record. */

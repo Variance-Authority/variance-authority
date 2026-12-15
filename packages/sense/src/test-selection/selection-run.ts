@@ -174,6 +174,11 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
   };
 }
 
+/** Hand the cycle to workers before the first file can open its story. */
+export function prepareStoryRun(run: SelectionRun): void {
+  if (run.storyRun !== undefined) storyRuns.writeStoryRun(run.runDirectory, run.storyRun);
+}
+
 /**
  * Open the run for the next end the runner announces: the start of a rerun,
  * at `startedAt`, no later than the runner's first read of a file this cycle.
@@ -185,9 +190,7 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
 export function reopenRun(run: SelectionRun, startedAt: number): void {
   if (run.settled && run.storyRun !== undefined) {
     run.storyRun = randomUUID();
-    const path = storyRuns.storyRunFile(run.runDirectory);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, run.storyRun, 'utf8');
+    prepareStoryRun(run);
   }
   run.settled = false;
   run.startedAt = startedAt;

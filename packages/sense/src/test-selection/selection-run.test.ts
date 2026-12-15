@@ -51,10 +51,9 @@ describe('the cycle a worker reads before taping a story', () => {
   it('reads the new cycle when a settled run reopens the same journal directory', () => {
     vi.stubEnv('VARIANCE_AUTHORITY_STORY', 'watch');
     const run = newRun(resolve(project, 'cache', 'coverage.bin'), project, 'presence');
-    const first = storyRuns.storyRunOf(run.runDirectory);
+    const first = run.storyRun;
     expect(first).toEqual(expect.any(String));
-    expect(first).toBe(run.storyRun);
-    expect(existsSync(storyRuns.storyRunFile(run.runDirectory))).toBe(false);
+    expect(storyRuns.storyRunOf(run.runDirectory)).toBeUndefined();
 
     run.settled = true;
     reopenRun(run, run.startedAt + 1);

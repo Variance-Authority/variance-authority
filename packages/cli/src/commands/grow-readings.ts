@@ -9,18 +9,12 @@
  * license is `growArea`'s.
  */
 
-import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { caseBody } from '@variance-authority/sense';
-import { storyDirectory } from '@variance-authority/sense/story';
 import {
-  distanceToSource,
   framesOf,
   hunksByFile,
   regionCaseFiles,
-  recordDigestAt,
-  storyPlaces,
-  type GrowAreaOf,
   type GrowPackage,
   type GrowReading,
   type SuiteKind,
@@ -29,11 +23,11 @@ import {
   type LineRange,
   type OwnLayer,
   type RecordOrigin,
-  type StoriesHeld,
 } from '@variance-authority/sense/test-selection';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
 import { packageName, packageOf } from '../package-home.js';
+import { storySnapshotDigest } from '../grow-value-hops.js';
 import { readIndex, recordedChange } from './covering-ask.js';
 import { askEach, missedSaid, recordAt, suitesToRead } from './covering-read.js';
 import { changeSince, listedChange, nothingChanged, type ListedChange } from './covering-since.js';
@@ -117,35 +111,6 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
   await joinCuts(readings, request.root);
   return { graph, area: named, readings, read, records, refused, ...(listed === undefined ? {} : { listed }) };
-}
-
-/** The hop reading behind `covering --hops`, once per source file and suite of the asked functions. */
-export async function valueHops({ records, readings, graph, refused }: GrowReadings, now: GrowAreaOf): Promise<StoriesHeld['hops']> {
-  const files = new Set([...now.regions.values()].filter((row) => row.role === 'touched' && row.region === 'function').map((row) => row.file));
-  const measured = [];
-  for (const [at, reading] of readings.entries()) {
-    const { snapshot, storySnapshot, at: commit } = records[at]!;
-    const byFile = new Map<string, ReadonlyMap<string, number | undefined>>();
-    let places;
-    if (snapshot !== undefined && storySnapshot !== undefined) {
-      const tests = new Set(reading.changes.flatMap(({ regions }) => regions.flatMap(({ tests }) => tests.map(({ file }) => file))));
-      places = await storyPlaces(snapshot, storySnapshot, commit, [...tests]);
-      if (places !== undefined) {
-        const relations = await graph();
-        for (const { file, regions } of reading.changes) {
-          if (!files.has(file) || regions.length === 0) continue;
-          const answer = await distanceToSource(snapshot, { file }, { relations }).catch(() => undefined);
-          if (answer?.audience.recorded) byFile.set(file, new Map(answer.distances.map(({ test, hops }) => [test, hops])));
-        }
-        if (digestAt(snapshot) !== storySnapshot) {
-          places = undefined;
-          byFile.clear();
-        }
-      }
-    }
-    measured.push({ ...reading, byFile, ...(snapshot === undefined ? {} : { stories: resolve(storyDirectory(snapshot)) }), ...(places === undefined ? {} : { places }) });
-  }
-  return { readings: measured, refused: refused.length > 0 };
 }
 
 /**
@@ -233,15 +198,6 @@ async function readingOf(one: WholeFiles & { readonly suite: string; readonly ki
   return { changes: one.changed, tests: one.tests, ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }), suite: one.suite, ...(kind === undefined ? {} : { suiteKind: kind }) };
 }
 
-/** A snapshot that was replaced or could not be opened licenses no story match. */
-function digestAt(snapshot: string): string | undefined {
-  try {
-    return recordDigestAt(snapshot);
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Every region of the asked files in one suite's record, read as a change over
  * every line of them. A refusal says what the mainline answered when no record was held.
@@ -254,7 +210,7 @@ async function wholeFiles(
   const found = source.execution === undefined ? await recordedOrMainline(source) : undefined;
   try {
     const { from, record } = await recordAt(source, found);
-    const storySnapshot = source.stories && record !== undefined ? digestAt(record.snapshot) : undefined;
+    const storySnapshot = source.stories && record !== undefined ? storySnapshotDigest(record.snapshot) : undefined;
     const changed = new Map(named.map((file) => [file, WHOLE]));
     const { index } = await readIndex(from, changed);
     const at = record?.at;

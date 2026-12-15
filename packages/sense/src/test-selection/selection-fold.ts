@@ -91,19 +91,17 @@ export function foldRun(
     // which carried it here on the file.
     // What git says of the working tree is the slowest answer the write needs,
     // and nothing the fold does changes it: ask before the fold, not after.
-    const storyRun = run.storyRun;
+    const storyRun = run.storyRun === undefined ? undefined : storyRuns.takeStoryRun(runDirectory);
     const landing = landedTree(root);
     landing.catch(() => {});
     const written = await readWritten(runDirectory);
-    // The run's scratch is four unrelated trees, and each one's removal waits on
-    // nothing but its last reader: the journals and the finished files are in
-    // memory by now, and the case fold reads its own tree. So they go under the
-    // fold rather than after it, and the fold resolves once they are gone.
+    // Each remaining scratch tree stays until its last reader is done. The
+    // journals and finished files are in memory, and the case fold reads its
+    // own tree. The fold resolves after they are gone.
     const cleared: Array<Promise<void>> = [
       rm(runDirectory, { recursive: true, force: true }),
       rm(run.finishedDirectory, { recursive: true, force: true }),
       rm(run.cutFile, { force: true }),
-      ...(storyRun === undefined ? [] : [rm(storyRuns.storyRunFile(runDirectory), { force: true })]),
     ];
     const pages = finished.flatMap((file) => (file.journal === undefined ? [] : [file.journal]));
     if (destination.derive === true) {

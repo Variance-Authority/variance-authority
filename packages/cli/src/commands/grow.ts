@@ -21,7 +21,8 @@ import { listStories, readRoute } from '@variance-authority/sense/story';
 import { areaOf, framesOf, keptStrength, type KeptBreak, readScope, regionEffects, scopeAnswer, scopePlan, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';
-import { citedTests, growReadings, packagesOf, scopeRecords, valueHops, type GrowReadings, type GrowTest } from './grow-readings.js';
+import { valueHops } from '../grow-value-hops.js';
+import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
 
 /** The record a file's rows are said in, as `regionEffects` takes it. */

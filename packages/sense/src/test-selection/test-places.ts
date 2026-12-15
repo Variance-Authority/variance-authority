@@ -188,6 +188,18 @@ export function lastRunsOf(place: TestPlace, test: string, cases: readonly Pick<
   return parts.map((part) => ({ runs: part.runs, cases: [...new Set(part.cases)].sort(codeUnitOrder) }));
 }
 
+/** The one cycle a story can answer for, after allowing for later partial runs with unknown case membership. */
+export function storyRunFor(place: TestPlace | undefined, test: Pick<ExecutionTest, 'id' | 'file' | 'name'>): string | undefined {
+  if (place === undefined) return undefined;
+  const { runs } = lastRunsOf(place, test.file, [test])[0]!;
+  const run = runs[0]!;
+  const parts = place.partly ?? [];
+  const later = parts.slice(parts.indexOf(run) + 1);
+  // lastRunsOf puts the case's run first. A later partial run without a case list, or with an empty list, could have run it.
+  if (later.some((part) => (part.cases?.[test.file]?.length ?? 0) === 0)) return undefined;
+  return run.storyRun;
+}
+
 /**
  * The runs case `id` of `test` may have last run in: the latest that names it
  * among the cases it laid, else the one that last finished the file, then each

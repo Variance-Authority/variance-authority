@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { commitRunsIn } from './commit-runs-text.js';
 import type { CommitRuns } from './commit-runs.js';
-import { storyRunFor } from './story-places.js';
-import { assumedOf, lastRunsOf, testPlaces, type TestPlace } from './test-places.js';
+import { storyRunFor, assumedOf, lastRunsOf, testPlaces, type TestPlace } from './test-places.js';
 
 /**
  * Where a test last ran is read from the runs record alone, and the time its
