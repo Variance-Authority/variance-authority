@@ -22,7 +22,7 @@ function caseOnlyUnit(root: string, name = 'adds'): void {
 }
 
 describe('variance proves', () => {
-  it('names the regions the test survived broken, and the ones failed when the test stops with no error to name, leaving the checkout and the record as they were', async () => {
+  it('names the regions the test survived broken, and the test once below them by its file and name, and the ones failed when the test stops with no error to name, leaving the checkout and the record as they were', async () => {
     const root = await recorded();
     const before = snapshot(root);
 
@@ -35,6 +35,9 @@ describe('variance proves', () => {
       '  src/log.mjs:1-3  function log  returns nothing  0/1 failed; survived: adds',
       '  src/total.mjs:1-3  function total  returns nothing  1/1 failed',
       '  1 fine break not tried: the runner repeats no case in place, the only run a fine break gets',
+      '',
+      'Tests that survived a break, each with how many of the breaks that judged it it survived:',
+      '  1/2  test/total.check.mjs  adds',
       '',
       'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
@@ -72,6 +75,9 @@ describe('variance proves', () => {
       '',
       '  src/log.mjs:1-3  function log  returns nothing  0/1 failed; survived: adds',
       '  1 fine break not tried: the runner repeats no case in place, the only run a fine break gets',
+      '',
+      'Tests that survived a break, each with how many of the breaks that judged it it survived:',
+      '  1/1  test/total.check.mjs  adds',
       '',
       'A survivor is an assertion that does not read the region or reads it and accepts what its break gives, or a break that changes nothing the test can observe, such as code its break is equivalent to: this run cannot tell which.',
       '',
