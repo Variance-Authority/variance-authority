@@ -19,7 +19,7 @@ import { relative, resolve } from 'node:path';
 import { checkoutListing, checkoutPath, existedAt, type CheckoutListing } from './checkout-path.js';
 import { native, nativeRefusal } from './addon.js';
 import type { NativeForksBetween, NativeJourneyEnd, NativeJourneyMap, NativeJourneyMapFile, NativePathsThrough, NativeJourneysAmong, NativeJourneysAnswer, NativeJourneysAsk, NativeJourneysCommit, NativeJourneysPrepared, NativeLinesThen, NativeTestComposition, NativeTestRan } from './native-journeys.js';
-import type { NativeTestGroups } from './native-test-groups.js';
+import type { NativeTestFileEntered, NativeTestGroups } from './native-test-groups.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredTsconfig } from './typescript.js';
@@ -30,7 +30,7 @@ import { RecordWithoutCoverage } from './test-selection/format-validation.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
 import { declaredSuites } from './test-selection/suites.js';
 
-function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testGroups' | 'testsRan' | 'linesThen' | 'caseBody'>(name: Name) {
+function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testGroups' | 'testFileEntered' | 'testsRan' | 'linesThen' | 'caseBody'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -354,6 +354,16 @@ export function testGroups(root: string, path: string): readonly SuiteTestGroups
   return Array.from(ofTest<NativeTestGroups>(root, path, (notRecorded) => ungrouped(path, notRecorded), (recording, asked) => entry('testGroups')(recording, asked)),
     ({ answer, ...named }) => ({ ...named, groups: answer }),
   );
+}
+
+/**
+ * What the cases of the test file `file` entered in the recording at
+ * `recording`: modules, the packages under `root` they sit in, and how many
+ * cases stayed in one module or crossed into a second package. Facts, never a
+ * kind of test; `notRecorded` says why the recording cannot tell.
+ */
+export function testFileEntered(recording: string, root: string, file: string): NativeTestFileEntered {
+  return entry('testFileEntered')(recording, root, file);
 }
 
 /** What one suite's recording says one test ran, or why the suite cannot say. */

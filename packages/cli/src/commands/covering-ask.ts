@@ -17,7 +17,7 @@ import {
   type ExecutionTest,
   type LineRange,
 } from '@variance-authority/sense/test-selection';
-import { existedAt, existingAt } from '@variance-authority/sense';
+import { existedAt, existingAt, testFileEntered } from '@variance-authority/sense';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt, CoveringQuestion } from '../covering-args.js';
 import { readExecutionFor } from './execution-input.js';
@@ -76,7 +76,7 @@ export async function ask(
   if (module === undefined) {
     // A test file is recorded by its cases, read before `--cases`, `--where` and `--read` narrowed them.
     const declared = new Set(recorded.filter((test) => test.file === file).map((test) => test.name)).size;
-    if (declared > 0) throw testFile(file, declared);
+    if (declared > 0) throw testFile(file, declared, testFileEntered(from, request.root, file));
     const { text } = held;
     const holding = heldAsPrecondition(from, [file], text === undefined ? undefined : new Map([[file, text]]));
     const loaded = holding?.of.get(file);

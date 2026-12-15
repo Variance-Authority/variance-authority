@@ -147,6 +147,19 @@ refused with their number and the question to ask instead, `variance ask
 test-composition --file <test file>`, and as `test` under `--format json`. Only
 the suites that hold its cases say so; one that never loaded it is left out.
 
+The refusal says what those cases entered: how many modules, in which packages,
+how many cases entered one module and how many entered more than one package.
+Under `--format json` that is `entered`, beside `refused`. These are facts, not a
+kind of test: which level the file tests at is yours to judge from them. Whether
+a case opened a page or started another process is not read, and the refusal
+says so. A record these facts cannot be read from carries no `entered`, and the
+refusal says why.
+
+A suite that declares `unit` keeps that kind as its answer. Where a case of the
+file entered more than one package, the entry names the disagreement beside the
+refusal, with the count of those cases, and carries it as `disagrees` under
+`--format json`.
+
 ## Nothing recorded is refused, not empty
 
 An empty list reads as *no test covers this line*, so a missing index is

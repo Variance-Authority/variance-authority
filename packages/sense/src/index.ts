@@ -224,6 +224,7 @@ export {
   pathsThrough,
   prepareJourneys,
   testCompositions,
+  testFileEntered,
   testGroups,
   testsRan,
   type SuiteJourneyMap,
@@ -267,6 +268,7 @@ export {
 } from './native-journeys.js';
 export {
   type NativeJourneyPart as JourneyPart,
+  type NativeTestFileEntered as TestFileEntered,
   type NativeTestGroup as TestGroup,
   type NativeTestGroups as TestGroups,
 } from './native-test-groups.js';

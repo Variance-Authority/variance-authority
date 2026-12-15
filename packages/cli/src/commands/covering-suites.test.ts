@@ -176,6 +176,7 @@ describe('a line asked of a repository that declares suites', () => {
   });
 
   const TEST_FILE = '`src/pay.test.ts` is a test file: the record holds its 1 case, not its lines, so no region of it can be said. '
+    + 'What its cases entered is not read: its case index is not in the spelling these facts are read from. '
     + 'To ask what its tests ran: `variance ask test-composition --file src/pay.test.ts`.';
 
   it.each([[], ['--format', 'refs']])('says a test file is one, from the suite holding its cases, and nothing from a suite that never loaded it %s %s', async (...format) => {

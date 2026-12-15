@@ -410,10 +410,12 @@ async function reportRefusal(
 ): Promise<never> {
   if (!(error instanceof OperatorError)) throw error;
   const { GapRefusal, evidenceGapText } = await import('./evidence-gap.js');
+  const { TestFileRefusal } = await import('./covering-unloaded.js');
   const { kind } = error;
   const gap = error instanceof GapRefusal ? error.gap : undefined;
+  const entered = error instanceof TestFileRefusal ? error.entered : undefined;
   if (format === 'json' && kind !== undefined) {
-    const detail = command === 'covering' && gap !== undefined ? { gap } : {};
+    const detail = command !== 'covering' ? {} : { ...(gap === undefined ? {} : { gap }), ...(entered === undefined ? {} : { entered }) };
     streams.out(`${JSON.stringify({ refused: kind, ...detail })}\n`);
   }
   if (gap === undefined) throw error;
