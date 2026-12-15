@@ -27,21 +27,20 @@ interface Planned {
   readonly block: Block;
 }
 
+/** What the canary said, and how long its run took. */
+interface Said {
+  /** Why it vouched for no survivor: it could not start, no process read its files, its run was still going at its deadline, or a test survived the throw or left no record of its end. Absent when every judged test stopped. */
+  readonly silence?: string;
+  /** Milliseconds its run took, when it ended on its own: a run on text the checkout does not hold, so cold. */
+  readonly took?: number;
+}
+
 /**
- * What the canary says: every file a planned break stands in is made to throw
- * first thing in each function around a region of it a planned break stands
- * in, or as it loads where no function holds the region, all in one run, and
- * every judged test that stops on that vouches for the record. A canary that
- * could not start, whose files no process read, or that was still
- * running at its deadline, or a run where a test survived the throw or left no
- * record of its end, says nothing either way: the breaks run, and why it said
- * nothing is `silence`, for the answer to name, absent when every judged test
- * stopped. The canary is the first run on text the checkout does not hold, so
- * it pays a cold start, which no run before it measured: it runs under the
- * policy's bound for a run nothing has timed, and `took` is how long it ran
- * when it ended on its own.
+ * Throw first thing in each function around a planned break's region, or as
+ * the module loads where no function holds it, in one run: every judged test
+ * that stops on that vouches for the record. The breaks run whatever it says.
  */
-export async function canaryOf(ran: Ran, root: string, file: string, planned: readonly Planned[], judged: ReadonlySet<string>, policy: ExtremePolicy): Promise<{ readonly silence?: string; readonly took?: number }> {
+export async function canaryOf(ran: Ran, root: string, file: string, planned: readonly Planned[], judged: ReadonlySet<string>, policy: ExtremePolicy): Promise<Said> {
   const entering = new Map<string, { cut: Cut; module: string; spans: Block[] }>();
   const tests = new Map<string, NativeJourneyCase>();
   for (const { row: { each }, cut, block } of planned) {
@@ -53,6 +52,7 @@ export async function canaryOf(ran: Ran, root: string, file: string, planned: re
   // A throw at load fails a runner's whole file before any case runs, and leaves no case's end to read: each judged test is made to fail inside its own run, in the function it entered.
   const files = Object.fromEntries([...entering].map(([path, { cut, spans }]) => [path, enteredThrows(path, cut.source, cut.blocks, spans, CANARY)]));
   const modules = (paths: Iterable<string>): string => [...paths].map((path) => entering.get(path)!.module).sort(codeUnitOrder).join(', ');
+  // The first run on new text pays a cold start no earlier run measured, so it has the bound of a run nothing timed.
   const begun = performance.now();
   const { served, cache } = await ran(files, policy.unbrokenDeadline);
   const took = performance.now() - begun;
