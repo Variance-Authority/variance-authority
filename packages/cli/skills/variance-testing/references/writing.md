@@ -94,6 +94,32 @@ interface, if a refactor that keeps behaviour would turn it red, the assertion
 reads the implementation, not the contract. If the effect shows nowhere, make it observable first:
 [observability](observability.md).
 
+### Check a law on the classes no case handed
+
+Choose a law the contract guarantees. Treat a pattern suggested only by
+recorded values as a question for the maintainer. If the function has no
+input classes to tell apart, one example per rule is enough. An outcome that
+depends on effects or earlier calls belongs in the
+[state chart](plan.md#draw-a-state-chart).
+
+Run `variance grow --file <source> --function <name>` and read Values. Use the
+project's property test runner to check the law separately on inputs from each
+class Values names, including the classes no case handed. Choose values within
+the law's domain that take the guard path you want to exercise. If a class
+cannot do that, record why. Use the project's table syntax with one input per
+class when there is no property runner. Derive what the assertion expects from
+the contract or a guaranteed relation between runs.
+
+Run the property with the setup of each recorded
+[arranged state](plan.md#place-each-case-at-its-arranged-state). Name those
+states in the plan's ledger row.
+
+Run the property on the original code. If it fails, shrink the input while
+preserving the failure and its arranged state. Ask the maintainer to settle
+whether the law is wrong or the code breaks its contract. Keep a confirmed
+counterexample as an ordinary regression test. If the property passes, break
+the region and [check that the property notices](#show-the-test-notices-a-break).
+
 ## Show the test notices a break
 
 Entering a region proves nothing. A claim stands on one of three rungs, and it
