@@ -63,6 +63,18 @@ describe('a throw held while the file loads', () => {
     expect(() => scope.enter(key, () => {})).toThrow(held);
   });
 
+  it('gives the held throw up once a throw is met where no case body runs, as in a hook that may catch it', () => {
+    const holder: Record<PropertyKey, unknown> = {};
+    const collector = collectors.scoped(holder, false);
+    const scope = holder[CASE_SCOPE] as Scope;
+    scope.hold(new Error('held'));
+    collector.seal(FILE);
+
+    // A `beforeEach` meets its own throw and catches it.
+    expect(scope.hold(new Error('in a hook'))).toBe(false);
+    expect(scope.enter(caseOwner.packCase(FILE, 'after the hook', '0'), () => 'passed')).toBe('passed');
+  });
+
   it('holds nothing for a case once the file has loaded, and raises nothing at its end', () => {
     const holder: Record<PropertyKey, unknown> = {};
     const collector = collectors.scoped(holder, false);

@@ -337,6 +337,10 @@ function scoped(
     }
     const key = running();
     if (key !== undefined) met.add(key);
+    // Met where no case body runs, as in a hook that may catch it, it cannot
+    // be told which case it served: the held throw is given up, and those
+    // cases end as their own code leaves them.
+    else heldAtLoad = undefined;
     return false;
   };
   // A case that met no throw of its own ran on what the file's load did,
