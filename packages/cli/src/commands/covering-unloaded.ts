@@ -71,13 +71,13 @@ const counted = (count: number, noun: string): string => `${count} ${noun}${coun
 function enteredText(entered: Entered): string {
   const { cases, idle, modules, packages, more, unpackaged, oneModule, crossing } = entered;
   const unsaid = 'Whether a case opened a page or started another process is not read here.';
-  if (idle === cases) return `Its ${counted(cases, 'case')} entered no function. ${unsaid}`;
+  if (idle === cases) return `Its cases entered no function. ${unsaid}`;
   const owned = packages.length + more;
   const named = owned === 0 ? 'in no package' : `in ${counted(owned, 'package')}: ${packages.join(', ')}${more === 0 ? '' : `, and ${more} more`}`;
   const outside = owned === 0 || unpackaged === 0 ? '' : `, and ${counted(unpackaged, 'module')} in none`;
   const of = idle === 0 ? '' : `, and ${idle} entered no function`;
-  return `Its ${counted(cases, 'case')} entered ${counted(modules, 'module')}, ${named}${outside}. ` +
-    `Of the ${cases}, ${oneModule} entered one module, ${crossing} entered more than one package${of}. ${unsaid}`;
+  return `Its cases entered ${counted(modules, 'module')}, ${named}${outside}. ` +
+    `Of their ${counted(cases, 'recorded run')}, ${oneModule} entered one module, ${crossing} entered more than one package${of}. ${unsaid}`;
 }
 
 /**
@@ -87,7 +87,7 @@ function enteredText(entered: Entered): string {
  */
 export function disagreement(kind: SuiteKind, entered: Entered | undefined): string | undefined {
   if (kind !== 'unit' || entered === undefined || entered.crossing === 0) return undefined;
-  return `${entered.crossing} of its ${counted(entered.cases, 'case')} entered more than one package`;
+  return `${entered.crossing} of the ${counted(entered.cases, 'recorded run')} of its cases entered more than one package`;
 }
 
 /**

@@ -92,25 +92,25 @@ describe('a test file asked of a repository that declares no suite kinds', () =>
   it('says its case entered one module of one package', async () => {
     const { err } = await ask(['covering', '--file', ONE, '--root', root]);
 
-    expect(err).toContain('Its 1 case entered 1 module, in 1 package: @shop/a. Of the 1, 1 entered one module, 0 entered more than one package.');
+    expect(err).toContain('Its cases entered 1 module, in 1 package: @shop/a. Of their 1 recorded run, 1 entered one module, 0 entered more than one package.');
   });
 
   it('says its cases entered two packages, and how many of them crossed one', async () => {
     const { err } = await ask(['covering', '--file', CROSS, '--root', root]);
 
-    expect(err).toContain('Its 2 cases entered 2 modules, in 2 packages: @shop/a, @shop/b. Of the 2, 1 entered one module, 1 entered more than one package.');
+    expect(err).toContain('Its cases entered 2 modules, in 2 packages: @shop/a, @shop/b. Of their 2 recorded runs, 1 entered one module, 1 entered more than one package.');
   });
 
   it('says a case that entered no region entered none, which is no package', async () => {
     const { err } = await ask(['covering', '--file', IDLE, '--root', root]);
 
-    expect(err).toContain('Its 1 case entered no function.');
+    expect(err).toContain('Its cases entered no function.');
   });
 
   it('counts a module outside every package apart, and not as a second package', async () => {
     const { err } = await ask(['covering', '--file', LOOSE, '--root', root]);
 
-    expect(err).toContain('Its 1 case entered 2 modules, in 1 package: @shop/a, and 1 module in none. Of the 1, 0 entered one module, 0 entered more than one package.');
+    expect(err).toContain('Its cases entered 2 modules, in 1 package: @shop/a, and 1 module in none. Of their 1 recorded run, 0 entered one module, 0 entered more than one package.');
   });
 
   it('says what the record does not hold, and prints no kind of test', async () => {
@@ -142,7 +142,7 @@ describe('a test file of a suite declared `unit`', () => {
     const { out } = await ask(['covering', '--file', CROSS, '--root', root]);
 
     expect(out).toMatch(/^unit \(unit\): /u);
-    expect(out).toContain('The suite declares `unit`, and 1 of its 2 cases entered more than one package.');
+    expect(out).toContain('The suite declares `unit`, and 1 of the 2 recorded runs of its cases entered more than one package.');
   });
 
   it('is not named when every case stayed in one package', async () => {
@@ -157,6 +157,6 @@ describe('a test file of a suite declared `unit`', () => {
 
     const [unit] = (JSON.parse(out) as { suites: Record<string, unknown>[] }).suites;
     expect(unit!['entered']).toMatchObject({ crossing: 1 });
-    expect(unit!['disagrees']).toBe('1 of its 2 cases entered more than one package');
+    expect(unit!['disagrees']).toBe('1 of the 2 recorded runs of its cases entered more than one package');
   });
 });
