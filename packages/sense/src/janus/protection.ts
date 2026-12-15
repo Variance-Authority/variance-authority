@@ -407,9 +407,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
       const broken = switched.get(id) ?? text;
-      const files = { [cut.path]: broken };
-      const placed = placedIn(files, root);
-      const { served, cache } = await ran(files, deadline, { cacheEnv: standaloneEndEnv });
+      const { served, cache } = await ran({ [cut.path]: broken }, deadline, { cacheEnv: standaloneEndEnv });
       if (served === undefined) return unread('the command could not be started');
       // A run that read no broken file says nothing of the break, however it ended.
       if (served.unread.length > 0) unread('no process the command started read the file, so the break was not run');
@@ -423,7 +421,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
           if (served.late && end.stopped === undefined) return [testName, { verdict: 'hung' }];
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, as was one the test's clean attempt there hit, so only a fine break the shared runs left unjudged and saw no clean attempt reach is unseen.
           const verdict = judging.verdict({ ...end, unseen: !own(item) && hits.get(testName)?.has(index) !== true, fine: row.site !== undefined });
-          const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placed(policy.stop(end)) : undefined;
+          const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placedIn({ [cut.path]: broken }, root)(policy.stop(end)) : undefined;
           return [testName, { verdict, ...(stop === undefined ? {} : { stop }) }];
         });
         conclude(id, row, ends);
