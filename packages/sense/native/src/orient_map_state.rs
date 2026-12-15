@@ -52,9 +52,9 @@ pub(crate) struct Graph {
 }
 
 impl Graph {
-    /// The counted file's position, shared by every role reading.
+    /// The position of a counted file by path.
     pub(crate) fn file_index(&self, path: &str) -> Option<usize> {
-        self.paths.binary_search_by(|probe| crate::order::code_unit(probe, path)).ok()
+        crate::order::index_of(&self.paths, path)
     }
 
     /// Walk the roles and the catalogs again, then the closures. The tests'
@@ -70,7 +70,7 @@ impl Graph {
         self.roles = roles;
         let paths: Vec<&str> = self.paths.iter().map(String::as_str).collect();
         let catalogued = crate::orient_map_catalogued::catalogued(&paths, &self.out, &self.named, &test);
-        self.catalogued = catalogued.iter().filter_map(|path| paths.binary_search_by(|probe| crate::order::code_unit(probe, path)).ok()).collect();
+        self.catalogued = catalogued.iter().filter_map(|path| self.file_index(path)).collect();
         (self.test, self.roots) = (test, roots);
         self.close();
     }

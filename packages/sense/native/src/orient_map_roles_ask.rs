@@ -94,7 +94,7 @@ fn importers(index: &str, paths: &[String], shown: &[usize]) -> napi::Result<Vec
             let mut by: Vec<String> = crate::chain_lookup::importers(&layers, &paths[at])
                 .into_iter()
                 .map(|(file, _)| file)
-                .filter(|file| paths.binary_search_by(|probe| crate::order::code_unit(probe, file)).is_ok())
+                .filter(|file| crate::order::index_of(paths, file).is_some())
                 .map(str::to_owned)
                 .collect();
             by.sort_by(|a, b| crate::order::code_unit(a, b));

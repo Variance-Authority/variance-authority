@@ -332,7 +332,7 @@ struct Derived {
 /// moved, and derive again the tables that read it.
 fn refile(state: &mut State, layers: &[Layer], moved: &[String], recounted: Option<&Recounted>, left: &[u32]) -> Result<Derived, Refused> {
     let graph = &mut state.graph;
-    let mut reread: Vec<usize> = moved.iter().filter_map(|path| graph.paths.binary_search_by(|probe| crate::order::code_unit(probe, path)).ok()).collect();
+    let mut reread: Vec<usize> = moved.iter().filter_map(|path| graph.file_index(path)).collect();
     if let Some(recounted) = recounted {
         reread.extend(recounted.importers.iter().chain(&recounted.added));
     }
