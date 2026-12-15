@@ -62,9 +62,9 @@ export interface ExtremePolicy {
   readonly breaks: Readonly<Record<string, readonly RegionOperator[]>>;
   /** The fine breaks made in a function's own code, beside its region's. */
   readonly fine: readonly FineOperator[];
-  /** Milliseconds the run with nothing broken may take before it is stopped. */
+  /** Milliseconds a run no earlier run timed may take before it is stopped: the run with nothing broken, and the canary, the first on text the checkout does not hold. */
   readonly unbrokenDeadline: number;
-  /** How long a break run of its own may take, scaled from how long the whole run took with nothing broken. */
+  /** How long a break run of its own may take, scaled from the slower of the whole run with nothing broken and the canary's, a run on new text that paid its cold start. */
   readonly deadline: { readonly factor: number; readonly floor: number };
   /** How long one test's attempt under a break may take in a run many tests share, scaled from that test's own clean attempt. */
   readonly attempt: { readonly factor: number; readonly floor: number };
@@ -85,7 +85,7 @@ export interface ExtremePolicy {
 /** The names taken for a line that could not run on the values it got: a read of `undefined`, a text that does not parse. */
 const ENGINE_ERRORS: ReadonlySet<string> = new Set(['TypeError', 'SyntaxError', 'ReferenceError', 'RangeError']);
 
-/** The policy `variance proves` asks with: the four kinds of region whose break skips code, each broken every way its kind allows, every fine break of a function's own code, five times the unbroken run's time to answer, three times a test's own clean attempt where tests share a run, and the run's own record for a verdict. */
+/** The policy `variance proves` asks with: the four kinds of region whose break skips code, each broken every way its kind allows, every fine break of a function's own code, five times the slower of the unbroken run and the canary's to answer a break in a run of its own, three times a test's own clean attempt where tests share a run, and the run's own record for a verdict. */
 export const EXTREME: ExtremePolicy = {
   // Not a loop body: emptying one can leave the loop running for ever.
   breaks: {
@@ -97,7 +97,7 @@ export const EXTREME: ExtremePolicy = {
   },
   fine: ['negated', 'swapped', 'bumped', 'callRemoved', 'propertyRemoved'],
   unbrokenDeadline: 600_000,
-  // Five times as long as with nothing broken, and never less than two seconds.
+  // Five times as long as the slower of the run with nothing broken and the canary's, and never less than two seconds.
   deadline: { factor: 5, floor: 2_000 },
   // Three times the test's own clean attempt: a 1 s test may take 2 s, not 5 s. The floor absorbs a pause of the machine, such as a collection or a loaded scheduler, on an attempt of a few milliseconds, which a multiple of it would not: such a test that hangs costs a quarter of a second, not two.
   attempt: { factor: 3, floor: 250 },

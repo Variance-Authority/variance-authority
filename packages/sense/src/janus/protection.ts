@@ -397,8 +397,12 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
     planned = apart.map(({ plan }) => plan).slice(0, limit);
     past = apart.length - planned.length;
     canary = kept.canary;
+    // A run of its own is a fresh process on text the checkout does not hold, as the canary is on the same files: it may take the policy's multiple of the slower of the unbroken run and the canary's, which paid the cold start the unbroken run did not.
+    let apartDeadline = deadline;
     if (planned.length > 0) {
-      canary = await canaryOf(ran, root, file, planned, judged, deadline, policy);
+      const said = await canaryOf(ran, root, file, planned, judged, policy);
+      canary = said.silence;
+      if (said.took !== undefined) apartDeadline = Math.max(deadline, caseBreaks.deadlineAfter(policy.deadline, said.took));
     }
     const settle = async (item: (typeof toRun)[number]): Promise<void> => {
       const { plan: { row, cut, identity, text, at }, id } = item;
@@ -407,7 +411,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
       const unread = (reason: string): void => void answered.set(row, said(row, new Map(), new Map(), reason));
       runs += 1;
       const broken = switched.get(id) ?? text;
-      const { served, cache } = await ran({ [cut.path]: broken }, deadline, { cacheEnv: standaloneEndEnv });
+      const { served, cache } = await ran({ [cut.path]: broken }, apartDeadline, { cacheEnv: standaloneEndEnv });
       if (served === undefined) return unread('the command could not be started');
       // A run that read no broken file says nothing of the break, however it ended.
       if (served.unread.length > 0) unread('no process the command started read the file, so the break was not run');
