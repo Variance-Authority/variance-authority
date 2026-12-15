@@ -88,6 +88,11 @@ a miss of its own. Each row has one mark:
 | Held elsewhere | A case in another file fills it, read in step 5 or seen failing in step 6. Give the file and the case, for each row on its own. "Other tests" or a package's name is not a mark |
 | A question | Anything else. Say which: *what is right here?*, when no source states the outcome, or *does a test notice?*, when the break was not run, only some of those tests were, or you cannot name the case that holds it |
 
+For a confirmed cell with a known outcome, put the
+[test boundary](writing.md#choose-the-test-boundary), the `covering` evidence
+and the nearest recorded case's file and full title in the Evidence column.
+If `covering` gives no case at that boundary, say so.
+
 "Not covered", "never runs" and "no case runs it" are evidence, not a mark: a
 row whose break you did not run is *does a test notice?*, with that evidence
 beside it. That includes a break you could not run, such as one that needs a
@@ -119,7 +124,7 @@ Unplaced: "formats the price", which belongs to the formatter's tests.
 | # | Untested behaviour | Evidence | Mark |
 |---|---|---|---|
 | 1 | Up to 2 kg abroad charges the flat rate | No case in this file | Held elsewhere: `checkout.test.ts`, "ships a book abroad" |
-| 2 | Over 2 kg abroad adds the fee | No case in this file | Confirmed: with the fee dropped only abroad, every test passes |
+| 2 | Over 2 kg abroad adds the fee | Function test. `covering` shows `price.test.ts`, “adds a fee per extra kilo”, runs the weight check in `price.ts:19` | Confirmed: with the fee dropped only abroad, every test passes |
 | 3 | A parcel with no weight | No case, no requirement | Question, what is right here: refused, or the flat rate? |
 
 ## Place each case at its arranged state
@@ -165,7 +170,7 @@ check is a question for the other's.
 | A subject another module owns | That module's test file |
 | Many cases in one cell | Two rules that were mixed, a table of inputs, or cases to collapse, as [hold a test against what its name says](../SKILL.md#hold-a-test-against-what-its-name-says) decides |
 | An axis another module owns | Its cells go to that module's tests; here, only where the axes meet |
-| A confirmed cell with a known outcome | A test to write: the cell, the outcome and the source that states it |
+| A confirmed cell with a known outcome | A test to write. Name the cell, the outcome, its source, [the test boundary](writing.md#choose-the-test-boundary) and the nearest recorded case to start from |
 | *Does a test notice?* | A break to run, before a test is written |
 | *What is right here?* | A question for a person, never a test of what the code does today |
 

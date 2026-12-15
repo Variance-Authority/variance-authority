@@ -187,6 +187,9 @@ reach could not be established. A test that reads as if it checks nothing, such
 as an `expect` with no `await`, is a candidate only after that run: a rejected
 promise can still fail the run.
 
+When the task includes fixing a gap, see
+[where to close a survivor](proves.md#close-a-survivor).
+
 ## 5. Which inputs did no test hand over?
 
 ```bash
