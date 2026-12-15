@@ -126,10 +126,12 @@ describe('variance grow over a folder, a package or the project', () => {
       expect(code).toBe(0);
       const [broken] = JSON.parse(out).functions.find((one: { name: string }) => one.name === 'fee').breaks;
       expect(broken).toMatchObject({ state: 'unknown', layers: [{ missing: [{ file: known.file, name: 'adds', id: 'b', suite: 'unit', duplicateName: true }] }] });
+      expect(broken.layers[0].missing[0].replay).toBeUndefined();
       const { out: text } = await grow(root, '--file', 'packages/a');
       expect(text).toContain(`unit · ${known.file}: adds`);
       expect(text).toContain('More than one case in this file has that name.');
       expect(text).not.toContain(`variance proves --file ${known.file} --name adds`);
+      expect(text).not.toContain('If this case is recorded by more than one suite');
     } finally {
       await rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true });
     }
@@ -193,7 +195,7 @@ describe('variance grow over a folder, a package or the project', () => {
       }
       if (!('exposure' in scenario) || 'conflict' in scenario) {
         const cases = [integrationCase, second].map(({ file: test, name, id }) => ({
-          file: test, name, id, suite: 'integration', ...('conflict' in scenario ? { conflicting: true } : {}),
+          file: test, name, id, suite: 'integration', replay: { scope: 'case', name }, ...('conflict' in scenario ? { conflicting: true } : {}),
         }));
         expect(integrationLayer.missing).toHaveLength(2);
         expect(integrationLayer.missing).toEqual(expect.arrayContaining(cases));
@@ -249,7 +251,9 @@ describe('variance grow over a folder, a package or the project', () => {
         const forced = breaks.find((one: { operator: string }) => one.operator === 'alwaysTaken');
         expect(forced.layers[0]).toMatchObject({
           complete: false,
-          missing: 'legacy' in scenario ? [] : [{ file: passedBy.file, name: passedBy.name, id: passedBy.id, suite: 'unit', conditionUnknown: true, conditionReplay: true }],
+          missing: 'legacy' in scenario ? [] : [{
+            file: passedBy.file, name: passedBy.name, id: passedBy.id, suite: 'unit', conditionUnknown: true, conditionReplay: true, replay: { scope: 'file' },
+          }],
         });
         const { out: text } = await grow(root, '--file', 'packages/a', '--suite', 'unit');
         const ask = `variance proves --file ${passedBy.file} --source ${file} --function fee -- <command>`;
@@ -316,8 +320,9 @@ describe('variance grow over a folder, a package or the project', () => {
       }
       expect(forced).toMatchObject({ state: 'unknown', layers: [{ missing: [
         { ...otherFile, suite: 'unit', conditionUnknown: true },
-        { ...sameFile, suite: 'unit', conditionUnknown: true },
+        { ...sameFile, suite: 'unit', conditionUnknown: true, conditionReplay: true, replay: { scope: 'file' } },
       ] }] });
+      expect(forced.layers[0].missing[0].replay).toBeUndefined();
       const { out: text } = await grow(root, '--file', 'packages/a', '--suite', 'unit');
       expect(text).toContain(`variance proves --file ${sameFile.file} --source ${file} --function fee -- <command>`);
       expect(text).not.toContain(`variance proves --file ${otherFile.file} --source ${file} --function fee -- <command>`);

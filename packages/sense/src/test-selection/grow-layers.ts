@@ -28,7 +28,10 @@ interface MissingCase extends Case {
   readonly duplicateName?: true;
   readonly conflicting?: true;
   readonly conditionUnknown?: true;
+  /** A case in the same suite and file took the branch. */
   readonly conditionReplay?: true;
+  /** Which `proves` query can ask about this case. */
+  readonly replay?: { readonly scope: 'case'; readonly name: string } | { readonly scope: 'file' };
 }
 
 export interface BreakLayer {
@@ -114,7 +117,7 @@ const fileSet = (cases: readonly Pick<Case, 'file'>[]): Set<string> => new Set(c
 const stoppedUnder = (verdicts: Verdicts): boolean => [...verdicts].some(noticedBy);
 const NO_VERDICTS: Verdicts = new Set();
 
-function layerAnswer(layer: LayerCandidates, judgments: ReadonlyMap<string, Verdicts>, fine: boolean, limit: number): BreakLayer {
+function layerAnswer(layer: LayerCandidates, judgments: ReadonlyMap<string, Verdicts>, fine: boolean, limit: number, repeated: ReadonlySet<string>): BreakLayer {
   const proofs: Case[] = [];
   const missing: MissingCase[] = [...(layer.possible ?? [])];
   const noticed: Case[] = [];
@@ -140,7 +143,11 @@ function layerAnswer(layer: LayerCandidates, judgments: ReadonlyMap<string, Verd
     complete: !layer.uncertain && missing.length === 0 && observed,
     proven: proofs.slice(0, limit),
     moreProven: Math.max(0, proofs.length - limit),
-    missing: missing.slice(0, limit),
+    missing: missing.slice(0, limit).map((test): MissingCase => {
+      if (repeated.has(caseNameKey(test))) return { ...test, duplicateName: true };
+      if (test.conditionUnknown) return test.conditionReplay ? { ...test, replay: { scope: 'file' } } : test;
+      return { ...test, replay: { scope: 'case', name: test.name } };
+    }),
     moreMissing: Math.max(0, missing.length - limit),
   };
 }
@@ -231,10 +238,10 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
     const condition = same.find((one) => one.condition !== undefined)?.condition;
     const callers = operator === 'alwaysTaken' ? conditionCandidates(row, condition, recorded, evidence.readings) : undefined;
     const layers = callers === undefined ? seen.layers : withConditionCallers(seen.layers, callers.layers, judgments);
-    const shown = layers.map((layer) => {
-      const read = layerAnswer(callers?.unknown.has(layer.kind) === true ? { ...layer, uncertain: true } : layer, judgments, change !== undefined, evidence.limit);
-      return { ...read, missing: read.missing.map((test) => repeated.has(caseNameKey(test)) ? { ...test, duplicateName: true as const } : test) };
-    });
+    const shown = layers.map((layer) => layerAnswer(
+      callers?.unknown.has(layer.kind) === true ? { ...layer, uncertain: true } : layer,
+      judgments, change !== undefined, evidence.limit, repeated,
+    ));
     const state = stateOf(shown, seen.unread || (callers?.unknown.size ?? 0) > 0);
     held.push({ ...detail, state, layers: shown });
   }

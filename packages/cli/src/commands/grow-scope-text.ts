@@ -79,6 +79,7 @@ function strengthOf({ strength }: ScopeFunction): string {
 function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction): string[] {
   if (breaks === undefined) return [];
   const lines: string[] = [];
+  let offeredReplay = false;
   for (const { operator, change, lines: [start, end], state, layers, region, differentCuts } of breaks) {
     const place = start === end ? `line ${start}` : `lines ${start}-${end}`;
     const edit = change === undefined ? '' : ` ${change.text} at offset ${change.start}`;
@@ -91,17 +92,20 @@ function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction): string[] {
       if (layer.moreProven > 0) lines.push(`        and ${plural(layer.moreProven, 'more case')}; --limit widens it.`);
       for (const test of layer.missing) {
         const why = test.conditionUnknown ? ' (condition reach unknown)' : test.conflicting ? ' (kept verdicts disagree)' : '';
-        const caseArg = test.conditionUnknown ? '' : ` --name ${quoted(test.name)}`;
         lines.push(`        ${test.suite ?? 'suite unknown'} · ${test.file}: ${test.name}${why}`);
         if (test.duplicateName) lines.push('          More than one case in this file has that name.');
-        if (test.duplicateName || (test.conditionUnknown && !test.conditionReplay)) continue;
-        if (test.conditionReplay) lines.push('          Ask the whole file to judge this case.');
+        const { replay } = test;
+        if (replay === undefined) continue;
+        offeredReplay = true;
+        let caseArg = '';
+        if (replay.scope === 'file') lines.push('          Ask the whole file to judge this case.');
+        else caseArg = ` --name ${quoted(replay.name)}`;
         lines.push(`          variance proves --file ${quoted(test.file)}${caseArg} --source ${quoted(file)} --function ${quoted(name)} -- <command>`);
       }
       if (layer.moreMissing > 0) lines.push(`        and ${plural(layer.moreMissing, 'more case')}; --limit widens it.`);
     }
   }
-  if (breaks.some(({ layers }) => layers.some(({ missing }) => missing.some((test) => !test.duplicateName && (!test.conditionUnknown || test.conditionReplay))))) {
+  if (offeredReplay) {
     lines.push('    If this case is recorded by more than one suite, use a checkout whose record holds one suite for it.');
   }
   if (moreBreaks !== undefined) lines.push(`    and ${plural(moreBreaks, 'more break')}; --limit widens break detail.`);
