@@ -21,6 +21,15 @@ describe('variance proves under Jest', () => {
     expect(answer.filter((row) => row.includes('canary'))).toEqual([]);
   }, 120_000);
 
+  it('vouches for the survivors of a function the module also calls as it loads, the canary thrown only inside a test', async () => {
+    const answer = rowsOf(await proves('test/loaded.case.ts', 'src/loaded.ts'));
+
+    expect(answer.filter((row) => row.includes('function double  returns nothing'))).toEqual([
+      expect.stringMatching(/^ {2}src\/loaded\.ts:1-3 {2}function double {2}returns nothing {2}1\/2 failed: 1 at test\/loaded\.case\.ts:4; survived: only calls$/u),
+    ]);
+    expect(answer.filter((row) => row.includes('canary'))).toEqual([]);
+  }, 120_000);
+
   it('repeats a case that a snapshot, a hook after it, its callback or an error nothing caught fails, in the shared runs, and names the callback that never comes hung', async () => {
     const started = performance.now();
     const answer = rowsOf(await proves('test/repeated.case.ts', 'src/repeated.ts'));

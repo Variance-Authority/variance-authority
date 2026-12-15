@@ -11,6 +11,7 @@
 
 import { parseSync } from 'oxc-parser';
 import type { Block } from '../instrument/index.js';
+import { CASE_SCOPE } from '../test-selection/cases.js';
 import { nearestOwning } from '../instrument/spliced.js';
 import type { FineOperator, FineSite } from './fine-break.js';
 
@@ -213,26 +214,39 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
  * the `owner` of each block of the file's cut `blocks`, made to throw `thrown`
  * first thing in its body, or the module first thing as it loads where no
  * function holds a span. A file whose spans all sit in functions loads as
- * written, so a test that enters a span fails inside its own run; no newline is
+ * written, and a function throws only once the file has loaded where a seam
+ * says so, so a test that enters a span fails inside its own run; no newline is
  * inserted, so every line stands where the recording placed it.
  */
 export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): string {
   const program = parseSync(path, source).program;
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
+  // A function the module also calls as it loads throws only once its test runs, as entered where no seam installed the
+  // case scope; it asks through a function the source does not spell, so no binding of the broken function hides the global.
+  let loading = '__varianceAuthorityLoading';
+  for (let more = 1; source.includes(loading); more += 1) loading = `__varianceAuthorityLoading${more}`;
+  const scope = `globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(CASE_SCOPE))})]`;
+  // The Function constructor, reached from a literal, compiles its body once in the global scope, past the module's own
+  // `globalThis` or `Symbol`; a page that refuses to compile it answers as no seam does.
+  const declared = `function ${loading}() { try { return (${loading}.ask ??= (() => {}).constructor(${JSON.stringify(`return ${scope}?.loading?.();`)}))(); } catch { return undefined; } }`;
+  const entered = `if (!${loading}()) ${throws}`;
   const nearest = new Map(spans.map((span) => {
     const fn = nearestOwning(span, ({ kind }) => kind === 'function', ({ owner }) => (owner === undefined ? undefined : blocks.get(owner)));
     return [fn.ordinal, fn] as const;
   }));
   // An expression body throws before it is read, as a block throws before its first statement.
   const inserted = [...nearest.values()].flatMap((fn) => {
-    if (fn.kind === 'function') return atEntry(program, fn.start, fn.end, throws, `(() => { ${throws} })(), `);
+    if (fn.kind === 'function') return atEntry(program, fn.start, fn.end, entered, `(() => { ${entered} })(), `);
     // No function holds a region a case entered by loading its module in its own run: the module throws as it loads, after its directives.
     const { body, hashbang } = program as { body: readonly Statement[]; hashbang?: { end: number } | null };
     // A hashbang is a comment to the end of its line, so the module opens on the next one.
     const opening = hashbang ? source.indexOf('\n', hashbang.end) + 1 : 0;
     return [firstStatement(body, opening, throws, `${throws} `)];
   });
-  return applied(source, inserted);
+  const made = applied(source, inserted);
+  if (![...nearest.values()].some(({ kind }) => kind === 'function')) return made;
+  // On the last line, which a file ending in a newline leaves empty, so no line moves; after it otherwise.
+  return source.endsWith('\n') ? `${made}${declared}` : `${made}\n${declared}`;
 }
 
 /**

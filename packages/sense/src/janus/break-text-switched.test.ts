@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseSync } from 'oxc-parser';
 import { sourceCut } from '../test-selection/coverage-rows.js';
 import type { Block } from '../instrument/index.js';
+import { CASE_SCOPE } from '../test-selection/cases.js';
 import { breakText, enteredThrows, switchedText, type RegionOperator } from './break-text.js';
 import { EXTREME } from './extreme-policy.js';
 
@@ -122,6 +123,8 @@ describe('switchedText', () => {
 });
 
 describe('enteredThrows', () => {
+  // What a function's throw asks first: whether the seam says the file is still loading.
+  const SCOPE = `globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(CASE_SCOPE))})]`;
   // A break is planned only in a region of a kind the policy breaks.
   const planned = (source: string, path: string): Block[] => (sourceCut(source, path, 'presence')?.blocks ?? []).filter(({ kind }) => kind in EXTREME.breaks);
   const blocksOf = (source: string, path: string): Map<number, Block> => new Map((sourceCut(source, path, 'presence')?.blocks ?? []).map((block) => [block.ordinal, block]));
@@ -154,7 +157,81 @@ describe('enteredThrows', () => {
     const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), all, 'canary');
 
     expect(all.some(({ kind, start, end }) => kind === 'branch' && start === end)).toBe(true);
-    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; throw new Error("canary");`, ...source.split('\n').slice(2)]);
+    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; if (!__varianceAuthorityLoading()) throw new Error("canary");`, ...source.split('\n').slice(2, -1), `function __varianceAuthorityLoading() { try { return (__varianceAuthorityLoading.ask ??= (() => {}).constructor(${JSON.stringify(`return ${SCOPE}?.loading?.();`)}))(); } catch { return undefined; } }`]);
+  });
+
+  it('throws in a function only once the seam says the file has loaded, and as entered where no seam says', () => {
+    const source = ['export function size(n) {', '  return n < 0 ? -n : n;', '}', ''].join('\n');
+    const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), planned(source, 'size.js'), 'canary');
+    const called = (scope: unknown): unknown => {
+      const holder = globalThis as Record<symbol, unknown>;
+      const before = holder[CASE_SCOPE];
+      holder[CASE_SCOPE] = scope;
+      try {
+        return new Function(`${made.replace('export ', '')}\nreturn size(-2);`)();
+      } catch (error) {
+        return (error as Error).message;
+      } finally {
+        holder[CASE_SCOPE] = before;
+      }
+    };
+
+    expect([called({ loading: () => true }), called({ loading: () => false }), called(undefined)]).toEqual([2, 'canary', 'canary']);
+  });
+
+  it('asks the seam through a function of its own, so a function that binds `globalThis` or `Symbol` itself still loads, and still throws once loaded', () => {
+    const source = ['export function size(n, Symbol) {', '  const globalThis = 1;', '  return n < 0 ? -n : n + globalThis;', '}', ''].join('\n');
+    const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), planned(source, 'size.js'), 'canary');
+    const called = (scope: unknown): unknown => {
+      const holder = globalThis as Record<symbol, unknown>;
+      const before = holder[CASE_SCOPE];
+      holder[CASE_SCOPE] = scope;
+      try {
+        return new Function(`${made.replace('export ', '')}\nreturn size(2, 'mine');`)();
+      } catch (error) {
+        return (error as Error).message;
+      } finally {
+        holder[CASE_SCOPE] = before;
+      }
+    };
+
+    expect([made.split('\n').length, called({ loading: () => true }), called({ loading: () => false })]).toEqual([source.split('\n').length, 3, 'canary']);
+  });
+
+  it('asks the seam past the module\'s own bindings too, so a module that declares `globalThis` and `Symbol` still loads, and still throws once loaded', () => {
+    const source = ['const globalThis = {};', 'const Symbol = 2;', 'export function size(n) {', '  return n < 0 ? -n : n + Symbol;', '}', ''].join('\n');
+    const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), planned(source, 'size.js'), 'canary');
+    const called = (scope: unknown): unknown => {
+      const holder = globalThis as Record<symbol, unknown>;
+      const before = holder[CASE_SCOPE];
+      holder[CASE_SCOPE] = scope;
+      try {
+        return new Function(`${made.replace('export ', '')}\nreturn size(2);`)();
+      } catch (error) {
+        return (error as Error).message;
+      } finally {
+        holder[CASE_SCOPE] = before;
+      }
+    };
+
+    expect([made.split('\n').length, called({ loading: () => true }), called({ loading: () => false })]).toEqual([source.split('\n').length, 4, 'canary']);
+  });
+
+  it('throws as entered where the page refuses to compile code, as where no seam says', () => {
+    const source = ['export function size(n) {', '  return n < 0 ? -n : n;', '}', ''].join('\n');
+    const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), planned(source, 'size.js'), 'canary');
+    const holder = globalThis as Record<symbol, unknown>;
+    const before = holder[CASE_SCOPE];
+    const run = new Function(`${made.replace('export ', '')}\nreturn size(2);`);
+    const compile = Object.getOwnPropertyDescriptor(Function.prototype, 'constructor')!;
+    holder[CASE_SCOPE] = { loading: () => true };
+    Object.defineProperty(Function.prototype, 'constructor', { ...compile, value: () => { throw new EvalError('refused by the page'); } });
+    try {
+      expect(() => run()).toThrow('canary');
+    } finally {
+      Object.defineProperty(Function.prototype, 'constructor', compile);
+      holder[CASE_SCOPE] = before;
+    }
   });
 
   it('throws first thing in the module, after its directives, for a region no function holds, which a case enters by loading the module in its run', () => {

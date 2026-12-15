@@ -413,7 +413,7 @@ function scoped(
   };
   const leave = (): void => { givenUp(); ended(); attention?.scope.leave(); };
   (holder as { [CASE_SCOPE]?: unknown })[CASE_SCOPE] = {
-    enter, journey, phase, within, where, ...attention?.scope, begin, leave,
+    enter, journey, phase, within, where, loading: recorder.stillLoading, ...attention?.scope, begin, leave,
   };
 
   const ambientKey = (testFile: string): string => caseOwner.packCase(testFile, '', '');

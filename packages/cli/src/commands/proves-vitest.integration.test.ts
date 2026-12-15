@@ -106,6 +106,15 @@ describe('variance proves under Vitest', () => {
     expect(answer).toContain('  src/joined.ts:4  function go  `<` → `<=` at column 5  not broken: it starts a statement after a line it could join, so its switch cannot go in front of it');
   }, 300_000);
 
+  it('vouches for the survivors of a function the module also calls as it loads, the canary thrown only inside a test', async () => {
+    const answer = rowsOf(await proves('test/loaded.case.ts', 'src/loaded.ts'));
+
+    expect(answer.filter((row) => row.includes('function double  returns nothing'))).toEqual([
+      expect.stringMatching(/^ {2}src\/loaded\.ts:1-3 {2}function double {2}returns nothing {2}1\/2 failed: 1 at test\/loaded\.case\.ts:5; survived: only calls$/u),
+    ]);
+    expect(answer.filter((row) => row.includes('canary'))).toEqual([]);
+  }, 300_000);
+
   it('vouches for no survivor when a case catches what the code it calls throws, and passes all the same', async () => {
     const answer = rowsOf(await proves('test/caught.case.ts', 'src/caught.ts'));
 
