@@ -1,5 +1,5 @@
 // compass: variance-authority.reach
-import { readCommitRuns } from './commit-runs.js';
+import { heldCommitRuns } from './commit-runs.js';
 import type { ExecutionTest } from './reverse.js';
 import { lastRunsOf, testPlaces, type TestPlace } from './test-places.js';
 
@@ -10,7 +10,7 @@ export async function storyPlaces(
   commit: string | undefined,
   tests: readonly string[],
 ): Promise<ReadonlyMap<string, TestPlace> | undefined> {
-  const runs = await readCommitRuns(snapshot).catch(() => undefined);
+  const runs = await heldCommitRuns(snapshot, null);
   return runs?.storySnapshot === digest ? testPlaces({ commit, runs, tests }).places : undefined;
 }
 
@@ -18,12 +18,10 @@ export async function storyPlaces(
 export function storyRunFor(place: TestPlace | undefined, test: Pick<ExecutionTest, 'id' | 'file' | 'name'>): string | undefined {
   if (place === undefined) return undefined;
   const { runs } = lastRunsOf(place, test.file, [test])[0]!;
-  if (runs.length !== 1) return undefined;
-
   const run = runs[0]!;
   const parts = place.partly ?? [];
   const later = parts.slice(parts.indexOf(run) + 1);
-  // An empty case list keeps the old case rows without saying which cases ran, even if this landing taped other files.
+  // lastRunsOf puts the case's run first. A later partial run without a case list, or with an empty list, could have run it.
   if (later.some((part) => (part.cases?.[test.file]?.length ?? 0) === 0)) return undefined;
   return run.storyRun;
 }

@@ -6,7 +6,7 @@ import { digestString } from '@variance-authority/core/format';
 import { updateSourceIndex } from '@variance-authority/sense';
 import { recordChecks } from '@variance-authority/sense/journal';
 import { storyDirectory, type Route, type StoryEntry } from '@variance-authority/sense/story';
-import { encodeAsSetExecutionIndex, landRun, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { distanceToSource, encodeAsSetExecutionIndex, landRun, recordDigestAt, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { describe, expect, it, vi } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
@@ -49,6 +49,11 @@ vi.mock('@variance-authority/sense/story', async (importActual) => ({
   listStories: () => told.entries,
   readRoute: (_root: string, path: string) => told.routes.get(path)!,
 }));
+
+vi.mock('@variance-authority/sense/test-selection', async (importActual) => {
+  const actual = await importActual<typeof import('@variance-authority/sense/test-selection')>();
+  return { ...actual, distanceToSource: vi.fn(actual.distanceToSource), recordDigestAt: vi.fn(actual.recordDigestAt) };
+});
 
 const { checkout, grow } = growFixture();
 const tests = [{ id: 'near', file: NEAR, name: 'adds a fee' }, { id: 'far', file: FAR, name: 'checks out without a fee' }];
@@ -170,6 +175,45 @@ describe('variance grow --function, where each class was handed', () => {
     const { out } = await grow(root, '--file', TOTAL, '--function', 'total');
     expect(out).toContain(`0 was handed only farther away by ${FAR}`);
     expect(out).toContain(`${NEAR} covers guard line 2`);
+  });
+
+  it('walks distances only for files with functions named in the question', async () => {
+    const fixture = await recorded();
+    recordStories(fixture);
+    vi.mocked(distanceToSource).mockClear();
+
+    const got = await grow(fixture.root, '--file', TOTAL, '--file', CHECKOUT, '--function', 'total', '--format', 'json');
+    expect(got.err).toBe('');
+    expect(got.code).toBe(0);
+    expect(vi.mocked(distanceToSource).mock.calls.map(([, target]) => target)).toEqual([{ file: TOTAL }]);
+  });
+
+  it('keeps historical Values when the snapshot cannot be read for distance', async () => {
+    const fixture = await recorded();
+    recordStories(fixture);
+    vi.mocked(distanceToSource).mockRejectedValueOnce(new Error('the snapshot disappeared during the hop walk'));
+
+    const zero = (await handed(fixture.root))?.find((kind) => kind.class === '0');
+    expect(zero).toMatchObject({ cases: 1 });
+    expect(zero).not.toHaveProperty('nearest');
+  });
+
+  it.each(['replaced', 'missing'] as const)('discards hop results if the snapshot is %s during the walk', async (state) => {
+    const fixture = await recorded();
+    recordStories(fixture);
+    const actualHops = vi.mocked(distanceToSource).getMockImplementation()!;
+    vi.mocked(distanceToSource).mockImplementationOnce(async (...args) => {
+      const answer = await actualHops(...args);
+      vi.mocked(recordDigestAt).mockImplementationOnce(() => {
+        if (state === 'missing') throw new Error('the snapshot disappeared after distance was read');
+        return 'a different snapshot';
+      });
+      return answer;
+    });
+
+    const zero = (await handed(fixture.root))?.find((kind) => kind.class === '0');
+    expect(zero).toMatchObject({ cases: 1 });
+    expect(zero).not.toHaveProperty('nearest');
   });
 
   it.each([

@@ -74,3 +74,74 @@ describe('the values of many functions, read together', () => {
     expect(asked(['one'], said, { unnoted: 1 }).values[0]!.states?.moves).toMatchObject({ missing: [], unmade: 0, undecided: 1 });
   });
 });
+
+describe('locality when the case or guard line cannot be placed', () => {
+  const local = { ...charges, distance: 0 };
+  const remote = { id: 'f', file: 'checkout.test.ts', name: 'checks out', distance: 0 };
+  const callers = [local, remote];
+  const fn: CoveringRegion = {
+    kind: 'function', name: 'one', startLine: 1, endLine: 5, address: 'one\0entry\x001', tests: callers,
+  };
+  const guard: CoveringRegion = {
+    kind: 'continuation', name: 'one', startLine: 3, endLine: 4, address: 'one\0if#0/after\x001', tests: callers,
+  };
+  const reading = (regions: readonly CoveringRegion[]): GrowReading => ({
+    changes: [{ file: 'pay.ts', recorded: regions.length > 0, regions, cases: [] }],
+  });
+  const primary = reading([fn, guard]);
+
+  it.each([
+    { why: 'a suite could not be read', readings: [primary], refused: true },
+    { why: 'a suite has no recording of this file', readings: [primary, reading([])] },
+    { why: 'the guard line has no correspondence in the other suite', readings: [
+      primary,
+      { ...reading([{ ...fn, tests: [] }]), toFrame: new Map([['pay.ts', [{ oldStart: 3, oldCount: 1, newStart: 3, newCount: 1 }]]]) },
+    ] },
+    { why: 'the guard region lost an older case when its text changed', readings: [
+      reading([fn, { ...guard, tests: [remote], overwritten: [local] }]),
+    ] },
+    { why: 'only code running during module load covered the guard line', readings: [
+      reading([fn, { ...guard, tests: [], loaded: true }]),
+    ], skips: true },
+    { why: 'two cases in the same recorded test file share a title', readings: [
+      reading([{ ...fn, tests: [...callers, { ...local, id: 'second' }] }, guard]),
+    ] },
+  ])('leaves locality unknown when $why', ({ readings, refused, skips }) => {
+    writeFileSync(join(root, 'pay.ts'), [
+      'export function one(fee: number, skip: boolean) {',
+      '  if (skip) return 3;',
+      '  if (fee === 0) return 1;',
+      '  return 2;',
+      '}',
+      ...(skips ? ['one(7, false);'] : []),
+    ].join('\n'));
+    const now = areaOf(readings, { packages: new Map(), functions: ['one'], limit: 3 });
+    const tapes = 'unit.stories';
+    const storyRun = 'recorded-cycle';
+    const entries = callers.map((test) => ({ file: test.file, name: test.name, path: join(tapes, test.id), visits: 1, storyRun }));
+    const byFile = new Map([['pay.ts', new Map([[local.file, 1], [remote.file, 2]])]]);
+    const places = new Map(callers.map((test) => [test.file, { storyRun }]));
+    const values = valuesRead(root, now, new Map([['pay.ts', undefined]]), 3, {
+      entries,
+      route: (path): Route => {
+        const test = entries.find((candidate) => candidate.path === path)!;
+        return {
+          file: test.file, name: test.name, before: [], files: ['pay.ts'], unresolved: [], untaken: [], untaped: 0, interleaved: 0,
+          route: [{ token: {
+            place: { file: 'pay.ts', name: 'one', kind: 'function', at: 'pay.ts#one/entry', startLine: 1, endLine: 5 },
+            entered: 1, arms: [], said: [`handed fee=${test.file === local.file ? 5 : 0}, skip=${skips === true}`],
+          } }],
+        };
+      },
+      hops: {
+        refused: refused === true,
+        readings: readings.map((one, at) => ({ ...one, stories: at === 0 ? tapes : 'other.stories', byFile, places })),
+      },
+    });
+
+    const zero = values[0]?.params.find(({ name }) => name === 'fee')?.handed.find(({ class: kind }) => kind === '0');
+    expect(zero).toMatchObject({ cases: 1, nearest: { file: remote.file, hops: 2 }, reachUnknown: true });
+    expect(zero).not.toHaveProperty('farther');
+    expect(zero).not.toHaveProperty('noNearer');
+  });
+});

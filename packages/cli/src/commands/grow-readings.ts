@@ -120,7 +120,6 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
 /** The hop reading behind `covering --hops`, once per source file and suite of the asked functions. */
 export async function valueHops({ records, readings, graph, refused }: GrowReadings, now: GrowAreaOf): Promise<StoriesHeld['hops']> {
   const files = new Set([...now.regions.values()].filter((row) => row.role === 'touched' && row.region === 'function').map((row) => row.file));
-  if (files.size === 0) return undefined;
   const measured = [];
   for (const [at, reading] of readings.entries()) {
     const { snapshot, storySnapshot, at: commit } = records[at]!;

@@ -68,6 +68,7 @@ describe('where stories go', () => {
 
     const { key, bytes } = story(root);
     storyWriter(storyDirectory(unit))(key, bytes);
+    await writeFile(resolve(storyDirectory(unit), 'notes.txt'), 'a file beside the stories');
     const [listed, ...rest] = listStories(root);
     expect(rest).toEqual([]);
     expect(listed).toMatchObject({ file: 'src/cart.test.ts', name: 'removes the last item', visits: 2 });
