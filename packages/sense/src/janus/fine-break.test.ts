@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sourceCut } from '../test-selection/coverage-rows.js';
-import { switchedText } from './break-text.js';
+import { breakText, switchedText } from './break-text.js';
 import { fineSites } from './fine-break.js';
 
 /** Two functions whose own code holds a site of every fine break, and one nested function whose code is its own. */
@@ -276,5 +276,22 @@ describe('fineSites', () => {
       ['6:15 `0` → `1`', true],
       ['6:29 `&&` → `||`', true],
     ]);
+  });
+  it('reads a `.js`, `.mjs` or `.cjs` file with JSX as the region walk does, so a component returning an element gets its fine breaks, its region break and its switches', () => {
+    const source = 'function Lock({ on }) {\n  if (on) return <div />;\n  return null;\n}\n';
+    for (const path of ['lock.js', 'lock.mjs', 'lock.cjs']) {
+      const [block] = (sourceCut(source, path, 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+      const sites = fineSites(path, source, block!, [block!]);
+
+      expect(sites.map(({ line, change }) => `${line} ${change}`)).toEqual(['2 condition negated']);
+      expect(switchedText(path, source, sites.map((site, id) => ({ span: site, operator: site.operator, on: `on(${id})` }))).made).toEqual([true]);
+      expect(breakText(path, source, block!, 'returnsNothing')).toEqual({ text: 'function Lock({ on }) {\n\n\n}\n' });
+    }
+  });
+  it('keeps the source type a `.cjs` or `.mjs` file is read in while it turns JSX on, so a CommonJS module that returns at its top still parses when broken', () => {
+    const source = 'if (!process.env.ON) return;\nfunction twice(n) {\n  return n * 2;\n}\nmodule.exports = twice;\n';
+    const [block] = (sourceCut(source, 'twice.cjs', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+
+    expect(breakText('twice.cjs', source, block!, 'returnsNothing')).toEqual({ text: 'if (!process.env.ON) return;\nfunction twice(n) {\n\n}\nmodule.exports = twice;\n' });
   });
 });

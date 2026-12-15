@@ -7,8 +7,7 @@
  * per break, and with every switch off the code is the code as written.
  */
 
-import { parseSync } from 'oxc-parser';
-import { around, functionAt, type Insertion } from './break-text.js';
+import { around, functionAt, parseRead, type Insertion } from './break-text.js';
 
 /** One way an expression of a function's own code is broken. */
 export type FineOperator = 'negated' | 'swapped' | 'bumped' | 'callRemoved' | 'propertyRemoved';
@@ -46,7 +45,7 @@ type Span = { readonly start: number; readonly end: number };
  * regions, holds is its own region with its own breaks, and a type is no code.
  */
 export function fineSites(path: string, source: string, block: Span, functions: readonly Span[]): readonly FineSite[] {
-  const parsed = parseSync(path, source);
+  const parsed = parseRead(path, source);
   const program = parsed.program as unknown as Node;
   // The cut's function regions and this parse agree on every function, so it is always found.
   const fn = (functionAt(program, block.start, block.end) as Node | undefined)!;
