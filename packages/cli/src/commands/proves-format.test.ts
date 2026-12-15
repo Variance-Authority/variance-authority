@@ -42,6 +42,9 @@ describe('protectionText', () => {
       '  1 more break not tried: one ask gives at most 20 a run of their own, fewest other tests first',
       '  3 fine breaks not tried: the runner repeats no case in place, the only run a fine break gets',
       '',
+      'Tests that survived a break, each with the breaks it survived of those that judged it:',
+      '  2/2  test/a.test.ts  two',
+      '',
       'The canary said nothing, so no survivor is vouched for: its run was still going at the deadline.',
       '',
       'Tests left out of every break:',
@@ -65,6 +68,29 @@ describe('protectionText', () => {
     const protection: Protection = { file: 'test/a.test.ts', tests: 9, left: [], regions: [{ region, operator: 'bumped', change: { text: '`1` → `2`', column: 5 }, verdicts, stops }], regionCount: 1, pastCap: 0, unrepeated: 0, repeated: 0, runs: 1, reused: 0, took: { record: 0, verify: 0 } };
 
     expect(protectionText(protection, 20).split('\n')[2]).toBe('  src/a.ts:1-3  function  `1` → `2` at column 5  3/9 proven: 3 at test/a.test.ts:4; 6 noticed by code: 2 at src/a.ts:2, 1 at src/c.ts:1, 1 at test/b.test.ts:9, and 1 more');
+  });
+
+  it('names every test that survived a break once, below the rows, by the test file and its full name, the most survived first, with the breaks it survived of those that judged it', () => {
+    const survivors = ['a > one', 'a > two', 'b three', 'c; four'];
+    const protection: Protection = {
+      file: 'test/a.test.ts', tests: 5, left: [], regionCount: 1, pastCap: 0, unrepeated: 0, repeated: 1, runs: 1, reused: 0, took: { record: 0, verify: 0 },
+      regions: [
+        { region, operator: 'returnsNothing', verdicts: new Map([...survivors.map((name) => [name, 'survived'] as const), ['five', 'failed']]), stops: new Map() },
+        { region, operator: 'bumped', change: { text: '`1` → `2`', column: 5 }, verdicts: new Map([['b three', 'survived'], ['a > one', 'proven'], ['a > two', 'notReached'], ['c; four', 'unjudged']]), stops: new Map() },
+      ],
+    };
+
+    const lines = protectionText(protection, 20).split('\n');
+    expect(lines.slice(2, 10)).toEqual([
+      '  src/a.ts:1-3  function  returns nothing  1/5 failed; survived: a > one; a > two; b three; and 1 more',
+      '  src/a.ts:1-3  function  `1` → `2` at column 5  1/4 proven; 1 not reached, 1 not judged; survived: b three',
+      '',
+      'Tests that survived a break, each with the breaks it survived of those that judged it:',
+      '  2/2  test/a.test.ts  b three',
+      '  1/2  test/a.test.ts  a > one',
+      '  1/1  test/a.test.ts  a > two',
+      '  1/1  test/a.test.ts  c; four',
+    ]);
   });
 
   it('counts the breaks one run judged apart from those that took a run of their own and those earlier asks answered, and leaves the runs out when none did', () => {

@@ -90,9 +90,16 @@ other covering cases when checking whether the break survives.
 ## What each row says
 
 Each row names one break and shows how many of its candidate tests failed or
-proved it, along with the names of those that survived. A passing candidate
+proved it, along with the first names of those that survived. A passing candidate
 reads `not reached` when the run records that it missed the break. Which
 failure count the row shows depends on what the break changes.
+
+Below the rows, `Tests that survived a break` names every survivor once:
+`2/3  test/a.test.ts  cart > adds an item` survived two of the three breaks
+that judged it. The line holds the test file from the repository root and the
+test's name as its runner gives it. Vitest and Rstest join the describes and
+the case with ` > `; Jest joins them with a space. Copy the file and name from
+that line to name a weak test.
 
 The break of a whole region, `returns nothing`, `skipped` or `always taken`,
 counts the tests that `failed`, wherever they stopped, as

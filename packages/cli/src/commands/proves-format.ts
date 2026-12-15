@@ -24,6 +24,31 @@ function casesText(names: readonly string[]): string {
   return `${names.slice(0, SHOWN).join('; ')}${rest > 0 ? `; and ${rest} more` : ''}`;
 }
 
+/** What one test did under one break, as the answer carries it. */
+type Verdict = Protection['regions'][number]['verdicts'] extends ReadonlyMap<string, infer Each> ? Each : never;
+
+/** Verdicts that judged a test under a break: the rest say the run could not tell. */
+const JUDGED: ReadonlySet<Verdict> = new Set<Verdict>(['survived', 'proven', 'noticed', 'failed']);
+
+/**
+ * Each test that survived a break, once, by the test file and its name as the
+ * runner gives it, with the breaks it survived of those that judged it: the
+ * most survived first, then by name. A row names only its first survivors.
+ */
+function survivorsText(file: string, regions: Protection['regions']): string[] {
+  const tally = new Map<string, { survived: number; judged: number }>();
+  for (const { verdicts } of regions) {
+    for (const [name, verdict] of verdicts) {
+      if (!JUDGED.has(verdict)) continue;
+      const each = tally.get(name) ?? { survived: 0, judged: 0 };
+      tally.set(name, { survived: each.survived + (verdict === 'survived' ? 1 : 0), judged: each.judged + 1 });
+    }
+  }
+  const survivors = [...tally].filter(([, { survived }]) => survived > 0).sort(([a, m], [b, n]) => n.survived - m.survived || codeUnitOrder(a, b));
+  if (survivors.length === 0) return [];
+  return ['', 'Tests that survived a break, each with the breaks it survived of those that judged it:', ...survivors.map(([name, { survived, judged }]) => `  ${survived}/${judged}  ${file}  ${name}`)];
+}
+
 /** What each break of a whole region did to it, as a row says it; a fine break says its own change. */
 const BROKEN: Readonly<Record<string, string>> = {
   returnsNothing: 'returns nothing',
@@ -49,7 +74,7 @@ function stopsText(stops: ReadonlyMap<string, Stop>, of: ReadonlySet<string>): s
  * asked tests that proved it, noticed it by code, and failed with no error
  * named; the row of a whole region's break counts those that failed, which
  * prove nothing. Each names the tests that survived; one row for a region that
- * could not be broken any way.
+ * could not be broken any way. Below the rows, each test that survived a break is named once.
  * `cap` is how many breaks one ask gives a run of their own, named where
  * breaks were left untried.
  */
@@ -92,6 +117,7 @@ export function protectionText({ file, test, source, tests, left, unread = [], r
     ...rows,
     ...(pastCap === 0 ? [] : [`  ${plural(pastCap, 'more break')} not tried: one ask gives at most ${cap} a run of their own, fewest other tests first`]),
     ...(unrepeated === 0 ? [] : [`  ${plural(unrepeated, 'fine break')} not tried: the runner repeats no case in place, the only run a fine break gets`]),
+    ...survivorsText(file, regions),
     ...(canary === undefined ? [] : ['', `The canary said nothing, so no survivor is vouched for: ${canary}.`]),
     ...(left.length === 0 ? [] : ['', 'Tests left out of every break:', ...left.map((why) => `  ${why}`)]),
     ...(unread.length === 0 ? [] : ['', 'Suites with unreadable coverage', ...unread.map((why) => `  ${why}`)]),

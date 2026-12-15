@@ -149,8 +149,9 @@ names for the edited lines. Ask once for each suite of that kind. Read the full
 file list with `--format json` or follow every page of the text output.
 
 Start a [findings row](#7-the-report) when you choose the case. Copy the
-repository-relative test path and full case title or ID from the baseline or
-the reach check. Keep the parent suite names. Fill in the source path and
+repository-relative test path and full case title or ID from the baseline,
+the reach check, or the `Tests that survived a break` line of a `proves`
+answer. Keep the parent suite names. Fill in the source path and
 line, literal edit, and commands and results as you replay. If a script calls the
 runner, record the command with its resolved file and case arguments
 alongside the result.
