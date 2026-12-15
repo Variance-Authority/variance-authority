@@ -148,7 +148,7 @@ export function scopeAnswer(
 function placedProofs(breaks: readonly ScopeBreak[] | undefined): readonly ScopeBreak[] | undefined {
   const proofs = breaks?.filter(({ layers }) => layers.some(({ proven, moreProven }) => proven.length > 0 || moreProven > 0));
   if (proofs === undefined || proofs.length === 0) return undefined;
-  return proofs.map((one) => ({ ...one, layers: one.layers.map((layer) => ({ ...layer, missing: [], moreMissing: 0 })) }));
+  return proofs.map((one) => ({ ...one, layers: one.layers.map(({ missing: _missing, moreMissing: _moreMissing, ...layer }) => layer) }));
 }
 
 function inputsOf(value: FunctionValues): NonNullable<ScopeFunction['inputs']> {

@@ -104,7 +104,7 @@ function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction, root: strin
       lines.push(`      ${layer.kind ?? 'kind unknown'}: ${noticed}, ${plural(layer.reachingFiles, 'reaching file')}`);
       for (const test of layer.proven) lines.push(`        proven by ${test.file}: ${test.name}`);
       if (layer.moreProven > 0) lines.push(`        and ${plural(layer.moreProven, 'more case')}; --limit widens it.`);
-      for (const test of layer.missing) {
+      for (const test of layer.missing ?? []) {
         const why = test.conditionUnknown ? ' (condition reach unknown)' : test.conflicting ? ' (kept verdicts disagree)' : '';
         lines.push(`        ${test.suite ?? 'suite unknown'} · ${test.file}: ${test.name}${why}`);
         if (test.duplicateName) lines.push('          More than one case in this file has that name.');
@@ -114,7 +114,7 @@ function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction, root: strin
         if (replay.scope === 'file') lines.push('          Ask the whole file to judge this case.');
         lines.push(`          ${provesCommand(root, test.file, file, name, replay.scope === 'case' ? replay.name : undefined)}`);
       }
-      if (layer.moreMissing > 0) lines.push(`        and ${plural(layer.moreMissing, 'more case')}; --limit widens it.`);
+      if (layer.moreMissing !== undefined && layer.moreMissing > 0) lines.push(`        and ${plural(layer.moreMissing, 'more case')}; --limit widens it.`);
     }
   }
   if (offeredReplay) {

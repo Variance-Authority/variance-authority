@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
-import { EXTREME, cacheRootFor } from '@variance-authority/sense/test-selection';
+import { EXTREME, cacheRootFor, type ScopeFunction } from '@variance-authority/sense/test-selection';
 import { prepareCodeMap, updateSourceIndex } from '@variance-authority/sense';
 import { describe, expect, it } from 'vitest';
 import { keepVerdicts, keptBreakKey } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
@@ -87,7 +87,7 @@ interface Grade {
 
 interface Answer {
   readonly total: number;
-  readonly functions: readonly { readonly name: string; readonly grade?: string }[];
+  readonly functions: readonly ScopeFunction[];
   readonly grades: { readonly median?: string; readonly counts: readonly number[]; readonly scopes: readonly Grade[]; readonly below: number; readonly provisional?: true };
 }
 
@@ -158,9 +158,12 @@ describe('variance grow scope policy', () => {
 
       await keepBreak(root, file, 'proven');
       const proved = await answer(root, '--file', ROOT, '--target', 'B', ...FULL_SCOPES);
-      expect(proved.functions.find(({ name }) => name === 'flexible')).toMatchObject({
-        breaks: [{ operator: 'bumped', layers: [{ proven: [{ name: CASE.name, id: CASE.id }], missing: [], moreMissing: 0 }] }],
+      const placed = proved.functions.find(({ name }) => name === 'flexible')?.breaks?.[0];
+      expect(placed).toMatchObject({
+        operator: 'bumped', layers: [{ complete: false, proven: [{ name: CASE.name, id: CASE.id }] }],
       });
+      expect(placed?.layers[0]).not.toHaveProperty('missing');
+      expect(placed?.layers[0]).not.toHaveProperty('moreMissing');
       const provenText = await grow(root, '--file', ROOT, '--target', 'B', ...FULL_SCOPES);
       expect(provenText.out).toContain('proven by ' + TEST + ': ' + CASE.name);
       expect(provenText.out).not.toContain(UNASKED.name);
