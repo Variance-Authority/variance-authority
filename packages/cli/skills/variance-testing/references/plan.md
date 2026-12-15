@@ -149,6 +149,10 @@ Place each case at its state and its input class. `grow`'s Values pool what
 every case handed, whatever its state, and may name a handed function only as
 `function`: a class there says nothing of the state it was handed under.
 
+Your answer names the arranged state and its source, or says in one line that
+the cases arrange none. A state the code keeps itself, such as a machine's
+phase, is not arranged: it goes in a [state chart](#draw-a-state-chart).
+
 The plan holds the cells once for each state. A cell held under one state and
 open under another is a ledger row. Two files that run the same calls under two
 states are one plan, so compare their cells: a behaviour one file checks is a
