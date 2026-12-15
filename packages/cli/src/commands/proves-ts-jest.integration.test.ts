@@ -1,0 +1,44 @@
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { provesRecorded, repository } from './proves-recorded.fixture.js';
+
+// `variance proves` over a suite ts-jest compiles as a project runs it: diagnostics on, a strict tsconfig, so every
+// text proves serves is type-checked before its test file runs.
+const fixture = 'cases/ts-jest-case/fixture';
+
+describe('variance proves under ts-jest with its diagnostics on', () => {
+  const { proves, rowsOf } = provesRecorded(fixture, [
+    process.execPath, resolve(repository, 'node_modules/jest/bin/jest.js'), '--config', resolve(repository, fixture, 'jest.config.mjs'), '--watchman=false', '--ci',
+  ]);
+
+  it('sounds the canary over a case that expects a throw, and judges typed functions a break empties at the lines the checkout holds', async () => {
+    const answer = rowsOf(await proves('test/work.case.ts', 'src/work.ts'));
+
+    expect(answer.filter((row) => row.includes('canary'))).toEqual([]);
+    expect(answer.filter((row) => row.includes('function parse  returns nothing'))).toEqual([
+      expect.stringMatching(/ {2}1\/1 failed: 1 at test\/work\.case\.ts:5$/u),
+    ]);
+    // The stop is in the served source.
+    expect(answer.filter((row) => row.includes('function shout  returns nothing'))).toEqual([
+      expect.stringMatching(/ {2}1\/1 failed: 1 at src\/work\.ts:18$/u),
+    ]);
+  }, 120_000);
+
+  it('judges the fine breaks of work built in a describe body', async () => {
+    const answer = rowsOf(await proves('test/total.case.ts', 'src/work.ts'));
+
+    expect(answer.filter((row) => row.includes('not tried'))).toEqual([]);
+    expect(answer.filter((row) => /function total {2}`1` → `2`/u.test(row))).toEqual([
+      expect.stringMatching(/ {2}2\/2 proven: 1 at test\/total\.case\.ts:13, 1 at test\/total\.case\.ts:9$/u),
+    ]);
+  }, 120_000);
+
+  it('repeats the fine breaks of a timer\'s callback in shared runs, and sounds the canary', async () => {
+    const answer = rowsOf(await proves('test/later.case.ts', 'src/later.ts'));
+
+    expect(answer.filter((row) => row.includes('canary') || row.includes('not tried'))).toEqual([]);
+    expect(answer.filter((row) => /function later\/setTimeout\.arg0 {2}`2` → `3`/u.test(row))).toEqual([
+      expect.stringMatching(/ {2}1\/1 proven: 1 at test\/later\.case\.ts:6$/u),
+    ]);
+  }, 120_000);
+});

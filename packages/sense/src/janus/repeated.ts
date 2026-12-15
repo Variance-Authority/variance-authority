@@ -20,6 +20,7 @@ import { observedAttempt, recordedAttempt } from '../test-selection/attempts-rec
 import { switchedText, type BreakOperator, type BrokenSpan } from './break-text.js';
 import type { FineSite } from './fine-break.js';
 import type { ExtremePolicy, Stop, Verdict } from './extreme-policy.js';
+import { placedIn } from './protection-runs.js';
 
 /** One break to try in the run: the file it is made in, its span and how it is broken, and the tests that entered it by their recorded names. */
 export interface RepeatedBreak {
@@ -208,7 +209,7 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
       const said = await ended();
       const idled = new Set(split.flatMap((shard, at) => (said[at]?.idled === true ? [...shard.keys()] : [])));
       const lines = said.flatMap((each) => each?.lines ?? []);
-      return judge(lines, breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, idled, root, file, fine, around, policy);
+      return judge(lines, breaks.map((each) => each.tests.filter((name) => tests.has(name))), made, idled, root, file, fine, around, policy, placedIn(served, root));
     },
     hits: async () => firstClean((await ended()).flatMap((each) => each?.lines ?? [])),
     stalled: async () => {
@@ -368,9 +369,10 @@ async function linesIn(out: string): Promise<Line[]> {
  * any attempt, and without a test whose attempts do not say. A break attempt
  * says something only between two clean attempts that took the path of the
  * case's first. The caller says what judges a break left without a test:
- * another pass when its case stalled, or a run of its own.
+ * another pass when its case stalled, or a run of its own. `placed` reads a
+ * stop at the line the checkout holds.
  */
-function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, around: ReadonlySet<number>, policy: ExtremePolicy): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
+function judge(lines: readonly Line[], judged: readonly (readonly string[])[], made: readonly boolean[], idled: ReadonlySet<string>, root: string, asked: string, fine: ReadonlySet<number>, around: ReadonlySet<number>, policy: ExtremePolicy, placed: ReturnType<typeof placedIn>): (ReadonlyMap<string, RepeatedEnd> | undefined)[] {
   const outside = new Set<number>();
   const first = firstClean(lines);
   type Ended = Extract<Line, { reached: boolean }>;
@@ -440,7 +442,7 @@ function judge(lines: readonly Line[], judged: readonly (readonly string[])[], m
       const last = recordedAttempt(name, observedAttempt(1, 'fail', { message: end.message, stack: end.stack, name: end.error }), root);
       const run = { stopped: end.failed, entered: true, last, asked, fine: fine.has(id) };
       const verdict = policy.verdict(run);
-      const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? policy.stop(run) : undefined;
+      const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placed(policy.stop(run)) : undefined;
       verdicts.set(name, { verdict, ...(stop === undefined ? {} : { stop }) });
     }
     return verdicts;
