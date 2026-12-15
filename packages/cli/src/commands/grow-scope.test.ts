@@ -1,9 +1,10 @@
 // compass: variance-authority.reach
 import { describe, expect, it } from 'vitest';
-import { appendFile, readFile, realpath, rm, symlink } from 'node:fs/promises';
+import { appendFile, copyFile, mkdtemp, readFile, realpath, rm, symlink } from 'node:fs/promises';
 import { digestString } from '@variance-authority/core/format';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EXTREME, cacheRootFor, scopeAnswer, type GrowAreaOf } from '@variance-authority/sense/test-selection';
+import { EXTREME, cacheRootFor, readScope, scopeAnswer, testCoverageFile, type GrowAreaOf } from '@variance-authority/sense/test-selection';
 import { quoted } from '../direct-call.js';
 import { formatScope } from './grow-scope-text.js';
 import { keepVerdicts, keptBreakKey } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
@@ -43,6 +44,34 @@ describe('variance grow over a folder, a package or the project', () => {
     expect(await listed(root, '--file', 'packages/a/src')).toEqual(A);
     expect(await listed(root, '--file', 'packages/a')).toEqual(A);
     expect(await listed(root, '--file', '.')).toEqual([...A.slice(0, 5), 'packages/b/src/other.ts:1 other', A[5]]);
+  });
+
+  const scopeAsk = { scopes: ['packages/a'], rows: 20, limit: 10, storied: [], judged: [] };
+
+  it('reads the recorded grades through the scope API without a policy', async () => {
+    const root = await checkout();
+    const records = [testCoverageFile(root, { suite: 'unit' })];
+    const result = await readScope({ ...scopeAsk, records });
+    expect(result).toMatchObject({ total: 6, grades: { median: 'C' } });
+    expect(result).not.toHaveProperty('grades.rolesRead');
+    expect(result).not.toHaveProperty('grades.fixHistoryComplete');
+  });
+
+  it('keeps provisional grades when the scope policy cannot read Git history', async () => {
+    const checkoutRoot = await checkout();
+    const root = await mkdtemp(join(tmpdir(), 'variance-grow-without-git-'));
+    try {
+      const record = join(root, 'coverage.bin');
+      await copyFile(testCoverageFile(checkoutRoot, { suite: 'unit' }), record);
+      const result = await readScope({ ...scopeAsk, records: [record] }, { root, slices: [], support: [] });
+      expect(result).toMatchObject({
+        total: 6, grades: { median: 'C', rolesRead: false, fixHistoryComplete: false, provisional: true },
+      });
+      expect(result).toHaveProperty('grades.scopes.0.path', 'packages/a');
+      expect(result).not.toHaveProperty('grades.scopes.0.colour');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('says each function on one line with its counts, a page of them whatever `--limit`, which cuts names alone', async () => {
