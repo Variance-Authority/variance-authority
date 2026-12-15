@@ -313,7 +313,7 @@ async function landUncovered(coverageFile: string, root: string, cases: FreshCas
   const laid = await layCases(previous, cases.fresh, root, cases.run, cases.eyes, undefined, stands);
   const held = coveredRecord(coverageFile, over);
   const based = { ...laid, base: recordBase(over, cases.run.commit, stands, takeReadFor(coverageFile)), ...(checks === undefined ? {} : { checks }) };
-  const listed = await heldCommitRuns(coverageFile, null);
+  const listed = await readStoryRuns(coverageFile);
   if (listed?.storySnapshot !== undefined) await writeCommitRuns(commitRunsFile(coverageFile), withoutStoryRuns(listed));
   if (held !== undefined) return writeCoverageBytes(coverageFile, withCaseSections(held, based));
   return writeCoverageBytes(coverageFile, recordOfCases(based));
@@ -336,7 +336,7 @@ export async function landChecks(coverageFile: string, checks: Uint8Array | unde
   const held = coveredRecord(coverageFile, over);
   if (held === undefined && Object.keys(sections).length === 0) return rm(coverageFile, { force: true });
   const bytes = held === undefined ? recordOfCases(sections) : withCaseSections(held, sections);
-  const runs = held === undefined ? undefined : storyRunsOver(await heldCommitRuns(coverageFile, null), over);
+  const runs = held === undefined ? undefined : storyRunsOver(await readStoryRuns(coverageFile), over);
   await writeCoverageBytes(coverageFile, bytes);
   // A change to checks alone leaves each case paired with its existing reading.
   if (runs?.storySnapshot !== undefined) await writeCommitRuns(commitRunsFile(coverageFile), { ...runs, storySnapshot: recordDigest(bytes) });
@@ -446,6 +446,11 @@ export async function readCommitRuns(coverageFile: string): Promise<CommitRuns |
   return commitRunsIn(text, `the runs record at ${file}`);
 }
 
+/** The runs record for story provenance, or nothing when the sidecar cannot be read. */
+export function readStoryRuns(coverageFile: string): Promise<CommitRuns | undefined> {
+  return readCommitRuns(coverageFile).catch(() => undefined);
+}
+
 /**
  * The commits a selection reads from the record at `coverageFile`: where it was
  * recorded, where its runs started, and where each test stands. A clone that
@@ -463,17 +468,17 @@ export async function namedCommits(coverageFile: string): Promise<readonly strin
  * The record a writer lays its run over: {@link readCommitRuns}, except that a
  * record this cannot read is no record to carry forward. The writer then
  * writes a fresh one, which places no test it did not run, and `warn` is told
- * so, naming the file. Pass `null` for a reader that can continue without it.
- * Refusing would leave the writer stuck until someone deletes the unreadable file.
+ * so, naming the file. Refusing would leave the same fresh record to be
+ * written by hand, after deleting this one, and would fail every run until then.
  */
 export async function heldCommitRuns(
   coverageFile: string,
-  warn: ((line: string) => void) | null = (line) => console.warn(`variance-authority: ${line}`),
+  warn: (line: string) => void = (line) => console.warn(`variance-authority: ${line}`),
 ): Promise<CommitRuns | undefined> {
   try {
     return await readCommitRuns(coverageFile);
   } catch (error) {
-    warn?.(
+    warn(
       `${error instanceof Error ? error.message : String(error)}; this run writes it afresh, so it says ` +
         'where each test last ran only as an assumption until the runs at one commit together observe every test.',
     );

@@ -139,6 +139,26 @@ function readingOf(fileName: string): ReadingName | undefined {
   return { stem: parts[0]!, written, ...(parts.length === 4 ? { label: parts[2]! } : {}), ...(storyRun ? { storyRun } : {}) };
 }
 
+interface ReadingFile {
+  readonly name: string;
+  readonly reading: ReadingName;
+}
+
+/** Readings grouped by their exact case stem. A writer asks for its own case alone. */
+function readingGroups(names: readonly string[], stem?: string): ReadonlyMap<string, ReadingFile[]> {
+  const groups = new Map<string, ReadingFile[]>();
+  for (const name of names) {
+    if (stem !== undefined && !name.startsWith(stem)) continue;
+    const reading = readingOf(name);
+    if (reading === undefined) continue;
+    const group = groups.get(reading.stem);
+    const file = { name, reading };
+    if (group === undefined) groups.set(reading.stem, [file]);
+    else group.push(file);
+  }
+  return groups;
+}
+
 /**
  * The label a run asked for, from `VARIANCE_AUTHORITY_STORY`: any value but `1`,
  * spelled so it survives a file name. `1`, or a value with no letter or digit
@@ -263,17 +283,14 @@ function storyWriter(
     written += 1;
     const reading = `${stem}.${Date.now()}-${process.pid}-${written}${storyRun === undefined ? '' : `~${storyRun}`}${label === undefined ? '' : `.${label}`}.story`;
     fs.writeFileSync(path.join(directory, reading), bytes);
-    const kept: { name: string; written: number }[] = [];
-    for (const each of fs.readdirSync(directory)) {
-      const read = readingOf(each);
-      if (read?.stem === stem) kept.push({ name: each, written: read.written ?? 0 });
-    }
+    const kept = readingGroups(fs.readdirSync(directory), stem).get(stem);
+    if (kept === undefined || kept.length <= READINGS) return;
     // FIXME: a copy of core's `codeUnitOrder`, reversed. Jest's sandbox loads
     // this file untransformed, and core's `./segment` has no CommonJS build to
     // require; once it has one, the tie is `codeUnitOrder(right.name, left.name)`.
-    kept.sort((left, right) => right.written - left.written || (left.name < right.name ? 1 : -1));
-    for (const { name: old } of kept.slice(READINGS)) fs.rmSync(path.join(directory, old), { force: true });
+    kept.sort((left, right) => (right.reading.written ?? 0) - (left.reading.written ?? 0) || (left.name < right.name ? 1 : -1));
+    for (let at = READINGS; at < kept.length; at += 1) fs.rmSync(path.join(directory, kept[at]!.name), { force: true });
   };
 }
 
-export = { caseStem, readingOf, labelOf, storyWriter, encodeStory, decodeStory, storyHeader, rowAt, EVALUATING, READINGS };
+export = { caseStem, readingOf, readingGroups, labelOf, storyWriter, encodeStory, decodeStory, storyHeader, rowAt, EVALUATING, READINGS };

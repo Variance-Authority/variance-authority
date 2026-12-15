@@ -1,5 +1,5 @@
 // compass: variance-authority.reach
-import { heldCommitRuns } from './commit-runs.js';
+import { readStoryRuns } from './commit-runs.js';
 import type { ExecutionTest } from './reverse.js';
 import { lastRunsOf, testPlaces, type TestPlace } from './test-places.js';
 
@@ -10,7 +10,7 @@ export async function storyPlaces(
   commit: string | undefined,
   tests: readonly string[],
 ): Promise<ReadonlyMap<string, TestPlace> | undefined> {
-  const runs = await heldCommitRuns(snapshot, null);
+  const runs = await readStoryRuns(snapshot);
   return runs?.storySnapshot === digest ? testPlaces({ commit, runs, tests }).places : undefined;
 }
 
