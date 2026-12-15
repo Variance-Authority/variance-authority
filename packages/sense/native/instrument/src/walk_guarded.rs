@@ -36,8 +36,9 @@ mod subject;
 // `member_path` is the addon's, through `native`.
 #[cfg_attr(not(feature = "addon"), allow(unused_imports))]
 pub use subject::{bare, call_of, callee_name, comparison, literal, member_path, method_of, path_of, subject_call, subject_of, Subject};
+use subject::{element_path, property_path};
 
-/// Each local a pattern binds one level below what it destructures, with that path as [`member_path`] spells it and
+/// Each local a pattern binds one level below what it destructures, with that path as [`member_path`] spells it, and
 /// where its default starts: `{ a: b = d }` binds `b` at `.a`, `[c]` binds `c` at `[0]`. A rest, a computed key, a
 /// `length` and a pattern nested deeper bind none.
 fn destructured<'p, 'a>(pattern: &'p BindingPattern<'a>) -> Vec<(&'p BindingIdentifier<'a>, String, Option<u32>)> {
@@ -54,14 +55,14 @@ fn destructured<'p, 'a>(pattern: &'p BindingPattern<'a>) -> Vec<(&'p BindingIden
     match pattern {
         BindingPattern::ObjectPattern(it) => it.properties.iter()
             .filter_map(|property| match &property.key {
-                PropertyKey::StaticIdentifier(key) if !property.computed && key.name != "length" => {
-                    one(&property.value).map(|(local, default)| (local, format!(".{}", key.name), default))
+                PropertyKey::StaticIdentifier(key) if !property.computed => {
+                    property_path(&key.name).and_then(|path| one(&property.value).map(|(local, default)| (local, path, default)))
                 }
                 _ => None,
             })
             .collect(),
         BindingPattern::ArrayPattern(it) => it.elements.iter().enumerate()
-            .filter_map(|(at, element)| element.as_ref().and_then(one).map(|(local, default)| (local, format!("[{at}]"), default)))
+            .filter_map(|(at, element)| element.as_ref().and_then(one).map(|(local, default)| (local, element_path(at as u64), default)))
             .collect(),
         _ => Vec::new(),
     }
