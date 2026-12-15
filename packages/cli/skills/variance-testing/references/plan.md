@@ -18,7 +18,7 @@ Take two neighbouring cases and ask what changed between them.
 | Who acts, and in what order | A sequence |
 | Nothing: one statement over all inputs | A law: [what the code must keep true](writing.md#find-what-the-code-must-keep-true) |
 | Nothing: one path to its end | A list of steps |
-| The subject itself | No single model: list the subjects, then take each through the steps below on its own. Cases that call the same functions under another arranged state are one subject, not two |
+| The subject itself | No single model: list the subjects, then take each through the steps below on its own |
 
 A cell is what the form lists: a class, a row, a transition, a step. A few cases
 on one axis whose names already list the classes need no drawing: say so, and
