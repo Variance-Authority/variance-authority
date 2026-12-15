@@ -5208,6 +5208,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@variance-authority/case-ts-jest@workspace:cases/ts-jest-case"
   dependencies:
+    "@jest/globals": "npm:^30.5.2"
     "@variance-authority/sense": "workspace:^"
     ts-jest: "npm:^29.4.15"
     typescript: "npm:^5.9.3"
