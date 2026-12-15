@@ -1,5 +1,16 @@
 # @variance-authority/tribunal
 
+## 0.39.0
+
+### Minor Changes
+
+- eabfc8c: Tribunal's catalog says why a subject has no picture: its build expired, the project keeps its baselines somewhere else, or the run sent no new picture. It says *unknown* when the deployment cannot tell. A picture that is a baseline names a kept build that drew the same picture, also when `variance accept` stored it. Run the new database migration when you deploy.
+- e370610: In Tribunal you can write a note on any picture the deployment keeps: a build's before or after, or the picture the catalog shows. A note that asks for nothing is saved as *noted*, a fourth state of a concern, and can be opened later. `/notes` lists the project's notes and finds them by word and state. Each says which picture it was written on and whether that is still kept. One on a build's picture still says the commit and branch after the build is swept. `variance ask concerns` and `variance_concerns` read the new state. Run the new database migration when you deploy.
+- 5097e86: Tribunal has a catalog at `/catalog`: every subject of the project, changed or not, with its latest picture, filed under its Storybook title, its route's path or its test's directories. It is searched by id, title, name, address, file and component, and `GET /review/catalog` answers the same list. `variance run` now puts each subject's `origin` in the report. Run the new database migration when you deploy; a subject pushed before it is listed under "No known origin", and is not found by its components, until it is pushed again.
+
+  A subject read at several `widths` that no file declares no longer gets its own id as `declaredIn`. A `baselines.path` with `{dir}` or `{file}` now refuses it, as it already did without `widths`. Its widths still go to one shard.
+- 8dfe71f: In Tribunal you can compare any two pictures the deployment keeps: two versions of a subject, from its baselines and from any kept build, or two variants of it. `/compare` draws them in the viewer a change is reviewed with, says the commit, branch and renderer of each, and says which side is no longer kept. Its address opens the same pair, also after a build is pushed again. Open it from the catalog or from a subject's page. `GET /review/catalog/versions` lists a subject's kept pictures and its variants, and a build's subject has the ids of its two pictures as `pictures`.
+
 ## 0.38.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
