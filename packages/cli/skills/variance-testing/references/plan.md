@@ -137,11 +137,14 @@ sources, in this order, and name the source beside each value:
    placed by the read: [case preconditions](../../variance-authority/references/case-preconditions.md).
 3. **What setup handed to a function that configures**, such as
    `configureCacheModel(asyncLocalStorageModel)` in a describe body or a
-   `beforeEach`. The case's [story](../../variance-authority/references/story.md)
-   holds that call and what it was handed; its setup line is the value's
-   address. A case whose story shows no such call ran is at the default, at the
-   line that sets it. Read the setup text only for a call the story does not
-   record, such as one into `node_modules`, and say so.
+   `beforeEach`: a value at its file and line. A call in a describe body runs
+   as the file loads, outside any case's
+   [story](../../variance-authority/references/story.md), so read the setup
+   and say how long what it sets lasts. The story confirms the value: the case
+   enters the functions of the model, flag or environment it ran under. A case
+   with no such call in its setup is at the default only when its story enters
+   the default's functions; otherwise its state is unknown, and the answer
+   says so.
 
 Place each case at its state and its input class. `grow`'s Values pool what
 every case handed, whatever its state, and may name a handed function only as
