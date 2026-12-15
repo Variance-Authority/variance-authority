@@ -3903,6 +3903,7 @@
         "stitchJourneyArtifacts": "function",
         "stoodText": "function",
         "stoppedBefore": "function",
+        "storyPlaces": "function",
         "structuralParent": "function",
         "testCoverageFile": "function",
         "testFilesLoadingFromView": "function",

@@ -42,6 +42,7 @@ export { areaOf, GROW_KINDS, growArea, growCounts, regionCaseFiles, type GrowAre
 export { regionEffects } from './region-effects.js';
 export { valuesRead, type CaseName, type FunctionStates, type FunctionValues, type StoriesHeld } from './grow-values-read.js';
 export { framesOf } from './grow-rows.js';
+export { storyPlaces } from './story-places.js';
 export { scopeAnswer, scopePlan, type ScopeAnswer, type ScopeFunction } from './grow-scope.js';
 export {
   enteredBy, growCallers, growCloses,

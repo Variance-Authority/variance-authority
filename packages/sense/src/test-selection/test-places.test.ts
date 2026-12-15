@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { commitRunsIn } from './commit-runs-text.js';
 import type { CommitRuns } from './commit-runs.js';
+import { storyRunFor } from './story-places.js';
 import { assumedOf, lastRunsOf, testPlaces, type TestPlace } from './test-places.js';
 
 /**
@@ -101,6 +102,16 @@ describe('the cases of a test file are dated by the run that last ran each', () 
       { runs: [place, silent], cases: ['two'] },
       { runs: [naming, silent], cases: ['one'] },
     ]);
+  });
+
+  it('keeps story provenance unknown when a later stamped partial run lists no case of this file', () => {
+    const test = { id: 'one', file: 'a.test.ts', name: 'one' };
+    const earlier = { ...finished, storyRun: 'earlier' };
+    const mixed = { ...silent, storyRun: 'mixed', cases: { 'a.test.ts': [], 'b.test.ts': ['three'] } };
+    expect(storyRunFor({ ...earlier, partly: [mixed] }, test)).toBeUndefined();
+
+    const namingOther = { ...mixed, cases: { ...mixed.cases, 'a.test.ts': ['two'] } };
+    expect(storyRunFor({ ...earlier, partly: [namingOther] }, test)).toBe('earlier');
   });
 
   it('says the cases of a test file no later run names as one part, with every run that may have run them', () => {

@@ -40,6 +40,7 @@ import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
+import storyRuns from './story-run.cjs';
 
 /** Where a fold writes, and which of this seam's own files it clears up after. */
 export interface FoldDestination {
@@ -90,6 +91,7 @@ export function foldRun(
     // which carried it here on the file.
     // What git says of the working tree is the slowest answer the write needs,
     // and nothing the fold does changes it: ask before the fold, not after.
+    const storyRun = run.storyRun;
     const landing = landedTree(root);
     landing.catch(() => {});
     const written = await readWritten(runDirectory);
@@ -101,6 +103,7 @@ export function foldRun(
       rm(runDirectory, { recursive: true, force: true }),
       rm(run.finishedDirectory, { recursive: true, force: true }),
       rm(run.cutFile, { force: true }),
+      ...(storyRun === undefined ? [] : [rm(storyRuns.storyRunFile(runDirectory), { force: true })]),
     ];
     const pages = finished.flatMap((file) => (file.journal === undefined ? [] : [file.journal]));
     if (destination.derive === true) {
@@ -164,6 +167,7 @@ export function foldRun(
       tests: tests.sort((left, right) => codeUnitOrder(left.file, right.file)),
       ...crossedModules(joined.modules, crossings),
       machine: readMachine(run.workers),
+      ...(storyRun === undefined ? {} : { storyRun }),
     };
     // In the record, with the coverage, in one write. A run that could record
     // a case, and recorded none and finished no file — no worker loaded this

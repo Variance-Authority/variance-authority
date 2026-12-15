@@ -21,7 +21,7 @@ import { listStories, readRoute } from '@variance-authority/sense/story';
 import { areaOf, framesOf, keptStrength, readScope, regionEffects, scopeAnswer, scopePlan, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';
-import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
+import { citedTests, growReadings, packagesOf, scopeRecords, valueHops, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
 
 /** The record a file's rows are said in, as `regionEffects` takes it. */
@@ -83,13 +83,17 @@ export async function readArea(request: ParsedGrow): Promise<AreaRead> {
 /** Read the area from every record the question names, and say what each region licenses. */
 export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
   if (request.scopes.length > 0 || request.enteredBy !== undefined) return scopeGrow(request);
-  const { read, refused, said, now, cuts } = await readArea(request);
+  const area = await readArea(request);
+  const { read, refused, said, now, cuts } = area;
   const { unnamed: _, tests, ...rest } = said;
   // A function named reads it, and an area alone every function of it; a change alone reads no values.
-  const values = now.changed && request.functions.length === 0 ? undefined : valuesRead(request.root, now, cuts, request.limit, {
-    entries: listStories(request.root),
+  const entries = now.changed && request.functions.length === 0 ? undefined : listStories(request.root);
+  const hops = request.functions.length === 0 || !entries?.length ? undefined : await valueHops(area, now);
+  const values = entries === undefined ? undefined : valuesRead(request.root, now, cuts, request.limit, {
+    entries,
     // An area reads only what each place said: a whole route per story costs minutes over thousands of functions.
     route: (path) => readRoute(request.root, path, now.changed ? {} : { said: true }),
+    ...(hops === undefined ? {} : { hops }),
   });
   return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
 }

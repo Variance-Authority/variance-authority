@@ -16,6 +16,7 @@ import type { RecordedAttempt } from './attempts-record.js';
 import { layAttempts, type AttemptsRun } from './attempts-kept.js';
 import { inputsIn } from './case-readings.js';
 import { caseSectionsAt, withoutChecks, type CaseSections } from './case-record.js';
+import { askCoverageFile } from './coverage-file.js';
 import { lastCaseRunOf, type LastCaseRun } from './case-last-run.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex, openSetExecutionIndex } from './execution-set-format.js';
@@ -43,6 +44,15 @@ export interface LaidRun {
 
 /** The text each module of a case index was cut from, by file, as the coverage beside the index names it. */
 export type ModuleTexts = ReadonlyMap<string, string>;
+
+/** The text each module of the snapshot at `coverageFile` was cut from; `undefined` when it holds none this build reads. */
+export function recordedTexts(coverageFile: string): ModuleTexts | undefined {
+  try {
+    return askCoverageFile(coverageFile, textsIn);
+  } catch {
+    return undefined;
+  }
+}
 
 /** The text of each module `coverage` holds. */
 export function textsOf(coverage: Pick<LaidRun, 'modules'> | undefined): ModuleTexts {

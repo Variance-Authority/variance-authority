@@ -82,8 +82,8 @@ export async function askEach<T>(
   root: string,
   suites: readonly DeclaredSuite[],
   read: (suite: DeclaredSuite, graph: Graph) => Promise<T>,
+  graph: Graph = graphOnce(root),
 ): Promise<readonly ((T & { readonly suite: string; readonly kind: SuiteKind }) | SuiteRefusal)[]> {
-  const graph = graphOnce(root);
   const answers: ((T & { readonly suite: string; readonly kind: SuiteKind }) | SuiteRefusal)[] = [];
   for (const one of nearestFirst(suites)) {
     const named = { suite: one.name, kind: one.kind };

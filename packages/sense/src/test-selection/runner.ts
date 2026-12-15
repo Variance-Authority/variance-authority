@@ -50,6 +50,7 @@ import { repositoryRoot } from './repository-root.js';
 import { reportedDuration } from './reported-time.js';
 import { finishedCase } from './case-durations.js';
 import { foldRun } from './selection-fold.js';
+import storyRuns from './story-run.cjs';
 import { newRun } from './selection-run.js';
 
 /** The environment variable that names the open recording to every process of the run. */
@@ -364,7 +365,7 @@ export function observeTestFile(file: string): TestFileObserver | undefined {
     ? collectors.scoped(
       globalThis as { __VA__?: unknown },
       recording.continuations,
-      recording.story === undefined ? undefined : storyFormat.storyWriter(recording.story),
+      recording.story === undefined ? undefined : storyFormat.storyWriter(recording.story, undefined, storyRuns.storyRunOf(recording.runDirectory)),
       recording.root,
       (site) => saidSite(recording.root, site),
     )

@@ -35,8 +35,8 @@
  * a region by guess.
  */
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, isAbsolute, relative } from 'node:path';
 import { digestOfSha256 } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { BlockKind } from '../instrument/index.js';
@@ -52,6 +52,7 @@ import { recordOfStories, storyDirectories } from './directory.js';
 import { foldSteps, type Step } from './fold.js';
 import { saidStops } from './said.js';
 import stories from './format.cjs';
+import { readingsIn } from './list-readings.js';
 import { addedTime, extentOf, timeStops, type Extent, type Timing } from './times.js';
 
 /** A declaration a route goes through. */
@@ -142,37 +143,36 @@ export interface StoryEntry {
   /** The project the case ran under, where its runner names one. */
   readonly project?: string;
   readonly visits: number;
-  /** When the reading was written, in milliseconds since the epoch; absent on one written before readings were kept. */
+  /** When the reading was written, in milliseconds since the epoch. */
   readonly written?: number;
+  /** The recorded cycle that wrote this reading, where the writer named it. */
+  readonly storyRun?: string;
+  /** The writer may have discarded earlier readings of this case. */
+  readonly retentionReached?: true;
   /** What the run called it: the value of `VARIANCE_AUTHORITY_STORY` when it was not `1`. */
   readonly label?: string;
-  /** Whether the case threw or rejected in this reading; absent where the collector could not see it settle. */
   readonly stopped?: boolean;
-  /** Whether a page the case ran in was gone before it was read, so the reading is missing what ran there. */
   readonly lost?: boolean;
 }
-
 /** Every reading in this checkout, by test file, then case name, then project, then newest first. */
 export function listStories(root: string): StoryEntry[] {
   const entries: StoryEntry[] = [];
   for (const directory of storyDirectories(root)) {
-    if (!existsSync(directory)) continue;
-    for (const name of readdirSync(directory)) {
-      const reading = stories.readingOf(name);
-      if (reading === undefined) continue;
-      const path = join(directory, name);
+    for (const { path, reading, retentionReached } of readingsIn(directory)) {
       const story = stories.storyHeader(path);
-      entries.push({
+      const entry: StoryEntry = {
         path,
         file: inCheckout(root, story.file),
         name: story.name,
         ...(story.project === undefined ? {} : { project: story.project }),
         visits: story.visits,
         ...(reading.written === undefined ? {} : { written: reading.written }),
+        ...(reading.storyRun === undefined ? {} : { storyRun: reading.storyRun }),
         ...(reading.label === undefined ? {} : { label: reading.label }),
         ...(story.stopped === undefined ? {} : { stopped: story.stopped }),
         ...(story.lost === undefined ? {} : { lost: story.lost }),
-      });
+      };
+      entries.push(retentionReached ? Object.defineProperty(entry, 'retentionReached', { value: true }) : entry);
     }
   }
   return entries.sort((left, right) =>

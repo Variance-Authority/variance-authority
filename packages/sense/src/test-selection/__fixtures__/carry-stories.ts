@@ -8,7 +8,7 @@
  * so a test missing from it and a test selected for nothing both fail.
  */
 
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { caseSectionsAt } from '../case-record.js';
@@ -221,18 +221,23 @@ export async function importEditedThenRunElsewhere(compare: Compare): Promise<vo
 export async function lastRunAfterCarry(ask: Ask, scope: (walk: Walk) => Promise<readonly string[]>): Promise<void> {
   // Defer the reader so the fault-injection harness installs its edit-reading mock before the landing loads.
   const { lastCaseRunOf } = await import('../case-last-run.js');
+  const { recordDigest } = await import('../record-base.js');
+  const { storyPlaces, storyRunFor } = await import('../story-places.js');
   await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
-    await runTests(walk, [B, A]);
+    await runTests(walk, [B, A], { storyRun: 'original' });
     const first = caseSectionsAt(walk.coverageFile);
     check(walk, 'compact last-run membership', Array.isArray(JSON.parse(Buffer.from(first.last!).toString()).cases), false);
     const before = walk.head;
     await commit(walk, effects({ note: true }), 'a comment before a partial run');
     await runElsewhere(walk);
-    await runTests(walk, [A]);
+    await runTests(walk, [A], { storyRun: 'rerun' });
     check(walk, 'the before commit survives the carry', lastCaseRunOf(caseSectionsAt(walk.coverageFile))?.before, before);
     check(walk, 'the first effect still selects only its observer', await ask(walk, touching(walk.text, 'first')), [A]);
     check(walk, 'the carried effect keeps its observer', await ask(walk, touching(walk.text, 'second')), [B]);
     check(walk, 'only the last run owns the scope', await scope(walk), [caseOf(A)]);
+    const digest = recordDigest(await readFile(walk.coverageFile));
+    const places = await storyPlaces(walk.coverageFile, digest, walk.head, [A, B]);
+    check(walk, 'cycles of the rerun and carried case', [A, B].map((file) => storyRunFor(places?.get(file), { file, id: caseOf(file), name: 'runs' })), ['rerun', 'original']);
   });
 }
 

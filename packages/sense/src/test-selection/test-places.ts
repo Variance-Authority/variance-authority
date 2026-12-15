@@ -29,6 +29,8 @@ export interface TestPlace {
   readonly first?: string;
   readonly latest?: string;
   readonly runs?: number;
+  /** The cycle these cases' stories were written in, where the record names it. */
+  readonly storyRun?: string;
   /**
    * The texts it ran over where they differ from `commit`'s, as the record
    * holds them (`StandingEntry.texts`). Absent when the record does not know.
@@ -97,6 +99,7 @@ function placesOf(of: TestsAt<string | undefined>): Places<TestPlace> {
           ...(stand.runs === undefined ? {} : { runs: stand.runs }),
           ...(stand.texts === undefined ? {} : { texts: stand.texts }),
           ...(stand.cases === undefined ? {} : { cases: stand.cases }),
+          ...(stand.storyRun === undefined ? {} : { storyRun: stand.storyRun }),
         };
     ids.set(its, ids.size);
     for (const file of files) listed.set(file, its);

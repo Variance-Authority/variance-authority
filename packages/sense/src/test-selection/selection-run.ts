@@ -18,7 +18,9 @@ import { mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync 
 import { basename, dirname, resolve } from 'node:path';
 import type { InstrumentMode, ModuleId } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
+import { askedForStories } from '../story/directory.js';
 import { defaultInclude, type CapturedModule, type ProbePlacement } from './instrumented-modules.js';
+import storyRuns from './story-run.cjs';
 
 export interface SelectionRun {
   readonly root: string;
@@ -39,6 +41,8 @@ export interface SelectionRun {
   readonly cutFile: string;
   /** When the run, or the rerun a watching runner reopened it for, began: see `runTexts`. */
   startedAt: number;
+  /** The cycle handed to each worker before it opens a story. */
+  storyRun: string | undefined;
   /** The cases the selection skips in the files this run kept: each such file is recorded incomplete. */
   readonly cut: Map<string, readonly string[]>;
   readonly modules: Map<ModuleId, CapturedModule>;
@@ -139,7 +143,8 @@ export function runFor(coverageFile: string, root: string, mode: InstrumentMode)
  * `runner.ts` hands its halves the run through the environment instead.
  */
 export function newRun(coverageFile: string, root: string, mode: InstrumentMode): SelectionRun {
-  const runDirectory = resolve(dirname(coverageFile), `.run-${process.pid}-${randomUUID()}`);
+  const storyRun = `${process.pid}-${randomUUID()}`;
+  const runDirectory = resolve(dirname(coverageFile), `.run-${storyRun}`);
   return {
     root,
     runDirectory,
@@ -147,6 +152,7 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
     finishedDirectory: `${runDirectory}-files`,
     cutFile: `${runDirectory}-cut.json`,
     startedAt: Date.now(),
+    storyRun: probesRegions(mode) && askedForStories(coverageFile) !== undefined ? storyRun : undefined,
     cut: new Map<string, readonly string[]>(),
     modules: new Map<ModuleId, CapturedModule>(),
     preconditions: new Set<string>(),
@@ -177,6 +183,12 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
  * writes to, so a rerun's journals are its own.
  */
 export function reopenRun(run: SelectionRun, startedAt: number): void {
+  if (run.settled && run.storyRun !== undefined) {
+    run.storyRun = randomUUID();
+    const path = storyRuns.storyRunFile(run.runDirectory);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, run.storyRun, 'utf8');
+  }
   run.settled = false;
   run.startedAt = startedAt;
 }

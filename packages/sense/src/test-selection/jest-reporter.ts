@@ -63,6 +63,7 @@ import { prepareRecord } from './replaced-record.js';
 import { recordsAlone } from './mainline-layer.js';
 import { handedRecord } from './record-location.js';
 import { refuseUnreadable } from './precondition-entries.js';
+import storyRuns from './story-run.cjs';
 
 /**
  * Set beside the case directory to the checkout the record names files against,
@@ -199,6 +200,7 @@ class JestCoverageReporter {
     const runDirectory = this.#runDirectory;
     if (runDirectory === undefined) return;
     const caseDirectory = this.#caseDirectory;
+    const storyRun = process.env[STORY_DIRECTORY_VARIABLE] === undefined ? undefined : storyRuns.storyRunOf(runDirectory);
     delete process.env[RUN_DIRECTORY_VARIABLE];
     delete process.env[CASE_DIRECTORY_VARIABLE];
     delete process.env[CONTINUATIONS_VARIABLE];
@@ -263,6 +265,7 @@ class JestCoverageReporter {
       tests: tests.sort((left, right) => codeUnitOrder(left.file, right.file)),
       ...crossedModules(modules, crossings),
       machine: readMachine(this.#workers),
+      ...(storyRun === undefined ? {} : { storyRun }),
     };
     // In the record, with the coverage, in one write. A run that recorded no
     // case and finished no file has none to lay, and the record's cases stay

@@ -42,6 +42,7 @@
 
 import collectors = require('./collectors.cjs');
 import stories = require('../story/format.cjs');
+import storyRuns = require('./story-run.cjs');
 
 type Collector = ReturnType<typeof collectors.flat>;
 
@@ -60,6 +61,7 @@ const CONTINUATIONS = 'VARIANCE_AUTHORITY_TEST_SELECTION_CONTINUATIONS';
 
 /** Set beside them to where stories go, when the run asked. Mirrors `STORY_DIRECTORY_VARIABLE`. */
 const STORY_DIRECTORY = 'VARIANCE_AUTHORITY_TEST_SELECTION_STORY';
+const RUN_DIRECTORY = 'VARIANCE_AUTHORITY_TEST_SELECTION_RUN';
 
 /**
  * Set beside them to the checkout the record names files against, so a journal
@@ -90,7 +92,7 @@ function install(): Collector {
     : collectors.scoped(
       holder,
       process.env[CONTINUATIONS] !== undefined,
-      process.env[STORY_DIRECTORY] === undefined ? undefined : stories.storyWriter(process.env[STORY_DIRECTORY]),
+      process.env[STORY_DIRECTORY] === undefined ? undefined : stories.storyWriter(process.env[STORY_DIRECTORY], undefined, storyRuns.storyRunOf(process.env[RUN_DIRECTORY])),
       process.env[ROOT],
     );
   holder[COLLECTOR] = collector;

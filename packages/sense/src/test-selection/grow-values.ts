@@ -11,6 +11,7 @@ import { constants } from 'node:buffer';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { arbitraryOf, classArbitrary } from './grow-arbitraries.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
+import { classPlaces, type ClassPlace, type FunctionHops } from './grow-values-hops.js';
 import { EQUALITY, compared, guardText, literalOf, outcome } from './grow-values-outcome.js';
 
 /** One function of a module's text, as the addon reads it: its parameters and the guards it makes of them. */
@@ -59,7 +60,7 @@ export interface ParameterGuard {
 }
 
 /** A class some case handed a parameter, and how many cases did. */
-export interface HandedClass {
+export interface HandedClass extends ClassPlace {
   readonly class: string;
   readonly cases: number;
   /** The fast-check arbitrary that generates the class and no other, as source; absent where fast-check has no exact one. */
@@ -110,6 +111,14 @@ export interface ParameterValues {
 /** What one case's stories say a function was handed: every `handed` note at its stops, and every `returned` note of a value a guard of it read. */
 export interface HandedNotes {
   readonly case: string;
+  /** The directory of its story, when comparing its import hops. */
+  readonly from?: string;
+  /** The recording cycle the story belongs to, when it is known. */
+  readonly storyRun?: string;
+  /** Whether the case stopped, when comparing its import hops. */
+  readonly stopped?: true;
+  /** Whether retention may have dropped readings, when comparing its import hops. */
+  readonly retentionReached?: true;
   readonly notes: readonly string[];
   /** The story dropped visits or notes, so the function may have been handed more. */
   readonly partial?: boolean;
@@ -190,7 +199,7 @@ export function classOf(shown: string): string {
  * parameter, whether a note gave it a value or only a guard tests it. This is the order handed to `ranked`, which
  * gives the order the values section shows.
  */
-export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[]): readonly ParameterValues[] {
+export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[], reach?: FunctionHops): readonly ParameterValues[] {
   // A value no parameter holds is noted where a guard reads it, `returned base@4:9=ref1 Object`, under its site: one row
   // a site, in the order the guards read them, kept only for a site a guard of the function names.
   const sites = new Map<string, ParameterGuard>();
@@ -202,8 +211,8 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
     // A note cut at the tap's length ends mid-value: its value is not read.
     return passed === null || !sites.has(passed[1]!) || note.endsWith('…') ? new Map() : new Map([[passed[1]!, passed[2]!]]);
   };
-  const read = handed.flatMap(({ case: one, notes }) => notes.map((note) => ({ one, values: valuesIn(note) })));
-  const shown = new Map<string, Map<string, Set<string>>>();
+  const read = handed.flatMap((one) => one.notes.map((note) => ({ one, values: valuesIn(note) })));
+  const shown = new Map<string, Map<string, Set<HandedNotes>>>();
   for (const { one, values } of read) {
     for (const [name, value] of values) {
       const byValue = shown.get(name) ?? shown.set(name, new Map()).get(name)!;
@@ -216,20 +225,20 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
   const paths = [...new Set([...shown.keys(), ...own.map((guard) => guard.name)])].filter((name) => !sites.has(name) && isPath(name)).sort(codeUnitOrder);
   // A note that gave a path's binding a value the code reads below and the path nothing could not read it: a getter, a
   // proxy, a page or a cut held it, so what that case held there is not known.
-  const unnoted = new Map<string, Set<string>>();
+  const omitted = new Map<string, Set<HandedNotes>>();
   for (const { one, values } of read) {
     for (const path of paths) {
       const object = values.get(BINDING.exec(path)![0]);
-      if (object !== undefined && !THROWS.has(classOf(object)) && !values.has(path)) (unnoted.get(path) ?? unnoted.set(path, new Set()).get(path)!).add(one);
+      if (object !== undefined && !THROWS.has(classOf(object)) && !values.has(path)) (omitted.get(path) ?? omitted.set(path, new Set()).get(path)!).add(one);
     }
   }
   const under = (name: string): string[] => [name, ...paths.filter((path) => BINDING.exec(path)?.[0] === name)];
   const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !sites.has(name) && !isPath(name)).flatMap(under), ...paths])];
   return [
-    ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), unnoted.get(name)?.size ?? 0)),
+    ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), omitted.get(name), reach)),
     // Each value no parameter holds after what was handed, in the order its guards first read it.
     ...[...sites].map(([site, { name, returned, local, binding }]) => ({
-      ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), 0),
+      ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), undefined),
       site,
       ...(local == null ? {} : { local }), ...(returned == null ? {} : { returned }), ...(binding == null ? {} : { binding }),
     })),
@@ -239,20 +248,26 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
 /** An arbitrary as a class's field: absent where there is none. */
 const given = (arbitrary: string | undefined): { readonly arbitrary?: string } => (arbitrary === undefined ? {} : { arbitrary });
 
-function parameter(name: string, shown: ReadonlyMap<string, ReadonlySet<string>>, guards: readonly ParameterGuard[], unnoted: number): ParameterValues {
+function parameter(
+  name: string,
+  shown: ReadonlyMap<string, ReadonlySet<HandedNotes>>,
+  guards: readonly ParameterGuard[],
+  omitted: ReadonlySet<HandedNotes> | undefined,
+  reach?: FunctionHops,
+): ParameterValues {
   const byClass = new Map<string, Set<string>>();
   for (const [value, cases] of shown) {
-    const into = byClass.get(classOf(value)) ?? byClass.set(classOf(value), new Set()).get(classOf(value))!;
-    for (const one of cases) into.add(one);
+    const kind = classOf(value);
+    const into = byClass.get(kind) ?? byClass.set(kind, new Set()).get(kind)!;
+    for (const one of cases) into.add(one.case);
   }
-  const handed = [...byClass].map(([kind, cases]) => ({ class: kind, cases: cases.size, ...given(classArbitrary(kind)) }))
-    .sort((a, b) => b.cases - a.cases || codeUnitOrder(a.class, b.class));
-  // A case whose note could not read the path may have held any class there, so none is named as not handed; with
-  // nothing handed there is nothing to tell a class apart from.
-  if (unnoted > 0) return { name, handed, unhanded: [], unnoted };
-  if (byClass.size === 0) return { name, handed, unhanded: [] };
   const ordered = [...guards].sort((a, b) => a.line - b.line);
   const put = offered([...shown.keys()], ordered);
+  const places = reach === undefined ? undefined : classPlaces(reach, shown, put.handed, ordered, omitted);
+  const handed = [...byClass].map(([kind, cases]) => ({ class: kind, cases: cases.size, ...given(classArbitrary(kind)), ...places?.get(kind) }))
+    .sort((a, b) => b.cases - a.cases || codeUnitOrder(a.class, b.class));
+  // A case whose note could not read the path may have held any class there, so none is named as not handed.
+  if (omitted !== undefined) return { name, handed, unhanded: [], unnoted: new Set([...omitted].map(({ case: one }) => one)).size };
   const unhanded = put.unhanded.flatMap((candidate) => {
     // A class offered for its length is told apart at a guard that asks for that length.
     const asks = (guard: ParameterGuard): boolean => guard.subject === 'length' && literalsOf(guard).includes(lengthOf(candidate, candidate));

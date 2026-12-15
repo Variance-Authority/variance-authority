@@ -10,12 +10,14 @@
  * files to record one with.
  */
 
+import { dirname } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { Route, StoryEntry } from '../story/read.js';
 import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
+import { functionHops, type ValuesHops } from './grow-values-hops.js';
 import { BINDING } from './grow-values-notes.js';
 import { valuesOf, type ParameterValues } from './grow-values.js';
 import { ranked } from './grow-values-rank.js';
@@ -69,6 +71,8 @@ export interface FunctionStates {
 export interface StoriesHeld {
   readonly entries: readonly StoryEntry[];
   readonly route: (path: string) => Route;
+  /** The per-suite import hops for the functions explicitly asked. */
+  readonly hops?: ValuesHops;
 }
 
 /**
@@ -115,9 +119,19 @@ export function valuesRead(
       .map(({ entry }) => {
         const { partial, pages, unordered, handed } = toldBy(entry.path);
         const key = placeKey(row);
-        return { case: `${entry.file}\0${entry.name}`, partial, ...(pages ? { pages } : {}), ...(unordered.has(key) ? { unordered: true as const } : {}), notes: handed.get(key) };
+        return {
+          case: `${entry.file}\0${entry.name}`, partial,
+          ...(pages ? { pages } : {}), ...(unordered.has(key) ? { unordered: true as const } : {}),
+          ...(held.hops === undefined ? {} : {
+            from: dirname(entry.path),
+            ...(entry.storyRun === undefined ? {} : { storyRun: entry.storyRun }),
+            ...(entry.stopped === true ? { stopped: true as const } : {}),
+            ...(entry.retentionReached === true ? { retentionReached: true as const } : {}),
+          }),
+          notes: handed.get(key),
+        };
       });
-    const stopping = ran.flatMap(({ notes, ...one }) => (notes === undefined ? [] : [{ ...one, notes }]));
+    const stopping = ran.filter((one): one is typeof one & { notes: readonly string[] } => one.notes !== undefined);
     // A story that stopped at the function and lost what it was handed there, or kept a note cut at the tap's length,
     // kept only part of it.
     const incomplete = stopping.filter(({ partial, notes }) => partial || notes.some((note) => note.endsWith('…'))).length;
@@ -130,10 +144,11 @@ export function valuesRead(
     // A parameter and each path below it are axes of the states: an object handed again may hold another state there.
     // A value no parameter holds, a call's or a local's, is no axis.
     const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => guard.site == null && own!.parameters.includes(BINDING.exec(guard.name)![0])), calls, limit);
+    const reach = joined === undefined || held.hops === undefined ? undefined : functionHops(joined, held.hops, ran);
     return [{
       ...at,
       stories: reached,
-      params: ranked(valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching)),
+      params: ranked(valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching, reach)),
       ...(reached === 0 ? { record: [...new Set([...cases].map((key) => key.split('\0')[0]!))].sort(codeUnitOrder) } : {}),
       ...(unread === undefined ? {} : { guardsUnread: unread }),
       ...(incomplete === 0 ? {} : { incomplete }),

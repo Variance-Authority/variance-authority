@@ -118,14 +118,14 @@ function caseStem(file: string, name: string, project?: string): string {
 }
 
 /**
- * What a reading's file name, `<stem>.<written>-<pid>-<n>[.<label>].story`,
- * says: its case, when it was written, and the label it was given.
+ * A reading's file name, `<stem>.<written>-<pid>-<n>[~<cycle>][.<label>].story`.
  */
 interface ReadingName {
   readonly stem: string;
   /** Milliseconds since the epoch; absent on a story written before readings were kept. */
   readonly written?: number;
   readonly label?: string;
+  readonly storyRun?: string;
 }
 
 /** A reading's file name read back, or `undefined` for a name no writer gives. */
@@ -133,9 +133,10 @@ function readingOf(fileName: string): ReadingName | undefined {
   const parts = fileName.split('.');
   if (parts.at(-1) !== 'story' || !/^[0-9a-f]{32}$/u.test(parts[0]!)) return undefined;
   if (parts.length === 2) return { stem: parts[0]! };
-  const written = Number(parts[1]!.split('-')[0]);
+  const [stamp, storyRun] = parts[1]!.split('~');
+  const written = Number(stamp!.split('-')[0]);
   if (!Number.isFinite(written) || parts.length > 4) return undefined;
-  return { stem: parts[0]!, written, ...(parts.length === 4 ? { label: parts[2]! } : {}) };
+  return { stem: parts[0]!, written, ...(parts.length === 4 ? { label: parts[2]! } : {}), ...(storyRun ? { storyRun } : {}) };
 }
 
 /**
@@ -246,10 +247,12 @@ function storyHeader(file: string): {
  *
  * @param label What the run called its readings, as `VARIANCE_AUTHORITY_STORY`
  * says it in the realm the case runs in.
+ * @param storyRun The cycle the collector opened in, when the recording names one.
  */
 function storyWriter(
   directory: string,
   label: string | undefined = labelOf(process.env.VARIANCE_AUTHORITY_STORY),
+  storyRun?: string,
 ): (key: string, bytes: Uint8Array) => void {
   const { fs, path } = builtins();
   let written = 0;
@@ -258,7 +261,7 @@ function storyWriter(
     const stem = caseStem(file, name, project);
     fs.mkdirSync(directory, { recursive: true });
     written += 1;
-    const reading = `${stem}.${Date.now()}-${process.pid}-${written}${label === undefined ? '' : `.${label}`}.story`;
+    const reading = `${stem}.${Date.now()}-${process.pid}-${written}${storyRun === undefined ? '' : `~${storyRun}`}${label === undefined ? '' : `.${label}`}.story`;
     fs.writeFileSync(path.join(directory, reading), bytes);
     const kept: { name: string; written: number }[] = [];
     for (const each of fs.readdirSync(directory)) {
