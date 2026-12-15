@@ -1,7 +1,8 @@
 // compass: variance-authority.reach
 import { describe, expect, it } from 'vitest';
 import { areaOf, growArea, growCounts, type GrowReading } from './grow-area.js';
-import { scopeBreakKey, scopeBreaks } from './grow-layers.js';
+import { scopeBreaks } from './grow-layers.js';
+import { scopeAnswer } from './grow-scope.js';
 import { regionKey } from './region-key.js';
 import type { CoveringRegion } from './covering-change.js';
 import type { ExecutionTest } from './reverse.js';
@@ -67,16 +68,51 @@ describe('the regions an area holds, and what guards each', () => {
       { ...reading(file, [region('pay', 1, 3, [])]), suite: 'e2e', suiteKind: 'e2e' },
     ] as const;
     const key = regionKey({ kind: 'function', name: 'pay', path: 'entry', source: true });
+    const step = { file, name: 'pay', path: 'entry', startLine: 1, endLine: 3 };
     const answer = scopeBreaks({
       readings, unread: false, limit: 3,
       breaks: [{ file, region: key, key, operator: 'empty', test: { ...charges, suite: 'unit' }, verdict: 'survived' }],
-    }, areaOf(readings, ask).rows, [{ file, name: 'pay', path: 'entry', startLine: 1, endLine: 3, grade: 'C', next: 'breaks', missing: [] }]);
+    }, areaOf(readings, ask).rows, [step]);
 
-    expect(answer.get(scopeBreakKey(file, key))).toEqual([
+    expect(answer.byStep.get(step)).toEqual([
       expect.objectContaining({ state: 'unknown', layers: [
         expect.objectContaining({ kind: 'unit', reachingFiles: 1, noticingFiles: 0, missing: [], complete: false }),
       ] }),
     ]);
+  });
+
+  it.each([
+    { path: 'elsewhere', kind: 'function', state: 'held' },
+    { path: 'first/condition', kind: 'branch', state: 'unknown' },
+    { path: 'first/late', kind: 'branch', state: 'unknown', later: true },
+  ] as const)('reads a proof of the entered function as $state with another kept break at $path', (scenario) => {
+    const { path, kind, state } = scenario;
+    const file = 'a/pay.ts';
+    const row = { file, name: 'pay', path: 'first', startLine: 1, endLine: 3, grade: 'C', next: 'breaks' as const, missing: [] };
+    const read = {
+      rows: [row], total: 1, empty: [], unstoried: 0, record: [], recordFiles: 0, unrun: 0, unjudged: 0, judge: [], unrunFiles: 0,
+      cases: 1, stopped: [], stoppedCases: 0, grades: { median: 'C', counts: [], scopes: [], below: 0 },
+    };
+    const readings: GrowReading[] = [{
+      ...reading(file, [region('pay', 1, 3, [charges], { path: 'first' }), region('pay', 6, 9, [usesFee], { path: 'elsewhere' })]),
+      suite: 'unit', suiteKind: 'unit', cut: 'first',
+    }];
+    if ('later' in scenario) readings.push({
+      ...reading(file, [region('pay', 1, 7, [usesFee], { path: 'first' }), region('pay', 4, 6, [usesFee], { kind: 'branch', path })]),
+      suite: 'e2e', suiteKind: 'e2e', cut: 'later', toFrame: new Map([[file, [{ oldStart: 3, oldCount: 4, newStart: 2, newCount: 0 }]]]),
+    });
+    const first = regionKey({ kind: 'function', name: 'pay', path: 'first', source: true });
+    const other = regionKey({ kind, name: 'pay', path, source: true });
+    const answer = scopeAnswer(read, areaOf(readings, ask), [], new Map(), () => false, {
+      readings, unread: false, limit: 3,
+      breaks: [
+        { file, region: first, key: first, operator: 'bumped', change: { start: 1, end: 2, text: '1 → 2' }, test: { ...charges, suite: 'unit' }, verdict: 'proven' },
+        { file, region: other, key: other, operator: 'empty', test: { ...(kind === 'branch' && !('later' in scenario) ? charges : usesFee), suite: 'later' in scenario ? 'e2e' : 'unit' }, verdict: 'survived' },
+      ],
+    });
+    expect(answer.functions[0]?.breaks?.[0]?.layers[0]?.proven).toEqual([{ ...charges, suite: 'unit' }]);
+    expect(answer.functions[0]?.step?.state).toBe(state);
+    expect(answer.steps?.[state]).toBe(1);
   });
 
   it('joins a region by its address, not its order among same-named ones', () => {

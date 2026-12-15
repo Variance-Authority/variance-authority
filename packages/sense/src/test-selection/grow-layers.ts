@@ -5,7 +5,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { noticedBy } from '../janus/extreme-policy.js';
 import type { KeptBreak } from '../janus/kept.js';
 import { regionKey } from './region-key.js';
-import type { NativeScopeRead } from '../native-scope.js';
+import type { NativeScopeStep } from '../native-scope.js';
 import type { GrowJoined, GrowReading } from './grow-area.js';
 import { framesOf } from './grow-rows.js';
 import type { SuiteKind } from './suites.js';
@@ -152,18 +152,28 @@ function layerAnswer(layer: LayerCandidates, judgments: ReadonlyMap<string, Verd
   };
 }
 
+/** A declared layer held a current proof, including one omitted by the display limit. */
+export function layerProves(layer: BreakLayer): boolean {
+  return layer.kind !== undefined && (layer.proven.length > 0 || layer.moreProven > 0);
+}
+
 function stateOf(layers: readonly BreakLayer[], unread: boolean): ScopeBreak['state'] {
-  const hasProof = (layer: BreakLayer): boolean => layer.proven.length > 0 || layer.moreProven > 0;
-  const proven = layers.filter((layer) => layer.kind !== undefined && hasProof(layer)).length;
+  const proven = layers.filter(layerProves).length;
   if (proven > 1) return 'redundant';
-  if (unread || layers.length === 0 || layers.some((layer) => layer.kind === undefined || (!layer.complete && !hasProof(layer)))) return 'unknown';
+  if (unread || layers.length === 0 || layers.some((layer) => layer.kind === undefined || (!layer.complete && !layerProves(layer)))) return 'unknown';
   if (proven === 1) return layers.length > 1 ? 'held' : 'unknown';
   return 'gap';
 }
 
-/** Each break keyed first by its region, then by its exact edit and recorded text. */
-export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, GrowJoined>, functions: NativeScopeRead['rows']): ReadonlyMap<string, readonly ScopeBreak[]> {
-  const owners = new Map<string, NativeScopeRead['rows'][number][]>();
+interface ScopeBreakReading {
+  readonly byStep: ReadonlyMap<NativeScopeStep, readonly ScopeBreak[]>;
+  readonly unplaced: ReadonlySet<NativeScopeStep>;
+  readonly entry: (step: NativeScopeStep) => GrowJoined | undefined;
+}
+
+/** Read each exact kept break against the record, keeping the identity of the function that owns it. */
+export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, GrowJoined>, functions: readonly NativeScopeStep[], frameOnly = false): ScopeBreakReading {
+  const owners = new Map<string, NativeScopeStep[]>();
   for (const fn of functions) {
     const key = `${fn.file}\0${fn.name}`;
     const same = owners.get(key) ?? [];
@@ -204,8 +214,10 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
     candidates.set(id, facts);
     return facts;
   };
-  const answers = new Map<string, ScopeBreak[]>();
+  const byStep = new Map<NativeScopeStep, ScopeBreak[]>();
+  const unplaced = new Set<NativeScopeStep>();
   const frames = framesOf(evidence.readings);
+  const inFrame = (row: GrowJoined): boolean => !frameOnly || row.unpaired !== true;
   const repeated = duplicateNames(evidence.readings);
   for (const same of groups.values()) {
     const { file, region, operator, change } = same[0]!;
@@ -215,19 +227,29 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
     const framing = frames.get(file);
     // The scope's frame may own one row while a diff left an old row unpaired.
     // Readings of one cut still cannot disambiguate occurrences of the same path.
-    const placed = differentCuts ? matches.filter((one) => one.readings.includes(framing!) ||
-      one.readings.some((at) => (evidence.readings[at]!.toFrame?.get(file)?.length ?? 0) === 0)) : matches;
+    const placed = matches.filter((one) => inFrame(one) && (!differentCuts || one.readings.includes(framing!) ||
+      one.readings.some((at) => (evidence.readings[at]!.toFrame?.get(file)?.length ?? 0) === 0)));
+    const [breakKind, name, path] = region.split('\0');
+    const named = owners.get(`${file}\0${name}`) ?? [];
+    const active = breakKind === 'function' ? named.filter((fn) => fn.path === path) : named;
+    const contains = (fn: NativeScopeStep, candidate: GrowJoined): boolean => fn.startLine <= candidate.region.startLine && candidate.region.endLine <= fn.endLine;
     const [row] = placed;
-    if (row === undefined || placed.length !== 1) continue;
-    const { name, kind, startLine, endLine } = row.region;
-    const enclosing = (owners.get(`${file}\0${name}`) ?? []).filter((fn) => fn.startLine <= startLine && endLine <= fn.endLine);
+    if (row === undefined || placed.length !== 1) {
+      for (const fn of active) if (matches.length === 0 || matches.some((candidate) => !inFrame(candidate) || contains(fn, candidate))) unplaced.add(fn);
+      continue;
+    }
     // A branch or continuation belongs to its enclosing function. Ambiguous owners leave the break unplaced.
+    const enclosing = active.filter((fn) => contains(fn, row));
     const [owner] = enclosing;
-    if (owner === undefined || enclosing.length !== 1) continue;
-    const ownerKey = scopeBreakKey(file, regionKey({ kind: 'function', name, path: owner.path, source: true }));
+    if (owner === undefined) continue;
+    if (enclosing.length !== 1) {
+      for (const fn of enclosing) unplaced.add(fn);
+      continue;
+    }
+    const { kind, startLine, endLine } = row.region;
     const detail = { operator, ...(change === undefined ? {} : { change }), lines: [startLine, endLine] as const, region: kind };
-    const held = answers.get(ownerKey) ?? [];
-    answers.set(ownerKey, held);
+    const held = byStep.get(owner) ?? [];
+    byStep.set(owner, held);
     if (differentCuts) {
       held.push({ ...detail, state: 'unknown', differentCuts: true, layers: [] });
       continue;
@@ -245,7 +267,15 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
     const state = stateOf(shown, seen.unread || (callers?.unknown.size ?? 0) > 0);
     held.push({ ...detail, state, layers: shown });
   }
-  return answers;
+  return {
+    byStep,
+    unplaced,
+    entry: ({ file, name, path, startLine, endLine }) => {
+      const key = scopeBreakKey(file, regionKey({ kind: 'function', name, path, source: true }));
+      const matches = recorded.get(key)?.filter((row) => inFrame(row) && row.region.startLine === startLine && row.region.endLine === endLine);
+      return matches?.length === 1 ? matches[0] : undefined;
+    },
+  };
 }
 
 function conditionCandidates(
@@ -298,6 +328,6 @@ function withConditionCallers(branch: readonly LayerCandidates[], enclosing: rea
 }
 
 /** A kept region's key, under the file of the recorded scope row. */
-export function scopeBreakKey(file: string, region: string): string {
+function scopeBreakKey(file: string, region: string): string {
   return `${file}\0${region}`;
 }

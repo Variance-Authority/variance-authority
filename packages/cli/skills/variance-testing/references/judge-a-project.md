@@ -98,7 +98,10 @@ length is the size of the place, not a measurement of how well it is tested.
 To judge an experience rather than a package, give `grow` the test or journey
 that walks it: `variance grow --entered-by e2e/checkout.spec.ts` lists the
 functions its cases entered in the same rows, and `:<name>` after the file
-narrows it to one case.
+narrows it to one case. Read the held, gap and unknown counts for its
+recorded steps. Use the suites and test files listed for a gap to choose
+which cases to read. A flow's wiring or order needs a break that changes
+that effect.
 
 **Go on when** every place carries the row that chose it and its number, such
 as `checkout.ts, 42 regions only one test file ran`. An entry point, a file

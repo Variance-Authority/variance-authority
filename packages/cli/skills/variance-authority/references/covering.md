@@ -616,6 +616,16 @@ file's recorded cases when it names one they do not hold. `--entered-by` takes
 no `--file`, `--since`, `--function` or `--closes`; `--test` stays the case that
 closes a region under `--closes`.
 
+The header counts held, gap and unknown steps across the recorded functions,
+including those outside the displayed rows. A step is one function the case
+called. It is held when at least one break was asked and every asked break
+has a current proof in some declared suite kind. A judged gap on any break
+makes the step a gap. Missing judgments leave the remaining steps unknown.
+For a displayed gap, read the recorded suites and test files that entered
+its function. An unknown step can include a follow-up `proves` command where
+the record can name one. To check arrangement or call order, use a break that
+changes that effect.
+
 Under `--function`, a "Values" section follows the tests. It covers each
 touched function, and for each one it says what its cases were handed and
 which classes of value none handed that the function's own code tells apart.

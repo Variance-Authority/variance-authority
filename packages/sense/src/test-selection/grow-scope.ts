@@ -12,10 +12,21 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { KeptStrength } from '../janus/kept.js';
 import { regionKey } from './region-key.js';
-import { scopeBreakKey, scopeBreaks, type ScopeBreak, type ScopeLayers } from './grow-layers.js';
-import type { NativeScopeRead } from '../native-scope.js';
-import type { GrowAreaOf, GrowKind } from './grow-area.js';
+import { layerProves, scopeBreaks, type ScopeBreak, type ScopeLayers } from './grow-layers.js';
+import type { NativeScopeRead, NativeScopeStep } from '../native-scope.js';
+import type { GrowAreaOf, GrowJoined, GrowKind, GrowReading } from './grow-area.js';
 import type { FunctionValues } from './grow-values-read.js';
+
+interface StepCandidate {
+  readonly suite?: string;
+  readonly file: string;
+}
+
+type Step = { readonly state: 'held' | 'unknown' } | {
+  readonly state: 'gap';
+  readonly candidates: readonly StepCandidate[];
+  readonly moreCandidates?: number;
+};
 
 /** One function of the area, with what the record, the stories and the kept verdicts count of it. */
 export interface ScopeFunction {
@@ -33,6 +44,8 @@ export interface ScopeFunction {
   /** The kept breaks read by layer, up to the number asked. */
   readonly breaks?: readonly ScopeBreak[];
   readonly moreBreaks?: number;
+  /** Under a test, what the current breaks asked of this step establish. */
+  readonly step?: Step;
   /** The grade the record gives it, the one requirement it still misses, and the regions no case entered. */
   readonly grade: string;
   readonly next: 'enter' | 'half' | 'every' | 'breaks';
@@ -57,12 +70,14 @@ export interface ScopeAnswer {
   };
   /** Under a test: how many of its cases the records hold, and those that stopped before they finished, the first `limit` and how many. */
   readonly cases?: { readonly read: number; readonly stopped: readonly string[]; readonly stoppedCases: number };
+  /** Under a test, the step counts over every function its recorded cases entered. */
+  readonly steps?: { readonly held: number; readonly gap: number; readonly unknown: number };
 }
 
 /**
  * What a folder's or a test's answer reads next, or why it is refused: a reader that could not read the record, a
  * folder no run of `read` loaded a file under, or a test none of whose cases it could choose. The files are those of
- * the rows shown, the only ones read as an area. `asked` names the test as the answer says it: the file, and the case
+ * the rows shown and a test's off-page judged steps. `asked` names the test as the answer says it: the file and case
  * the reader chose by the name asked, as `ask grep --test --name` does, numbered as the record numbers it.
  */
 export function scopePlan(
@@ -79,11 +94,11 @@ export function scopePlan(
   if (empty !== undefined) {
     return { refusal: `\`${empty}\` is a folder that holds no recorded source file: no run of ${read.join(', ')} loaded a file under it. Ask with a folder that holds source a suite ran.` };
   }
-  return { listed, files: [...new Set(listed.rows.map((row) => row.file))].sort(codeUnitOrder), ...(asked === undefined ? {} : { asked }) };
+  return { listed, files: [...new Set([...listed.rows, ...(listed.judgedSteps ?? [])].map((row) => row.file))].sort(codeUnitOrder), ...(asked === undefined ? {} : { asked }) };
 }
 
 /**
- * The answer over the rows `read` shows: `now` is the area of their files alone, by which each row's reach is said;
+ * The answer over the rows `read` shows, and under a test, its step counts: `now` is the area of their files;
  * `values` what `valuesRead` said of those files, and `strength` what `keptStrength` read of them.
  */
 export function scopeAnswer(
@@ -97,19 +112,38 @@ export function scopeAnswer(
   // A function is its lines and name: `areaOf` folds callbacks of one name on the same lines into one, and so does the reader.
   const at = (file: string, startLine: number, endLine: number, name: string): string => `${file}\0${startLine}\0${endLine}\0${name}`;
   const valued = new Map(values.map((one) => [`${one.file}\0${one.startLine}\0${one.name}`, one]));
-  // bound: the regions of the files of the rows shown.
+  // bound: regions of the displayed and judged files the scope supplied.
   const regions = new Map([...(now?.regions ?? [])].filter(([, region]) => region.region === 'function').map(([, region]) => [at(region.file, region.startLine, region.endLine, region.name), region]));
-  const compared = layerRead === undefined || now === undefined ? undefined : scopeBreaks(layerRead, now.rows, read.rows);
+  const entered = [...read.rows, ...(read.judgedSteps ?? [])];
+  const steps = read.cases == null ? undefined : { held: 0, gap: 0, unknown: read.total };
+  const compared = layerRead === undefined || now === undefined ? undefined : scopeBreaks(layerRead, now.rows, entered, steps !== undefined);
+  const shown = new Map<NativeScopeStep, Step>();
+  if (steps !== undefined && compared !== undefined && layerRead !== undefined) {
+    for (const [index, fn] of entered.entries()) {
+      const breaks = compared.byStep.get(fn);
+      if (breaks === undefined) continue;
+      const gap = breaks.some((one) => one.state === 'gap');
+      if (!gap && (compared.unplaced.has(fn) || !breaks.every((one) => one.layers.some(layerProves)))) continue;
+      const entry = compared.entry(fn);
+      if (entry === undefined) continue;
+      const state = gap ? 'gap' : 'held';
+      steps[state]++;
+      steps.unknown--;
+      if (index < read.rows.length) shown.set(fn, state === 'gap' ? { state, ...stepCandidates(entry, layerRead.readings, layerRead.limit) } : { state });
+    }
+  }
   let breakDetails = layerRead?.limit ?? 0;
-  const functions = read.rows.map(({ file, name, path, startLine, endLine, grade, next, missing }): ScopeFunction => {
+  const functions = read.rows.map((fn): ScopeFunction => {
+    const { file, name, path, startLine, endLine, grade, next, missing } = fn;
     const found = regions.get(at(file, startLine, endLine, name));
     const key = regionKey({ kind: 'function', name, path, source: true });
     const judged = strength.get(file)?.get(key);
-    const breaks = compared?.get(scopeBreakKey(file, key));
+    const breaks = compared?.byStep.get(fn);
     const detail = breaks?.slice(0, breakDetails);
     breakDetails -= detail?.length ?? 0;
     const moreBreaks = (breaks?.length ?? 0) - (detail?.length ?? 0);
     const value = valued.get(`${file}\0${startLine}\0${name}`);
+    const step: Step | undefined = steps === undefined ? undefined : shown.get(fn) ?? { state: 'unknown' };
     return {
       file,
       name,
@@ -121,6 +155,7 @@ export function scopeAnswer(
       ...(judged === undefined ? {} : { strength: judged }),
       ...(detail === undefined ? {} : { breaks: detail }),
       ...(moreBreaks === 0 ? {} : { moreBreaks }),
+      ...(step === undefined ? {} : { step }),
       grade,
       next,
       missing,
@@ -133,7 +168,23 @@ export function scopeAnswer(
     unproved: { files: read.unjudged, judge: read.judge, unrun: read.unrunFiles },
     grades: { ...read.grades, scopes: read.grades.scopes.map((one) => ({ ...one, level: one.level === 'folder' && isPackage(one.path) ? ('package' as const) : one.level })) },
     ...(read.cases == null ? {} : { cases: { read: read.cases, stopped: read.stopped, stoppedCases: read.stoppedCases } }),
+    ...(steps === undefined ? {} : { steps }),
   };
+}
+
+/** Candidate files are those of recorded cases that entered the step, under each reading's own suite. */
+function stepCandidates(entry: GrowJoined, readings: readonly GrowReading[], limit: number): Pick<Extract<Step, { state: 'gap' }>, 'candidates' | 'moreCandidates'> {
+  const seen = new Map<string, StepCandidate>();
+  for (const [at, record] of entry.records.entries()) {
+    const { suite } = readings[entry.readings[at]!]!;
+    for (const { file, loaded } of record.tests) {
+      if (loaded === true) continue;
+      seen.set(`${suite ?? ''}\0${file}`, { file, ...(suite === undefined ? {} : { suite }) });
+    }
+  }
+  const sorted = [...seen.values()].sort((a, b) => codeUnitOrder(a.suite ?? '', b.suite ?? '') || codeUnitOrder(a.file, b.file));
+  const more = sorted.length - limit;
+  return { candidates: sorted.slice(0, limit), ...(more > 0 ? { moreCandidates: more } : {}) };
 }
 
 function inputsOf(value: FunctionValues): NonNullable<ScopeFunction['inputs']> {
