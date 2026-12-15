@@ -83,6 +83,8 @@ other packages' cases ran it, whether a story said what it was handed, and how
 many breaks of it a kept `proves` verdict says survived. Under the list it
 counts the functions no story has read and the files no `proves` verdict has
 judged, with the command that would read each. `grow` runs nothing.
+Read [each break across declared suite kinds](proves.md#read-a-break-across-test-layers)
+for proof witnesses and the number of test files that notice it.
 Each function carries a grade from the record alone, `F` when no case entered
 it, `E` when its own region was entered, `D` when half its regions were and `C`
 when every one was, and the one requirement it still misses, with the lines no

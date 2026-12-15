@@ -12,6 +12,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { KeptStrength } from '../janus/kept.js';
 import { regionKey } from './region-key.js';
+import { scopeBreakKey, scopeBreaks, type ScopeBreak, type ScopeLayers } from './grow-layers.js';
 import type { NativeScopeRead } from '../native-scope.js';
 import type { GrowAreaOf, GrowKind } from './grow-area.js';
 import type { FunctionValues } from './grow-values-read.js';
@@ -29,6 +30,9 @@ export interface ScopeFunction {
   readonly inputs?: { readonly stories: number; readonly unhanded?: number; readonly generator?: true; readonly guardsUnread?: true };
   /** What the kept `proves` verdicts say of it: absent when none judged it. */
   readonly strength?: KeptStrength;
+  /** The kept breaks read by layer, up to the number asked. */
+  readonly breaks?: readonly ScopeBreak[];
+  readonly moreBreaks?: number;
   /** The grade the record gives it, the one requirement it still misses, and the regions no case entered. */
   readonly grade: string;
   readonly next: 'enter' | 'half' | 'every' | 'breaks';
@@ -88,15 +92,23 @@ export function scopeAnswer(
   values: readonly FunctionValues[],
   strength: ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>,
   isPackage: (folder: string) => boolean,
+  layerRead?: ScopeLayers,
 ): ScopeAnswer {
   // A function is its lines and name: `areaOf` folds callbacks of one name on the same lines into one, and so does the reader.
   const at = (file: string, startLine: number, endLine: number, name: string): string => `${file}\0${startLine}\0${endLine}\0${name}`;
   const valued = new Map(values.map((one) => [`${one.file}\0${one.startLine}\0${one.name}`, one]));
   // bound: the regions of the files of the rows shown.
   const regions = new Map([...(now?.regions ?? [])].filter(([, region]) => region.region === 'function').map(([, region]) => [at(region.file, region.startLine, region.endLine, region.name), region]));
+  const compared = layerRead === undefined || now === undefined ? undefined : scopeBreaks(layerRead, now.rows, read.rows);
+  let breakDetails = layerRead?.limit ?? 0;
   const functions = read.rows.map(({ file, name, path, startLine, endLine, grade, next, missing }): ScopeFunction => {
     const found = regions.get(at(file, startLine, endLine, name));
-    const judged = strength.get(file)?.get(regionKey({ kind: 'function', name, path, source: true }));
+    const key = regionKey({ kind: 'function', name, path, source: true });
+    const judged = strength.get(file)?.get(key);
+    const breaks = compared?.get(scopeBreakKey(file, key));
+    const detail = breaks?.slice(0, breakDetails);
+    breakDetails -= detail?.length ?? 0;
+    const moreBreaks = (breaks?.length ?? 0) - (detail?.length ?? 0);
     const value = valued.get(`${file}\0${startLine}\0${name}`);
     return {
       file,
@@ -107,6 +119,8 @@ export function scopeAnswer(
       ...(found === undefined ? {} : { reach: { kind: found.kind, own: found.own ?? 0, foreign: found.foreign.cases } }),
       ...(value === undefined ? {} : { inputs: inputsOf(value) }),
       ...(judged === undefined ? {} : { strength: judged }),
+      ...(detail === undefined ? {} : { breaks: detail }),
+      ...(moreBreaks === 0 ? {} : { moreBreaks }),
       grade,
       next,
       missing,

@@ -1,6 +1,8 @@
 // compass: variance-authority.reach
 import { describe, expect, it } from 'vitest';
-import { growArea, growCounts, type GrowReading } from './grow-area.js';
+import { areaOf, growArea, growCounts, type GrowReading } from './grow-area.js';
+import { scopeBreakKey, scopeBreaks } from './grow-layers.js';
+import { regionKey } from './region-key.js';
 import type { CoveringRegion } from './covering-change.js';
 import type { ExecutionTest } from './reverse.js';
 
@@ -56,6 +58,25 @@ describe('the regions an area holds, and what guards each', () => {
 
     expect(answer.toRead).toEqual([expect.objectContaining({ name: 'pay', own: 1, tests: ['t1'] })]);
     expect(answer.tests).toEqual([{ ref: 't1', file: 'a/pay.test.ts', name: 'charges' }]);
+  });
+
+  it('counts only recorded callers of a break, leaving a recorded layer with no reach out', () => {
+    const file = 'a/pay.ts';
+    const readings = [
+      { ...reading(file, [region('pay', 1, 3, [charges], { loaded: true, passengers: [called(usesFee)] })]), suite: 'unit', suiteKind: 'unit' },
+      { ...reading(file, [region('pay', 1, 3, [])]), suite: 'e2e', suiteKind: 'e2e' },
+    ] as const;
+    const key = regionKey({ kind: 'function', name: 'pay', path: 'entry', source: true });
+    const answer = scopeBreaks({
+      readings, unread: false, limit: 3,
+      breaks: [{ file, region: key, key, operator: 'empty', test: { ...charges, suite: 'unit' }, verdict: 'survived' }],
+    }, areaOf(readings, ask).rows, [{ file, name: 'pay', path: 'entry', startLine: 1, endLine: 3, grade: 'C', next: 'breaks', missing: [] }]);
+
+    expect(answer.get(scopeBreakKey(file, key))).toEqual([
+      expect.objectContaining({ state: 'unknown', layers: [
+        expect.objectContaining({ kind: 'unit', reachingFiles: 1, noticingFiles: 0, missing: [], complete: false }),
+      ] }),
+    ]);
   });
 
   it('joins a region by its address, not its order among same-named ones', () => {

@@ -18,7 +18,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { listStories, readRoute } from '@variance-authority/sense/story';
-import { areaOf, framesOf, keptStrength, readScope, regionEffects, scopeAnswer, scopePlan, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
+import { areaOf, framesOf, keptStrength, type KeptBreak, readScope, regionEffects, scopeAnswer, scopePlan, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';
 import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
@@ -41,6 +41,8 @@ export interface Grow extends Omit<GrowArea, 'tests' | 'unnamed'> {
 
 /** `grow` under a folder or a test: its functions, longest first, and what was not read; the answer is said by them alone. */
 export interface ScopedGrow {
+  /** The checkout whose recorded verdicts the follow-up commands ask. */
+  readonly root: string;
   readonly read: readonly string[];
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
   /** `under` the folders asked, or `enteredBy` the test file or `<file>:<name>` case asked. */
@@ -101,7 +103,8 @@ export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
  */
 async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
   const { records, read, refused } = await scopeRecords(request);
-  const strength = await keptStrength(request.root);
+  const breaks: KeptBreak[] = [];
+  const strength = await keptStrength(request.root, (one) => breaks.push(one));
   const stories = listStories(request.root);
   const listed = await readScope({
     records: [...records],
@@ -122,6 +125,11 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     entries: stories,
     route: (path) => readRoute(request.root, path, { said: true }),
   });
-  const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength, (folder) => existsSync(join(request.root, folder, 'package.json'))) };
-  return { read, refused, scope };
+  const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength, (folder) => existsSync(join(request.root, folder, 'package.json')), {
+    breaks,
+    readings: area?.readings ?? [],
+    unread: refused.length > 0 || (area?.refused.length ?? 0) > 0,
+    limit: request.limit,
+  }) };
+  return { root: request.root, read, refused, scope };
 }

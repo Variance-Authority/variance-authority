@@ -1,3 +1,5 @@
+import { testsRan } from '@variance-authority/sense';
+import { keptStrength, type KeptBreak } from '@variance-authority/sense/test-selection';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { provesRecorded, repository } from './proves-recorded.fixture.js';
@@ -174,6 +176,16 @@ describe('variance proves under Vitest', () => {
     const second = rowsOf(await proves('test/pair.case.ts', 'src/pair.ts'));
 
     expect(second).toEqual(['test/pair.case.ts  in src/pair.ts  2 tests, 2 regions, 4 breaks reused from earlier asks', ...first.slice(1)]);
+
+    const file = `${fixture}/test/pair.case.ts`;
+    const original = testsRan(repository, file, 'reads left').find(({ ran }) => ran.test != null);
+    expect(original?.suite).toBeDefined();
+    const breaks: KeptBreak[] = [];
+    await keptStrength(repository, (one) => breaks.push(one));
+    expect(breaks.filter((one) => one.file === `${fixture}/src/pair.ts`)).toContainEqual(expect.objectContaining({
+      verdict: 'proven',
+      test: { file, name: 'reads left', id: original!.ran.test!.id, suite: original!.suite },
+    }));
   }, 300_000);
 
   it('gives a region break a run of its own when a case of it fails after its closing attempt ended, in the teardown of a hook around it, and answers a fine break with the cases the shared runs judged, the other not judged', async () => {
