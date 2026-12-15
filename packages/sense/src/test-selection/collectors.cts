@@ -325,6 +325,27 @@ function scoped(
     stopped.set(bucket.key, stop);
     release(bucket);
   };
+  // A throw code handed over while the file loaded, which it could not raise
+  // then without failing the file before any case: held for the cases, and
+  // the cases that met a throw of their own in the attempt running now.
+  let heldAtLoad: { readonly thrown: unknown } | undefined;
+  const met = new Set<string>();
+  const hold = (thrown: unknown): boolean => {
+    if (recorder.stillLoading()) {
+      heldAtLoad ??= { thrown };
+      return true;
+    }
+    const key = running();
+    if (key !== undefined) met.add(key);
+    // Met where no case body runs, as in a hook that may catch it, it cannot
+    // be told which case it served: the held throw is given up, and those
+    // cases end as their own code leaves them.
+    else heldAtLoad = undefined;
+    return false;
+  };
+  // A case that met no throw of its own ran on what the file's load did,
+  // where the held throw would have landed: it ends on that throw.
+  const heldFor = (bucket: Bucket): { readonly thrown: unknown } | undefined => (met.has(bucket.key) ? undefined : heldAtLoad);
   const settling = <Result,>(bucket: Bucket, body: () => Result): Result => {
     let answered: Result;
     try {
@@ -333,13 +354,18 @@ function scoped(
       settled(bucket, true);
       throw thrown;
     }
+    const passed = (): void => {
+      const raised = heldFor(bucket);
+      settled(bucket, raised !== undefined);
+      if (raised !== undefined) throw raised.thrown;
+    };
     const thenable = answered as { then?: unknown } | null | undefined;
     if (thenable == null || typeof thenable.then !== 'function') {
-      settled(bucket, false);
+      passed();
       return answered;
     }
     return (answered as unknown as Promise<unknown>).then(
-      (value) => { settled(bucket, false); return value; },
+      (value) => { passed(); return value; },
       (thrown: unknown) => { settled(bucket, true); throw thrown; },
     ) as unknown as Result;
   };
@@ -375,6 +401,7 @@ function scoped(
     }
     if (begun) abandon(key);
     begun = false;
+    met.delete(key);
     writeOutlived(key);
     const bucket = bucketFor(key);
     bucket.open = true;
@@ -413,7 +440,7 @@ function scoped(
   };
   const leave = (): void => { givenUp(); ended(); attention?.scope.leave(); };
   (holder as { [CASE_SCOPE]?: unknown })[CASE_SCOPE] = {
-    enter, journey, phase, within, where, loading: recorder.stillLoading, ...attention?.scope, begin, leave,
+    enter, journey, phase, within, where, hold, ...attention?.scope, begin, leave,
   };
 
   const ambientKey = (testFile: string): string => caseOwner.packCase(testFile, '', '');

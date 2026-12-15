@@ -30,10 +30,10 @@ describe('variance proves under ts-jest with its diagnostics on', () => {
     ]);
   }, 120_000);
 
-  it('judges the fine breaks of work built in a describe body', async () => {
+  it('sounds the canary over a test that reaches a function only through work built in a describe body, and judges its fine breaks', async () => {
     const answer = rowsOf(await proves('test/total.case.ts', 'src/work.ts'));
 
-    expect(answer.filter((row) => row.includes('not tried'))).toEqual([]);
+    expect(answer.filter((row) => row.includes('canary') || row.includes('not tried'))).toEqual([]);
     expect(answer.filter((row) => /function total {2}`1` → `2`/u.test(row))).toEqual([
       expect.stringMatching(/ {2}2\/2 proven: 1 at test\/total\.case\.ts:13, 1 at test\/total\.case\.ts:9$/u),
     ]);

@@ -75,7 +75,10 @@ The command is the asker's: one that runs more than the asked tests judges
 every break by those tests too. Before the breaks that get a run of their
 own, one run serves every file a break is planned in with a throw first thing
 in the function around each region a break is planned in, or in the module
-where no function holds the region. Check that the intended tests fail.
+where no function holds the region. Where the runner records cases one by
+one, a function entered while the test file loads, such as from a `describe`
+body, does not throw then, so the file still loads; each case that met no
+throw of its own fails at its end instead. Check that the intended tests fail.
 A test can pass because it expects a throw or the code it calls catches
 one. The canary is also inconclusive if it cannot start, no process
 reads the files or the run is still going after ten minutes, the bound the

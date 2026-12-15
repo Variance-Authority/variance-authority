@@ -102,6 +102,7 @@ describe('kept verdicts', () => {
     [5, 'a test that crashed before any check could read proven'],
     [6, 'a test could read survived where another of its name failed'],
     [7, 'a Jest run said no error\'s name, so no test could read proven there'],
+    [11, 'a canary held back while the file loaded could be kept silent over a test that reached its function only there'],
   ])('answer nothing from a file kept at version %i, while %s', async (version) => {
     expect(await keptAfter(() => {})).toEqual({ verdict: 'noticed', stop: { at: 'test/m.check.mjs:2' } });
     const held = join(cacheRootFor(ask.root), 'proves');

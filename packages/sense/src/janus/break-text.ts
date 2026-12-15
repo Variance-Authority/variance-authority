@@ -227,22 +227,26 @@ function aloneOf(path: string, source: string, inserted: readonly Insertion[], s
  * the `owner` of each block of the file's cut `blocks`, made to throw `thrown`
  * first thing in its body, or the module first thing as it loads where no
  * function holds a span. A file whose spans all sit in functions loads as
- * written, and a function throws only once the file has loaded where a seam
- * says so, so a test that enters a span fails inside its own run; no newline is
- * inserted, so every line stands where the recording placed it.
+ * written: where a seam holds the throw while the file loads, a function
+ * entered then hands it over and returns as written, and the seam raises it at
+ * the end of each case that met no throw of its own, so a test that enters a
+ * span, as it runs or through work its file does as it loads, fails inside its
+ * own run; no newline is inserted, so every line stands where the recording
+ * placed it.
  */
 export function enteredThrows(path: string, source: string, blocks: ReadonlyMap<number, Block>, spans: readonly Block[], thrown: string): string {
   const program = parseRead(path, source).program;
   const throws = `throw new Error(${JSON.stringify(thrown)});`;
-  // A function the module also calls as it loads throws only once its test runs, as entered where no seam installed the
-  // case scope; it asks through a function the source does not spell, so no binding of the broken function hides the global.
-  let loading = '__varianceAuthorityLoading';
-  for (let more = 1; source.includes(loading); more += 1) loading = `__varianceAuthorityLoading${more}`;
+  // A function the module also calls as it loads, or a describe body does, hands its throw to the seam, which holds it
+  // for the cases; it throws as entered where no seam installed the case scope. It asks through a function the source
+  // does not spell, so no binding of the broken function hides the global.
+  let held = '__varianceAuthorityHeld';
+  for (let more = 1; source.includes(held); more += 1) held = `__varianceAuthorityHeld${more}`;
   const scope = `globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(CASE_SCOPE))})]`;
   // The Function constructor, reached from a literal, compiles its body once in the global scope, past the module's own
   // `globalThis` or `Symbol`; a page that refuses to compile it answers as no seam does.
-  const declared = `function ${loading}() { try { return (${loading}.ask ??= (() => {}).constructor(${JSON.stringify(`return ${scope}?.loading?.();`)}))(); } catch { return undefined; } }`;
-  const entered = `if (!${loading}()) ${throws}`;
+  const declared = `function ${held}() { try { return (${held}.ask ??= (() => {}).constructor("thrown", ${JSON.stringify(`return ${scope}?.hold?.(thrown);`)}))(new Error(${JSON.stringify(thrown)})); } catch { return undefined; } }`;
+  const entered = `if (!${held}()) ${throws}`;
   const nearest = new Map(spans.map((span) => {
     const fn = nearestOwning(span, ({ kind }) => kind === 'function', ({ owner }) => (owner === undefined ? undefined : blocks.get(owner)));
     return [fn.ordinal, fn] as const;

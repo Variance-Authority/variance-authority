@@ -49,7 +49,7 @@ export async function canaryOf(ran: Ran, root: string, file: string, planned: re
     entering.set(cut.path, held);
     for (const [testName, test] of each.tests) if (judged.has(testName)) tests.set(testName, test);
   }
-  // A throw at load fails a runner's whole file before any case runs, and leaves no case's end to read: each judged test is made to fail inside its own run, in the function it entered.
+  // A throw at load fails a runner's whole file before any case runs, and leaves no case's end to read: each judged test is made to fail inside its own run, in the function it entered, or at its end where only its file's load entered it.
   const files = Object.fromEntries([...entering].map(([path, { cut, spans }]) => [path, enteredThrows(path, cut.source, cut.blocks, spans, CANARY)]));
   const modules = (paths: Iterable<string>): string => [...paths].map((path) => entering.get(path)!.module).sort(codeUnitOrder).join(', ');
   // The first run on new text pays a cold start no earlier run measured, so it has the bound of a run nothing timed.
