@@ -129,21 +129,19 @@ is a second kind of axis: a cache model, a feature flag, a mock's answer, a
 render environment. Names spell it only sometimes. Take its values from these
 sources, in this order, and name the source beside each value:
 
-1. **A breadcrumb: what the code read.** `variance covering --file <source>
-   --function <name>` prints `read flags:discount=true` on each case that ran a
-   `varianceBreadcrumb`, and `--read` keeps the cases by it.
-2. **A precondition: what the case said.** The same answer prints
-   `flags:discount (test/flags.ts:6)` for a `variancePrecondition`, and
-   `--where` keeps by it. Where a case's read differs from what it said, place
-   it by the read: [case preconditions](../../variance-authority/references/case-preconditions.md).
-3. **An arrange call: what setup handed to a function that configures.** Read
-   the setup of each file the cases come from: the describe body, a
-   `beforeEach`, the case's first lines. A call there such as
-   `configureCacheModel(asyncLocalStorageModel)` is a value of the axis, at its
-   file and line. A file with no such call runs under the default, which is a
-   value too, at the line that sets it. The case's
-   [story](../../variance-authority/references/story.md) confirms the value:
-   it enters the functions of the model, flag or environment it ran under.
+1. **What the code read**, a `varianceBreadcrumb`: `variance covering --file
+   <source> --function <name>` prints it on each case, and `--read` keeps the
+   cases by it.
+2. **What the case said**, a `variancePrecondition`: the same answer prints it,
+   and `--where` keeps by it. A case whose read differs from what it said is
+   placed by the read: [case preconditions](../../variance-authority/references/case-preconditions.md).
+3. **What setup handed to a function that configures**, such as
+   `configureCacheModel(asyncLocalStorageModel)` in a describe body or a
+   `beforeEach`. The case's [story](../../variance-authority/references/story.md)
+   holds that call and what it was handed; its setup line is the value's
+   address. A case whose story shows no such call ran is at the default, at the
+   line that sets it. Read the setup text only for a call the story does not
+   record, such as one into `node_modules`, and say so.
 
 Place each case at its state and its input class. `grow`'s Values pool what
 every case handed, whatever its state, and may name a handed function only as
@@ -151,12 +149,9 @@ every case handed, whatever its state, and may name a handed function only as
 
 Your answer names the arranged state and its source, or says in one line that
 the cases arrange none. A state the code keeps itself, such as a machine's
-phase, is not arranged: it goes in a [state chart](#draw-a-state-chart).
-
-The plan holds the cells once for each state. A cell held under one state and
-open under another is a ledger row. Two files that run the same calls under two
-states are one plan, so compare their cells: a behaviour one file checks is a
-question for the other file's state.
+phase, is not arranged: it goes in a [state chart](#draw-a-state-chart). The
+plan holds the cells once for each state, and a behaviour one state's cases
+check is a question for the other's.
 
 ## Divide the file by the plan
 
