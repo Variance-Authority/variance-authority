@@ -22,6 +22,7 @@ import { GapRefusal, type EvidenceGap } from './evidence-gap.js';
 import { graphOnce, type Graph } from './gap-selection.js';
 import type { FoundRecord } from './suite-base.js';
 import { asOperator, nothingRecorded } from './suite-record.js';
+import { disagreement, TestFileRefusal, type Entered } from './covering-unloaded.js';
 
 /** A suite whose record could not answer, and why. */
 export interface SuiteRefusal {
@@ -32,6 +33,10 @@ export interface SuiteRefusal {
   readonly reason: string;
   /** The run that would answer the question the refusal leaves open, when one would (`evidence-gap.ts`). */
   readonly gap?: EvidenceGap;
+  /** What the cases of a test file entered, under `test`, when the record could tell. */
+  readonly entered?: Entered;
+  /** The fact that disagrees with the kind the suite declares, when one does. */
+  readonly disagrees?: string;
 }
 
 /**
@@ -86,11 +91,15 @@ export async function askEach<T>(
       answers.push({ ...named, ...(await read(one, graph)) });
     } catch (error) {
       if (!(error instanceof OperatorError)) throw error;
+      const entered = error instanceof TestFileRefusal ? error.entered : undefined;
+      const disagrees = disagreement(one.kind, entered);
       answers.push({
         ...named,
         ...(error.kind === undefined ? {} : { refused: error.kind }),
         reason: error.message,
         ...(error instanceof GapRefusal ? { gap: error.gap } : {}),
+        ...(entered === undefined ? {} : { entered }),
+        ...(disagrees === undefined ? {} : { disagrees }),
       });
     }
   }

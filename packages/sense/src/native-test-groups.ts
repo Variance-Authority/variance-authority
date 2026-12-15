@@ -62,3 +62,28 @@ export interface NativeTestGroups {
   /** The first of them, largest group first. */
   readonly files: readonly NativeTestFileGroups[];
 }
+
+/**
+ * What the cases of one test file entered: facts a reader judges a level from,
+ * never a kind of test.
+ */
+export interface NativeTestFileEntered {
+  /** Why the recording cannot answer; every other field is empty then. */
+  readonly notRecorded?: string | null;
+  /** Cases the recording holds for the file. */
+  readonly cases: number;
+  /** Of those, the ones that entered no recorded region. */
+  readonly idle: number;
+  /** Modules its cases entered a region of. */
+  readonly modules: number;
+  /** The first of the packages those modules sit in, in code-unit order. */
+  readonly packages: readonly string[];
+  /** Packages past those listed. */
+  readonly more: number;
+  /** Modules no named manifest sits above. */
+  readonly unpackaged: number;
+  /** Cases that entered exactly one module. */
+  readonly oneModule: number;
+  /** Cases that entered modules of more than one package. */
+  readonly crossing: number;
+}

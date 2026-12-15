@@ -106,7 +106,9 @@ export function formatCoveringAnswer(
     const head = `${named(one)}:`;
     // Under `refs` no gap is said: the list is for a runner, and answerGaps hands the gaps to the caller.
     const gap = one.gap === undefined || format === 'refs' ? '' : `${evidenceGapText(one.gap).replace(/^/gmu, '  ')}\n`;
-    if ('reason' in one) return `${head} ${one.reason}\n${gap}`;
+    // A kind the suite declares stays its answer; a fact of the file's cases that disagrees with it is named beside it.
+    const disagrees = 'reason' in one && one.disagrees !== undefined ? `  The suite declares \`${one.kind}\`, and ${one.disagrees}.\n` : '';
+    if ('reason' in one) return `${head} ${one.reason}\n${disagrees}${gap}`;
     if (format === 'refs') return `${head}\n${formatCovering(one, format, now)}`;
     const said = coveringText(one, now, page ?? FIRST_PAGE, asked === undefined ? undefined : withSuite(asked, one.suite));
     next.push(...said.next.map((line) => `${head} ${line}`));

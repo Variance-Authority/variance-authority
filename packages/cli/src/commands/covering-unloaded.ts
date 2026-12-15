@@ -17,6 +17,8 @@
  * file, and offering it sends the reader to ask about code they did not mean.
  */
 
+import type { TestFileEntered } from '@variance-authority/sense';
+import type { SuiteKind } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 
 /** Refuse `file`, which the record at `from`, holding `count` files when that is known, does not hold. */
@@ -28,18 +30,59 @@ export function unloadedFile(file: string, from: string, count?: number): Operat
   );
 }
 
+/** What a test file's cases entered, as `covering` carries it: the scanner's answer, the absent reason aside. */
+export type Entered = Omit<TestFileEntered, 'notRecorded'>;
+
+/** A refusal of a test file that says what its cases entered, when the record could tell. */
+export class TestFileRefusal extends OperatorError {
+  readonly entered?: Entered;
+
+  constructor(message: string, entered: Entered | undefined) {
+    super(message, { kind: 'test' });
+    if (entered !== undefined) this.entered = entered;
+  }
+}
+
 /**
  * Refuse `file`, a test file the record holds `cases` of: a test file is
  * recorded as the owner of its cases, not as measured code, so it has no line
- * to answer for, and the run did load it. The question that starts from a test
- * is another one, and the refusal names it.
+ * to answer for, and the run did load it. What its cases `entered` is said
+ * instead, as facts: which level a file tests at is the reader's to judge from
+ * them, never inferred here. The question that starts from a test is another
+ * one, and the refusal names it.
  */
-export function testFile(file: string, cases: number): OperatorError {
-  return new OperatorError(
+export function testFile(file: string, cases: number, entered?: Entered): TestFileRefusal {
+  return new TestFileRefusal(
     `\`${file}\` is a test file: the record holds its ${cases} case${cases === 1 ? '' : 's'}, not its lines, so no region of it can be said. ` +
+      (entered === undefined ? '' : `${enteredText(entered)} `) +
       `To ask what its tests ran: \`variance ask test-composition --file ${file}\`.`,
-    { kind: 'test' },
+    entered,
   );
+}
+
+const counted = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+/** What a test file's cases entered, in sentences, and what the record cannot say of them. */
+function enteredText(entered: Entered): string {
+  const { cases, idle, modules, packages, more, unpackaged, oneModule, crossing } = entered;
+  const unsaid = 'Whether a case opened a page or started another process is not recorded.';
+  if (idle === cases) return `Its ${counted(cases, 'case')} entered no recorded region. ${unsaid}`;
+  const owned = packages.length + more;
+  const named = owned === 0 ? 'in no package' : `in ${counted(owned, 'package')}: ${packages.join(', ')}${more === 0 ? '' : `, and ${more} more`}`;
+  const outside = owned === 0 || unpackaged === 0 ? '' : `, and ${counted(unpackaged, 'module')} in none`;
+  const of = idle === 0 ? '' : `, and ${idle} entered no recorded region`;
+  return `Its ${counted(cases, 'case')} entered ${counted(modules, 'module')}, ${named}${outside}. ` +
+    `Of the ${cases}, ${oneModule} entered one module, ${crossing} entered more than one package${of}. ${unsaid}`;
+}
+
+/**
+ * Where a test file's facts disagree with the kind its suite declares, the
+ * fact: a case of a `unit` suite that entered modules of more than one
+ * package. The declared kind stays the answer; the fact is named beside it.
+ */
+export function disagreement(kind: SuiteKind, entered: Entered | undefined): string | undefined {
+  if (kind !== 'unit' || entered === undefined || entered.crossing === 0) return undefined;
+  return `${entered.crossing} of its ${counted(entered.cases, 'case')} entered more than one package`;
 }
 
 /**
