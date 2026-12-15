@@ -105,10 +105,11 @@ variance grow --file src/cart.ts --function removeItem --closes <id> --test "src
 ```
 
 [Choose the test boundary](references/writing.md#choose-the-test-boundary)
-for the required behaviour. If that calls for a test in another package, leave
-the `grow --closes` row open and cite the assertion separately. A red test
-fails on the pre-change code. A pin passes on intact code and fails under the
-deliberate break.
+for the required behaviour. When the requirement calls for a test in another
+package, keep the test that checks it and leave the `grow --closes` row open.
+Cite the assertion's file and line and its failing run in the change's test
+evidence. A red test fails on the pre-change code. A pin passes on intact code
+and fails under the deliberate break.
 
 Each move below is licensed by what an answer says, and counts only once its
 gate passes. Read `grow` again after every gate: its last line counts the rows
@@ -141,11 +142,12 @@ own test that asserts nothing the region produces leaves it unchecked though
 
 The process holds these rules:
 
-- **A test cites an unguarded region.** It is written against a row `grow` named, or a region
-  you judged unchecked, and names it. A test that closes nothing is not kept.
-- **A rejected test does not stay.** Rejected for what it is, `uncited`,
-  `outside`, `missed`, `foreign`, `passing` or `unstable`: delete it, or rewrite it and ask
-  again. Rejected for the region, `guarded`: a test of its package already
+- **A test written to close a row cites its region.** It names a row `grow`
+  found or a region you judged unchecked. Keep a closure test once its gate
+  accepts it. The separately cited contract test follows the boundary rule above.
+- **A rejected closure needs an answer.** For `uncited`, `outside`, `missed`,
+  `passing` or `unstable`, delete the proposed test or rewrite it and ask again.
+  For `foreign`, check the boundary choice above before keeping the test. Rejected for the region, `guarded`: a test of its package already
   entered it, so delete the test or write it against another row. `unexposed`:
   the region is an observability hole, so expose it first, as
   [observability](references/observability.md) shows, then write the test.
