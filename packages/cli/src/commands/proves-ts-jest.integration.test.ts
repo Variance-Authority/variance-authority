@@ -1,3 +1,9 @@
+/// <depends path="../../../../cases/ts-jest-case/package.json" />
+/// <depends path="../../../../cases/ts-jest-case/fixture/jest.config.mjs" />
+/// <depends path="../../../../cases/ts-jest-case/fixture/tsconfig.json" />
+/// <depends path="../../../../cases/ts-jest-case/fixture/test/later.case.ts" />
+/// <depends path="../../../../cases/ts-jest-case/fixture/test/total.case.ts" />
+/// <depends path="../../../../cases/ts-jest-case/fixture/test/work.case.ts" />
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { provesRecorded, repository } from './proves-recorded.fixture.js';
