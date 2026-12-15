@@ -37,6 +37,8 @@ export type GrowMove = 'red' | 'pin' | 'expose' | 'none';
 export interface GrowReading {
   /** Every region of the asked files, each with its address, as `coveringChange` reads it. */
   readonly changes: readonly CoveringChange[];
+  /** The cases that reading declares, including those outside the asked files' reach. */
+  readonly tests?: readonly Pick<ExecutionTest, 'file' | 'name'>[];
   /** Under a change: the lines it changed, in this record's numbers. */
   readonly touched?: ReadonlyMap<string, readonly LineRange[]>;
   /**

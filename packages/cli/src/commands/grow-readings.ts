@@ -68,6 +68,7 @@ export interface GrowReadings {
 /** What one suite's record says of every line of the asked files. */
 interface WholeFiles extends GrowRecord {
   readonly changed: readonly StatedChange[];
+  readonly tests: NonNullable<GrowReading['tests']>;
 }
 
 /** Every line of a file, as a change over the whole of it. */
@@ -97,7 +98,7 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
       continue;
     }
     read.push(one.suite);
-    const { suite: _, ...record } = one;
+    const { suite: _, tests: __, ...record } = one;
     records.push(record);
     readings.push(await readingOf(one, request, listed, source.kind));
   }
@@ -187,7 +188,7 @@ export async function readingsOf(request: ParsedGrow, read: GrowReadings, record
 async function readingOf(one: WholeFiles & { readonly suite: string; readonly kind?: SuiteKind }, request: ParsedGrow, listed: ListedChange | undefined, selected?: SuiteKind): Promise<GrowReading> {
   const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
   const kind = one.kind ?? selected;
-  return { changes: one.changed, ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }), suite: one.suite, ...(kind === undefined ? {} : { suiteKind: kind }) };
+  return { changes: one.changed, tests: one.tests, ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }), suite: one.suite, ...(kind === undefined ? {} : { suiteKind: kind }) };
 }
 
 /**
@@ -209,6 +210,7 @@ async function wholeFiles(
     return {
       from, ...(at === undefined ? {} : { at }), ...(record === undefined ? {} : { snapshot: record.snapshot }), ...laid,
       changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at }),
+      tests: index.tests,
     };
   } catch (error) {
     throw withMissed(error, found);

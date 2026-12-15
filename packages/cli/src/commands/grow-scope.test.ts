@@ -108,6 +108,33 @@ describe('variance grow over a folder, a package or the project', () => {
     expect(out.slice(out.indexOf('Not read: 2 files no'))).not.toContain('--source packages/a/src/pay.ts');
   });
 
+  it('does not offer a replay that would choose another case with the same name', async () => {
+    const file = 'packages/a/src/pay.ts';
+    const known = INDEX.tests[0];
+    const tests = [{ ...known, id: 'a', name: 'adds' }, { ...known, id: 'b', name: 'adds' }, known];
+    const unit = { tests, modules: [{ file, blocks: [block('fee', 5, 10, [1, 2])] }] };
+    const root = await checkout({ suites: { unit } });
+    const identity = { id: known.id, suite: 'unit' };
+    const read = { module: file, digests: [digestString(PAY)] };
+    try {
+      await keepVerdicts({ root, file: known.file, command: ['node'], cwd: root, policy: EXTREME, cases: new Map([[known.name, identity]]) }, {
+        deadline: 1000,
+        tests: new Map([[known.name, { reads: { preconditions: [], modules: [read], case: identity }, cases: 1 }]]),
+        verdicts: [{ key: JSON.stringify([file, ['function', 'fee', 'entry', '1'].join('\0'), 'd', 't', 'empty']), test: known.name, verdict: 'survived' }],
+      });
+      const { code, out } = await grow(root, '--file', 'packages/a', '--format', 'json');
+      expect(code).toBe(0);
+      const [broken] = JSON.parse(out).functions.find((one: { name: string }) => one.name === 'fee').breaks;
+      expect(broken).toMatchObject({ state: 'unknown', layers: [{ missing: [{ file: known.file, name: 'adds', id: 'b', suite: 'unit', duplicateName: true }] }] });
+      const { out: text } = await grow(root, '--file', 'packages/a');
+      expect(text).toContain(`unit · ${known.file}: adds`);
+      expect(text).toContain('More than one case in this file has that name.');
+      expect(text).not.toContain(`variance proves --file ${known.file} --name adds`);
+    } finally {
+      await rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true });
+    }
+  });
+
   it.each([
     { title: 'held when another layer proves it', unit: 'survived', integration: 'proven', state: 'held', exposure: 1 },
     { title: 'redundant when two kinds prove it', unit: 'proven', integration: 'proven', state: 'redundant', exposure: 1 },
@@ -295,6 +322,45 @@ describe('variance grow over a folder, a package or the project', () => {
       expect(text).toContain(`variance proves --file ${sameFile.file} --source ${file} --function fee -- <command>`);
       expect(text).not.toContain(`variance proves --file ${otherFile.file} --source ${file} --function fee -- <command>`);
       expect(text).not.toContain(outside.name);
+    } finally {
+      await rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    { title: 'shows a current kept break when another suite recorded the function before it moved', currentFirst: true },
+    { title: 'leaves the layers unknown when the older cut frames the moved function', currentFirst: false },
+  ])('$title', async ({ currentFirst }) => {
+    const file = 'packages/a/src/pay.ts';
+    const [pay, ...after] = PAY.split('\n\n');
+    const source = `${after.join('\n\n').trimEnd()}\n\n${pay}\n`;
+    const cut = sourceCut(source, file, 'presence')!;
+    const row = cut.rows.find((row) => row.kind === 'function' && row.name === 'pay')!;
+    const region = { key: regionKey(row), digest: row.digest };
+    const [current, old] = INDEX.tests;
+    const afterMove = { tests: [current], modules: [{ file, blocks: [block('pay', row.startLine!, row.endLine!, [0])] }] };
+    const beforeMove = { tests: [old], modules: [{ file, blocks: [block('pay', 1, 3, [0])] }] };
+    const suite = currentFirst ? 'unit' : 'integration';
+    const root = await checkout({
+      suites: { unit: currentFirst ? null : beforeMove, integration: currentFirst ? beforeMove : null },
+      later: { pay: source, suites: { [suite]: afterMove } },
+    });
+    const identity = { id: current.id, suite };
+    try {
+      await keepVerdicts({ root, file: current.file, command: ['node'], cwd: root, policy: EXTREME, cases: new Map([[current.name, identity]]) }, {
+        deadline: 1000,
+        tests: new Map([[current.name, { reads: { preconditions: [], modules: [{ module: file, digests: [cut.sourceDigest], mode: 'presence', regions: [region] }], case: identity }, cases: 1 }]]),
+        verdicts: [{ key: keptBreakKey(file, region, source, cut.blocks[row.ordinal]!, 'empty'), test: current.name, verdict: 'survived' }],
+      });
+      const { code, out } = await grow(root, '--file', 'packages/a', '--format', 'json');
+      expect(code).toBe(0);
+      const currentPay = JSON.parse(out).functions.find((one: { name: string }) => one.name === 'pay');
+      const [startLine, endLine] = currentFirst ? [row.startLine, row.endLine] : [1, 3];
+      expect(currentPay).toMatchObject({ startLine, endLine, strength: { breaks: 1, survived: 1 }, breaks: [{
+        operator: 'empty', state: 'unknown', differentCuts: true, lines: [startLine, endLine], layers: [],
+      }] });
+      const { out: text } = await grow(root, '--file', 'packages/a');
+      expect(text).toContain('The recordings place this region in different versions of the file.');
     } finally {
       await rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true });
     }

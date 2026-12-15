@@ -79,10 +79,11 @@ function strengthOf({ strength }: ScopeFunction): string {
 function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction): string[] {
   if (breaks === undefined) return [];
   const lines: string[] = [];
-  for (const { operator, change, lines: [start, end], state, layers, region } of breaks) {
+  for (const { operator, change, lines: [start, end], state, layers, region, differentCuts } of breaks) {
     const place = start === end ? `line ${start}` : `lines ${start}-${end}`;
     const edit = change === undefined ? '' : ` ${change.text} at offset ${change.start}`;
     lines.push(`    ${operator}${edit} in ${region} at ${place} — ${state}`);
+    if (differentCuts) lines.push('      The recordings place this region in different versions of the file.');
     for (const layer of layers) {
       const noticed = layer.noticingFiles === undefined ? 'exposure unknown' : `${plural(layer.noticingFiles, 'noticing file')}${layer.complete ? '' : ' so far'}`;
       lines.push(`      ${layer.kind ?? 'kind unknown'}: ${noticed}, ${plural(layer.reachingFiles, 'reaching file')}`);
@@ -92,14 +93,15 @@ function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction): string[] {
         const why = test.conditionUnknown ? ' (condition reach unknown)' : test.conflicting ? ' (kept verdicts disagree)' : '';
         const caseArg = test.conditionUnknown ? '' : ` --name ${quoted(test.name)}`;
         lines.push(`        ${test.suite ?? 'suite unknown'} · ${test.file}: ${test.name}${why}`);
-        if (test.conditionUnknown && !test.conditionReplay) continue;
+        if (test.duplicateName) lines.push('          More than one case in this file has that name.');
+        if (test.duplicateName || (test.conditionUnknown && !test.conditionReplay)) continue;
         if (test.conditionReplay) lines.push('          Ask the whole file to judge this case.');
         lines.push(`          variance proves --file ${quoted(test.file)}${caseArg} --source ${quoted(file)} --function ${quoted(name)} -- <command>`);
       }
       if (layer.moreMissing > 0) lines.push(`        and ${plural(layer.moreMissing, 'more case')}; --limit widens it.`);
     }
   }
-  if (breaks.some(({ layers }) => layers.some(({ missing }) => missing.some((test) => !test.conditionUnknown || test.conditionReplay)))) {
+  if (breaks.some(({ layers }) => layers.some(({ missing }) => missing.some((test) => !test.duplicateName && (!test.conditionUnknown || test.conditionReplay))))) {
     lines.push('    If this case is recorded by more than one suite, use a checkout whose record holds one suite for it.');
   }
   if (moreBreaks !== undefined) lines.push(`    and ${plural(moreBreaks, 'more break')}; --limit widens break detail.`);

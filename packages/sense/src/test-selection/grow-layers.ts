@@ -7,6 +7,7 @@ import type { KeptBreak } from '../janus/kept.js';
 import { regionKey } from './region-key.js';
 import type { NativeScopeRead } from '../native-scope.js';
 import type { GrowJoined, GrowReading } from './grow-area.js';
+import { framesOf } from './grow-rows.js';
 import type { SuiteKind } from './suites.js';
 
 interface Case {
@@ -24,6 +25,7 @@ interface LayerCandidates {
 }
 
 interface MissingCase extends Case {
+  readonly duplicateName?: true;
   readonly conflicting?: true;
   readonly conditionUnknown?: true;
   readonly conditionReplay?: true;
@@ -47,6 +49,7 @@ export interface ScopeBreak {
   readonly lines: readonly [number, number];
   readonly region: string;
   readonly state: 'held' | 'redundant' | 'gap' | 'unknown';
+  readonly differentCuts?: true;
   readonly layers: readonly BreakLayer[];
 }
 
@@ -58,6 +61,21 @@ export interface ScopeLayers {
 }
 
 const caseKey = ({ suite, file, name, id }: Case): string => JSON.stringify([suite, file, name, id]);
+const caseNameKey = ({ file, name }: Pick<Case, 'file' | 'name'>): string => JSON.stringify([file, name]);
+
+/** Repeated display names within one reading, including cases outside the region. */
+function duplicateNames(readings: readonly GrowReading[]): ReadonlySet<string> {
+  const repeated = new Set<string>();
+  for (const { tests } of readings) {
+    const seen = new Set<string>();
+    for (const test of tests ?? []) {
+      const key = caseNameKey(test);
+      if (seen.has(key)) repeated.add(key);
+      seen.add(key);
+    }
+  }
+  return repeated;
+}
 
 /** Use each suite's own reach, before the area folds the same case across suites. */
 function layerCandidates(row: Pick<GrowJoined, 'records' | 'readings'>, readings: readonly GrowReading[]): LayerCandidates[] {
@@ -145,14 +163,14 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
     same.push(fn);
     owners.set(key, same);
   }
-  const recorded = new Map<string, GrowJoined | null>();
+  const recorded = new Map<string, GrowJoined[]>();
   for (const row of rows.values()) {
     const { file, region: { kind, name, address } } = row;
     const path = address!.split('\0')[1]!;
     const key = scopeBreakKey(file, regionKey({ kind, name, path, source: true }));
-    // A cut occurrence disambiguates the covering address, not the kept region's path.
-    // Where two such rows share that path the kept verdict cannot be placed on one.
-    recorded.set(key, recorded.has(key) ? null : row);
+    const matching = recorded.get(key) ?? [];
+    matching.push(row);
+    recorded.set(key, matching);
   }
   const groups = new Map<string, KeptBreak[]>();
   for (const one of evidence.breaks) {
@@ -180,28 +198,45 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
     return facts;
   };
   const answers = new Map<string, ScopeBreak[]>();
+  const frames = framesOf(evidence.readings);
+  const repeated = duplicateNames(evidence.readings);
   for (const same of groups.values()) {
     const { file, region, operator, change } = same[0]!;
     const id = scopeBreakKey(file, region);
-    const row = recorded.get(id);
-    if (row == null) continue;
+    const matches = recorded.get(id) ?? [];
+    const differentCuts = matches.length > 1;
+    const framing = frames.get(file);
+    // The scope's frame may own one row while a diff left an old row unpaired.
+    // Readings of one cut still cannot disambiguate occurrences of the same path.
+    const placed = differentCuts ? matches.filter((one) => one.readings.includes(framing!) ||
+      one.readings.some((at) => (evidence.readings[at]!.toFrame?.get(file)?.length ?? 0) === 0)) : matches;
+    const [row] = placed;
+    if (row === undefined || placed.length !== 1) continue;
     const { name, kind, startLine, endLine } = row.region;
     const enclosing = (owners.get(`${file}\0${name}`) ?? []).filter((fn) => fn.startLine <= startLine && endLine <= fn.endLine);
     // A branch or continuation belongs to its enclosing function. Ambiguous owners leave the break unplaced.
     const [owner] = enclosing;
     if (owner === undefined || enclosing.length !== 1) continue;
     const ownerKey = scopeBreakKey(file, regionKey({ kind: 'function', name, path: owner.path, source: true }));
+    const detail = { operator, ...(change === undefined ? {} : { change }), lines: [startLine, endLine] as const, region: kind };
+    const held = answers.get(ownerKey) ?? [];
+    answers.set(ownerKey, held);
+    if (differentCuts) {
+      held.push({ ...detail, state: 'unknown', differentCuts: true, layers: [] });
+      continue;
+    }
     const judgments = findJudgments(same);
     const seen = candidatesFor(id, row);
     // A caller can reach the forced condition without taking the original branch.
     const condition = same.find((one) => one.condition !== undefined)?.condition;
     const callers = operator === 'alwaysTaken' ? conditionCandidates(row, condition, recorded, evidence.readings) : undefined;
     const layers = callers === undefined ? seen.layers : withConditionCallers(seen.layers, callers.layers, judgments);
-    const shown = layers.map((layer) => layerAnswer(callers?.unknown.has(layer.kind) === true ? { ...layer, uncertain: true } : layer, judgments, change !== undefined, evidence.limit));
+    const shown = layers.map((layer) => {
+      const read = layerAnswer(callers?.unknown.has(layer.kind) === true ? { ...layer, uncertain: true } : layer, judgments, change !== undefined, evidence.limit);
+      return { ...read, missing: read.missing.map((test) => repeated.has(caseNameKey(test)) ? { ...test, duplicateName: true as const } : test) };
+    });
     const state = stateOf(shown, seen.unread || (callers?.unknown.size ?? 0) > 0);
-    const held = answers.get(ownerKey) ?? [];
-    held.push({ operator, ...(change === undefined ? {} : { change }), lines: [startLine, endLine], region: kind, state, layers: shown });
-    answers.set(ownerKey, held);
+    held.push({ ...detail, state, layers: shown });
   }
   return answers;
 }
@@ -209,7 +244,7 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
 function conditionCandidates(
   branch: GrowJoined,
   condition: KeptBreak['condition'],
-  recorded: ReadonlyMap<string, GrowJoined | null>,
+  recorded: ReadonlyMap<string, readonly GrowJoined[]>,
   readings: readonly GrowReading[],
 ): { layers: LayerCandidates[]; unknown: Set<SuiteKind | undefined> } {
   const records: GrowJoined['records'][number][] = [];
@@ -217,8 +252,9 @@ function conditionCandidates(
   const unknown = new Set<SuiteKind | undefined>();
   for (const at of branch.readings) {
     const owner = condition?.((key) => {
-      const row = recorded.get(scopeBreakKey(branch.file, key));
-      if (row === null) return null;
+      const possible = recorded.get(scopeBreakKey(branch.file, key)) ?? [];
+      if (possible.length > 1) return null;
+      const [row] = possible;
       return row?.records[row.readings.indexOf(at)];
     });
     if (owner == null) {
