@@ -357,7 +357,8 @@ fn a_local_destructured_from_a_parameter_is_its_path_where_a_nested_function_tes
 }
 
 #[test]
-fn a_local_destructured_and_written_computed_from_a_call_or_nested_deeper_holds_no_path() {
-    let source = "export function f(props) {\n  let { a } = props;\n  a = 2;\n  const { b } = make(props);\n  const { c: { d }, ...rest } = props;\n  return () => a === 2 || b === 3 || d === 4 || rest === 5;\n}\n";
-    assert!(guards(source).iter().all(|guard| !guard.contains("props.")), "{:?}", guards(source));
+fn a_local_destructured_and_written_computed_from_a_call_or_nested_deeper_or_from_an_iterator_holds_no_path() {
+    // An array pattern reads `props`' iterator, which a `Set` or a string answers otherwise than `props[0]`.
+    let source = "export function f(props) {\n  let { a } = props;\n  a = 2;\n  const { b } = make(props);\n  const { c: { d }, ...rest } = props;\n  const [e] = props;\n  return () => a === 2 || b === 3 || d === 4 || rest === 5 || e === 6;\n}\n";
+    assert!(guards(source).iter().all(|guard| !guard.contains("props.") && !guard.contains("props[")), "{:?}", guards(source));
 }

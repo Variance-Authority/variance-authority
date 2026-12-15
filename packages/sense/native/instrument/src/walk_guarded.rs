@@ -36,11 +36,11 @@ mod subject;
 // `member_path` is the addon's, through `native`.
 #[cfg_attr(not(feature = "addon"), allow(unused_imports))]
 pub use subject::{bare, call_of, callee_name, comparison, literal, member_path, method_of, path_of, subject_call, subject_of, Subject};
-use subject::{element_path, property_path};
+use subject::property_path;
 
-/// Each local a pattern binds one level below what it destructures, with that path as [`member_path`] spells it, and
-/// where its default starts: `{ a: b = d }` binds `b` at `.a`, `[c]` binds `c` at `[0]`. A rest, a computed key, a
-/// `length` and a pattern nested deeper bind none.
+/// Each local an object pattern binds one level below what it destructures, with that path as [`member_path`] spells
+/// it, and where its default starts: `{ a: b = d }` binds `b` at `.a`. A rest, a computed key, a `length` and a
+/// pattern nested deeper bind none, and so does an array pattern, which reads an iterator rather than `[0]`.
 fn destructured<'p, 'a>(pattern: &'p BindingPattern<'a>) -> Vec<(&'p BindingIdentifier<'a>, String, Option<u32>)> {
     fn one<'p, 'a>(value: &'p BindingPattern<'a>) -> Option<(&'p BindingIdentifier<'a>, Option<u32>)> {
         match value {
@@ -60,9 +60,6 @@ fn destructured<'p, 'a>(pattern: &'p BindingPattern<'a>) -> Vec<(&'p BindingIden
                 }
                 _ => None,
             })
-            .collect(),
-        BindingPattern::ArrayPattern(it) => it.elements.iter().enumerate()
-            .filter_map(|(at, element)| element.as_ref().and_then(one).map(|(local, default)| (local, element_path(at as u64), default)))
             .collect(),
         _ => Vec::new(),
     }

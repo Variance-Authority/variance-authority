@@ -52,11 +52,6 @@ pub fn property_path(name: &str) -> Option<String> {
     (name != "length").then(|| format!(".{name}"))
 }
 
-/// An element one level down, as the note spells it: `[n]`.
-pub fn element_path(index: u64) -> String {
-    format!("[{index}]")
-}
-
 /// A member one level below its object, as the note spells it, with the object:
 /// `.name` for a property named in the text, `[n]` for a whole-number index, and
 /// nothing for `.length`, which is a subject of its own, or a computed key.
@@ -65,7 +60,7 @@ pub fn member_path<'e, 'a>(member: &'e MemberExpression<'a>) -> Option<(&'e Expr
         MemberExpression::StaticMemberExpression(it) => property_path(&it.property.name).map(|path| (&it.object, path)),
         MemberExpression::ComputedMemberExpression(it) => match bare(&it.expression) {
             Expression::NumericLiteral(index) if index.value >= 0.0 && index.value.fract() == 0.0 && index.value < 4_294_967_295.0 => {
-                Some((&it.object, element_path(index.value as u64)))
+                Some((&it.object, format!("[{}]", index.value as u64)))
             }
             _ => None,
         },
