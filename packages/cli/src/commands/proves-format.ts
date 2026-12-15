@@ -24,12 +24,15 @@ function casesText(names: readonly string[]): string {
   return `${names.slice(0, SHOWN).join('; ')}${rest > 0 ? `; and ${rest} more` : ''}`;
 }
 
+/** What one test did under one break, as the answer carries it. */
+type Verdict = Protection['regions'][number]['verdicts'] extends ReadonlyMap<string, infer Each> ? Each : never;
+
 /** Verdicts that judged a test under a break: the rest say the run could not tell. */
-const JUDGED: ReadonlySet<string> = new Set(['survived', 'proven', 'noticed', 'failed']);
+const JUDGED: ReadonlySet<Verdict> = new Set<Verdict>(['survived', 'proven', 'noticed', 'failed']);
 
 /**
  * Each test that survived a break, once, by the test file and its name as the
- * runner gives it, with how many of the breaks that judged it it survived: the
+ * runner gives it, with the breaks it survived of those that judged it: the
  * most survived first, then by name. A row names only its first survivors.
  */
 function survivorsText(file: string, regions: Protection['regions']): string[] {
@@ -43,7 +46,7 @@ function survivorsText(file: string, regions: Protection['regions']): string[] {
   }
   const survivors = [...tally].filter(([, { survived }]) => survived > 0).sort(([a, m], [b, n]) => n.survived - m.survived || codeUnitOrder(a, b));
   if (survivors.length === 0) return [];
-  return ['', 'Tests that survived a break, each with how many of the breaks that judged it it survived:', ...survivors.map(([name, { survived, judged }]) => `  ${survived}/${judged}  ${file}  ${name}`)];
+  return ['', 'Tests that survived a break, each with the breaks it survived of those that judged it:', ...survivors.map(([name, { survived, judged }]) => `  ${survived}/${judged}  ${file}  ${name}`)];
 }
 
 /** What each break of a whole region did to it, as a row says it; a fine break says its own change. */

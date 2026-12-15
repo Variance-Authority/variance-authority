@@ -42,7 +42,7 @@ describe('protectionText', () => {
       '  1 more break not tried: one ask gives at most 20 a run of their own, fewest other tests first',
       '  3 fine breaks not tried: the runner repeats no case in place, the only run a fine break gets',
       '',
-      'Tests that survived a break, each with how many of the breaks that judged it it survived:',
+      'Tests that survived a break, each with the breaks it survived of those that judged it:',
       '  2/2  test/a.test.ts  two',
       '',
       'The canary said nothing, so no survivor is vouched for: its run was still going at the deadline.',
@@ -70,7 +70,7 @@ describe('protectionText', () => {
     expect(protectionText(protection, 20).split('\n')[2]).toBe('  src/a.ts:1-3  function  `1` → `2` at column 5  3/9 proven: 3 at test/a.test.ts:4; 6 noticed by code: 2 at src/a.ts:2, 1 at src/c.ts:1, 1 at test/b.test.ts:9, and 1 more');
   });
 
-  it('names every test that survived a break once, below the rows, by the test file and its full name, the most survived first, with how many of the breaks that judged it it survived', () => {
+  it('names every test that survived a break once, below the rows, by the test file and its full name, the most survived first, with the breaks it survived of those that judged it', () => {
     const survivors = ['a > one', 'a > two', 'b three', 'c; four'];
     const protection: Protection = {
       file: 'test/a.test.ts', tests: 5, left: [], regionCount: 1, pastCap: 0, unrepeated: 0, repeated: 1, runs: 1, reused: 0, took: { record: 0, verify: 0 },
@@ -85,7 +85,7 @@ describe('protectionText', () => {
       '  src/a.ts:1-3  function  returns nothing  1/5 failed; survived: a > one; a > two; b three; and 1 more',
       '  src/a.ts:1-3  function  `1` → `2` at column 5  1/4 proven; 1 not reached, 1 not judged; survived: b three',
       '',
-      'Tests that survived a break, each with how many of the breaks that judged it it survived:',
+      'Tests that survived a break, each with the breaks it survived of those that judged it:',
       '  2/2  test/a.test.ts  b three',
       '  1/2  test/a.test.ts  a > one',
       '  1/1  test/a.test.ts  a > two',
