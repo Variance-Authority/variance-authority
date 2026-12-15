@@ -120,9 +120,6 @@
   "cases/storybook-case/src/suspense.chromium.test.js overview": [
     21
   ],
-  "docs/a-b-testing.md lead": [
-    16
-  ],
   "docs/agent-interrogate.md lead": [
     16
   ],
@@ -132,17 +129,14 @@
   "docs/better-tests.md lead": [
     19
   ],
-  "docs/cases.md lead": [
-    18
-  ],
   "docs/changelog.md lead": [
-    23
+    22
   ],
   "docs/changes-before-and-beyond.md lead": [
-    44
+    42
   ],
   "docs/compare-coverage.md lead": [
-    18
+    16
   ],
   "docs/compare-visual-review.md lead": [
     35
@@ -163,10 +157,10 @@
     18
   ],
   "docs/flakiness.md lead": [
-    19
+    18
   ],
   "docs/flows.md lead": [
-    44
+    42
   ],
   "docs/framework-reference.md lead": [
     21
@@ -176,9 +170,6 @@
   ],
   "docs/history.md lead": [
     20
-  ],
-  "docs/information.md lead": [
-    16
   ],
   "docs/lexicon.md lead": [
     53
@@ -201,9 +192,6 @@
   "docs/performance.md lead": [
     29
   ],
-  "docs/polyglot.md lead": [
-    32
-  ],
   "docs/presentation-reference.md lead": [
     17
   ],
@@ -214,7 +202,7 @@
     22
   ],
   "docs/scale.md lead": [
-    63
+    44
   ],
   "docs/scenarios.md lead": [
     21
@@ -231,23 +219,14 @@
   "docs/source-index.md lead": [
     17
   ],
-  "docs/source.md lead": [
-    19
-  ],
   "docs/stabilization.md lead": [
     18
   ],
   "docs/start-custom.md lead": [
     16
   ],
-  "docs/start-routes.md lead": [
-    25
-  ],
   "docs/surface.md lead": [
     20
-  ],
-  "docs/test-an-edit.md lead": [
-    23
   ],
   "docs/understand-execution.md lead": [
     16
@@ -388,9 +367,6 @@
   "packages/cli/src/commands/accept-message.ts overview": [
     19
   ],
-  "packages/cli/src/commands/accept.test.ts block": [
-    6
-  ],
   "packages/cli/src/commands/accept.ts overview": [
     36
   ],
@@ -419,9 +395,6 @@
   ],
   "packages/cli/src/commands/alone.ts docblock": [
     22
-  ],
-  "packages/cli/src/commands/ask-questions.ts docblock": [
-    14
   ],
   "packages/cli/src/commands/ask.ts block": [
     6
@@ -711,11 +684,6 @@
   "packages/cli/src/commands/runs-base.ts overview": [
     19
   ],
-  "packages/cli/src/commands/select-command.ts block": [
-    14,
-    10,
-    6
-  ],
   "packages/cli/src/commands/select-command.ts overview": [
     30
   ],
@@ -816,7 +784,6 @@
   ],
   "packages/cli/src/exit.ts docblock": [
     45,
-    15,
     14
   ],
   "packages/cli/src/exit.ts overview": [
@@ -1451,9 +1418,6 @@
   "packages/help/src/tools/members.ts overview": [
     19
   ],
-  "packages/help/src/tools/orient.ts overview": [
-    21
-  ],
   "packages/help/src/tools/search-answer.ts docblock": [
     12
   ],
@@ -1461,7 +1425,7 @@
     76
   ],
   "packages/help/src/tools/uses.ts overview": [
-    69
+    66
   ],
   "packages/history/src/absent.ts block": [
     7
@@ -1503,9 +1467,6 @@
   "packages/ioc/src/reset/state.ts docblock": [
     13
   ],
-  "packages/isolator/README.md lead": [
-    24
-  ],
   "packages/isolator/src/jest.ts overview": [
     21
   ],
@@ -1522,7 +1483,7 @@
     9
   ],
   "packages/mcp/README.md lead": [
-    17
+    16
   ],
   "packages/mcp/scripts/locate-corpus.mjs overview": [
     27
@@ -1616,9 +1577,6 @@
   "packages/mcp/src/tools/self.ts docblock": [
     11
   ],
-  "packages/mcp/src/tools/start-point.ts docblock": [
-    12
-  ],
   "packages/mcp/src/tools/start-point.ts overview": [
     39
   ],
@@ -1704,17 +1662,11 @@
   "packages/package/src/manifest.ts docblock": [
     12
   ],
-  "packages/package/src/members.ts docblock": [
-    30
-  ],
   "packages/package/src/use.ts overview": [
     23
   ],
   "packages/package/src/write.ts overview": [
     18
-  ],
-  "packages/playwright-test/README.md lead": [
-    22
   ],
   "packages/playwright-test/src/bundle.ts docblock": [
     11
@@ -2385,9 +2337,6 @@
   "packages/sense/src/conditions.ts overview": [
     19
   ],
-  "packages/sense/src/declaration-siblings.test.ts overview": [
-    16
-  ],
   "packages/sense/src/emitted.ts overview": [
     20
   ],
@@ -2418,7 +2367,7 @@
     23
   ],
   "packages/sense/src/instrument/story-tap.cts overview": [
-    65
+    53
   ],
   "packages/sense/src/journeys-share.measure.ts overview": [
     21
@@ -2448,7 +2397,7 @@
     14
   ],
   "packages/sense/src/read.ts overview": [
-    54
+    53
   ],
   "packages/sense/src/resolve.test.ts block": [
     8
@@ -2486,9 +2435,6 @@
   ],
   "packages/sense/src/story/fold.ts overview": [
     19
-  ],
-  "packages/sense/src/story/format.cts overview": [
-    39
   ],
   "packages/sense/src/story/levels.ts overview": [
     20
@@ -2528,8 +2474,6 @@
     31
   ],
   "packages/sense/src/test-selection/captured-modules.ts docblock": [
-    13,
-    12,
     11
   ],
   "packages/sense/src/test-selection/carried-rows.ts docblock": [
@@ -2569,7 +2513,7 @@
   "packages/sense/src/test-selection/cases.ts overview": [
     96
   ],
-  "packages/sense/src/test-selection/collectors.cts docblock": [
+  "packages/sense/src/test-selection/collector-realm.cts docblock": [
     13,
     12
   ],
@@ -2595,9 +2539,6 @@
   ],
   "packages/sense/src/test-selection/coverage-distance.ts overview": [
     16
-  ],
-  "packages/sense/src/test-selection/coverage-file.ts docblock": [
-    13
   ],
   "packages/sense/src/test-selection/coverage-rows.ts block": [
     10
@@ -2677,8 +2618,7 @@
     11
   ],
   "packages/sense/src/test-selection/format.ts block": [
-    8,
-    7
+    8
   ],
   "packages/sense/src/test-selection/frame.ts docblock": [
     22
@@ -2728,9 +2668,6 @@
   "packages/sense/src/test-selection/inert.ts overview": [
     44
   ],
-  "packages/sense/src/test-selection/instrumented-modules.ts docblock": [
-    14
-  ],
   "packages/sense/src/test-selection/jest-globals.cts overview": [
     34
   ],
@@ -2739,10 +2676,6 @@
   ],
   "packages/sense/src/test-selection/jest-reporter.ts block": [
     9
-  ],
-  "packages/sense/src/test-selection/jest-setup.cts docblock": [
-    18,
-    11
   ],
   "packages/sense/src/test-selection/jest-setup.cts overview": [
     28
@@ -2929,9 +2862,6 @@
   "packages/sense/src/test-selection/reverse.test.ts block": [
     8
   ],
-  "packages/sense/src/test-selection/reverse.ts docblock": [
-    12
-  ],
   "packages/sense/src/test-selection/route.ts overview": [
     19
   ],
@@ -2985,8 +2915,7 @@
     13
   ],
   "packages/sense/src/test-selection/shadowed.ts docblock": [
-    18,
-    11
+    18
   ],
   "packages/sense/src/test-selection/shadowed.ts overview": [
     27
@@ -3015,10 +2944,10 @@
   ],
   "packages/sense/src/test-selection/stands.ts docblock": [
     18,
-    12
+    11
   ],
   "packages/sense/src/test-selection/stands.ts overview": [
-    37
+    33
   ],
   "packages/sense/src/test-selection/subject-recorder.ts block": [
     11
@@ -3056,7 +2985,6 @@
   "packages/sense/src/test-selection/vitest.integration.test.ts block": [
     7,
     7,
-    6,
     6
   ],
   "packages/sense/src/test-selection/vitest.test.ts block": [
@@ -3065,8 +2993,7 @@
     6
   ],
   "packages/sense/src/test-selection/vitest.ts block": [
-    9,
-    7
+    9
   ],
   "packages/sense/src/test-selection/vitest.ts docblock": [
     19,
@@ -3088,9 +3015,6 @@
   ],
   "packages/sense/src/working-tree-changes.ts docblock": [
     14
-  ],
-  "packages/server/README.md lead": [
-    16
   ],
   "packages/server/src/answers.ts docblock": [
     22,
@@ -3522,9 +3446,6 @@
   "packages/tribunal/src/ui/declarations.tsx overview": [
     22
   ],
-  "packages/tribunal/src/ui/difference.ts docblock": [
-    12
-  ],
   "packages/tribunal/src/ui/difference.ts overview": [
     27
   ],
@@ -3614,7 +3535,7 @@
     14
   ],
   "packages/tribunal/src/ui/review.tsx overview": [
-    43
+    41
   ],
   "packages/tribunal/src/ui/root.tsx overview": [
     17

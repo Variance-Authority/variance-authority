@@ -6,7 +6,7 @@ export const SITE =
 export const SITE_NAME = "Variance Authority";
 export const ROOT_TITLE = "Variance Authority — Understand the code. Investigate the behavior. Check the work.";
 export const ROOT_DESCRIPTION =
-  "Open-source tools for developers and coding agents: source intelligence, live test inspection, test selection and reduction, UI analysis, and change verification.";
+  "Tools for people and coding agents to find where to edit, inspect what runs, and check what a change did, using source, recorded and live evidence.";
 
 /** Metadata for a page in the public reading order. */
 export function pageMetadata(

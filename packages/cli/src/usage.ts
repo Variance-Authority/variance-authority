@@ -14,13 +14,18 @@
  * synopsis carries an order and a spelling no list of flags could produce.
  */
 
+import { CARGO_FAILED, EXIT_OPERATOR, EXIT_REVIEW, PYTEST_FAILED } from './exit.js';
+
 export const COMMANDS = [
   'run',
   'index',
   'select',
   'shards',
   'reach',
+  'trace',
+  'view',
   'covering',
+  'grow',
   'coverage',
   'layers',
   'restrictions',
@@ -40,7 +45,9 @@ export const COMMANDS = [
   'prune',
   'job',
   'cargo',
+  'python',
   'janus',
+  'proves',
   'share',
   'collect',
   'carry',
@@ -71,6 +78,8 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
   select: ['--since', '--ran-at', '--execution', '--diff', '--suite', '--at-distance', '--local', '--format', '--no-git'],
   shards: ['--setup', '--budget', '--max', '--workers', '--since', '--ran-at', '--collected', '--at-distance', '--suite', '--unrecorded', '--format'],
   reach: ['--since', '--format', '--whole-files', '--no-git'],
+  trace: ['--format', '--suite'],
+  view: ['--suite', '--since'],
   covering: [
     '--file',
     '--line',
@@ -91,6 +100,7 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
     '--limit',
     '--offset',
   ],
+  grow: ['--file', '--function', '--since', '--entered-by', '--execution', '--suite', '--root', '--format', '--limit', '--closes', '--test', '--cites', '--target'],
   report: ['--format', '--embed-images', '--subject', '--exit-zero-on-changes'],
   ask: [
     '--subject',
@@ -103,14 +113,18 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
     '--state',
     '--build',
     '--file',
+    '--consumer',
     '--files',
     '--area',
+    '--roles',
     '--declarations',
+    '--budget',
     '--name',
     '--line',
     '--package',
     '--subpath',
     '--query',
+    '--map',
     '--under',
     '--above',
     '--inside',
@@ -156,7 +170,9 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
   prune: [],
   job: ['--suite', '--complete-on'],
   cargo: ['--suite'],
+  python: ['--suite'],
   janus: ['--since', '--file'],
+  proves: ['--file', '--name', '--source', '--function'],
   share: ['--mainline', '--publish', '--suite', '--collected', '--from-queue', '--format', '--purge-older-than'],
   // `--config` by name: `carry` reads a project only when one is named, so it
   // is configless for the table below and still takes the flag.
@@ -170,13 +186,16 @@ export const USAGE = [
   'variance select  [--since <ref> [--ran-at <commit>]] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--local] [--format plain|json|vitest|jest|explain] [--no-git]',
   'variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]',
   'variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]',
+  'variance trace   [--format otlp] [--suite <name>]',
+  'variance view    [--suite <name>] [--since <days>d|<weeks>w]',
   'variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]',
-  'variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge]',
+  'variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]',
+  'variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]',
   'variance layers  [--against <index>] [--package <name>]... [--root <path>] [--format text|markdown|json]',
   'variance restrictions [--root <path>] [--format text|json]',
   'variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]',
   'variance report  [--config <path>] [--format text|json|html [--embed-images]] [--subject <id>] [--exit-zero-on-changes] [<report>...]',
-  'variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--files <path>[,...]] [--area <id>] [--declarations] [--name <name>] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]',
+  'variance ask     [--config <path>] [<question>] [--subject <id>] [--subjects <id>[,...]] [--component <name>] [--rule <id>] [--shape <digest>] [--claims <path>] [--test <id>] [--state <state>] [--build <id>] [--file <path>] [--consumer <path>] [--files <path>[,...]] [--area <id>] [--roles <folder>] [--declarations] [--budget <tokens|none>] [--name <name>[,...]] [--line <file>:<line>] [--package <name>] [--subpath <subpath>] [--query <words>] [--map <id>] [--under|--above|--inside|--beside|--left-of|--right-of <words>] [--on <words>] [--from <path>] [--to <path>] [--imports <import>] [--declares <regex>] [--path <regex>] [--text <pattern>] [--except-from|--except-to|--except-imports|--except-declares|--except-path <value>] [--changed-file <path>] [--taint-file <path>] [--story] [--over <time>] [--after <date>|<span>] [--limit <n>] [--offset <n>] [--at <address>] [--format text|json] [<report>...]',
   'variance distill [--test <name>] [--file <path> | --from <dir>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json|jsonl]',
   'variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]',
   'variance watch',
@@ -190,7 +209,9 @@ export const USAGE = [
   'variance prune',
   'variance job     --suite <name> [--complete-on <exit>] -- <command>...',
   'variance cargo   [--suite <name>] [-- <cargo test argument>...]',
+  'variance python  [--suite <name>] [-- <pytest argument>...]',
   'variance janus   --since <ref> --file <path>... -- <command>...',
+  'variance proves  --file <path> [--name <name>] [--source <path>] [--function <name>] -- <command>...',
   'variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]',
   'variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>',
   'variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]',
@@ -208,7 +229,7 @@ export const USAGE = [
  * the repository root, as `prune`, `job`, `cargo` and `carry` do. `carry` still names
  * `--config`, and reads a project only when one is named.
  */
-const CONFIGLESS: readonly string[] = ['watch', 'distill', 'covering', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'prune', 'job', 'cargo', 'janus', 'carry'];
+const CONFIGLESS: readonly string[] = ['watch', 'distill', 'covering', 'grow', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'prune', 'job', 'cargo', 'python', 'janus', 'proves', 'carry'];
 
 export function flagsFor(command: (typeof COMMANDS)[number]): readonly string[] {
   return CONFIGLESS.includes(command)
@@ -247,10 +268,25 @@ export function synopsisFor(command: (typeof COMMANDS)[number]): string {
  * command returns `0` when it did what was asked and `2` when it could not, and
  * a help text that offered them `1` would describe an outcome the command has no
  * way to produce — `accept` promotes a baseline or refuses, and a reader waiting
- * for its `1` is waiting for a code that is never coming. `review` is apart: it
- * reaches no verdict about the UI, and answers `1` only when a project asked it to.
+ * for its `1` is waiting for a code that is never coming. The commands that answer
+ * another code without a verdict about the UI are in {@link OWN_EXIT}.
  */
 const REVIEWS: readonly string[] = ['run', 'report', 'adjudicate'];
+
+/**
+ * The exit line of each command that answers more than `0` or `2`: a verdict of
+ * its own, or the exit of the command it runs. Each code is the constant the
+ * command returns, so the line cannot name one the command does not.
+ */
+export const OWN_EXIT: Partial<Record<(typeof COMMANDS)[number], string>> = {
+  review: `exit codes: 0 done, ${EXIT_REVIEW} --fail-on-uncovered counted a changed function no case ran or --fail-on-lost counted a region no longer run, ${EXIT_OPERATOR} operator error.`,
+  grow: `exit codes: 0 done, ${EXIT_REVIEW} --closes rejected the test, ${EXIT_OPERATOR} operator error.`,
+  restrictions: `exit codes: 0 done, ${EXIT_REVIEW} a rule is broken, ${EXIT_OPERATOR} operator error.`,
+  job: `exit codes: the command's own, ${EXIT_OPERATOR} operator error.`,
+  janus: `exit codes: the command's own, ${EXIT_REVIEW} when it passed without reading a file it was served, ${EXIT_OPERATOR} operator error.`,
+  cargo: `exit codes: 0 every test passed, ${CARGO_FAILED} a test or the build failed, ${EXIT_OPERATOR} operator error.`,
+  python: `exit codes: 0 every test passed, ${PYTEST_FAILED} pytest did not pass, ${EXIT_OPERATOR} operator error.`,
+};
 
 /**
  * What `variance <command> --help` prints: that command, and nothing else.
@@ -296,10 +332,8 @@ export function helpFor(command: (typeof COMMANDS)[number]): string {
       ? ['--fail-on-lost: exit 1 when a suite no longer runs regions its base ran, or no longer loads a file the checkout holds and its base ran. It reads `--coverage`; a base that cannot be read is said on stderr and does not fail.']
       : []),
     REVIEWS.includes(command)
-      ? 'exit codes: 0 nothing needs review, 1 changes need review, 2 operator error.'
-      : command === 'review'
-        ? 'exit codes: 0 done, 1 --fail-on-uncovered counted a changed function no case ran or --fail-on-lost counted a region no longer run, 2 operator error.'
-        : 'exit codes: 0 done, 2 operator error.',
+      ? `exit codes: 0 nothing needs review, ${EXIT_REVIEW} changes need review, ${EXIT_OPERATOR} operator error.`
+      : OWN_EXIT[command] ?? `exit codes: 0 done, ${EXIT_OPERATOR} operator error.`,
   ].join('\n');
 }
 

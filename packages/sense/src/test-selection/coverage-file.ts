@@ -5,21 +5,9 @@ import { openTestCoverage, type TestCoverageView } from './format-view.js';
 import type { Bytes } from './columns.js';
 
 /**
- * A snapshot read where it lies, instead of read into memory first.
- *
- * A selection is a sparse read. It asks for the regions of the modules a diff
- * named, the sets those regions carry, and the names of the tests that come
- * back — measured at a repository's scale, between a half and five percent of
- * the file. The other ninety-five percent is resident only because the caller
- * handed the reader a buffer, and a buffer is the one thing a reader cannot
- * decline: at 77 MB the snapshot is the largest single allocation a `select`
- * makes, larger than everything the query itself decompresses.
- *
- * So the columns were taught to read through a door ({@link Bytes}) rather than
- * to index a resident array, and this is the other side of that door: `pread`
- * against an open descriptor, one read per run, each read its own small array.
- * Nothing about a column changes — a run still decompresses when something in
- * it is asked for, and the cache still holds the last few.
+ * A snapshot read where it lies: `pread` against an open descriptor, through the
+ * {@link Bytes} door its columns read by, so a sparse selection — a few percent
+ * of the file — holds only what it asked for, not the whole file as a buffer.
  */
 export interface CoverageFile {
   /** The snapshot, with every column reading through the descriptor. */
@@ -53,18 +41,8 @@ export function openCoverageFile(file: string): CoverageFile {
 }
 
 /**
- * Open it, ask it, close it — for the caller whose whole business with the
- * snapshot is one query.
- *
- * The close is the reason this exists rather than being spelled out at each of
- * the five call sites: an answer that escaped an open descriptor would leak one
- * per query, and a `finally` written once cannot be the one that was forgotten.
- *
- * A question that is still being answered holds the file open until it is. A
- * plain `finally` would close on the way out of `ask`, which for a reader that
- * awaits anything — `deviationOfTests` reads the working tree between two
- * columns — is while the answer is still reading; the descriptor would be shut
- * under a query that had not finished asking.
+ * Open it, ask it, close it, for a caller whose business is one query; an
+ * answer it awaits holds the file open until it settles.
  */
 export function askCoverageFile<T>(file: string, ask: (view: TestCoverageView) => T): T {
   const held = openCoverageFile(file);
@@ -79,6 +57,7 @@ export function askCoverageFile<T>(file: string, ask: (view: TestCoverageView) =
     held.close();
     return answer;
   }
+  // A plain `finally` would shut the descriptor under a reader that awaits between columns, as `deviationOfTests` does.
   return Promise.resolve(answer).finally(() => held.close()) as T;
 }
 

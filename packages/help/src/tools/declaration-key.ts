@@ -20,6 +20,8 @@ import type { Help, Named } from '@variance-authority/package/help';
 import { aliasesOf, declarationExported, importersOf, type ExportedDeclaration } from '@variance-authority/sense';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { exportedAmong, exportedIn } from './rows.js';
+import type { DeclarationLookups } from './exported-matches.js';
+import { enteredThrough } from './by-path.js';
 import { searchIndexOf } from '../snapshot.js';
 import { nearestTo } from './shared-segments.js';
 
@@ -95,7 +97,7 @@ export function keyOf(help: Help, root: string | undefined, held: Pick<Named, 'a
 }
 
 /** The key of `origin`, a declaration the source index walked to: its declaring file's export of the same binding. */
-export function originKey(help: Help, root: string | undefined, origin: ExportedDeclaration): Key {
+function originKey(help: Help, root: string | undefined, origin: ExportedDeclaration): Key {
   const keys = keysOf(help, root);
   const own = [...fileKeys(help, keys, origin.at).binds].some(([, binds]) => binds === origin.name);
   return own ? ownKey(help, root, keys, origin.at, origin.name) : { at: origin.at, named: origin.name, spellings: [origin.name] };
@@ -159,6 +161,20 @@ export function boundOf(root: string | undefined, held: Pick<Named, 'at' | 'name
 }
 
 /**
+ * For each of `declared`, every file that passes it on, `export *` included,
+ * in code-unit order. None when the index does not read.
+ */
+function passersOf(root: string, declared: readonly Pick<Named, 'at' | 'name'>[]): readonly (readonly string[])[] | undefined {
+  return whenRead(() => importersOf(root, declared.map((one) => [{ file: one.at, name: one.name }])))?.groups.map((group) => group.through);
+}
+
+/** What the source index and the package reading answer about the exported rows `search` shows; none when no checkout is named. */
+export function declarationLookupsOf(help: Help, root: string | undefined): DeclarationLookups | undefined {
+  if (root === undefined) return undefined;
+  return { of: (at, name) => boundOf(root, { at, name }), passersOf: (declared) => passersOf(root, declared), entered: (name, files, by) => enteredThrough(help, name, files, by) };
+}
+
+/**
  * What `read` reads from the source index, or nothing when the index is not
  * published or does not read: the imports of the same answer say so, and a key
  * read without it falls back to the name the export is written under.
@@ -172,7 +188,7 @@ function whenRead<T>(read: () => T): T | undefined {
 }
 
 /** The declaration `held` passes on from another file, as the source index walks to it; none when its own file declares it or the index does not read. */
-export function originOf(help: Help, root: string | undefined, held: Pick<Named, 'at' | 'name'>): ExportedDeclaration | undefined {
+function originOf(help: Help, root: string | undefined, held: Pick<Named, 'at' | 'name'>): ExportedDeclaration | undefined {
   if (root === undefined || fileKeys(help, keysOf(help, root), held.at).binds.has(held.name)) return undefined;
   const origins = keysOf(help, root).origins;
   const at = `${held.at}\0${held.name}`;

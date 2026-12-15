@@ -11,23 +11,11 @@ Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt)
 frame, and what that costs a hot path has not been measured; the transform's
 performance waits on a Rust port.
 
-A module-level `let` outlives the test that changed it, and so does the `Map`
-a `const` holds. [`@variance-authority/ioc`](https://variance-authority.dev/reference/packages/ioc) lets the module that owns
-that state say how to reset it, which works when you can write a handler for
-every variable — and stops working in a codebase with hundreds of them that
-nobody is going to annotate.
-
-This package writes the handler for you, at build time. It moves each
-module-level variable into a frame that keeps one set of values per *session*,
-and lets the environment say what the session is:
-
-- **In a test run**, ioc's driver gives each test a session of its own that
-  starts from what its file wrote outside tests.
-- **In Node**, `isolated(fn)` runs `fn` in its own session, carried through
-  every `await` by `AsyncLocalStorage`.
-- **In React Server Components**, the request is the session, through React's
-  `cache`.
-- **In a browser**, `nextSession()` starts a new one between runs.
+It moves each module-level variable into a frame that keeps one set of values
+per *session* — a test, a request, a story — so a module loads once and each
+session starts from what it held when it finished loading.
+[The isolator](https://variance-authority.dev/docs/isolation) explains the
+idea; this README is its reference.
 
 ```bash
 npm install --save-dev @variance-authority/isolator @variance-authority/ioc
@@ -152,13 +140,16 @@ Neither is anything under `node_modules`, nor a module its package lists in
 
 ## Run it in Vitest
 
-Vitest's `isolate: false` keeps each worker's modules loaded from one test file
-to the next, which saves loading them again for every file, and lets every
-file see what the files before it left in them. The isolator takes the second
-part away: each file is collected against the values its modules were loaded
-with, and each test reads what its file wrote while it was collected and in
-its `beforeAll` and `afterAll` hooks, while what the test and its `beforeEach`
-and `afterEach` write is gone before the next test.
+With `isolate: false`, Vitest reuses a worker's modules across test files.
+For rewritten modules, the isolator starts each file with the values from
+module initialization. Each test starts with the file's state, including
+writes during collection and `beforeAll`. Changes made within the test's
+session disappear when the driver's `afterEach` closes it.
+
+Vitest runs `beforeEach` cleanup and fixture teardown after that hook.
+With `sequence.hooks` set to `'list'` or `'parallel'`, another `afterEach`
+can also write after the session closes. Those writes change the file's
+state and can affect the next test.
 
 ```ts
 // vitest.config.ts

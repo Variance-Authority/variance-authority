@@ -53,6 +53,39 @@ it('runs once', () => {
   expect(total([1])).toBe(1);
 });
 
+// It asserts nothing and ends at once: the late answer of the first case lands
+// in the one that waits for it, so this one's count is zero.
+it('passes without asserting', () => {
+  total([1]);
+});
+
 it('waits for the late answer', async () => {
   await new Promise((settle) => setTimeout(settle, 400));
+});
+
+// One case for each way a case run once ends: `runs once` passed.
+it('fails', () => {
+  expect(total([1])).toBe(2);
+});
+
+// Jest cannot skip a case once it runs, and one `it.skip` declares never runs:
+// it reaches nothing, so the record holds no row of it and no end.
+it.skip('is skipped', () => {
+  expect(total([1])).toBe(1);
+});
+
+// Two cases at once on the one expect Jest keeps: the first to end reads what
+// both asserted and clears it, so the other would read none. Jest runs cases at
+// once only beside others of their own describe, and the describe makes each
+// case's full name more than its own.
+describe('at once', () => {
+  it.concurrent('asserts on the shared expect beside another', async () => {
+    expect(total([1])).toBe(1);
+    await new Promise((settle) => setTimeout(settle, 20));
+  });
+
+  it.concurrent('asserts and ends first', async () => {
+    expect(total([2])).toBe(2);
+    await new Promise((settle) => setTimeout(settle, 10));
+  });
 });

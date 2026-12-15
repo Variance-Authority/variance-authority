@@ -62,7 +62,7 @@ it('appends each kind of change and answers as a refresh from nothing does', asy
     const catalogue = readFileSync(path);
     const held = readFileSync(sites);
     const refreshed = await refreshDependencyLexicon(root);
-    expect(refreshed.unchanged, label).toBe(false);
+    expect(refreshed.outcome, label).not.toBe('unchanged');
     expect(refreshed.appended, label).toBeGreaterThan(0);
     expect(readFileSync(path).equals(catalogue), label).toBe(true);
     if (!refreshed.rebuilt) expect(readFileSync(sites).subarray(0, held.length).equals(held), label).toBe(true);
@@ -129,18 +129,18 @@ it('appends each kind of change and answers as a refresh from nothing does', asy
   const later = new Date(Date.now() + 5000);
   utimesSync(join(root, 'packages/app/node_modules/alpha/package.json'), later, later);
   // The version change recomputes `alpha` alone: `beta`, under the same manifest, is reused.
-  expect(await refreshDependencyLexicon(root)).toMatchObject({ unchanged: false, reused: 1 });
+  expect(await refreshDependencyLexicon(root)).toMatchObject({ outcome: 'made', reused: 1 });
   await agrees('an installed version changed');
 
   put(root, { 'packages/app/package.json': manifest({ alpha: '2.0.0' }) });
   await updateSourceIndex(root);
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(false);
+  expect((await refreshDependencyLexicon(root)).outcome).not.toBe('unchanged');
   await agrees('a manifest changed');
 
   // A specifier the catalogue never offered is read, and written into the catalogue.
   put(root, { 'packages/app/src/u.ts': "import 'alpha/extra';\n", 'packages/app/node_modules/alpha/extra.d.ts': 'export declare const extra: 1;\n' });
   await updateSourceIndex(root);
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(false);
+  expect((await refreshDependencyLexicon(root)).outcome).not.toBe('unchanged');
   expect(queryDependencyLexicon(root, 'extra', undefined, true)?.shown).toMatchObject([{ specifier: 'alpha/extra', imports: 1 }]);
   await agrees('a specifier imported for the first time');
 });

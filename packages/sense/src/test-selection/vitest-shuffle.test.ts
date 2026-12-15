@@ -157,10 +157,11 @@ describe('the banner of a shuffled run', () => {
       const config = withTestSelection({ root: directory }, { root: directory, coverageFile: resolve(directory, 'coverage.bin') });
       const vitest: Hooked = { config: { sequence: { ...config.test?.sequence, shuffle }, reporters: [] }, logger: new Logger() };
       const [first] = config.test!.reporters as unknown as [{ onInit: (ctx: Hooked) => void }];
-      const plugin = (config.plugins as unknown as { name: string; configResolved?: (config: object) => void; configureVitest?: (context: { vitest: Hooked }) => void }[])
+      const plugin = (config.plugins as unknown as { name: string; configResolved?: (config: object) => void; configureVitest?: (context: { vitest: Hooked; project: { config: { globalSetup: string[] } } }) => void }[])
         .find((one) => one.name === 'variance-authority:test-selection');
       plugin?.configResolved?.({ configFile: undefined, configFileDependencies: [] });
-      return { vitest, onInit: () => first.onInit(vitest), configureVitest: () => plugin?.configureVitest?.({ vitest }) };
+      const project = { config: { globalSetup: [] } };
+      return { vitest, onInit: () => first.onInit(vitest), configureVitest: () => plugin?.configureVitest?.({ vitest, project }) };
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

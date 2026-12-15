@@ -52,8 +52,10 @@ A reader opens the first of these that exists:
 Deleting a worktree's own record does not make the recording absent: the next
 one answers.
 
-- **Nothing on a timer, and nothing in git.** The file is outside the checkout,
-  so `git clean` does not delete it and a branch switch does not change it.
+- **Nothing on a timer, and nothing in git.** The default cache is inside the
+  checkout at `node_modules/.cache/variance-authority`; a clean install or
+  ignored-file cleanup can remove it. A branch switch does not change the file.
+  [Cache locations](https://variance-authority.dev/docs/cache) lists the overrides.
 - **A wrapped run records again.** Each run layers over what it finds, per test
   file. That is the only refresh.
 - **Per test file, automatically.** Changing a test file's own source, its
@@ -132,6 +134,12 @@ variance reach --since origin/main              # files a diff reaches over impo
   neither. A region of a file under `install.files` was changed whole by a bump,
   with `through` the chain from the bumped package. `incomplete`, when the record keeps one, lists the recorded test
   files not observed whole, which run whatever changed.
+- **To try `select` before it skips anything**, ask it first in a job that still
+  runs the whole suite, keep its `--format json`, and check each failed test
+  file against `skip`: a failure in `skip` is a miss, and `widened` set means
+  it fell back to everything. The run records itself, so ask before it. The
+  CLI answers one change and keeps nothing across pull requests; zero misses
+  carries a bound ([what a skipped test promises](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything)).
 - **`select` flags.** `--suite <name>` names the record, and is required when
   the root config declares more than one suite. `--since <ref>` is the base when
   the recording names no commit. `--execution <journey file>` reads that file
@@ -187,8 +195,7 @@ variance reach --since origin/main              # files a diff reaches over impo
   Rust, Java, Kotlin and Swift. It does not yet read framework file formats or
   bundler-only aliases: not a Vue or Svelte single-file component, not the files
   an Angular component names in `templateUrl` and `styleUrls`, and not an alias
-  declared only in a bundler's configuration, where one declared as `paths` in a
-  `tsconfig` resolves; [the source scan's
+  declared only in a bundler's configuration. [The source scan's
   limits](https://variance-authority.dev/docs/source#limits) say what each
   leaves out. It prints a run list, so a reading that cannot produce one exits
   `2` with an empty stdout rather than print a short list. `--whole-files` walks

@@ -39,8 +39,9 @@ describe('a repository of five languages, scanned once', () => {
     await write(root, 'rs/src/lib.rs', 'mod lens;\nuse std::fmt;\n');
     await write(root, 'rs/src/lens.rs', 'pub struct Lens;\n');
 
-    await write(root, 'jv/src/main/java/a/b/Thing.java', 'package a.b;\nimport java.util.List;\nclass Thing {}\n');
+    await write(root, 'jv/src/main/java/a/b/Thing.java', 'package a.b;\nimport java.util.List;\nclass Thing { Other other; }\n');
     await write(root, 'jv/src/main/java/a/b/Other.java', 'package a.b;\nclass Other {}\n');
+    await write(root, 'jv/src/main/java/a/b/Unnamed.java', 'package a.b;\nclass Unnamed {}\n');
 
     await write(root, 'sw/Package.swift', [
       'import PackageDescription',
@@ -96,7 +97,7 @@ describe('a repository of five languages, scanned once', () => {
     expect(sizeOf('app/lens.js')).toEqual({ bytes: 23, lines: 1, blocks: 1 });
     expect(sizeOf('py/src/pkg/read.py')).toEqual({ bytes: 19, lines: 1 });
     expect(sizeOf('rs/src/lib.rs')).toEqual({ bytes: 24, lines: 2 });
-    expect(sizeOf('jv/src/main/java/a/b/Thing.java')).toEqual({ bytes: 51, lines: 3 });
+    expect(sizeOf('jv/src/main/java/a/b/Thing.java')).toEqual({ bytes: 65, lines: 3 });
     expect(sizeOf('sw/Sources/Core/Lens.swift')).toEqual({ bytes: 33, lines: 2 });
   });
 });

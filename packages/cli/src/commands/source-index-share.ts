@@ -3,20 +3,15 @@
  * The source index CI built, carried beside the mainline's record, for a
  * repository that opted in with `share.sourceIndex`.
  *
- * A release that changes the index's format makes the next update on every
- * checkout read every file, and in a large repository that is minutes. CI pays
- * it once on the mainline anyway, so `share --suite` publishes that index on
- * the mainline as one more entry, its segments cut into pieces that are the
- * entry's images. The share stores an image once, so a commit sends only the
- * pieces no commit before it sent: the segments its update wrote. An update
- * over an index another release wrote fetches it as it starts, places it beside
- * its own, starts from it as it starts from another checkout's, and reads only
- * the files that differ; the mainline's record never waits on it, and an update
- * that finds another checkout's index of this release drops it unawaited. Nothing is fetched for an
- * index this release wrote: the update it already has is the cheaper read.
- *
- * The checkout that bumps `variance` before CI has published an index in the
- * new format finds none, and reads every file, as it does without the setting.
+ * Building the index from nothing is minutes in a large repository, and CI pays
+ * it on the mainline anyway, so `share --suite` publishes that index as one
+ * more entry, its segments cut into pieces that are the entry's images: a
+ * commit sends only the pieces no commit before it sent. An update with no
+ * index, over another release's, or whose merge base moved past the commit its
+ * index was layered over, fetches it as it starts, downloads only the segments
+ * it does not hold, and reads only the files that differ. The share is not
+ * asked while the merge base stays, and a checkout that bumps `variance` before
+ * CI publishes in the new format reads every file.
  */
 
 import type { ShareEntry } from '@variance-authority/core/share';
@@ -60,18 +55,15 @@ export async function sourceIndexEntryOf(
 
 /**
  * {@link SourceFetch}: places the mainline's index at `into` and says whose it
- * is. The update asks it only over an index another release wrote, as it
- * starts, so it runs while the checkout is listed, and a command that does not
- * update the index never starts it. Undefined, with nothing placed and git not
- * asked, when the repository did not opt in. An opted-in repository is told on
- * stderr that the download starts, and why nothing was placed when the share
- * holds no index in this release's format, cannot be read, or holds one that
- * does not check out against its digests. Once `signal` aborts, another
- * checkout's index fits: it reads no further piece, places nothing, and says
- * nothing more.
+ * is. Undefined, git not asked, when the repository did not opt in. Without an
+ * index held, it says on stderr that the download starts, or why nothing was
+ * placed. Over the index `held`, it asks the share once per merge base, places
+ * only the entry the resolver finds at or behind a base other than the one
+ * last seen, and says nothing unless it downloads. Once `signal` aborts it
+ * reads no further piece and says nothing more.
  */
-export const fetchFromMainline: SourceFetch = async (root, into, signal) => {
-  // Loaded here: every reader of the index imports this, and the update asks only over another release's.
+export const fetchFromMainline: SourceFetch = async (root, into, signal, held) => {
+  // Loaded here: every reader of the index imports this, and a repository that did not opt in loads nothing more.
   const { rootShare } = await import('./mainline-selected.js');
   const { cacheRootFor, rootConfig } = await import('@variance-authority/sense/test-selection');
   // The opt-in first: a repository that did not opt in asks git nothing, and a share section that does not parse opts in to nothing.
@@ -82,38 +74,47 @@ export const fetchFromMainline: SourceFetch = async (root, into, signal) => {
     return undefined;
   }
   if (share?.sourceIndex !== true) return undefined;
+  // Over an index that stands, what stands is read whatever the share says, so nothing is told.
   const missed = (why: string): undefined => {
-    process.stderr.write(`variance: CI's source index was not fetched, so every file is read: ${why}\n`);
+    if (held === undefined) process.stderr.write(`variance: CI's source index was not fetched, so every file is read: ${why}\n`);
     return undefined;
   };
   try {
     const { readerMainline } = await import('../share-lines.js');
-    const chosen = await readerMainline({ share }, process.env, root);
-    const named = 'missing' in chosen ? undefined : chosen;
-    const { mainlineEntry } = await import('./mainline-entry.js');
+    const { sourceIndexLayered, placeSourceIndex } = await import('@variance-authority/sense');
     const name = await sourceIndexEntryName();
-    const found = await mainlineEntry({ share, cacheRoot: cacheRootFor(root) }, name, {
-      env: process.env,
-      cwd: root,
-      ...(named === undefined ? {} : { mainline: named.name, ...(named.base === undefined ? {} : { base: named.base }) }),
-    });
+    const chosen = await readerMainline({ share }, process.env, root);
+    if ('missing' in chosen) return missed(`the share holds no ${name} (unconfigured: nothing answered from ${chosen.missing.join(', ')})`);
+    const base = chosen.base === undefined ? {} : { base: chosen.base };
+    const record = held === undefined ? undefined : await sourceIndexLayered(held);
+    // Asked once per merge base: a CI that has not published at a new base yet is not asked again on every run.
+    if (held !== undefined && (record === undefined || (record.mainline === chosen.name && record.base === chosen.base))) return undefined;
+    const seen = record === undefined ? undefined : { layered: { mainline: record.mainline, commit: record.commit, ...base } };
+    const { mainlineEntry } = await import('./mainline-entry.js');
+    const found = await mainlineEntry({ share, cacheRoot: cacheRootFor(root) }, name, { env: process.env, cwd: root, mainline: chosen.name, ...base });
     signal.throwIfAborted();
-    if ('miss' in found) {
-      return missed(`the share holds no ${name} (${'detail' in found.miss ? `${found.miss.kind}: ${found.miss.detail}` : found.miss.kind})`);
-    }
-    const whose = `${found.at.mainline}'s at ${found.at.commit.slice(0, 12)}`;
-    process.stderr.write(`variance: fetching ${whose} source index, since this checkout's was written by another release\n`);
+    // Only a share that answered it holds nothing marks the base as asked; one that could not be read is asked again next run.
+    const answered = 'miss' in found && (found.miss.kind === 'absent' || found.miss.kind === 'newer');
+    if ('miss' in found) return (answered ? seen : undefined) ?? missed(`the share holds no ${name} (${'detail' in found.miss ? `${found.miss.kind}: ${found.miss.detail}` : found.miss.kind})`);
+    const { mainline, commit, distance } = found.at;
+    // The resolver's own verdict: an entry at or behind the merge base, and not the one the index already stands on.
+    const nearer = distance !== undefined && distance >= 0 && (mainline !== seen?.layered.mainline || commit !== seen.layered.commit);
+    if (seen !== undefined && !nearer) return seen;
+    const whose = `${mainline}'s at ${commit.slice(0, 12)}`;
+    const why = held === undefined ? 'this checkout has none, or one another release wrote' : 'this checkout\'s merge base moved, and CI published nearer it';
+    process.stderr.write(`variance: fetching ${whose} source index, since ${why}\n`);
     const carried = await found.held.bytes();
     if (!(carried instanceof Uint8Array)) return missed(`the manifest of ${whose} did not read`);
     const images = new Set(found.held.entry.images ?? []);
-    const { placeSourceIndex } = await import('@variance-authority/sense');
     const placed = await placeSourceIndex(into, carried, async (digest) => {
       signal.throwIfAborted();
       if (!images.has(digest)) return undefined;
       const bytes = await found.held.image(digest);
       return bytes instanceof Uint8Array ? bytes : undefined;
-    });
-    return placed ? whose : missed(`a segment of ${whose} is missing or not what its digest says`);
+    }, held);
+    // A placement that failed records nothing, so the next run asks again.
+    if (!placed) return missed(`a segment of ${whose} is missing or not what its digest says`);
+    return { whose, layered: { mainline, commit, ...base } };
   } catch (error) {
     if (signal.aborted) return undefined;
     return missed(error instanceof Error ? error.message : String(error));

@@ -65,7 +65,7 @@ describe('ask intersection over a checkout', () => {
 
   it('crosses the files a search finds, and spells each question back so it can be pasted', async () => {
     const text = await ask('search --query balance', "discover --path '^src/' --except-path old");
-    expect(text).toContain('2. `discover --path ^src/ --except-path old`: 3 files');
+    expect(text).toContain("2. `discover --path '^src/' --except-path old`: 3 files");
     expect(text).toContain('3 files in all of them:');
     expect(text).toContain('src/store/selectors.ts — 1: line 1 · 2: the file');
     expect(text).not.toContain('src/old/selectors.ts —');
@@ -160,7 +160,7 @@ describe('ask intersection refuses what it cannot cross', () => {
   });
 
   it('refuses an intersection inside an intersection', async () => {
-    await expect(ask("intersection 'symbol --name a' 'symbol --name b'", 'symbol --name selectBalance')).rejects.toThrow(/question 1, .*`intersection` answers no set of files/);
+    await expect(ask("intersection 'symbol --name a' 'symbol --name b'", 'symbol --name selectBalance')).rejects.toThrow(/question 1, .*`intersection` is not crossed inside another; list its questions in this one instead/);
   });
 
   it.each(['--changed-file', '--taint-file', '--format', '--at', '--claims', '--config'])(

@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { declaresWorkspaces, readOfferings } from './manifest.js';
+import { openWorkspace } from '@variance-authority/sense';
+import { readOfferings } from './manifest.js';
 
 /**
  * Which manifests a workspace lists, asked through the one reading that uses
@@ -51,6 +52,11 @@ describe('the members a root manifest lists', () => {
   it('reads `workspaces` as an array, in the order it is written and by name within a glob', () => {
     const root = workspace({ ...tree, 'package.json': { private: true, workspaces: ['extra/solo', 'packages/*'] } });
     expect(names(root)).toEqual(['solo', 'alpha', 'beta']);
+  });
+
+  it('lists and reads the same members from a root given relative to the working directory', () => {
+    const root = workspace({ ...tree, 'package.json': { private: true, workspaces: ['packages/*'] } });
+    expect(openWorkspace(relative(process.cwd(), root)).members()).toEqual(openWorkspace(root).members());
   });
 
   it('reads `workspaces` as an object with `packages`, as yarn writes it', () => {
@@ -403,6 +409,6 @@ describe('whether a root declares workspaces', () => {
     ['a `workspaces` the members refuse', { 'package.json': JSON.stringify({ workspaces: 'a' }) }, true],
     ['no root manifest', { 'pnpm-workspace.yaml': 'packages:\n  - a\n' }, false],
   ])('reads %s', (_, files, declared) => {
-    expect(declaresWorkspaces(rootWith(files))).toBe(declared);
+    expect(openWorkspace(rootWith(files)).declares()).toBe(declared);
   });
 });

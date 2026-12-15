@@ -31,22 +31,14 @@
  * be a guess the reader cannot check.
  */
 
+import { resolve } from 'node:path';
 import { lostText, type CoveringTest, type ExecutionIndex, type HeldLines } from '@variance-authority/sense/test-selection';
 import { OperatorError, type RefusalKind } from '../exit.js';
 import { runsText, targetText } from './covering-at.js';
 import { casesByFile, type CoveringFile } from './covering-files.js';
 import type { Covering } from './covering.js';
 import { selectedFor, type GapSource, type Selected } from './gap-selection.js';
-
-/**
- * The most tests a Deep gap names. A story is recorded and read one case at a
- * time, never per suite, and three is the story skill's own rule for a
- * question reading leaves open: record the first three tests `covering
- * --hops` lists, and no more (`skills/variance-authority/references/story.md`).
- * The gap holds the same number, so the skill and the answer send a reader to
- * the same run.
- */
-export const DEEP_TESTS = 3;
+import { DEEP_TESTS } from '../deep-tests.js';
 
 /**
  * What the suite's own runner runs to close a gap, which no record names the
@@ -137,7 +129,7 @@ export async function answerGap(answer: Covering, whole: ExecutionIndex, source:
   if ((answer.grain === 'file' || (answer.fileGrain?.length ?? 0) > 0) && tests.length > 0) {
     const read = nearest(tests, answer.files ?? []).slice(0, DEEP_TESTS);
     const unread = tests.length - read.length;
-    return deep(scope, `${named(tests.length)} loaded ${file}${unread === 0 ? '' : `, and ${unread} past the nearest ${read.length} ${unread === 1 ? 'stays' : 'stay'} unread`}`, read, unread > 0);
+    return deep(scope, `${named(tests.length)} loaded ${file}${unread === 0 ? '' : `, and ${unread} past the nearest ${read.length} ${unread === 1 ? 'stays' : 'stay'} unread`}`, read, unread > 0, source.root);
   }
   return undefined;
 }
@@ -237,7 +229,7 @@ function selected(question: string, scope: string, known: string, answer: Select
 }
 
 /** A Deep gap over `tests`; `fewer` when the answer named more than the story reads, so the question is asked of these alone. */
-function deep(scope: string, known: string, tests: readonly CoveringTest[], fewer: boolean): EvidenceGap {
+function deep(scope: string, known: string, tests: readonly CoveringTest[], fewer: boolean, root: string): EvidenceGap {
   return {
     question: fewer ? `which of the nearest ${tests.length} ran it, and in what order` : 'which of these tests ran it, and in what order',
     scope,
@@ -245,9 +237,18 @@ function deep(scope: string, known: string, tests: readonly CoveringTest[], fewe
     reason: 'coarse',
     remedy: 'deep',
     run: { cases: tests.map((test) => ({ file: test.file, name: test.name, pattern: escaped(test.name) })), story: true },
-    next: tests.map((test) => `variance story --file ${quoted(test.file, false)} --name ${quoted(test.name, true)}`),
+    next: tests.map((test) => storyCommand(test, root)),
     cost: { tests: tests.length, files: new Set(tests.map((test) => test.file)).size },
   };
+}
+
+/**
+ * The command that tells one case's story: what it ran, in the order it ran it. It names `--root` when the
+ * answer was asked of a root other than the directory it runs from, so it reads the same project run as printed.
+ */
+export function storyCommand(test: { readonly file: string; readonly name: string }, root: string, cwd = process.cwd()): string {
+  const rooted = resolve(root) === resolve(cwd) ? '' : ` --root ${quoted(resolve(root), false)}`;
+  return `variance story --file ${quoted(test.file, false)} --name ${quoted(test.name, true)}${rooted}`;
 }
 
 /** The cases in the order the answer lists them: by its file rows, then any file they leave out. */

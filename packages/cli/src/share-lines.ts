@@ -14,11 +14,10 @@
  * own repository under the cache.
  */
 
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import {
   httpLineCell,
   type Descends,
@@ -60,7 +59,7 @@ export async function mainlinesOf(
   const configured = config?.share?.mainlines;
   if (configured !== undefined) return { names: configured };
 
-  const prefix = `refs/remotes/${remoteOf(config)}/`;
+  const prefix = `refs/remotes/${shareRemote(config)}/`;
   const head = (await git(['symbolic-ref', '--quiet', `${prefix}HEAD`], cwd))?.trim();
   if (head?.startsWith(prefix) === true) return { names: [head.slice(prefix.length)] };
 
@@ -348,30 +347,34 @@ async function sinceMergeBase(
   return since === undefined ? { base } : { base, since };
 }
 
+/** How long before a window opens a commit may have landed and still publish its record inside it. */
+const LANDED_BEFORE_PUBLISHED = 86_400_000;
+
 /**
- * The commits of `kept` on `base`'s first-parent history, `base` included,
- * nearest first: the mainline commits at or behind it that published a
- * record. A reader stops at the first that answers, which ends the walk.
+ * The commits of `kept` on `mainline`'s first-parent history as this clone
+ * last fetched it, oldest first. The walk stops a day before `opens`, so it
+ * costs the window and not the repository's age; a kept commit that the fetch
+ * does not reach, or that landed earlier, is left out: git cannot say here
+ * what came before it.
  */
-export async function* keptBehind(base: string, kept: ReadonlySet<string>, cwd: string): AsyncGenerator<string> {
-  if (kept.size === 0) return;
-  const child = spawn('git', ['rev-list', '--first-parent', base], { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['ignore', 'pipe', 'ignore'] });
-  try {
-    for await (const commit of createInterface({ input: child.stdout })) {
-      if (kept.has(commit)) yield commit;
-    }
-  } finally {
-    child.kill();
-  }
+export async function keptInOrder(config: Pick<Config, 'share'>, mainline: string, kept: ReadonlySet<string>, opens: number, cwd: string): Promise<readonly string[]> {
+  const { keptBehind } = await import('@variance-authority/sense/test-selection');
+  return [...keptBehind(cwd, mainlineRef(config, mainline), kept, { firstParent: true, landedAfter: opens - LANDED_BEFORE_PUBLISHED })].reverse();
 }
 
 /** `HEAD`'s merge base with `mainline` as this clone last fetched it. */
 export async function mergeBase(config: Pick<Config, 'share'>, mainline: string, cwd: string): Promise<string | undefined> {
-  const base = (await git(['merge-base', 'HEAD', `refs/remotes/${remoteOf(config)}/${mainline}`], cwd))?.trim();
+  const base = (await git(['merge-base', 'HEAD', mainlineRef(config, mainline)], cwd))?.trim();
   return base === undefined || base === '' ? undefined : base;
 }
 
-function remoteOf(config: Pick<Config, 'share'> | undefined): string {
+/** The tracking ref this clone holds `mainline` under. */
+export function mainlineRef(config: Pick<Config, 'share'> | undefined, mainline: string): string {
+  return `refs/remotes/${shareRemote(config)}/${mainline}`;
+}
+
+/** The remote whose tracking refs hold the mainlines: `share.remote`, or `origin`. */
+export function shareRemote(config: Pick<Config, 'share'> | undefined): string {
   return config?.share?.remote ?? 'origin';
 }
 
@@ -386,7 +389,7 @@ async function remoteOfClone(
   config: Pick<Config, 'share' | 'cacheRoot'>,
   cwd: string,
 ): Promise<{ url: string; gitDir: string; extraHeader?: string } | ShareMiss> {
-  const remote = remoteOf(config);
+  const remote = shareRemote(config);
   const url = (await git(['remote', 'get-url', remote], cwd))?.trim();
   if (url === undefined || url === '') return { kind: 'unreachable', detail: `this clone has no remote named ${remote}` };
   const cloned = (await git(['config', '--get-urlmatch', 'http.extraheader', url], cwd))?.trim();

@@ -26,6 +26,7 @@ import { resolve } from 'node:path';
 import type { InstrumentMode } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
 import { defaultInclude, type ProbePlacement } from './instrumented-modules.js';
+import { refuseAddedFound } from './served-text.js';
 import { AFTER_LOADER, SELECTION_LOADER, unprobedFiles } from './rstest-loaders.js';
 import { carriedJournal, statusesComplete } from './finished-files.js';
 import { pageTaping, writeCarriedStories } from './carried-stories.js';
@@ -41,10 +42,11 @@ import { askedForStories } from '../story/directory.js';
 import { finishedCase } from './case-durations.js';
 import { rstestAttempts, type RstestAttempts } from './rstest-attempts.js';
 import { refuseUnreadable } from './precondition-entries.js';
-import { buildingPlugin, buildsTestFile, declareEntries, isBuilding, joinEntries, noteBuilding } from './rstest-entries.js';
+import { buildingPlugin, buildsTestFile, declareEntries, isBuilding, joinEntries, noteBuilding, projectKey } from './rstest-entries.js';
 import { governingPreconditions } from './governing-config.js';
 import { limitAcross } from './execution-set-columns.js';
 import { rootSelection, selectionPlugins } from './rstest-selection.js';
+import { captureRstestSetup, recordRstestSetupInputs, type RstestHost } from './rstest-global-setup.js';
 import type { SuiteSelection } from './suite-selection.js';
 
 export interface RstestTestSelectionOptions {
@@ -196,11 +198,6 @@ export interface RstestConfig {
   readonly [key: string]: unknown;
 }
 
-/** A project's own preconditions, under the name Rstest reports it by. */
-function projectKey(name: string): string {
-  return `project:${name}`;
-}
-
 /**
  * The refusal of a run whose first loader passed modules on that the probes
  * loader never reached: {@link unprobedFiles}.
@@ -243,10 +240,6 @@ export function withTestSelection(
   const setupId = seamModuleId(configRoot, run, 'setup');
   run.shims.add(setupId);
 
-  // A `globalSetup` file runs before any test environment exists, so the setup
-  // shim that installs the probe log has never run where one evaluates:
-  // instrumented, such a file throws at its first probe and takes the whole
-  // suite with it.
   const globalSetup = new Set(array(config.globalSetup).map((file) => resolve(configRoot, file)));
   const chosen = options.include ?? defaultInclude;
   run.include = (file: string): boolean => !globalSetup.has(file) && chosen(file);
@@ -312,6 +305,7 @@ export function withTestSelection(
       const files = cycleResults(run, payload);
       // Finished files and no compiler: see `rstest-entries.ts`.
       if (!isBuilding(run) && files.length > 0) joinEntries(run, files.map((file) => file.project === undefined ? undefined : [projectKey(file.project)]));
+      recordRstestSetupInputs(run);
       await writeCarriedStories(story, files.flatMap(caseEnds));
       return unprobedAtEnd(run) ?? settle(files.map((file) => ({
         filepath: file.testPath,
@@ -325,7 +319,7 @@ export function withTestSelection(
       })));
     },
     // A watching run kept its shim for the cycles after the first.
-    onExit: () => removeSeamModules(run, [setupId]),
+    onExit: () => removeSeamModules(run, run.shims),
   };
   const reporters = config.reporters === undefined ? ['default'] : array(config.reporters);
 
@@ -369,7 +363,7 @@ export function withTestSelection(
     // First, so a setup file of the project's that loads an instrumented
     // module finds the probe log its header resolves.
     setupFiles: [seam, ...setupFiles],
-    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries), ...selectionPlugins(options, coverageFile, root, configRoot)],
+    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries, loaded), ...selectionPlugins(options, coverageFile, root, configRoot)],
     reporters: [...reporters, reporter],
     tools: {
       ...config.tools,
@@ -407,7 +401,7 @@ export function withTestSelection(
               },
             ],
           };
-        },
+        }, refuseAddedFound,
       ],
     },
   };
@@ -416,12 +410,7 @@ export function withTestSelection(
 /** The part of Rsbuild's plugin API this seam reads. */
 interface RsbuildPluginApi {
   readonly onBeforeCreateCompiler: (handler: () => void) => void;
-  readonly useExposed: (id: string) => {
-    readonly getRstestConfig: () => {
-      readonly browser?: { readonly enabled?: boolean };
-      readonly testNamePattern?: string | RegExp;
-    };
-  } | undefined;
+  readonly useExposed: (id: string) => RstestHost | undefined;
 }
 
 const nameFilters = new WeakMap<SelectionRun, Set<() => unknown>>();
@@ -446,7 +435,8 @@ function nameFiltersOf(run: SelectionRun): Set<() => unknown> {
  * configuration with the command line merged in, so it is read there, and so is
  * `-t`, which skips every test it does not name.
  */
-function pagePlugin(setupId: string, run: SelectionRun, mode: InstrumentMode, taping: boolean, own: Set<string>, entries: readonly string[]) {
+function pagePlugin(setupId: string, run: SelectionRun, mode: InstrumentMode, taping: boolean, own: Set<string>, entries: readonly string[], loaded: Set<string>) {
+  const wrapper = {};
   return {
     name: 'variance-authority:test-selection',
     async setup(api: RsbuildPluginApi): Promise<void> {
@@ -457,7 +447,10 @@ function pagePlugin(setupId: string, run: SelectionRun, mode: InstrumentMode, ta
       api.onBeforeCreateCompiler(() => noteBuilding(run));
       const exposed = api.useExposed('rstest');
       // `-t` is merged in here too, and watch mode's `t` sets it between cycles.
-      if (exposed !== undefined) nameFiltersOf(run).add(() => exposed.getRstestConfig().testNamePattern);
+      if (exposed !== undefined) {
+        captureRstestSetup(run, exposed, wrapper, own, loaded);
+        nameFiltersOf(run).add(() => exposed.getRstestConfig().testNamePattern);
+      }
       if (exposed?.getRstestConfig().browser?.enabled !== true) return;
       for (const file of entries) own.add(file);
       noteBuilding(run);

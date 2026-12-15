@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * How many threads may be inside the filesystem at once, and what decides it.
+ * How many threads may open files at once, and what decides it.
  *
  * The scanner reads at one width and parses at another, and the read width is a
  * constant — `READERS` in `native/src/batch.rs`. A constant invites the question
@@ -22,8 +22,8 @@
  * wall clock. Contention raises it, and past the ceiling sixteen threads finish
  * a large repository later than one does.
  *
- * What that ceiling is belongs to the machine — its filesystem, and how many
- * threads that filesystem lets into a path lookup at once. It is worth
+ * What that ceiling is belongs to the machine — on macOS, the security policy
+ * every `open` is checked against, which `open-profile.mjs` names. It is worth
  * re-running here before trusting the constant on a kernel or a mount this
  * project has not measured.
  *
@@ -37,14 +37,11 @@
  * ```
  */
 
-import { execFile } from 'node:child_process';
 import { cpuUsage } from 'node:process';
 import { resolve } from 'node:path';
-import { promisify } from 'node:util';
-import { MODULE_EXTENSIONS } from '../dist/read.js';
 import { native } from '../dist/addon.js';
-
-const run = promisify(execFile);
+import { trackedIn } from '../../../tools/modules.mjs';
+import { MODULE_EXTENSIONS } from '../dist/read.js';
 
 /** Every file, however large: both widths must be given the same bytes. */
 const NO_CAP = 0xffffffff;
@@ -65,10 +62,7 @@ if (addon === undefined) {
   process.exit(1);
 }
 
-const { stdout } = await run('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 1 << 28 });
-const files = stdout
-  .split('\0')
-  .filter((path) => path !== '' && MODULE_EXTENSIONS.some((end) => path.endsWith(end)));
+const files = trackedIn(root, ...MODULE_EXTENSIONS.map((end) => `*${end}`));
 
 if (files.length === 0) {
   console.error(`no module files under ${root}`);

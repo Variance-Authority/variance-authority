@@ -11,7 +11,7 @@
  * narrative one. `constantAnswer` covers two *arguments* — an `ask` with no
  * question, and an `ask` whose question is about the source — whose commands
  * otherwise go on to load a config like any other.
- * `withoutConfig` covers thirteen whole commands, and narrows them out of the
+ * `withoutConfig` covers sixteen whole commands, and narrows them out of the
  * union so that what is left in `dispatch` is exactly the set that has a
  * `--config` to read. `usage.ts` states the same fact from
  * the other side: `CONFIGLESS` is what keeps the flag off them, so a command
@@ -26,10 +26,10 @@ import type { Parsed } from '../parse.js';
 import type { Apart, Detach, HandBack } from './index-follow-ups.js';
 import { writePieces } from '../json-pieces.js';
 
-/** The thirteen commands that read no project configuration at all. */
+/** The sixteen commands that read no project configuration at all. */
 export type Configless = Extract<
   Parsed,
-  { command: 'watch' | 'distill' | 'covering' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'prune' }
+  { command: 'watch' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'prune' }
 >;
 
 export function withoutConfig(parsed: Parsed): parsed is Configless {
@@ -37,6 +37,7 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
     parsed.command === 'watch'
     || parsed.command === 'distill'
     || parsed.command === 'covering'
+    || parsed.command === 'grow'
     || parsed.command === 'coverage'
     || parsed.command === 'layers'
     || parsed.command === 'restrictions'
@@ -46,6 +47,8 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
     || parsed.command === 'select'
     || parsed.command === 'shards'
     || parsed.command === 'reach'
+    || parsed.command === 'trace'
+    || parsed.command === 'view'
     || parsed.command === 'prune'
   );
 }
@@ -74,13 +77,14 @@ export async function constantAnswer(
   streams: Pick<Streams, 'out' | 'err'>,
 ): Promise<ExitCode | undefined> {
   if (parsed.command !== 'ask') return undefined;
-  const [{ askSource }, { questions }, { questionFor, unasked }] = await Promise.all([
+  const [{ askSource }, { questions }, { questionFor }, { unasked }] = await Promise.all([
     import('./ask.js'),
     import('./ask-questions.js'),
     import('./asking.js'),
+    import('./ask-flagged.js'),
   ]);
   if (parsed.question === undefined) {
-    unasked(parsed.unknown ?? [], (message) => streams.err(`variance: ${message}\n`));
+    unasked(parsed);
     streams.out(questions());
     return EXIT_CLEAN;
   }
@@ -159,7 +163,7 @@ export async function answerConfigless(
     // flag long and needs nothing configured. Naming the file is still allowed,
     // for the run that happened somewhere else.
     case 'covering': {
-      const [{ answerGaps, answerSays, coveringAnswer, formatCoveringAnswer }, { evidenceGapText, GapRefusal }] = await Promise.all([
+      const [{ answerGaps, answerSays, coveringAnswer, formatCoveringAnswer }, { evidenceGapText }] = await Promise.all([
         import('./covering-suites.js'),
         import('./evidence-gap.js'),
       ]);
@@ -172,19 +176,23 @@ export async function answerConfigless(
           for (const gap of answerGaps(answer)) streams.err(`${evidenceGapText(gap)}\n`);
         }
       } catch (error) {
-        // A program reading JSON is told which refusal this is on the stream it
-        // parses; the sentence still goes to stderr, for the person.
-        const gap = error instanceof GapRefusal ? error.gap : undefined;
-        if (parsed.format === 'json' && error instanceof OperatorError && error.kind !== undefined) {
-          streams.out(`${JSON.stringify({ refused: error.kind, ...(gap === undefined ? {} : { gap }) })}\n`);
-        }
-        // The person reads the run that would answer it under the sentence.
-        if (gap !== undefined) {
-          const kind = (error as OperatorError).kind;
-          throw new OperatorError(`${(error as Error).message}\n${evidenceGapText(gap)}`, { ...(kind === undefined ? {} : { kind }), cause: error });
-        }
-        throw error;
+        return reportRefusal(error, parsed, streams);
       }
+      return EXIT_CLEAN;
+    }
+
+    // `covering`'s reason, asked of an area before a change: the records are
+    // where the runs put them, and nothing runs.
+    // Under `--closes` a rejected test is the agent's to delete or change: `1`.
+    case 'grow': {
+      if (parsed.closes !== undefined) {
+        const [{ growClosed }, { formatGrowClosed }] = await Promise.all([import('./grow-closes.js'), import('./grow-closes-text.js')]);
+        const closed = await growClosed({ ...parsed, closes: parsed.closes });
+        streams.out(formatGrowClosed(closed, parsed.format));
+        return closed.verdict === 'accepted' ? EXIT_CLEAN : EXIT_REVIEW;
+      }
+      const [{ grow }, { formatGrow }] = await Promise.all([import('./grow.js'), import('./grow-text.js')]);
+      streams.out(formatGrow(await grow(parsed), parsed.format, parsed.limit));
       return EXIT_CLEAN;
     }
 
@@ -214,10 +222,7 @@ export async function answerConfigless(
       try {
         streams.out(formatCoverage(await coverage(parsed, textOver), parsed.format));
       } catch (error) {
-        if (parsed.format === 'json' && error instanceof OperatorError && error.kind !== undefined) {
-          streams.out(`${JSON.stringify({ refused: error.kind })}\n`);
-        }
-        throw error;
+        return reportRefusal(error, parsed, streams);
       }
       return EXIT_CLEAN;
     }
@@ -360,6 +365,26 @@ export async function answerConfigless(
       return EXIT_CLEAN;
     }
 
+    // The record as spans, read and printed; nothing runs. A recording with no
+    // start offset prints an empty trace and says why on stderr.
+    case 'trace': {
+      const { traceOutput } = await import('./trace-command.js');
+      const said = traceOutput({ cwd: process.cwd(), ...(parsed.suite === undefined ? {} : { suite: parsed.suite }) });
+      streams.err(said.err);
+      streams.out(said.out);
+      return EXIT_CLEAN;
+    }
+
+    // The record as one page to open; nothing runs. The command writes the
+    // file and prints where it is.
+    case 'view': {
+      const { viewOutput } = await import('./view-command.js');
+      const said = await viewOutput(parsed, process.cwd(), { progress: (line) => streams.err(`view: ${line}\n`) });
+      streams.err(said.err);
+      streams.out(said.out);
+      return EXIT_CLEAN;
+    }
+
     // The cache is the repository's, named by its root config or by
     // `VARIANCE_AUTHORITY_CACHE`, and a checkout whose tests another runner
     // records has it whether or not a visual suite is configured.
@@ -375,4 +400,26 @@ export async function answerConfigless(
 /** One JSON line a row, each written as it is reached. */
 function* linesOf(rows: Iterable<unknown>): Generator<string, void, undefined> {
   for (const row of rows) yield `${JSON.stringify(row)}\n`;
+}
+
+/** Both commands print the gap on stderr. Covering also gives it in JSON. */
+async function reportRefusal(
+  error: unknown,
+  { command, format, root }: Pick<Extract<Configless, { command: 'covering' | 'coverage' }>, 'command' | 'format' | 'root'>,
+  streams: Pick<Streams, 'out'>,
+): Promise<never> {
+  if (!(error instanceof OperatorError)) throw error;
+  const { GapRefusal, evidenceGapText } = await import('./evidence-gap.js');
+  const { TestFileRefusal } = await import('./covering-unloaded.js');
+  const { kind } = error;
+  const gap = error instanceof GapRefusal ? error.gap : undefined;
+  const entered = error instanceof TestFileRefusal ? error.entered : undefined;
+  if (format === 'json' && kind !== undefined) {
+    const detail = command !== 'covering' ? {} : { ...(gap === undefined ? {} : { gap }), ...(entered === undefined ? {} : { entered }) };
+    streams.out(`${JSON.stringify({ refused: kind, ...detail })}\n`);
+  }
+  if (gap === undefined) throw error;
+  const directory = root === process.cwd() ? '' : ` from \`${root}\``;
+  const retry = command === 'coverage' ? `\nRun the fetch commands${directory} and then ask coverage again.` : '';
+  throw new OperatorError(`${error.message}\n${evidenceGapText(gap)}${retry}`, { ...(kind === undefined ? {} : { kind }), cause: error });
 }

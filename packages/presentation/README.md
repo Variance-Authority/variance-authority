@@ -55,8 +55,10 @@ npm install --save-dev @variance-authority/presentation @playwright/test
 npx playwright install chromium
 ```
 
-A complete test. It navigates, reads the region you name, and prints what it
-found — no assertion yet, so it passes and shows you the shape of the evidence:
+Start the application and serve the order list. This test assumes
+`http://localhost:5173/orders` contains a single `main` landmark. Replace
+the URL and locator with your own, and wait for your data to load before
+taking the reading.
 
 ```ts
 // tests/orders-presentation.spec.ts
@@ -74,6 +76,9 @@ test('reads the order list as presentation evidence', async ({ page }) => {
   console.log(report.telemetry.content);
 });
 ```
+Run `npx playwright test tests/orders-presentation.spec.ts`. Inspect
+the printed findings and content counts. A passing test here confirms
+the measurement completed. The example makes no design assertion.
 
 `sensePresentation` holds the page still before it measures — animations pinned,
 scrollbars and caret hidden, fonts and the subject's own images awaited. It

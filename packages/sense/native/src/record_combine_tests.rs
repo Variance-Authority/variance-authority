@@ -147,10 +147,22 @@ fn carries_each_test_files_phases_and_reads_the_layout_before_them_as_none_repor
 }
 
 #[test]
+fn carries_each_test_files_start_and_reads_the_layout_before_it_as_none_given() {
+    let none = LAYOUT.coverage.no_duration;
+    let mut unstarted = spec(vec![test("a.test.ts")], vec![module("src/a.ts", vec![block(0, &[0])])]);
+    unstarted.version = LAYOUT.coverage.unstarted;
+    let mut started = spec(vec![test("b.test.ts")], vec![module("src/a.ts", vec![block(0, &[0])])]);
+    started.tests[0].start = Some([7, 419]);
+    let folded = combined(&[&fixture::write(&unstarted), &fixture::write(&started)]).unwrap();
+    assert_eq!(fixture::starts(&folded.bytes), [("a.test.ts".to_owned(), [none; 2]), ("b.test.ts".to_owned(), [7, 419])]);
+    assert_eq!(journey_columns::decode_any(&folded.bytes).unwrap().0, LAYOUT.coverage.format);
+}
+
+#[test]
 fn refuses_a_version_or_a_section_this_build_does_not_read() {
     for version in [7, LAYOUT.coverage.format + 1] {
         let refused_version = refused(&[&journey_columns::encode(Vec::new(), version).unwrap()]);
-        assert!(refused_version.contains(&format!("unsupported record version: {version}; this build reads versions 8, 9, 10, 11 and 12")), "{refused_version}");
+        assert!(refused_version.contains(&format!("unsupported record version: {version}; this build reads versions 8, 9, 10, 11, 12, 13 and 14")), "{refused_version}");
     }
     let mut held = spec(vec![test("a.test.ts")], Vec::new());
     held.parts.push(("index", Vec::new()));
@@ -219,7 +231,7 @@ fn folds_sets_of_every_spelling_and_width() {
     assert_eq!(modules[0].2[1].1, files(&[left[2], right[1], right[right.len() - 1]]));
 }
 
-fn cases(file: &str, runner: &str) -> Vec<u8> {
+pub(super) fn cases(file: &str, runner: &str) -> Vec<u8> {
     index(file, runner, 1, Vec::new())
 }
 
@@ -255,7 +267,7 @@ fn regions_in(regions: u32) -> Module {
     }
 }
 
-fn last(commit: &str, files: &[&str], cases: &[&str]) -> Vec<u8> {
+pub(super) fn last(commit: &str, files: &[&str], cases: &[&str]) -> Vec<u8> {
     let quoted = |values: &[&str]| values.iter().map(|value| format!("\"{value}\"")).collect::<Vec<_>>().join(",");
     format!("{{\"commit\":\"{commit}\",\"at\":\"2026-01-01T00:00:00.000Z\",\"files\":[{}],\"cases\":[{}]}}", quoted(files), quoted(cases)).into_bytes()
 }
@@ -301,7 +313,7 @@ fn writes_a_record_of_cases_alone_when_no_shard_measured_coverage() {
 }
 
 /// The base part of a run that started from no record.
-fn unbased() -> Column {
+pub(super) fn unbased() -> Column {
     Column::Plain(LAYOUT.coverage.part("base"), b"none".to_vec())
 }
 

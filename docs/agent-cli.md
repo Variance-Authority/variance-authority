@@ -1,9 +1,9 @@
 # Ask about the code and its runs from the command line
 
 `variance ask` answers an agent's questions from a shell, with no client
-configuration. Questions about the code read the checkout and need nothing
-else: with no run yet, start with `variance ask packages`, which lists what each
-package publishes and how much of it other packages import. Questions about a
+configuration. Questions about the code read the published [source index](source-index.md).
+Build it with `variance index`, then ask `variance ask packages` to see what
+each package publishes and how much of it other packages import. Questions about a
 run read the report it wrote, or the report CI published for your branch or
 mainline when none is on disk: start with `variance ask summary`. Other
 questions read a suite that is still running, or how long each part of the suite
@@ -14,28 +14,34 @@ calls the same analyzer its MCP counterpart calls.
 ## Find out what may be asked
 
 ```bash
-variance ask
+npm exec -- variance ask
 ```
 
 The listing names each question, the arguments it takes, and what it answers.
-It reads no configuration, so it is available before a run exists.
+It reads no configuration, so it is available before a run exists. For commands
+outside `ask`, see the [CLI reference](../packages/cli/README.md#commands).
 
 ## Start with the code: no run needed
 
+[Install the CLI and build the index](agent-workspace-api.md#connect-your-agent)
+before asking a source question.
+
 ```bash
-variance ask packages
+npm exec -- variance ask packages
 ```
 
-Every other question about the code needs something to ask about: a word, a
-name or a specifier. `packages` is the one that needs nothing, so ask it first
-when you have none of those. It reads the index `variance index` published for
-the checkout under the working directory and nothing else: no report has to
-exist and `variance.config.json` is not opened. After you edit, run `variance
-index`, then ask again. For each specifier, it counts the names that at least one other package
-imports. It does not list where those imports are written: `uses` gives the file
-and line of each. An answer looks like this, abridged:
+With no name or path in hand, use `packages` to count imports by specifier,
+`orient` to see the package map, or `gaps` to find undocumented names other
+packages import. These questions read the published index for the checkout.
+They need no report or configuration. After an edit, run `variance index`,
+then ask again.
+
+For each specifier, `packages` counts the names that at least one other
+package imports. Use `uses` to see the file and line of each import.
+Here is part of a `packages` answer.
 
 ```text
+Published entries, one row per import specifier:
 @acme/ui — 12 names, 9 imported elsewhere, 7 documented
 @acme/ui/button — 3 names, 3 imported elsewhere, 1 documented
 
@@ -59,6 +65,12 @@ could not follow to a source file, such as a `main` naming a build output the
 checkout does not hold, opens no names; the imports that name that entry are
 counted apart, and only an import past every entry it declares is deep.
 
+Each list shows its first 20 rows; a heading above one counts all of it. A list cut
+short ends with how many rows it left and the `--offset` that shows the next
+page, such as ``48 more not shown; `--offset` 20 shows the next 20.`` One
+`--offset` skips the same number of rows at the top of every list, and
+`--limit` sets how many each shows.
+
 Pass the package's name to count those imports per file, the file the most
 files import first: `variance ask entrypoint --package @acme/legacy`. Each row
 of that answer is a specifier. Pass it to count the imports written as that
@@ -78,10 +90,10 @@ When you can describe what you need, a function, a type or a package, but do
 not know its name, the name is in the source:
 
 ```bash
-variance ask search --query viewport
-variance ask search --query viewport --from packages/app/
-variance ask symbol --name Viewport
-variance ask uses --name collect --from packages/cli/src/index.ts
+npm exec -- variance ask search --query viewport
+npm exec -- variance ask search --query viewport --from packages/app/
+npm exec -- variance ask symbol --name Viewport
+npm exec -- variance ask uses --name collect --from packages/cli/src/index.ts
 ```
 
 `search` tells you what a thing is called, where it is written, and how to
@@ -123,7 +135,7 @@ nothing documents.
 To read the answer as data, add `--format json`:
 
 ```bash
-variance ask search --query viewport --from packages/app/ --format json
+npm exec -- variance ask search --query viewport --from packages/app/ --format json
 ```
 
 Each section has a `total`, which counts the section's rows, shown or not, and
@@ -157,7 +169,7 @@ The examples below are one run of three subjects, `card/summary`,
 ### Read the summary
 
 ```bash
-variance ask summary
+npm exec -- variance ask summary
 ```
 
 ```text
@@ -209,7 +221,7 @@ it, and bounds `Button` to one subject:
 ```
 
 ```bash
-variance ask adjudicate --claims claims.json
+npm exec -- variance ask adjudicate --claims claims.json
 ```
 
 ```text
@@ -263,7 +275,7 @@ what acceptance would write into the baseline record.
 ## Compare a run with the one before it
 
 ```bash
-variance ask diff
+npm exec -- variance ask diff
 ```
 
 `diff` compares the current report with the report the previous question was
@@ -280,7 +292,7 @@ flight leaves nothing, and the only copy of what its tests announce is in the
 memory of whatever was listening at the time — so start the listener first:
 
 ```bash
-variance watch
+npm exec -- variance watch
 ```
 
 It prints the address the suite has to be started with, and stays up:
@@ -293,10 +305,11 @@ Start the suite with that exact assignment in its environment, then ask from
 another shell:
 
 ```bash
-variance ask self --at http://127.0.0.1:54321
-variance ask run-signals --at http://127.0.0.1:54321
-variance ask test-signals --test 'checkout settles' --at http://127.0.0.1:54321
-variance ask ran --at http://127.0.0.1:54321
+npm exec -- variance ask self --at http://127.0.0.1:54321
+npm exec -- variance ask run-signals --at http://127.0.0.1:54321
+npm exec -- variance ask waiting --at http://127.0.0.1:54321
+npm exec -- variance ask test-signals --test 'checkout settles' --at http://127.0.0.1:54321
+npm exec -- variance ask ran --at http://127.0.0.1:54321
 ```
 
 `--at` defaults to `VARIANCE_AUTHORITY_VANTAGE`, so a shell that already exports
@@ -306,11 +319,15 @@ that reported to a different address from one that has not started.
 `ask ran --at` lists what an application reporting to the same address ran for
 each request made by hand; [watch an application you use by
 hand](vantage.md#watch-an-application-you-use-by-hand) covers what it needs.
-`ask diff --at` compares against the reading the watcher handed out last — that
-state lives in the watcher rather than in a file, because these questions write
-nothing down and the run lives in memory that ends with the watcher.
+`ask waiting` lists tests paused at `await variance.observe()`. The
+[MCP watcher](agent-live-run.md#ask-the-same-questions-from-either-entrance)
+can also release them with `variance_continue`.
+`ask diff --at` requires `variance.config.json` and compares the current
+reading with the previous one in the watcher's memory.
 
-The suite reports to the watcher only if it extends `varianceFixtures`. That
+The specs must import a test extended with `varianceFixtures` or
+`varianceVantageFixtures`, and the watcher must be listening before the suite
+starts. The environment variable alone does not install the fixture. That
 instrumentation, the ordering rule, and what the answers may be read to mean are
 one boundary, whichever transport carries the question: [inspect a live
 run](agent-live-run.md).
@@ -318,9 +335,9 @@ run](agent-live-run.md).
 ## Find the tests close to their limit
 
 ```bash
-variance ask slowest-tests
-variance ask slowest-tests --from packages/checkout/
-variance ask slowest-tests --over 3s --from packages/checkout/
+npm exec -- variance ask slowest-tests
+npm exec -- variance ask slowest-tests --from packages/checkout/
+npm exec -- variance ask slowest-tests --over 3s --from packages/checkout/
 ```
 
 A test at 4.9 s of a 5 s limit has 0.1 s to spare, and a test at 40 s of 60 s has
@@ -337,6 +354,12 @@ A case whose slowest statement held a millisecond or more carries it on the
 next line in each list that names it, as
 `slowest statement <file>:<line>, 1.2 s, 86% of the case`: the file and line,
 the time that statement took on the real clock, and its share of the case.
+After it, `; as it ended: load 16.25, RSS 300 MiB, 0 MiB free, 31 nodes added`
+gives what surrounded the statement as it ended: the machine's 1-minute load
+average, the test process's resident memory, the machine's free memory, and the
+nodes it added to a jsdom or happy-dom page. A figure that was not read is left
+out, never printed as 0. Each is one reading on one run, so it can tell you the
+machine was busy, but not that the test is slow or flaky.
 
 Vitest, Jest and Rstest time every statement of the case's own body, unless
 `cadence: false`. A case without times lists on one line.
@@ -350,13 +373,13 @@ time alone.
 ## Find the tests that failed and then passed
 
 ```bash
-variance ask retried-tests
-variance ask retried-tests --limit 50
+npm exec -- variance ask retried-tests
+npm exec -- variance ask retried-tests --limit 50
 ```
 
 A runner that retries a failing test reports the last attempt, so a test that
 failed once and passed on the retry is a pass in its report. The
-[execution record](execution-record.md) keeps how each attempt of a retried case
+[execution record](execution-record.md) keeps how each attempt of every case
 ended, and `retried-tests` lists the cases whose attempts ended differently in
 the recorded run:
 
@@ -377,8 +400,58 @@ them, how long it ran, the frame inside the checkout and the message it failed
 with. Jest and Rstest time no single attempt, and Jest names what an earlier
 attempt failed with only under
 `jest.retryTimes(n, { logErrorsBeforeRetry: true })`. An attempt whose worker
-died before the runner said how it ended reads `ended unreported`. The answer
-says what the one run recorded and nothing about any other run of the case.
+died before the runner said how it ended reads `ended unreported`. The
+attempts are what the one run recorded.
+
+The record keeps what each attempt of a retried case reached, so under its
+attempts a case is listed with what told its runs that passed from those that
+threw, the attempts among them: a region only one side reached, or one both reached but charged
+to a different line of the test. Each is the first in file and line order, with
+a count of the rest, and the command that lists them all:
+
+```text
+  src/checkout/total.test.ts  total > pays once
+    attempt 1  failed  src/checkout/total.test.ts:9  expected 0 to be 3
+    attempt 2  passed
+    one run on a side: what differs below may be a run that went another way, not the outcome
+    reached only when it threw: cachedRate  src/checkout/total.ts:4-6
+    reached only when it passed: fetchRate  src/checkout/total.ts:12-15
+    compare them: variance story --compare outcome --file src/checkout/total.test.ts --name 'total > pays once'
+```
+
+What one side reached and the other did not is the likely cause. The comparison
+reads the case's earlier runs the record still keeps beside the attempts, and
+a region that differs between runs of one end is left out and counted. Where
+an end has one run, as one retry with no earlier run has, the first line under
+the attempts says so: a region can be listed that another run of that end
+would not reach. Where each end has two runs or more, earlier ones included,
+the line is not printed. Runs that no region and no test-line charge separates
+say so, and name `VARIANCE_AUTHORITY_STORY=1`: run the test with it to
+record the order of what each attempt did, and the same command compares the
+stories. Under Jest, an attempt the runner gave up on at its timeout is not
+told from its retry, because Jest does not say where a retry begins; Vitest,
+Rstest and Playwright do, and keep it apart. Where the attempts were not kept apart, what the line names comes from
+the earlier runs alone, and no line is printed where those hold no run of
+each end. A test whose run reached code past a process boundary, a server
+its requests reached, keeps its attempts joined the same way: that code is in
+none of them apart. The attempts are kept apart where the runner lands its own run; a
+record landed from shards by `variance journeys <shards…>` keeps their union, as before.
+
+The record also keeps the earlier runs of a case that ran again over the same
+code, such as a test run again before any file it reads changed. A case that passed in one of those
+runs and threw in another is listed after the attempts, with how many runs read
+each end and the command that compares them:
+
+```text
+Ended differently across runs over the same code:
+  src/cart/add.test.ts  add > merges lines  passed 2 runs, threw 1 run
+    compare them: variance story --compare outcome --file src/cart/add.test.ts --name 'add > merges lines'
+1 of 1 case(s) shown.
+```
+
+A case listed under its attempts is not listed again here. A record that kept
+no case run both ways says none, and one written before runs were kept prints
+no such list.
 
 A record that kept no attempts says so and lists nothing, which is different
 from a record whose run retried no case: its runner reports no attempts, as a
@@ -392,7 +465,7 @@ record does not hold has none, as every case of a file recorded as a whole.
 ## Find the checks a passing test did not run
 
 ```bash
-variance ask not-run
+npm exec -- variance ask not-run
 ```
 
 A test that passed says only that nothing it ran failed. A Playwright test that
@@ -416,10 +489,10 @@ that every check ran.
 ## Find where the suite's time goes
 
 ```bash
-variance ask costs
-variance ask costs --limit 20
-variance ask costs --from packages/checkout,src/card.stories.tsx
-variance ask costs .variance/report.json
+npm exec -- variance ask costs
+npm exec -- variance ask costs --limit 20
+npm exec -- variance ask costs --from packages/checkout,src/card.stories.tsx
+npm exec -- variance ask costs .variance/report.json
 ```
 
 Every run times each subject from its first collection to its verdict, and the
@@ -449,7 +522,7 @@ scoped answer counts it in the first line instead.
 ## Distill one completed test
 
 ```bash
-variance distill --file test/checkout.spec.ts --test 'checkout > submits'
+npm exec -- variance distill --file test/checkout.spec.ts --test 'checkout > submits'
 ```
 
 This command does not read `variance.config.json` beyond its declared suites. It
@@ -464,6 +537,13 @@ reading and the skill's counterfactual verification loop are described in
 [distill a test](distill.md).
 
 ## Arguments are per-question
+
+Bare `variance ask` lists the questions, each with its arguments and the first
+sentence of what it answers, and `variance ask --help` prints help. A question's
+whole description is the one its MCP tool carries at `tools/list`.
+Question arguments such as `--query` and `--to` require a question first:
+`variance ask <question> ...`. Without it, the command prints a short diagnostic
+and exits `2`.
 
 Each question takes only the arguments its own contract declares. An argument
 the question does not take, or a flag no question takes, is named on standard
@@ -480,10 +560,10 @@ question are still refused, since each changes what the question means. Every
 command other than `ask` refuses an unknown flag.
 
 ```bash
-variance ask describe --subject story:card
-variance ask changes --component Toggle
-variance ask findings --rule control-without-name
-variance ask changelog --shape v1:8f2c
+npm exec -- variance ask describe --subject story:card
+npm exec -- variance ask changes --component Toggle
+npm exec -- variance ask findings --rule control-without-name
+npm exec -- variance ask changelog --shape v1:8f2c
 ```
 
 ## An answer is not a verdict

@@ -22,6 +22,7 @@
 
 // compass: variance-authority.reach.relations
 
+import { plural } from '@variance-authority/help/tools';
 import {
   layerMoves,
   packageLayers,
@@ -54,10 +55,6 @@ function read(root: string, index: string | undefined, what: string): readonly P
     throw new OperatorError(`The ${what} source index${index === undefined ? '' : ` at ${index}`} holds no package layers: ${why}.`);
   }
   return layers.packages;
-}
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 function edges(cause: LayerCause | LayerHeld): string {

@@ -58,9 +58,17 @@ pub struct Request {
     pub guessed: bool,
     /// The reader asked for the whole path as an item, one of several prefixes
     /// of a path nothing says the modules of: it names something only where
-    /// one segment is left past the modules. `Request.item` in `read.ts`.
+    /// one segment is left past the modules. A Java on-demand import's
+    /// `p.Name` is one too, so it lands only on the file it names exactly.
+    /// `Request.item` in `read.ts`.
     #[serde(skip_serializing_if = "is_false")]
     pub item: bool,
+    /// The item's binding is a name the file's scope holds, as an import's
+    /// is: a type a Java body uses through a package imported on demand. An
+    /// item without it is a reference at the request alone. `Request.binds`
+    /// in `read.ts`.
+    #[serde(skip_serializing_if = "is_false")]
+    pub binds: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -78,7 +86,7 @@ pub struct Export {
     pub line: u32,
     /// The line it is written on, as [`crate::span_text`] keeps it.
     #[serde(rename = "lineText", skip_serializing_if = "Option::is_none")]
-    pub line_text: Option<String>,
+    pub line_text: Option<std::sync::Arc<str>>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -99,6 +107,14 @@ pub struct Read {
     /// Every line that uses a name the file declares at its top level.
     #[serde(rename = "ownUses", skip_serializing_if = "Vec::is_empty")]
     pub own_uses: Vec<crate::help_own_uses::OwnUse>,
+    /// Every use of a member through a value whose type its line writes, for
+    /// a language whose reader records them: Java's ([`jvm_uses.rs`](./jvm_uses.rs)).
+    #[serde(rename = "memberUses", skip_serializing_if = "Vec::is_empty")]
+    pub member_uses: Vec<crate::help_member_uses::MemberUse>,
+    /// Every member a top-level type declares, for a language whose reader
+    /// records them: Java's ([`jvm_members.rs`](./jvm_members.rs)).
+    #[serde(rename = "memberDeclarations", skip_serializing_if = "Vec::is_empty")]
+    pub member_declarations: Vec<crate::help_members::MemberDeclaration>,
     /// Bytes and lines, counted off the tree by [`size.rs`](./size.rs); absent
     /// for a file the grammar could not parse at all.
     // TODO: no region count, because no recorder cuts a Python, Rust, Swift or
@@ -117,6 +133,8 @@ impl Read {
             symbols: Vec::new(),
             harvested: false,
             own_uses: Vec::new(),
+            member_uses: Vec::new(),
+            member_declarations: Vec::new(),
             size: None,
         }
     }
@@ -168,6 +186,7 @@ impl Requests {
             line,
             guessed,
             item: false,
+            binds: false,
         });
     }
 

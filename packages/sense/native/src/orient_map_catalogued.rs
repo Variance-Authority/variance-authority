@@ -1,8 +1,8 @@
 //! The files a catalog shows, read off the tests' side of the code map.
 //!
 //! A catalog — a `*.stories.*`, `*.story.*` or `*.examples.*` file — is a test
-//! by its path, so a file only catalogs reach lands on the tests' side (`tests`
-//! in `orient_map_read.rs`). The component a catalog shows is not test code,
+//! by its path, so a file only catalogs reach lands on the tests' side (`roles`
+//! in `orient_map_roles.rs`). The component a catalog shows is not test code,
 //! though: it is written for the product, wired in or not yet. Which import is
 //! that component is read by collocation, never from the catalog's own format
 //! and never from names, since a story and its component can be named anything:

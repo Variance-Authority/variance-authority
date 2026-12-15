@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { relationsOfFiles } from '@variance-authority/core/relate';
 import { coveringTests, stoppedBefore, type ExecutionIndex } from './reverse.js';
-import { functionsUnder, innermostAt, lineGrain } from './source-target.js';
+import { functionsUnder, innermostAt, lineGrain, regionsUnder } from './source-target.js';
 
 // A module whose top level every case loaded, a class of two methods, a
 // callback inside one of them, and a function whose name begins like the class's.
@@ -97,5 +97,14 @@ describe('asking a scope that owns recorded functions', () => {
   it('never answers a name with a function whose name only begins like it', () => {
     expect(functionsUnder(module.blocks, 'Ledger').map((block) => block.name)).not.toContain('LedgerBook');
     expect(functionsUnder(module.blocks, 'record')).toEqual([]);
+  });
+
+  it('answers every region a scope owns, its branches with its functions, and never the module', () => {
+    const regions = [
+      { kind: 'module', name: '' }, { kind: 'function', name: 'fee' }, { kind: 'branch', name: 'fee' },
+      { kind: 'function', name: 'fee/inner' }, { kind: 'function', name: 'feeder' },
+    ];
+
+    expect(regionsUnder(regions, 'fee').map((region) => `${region.kind} ${region.name}`)).toEqual(['function fee', 'branch fee', 'function fee/inner']);
   });
 });

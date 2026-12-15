@@ -21,6 +21,15 @@ describe('the attempts Rstest reports', () => {
     expect(rstestAttempts({ status: 'fail', retryCount: 2, errors: [first, { message: 'boom', retryCount: 1 }] })).toBeUndefined();
   });
 
+  it('count each try\'s assertions as the setup left them on the case\'s meta, and none where it counted other tries', () => {
+    const left = (assertions: unknown) =>
+      rstestAttempts({ status: 'pass', retryCount: 1, retryErrors: [{ message: 'boom', retryCount: 0 }], meta: { varianceAuthority: { assertions } } })!
+        .map((one) => one.assertions);
+    expect(left([1, 0])).toEqual([1, 0]);
+    expect(left([null, 2])).toEqual([undefined, 2]);
+    expect(left([1, 0, 0])).toEqual([undefined, undefined]);
+  });
+
   it('are absent from a result that counts no retries', () => {
     expect(rstestAttempts({ status: 'pass' })).toBeUndefined();
   });

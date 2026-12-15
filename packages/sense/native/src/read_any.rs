@@ -35,6 +35,13 @@ impl Language {
     }
 }
 
+/// Every suffix the standalone source updater may seed.
+#[cfg(feature = "standalone-cli")]
+pub(crate) const EXTENSIONS: &[&str] = &[
+    ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".css", ".scss", ".sass",
+    ".less", ".py", ".pyi", ".rs", ".java", ".kt", ".kts", ".swift",
+];
+
 /// The language a path is read as, by the extension its name ends in, or
 /// nothing when no reader claims it.
 pub(crate) fn language_of(file: &str) -> Option<Language> {
@@ -52,14 +59,23 @@ pub(crate) fn language_of(file: &str) -> Option<Language> {
     }
 }
 
-/// One file's read, by the reader its language names. A path no reader
-/// claims is read as a module, as the batch always has.
+/// Whether the file at `file` is code rather than an asset, as `carriesCode`
+/// in `language.ts` says: a file of any language some reader claims but a
+/// stylesheet, which code reaches and is not.
+pub(crate) fn carries_code(file: &str) -> bool {
+    language_of(file).is_some_and(|language| language != Language::Style)
+}
+
+/// One file's read, by the reader its language names, signed for `ask grep`
+/// from the same bytes. A path no reader claims is read as a module, as the
+/// batch always has.
 pub(crate) fn read_file(file: &str, source: &str, allocator: &Allocator, symbols: bool) -> Read {
-    match language_of(file) {
+    let read = match language_of(file) {
         Some(Language::Style) => crate::style::read_style(source),
         Some(Language::Module) | None => read_module(file, source, allocator, symbols),
         Some(language) => read_language(language, source),
-    }
+    };
+    Read { signature: Some(crate::grep_signatures::signature(source.as_bytes())), ..read }
 }
 
 /// A tree-sitter language's read: the reader's answer, or *unknown* without grammars.
@@ -106,6 +122,7 @@ fn from_shape(read: crate::languages::shape::Read) -> Read {
         republishes: false,
         guessed: request.guessed,
         item: request.item,
+        binds: request.binds,
     });
     let exports = read.exports.unwrap_or_default().into_iter().map(|export| Export {
         exported: export.exported,
@@ -126,6 +143,8 @@ fn from_shape(read: crate::languages::shape::Read) -> Read {
         symbols: read.symbols,
         harvested: read.harvested,
         own_uses: read.own_uses,
+        member_uses: read.member_uses,
+        member_declarations: read.member_declarations,
         unknown: read.unknown,
         size: read.size,
         ..Read::default()
@@ -151,6 +170,12 @@ mod tests {
         assert_eq!(language_of("a/b.d.ts"), Some(Language::Module));
         assert_eq!(language_of("a.d/b"), None);
         assert_eq!(language_of("a/README"), None);
+    }
+
+    #[test]
+    fn code_is_a_file_of_any_language_but_a_stylesheet() {
+        assert!(carries_code("a/b.tsx") && carries_code("x.mjs") && carries_code("a/B.java") && carries_code("a/b.py") && carries_code("a/b.kt"));
+        assert!(!carries_code("a/b.css") && !carries_code("a/b.scss") && !carries_code("a.json") && !carries_code("a.d/readme"));
     }
 
     #[test]

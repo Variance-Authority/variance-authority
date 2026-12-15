@@ -1,4 +1,5 @@
-//! A language's source roots, and which of them hold each top-level name. A
+//! A language's source roots, and which of them hold each top-level name, or
+//! each package directory. A
 //! tree with a manifest per tool has hundreds of roots, and a name no root
 //! holds — `os`, `java.util`, any library — would otherwise ask every one of
 //! them for every candidate file. The index answers the same roots in the same
@@ -19,6 +20,21 @@ impl SourceRoots {
     /// `extensions`, and every root above it, the name one step below that root
     /// — a directory, or the file's own name without its extension.
     pub(crate) fn of<'p>(order: Vec<String>, paths: impl Iterator<Item = &'p str>, extensions: &[&str]) -> Self {
+        Self::keyed(order, paths, extensions, |rest| match rest.split_once('/') {
+            Some((top, _)) => top,
+            None => extensions.iter().find_map(|end| rest.strip_suffix(end)).unwrap_or(rest),
+        })
+    }
+
+    /// Index `order` by the package directories its roots hold: for every file
+    /// ending in one of `extensions`, and every root above it, the file's
+    /// directory written below that root, empty for the root's own directory.
+    /// Read with [`SourceRoots::holding_package`].
+    pub(crate) fn by_package<'p>(order: Vec<String>, paths: impl Iterator<Item = &'p str>, extensions: &[&str]) -> Self {
+        Self::keyed(order, paths, extensions, |rest| rest.rsplit_once('/').map_or("", |(directory, _)| directory))
+    }
+
+    fn keyed<'p>(order: Vec<String>, paths: impl Iterator<Item = &'p str>, extensions: &[&str], key: impl Fn(&'p str) -> &'p str) -> Self {
         let at: HashMap<&str, u32> = order.iter().map(String::as_str).zip(0..).collect();
         let mut holding: HashMap<String, Vec<u32>> = HashMap::new();
         for path in paths.filter(|path| extensions.iter().any(|end| path.ends_with(end))) {
@@ -26,12 +42,7 @@ impl SourceRoots {
             for start in starts {
                 let directory = if start == 0 { "" } else { &path[..start - 1] };
                 let Some(&root) = at.get(directory) else { continue };
-                let rest = &path[start..];
-                let top = match rest.split_once('/') {
-                    Some((top, _)) => top,
-                    None => extensions.iter().find_map(|end| rest.strip_suffix(end)).unwrap_or(rest),
-                };
-                holding.entry(top.to_owned()).or_default().push(root);
+                holding.entry(key(&path[start..]).to_owned()).or_default().push(root);
             }
         }
         for roots in holding.values_mut() {
@@ -47,6 +58,13 @@ impl SourceRoots {
     pub(crate) fn holding<'s>(&'s self, top: &str) -> impl Iterator<Item = &'s str> + Clone + 's {
         let roots = if top.is_empty() { &self.all } else { self.holding.get(top).map_or(&[][..], Vec::as_slice) };
         roots.iter().map(|&root| self.order[root as usize].as_str())
+    }
+
+    /// Of an index [`SourceRoots::by_package`] made, the roots whose directory
+    /// for `package` holds a file, in root order: the empty package is the
+    /// roots whose own directory does.
+    pub(crate) fn holding_package<'s>(&'s self, package: &str) -> impl Iterator<Item = &'s str> + 's {
+        self.holding.get(package).map_or(&[][..], Vec::as_slice).iter().map(|&root| self.order[root as usize].as_str())
     }
 }
 

@@ -1,18 +1,16 @@
 # Review a change against what the code did
 
-A review has the diff, and the diff is the one thing that cannot show whether
-the changed lines are watched. Two readings answer that from the same change
-set: the [execution record](execution-record.md) records which named cases
-covered each changed region, and composition counts how many of the subjects
-it affected are one decision. Both join a change set against what a run
-recorded at **one revision**, with no baseline anywhere in them, which is why
-an agent holding a patch can ask both before it forms an opinion.
+The diff shows what changed. To find which tests ran those lines, ask the
+[execution record](execution-record.md) for the cases that covered each changed
+region. For a UI change, [composition](composition.md) groups the affected
+subjects so you can review one shared change together. You can ask both
+questions about a single revision before accepting a visual baseline.
 
 ## What a review is asked, and what a diff can answer
 
 You are asked whether the change is safe to merge. A diff states what changed
 and can state nothing about what depended on it, so you close the gap by
-reading the surrounding code and judging whether it looks watched. That is a
+reading the surrounding code and guessing which tests reach it. That is a
 guess about a fact — and the fact was recorded, by running the suite, an hour
 ago. Three parts of the gap are worth naming separately, because each one fails
 in a different direction.
@@ -24,15 +22,16 @@ it to be wrong. A coverage percentage does not close this. It is a union over
 the whole suite, so two files at 94% differ by *which* 6%, and the 6% you are
 about to change is exactly the part the number does not break out. What gets
 approved this way is not code somebody decided was low risk; it is code nobody
-knew was unwatched.
+knew no test ran.
 
 **A region one case covered and a region fourteen cases covered report
 identically.** They are different facts. A single witness is very often the
 case that was written from the implementation it covers — the code and its test
 are one artifact, and an edit that moves both keeps them agreeing with each
 other about something that was never checked against intent. Fourteen cases
-across nine files is an independent constraint: break it and you are told
-immediately, in a form somebody else can read. You have a fixed amount of
+across nine files are fourteen places to look for an assertion, written apart
+from the code; whether breaking the region fails any of them is in those
+assertions, not in the count. You have a fixed amount of
 attention for a review, and without the count you spread it evenly over lines
 that deserve it very unevenly.
 
@@ -44,19 +43,21 @@ reach the subject where that same component was expected to move and did not.
 Grouping is not a convenience here. It is what makes the exception visible at
 all.
 
-Both readings work on a single revision. That matters at review time more than
-it sounds: a branch you have been handed usually has no accepted baseline,
-nothing of it has been through the pipeline yet, and a comparison against a
-previous revision would answer a question you are not asking — you already know
-what changed, you are holding the diff. What you do not have is what the code
-*did*. The record and the run both answer that from the commit in front of you,
-which is why an agent can ask them the moment a patch exists rather than after
-somebody accepts something.
+Check which revision each reading describes. The patch alone gives you
+neither the tests that ran your edit nor the subjects it affected. Use a
+recording of the edited code for the first question and a visual run on that
+revision for the second.
 
 ## Ask the record what covered the change
 
+For named tests you need [test-level coverage](test-level-coverage.md).
+A run that records cases writes their index into `coverage.bin` alongside
+the file data. Vitest and Rstest in browser mode record by file, and
+`mode: 'loads'` records only module loads. Neither can name the case that
+ran a changed branch.
+
 ```bash
-variance covering --since main
+npm exec -- variance covering --since main
 ```
 
 ```text
@@ -66,7 +67,7 @@ src/checkout/total.ts
   41-60 function applyDiscount — 3 cases
     applies a percentage discount — src/checkout/total.test.ts [total.test.ts::applies a percentage discount]
   62-66 branch applyDiscount — no case covered this region
-src/checkout/total.test.ts ran over another text of src/checkout/total.ts, in a run that landed 2 hours ago.
+src/checkout/total.test.ts ran over src/checkout/total.ts as it is at the diff's base, in a run that landed 2 hours ago.
 ```
 
 The two counts in the first line are the findings. A region **no case covered**
@@ -85,16 +86,19 @@ covers this line*, which is the sentence that gets a test deleted.
 The files are the ones your change changed, from the merge base with the ref.
 Each one's lines are measured from the commit the record was written at, because
 the index spells its line ranges in that commit's coordinates. Under the
-regions, the answer names each test file that ran over another text of a changed
-file, and when its run landed. Record before
-you review: a case that ran another text is evidence about that text, not about
-your change.
+regions, the answer says which text of each changed file the test files ran
+over, and when their run landed, in one of three lines:
 
-This reading needs [test-level coverage](test-level-coverage.md) — the same
-recording with a case axis, which every run wrapped in `withTestSelection`
-writes beside the file-grain [record](execution-record.md). The file-grain
-record alone answers which test *files* covered a module and cannot name a
-case.
+- `src/checkout/total.ts is the text src/checkout/total.test.ts ran over` — the
+  text on disk: the run is evidence about your change.
+- `… ran over src/checkout/total.ts as it is at the diff's base` — the text
+  before your edit, as a record taken before it holds: the regions are where
+  your change lands, but the cases ran the code it replaced.
+- `… ran over another text of src/checkout/total.ts` — neither the base's text
+  nor the one on disk: the cases are evidence about that text, not about yours.
+
+Record on the change before you trust its cases: only the first line says they
+ran your code.
 
 ## Ask the run which of the changes are one change
 
@@ -103,8 +107,8 @@ When the change updated pixels, the second reading is
 this commit instead of to their baselines.
 
 ```bash
-variance ask composition
-variance ask composition --component Chip
+npm exec -- variance ask composition
+npm exec -- variance ask composition --component Chip
 ```
 
 For everything affected, composition checks whether an edited file, a moved
@@ -128,7 +132,7 @@ joined against what one run recorded:
 
 | reading | joins the diff to | answers |
 |---|---|---|
-| `covering --since` | the regions a suite covered, per named case | whether the changed code is watched, and by how many |
+| `covering --since` | the regions a suite covered, per named case | which named cases ran the changed code, and how many |
 | `composition` | the component boundaries the subjects share | how much of the affected report is one edit, and what explains it |
 
 So they fail independently, and that is the useful part. A change with no
@@ -141,8 +145,8 @@ those two apart.
 
 1. [`variance reach`](selecting.md) or `variance select` — what the diff can
    reach, and which test files are worth running for it.
-2. `variance covering --since <ref>` — the evidence already standing under the
-   changed regions, and the regions standing on nothing. When a bot reviews the
+2. `variance covering --since <ref>` — the cases that ran each changed region,
+   and the regions no case ran. When a bot reviews the
    pull request, `variance review --format handover` puts a short form of this
    reading in its body (below).
 3. The run itself, over the selected files.
@@ -168,7 +172,7 @@ paste its output under what you wrote; an agent appends it to the file it
 passes to `gh pr create --body-file`:
 
 ```bash
-variance review --since origin/main --format handover
+npm exec -- variance review --since origin/main --format handover
 ```
 
 ```markdown

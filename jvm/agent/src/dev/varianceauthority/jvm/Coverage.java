@@ -113,10 +113,10 @@ public final class Coverage {
    *
    * A seal is a last line naming the text of every file the record's rows read,
    * as this JVM saw it. A record whose texts still hold is current, and for each
-   * test class the newest current record's row wins, so a rerun replaces what it
-   * reran and keeps what it did not. A record whose texts moved is deleted: its
-   * rows describe code that is gone. So is one that no test class reads from any
-   * longer. A record with no seal is a JVM still running, or one that died; it is
+   * test class and engine the newest current whole-class row wins. A partial
+   * replay can replace an earlier partial row. An expired engine row cannot
+   * carry reach, but it keeps the class incomplete until that engine records
+   * it again. A superseded shard is deleted. A record with no seal is a JVM still running, or one that died; it is
    * left alone, and a running one merges everything when its own plan ends.
    *
    * Forks that share {@code out} merge under a lock on {@code <out>/.lock}, and
@@ -129,25 +129,57 @@ public final class Coverage {
     try (FileChannel channel = FileChannel.open(out.resolve(".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
         FileLock held = channel.lock()) {
       List<Sealed> sealed = new ArrayList<>();
+      Set<Sealed> stale = new HashSet<>();
       try (DirectoryStream<Path> records = Files.newDirectoryStream(own.getParent(), "*.jsonl")) {
         for (Path file : records) {
           Sealed record = Sealed.read(file);
           if (record == null) continue;
-          if (record.current()) sealed.add(record);
-          else Files.delete(file);
+          if (!record.current()) stale.add(record);
+          sealed.add(record);
         }
       }
       sealed.sort(Comparator.comparingLong((Sealed s) -> s.end).thenComparing(s -> s.file.getFileName().toString()));
-      Map<String, Sealed> newest = new HashMap<>();
-      for (Sealed record : sealed) for (String owner : record.owners()) newest.put(owner, record);
+      Map<List<String>, Sealed> newest = new HashMap<>();
+      Map<List<String>, Sealed> expired = new HashMap<>();
+      Set<List<String>> whole = new HashSet<>();
+      Set<String> currentFiles = new HashSet<>();
+      for (Sealed record : sealed) {
+        for (Map<String, Object> row : record.rows) {
+          String owner = (String) row.get("owner");
+          if (owner.startsWith("between")) continue;
+          List<String> observation = classObservation(row);
+          if (stale.contains(record)) {
+            if (row.get("classEngine") != null) expired.put(observation, record);
+            continue;
+          }
+          if (wholeClass(row)) whole.add(observation);
+          else if (whole.contains(observation)) continue;
+          newest.put(observation, record);
+          currentFiles.add((String) row.get("test"));
+        }
+      }
       StringBuilder merged = new StringBuilder();
       for (Sealed record : sealed) {
+        if (stale.contains(record)) {
+          boolean holdsExpired = false;
+          for (Map<String, Object> row : record.rows) {
+            List<String> observation = classObservation(row);
+            if (expired.get(observation) != record || newest.containsKey(observation)) continue;
+            String test = (String) row.get("test");
+            if (source(test) == null) continue;
+            holdsExpired = true;
+            if (currentFiles.contains(test)) merged.append(expiredClass(row));
+          }
+          if (!holdsExpired) Files.delete(record.file);
+          continue;
+        }
         StringBuilder kept = new StringBuilder();
         boolean reads = false;
         for (int i = 0; i < record.lines.size(); i++) {
-          String owner = (String) record.rows.get(i).get("owner");
+          Map<String, Object> row = record.rows.get(i);
+          String owner = (String) row.get("owner");
           boolean between = owner.startsWith("between");
-          if (!between && newest.get(owner) != record) continue;
+          if (!between && newest.get(classObservation(row)) != record) continue;
           reads |= !between;
           kept.append(record.lines.get(i)).append('\n');
         }
@@ -238,15 +270,20 @@ public final class Coverage {
       }
       return true;
     }
+  }
 
-    List<String> owners() {
-      List<String> out = new ArrayList<>();
-      for (Map<String, Object> row : rows) {
-        String owner = (String) row.get("owner");
-        if (!owner.startsWith("between")) out.add(owner);
-      }
-      return out;
-    }
+  private static List<String> classObservation(Map<String, Object> row) {
+    return Arrays.asList((String) row.get("test"), (String) row.get("owner"), (String) row.get("classEngine"));
+  }
+
+  /** Carries an observed engine's absence without reusing probes over old text. */
+  private static String expiredClass(Map<String, Object> row) {
+    return "{\"test\":" + Agent.quote((String) row.get("test")) + ",\"owner\":" + Agent.quote((String) row.get("owner"))
+        + ",\"classEngine\":" + Agent.quote((String) row.get("classEngine")) + ",\"methods\":[]}\n";
+  }
+
+  private static boolean wholeClass(Map<String, Object> row) {
+    return row.get("classEngine") != null && Boolean.TRUE.equals(row.get("wholeClass"));
   }
 
   static void write(Path record, Path out, String commit, List<String> roots) throws IOException {
@@ -407,7 +444,8 @@ public final class Coverage {
       List<?> unknown = (List<?>) row.get("unknown");
       for (String file : files) {
         Test prior = tests.get(file);
-        boolean complete = (unknown == null || unknown.isEmpty()) && (prior == null || prior.complete);
+        boolean complete = (journeys != null || wholeClass(row))
+            && (unknown == null || unknown.isEmpty()) && (prior == null || prior.complete);
         String digest = prior != null ? prior.digest : null;
         if (prior == null) {
           String text = named.contains(file) ? source(file) : text(file);

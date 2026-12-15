@@ -14,22 +14,21 @@ The useful question for each cause of variance is:
 > **Who can address this one, and what will it cost?**
 
 Four answers are available. The tool can handle the cause by construction. The
-environment key can keep unlike runs in separate baselines. A person can make a
-rule for an understood exception. Or the cause can remain unresolved and arrive
-as a finding for investigation; some of those findings are real changes whose
-source has not yet been located.
+renderer identity helps find a baseline and explain differences between painters.
+A person can make a rule for an understood exception. Or the cause can remain
+unresolved and arrive as a finding for investigation; some of those findings
+are real changes whose source has not yet been located.
 
-The rest of this page uses **absorbed** for a cause handled by the tool,
-environment, or an explicit rule before it becomes review work. Keeping those
-paths separate shows which causes need judgment and which need an engineering
-fix.
+For each cause, first check whether the capture prevents it, whether a
+difference in the environment explains it or whether your policy covers
+it. An explanation alone can still leave a visual difference to review.
 
-## Four answers, and only two of them cost you anything
+## Ways to address a cause
 
-| Absorbed by | Meaning | Cost to you |
+| Handled by | Meaning | Cost to you |
 |---|---|---|
 | **construction** | The change never reaches anything the run reads. No threshold, no config, nothing to tune. | none |
-| **environment-key** | The two runs are different baselines, not a diff. They are never compared, so there is nothing to explain. | declare the environment honestly |
+| **environment** | A different painter can explain the difference. A run that finds an approved image still compares it. | align the inputs or review the difference |
 | **policy** | Both runs see it and both are right. Somebody has to decide. | one decision, once |
 | **nothing** | It gets through. | fix the cause, or live with it |
 
@@ -43,21 +42,21 @@ The taxonomy of causes below is the industry's, and [Argos documents it
 well](https://argos-ci.com/blog/screenshot-stabilization) — they are worth
 reading. What differs here is the last column.
 
-| Cause | Absorbed by | Notes |
+| Cause | Handled by | Notes |
 |---|---|---|
 | **Anti-aliasing, text smoothing** | construction | Glyph rasterization is not a property of the box tree, so a structure-and-style reading cannot see it at all — there is no threshold to tune because there is nothing to threshold. It shows up only in the image, which is why the image is the last reading rather than the only one. |
-| **Device pixel ratio, retina runners** | environment-key | `deviceScaleFactor` is in the key, so a 2× run and a 1× run are different raster baselines and never meet. It is also the *only* field the semantic key drops, because layout happens in CSS pixels and a 2× render lays out identically — one structure-and-style baseline is valid on a retina laptop, a 1× runner and a container alike. |
-| **Different machine, GPU, driver** | environment-key | Renderer identity is not the machine. It is the engine and its version, the normalization ruleset, the computed-style allowlist, the viewport, the timezone and locale the page was read in, the fonts by content hash, the resolved media and container conditions, the bytes behind every asset URL, and the digest of the stabilization recipe — and the semantic key is that same list with `deviceScaleFactor` removed. So your browser and CI compare on everything **except the pixels**, which is the one tier where the GPU, the driver and the flags you launched with actually live. That tier alone is partitioned by the full key, which is what makes a cross-machine *image* name the machine as its cause — one sentence ahead of the diff, not a day of unattributable red. What a run captures and where its pixels are made are independent, so the fix for the last tier is to make the pixels in one fixed place or use the ephemeral mode, where there is no second machine to be wrong about. [`placement.md`](placement.md) explains those choices. |
-| **Fonts substituted or not loaded** | environment-key, **and reported** | You are told, and the key is why telling you is necessary. Fonts are in the key by content hash, so a run that has `Inter` and a run that does not are different baselines — but that only saves you when the two runs *differ*. When neither machine has it, the key matches, the verdict is `unchanged`, and it is a true statement about a picture of the wrong typeface. So `variance doctor` renders a probe before you record anything, and a run that painted with a substitution puts the family and the subject count on the report: *the renderer lacked `Inter` in 12 subjects; those images are of a substituted font and their metrics are not the product's*. The probe says what it cannot tell you, too — a family that measures identically to the fallback is either absent or a metric-compatible substitute, and nothing on the page distinguishes those. |
+| **Device pixel ratio, retina runners** | environment | The renderer records `deviceScaleFactor`. Comparing a 2× image with a 1× baseline can show a size change even when the layout in CSS pixels matches. Pin the scale or give each intended size a separate subject. |
+| **Different machine, GPU, driver** | environment | The renderer records the engine build, platform, scale, asserted fonts and recipe. The [comparison](information.md#verdicts) can name differences in those fields. A GPU or driver difference alone may have no such label. Use a [shared renderer](placement.md) to keep the painter consistent. |
+| **Fonts substituted or absent** | environment, **and reported** | Check `variance doctor` and the report for missing fonts. Declare font hashes. If both machines substitute the same fallback, even an `unchanged` image can show the wrong face. A family that measures exactly like the fallback can be absent or a metric-compatible substitute. |
 | **Dates, clocks, dynamic content** | policy, or **construction** if you can set the clock | Both runs change; both are right. Where the test can set the value, [freeze it](#freeze-what-the-run-does-not-set) and the cause stops existing. Where it cannot — a timestamp the server stamps, a build id baked into the bundle — the difference is what you mask: a pixel differ masks a *coordinate region*, which silences whatever else lands there and breaks the moment layout moves. We mask the *element* — or the *shape* of the difference, which follows a flake that moves — and report what each rule absorbed every run. [`ignores.md`](ignores.md). |
-| **The host's timezone and locale** | **construction**, and environment-key | A date or a number formatted through `Intl` is a different string, and a different width, in another timezone or language. The pages the route and Storybook collectors read and the pages the renderer paints open in `UTC` and `en-US` rather than the host's, or in the `timezoneId` and `locale` your config declares, so two machines format one date the same way. So does the page the `variance` Playwright fixture hands your test, unless your Playwright config sets either. Both are in the key and the render identity, so an image painted in another timezone or language is compared against the baseline with the moved pair named as the cause. A browser your tests open themselves, and your Node process, are yours to pin ([a timezone and a locale](#the-rest-of-the-family)). |
+| **The host's timezone and locale** | **construction**, and environment | A date or a number formatted through `Intl` is a different string, and a different width, in another timezone or language. The pages the route and Storybook collectors read and the pages the renderer paints open in `UTC` and `en-US` rather than the host's, or in the `timezoneId` and `locale` your config declares, so two machines format one date the same way. So does the page the `variance` Playwright fixture hands your test, unless your Playwright config sets either. Both are in the key and the render identity, so an image painted in another timezone or language is compared against the baseline with the moved pair named as the cause. A browser your tests open themselves, and your Node process, are yours to pin ([a timezone and a locale](#the-rest-of-the-family)). |
 | **Page chrome, status bars, scrollbars** | construction (partly) | Observation is clipped to the subject element, so anything outside it cannot appear in the image. Headless Chromium uses overlay scrollbars, so classic scrollbar reflow is outside what this CI environment observes. |
 | **Animations mid-flight** | **construction** | There is a choice, and it decides which frame you review for the next year. `hold-animations` hands it to the browser at screenshot time, which fast-forwards a finite animation to completion — the state a user comes to rest on — and cancels an infinite one to its first frame. `pin-animations` does it in CSS, pinning everything at frame one, so a fade-in is recorded at the moment it is invisible. Collection uses the CSS one because there is no screenshot there to hold. Neither writes `animation: none`, which would drop whatever layout the keyframes contribute. And because a transform caught in flight is a computed style value, the page is held still *before the subject is read*, not only before it is painted, with the recipe's digest in the key so a diff against an unstabilized baseline names the recipe as its cause ([`stabilization.md`](stabilization.md)). **What still gets through:** JS-driven animation, which no CSS applies to, and animated GIFs. |
 | **Late fonts and images, network latency** | **construction** | The cheapest answer is to not be waiting. A font that has not loaded cannot change which rules match or what they declare, and neither can an image that has not decoded — so the structure-and-style recipe is **empty**, and the tier that answers most subjects never waits for either. The wait is a cost of the tiers that paint, and it is skipped again there whenever the document is byte-identical to the one the baseline was painted from. Where a page does have to settle, the driver watches the wire rather than polling `document.images` — a poll misses anything appended while it is running and has no entry for a `background-image` at all, while on the wire the driver tracks the images, fonts and media requested and not answered ([`stabilization.md`](stabilization.md)). A page that never stops fetching is reported, not failed. |
 | **A framework still committing** | **nothing**, and readable | The wire settling is not the application finishing: a page whose every request has answered can be three commits from its final state, and a subject read in between is a real difference nobody made. Repeated screenshots can establish agreement but cannot name what is still working. `@variance-authority/react` queries React instead: `awaitQuiet` returns the components still committing *by name*. **Absorbed by nothing** — the tap must be installed before `react-dom` loads, which a collector arriving at somebody else's page cannot guarantee, so it is an export you call rather than a wait the run performs ([`stabilization.md`](stabilization.md#the-framework-which-reports-when-it-has-finished)). |
 | **A Suspense boundary that has not resolved** | **construction**, and **refused** | A subject read mid-arrival records a skeleton on a slow machine and its content on a fast one, with every band agreeing and both passes consistent — invisible to every other mechanism here, and to `storyRendered` and `readySelector` besides, because a component that suspends renders no markup to hang a marker on. Every collector waits on the boundary's own `memoizedState` before it reads, two clean readings deep so a waterfall cannot slip through the gap. A boundary still open at the timeout is **refused by name** rather than captured — the one escape hatch is declaring the subject a loading-state capture, which is then checked in the other direction too. |
 | **Content an effect sets after loading** | **nothing**, and silent | An effect that imports a chunk, fetches data or starts a timer and then calls `setState` leaves React with nothing pending, and the run waits for no script or `fetch` response, so the subject is read with its placeholder and nothing is reported. Whether the content makes it in depends on whether the work beats the run's own waits, which is how busy the machine is. An `import()` or a `fetch()` still in flight is on the wire, and not naming it is ours to fix; a timer is not, and nothing names the render it leads to. Putting the work in a promise the component above a `<Suspense>` boundary holds, read with `use()` under it, puts it in the row above, and a `ready` marker covers work that cannot reach a boundary ([content that loads late](late-content.md)). |
-| **An asset whose bytes changed behind its URL** | **environment-key**, on both collectors and in both keys | A re-exported logo behind an unchanged URL is a change that no markup and no computed style can see. Where your bundler content-addresses, it already fixed this and there is nothing to pay: `logo.4f2a91.svg` **is** the identity, that string is in the markup the capture already hashes, and reading the bytes would record the same fact a second time — `hashAssets: false` is the right setting and costs you nothing. It is on by default because not every URL is built that way: a file served from `public/`, a CDN path, a font behind a stable name. For those the driver hashes the response, being the only party that sees the bytes, narrowed to the URLs the subject's own subtree references, and writes the digest into the **document** as well as the capture — the capture alone is not enough, because `settle` reads the document and would skip the render ([`stabilization.md`](stabilization.md#the-document-includes-them-too-which-is-what-the-render-skip-reads)). |
+| **An asset whose bytes changed behind its URL** | **asset hashing** | A re-exported logo behind an unchanged URL is a change that no markup and no computed style can see. Where your bundler content-addresses, it already fixed this and there is nothing to pay: `logo.4f2a91.svg` **is** the identity, that string is in the markup the capture already hashes, and reading the bytes would record the same fact a second time — `hashAssets: false` is the right setting and costs you nothing. It is on by default because not every URL is built that way: a file served from `public/`, a CDN path, a font behind a stable name. For those the driver hashes the response, being the only party that sees the bytes, narrowed to the URLs the subject's own subtree references, and writes the digest into the **document** as well as the capture — the capture alone is not enough, because `settle` reads the document and would skip the render ([`stabilization.md`](stabilization.md#the-document-includes-them-too-which-is-what-the-render-skip-reads)). |
 | **Animated GIFs** | **construction** | No CSS applies to a GIF, so `pin-animations` leaves a spinner spinning. The response is truncated to its first image block on the wire, before the browser decodes it — which needs no canvas and so has no cross-origin case, and returns the author's own bytes rather than a re-encode. |
 | **Random seeds, unsorted data** | **nothing**, and reported | Absorbed by nothing — this is a real change and the fixture is the bug. What it does not arrive as is a component regression: a changed subject is read twice, and one that disagrees with itself is `unstable`, named with the component and the band. The run also reports whether *anything in it* explains the difference, and lists the subjects where the same component with the same props held ([`composition.md`](composition.md)). See [below](#what-still-gets-through-and-how-it-is-found). |
 | **Cross-origin stylesheets, third-party iframes** | **nothing** | A sheet we cannot read fingerprints as `unreadable` and compares equal, so a change inside one is invisible. This remains a known blind spot. |
@@ -474,9 +473,12 @@ that and nothing finer, for a suite that needs the signal at the price of one
 probe per function.
 
 **For one unit test that fails on some runs, compare its runs.** The coverage
-record keeps the runs of each test over the same code, and `variance story
---compare outcome` compares them by the regions each run reached and the test
-line each was charged to, with nothing recorded first. When that names nothing,
+record keeps the runs of each test over the same code, and each attempt of a
+test its runner retried where the runner landed its own run, not a record
+landed from shards, which keeps the attempts' union, and `variance story --compare outcome` compares them
+by the regions each run reached and the test line each was charged to, with
+nothing recorded first. A test that failed and then passed on a retry is listed
+by `variance ask retried-tests` with what told its passing runs from its throwing ones, its attempts among them. When that names nothing,
 record the test's [story](test-stories.md) on each run: the functions and
 branches it ran, in order. The order of async code is different on every run, so two stories
 of one test always differ, and a different order is not the flake. `variance
@@ -652,10 +654,10 @@ freeze it from the test. Masking the element is the answer, and
 [`ignores.md`](ignores.md) is where that rule is written down.
 
 **A browser or OS version.** Not this list. You do not freeze those, you declare
-them: they are in the renderer identity. A new browser build is compared with
-the baseline and named as the cause of what moved, a different engine or
-platform keeps a baseline of its own, and the
-[table above](#the-causes-and-who-deals-with-each) has the rest.
+them: they are in the renderer identity used to look up a baseline. When a
+resolved baseline and candidate have different identities, the comparison names
+the fields that differ. The [table above](#the-causes-and-who-deals-with-each)
+has the rest.
 
 This changes the `Dates, clocks, dynamic content` row
 [above](#the-causes-and-who-deals-with-each) from **policy** to **construction**,
@@ -719,16 +721,8 @@ is the defect this removes. [`@variance-authority/ioc`](https://variance-authori
 covers both.
 
 A handler per variable is a lot of handlers in a codebase that never wrote one.
-[`@variance-authority/isolator`](https://variance-authority.dev/reference/packages/isolator) writes them at build
-time instead: its Jest transformer and its loader for Rspack and webpack give
-every module-level `let` the module writes and does not export, and every object
-it keeps to itself,
-one value per test, and the
-same driver starts each test on a copy of what its
-file left there while it was collected and in its `beforeAll` hooks. Its Vite plugin does
-the same under Vitest, and in a Storybook build, where each switch to a story,
-before its file is imported, starts it on one page from what every module held once it loaded. A declaration marked
-`@isolator-ignore` stays shared.
+[The isolator](isolation.md) writes them at build time instead, so each test
+starts on its own copy of the state its modules hold.
 
 What this does not cover is a memoized value inside a package you do not author.
 There is nowhere to put a handler, and the answer stays observation rather than

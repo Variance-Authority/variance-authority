@@ -3,8 +3,8 @@
 //! any recording, not only one made in story mode.
 //!
 //! Every region is a bit, numbered by its row in the file. A region's function
-//! is the smallest function of its module whose span holds the region's first
-//! line; a function is its own. A case's journey is its mask, and its size is
+//! is the nearest function up the owners the record names; a function is its
+//! own. A case's journey is its mask, and its size is
 //! how many regions it entered, so "the smallest journey" means the case that
 //! did the least besides.
 //!
@@ -14,7 +14,7 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::journey_read::Journey;
@@ -41,6 +41,9 @@ pub(crate) struct Bit {
     /// The function the region is written in: itself for a function, absent
     /// for a module or a region no recorded function holds.
     pub function: Option<u32>,
+    /// Whether its function is known: a region inside a function is known
+    /// only when the record names the region that holds it.
+    pub owned: bool,
 }
 
 pub(crate) struct JourneyMasks {
@@ -65,6 +68,7 @@ impl JourneyMasks {
         for module in 0..journey.modules() {
             let from = bits.len() as u32;
             let regions = journey.regions(module)?;
+            let mut owners = Vec::with_capacity(regions.len());
             for region in &regions {
                 if region.at != bits.len() {
                     return Err("journey regions are not numbered by row".to_owned());
@@ -91,10 +95,12 @@ impl JourneyMasks {
                     source: region.source,
                     called: region.called,
                     function: None,
+                    owned: shape != Shape::Inner || region.owner.is_some(),
                 });
+                owners.push(region.owner);
             }
             let to = bits.len() as u32;
-            enclose(&mut bits[from as usize..to as usize], from);
+            enclose(&mut bits[from as usize..to as usize], from, &owners)?;
             rows.push((from, to));
         }
         Ok(JourneyMasks { journey, bits, rows, sets: HashMap::new(), sizes: None })
@@ -158,6 +164,60 @@ impl JourneyMasks {
         Ok(masks)
     }
 
+    /// The cases split into those that entered the same regions, each split in
+    /// recording order. `class` names the split each case starts in: two cases of
+    /// different classes are never together.
+    ///
+    /// The classes are refined by one set of cases at a time, so no case's regions
+    /// are ever listed.
+    pub fn alike(&mut self, cases: &[u32], class: impl Fn(u32) -> u32) -> Result<Vec<Vec<u32>>, String> {
+        const ABSENT: u32 = u32::MAX;
+        let mut held = vec![ABSENT; self.journey.tests()];
+        let mut size: Vec<u32> = Vec::new();
+        for &case in cases {
+            let at = class(case);
+            held[case as usize] = at;
+            if size.len() <= at as usize {
+                size.resize(at as usize + 1, 0);
+            }
+            size[at as usize] += 1;
+        }
+        let sets: HashSet<u32> = self.bits.iter().filter(|bit| bit.shape != Shape::Module).map(|bit| bit.called).collect();
+        for set in sets {
+            let members = self.members(set)?;
+            let mut met: HashMap<u32, u32> = HashMap::new();
+            for &case in members.iter() {
+                if let Some(&at) = held.get(case as usize).filter(|&&at| at != ABSENT) {
+                    *met.entry(at).or_default() += 1;
+                }
+            }
+            // A class the set holds whole is not split by it; any other gives its members in the set a class of their own.
+            let mut moved: HashMap<u32, u32> = HashMap::new();
+            for (at, count) in met {
+                if count < size[at as usize] {
+                    size[at as usize] -= count;
+                    moved.insert(at, size.len() as u32);
+                    size.push(count);
+                }
+            }
+            if moved.is_empty() {
+                continue;
+            }
+            for &case in members.iter() {
+                if let Some(to) = held.get(case as usize).and_then(|at| moved.get(at)) {
+                    held[case as usize] = *to;
+                }
+            }
+        }
+        let mut split: HashMap<u32, Vec<u32>> = HashMap::new();
+        for &case in cases {
+            split.entry(held[case as usize]).or_default().push(case);
+        }
+        let mut split: Vec<Vec<u32>> = split.into_values().collect();
+        split.sort_unstable();
+        Ok(split)
+    }
+
     /// The innermost recorded function of `file` whose span holds `line`.
     pub fn function_at(&self, file: &str, line: u32) -> Result<Option<u32>, String> {
         let Some(module) = self.journey.module_of(file)? else { return Ok(None) };
@@ -173,7 +233,9 @@ impl JourneyMasks {
     /// The source regions of module `module` holding `line` that hold no other
     /// that does: what a case entered when it ran the line. Two regions of one
     /// span do not nest, save a function and its own one-line guard; two that
-    /// meet on the line are both innermost. `passedAt` reads "ran" by this rule.
+    /// meet on the line are both innermost, and so are a function and a guard
+    /// a record naming no owners leaves in no function. `passedAt` reads "ran"
+    /// by this rule.
     pub fn innermost_at(&self, module: usize, line: u32) -> Vec<u32> {
         let (from, to) = self.rows[module];
         let holding: Vec<u32> = (from..to)
@@ -230,25 +292,31 @@ impl JourneyMasks {
     }
 }
 
-/// Give each region of one module the function it is written in.
-fn enclose(bits: &mut [Bit], from: u32) {
-    let functions: Vec<(u32, u32, u32)> = bits
-        .iter()
-        .enumerate()
-        .filter(|(_, bit)| bit.shape == Shape::Function)
-        .map(|(at, bit)| (bit.start, bit.end, from + at as u32))
-        .collect();
-    for (at, bit) in bits.iter_mut().enumerate() {
-        bit.function = match bit.shape {
+/// Give each region of one module the function it is written in: the nearest
+/// function up the owners the record names, each before its region, so one
+/// pass in row order has every owner's answer first. A region with no owner —
+/// code at the top of the module, or any region of a record that names no
+/// owners — is written in none.
+fn enclose(bits: &mut [Bit], from: u32, owners: &[Option<u32>]) -> Result<(), String> {
+    for at in 0..bits.len() {
+        bits[at].function = match bits[at].shape {
             Shape::Module => None,
             Shape::Function => Some(from + at as u32),
-            Shape::Inner => functions
-                .iter()
-                .filter(|(start, end, _)| *start <= bit.start && bit.start <= *end)
-                .min_by_key(|(start, end, row)| (end - start, *row))
-                .map(|(_, _, row)| *row),
+            Shape::Inner => match owners[at] {
+                None => None,
+                Some(owner) if owner as usize >= at => return Err("journey names an owner after its region".to_owned()),
+                Some(owner) => bits[owner as usize].function,
+            },
         };
     }
+    Ok(())
+}
+
+/// Whether a region `entered_by` of the `suite` cases entered is structure:
+/// more than half of them entered it, so entering it tells one case from
+/// another by nothing.
+pub(crate) fn is_structural(entered_by: usize, suite: usize) -> bool {
+    entered_by * 2 > suite
 }
 
 /// How much two ascending masks share, over the larger of them.
@@ -274,4 +342,4 @@ pub(crate) fn overlap(left: &[u32], right: &[u32]) -> f64 {
 
 #[cfg(test)]
 #[path = "journey_masks_tests.rs"]
-mod tests;
+pub(crate) mod tests;

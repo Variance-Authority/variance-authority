@@ -1,14 +1,17 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { recordedAttempts } from './recorded-attempts.js';
-import { encodeRecordedAttempts, type RecordedAttempt } from './test-selection/attempts-record.js';
+import { recordedAttempts, retriedIn } from './recorded-attempts.js';
+import type { RecordedAttempt } from './test-selection/attempts-record.js';
+import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
+import { encodeReadings } from './test-selection/__fixtures__/readings.js';
 import { withCaseSections } from './test-selection/case-record.js';
 import { commitRunsFile } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { encodeExecutionIndex } from './test-selection/execution-format.js';
+import { encodeAsSetExecutionIndex } from './test-selection/execution-set-format.js';
 import { encodeTestCoverage } from './test-selection/format.js';
 import { testCoverageFile } from './test-selection/record-location.js';
 import type { ExecutionIndex } from './test-selection/index.js';
@@ -45,13 +48,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function record(attempts?: readonly RecordedAttempt[], cases: ExecutionIndex | null = CASES, suite?: string): string {
+function record(attempts?: readonly RecordedAttempt[] | Uint8Array, cases: ExecutionIndex | null = CASES, suite?: string): string {
   const at = testCoverageFile(root, { suite });
   mkdirSync(dirname(at), { recursive: true });
   const bytes = encodeTestCoverage({ version: 3, instrumentation: 'fixture-instrumentation', commit: COMMIT, tests: [], modules: [] });
   writeFileSync(at, cases === null ? bytes : withCaseSections(bytes, {
     index: encodeExecutionIndex(cases),
-    ...(attempts === undefined ? {} : { attempts: encodeRecordedAttempts(attempts) }),
+    ...(attempts === undefined ? {} : { attempts: attempts instanceof Uint8Array ? attempts : attemptsSection(attempts, cases.tests.map((test) => test.id)) }),
   }));
   writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest: LANDED, runs: 1, landings: [] }));
   return at;
@@ -59,7 +62,7 @@ function record(attempts?: readonly RecordedAttempt[], cases: ExecutionIndex | n
 
 describe('the recorded cases whose attempts ended differently', () => {
   it('lists a case that failed and then passed with each attempt, its limit and the record it was read from', () => {
-    const at = record([failed('a', 1), passed('a', 2), failed('b', 1), failed('b', 2)]);
+    const at = record([failed('a', 1), passed('a', 2), failed('b', 1), failed('b', 2), passed('c', 1)]);
 
     expect(recordedAttempts(root, 10)).toEqual([{
       recording: at,
@@ -96,8 +99,8 @@ describe('the recorded cases whose attempts ended differently', () => {
     expect(recordedAttempts(root, 10)[0]).toMatchObject({ differed: [{ name: 'pays > twice', attempts: [{ attempt: 2 }] }], differing: 1, retried: 1 });
   });
 
-  it('answers with no case for a run that kept attempts and retried none', () => {
-    record([]);
+  it('answers with no case for a run that kept attempts and retried none, each case ended once', () => {
+    record([failed('b', 1), passed('c', 1)]);
 
     expect(recordedAttempts(root, 10)[0]).toMatchObject({ differed: [], differing: 0, retried: 0, cases: 3 });
   });
@@ -130,9 +133,107 @@ describe('the recorded cases whose attempts ended differently', () => {
     ]);
   });
 
-  it('refuses attempts that name a case the index does not hold', () => {
-    record([failed('z', 1), passed('z', 2)]);
+  it('reads attempts laid over another case index as not kept, never as another case\'s', () => {
+    record(attemptsSection([failed('z', 1), passed('z', 2)], ['z']));
 
-    expect(recordedAttempts(root, 10)[0]).toMatchObject({ unread: expect.stringContaining('names a case the record does not hold: z') });
+    expect(recordedAttempts(root, 10)[0]).toMatchObject({ unkept: true });
+  });
+
+  it('reads a section of the layout before this one as not kept, never as unread', () => {
+    record(Buffer.from(`${JSON.stringify({ version: 1, attempts: [failed('a', 1), passed('a', 2)] })}\n`));
+
+    expect(recordedAttempts(root, 10)[0]).toMatchObject({ unkept: true });
+  });
+
+  it('gives no retried cases of a record whose section this build does not read, as of one that kept none', () => {
+    const v1 = record(Buffer.from(`${JSON.stringify({ version: 1, attempts: [failed('a', 1), passed('a', 2)] })}\n`));
+
+    expect(retriedIn(readFileSync(v1))).toBeUndefined();
+  });
+});
+
+describe('the recorded cases that passed in one run and threw in another over the same code', () => {
+  /** A readings section keeping of each case one run per entry of `stopped`, each crossing nothing. */
+  function readingsOf(kept: Readonly<Record<string, readonly boolean[]>>): Buffer {
+    const text = (value: string) => [value.length, ...Buffer.from(value)];
+    const ids = Object.keys(kept).sort();
+    const own = (stopped: readonly boolean[]) => [0, stopped.length, ...stopped.flatMap((one) => [1, (one ? 3 : 1) | 4, 0])];
+    return Buffer.from([ids.length, ...ids.flatMap((id) => [0, ...text(id), own(kept[id]!).length, ...own(kept[id]!)]), 0]);
+  }
+  function recordWithReadings(kept: Readonly<Record<string, readonly boolean[]>>, attempts?: readonly RecordedAttempt[]): void {
+    const at = testCoverageFile(root);
+    mkdirSync(dirname(at), { recursive: true });
+    const bytes = encodeTestCoverage({ version: 3, instrumentation: 'fixture-instrumentation', commit: COMMIT, tests: [], modules: [] });
+    writeFileSync(at, withCaseSections(bytes, {
+      index: encodeAsSetExecutionIndex(CASES),
+      readings: readingsOf(kept),
+      ...(attempts === undefined ? {} : { attempts: attemptsSection(attempts, CASES.tests.map((test) => test.id)) }),
+    }));
+    writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest: LANDED, runs: 2, landings: [] }));
+  }
+
+  it('lists a case whose readings hold both ends with how many runs read each', () => {
+    recordWithReadings({ a: [false, true, true], b: [false, false] });
+
+    expect(recordedAttempts(root, 10)[0]).toMatchObject({ ranBothWays: [{ file: 'test/a.test.ts', name: 'pays > twice', passed: 1, threw: 2 }], ranBothWaysTotal: 1 });
+  });
+
+  it('lists a case once when its attempts ended differently and its readings did too', () => {
+    recordWithReadings({ a: [false, true] }, [failed('a', 1), passed('a', 2)]);
+
+    expect(recordedAttempts(root, 10)[0]).toMatchObject({ differing: 1, ranBothWays: [], ranBothWaysTotal: 0 });
+  });
+
+  it('lists a case run once each way apart from one whose attempts differed while its runs agreed', () => {
+    recordWithReadings({ a: [false, false], b: [false, true], c: [false] }, [failed('a', 1), passed('a', 2)]);
+
+    expect(recordedAttempts(root, 10)[0]).toMatchObject({
+      differing: 1,
+      ranBothWays: [{ file: 'test/a.test.ts', name: 'never pays', passed: 1, threw: 1 }],
+      ranBothWaysTotal: 1,
+    });
+  });
+
+  it('compares the attempts of a case that failed and then passed, naming what only the failed one reached', () => {
+    const cache = ['src/stock.ts', 'fromCache', 'fromCache', 1, 3, null] as const;
+    const warehouse = ['src/stock.ts', 'fromWarehouse', 'fromWarehouse', 6, 8, null] as const;
+    const at = record([failed('a', 1), passed('a', 2)]);
+    writeFileSync(at, withCaseSections(encodeTestCoverage({ version: 3, instrumentation: 'fixture-instrumentation', commit: COMMIT, tests: [], modules: [] }), {
+      index: encodeAsSetExecutionIndex(CASES),
+      attempts: attemptsSection([failed('a', 1), passed('a', 2)], CASES.tests.map((test) => test.id)),
+      readings: encodeReadings([['a', [{ count: 1, stopped: false, regions: [warehouse] }, { count: 1, stopped: true, regions: [cache] }]]], []),
+    }));
+
+    const [{ differed }] = recordedAttempts(root, 10) as [{ differed: readonly { compared?: unknown }[] }];
+    expect(differed[0]!.compared).toMatchObject({
+      passed: 1,
+      threw: 1,
+      onlyThrew: [{ file: 'src/stock.ts', name: 'fromCache', startLine: 1 }],
+      onlyPassed: [{ file: 'src/stock.ts', name: 'fromWarehouse', startLine: 6 }],
+    });
+  });
+
+  it('compares nothing of a retried case the record keeps no attempt readings of', () => {
+    record([failed('a', 1), passed('a', 2)]);
+
+    const [{ differed }] = recordedAttempts(root, 10) as [{ differed: readonly object[] }];
+    expect(differed[0]).not.toHaveProperty('compared');
+  });
+
+  it('lists a case run both ways whose attempts differed too when the limit leaves it out of the attempts', () => {
+    recordWithReadings({ a: [false, true], b: [false, true] }, [failed('a', 1), passed('a', 2), failed('b', 1), passed('b', 2)]);
+
+    const [answer] = recordedAttempts(root, 1);
+    const shown = answer && 'differed' in answer ? answer.differed?.map(({ name }) => name) : undefined;
+    expect(shown).toHaveLength(1);
+    expect(answer).toMatchObject({ differing: 2, ranBothWaysTotal: 1 });
+    expect(answer && 'ranBothWays' in answer ? answer.ranBothWays?.map(({ name }) => name) : undefined)
+      .toEqual(CASES.tests.filter((test) => test.id !== 'c').map((test) => test.name).filter((name) => !shown!.includes(name)));
+  });
+
+  it('says nothing of runs where the record keeps no readings', () => {
+    record([failed('a', 1), passed('a', 2)]);
+
+    expect(recordedAttempts(root, 10)[0]).not.toHaveProperty('ranBothWays');
   });
 });

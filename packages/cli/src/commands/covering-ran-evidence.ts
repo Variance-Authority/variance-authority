@@ -123,7 +123,8 @@ export async function evidenceOf(runs: readonly TestPlace[], held: ReadonlyMap<s
   if (repository !== undefined) {
     const under = relative(await realpath(repository), await realpath(root));
     const repoPath = (file: string): string => (under === '' ? file : join(under, file).split(sep).join('/'));
-    const commits = [...new Set([...placed.flatMap((run) => run.commit ?? []), ...(question.at ?? [])])];
+    // A commit asked besides the runs' is one their texts are told against, so with no run placed it is not read.
+    const commits = [...new Set([...placed.flatMap((run) => run.commit ?? []), ...(placed.length === 0 ? [] : question.at ?? [])])];
     const named = readBlobsAt(repository, new Map(commits.map((commit) => [commit, files.map(repoPath)])));
     const toRead = (commit: string): string[] => files.filter((file) => {
       const name = named.texts.get(commit)?.get(repoPath(file));

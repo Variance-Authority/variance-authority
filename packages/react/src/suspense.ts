@@ -7,6 +7,7 @@ import {
   isOwnerFrame,
   type Fiber,
 } from './fiber.js';
+import { mountedOf } from './identity.js';
 import { debugOwnerName, fiberComponentName } from './names.js';
 
 /**
@@ -289,24 +290,13 @@ function collectFrom(
   }
 }
 
-// Which boundary a description is of, for a reader comparing two reads: React
-// swaps a fiber with its alternate on every commit, so both carry one number.
-const fiberIds = new WeakMap<Fiber, number>();
+// Which boundary a description is of, for a reader comparing two reads.
 const boundaryIds = new WeakMap<SuspenseBoundary, number>();
-let lastId = 0;
 
 /** The boundary a description read, the same number on every read while it stays mounted. Internal to the package. */
 export function boundaryId(boundary: SuspenseBoundary): number {
   // Every description is made by `describe`, which numbers it before handing it out.
   return boundaryIds.get(boundary) as number;
-}
-
-function idOf(fiber: Fiber): number {
-  const alternate = fiber.alternate ?? null;
-  const id = fiberIds.get(fiber) ?? (alternate === null ? undefined : fiberIds.get(alternate)) ?? (lastId += 1);
-  fiberIds.set(fiber, id);
-  if (alternate !== null) fiberIds.set(alternate, id);
-  return id;
 }
 
 function describe(fiber: Fiber, depth: number): SuspenseBoundary {
@@ -323,7 +313,7 @@ function describe(fiber: Fiber, depth: number): SuspenseBoundary {
 
   if (createdBy !== null) boundary.createdBy = createdBy;
   if (fiber.key !== null) boundary.key = fiber.key;
-  boundaryIds.set(boundary, idOf(fiber));
+  boundaryIds.set(boundary, mountedOf(fiber).id);
 
   return boundary;
 }

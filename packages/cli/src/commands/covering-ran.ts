@@ -13,24 +13,22 @@ import {
   assumedOf,
   coveringTestsInFile,
   functionsUnder,
-  lastRunsOf,
   overwrittenIn,
   ranOver,
   readsTheSnapshot,
   testPlaces,
-  type CasesLastRan,
   type ExecutionIndex,
   type ExecutionTest,
-  type NotHeld,
   type Placement,
-  type TestPlace,
 } from '@variance-authority/sense/test-selection';
 import type { RunsRead } from './record-runs.js';
-import { evidenceOf, kindsAt, regionVerdict, type Evidence, type Region } from './covering-ran-evidence.js';
+import { evidenceOf, kindsAt, type Evidence, type Region } from './covering-ran-evidence.js';
+import { standsOf, unitsOf, verdictOf, type Bases, type Judged, type Unit } from './covering-ran-stands.js';
 import { listedIn } from './covering-where.js';
 import type { CoveringTarget } from './covering.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
-import { heldTexts, namesOf, type Names } from './covering-ran-names.js';
+import { heldTexts, namesOf, textNames, type Names } from './covering-ran-names.js';
+import type { RowsCut } from './record-rows-text.js';
 
 /** When the runs a stand's test files last ran in landed, and how many there were when the record says. */
 export interface Landed {
@@ -73,11 +71,14 @@ export interface RanStand {
   /**
    * `held` when they ran over the asked text of every file they are judged
    * on, `other` when they ran over another text of the files in `other`, or
-   * over none of those in `absent`, which did not exist where they ran. Absent
-   * when no text was held to compare, or when neither is so of any file and
-   * `unknown` says why.
+   * over none of those in `absent`, which did not exist where they ran, and,
+   * under `--since`, `base` when neither and they ran over the diff's base
+   * text of the files in `base`. Absent when no text was held to compare, or
+   * when none is so of any file and `unknown` says why.
    */
-  readonly text?: 'held' | 'other';
+  readonly text?: 'held' | 'base' | 'other';
+  /** Under `--since`: the changed files they ran over the text of the diff's base of, which is not another text. */
+  readonly base?: readonly string[];
   readonly other?: readonly string[];
   readonly absent?: readonly string[];
   /** When not every file they are judged on holds the text they ran over: those that do. */
@@ -155,6 +156,8 @@ export interface RanQuestion {
   readonly snapshot: string | undefined;
   /** The commit the snapshot names, absent for one of a run outside a checkout. */
   readonly at: string | undefined;
+  /** Under `--since`, the commit the diff starts from: a run over a changed file's text there ran over the base, not another text. */
+  readonly base?: string;
   readonly runs: RunsRead;
   /** The asked file's text, from `--text` or disk, under a question about one file; absent when none is held. */
   readonly held?: string;
@@ -258,13 +261,14 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
   // Under `--since` a test file that read a changed file only as a precondition is judged on it as one.
   const holding = answer.changed === undefined || held.size === 0 ? undefined : heldAsPrecondition(snapshot, [...held.keys()], held);
   const readers = readersOf(answer, { tests, named, index: question.index, holding });
-  const { names, rows } = held.size === 0 ? { names: new Map(), rows: new Map() } : await namesOf(question, snapshot, held);
+  const { names, rows, cuts } = held.size === 0 ? { names: new Map(), rows: new Map(), cuts: new Map() } : await namesOf(question, snapshot, held);
   const judged = (test: string): Judged => new Map([...held].flatMap(([file, text]) => {
     const as = readers.get(test)?.get(file);
     return as === undefined ? [] : [[file, { text, names: names.get(file)!, precondition: as === 'precondition' }] as const];
   }));
   const writers = writing === undefined ? [] : writing.tests.flatMap((test) => unitsOf(places.get(test)!, test, writing.cases.get(test)));
   const byName = new Map([...names].flatMap(([file, one]) => ('unknown' in one ? [] : [[file, one] as const])));
+  const { base } = question;
   const evidence = held.size === 0
     ? undefined
     : await evidenceOf([...units, ...writers].flatMap((unit) => unit.runs), byName, {
@@ -275,10 +279,12 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
       region: region !== undefined,
       placement: question.placement,
       ranOther: question.ranOther ?? holding?.ranOther,
+      ...(base === undefined ? {} : { at: [base] }),
       rows,
       texts: new Map([...held].filter(([file]) => byName.has(file))),
     });
-  const stands = standsOf(units, (unit) => (evidence === undefined ? {} : verdictOf(unit, judged(unit.test), held.size, evidence, region)));
+  const bases = evidence === undefined || base === undefined ? undefined : basesAt(evidence, base, cuts, held, holding === undefined ? undefined : snapshot);
+  const stands = standsOf(units, (unit) => (evidence === undefined ? {} : verdictOf(unit, judged(unit.test), held.size, evidence, region, bases)));
   // Oldest first, by when their runs first landed; a stand the record holds no time for comes first.
   stands.sort((one, other) => codeUnitOrder(one.landed?.first ?? '', other.landed?.first ?? ''));
   const ran = { stands, ...(assumed === undefined ? {} : { assumed }), ...(unheld.length === 0 ? {} : { unheld }), ...as };
@@ -287,6 +293,21 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
     ? undefined
     : textsHolding(writers, answer.file!, fileText, names.get(answer.file!)!, evidence);
   return { ran, ...(ranOver === undefined ? {} : { ranOver }) };
+}
+
+/**
+ * The diff's base, as the reading asks `ranOver` of it: each asked file it
+ * holds by the names the held text is told by ({@link textNames}), and, where
+ * a test file holds a changed file as a precondition of the record at
+ * `snapshot`, the test files whose row records another text than the base's,
+ * read as `heldAsPrecondition` reads them against the held text. A file whose
+ * base text was not read is the held text there.
+ */
+function basesAt(evidence: Evidence, base: string, cuts: ReadonlyMap<string, RowsCut>, held: ReadonlyMap<string, string>, snapshot: string | undefined): Bases {
+  const atBase = evidence.committed.get(base);
+  const names = new Map([...(evidence.blobs.get(base) ?? [])].map(([file, blob]) => [file, textNames(blob, cuts.get(file), atBase?.get(file))] as const));
+  const texts = new Map([...held].map(([file, text]) => [file, atBase?.get(file) ?? text] as const));
+  return { names, evidence: { ...evidence, ranOther: snapshot === undefined ? evidence.ranOther : heldAsPrecondition(snapshot, [...held.keys()], texts)?.ranOther } };
 }
 
 /**
@@ -331,9 +352,6 @@ function textsHolding(writers: readonly Unit[], file: string, text: string, name
   return (line) => places.some((place) => place({ startLine: line, endLine: line })?.moved === false) || unknown;
 }
 
-/** The asked files one test file is judged on, each with its held text, its names, and whether the test file holds it as a precondition. */
-type Judged = ReadonlyMap<string, { readonly text: string; readonly names: Names; readonly precondition: boolean }>;
-
 /**
  * The asked files each test file read, by test file, and how: the files its
  * cases are named for or that it entered, else the ones it holds as a
@@ -367,62 +385,6 @@ function readersOf(answer: RanNamed, of: {
   return readers;
 }
 
-/** Some of one test file's named cases and the runs they may have last run in (`lastRunsOf`). */
-interface Unit extends CasesLastRan {
-  readonly test: string;
-}
-
-/** The named cases of `test`, placed at `place`, grouped by the runs each last ran in: one unit when they all agree. */
-function unitsOf(place: TestPlace, test: string, cases: readonly ExecutionTest[] | undefined): readonly Unit[] {
-  return lastRunsOf(place, test, cases).map((part) => ({ test, ...part }));
-}
-
-/**
- * One stand per runs and verdict, its test files in code-unit order; a part of
- * a test file whose cases ran apart is a stand of its own. Runs are told apart
- * by what the record says of them, so test files placed alike stand together.
- */
-function standsOf(units: readonly Unit[], verdict: (unit: Unit) => Verdict): RanStand[] {
-  const together = new Map<string, { readonly runs: readonly TestPlace[]; readonly verdict: Verdict; readonly tests: string[] }>();
-  const apart: RanStand[] = [];
-  for (const unit of units) {
-    const its = verdict(unit);
-    if (unit.cases !== undefined) {
-      apart.push({ ...standOf(unit.runs, [unit.test]), cases: unit.cases, ...its });
-      continue;
-    }
-    const key = JSON.stringify([unit.runs.map((run) => [run.commit, run.assumed, run.first, run.latest, run.runs, run.texts]), its]);
-    const group = together.get(key) ?? { runs: unit.runs, verdict: its, tests: [] };
-    group.tests.push(unit.test);
-    together.set(key, group);
-  }
-  return [...[...together.values()].map((group) => ({ ...standOf(group.runs, [...new Set(group.tests)].sort(codeUnitOrder)), ...group.verdict })), ...apart];
-}
-
-/** Where and when `tests` last ran: the run that last ran their cases, and the later runs in part that may have. */
-function standOf(runs: readonly TestPlace[], tests: readonly string[]): RanStand {
-  const [place, ...later] = runs as [TestPlace, ...TestPlace[]];
-  return {
-    ...commitOf(place),
-    ...(place.assumed === true ? { assumed: true as const } : {}),
-    tests,
-    ...landedOf(place),
-    ...(later.length === 0 ? {} : { partly: later.map((part) => ({ ...commitOf(part), ...landedOf(part) })) }),
-  };
-}
-
-function commitOf(place: TestPlace): { readonly commit?: string } {
-  return place.commit === undefined ? {} : { commit: place.commit };
-}
-
-function landedOf(place: TestPlace): { readonly landed?: Landed } {
-  if (place.first === undefined || place.latest === undefined) return {};
-  return { landed: { first: place.first, latest: place.latest, ...(place.runs === undefined ? {} : { runs: place.runs }) } };
-}
-
-/** The verdict of one stand: `files`, `text`, `other`, `absent`, `held`, `unknown` and `region` of {@link RanStand}. */
-type Verdict = Pick<RanStand, 'files' | 'text' | 'other' | 'absent' | 'held' | 'unknown' | 'region'>;
-
 function regionOf(answer: RanNamed, question: RanQuestion): Region {
   const target = answer.target;
   if (target === undefined) return undefined;
@@ -439,58 +401,4 @@ function regionOf(answer: RanNamed, question: RanQuestion): Region {
     const lines = placement.place(block)?.lines;
     return lines === undefined ? [] : [{ ...lines, kind: block.kind }];
   }) };
-}
-
-/**
- * One unit's verdict for each file it is judged on, its held text against the
- * text each run its cases may have last run in ran over (`ranOver`). Every
- * file is said: one whose text is not known hides no other's verdict, and none
- * hides it. `asked` is how many asked files are held, so `files` is named only
- * when the unit is judged on fewer.
- */
-function verdictOf(unit: Unit, judged: Judged, asked: number, evidence: Evidence, region: Region): Verdict {
-  if (judged.size === 0) return {};
-  const files = judged.size === asked ? {} : { files: [...judged.keys()] };
-  const same: string[] = [];
-  const other: string[] = [];
-  const absent: string[] = [];
-  const unknown: string[] = [];
-  let regional: RanStand['region'];
-  for (const [file, { text, names, precondition }] of judged) {
-    if ('unknown' in names) {
-      unknown.push(names.unknown);
-      continue;
-    }
-    const rans = unit.runs.map((run) => ranOver(run, unit.test, file, names, evidence, precondition));
-    const unread = rans.flatMap((ran) => (typeof ran === 'object' && 'unknown' in ran ? [ran.unknown] : []));
-    if (unread.length > 0) unknown.push(unread[0]!);
-    else if (rans.every((ran) => ran === 'held')) same.push(file);
-    // A later run in part that does not say which cases it ran holds some of the
-    // file's cases, so runs that ran over the asked text and runs that did not
-    // leave no text its cases ran over.
-    else if (rans.some((ran) => ran === 'held')) unknown.push(apart(file));
-    else if (rans.every((ran) => ran === 'absent')) absent.push(file);
-    else {
-      other.push(file);
-      if (judged.size !== 1) continue;
-      const overs = rans.filter((ran): ran is NotHeld => ran === 'absent' || (typeof ran === 'object' && 'text' in ran));
-      const regions = overs.map((over) => regionVerdict(region, { name: names.blob, text }, over, file, evidence));
-      regional = regions.find((one) => typeof one === 'object') ?? (regions.every((one) => one === regions[0]) ? regions[0] : { unknown: apart(file) });
-    }
-  }
-  if (same.length === judged.size) return { ...files, text: 'held' };
-  return {
-    ...files,
-    ...(other.length > 0 || absent.length > 0 ? { text: 'other' as const } : {}),
-    ...(same.length === 0 ? {} : { held: same }),
-    ...(other.length === 0 ? {} : { other }),
-    ...(absent.length === 0 ? {} : { absent }),
-    ...(regional === undefined ? {} : { region: regional }),
-    ...(unknown.length === 0 ? {} : { unknown: [...new Set(unknown)].join('; ') }),
-  };
-}
-
-/** Why a test file's runs ran over different texts of `file` leave its cases' text not known. */
-function apart(file: string): string {
-  return `its cases ran in runs over different texts of ${file}, and the runs record does not say which case ran in which`;
 }

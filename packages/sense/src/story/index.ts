@@ -9,6 +9,7 @@ export { askedForStories, storyDirectories, storyDirectory } from './directory.j
 export { STORY_VARIABLE } from './asked.js';
 export { foldSteps, PERIOD, type Step } from './fold.js';
 export { recordedStatements, type Declaration, type RecordedExplanation, type Statement } from './explain.js';
+export { armWords, lines, MOVED, movedHeading, movedText, NOTHING_SEPARATES, ONLY_PASSED, ONLY_THREW, regionText, SINGLE, unsteadyText } from './outcome-text.js';
 export { compareOutcomes, recordedReadings, type Charge, type Moved, type OutcomeComparison, type OutcomeRegion, type RecordedCase } from './outcomes.js';
 export { compareReadings, type Comparison, type Moment, type Only, type Order, type PlaceDifference, type Side, type SideSummary } from './compare.js';
 export { drawRoute, drawToldRoute, listStories, readRoute, toldModules, type Arm, type Place, type Region, type Route, type Stop, type StoryEntry, type Untaken } from './read.js';
@@ -16,5 +17,6 @@ export { pageStories, storyPageSource, type PageStories, type StoryCase } from '
 export { PAGE_STORY, type PageStory } from './page-story.js';
 export { numbered, through, window, type Gap, type Line } from './view.js';
 export { BUDGET, drawings, pick, type Drawing, type Through } from './levels.js';
-export { armStarts, drawingText, routeText, saidText, unnotedText, unresolvedText, untapedText, type Starts } from './text.js';
+export { armStarts, drawingText, gapText, routeText, SAID, saidText, spanText, unnotedText, unresolvedText, untapedText, type Starts } from './text.js';
+export { toldSpan, type Extent, type Span, type Timing } from './times.js';
 export { pageChanges, type PageChange, type PageSearch } from './changes.js';

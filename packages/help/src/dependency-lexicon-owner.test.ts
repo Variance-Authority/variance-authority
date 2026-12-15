@@ -54,7 +54,7 @@ it('counts an import for the nearest workspace above the file', async () => {
   const held = readFileSync(sites);
   put(root, { 'packages/app/nameless/package.json': JSON.stringify({ private: true }) });
   await updateSourceIndex(root);
-  expect(await refreshDependencyLexicon(root)).toMatchObject({ unchanged: false, rebuilt: false });
+  expect(await refreshDependencyLexicon(root)).toMatchObject({ outcome: 'made', rebuilt: false });
   expect(readFileSync(sites).subarray(0, held.length).equals(held)).toBe(true);
   expect(imports(root, 'packages/app/nameless/src/page.ts')).toEqual([['packages/app/nameless/package.json', 1]]);
   expect(imports(root, 'packages/app/src/deep/page.ts')).toEqual([['packages/app/package.json', 1]]);

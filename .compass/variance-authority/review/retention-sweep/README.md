@@ -21,6 +21,10 @@ is not a removal at all: how many **approvals** outlived the builds this call
 took away. An operator who cannot see what a sweep removed cannot tell a working
 retention policy from one deleting a build a day.
 
+It also leaves one fact behind: for each subject, the last removed build that had a
+picture of it. The catalog reads it to say that a picture expired, because no other
+row can.
+
 ## Depends on
 
 - [`build-store`](../build-store/README.md) — the build rows and the object keys a window covers
@@ -50,6 +54,7 @@ question, not this window's.
 - `packages/tribunal/src/review.ts` — `sweep`: the cutoff, the object deletions
   before the row deletions, the per-table removals, and the count of decisions
   that outlived
+- `packages/tribunal/src/subjects.ts` — `expirePictures`, the fact it leaves behind
 - `packages/tribunal/src/worker.ts` — the sweep path, which requires the deciding
   **capability** and reports rather than performing silently
 - `packages/tribunal/src/node/bin.ts`, `packages/tribunal/src/worker-entry.ts` —

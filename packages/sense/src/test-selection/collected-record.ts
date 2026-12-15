@@ -11,7 +11,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { layAttempts } from './attempts-record.js';
+import { layAttempts } from './attempts-kept.js';
 import { layerCaseIndex, openPrevious } from './case-layer.js';
 import { caseSectionsOf, withCaseSections, type CaseSections } from './case-record.js';
 import { layReadings } from './case-readings.js';
@@ -85,7 +85,7 @@ function withoutCases(sections: CaseSections, collected: ReadonlySet<string>): C
   const before = cut(sections.before);
   const cases = openPrevious(index)?.tests;
   const eyes = cases === undefined ? sections.eyes : layEyes(sections.eyes, undefined, () => cases.map((test) => test.id), []);
-  const attempts = cases === undefined ? sections.attempts : layAttempts(sections.attempts, sections.attempts === undefined ? undefined : [], () => cases.map((test) => test.id), []);
+  const attempts = cases === undefined || sections.attempts === undefined ? sections.attempts : layAttempts(sections.attempts, sections.index, [], index!);
   const readings = cases === undefined ? sections.readings : layReadings(sections.readings, index, index, new Set(cases.map((test) => test.id)));
   return {
     ...(index === undefined ? {} : { index }),

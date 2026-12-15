@@ -1,15 +1,12 @@
 # What visual review costs, and where Variance Authority cuts it
 
-A visual regression suite costs you twice: machine time for every picture it
-takes, and an engineer's time for every difference it shows. Both grow with one
-number — how many comparisons the suite makes, and how many of those it puts in
-front of a person. A screenshot tool takes every picture first and compares
-afterwards, so that number is fixed before anything clever runs.
-[Variance Authority](README.md) runs beside the tool and the tests you already
-have, and decides earlier. It runs only the specs and stories that executed the
-code you changed, settles a state whose DOM and styles are unchanged without
-painting a pixel, and when it does show you a difference, it names the
-component and the `file:line` that drew it.
+Estimate two costs separately. How many states will CI need to render?
+How many differences will someone need to review? [Variance Authority](README.md)
+can use [prior execution evidence](execution-record.md) to narrow the run
+and a matching document and renderer to skip a paint. Budget for the
+whole suite when the evidence cannot rule out any state. With
+[attribution](attribution.md), a reported difference can name a component
+and source line.
 
 ## Two bills, one count
 
@@ -50,29 +47,29 @@ flowchart LR
   end
   subgraph B["Variance Authority"]
     direction LR
-    b1["the lines you changed"] --> b2["the states that ran them"] --> b3["DOM changed?"] --> b4["paint"] --> b5["a difference named by component and line"]
+    b1["the lines you changed"] --> b2["states still in scope"] --> b3["reusable render?"] --> b4["paint"] --> b5["review with available attribution"]
   end
-  b2 -. "never ran the change" .-> s1["skipped"]
-  b3 -. "same DOM and styles" .-> s2["settled, nothing painted"]
+  b2 -. "ruled out by evidence" .-> s1["skipped"]
+  b3 -. "matching inputs" .-> s2["settled, nothing painted"]
 ```
 
 ## Cheaper to run: only what ran the change
 
 ### A recorded run knows which states touch which lines
 
-One run of your suite, with your application built with a probe, records which
-blocks of your source each spec and each story executed while it was painted. The
-record lives in the tool's cache, never in your tracked files. From then on, a branch runs the
-specs that executed the lines it changed:
+With [recording enabled](storybook.md#try-it), a Storybook run can keep
+which regions each story executed. With approved baselines, a current
+record and a local `origin/main` ref, ask which subjects the edit affects.
 
 ```bash
-variance run --since origin/main
+npm exec -- variance run --since origin/main
 ```
 
-Every other spec the record saw run to completion is skipped, and the report
-names each one with the reason. This is coverage-based test selection, and it
-answers a narrower question than an import graph can. Three stories that mount
-one component share one import graph and take three different paths through it.
+Check the reasons for any subjects left out. Missing or incomplete
+evidence can require the whole suite. When the record is sufficient,
+selection can be more precise than the import graph alone.
+For example, three stories that mount one component can share an import
+graph and take three different paths through it.
 [`variance journeys`](journeys.md) prints what the record saw: the component's
 `onClick` handler is where the three stories parted, one of them entered it and
 two never did, and one branch was entered by none of them:
@@ -85,17 +82,17 @@ app/src/components/CartCard.tsx  3 observers
   unentered  branch CartCard/empty  62-64
 ```
 
-An edit inside `onClick` reruns the one story that clicked. A dependency graph
-reruns all three, and every page that renders a cart. The last line is the half
-of the answer a graph never gives: the empty-cart branch is code no story
-entered, and the record shows you that no test covers a change there, where a
-graph would rerun the three stories and let them pass.
+In this example, the recorded paths distinguish the story that clicked
+from the other two. An import graph alone cannot. The last line shows
+that none of the recorded stories entered the empty-cart branch. Add a
+case for that path before relying on the suite to detect a regression
+there.
 
 The record is not a second thing to maintain. The probe is a plugin in the
 build your tests already run against. Recorded runs on your main branch keep the
 record current, and CI carries it between jobs in
-[one cache step](cache.md#in-ci). Record the whole suite on every commit to main
-and the record is never more than one commit behind the branch it answers for.
+[one cache step](cache.md#in-ci). Check the recorded commit against the
+branch before assuming the record is current.
 
 The same record narrows unit suites too, and that is where it has been measured
 on public projects. A one-line edit, on unmodified forks of
@@ -114,9 +111,16 @@ xychart-beta horizontal
   bar [201, 197, 6, 168, 149, 10]
 ```
 
-Recording cost those suites at most 16% of their run time, where classic
-coverage on the same suites costs 34% to 36%. Over sixty real commits, 57% of Zod's test file
-runs and 93% of TanStack Query's were skipped. A unit
+On a suite of about three minutes, Variance Authority's own unit suite of 1,236
+test files, recording at the default precision takes the whole run to 1.065×,
+the median of three alternating rounds on an Apple M4 Max, Node 24, timing
+`yarn vitest run` against
+`yarn vitest run --config tools/uninstrumented.config.mts`. Zod and TanStack
+Query are short suites of about ten seconds: recording cost them nothing
+measurable and 1.16×, where classic coverage costs 1.36× and 1.34×, and on
+TanStack Query the transform that places the probes is most of the difference.
+Over sixty real
+commits, 57% of Zod's test file runs and 93% of TanStack Query's were skipped. A unit
 test is the cheap case: a visual state costs a navigation and a paint, so each
 one skipped saves more, and your first run with `--since` counts its own skips.
 
@@ -148,21 +152,20 @@ xychart-beta horizontal
   bar [3.0, 54.0]
 ```
 
-When the document matches the one the baseline was painted from, painting it
-again would reproduce the baseline, so nothing is painted. Only states whose
-DOM, styles or resources changed pay for a raster, and those are painted into
-[one browser kept open](better-tests.md#faster-dont-surrender-to-workarounds)
-for the whole run rather than one started per capture.
+A matching document digest and compatible renderer inputs can save a
+paint. A change to the recipe or machine can require another paint even
+when the markup is identical. The renderer can reuse
+[one browser](better-tests.md#faster-dont-surrender-to-workarounds) over
+the run.
 Canvas, WebGL and video draw outside the document; a state built on one is
 captured as a screenshot and pays for its picture every run.
 
 ## Easier to keep: each difference arrives answered
 
-The review bill is paid in decisions, and a decision is expensive when you
-cannot tell what you are looking at. A pixel diff says how many pixels changed;
-a person then opens the image to find out what that means. Variance Authority
-traces each changed region to the element that painted it, the component that
-rendered it, and the line that wrote it:
+A reviewer needs to know what changed and where to look. If the capture
+has ownership information and the build supplies a source location,
+[attribution](attribution.md) can identify the component and line behind
+a changed region. For example, a report can point directly to the control.
 
 > **this region, inside `Toggle`, in `main → region "Todos" → list item 2 of 3`,
 > written at `examples/todomvc/src/ds/components.tsx:107`.**

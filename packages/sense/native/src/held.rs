@@ -37,6 +37,8 @@ pub struct HeldRequest {
     guessed: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     item: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    binds: bool,
     /// `republishes` in `read.rs`; absent is an import, as JavaScript writes none for one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     republishes: bool,
@@ -84,12 +86,16 @@ pub struct HeldSymbol {
     kind: String,
     #[serde(default)]
     line: u32,
+    #[serde(default, rename = "endLine")]
+    end_line: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     signature: Option<HeldSpan>,
     #[serde(skip_serializing_if = "Option::is_none")]
     doc: Option<HeldSpan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reach: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    supertypes: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -98,6 +104,8 @@ pub struct HeldNested {
     kind: String,
     #[serde(default)]
     line: u32,
+    #[serde(default, rename = "endLine")]
+    end_line: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     signature: Option<HeldSpan>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -131,7 +139,11 @@ pub struct HeldMember {
 pub struct HeldMemberDeclaration {
     name: String,
     #[serde(default)]
+    kind: String,
+    #[serde(default)]
     line: u32,
+    #[serde(default, rename = "endLine")]
+    end_line: u32,
     #[serde(default)]
     on: String,
     #[serde(default)]
@@ -242,12 +254,14 @@ impl ParseRow for HeldParse {
         for symbol in &self.symbols {
             values.insert(&symbol.name);
             values.insert(&symbol.kind);
+            values.extend(symbol.supertypes.iter().map(String::as_str));
         }
         values.extend(self.mocks.minus.iter().map(String::as_str));
         values.extend(self.mocks.plus.iter().map(String::as_str));
         values.extend(self.members.iter().map(|member| member.name.as_str()));
         for declared in &self.member_declarations {
             values.insert(&declared.name);
+            values.insert(&declared.kind);
             values.insert(&declared.on);
         }
         for used in &self.member_uses {
@@ -278,7 +292,7 @@ impl ParseRow for HeldParse {
                 id(&request.value),
                 id(&request.kind),
                 request.line,
-                crate::parse_columns::request_flags(request.guessed, request.item),
+                crate::parse_columns::request_flags(request.guessed, request.item, request.binds),
                 request.republishes,
                 request.bindings.iter().map(|binding| {
                     (id(&binding.imported), id(&binding.local), binding.type_only, binding.line)
@@ -298,7 +312,7 @@ impl ParseRow for HeldParse {
             );
         }
         for symbol in &self.symbols {
-            into.symbol(id(&symbol.name), id(&symbol.kind), symbol.line, span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach.as_deref()));
+            into.symbol(id(&symbol.name), id(&symbol.kind), (symbol.line, symbol.end_line), span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach.as_deref()), symbol.supertypes.iter().map(|name| id(name)));
         }
         for name in self.declares.iter().flatten() {
             into.declare(id(name));
@@ -308,7 +322,7 @@ impl ParseRow for HeldParse {
             into.member(member.request, id(&member.name), member.line, member.through_default);
         }
         for declared in &self.member_declarations {
-            into.member_declaration(id(&declared.name), declared.line, id(&declared.on), span(&declared.doc), declared.line_text.as_deref());
+            into.member_declaration(id(&declared.name), id(&declared.kind), (declared.line, declared.end_line), id(&declared.on), span(&declared.doc), declared.line_text.as_deref());
         }
         for used in &self.member_uses {
             into.member_use(id(&used.name), used.line, id(&used.of), id(&used.how));
@@ -318,7 +332,7 @@ impl ParseRow for HeldParse {
         }
         for nested in &self.nested {
             let holder = strings.optional(nested.holder.as_deref());
-            into.nested(id(&nested.name), id(&nested.kind), nested.line, span(&nested.signature), span(&nested.doc), holder, nested.holder_line);
+            into.nested(id(&nested.name), id(&nested.kind), (nested.line, nested.end_line), span(&nested.signature), span(&nested.doc), holder, nested.holder_line);
         }
         for read in &self.binding_members {
             into.binding_member(read.request, id(&read.binding), read.within.iter().map(|name| id(name)), id(&read.name), read.line);

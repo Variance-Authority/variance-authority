@@ -201,6 +201,8 @@ describe('coverage counted from the tests near the code they ran', () => {
     expect(answer.out).toMatch(/^ {2}libs\/ui\s+4\s+50\.0%\s+25\.0%\s+25\.0%\s+50\.0%\s+25\.0%\s+libs\/specs 1$/mu);
     // What ran outside the band is not what nothing ran, so the last part says which it is.
     expect(answer.out).toMatch(/^\s+regions\s+coverage\s+own\s+consumers only\s+not in band\s+unit\s+by$/mu);
+    // The button ran only from two hops, so the band names it as the file behind `not in band`.
+    expect(answer.out).toMatch(/^what no test in the band ran, by file\n {2}libs\/ui\/\s+2\n {4}src\/button\/button\.ts\s+2$/mu);
   });
 
   it('gives a program the band beside the counts it narrowed, and no comparison over a base it was not measured on', async () => {

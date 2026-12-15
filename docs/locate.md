@@ -17,8 +17,8 @@ description: *the footer with the filter chips*, *the toggle that marks a todo
 done*, *the thing that uses the accent token*. Search turns that description
 into ids. It does not grep your source, and it is not a code search tool.
 
-New here? Start with [your first run](start.md). The CLI is a devDependency, so
-every invocation below runs through your package manager:
+Start with a [CLI run](start.md#run-the-first-review-loop) and its saved
+report. The commands below use the CLI installed in your project.
 
 ```bash
 npm install --save-dev @variance-authority/cli
@@ -40,11 +40,10 @@ npm install --save-dev @variance-authority/cli
 
 ## What you need
 
-**One run, with nothing extra switched on.** `variance run` renders your
-subjects and compares them against their baselines; a run that read the markup,
-the CSS that applied and the component boundaries writes the record search
-reads. Every question below is asked against the report that run left behind —
-there is no index to build and no service to start.
+Start with a [saved CLI report](information.md#the-named-evidence-producers).
+You can search its recorded terms without a running service. The optional
+[`--from` and `--to` filters](#ask-it-from-the-checkout) also need the
+checkout that produced the report.
 
 Which words you can search in is decided by which readings that run took. Every
 answer lists the fields it read and the fields it did not:
@@ -52,27 +51,19 @@ answer lists the fields it read and the fields it did not:
 | you get these words | when the run took |
 |---|---|
 | ids | any run — always there |
-| components, creators, the example | any run that read the markup; empty on a suite that is not React |
-| accessible names, visible text, roles | a reading of the accessibility tree and the text on the page |
+| components, creators, the example | a capture with the corresponding ownership information |
+| accessible names, visible text, roles | a semantic reading of the markup and text. A separate comparison of browser accessibility trees is optional. |
 | the regions a subject covered | an [execution journal](journeys.md) — a record of which source regions each test ran through |
 | declaring files | a [source index](source-index.md) — the map from a component to the files that declare it |
 | custom properties | the CSS cascade those boundaries resolved through |
 
-**Search has only your ids, and prints that, on a run that read no markup:**
+A raster-only capture has no markup. If the header lists only ids, a miss
+says nothing about text or components. Ephemeral runs can keep searchable
+terms in a saved report even though they keep no approved baseline.
 
-- **A raster-only capture.** It is an image with no markup behind it.
-- **A run under ephemeral retention whose collector gives only images.**
-  Ephemeral retention renders the baseline inside the run and keeps nothing
-  once the run ends. When its collector also reads the markup, the run writes
-  the same words as any other run.
-
-On either one the answer prints that it indexed subject ids and nothing else, so
-a miss is not a miss on names, text or components — none of those was searched.
-
-**A suite built on something other than React** is searched on everything but
-the component words. Its markup gives accessible names, visible text and roles.
-It leaves no boundaries, so `components`, `createdBy`, `example` and `tokens`
-are read and empty.
+Check each field the header lists. A suite can record visible text and
+roles without React owners. A build can also keep component names while
+omitting the exact source location.
 
 Absent is not empty — see [three answers that look
 alike](#three-answers-that-look-alike).
@@ -82,7 +73,7 @@ alike](#three-answers-that-look-alike).
 Hand the description over as it stands:
 
 ```bash
-variance ask locate --query "footer chips"
+npm exec -- variance ask locate --query "footer chips"
 ```
 
 ```text
@@ -193,7 +184,7 @@ Most of the time you have one: it is open in front of you, or the ticket names
 it, or a stack trace just handed it to you. Paste it.
 
 ```bash
-variance ask locate --query "the contract warning" --from "app/dispatch/page.tsx"
+npm exec -- variance ask locate --query "the contract warning" --from "app/dispatch/page.tsx"
 ```
 
 ```text
@@ -268,7 +259,7 @@ the screens that show it. Name it as `--to` and the walk runs against the
 imports.
 
 ```bash
-variance ask locate --query "settings page" --to "components/user-select.tsx"
+npm exec -- variance ask locate --query "settings page" --to "components/user-select.tsx"
 ```
 
 A file is in that scope when it *reaches* what you named, at any depth — the
@@ -310,7 +301,9 @@ thing. It is a coordinate you already have, so it is matched literally:
 - **A start point that names nothing is refused**, and nothing is searched. No
   answer is ever given from outside it: falling back to the rest of the suite
   would answer a question you did not ask, out of the files you ruled out — and
-  would do it while printing a confident top hit.
+  would do it while printing a confident top hit. A `grep` of the workspace that
+  is given one start point alone refuses it too, and where a folder around that
+  path holds a match, its first line names the nearest and lists its matches.
 
 Several paths are several entry points, and they are taken together rather than
 intersected: two areas of an application have very nearly no files in common, so
@@ -332,7 +325,7 @@ A start point narrows a relation question the same way, where it is removing
 surfaces before any of them is read:
 
 ```bash
-variance ask locate --query "warning" --under "Carrier field" --from "app/dispatch/"
+npm exec -- variance ask locate --query "warning" --under "Carrier field" --from "app/dispatch/"
 ```
 
 Over MCP all of it is one call: `variance_locate {query, under, on, from, to}`.
@@ -348,7 +341,7 @@ where the warning sits *above* the field matches equally well.
 Name each of the three separately and the arrangement is read instead:
 
 ```bash
-variance ask locate --query "warning" --under "Carrier" --on "dispatch drawer"
+npm exec -- variance ask locate --query "warning" --under "Carrier" --on "dispatch drawer"
 ```
 
 ```text

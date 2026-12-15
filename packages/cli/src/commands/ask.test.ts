@@ -1,16 +1,17 @@
+import { execFileSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { RenderIdentity } from '@variance-authority/core/format';
 import type { VantageState } from '@variance-authority/vantage';
 import type { VantageReading } from '@variance-authority/vantage/attach';
-import { readHelp } from '@variance-authority/help';
-import { HELP_TOOLS, type Help } from '@variance-authority/help/tools';
-import { TOOLS, VANTAGE_TOOLS, toolByName, vantageToolByName, verbOf } from '@variance-authority/mcp/tools';
+import { readHelp, readWorkspace } from '@variance-authority/help';
+import type { Help } from '@variance-authority/help/tools';
+import { toolByName, vantageToolByName } from '@variance-authority/mcp/tools';
 import { ask, askSource, type Sourced } from './ask.js';
 import { ASKED } from './ask-previous.js';
-import { questions } from './ask-questions.js';
 import type { CliRunReport } from './run-report.js';
 
 const IDENTITY: RenderIdentity = {
@@ -61,47 +62,15 @@ function asking(
   return { question, report: path, read: () => Promise.resolve(REPORT), ...rest };
 }
 
-/** The questions listed under one heading, in the order they are printed. */
-function listed(heading: string): readonly string[] {
-  const lines = questions().split('\n');
-  const from = lines.indexOf(heading);
-  const rest = lines.slice(from + 1).join('\n').split(/^[A-Z ]+$/m)[0]!;
-
-  return rest.split('\n').flatMap((line) => /^([a-z][a-z-]*)(?: |$)/.exec(line)?.[1] ?? []);
-}
-
-describe('the questions', () => {
-  it('offers every tool an MCP client is offered, and invents none', () => {
-    // The whole claim of this command: an agent that cannot host a server is not
-    // holding a smaller product. A tool added to either MCP set and not to this
-    // list would make that false silently, in the one direction nobody checks.
-    expect(listed('ABOUT THE LAST RUN')).toEqual(TOOLS.map(verbOf));
-    expect(listed('ABOUT A SUITE THAT IS STILL RUNNING')).toEqual(VANTAGE_TOOLS.map(verbOf));
-    expect(listed('ABOUT THE WORKSPACE SOURCE')).toEqual(HELP_TOOLS.map(verbOf));
-  });
-
-  it('lists the question that is both under both, because it answers about both', () => {
-    // `diff` is one function over either subject. Printing it once would make a
-    // reader in the half it was left out of believe it cannot be asked there.
-    expect(listed('ABOUT THE LAST RUN')).toContain('diff');
-    expect(listed('ABOUT A SUITE THAT IS STILL RUNNING')).toContain('diff');
-  });
-
-  it('names each question after its tool, without the transport in the name', () => {
-    expect(verbOf(toolByName('variance_trace_component')!)).toBe('trace-component');
-  });
-
-  it('answers without a report, because nothing about a run decides what may be asked', () => {
-    expect(questions()).toContain('summary');
-  });
-});
-
 /**
  * A workspace with one published name, read the way every answer is: its
  * files written to a checkout and read into a store, which holds the search.
  */
 async function workspace(): Promise<Help> {
-  const root = await directory();
+  return readHelp(await written(await directory()));
+}
+
+async function written(root: string): Promise<string> {
   const files: Record<string, string> = {
     'package.json': JSON.stringify({ name: 'fixture', private: true, workspaces: ['packages/*'] }),
     'packages/alpha/package.json': JSON.stringify({ name: '@example/alpha', version: '1.0.0', main: 'src/index.ts' }),
@@ -115,7 +84,7 @@ async function workspace(): Promise<Help> {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), text);
   }
-  return readHelp(root);
+  return root;
 }
 
 describe('a question about the code', () => {
@@ -126,7 +95,14 @@ describe('a question about the code', () => {
     // The report reader is a trap here: a source question that touched it would
     // be a question with two subjects, answering from whichever it read first.
     const read = (): Promise<CliRunReport> => Promise.reject(new Error('read the report'));
-    const answer = await ask(asking('/nowhere/report.json', 'symbol', { name: 'viewport', read, source: sourced }));
+    // `symbol` reads the source index published for the checkout it is asked in, so the fixture is indexed there.
+    const root = realpathSync(await directory());
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', await directory());
+    const started = vi.spyOn(process, 'cwd').mockReturnValue(root);
+    onTestFinished(() => (started.mockRestore(), vi.unstubAllEnvs()));
+    execFileSync('git', ['init', '--quiet', '--initial-branch', 'main'], { cwd: root, stdio: 'pipe' });
+    const help = await readWorkspace(await written(root));
+    const answer = await ask(asking('/nowhere/report.json', 'symbol', { name: 'viewport', read, source: () => Promise.resolve({ help }) }));
 
     expect(answer).toContain('viewport [function]');
     expect(answer).toContain("import { viewport } from '@example/alpha'");

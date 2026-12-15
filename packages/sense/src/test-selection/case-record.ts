@@ -1,11 +1,12 @@
 import { closeSync, openSync } from 'node:fs';
-import { decodeRecordedAttempts, readableAttempts, type RecordedAttempt } from './attempts-record.js';
+import { attemptsKept, keptAttemptsOf } from './attempts-kept.js';
+import type { RecordedAttempt } from './attempts-record.js';
 import { decodeChecks, type ChecksSection } from './checks-record.js';
 import { isMissing } from './instrumented-modules.js';
 import { descriptor } from './coverage-file.js';
 import { decodeRecordedEyes, readableEyes, type EyesSection } from './eyes-record.js';
 import { invalid } from './format-validation.js';
-import { BLOB, DURATION, FORMAT, framedHeader, NAMES, PHASES, sections, UNCASED_FORMAT, validSections, type Header, type Section, type Stored } from './format-layout.js';
+import { BLOB, DURATION, FORMAT, framedHeader, NAMES, LANE, PHASES, START, sections, UNCASED_FORMAT, validSections, type Header, type Section, type Stored } from './format-layout.js';
 import type { Bytes } from './columns.js';
 import { LAYOUT } from './record-layout.js';
 
@@ -27,7 +28,7 @@ export interface CaseSections {
   readonly last?: Uint8Array;
   /** `eyes`: the Eyes journals of the cases that kept one, by case and attempt (`eyes-record.ts`). */
   readonly eyes?: Uint8Array;
-  /** `cases.attempts`: how each attempt of a retried case ended (`attempts-record.ts`); absent, attempts were not kept. */
+  /** `cases.attempts`: how each attempt of each case ended (`attempts-record.ts`); absent, attempts were not kept. */
   readonly attempts?: Uint8Array;
   /** `run.base`: the record the run started from (`record-base.ts`), so shards of one build that restored two records refuse to combine. */
   readonly base?: Uint8Array;
@@ -79,7 +80,7 @@ export function recordStorageAt(file: string): RecordStorage {
 
 const PARTS = Object.fromEntries(LAYOUT.coverage.parts) as Readonly<Record<keyof CaseSections, string>>;
 const ALL = Object.keys(PARTS) as readonly (keyof CaseSections)[];
-const KNOWN: ReadonlySet<string> = new Set<string>([...NAMES, DURATION, PHASES, BLOB, ...Object.values(PARTS)]);
+const KNOWN: ReadonlySet<string> = new Set<string>([...NAMES, DURATION, PHASES, START, LANE, BLOB, ...Object.values(PARTS)]);
 
 /**
  * The case sections of a record held in memory.
@@ -89,7 +90,12 @@ const KNOWN: ReadonlySet<string> = new Set<string>([...NAMES, DURATION, PHASES, 
  * one it would drop.
  */
 export function caseSectionsOf(record: Uint8Array): CaseSections {
-  return partsOf(opened({ length: record.length, read: (from, to) => record.subarray(from, to) }));
+  return caseSectionsIn({ length: record.length, read: (from, to) => record.subarray(from, to) });
+}
+
+/** The case sections of a record read through `file`, and of them only `parts`. */
+function caseSectionsIn(file: Bytes, parts: readonly (keyof CaseSections)[] = ALL): CaseSections {
+  return partsOf(opened(file), parts);
 }
 
 /**
@@ -131,7 +137,7 @@ export function caseSectionsAt(coverageFile: string, parts: readonly (keyof Case
     throw error;
   }
   try {
-    return partsOf(opened(descriptor(fd)), parts);
+    return caseSectionsIn(descriptor(fd), parts);
   } finally {
     closeSync(fd);
   }
@@ -150,14 +156,15 @@ export function recordedEyesAt(coverageFile: string): EyesSection | undefined {
 }
 
 /**
- * How each attempt of a retried case ended in the record at `coverageFile`
- * (`attempts-record.ts`): no row when no case was retried, and `undefined` when
- * the record kept no attempts — a record written before attempts were kept, or
- * no record at all.
+ * How each attempt of each of `cases` ended in the record at `coverageFile`
+ * (`attempts-record.ts`), in the order asked: no row when the runner reported
+ * none, and `undefined` when the record kept no attempts — a record written
+ * before attempts were kept, or by a layout this build does not read, one with
+ * no case index to name its rows, or no record at all.
  */
-export function recordedAttemptsAt(coverageFile: string): readonly RecordedAttempt[] | undefined {
-  const { attempts } = caseSectionsAt(coverageFile, ['attempts']);
-  return attempts === undefined ? undefined : decodeRecordedAttempts(attempts);
+export function recordedAttemptsAt(coverageFile: string, cases: readonly string[]): readonly RecordedAttempt[] | undefined {
+  const { attempts, index } = caseSectionsAt(coverageFile, ['attempts', 'index']);
+  return keptAttemptsOf(attempts, index, cases);
 }
 
 /**
@@ -204,9 +211,15 @@ export function recordedCases(bytes: Uint8Array): Uint8Array {
   return bytes.subarray(base + cases.offset, base + cases.offset + cases.length);
 }
 
-/** Whether the record at `coverageFile` carries a case index, read off its header alone. */
-export function keepsCases(coverageFile: string): boolean {
-  return sectionsAt(coverageFile)?.some((section) => section.name === PARTS.index) === true;
+/**
+ * Whether the record at `coverageFile` carries a case index, read off its
+ * header alone: false where no record is there or its header lists no case
+ * index, and `undefined` where a file is there whose header does not read, as
+ * what it keeps is unknown rather than none. A reader refuses that file on its
+ * own terms.
+ */
+export function keepsCases(coverageFile: string): boolean | undefined {
+  return sectionsAt(coverageFile)?.some((section) => section.name === PARTS.index);
 }
 
 /**
@@ -234,22 +247,21 @@ export function recordOfCases(cases: CaseSections): Buffer {
   return sections(parts, FORMAT);
 }
 
-/** The sections the header of the record at `coverageFile` lists; `undefined` when there is none to read. */
+/**
+ * The sections the header of the record at `coverageFile` lists: none where no
+ * record is there, and `undefined` where its header does not read, by the test
+ * a record reader applies to it.
+ */
 function sectionsAt(coverageFile: string): readonly Section[] | undefined {
   let fd: number;
   try {
     fd = openSync(coverageFile, 'r');
   } catch (error) {
-    if (isMissing(error)) return undefined;
+    if (isMissing(error)) return [];
     throw error;
   }
   try {
-    const file = descriptor(fd);
-    const head = file.read(0, Math.min(file.length, 4));
-    if (head.length < 4) return undefined;
-    const length = Buffer.from(head.buffer, head.byteOffset, 4).readUInt32LE(0);
-    if (length > file.length - 4) return undefined;
-    return framedHeader(Buffer.concat([head, file.read(4, 4 + length)]))?.sections;
+    return directoryIn(descriptor(fd))?.header.sections;
   } finally {
     closeSync(fd);
   }
@@ -287,7 +299,7 @@ export function withCaseSections(record: Uint8Array, cases: CaseSections): Buffe
 
 /**
  * `record` as another checkout takes it: the case index, its earlier readings,
- * its Eyes journals and how its retried cases' attempts ended kept, and the parts that name this checkout's last run, the checks it entered and the record it
+ * its Eyes journals and how its cases' attempts ended kept, and the parts that name this checkout's last run, the checks it entered and the record it
  * started from dropped, because that run is not the taker's. Every crossing — a seed, a fetch, a share — goes
  * through here.
  *
@@ -301,7 +313,7 @@ export function withCaseSections(record: Uint8Array, cases: CaseSections): Buffe
 export function sharedRecord(record: Uint8Array): Uint8Array {
   const { index, before, last, eyes, attempts, base, readings, checks } = caseSectionsOf(record);
   const readable = eyes !== undefined && readableEyes(eyes) !== undefined;
-  const tried = attempts !== undefined && readableAttempts(attempts) !== undefined;
+  const tried = attemptsKept(attempts, index);
   if (before === undefined && last === undefined && base === undefined && checks === undefined && (eyes === undefined || readable) && (attempts === undefined || tried)) return record;
   return withCaseSections(record, {
     ...(index === undefined ? {} : { index }),
@@ -327,15 +339,25 @@ interface Opened {
 
 /** The physical directory shared by case reads and storage inspection. */
 function directoryOf(file: Bytes): { readonly header: Header; readonly base: number } {
-  if (file.length < 4) throw invalid();
+  const directory = directoryIn(file);
+  if (directory === undefined) throw invalid();
+  return directory;
+}
+
+/**
+ * The directory `file` frames, or `undefined` where its header does not read:
+ * the one test of a header, so the header readers answer as the record readers
+ * do.
+ */
+function directoryIn(file: Bytes): { readonly header: Header; readonly base: number } | undefined {
+  if (file.length < 4) return undefined;
   const head = file.read(0, 4);
   const headerLength = Buffer.from(head.buffer, head.byteOffset, head.byteLength).readUInt32LE(0);
-  if (headerLength > file.length - 4) throw invalid();
+  if (headerLength > file.length - 4) return undefined;
   const header = framedHeader(Buffer.concat([head, file.read(4, 4 + headerLength)]));
-  if (header === undefined) throw invalid();
+  if (header === undefined) return undefined;
   const base = 4 + headerLength;
-  if (!validSections(header.sections, file.length - base)) throw invalid();
-  return { header, base };
+  return validSections(header.sections, file.length - base) ? { header, base } : undefined;
 }
 
 function opened(file: Bytes): Opened {

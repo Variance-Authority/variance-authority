@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { testsReachingFromView } from './at-source.js';
+import { testFilesLoadingFromView, testsReachingFromView } from './at-source.js';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
 import type { TestCoverage } from './index.js';
@@ -162,6 +162,12 @@ describe('asking one place in the source who goes there', () => {
     const answer = testsReachingFromView(view(shaped), { file: 'src/cart.ts', function: 'render' });
     expect(answer.tests).toEqual([]);
     expect(answer.loaded).toEqual(['test/reads.test.ts']);
+  });
+
+  it('names the loaders of the region asked, not of another of its kind', () => {
+    const region = (startLine: number, endLine: number) => ({ kind: 'function', startLine, endLine });
+    expect(testFilesLoadingFromView(view(shaped), 'src/cart.ts', region(5, 20))).toEqual([]);
+    expect(testFilesLoadingFromView(view(shaped), 'src/cart.ts', region(22, 29))).toEqual(['test/reads.test.ts']);
   });
 
   it('says whether each answering test is recorded whole', () => {

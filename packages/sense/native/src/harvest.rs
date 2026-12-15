@@ -25,6 +25,9 @@ pub struct SourceSymbol {
     pub name: String,
     pub kind: &'static str,
     pub line: u32,
+    /// The line its declaration ends on, as the parser spans it.
+    #[serde(rename = "endLine")]
+    pub end_line: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signature: Option<TextSpan>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -35,6 +38,11 @@ pub struct SourceSymbol {
     /// `module.exports`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reach: Option<&'static str>,
+    /// The types it writes after `extends`, `implements` or Kotlin's `:`, each
+    /// as it spells the name. Only the Java and Kotlin reader reads them, so a
+    /// declaration of another language carries none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub supertypes: Vec<String>,
 }
 
 /// A function another function's body declares, as [`crate::nested`] finds
@@ -45,6 +53,9 @@ pub struct NestedSymbol {
     pub name: String,
     pub kind: &'static str,
     pub line: u32,
+    /// The line its declaration ends on, as the parser spans it.
+    #[serde(rename = "endLine")]
+    pub end_line: u32,
     pub signature: TextSpan,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doc: Option<TextSpan>,
@@ -57,10 +68,11 @@ pub struct NestedSymbol {
     pub holder_line: u32,
 }
 
-/// Every kind a grammar reader gives a declaration, each with the nodes the
-/// grammars spell it by: `kind_of` in `languages/mod.rs` reads it from the
-/// node, and a parse read back from the index from the word it stored.
-pub const KINDS: [(&str, &[&str]); 17] = [
+/// Every kind a declaration is harvested with, each with the nodes the grammars
+/// spell it by: `kind_of` in `languages/mod.rs` reads it from the node, and a
+/// parse read back from the index from the word it stored. A kind only the
+/// JavaScript reader gives has no node.
+pub const KINDS: [(&str, &[&str]); 24] = [
     ("function", &["function_item", "function_definition", "function_declaration"]),
     ("struct", &["struct_item"]),
     ("enum", &["enum_item", "enum_declaration"]),
@@ -78,7 +90,23 @@ pub const KINDS: [(&str, &[&str]); 17] = [
     ("object", &["object_declaration"]),
     ("protocol", &["protocol_declaration"]),
     ("property", &["property_declaration"]),
+    ("var", &[]),
+    ("let", &[]),
+    ("using", &[]),
+    ("await using", &[]),
+    ("namespace", &[]),
+    ("import", &[]),
+    (BINDING, &[]),
 ];
+
+/// The kind of a top-level name a file binds to a value it did not define
+/// there: one destructured out of a value, or a whole module a constant `require` loads.
+pub const BINDING: &str = "binding";
+
+/// Whether a name of this kind only binds a value defined elsewhere, which declares nothing.
+pub(crate) fn is_bound(kind: &str) -> bool {
+    kind == BINDING
+}
 
 /// The word of [`KINDS`] spelled `word`.
 pub fn kind_named(word: &str) -> Option<&'static str> {
@@ -89,8 +117,8 @@ pub fn kind_named(word: &str) -> Option<&'static str> {
 /// its file alone (an ES module, a Swift or Kotlin `private`), its module and
 /// the modules inside it (a Rust item that is not `pub`), and any module that
 /// imports it by name, kept out of `from … import *` by a leading underscore or
-/// by `__all__` (Python).
-pub const REACHES: [&str; 4] = ["file", "module", "underscore", "all"];
+/// by `__all__` (Python), and its package (a Java type without `public`).
+pub const REACHES: [&str; 5] = ["file", "module", "underscore", "all", "package"];
 
 /// A reach as the index stores it; 0 is none.
 pub fn reach_code(reach: Option<&str>) -> u8 {
@@ -220,7 +248,9 @@ impl Harvest {
                     return;
                 }
                 let doc = harvest.doc(bound.statement.start);
-                harvest.push(bound.name.to_owned(), bound.kind, lines.at(bound.statement.start), doc, bound.signature);
+                // A name destructured out of a value, or a module required whole, is bound, not defined, here.
+                let kind = if bound.destructured || bound.required { BINDING } else { bound.kind };
+                harvest.push(bound.name.to_owned(), kind, (lines.at(bound.statement.start), lines.last(bound.statement)), doc, bound.signature);
             });
             harvest.nested = crate::nested::nested(program)
                 .into_iter()
@@ -228,6 +258,7 @@ impl Harvest {
                     doc: harvest.doc(found.statement.start),
                     signature: harvest.span(found.signature),
                     line: lines.at(found.statement.start),
+                    end_line: lines.last(found.statement),
                     holder_line: lines.at(found.holder_at),
                     name: found.name,
                     kind: found.kind,
@@ -250,7 +281,7 @@ impl Harvest {
         &mut self,
         name: String,
         kind: &'static str,
-        line: u32,
+        (line, end_line): (u32, u32),
         doc: Option<TextSpan>,
         signature: Option<Span>,
     ) {
@@ -258,9 +289,11 @@ impl Harvest {
             name,
             kind,
             line,
+            end_line,
             signature: signature.map(|span| self.span(span)),
             doc,
             reach: None,
+            supertypes: Vec::new(),
         });
     }
 }

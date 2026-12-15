@@ -9,7 +9,8 @@ import { main } from '../bin.js';
 import { EXIT_CLEAN } from '../exit.js';
 // Sense publishes the readers of these two and not their writers, which only
 // a recording run calls, so this writes a record the way that run does.
-import { encodeRecordedAttempts } from '../../../sense/src/test-selection/attempts-record.js';
+import type { RecordedAttempt } from '../../../sense/src/test-selection/attempts-record.js';
+import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
 import { commitRunsText } from '../../../sense/src/test-selection/commit-runs-text.js';
 
 /**
@@ -31,7 +32,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-async function recorded(attempts: Parameters<typeof encodeRecordedAttempts>[0] | undefined): Promise<string> {
+async function recorded(attempts: readonly RecordedAttempt[] | undefined): Promise<string> {
   // The cache is keyed by the path the checkout is at, which a temporary directory's name is not on macOS.
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-retried-')));
   execFileSync('git', ['init', '--quiet', '--initial-branch', 'main'], { cwd: root, stdio: 'pipe' });
@@ -46,7 +47,7 @@ async function recorded(attempts: Parameters<typeof encodeRecordedAttempts>[0] |
       ],
       modules: [],
     }),
-    ...(attempts === undefined ? {} : { attempts: encodeRecordedAttempts(attempts) }),
+    ...(attempts === undefined ? {} : { attempts: attemptsSection(attempts, ['a', 'b']) }),
   }));
   writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest: new Date().toISOString(), runs: 1, landings: [] }));
   return at;

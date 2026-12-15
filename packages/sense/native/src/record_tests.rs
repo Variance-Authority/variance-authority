@@ -12,7 +12,7 @@ fn set(values: &[&str]) -> HashSet<String> {
 }
 
 fn request(value: &str, kind: Kind) -> Request {
-    Request { value: value.to_owned(), kind, bindings: Vec::new(), line: 1, republishes: false, guessed: false, item: false }
+    Request { value: value.to_owned(), kind, bindings: Vec::new(), line: 1, republishes: false, guessed: false, item: false, binds: false }
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn a_read_file_settles_edges_packages_and_holes() {
         record.unknown.as_deref(),
         Some("src/a.ts — 1 relative specifier(s) that resolve to nothing: ./gone")
     );
-    assert_eq!(held.witnesses, ["src"]);
+    assert_eq!(held.witnesses, ["src\0b", "src\0gone", "src\0package", "src\0style"]);
     assert_eq!(held.targets.as_ref().unwrap().len(), 7);
     assert_eq!(held.targets.as_ref().unwrap()[3], None);
 }

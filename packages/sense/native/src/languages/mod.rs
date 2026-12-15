@@ -12,6 +12,8 @@
 //! must not read as a repository with no Python in it.
 
 pub mod jvm;
+pub(crate) mod jvm_members;
+mod jvm_uses;
 pub mod python;
 pub mod rust;
 mod rust_paths;
@@ -25,16 +27,45 @@ use tree_sitter::{Node, TreeCursor};
 use crate::grammar::{self, Grammar};
 use crate::harvest::{Offsets, SourceSymbol, TextSpan};
 use shape::Read;
+use variance_sense_instrument::digest;
+use variance_sense_instrument::native::{own_digests, Block, Cut, Kind, Utf16};
 
 /// The 1-based line a node starts on.
 pub fn line_of(node: Node) -> u32 {
     node.start_position().row as u32 + 1
 }
 
+/// The 1-based line a node ends on: the line of its last character, so a node
+/// whose span takes the line break after it still ends on the line it closes.
+pub fn end_line_of(node: Node) -> u32 {
+    let end = node.end_position();
+    if end.column == 0 && end.row > node.start_position().row { end.row as u32 } else { end.row as u32 + 1 }
+}
+
 /// The source a node covers. Empty for a range no `&str` can be cut at, which
 /// tree-sitter does not produce over valid UTF-8 and which must not panic if it does.
 pub fn text_of<'source>(node: Node, source: &'source str) -> &'source str {
     source.get(node.byte_range()).unwrap_or("")
+}
+
+/// The cut of a file whose counters are the runtime's, not probes: the module
+/// block, then the blocks `walk` adds, with the digests a carried record
+/// compares. Nothing when the file does not parse cleanly.
+pub fn cut_with(grammar: Grammar, source: &str, walk: fn(Node, &str, &mut Vec<Block>)) -> Option<Cut> {
+    let tree = grammar::parse(grammar, source)?;
+    let root = tree.root_node();
+    if root.has_error() {
+        return None;
+    }
+    let mut blocks =
+        vec![Block { kind: Kind::Module, owner: None, name: String::new(), path: "module".into(), start: 0, end: source.len() as u32, guard: None }];
+    walk(root, source, &mut blocks);
+    let digests = own_digests(source, &blocks);
+    if !source.is_ascii() {
+        let table = Utf16::new(source);
+        blocks.iter_mut().for_each(|block| table.block(block));
+    }
+    Some(Cut { code: source.to_owned(), header_at: 0, header_byte: 0, source_digest: digest::of_string(source), blocks, digests, sites: Default::default(), module: false })
 }
 
 /// One top-level declaration, `children[at]`, as the TypeScript reader
@@ -45,9 +76,11 @@ pub fn declaration(children: &[Node], at: usize, name: String, kind: &'static st
         name,
         kind,
         line: line_of(node),
+        end_line: end_line_of(node),
         signature: Some(head(node, source)),
         doc: doc_above(children, at, source, between),
         reach: None,
+        supertypes: Vec::new(),
     }
 }
 
@@ -229,23 +262,28 @@ pub fn read(language: &str, source: &str) -> Option<Read> {
         Grammar::Python => (python::read(source, &tree), python::declarations(&tree, source)),
         Grammar::Rust => (rust::read(source, &tree), rust::declarations(&tree, source)),
         Grammar::Swift => (swift::read(source, &tree), swift::declarations(&tree, source)),
-        Grammar::Java => (jvm::read(source, &tree, "java"), jvm::declarations(&tree, source)),
-        Grammar::Kotlin => (jvm::read(source, &tree, "kotlin"), jvm::declarations(&tree, source)),
+        Grammar::Java | Grammar::Kotlin => (jvm::read(source, &tree, grammar), jvm::declarations(&tree, source, grammar)),
+    };
+    let mut member_declarations = match grammar {
+        Grammar::Java => jvm_members::members(&tree, source),
+        Grammar::Python | Grammar::Rust | Grammar::Swift | Grammar::Kotlin => Vec::new(),
     };
     let offsets = Offsets::new(source);
-    for span in symbols.iter_mut().flat_map(|symbol| [symbol.signature.as_mut(), symbol.doc.as_mut()]).flatten() {
+    let spans = symbols.iter_mut().flat_map(|symbol| [symbol.signature.as_mut(), symbol.doc.as_mut()]);
+    for span in spans.chain(member_declarations.iter_mut().map(|member| member.doc.as_mut())).flatten() {
         span.start = offsets.at(span.start);
         span.end = offsets.at(span.end);
     }
-    // FIXME: only Rust reads its own uses; Python, Swift and the JVM languages
+    // FIXME: only Rust and Java read their own uses; Python, Swift and Kotlin
     // answer `ask uses` with what other files import alone.
-    let own_uses = match grammar {
-        Grammar::Rust => rust_uses::own_uses(&tree, source),
-        Grammar::Python | Grammar::Swift | Grammar::Java | Grammar::Kotlin => Vec::new(),
+    let (own_uses, member_uses) = match grammar {
+        Grammar::Rust => (rust_uses::own_uses(&tree, source), Vec::new()),
+        Grammar::Java => jvm_uses::uses(&tree, source),
+        Grammar::Python | Grammar::Swift | Grammar::Kotlin => (Vec::new(), Vec::new()),
     };
     let lines = crate::read::Lines::new(source);
-    let read = Read { size: Some(size::size_of(source, &tree, grammar)), symbols, harvested: true, own_uses, ..read };
-    Some(read.texted(&crate::span_text::Source::new(source, lines.starts())))
+    let read = Read { size: Some(size::size_of(source, &tree, grammar)), symbols, harvested: true, own_uses, member_uses, member_declarations, ..read };
+    Some(read.texted(&mut crate::span_text::Source::new(source, lines.starts())))
 }
 
 /// The targets a `Package.swift` declares, or nothing when it does not parse.

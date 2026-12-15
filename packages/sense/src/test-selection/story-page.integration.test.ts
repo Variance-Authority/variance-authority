@@ -3,6 +3,8 @@
  * the page: `test/grows.paint.ts` adds a button on line 11 and reads it on
  * line 12, which changes nothing, a timer adds a node while line 18
  * waits, and line 24, a case's last, adds one. The cleanup an imported module runs after each case is no line's.
+ * Lines 9, 10 and 17 run no recorded code and say nothing, so each gives way to
+ * the line after it.
  */
 
 import { execFile } from 'node:child_process';
@@ -61,13 +63,10 @@ it.each(['off', 'on'])('notes the page change on the line that made it or waited
   );
   expect(said.sort((one, other) => Number(one[0]![0]) - Number(other[0]![0]))).toEqual([
     [
-      [9, []],
-      [10, []],
       [11, ['page +1 −0 nodes, 0 attributes, 0 text']],
       [12, []],
     ],
     [
-      [17, []],
       [18, ['page +1 −0 nodes, 0 attributes, 0 text']],
       [19, []],
     ],

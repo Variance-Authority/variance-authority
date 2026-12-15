@@ -33,7 +33,7 @@ export { refreshDependencyLexiconNative, queryDependencyLexiconNative, dependenc
  * alternative is a caller carrying its own extension list that drifts from this
  * one the first time a language is added.
  */
-export { CODE_EXTENSIONS, LANGUAGES, READABLE, languageOf, grainOf, readsMembers, type LanguageId } from './language.js';
+export { CODE_EXTENSIONS, LANGUAGES, READABLE, languageOf, grainOf, membersReadOf, readsMembers, type LanguageId } from './language.js';
 
 /**
  * One module's component index, read off its tree: where each component it
@@ -70,6 +70,7 @@ export {
   type PublishedSources,
   type PublishedSourcesOptions,
   type SourceFetch,
+  type SourceFetched,
   type SourceUpdate,
   type SourceUpdateOptions,
 } from './published.js';
@@ -80,8 +81,10 @@ export {
   placeSourceIndex,
   SOURCE_INDEX_PIECE,
   sourceIndexChain,
+  sourceIndexLayered,
   sourceIndexWrittenIn,
   type SourceIndexChain,
+  type SourceIndexLayered,
 } from './source-index-copy.js';
 export { processAlive } from './process-alive.js';
 export { publishedNames, readPublishedNames, type PublishedNames } from './published-names.js';
@@ -89,18 +92,41 @@ export { placesOf, stepped, type Progress } from './progress.js';
 export { readySourceIndex } from './ready-index.js';
 export { inIndexTurn, indexTurnPath, type IndexTurnHolder } from './index-turn.js';
 export type { SourceIndexState } from './source-index-file.js';
+export {
+  joinedQuestionsRows,
+  layerHelpStore,
+  mergedQuestionsRows,
+  openQuestionsStore,
+  publishHelpStore,
+  restampHelpStore,
+  type JoinedQuestionsRows,
+  type QuestionsStoreFile,
+  type QuestionsStoreFiles,
+} from './questions-store-files.js';
 export { SOURCE_INDEX_VERSION } from './source-index-format.js';
 
-export { firstParentChanges, firstParentChangesBetween, trackedFiles, type CommitChange, type CommitChanges } from './commit-changes.js';
-export { packageOwner } from './package-owner.js';
+export { firstParentChanges, firstParentChangesBetween, type CommitChange, type CommitChanges } from './commit-changes.js';
+export { landedChanges, unheldBy, type LandedChanges, type LandedCut, type LandedRegion, type LandedRemoval, type LandedUnpaired } from './landed-changes.js';
+export { DIFF_UNDECORATED, GIT_PLAIN, gitRead } from './git-plain.js';
+export { newFileDiff, newFileShown } from './new-file-diff.js';
+export { holdsCommit, unmergedChanges, type ListedPullRequest, type PlannedPlace, type UnmergedChanges } from './unmerged-changes.js';
+export type { FilesOnly, ProposalPlace, ProposalWords, Sharing, UnmergedPlace } from './unmerged-sharing.js';
+export { classifyNames, type ClassifiedNames } from './classify-names.js';
+export { classifiedAreas, type AreasAsked, type ClassifiedAreas, type RankedArea } from './classified-areas.js';
+export { packageOwner, pathKinds, type PathKind, type PathKinds, type SourceTrees } from './package-owner.js';
 export { isTestPath } from './test-path.js';
-export { fileSizes, matchesGlob, sourceScope, type FileSize, type SourceScope } from './source-scope.js';
+export { fileSizes, matchesGlob, scopeDirectory, sourceScope, type FileSize, type SourceScope } from './source-scope.js';
 
 export {
   packagesAround,
   dependenciesAround,
   orientAround,
   recordedCases,
+  type AskedLine,
+  type FileDeclaration,
+  type FileDeclarations,
+  type LineHeld,
+  type LineHolder,
   type OrientLimits,
   type PackagesAround,
   type RecordedCases,
@@ -114,18 +140,24 @@ export {
   type NativeOrientPackage as OrientPackage,
   type NativeOrientShare as OrientShare,
 } from './native-orient.js';
-export { recordedCaseNames, type RecordedCaseName, type RecordedCaseNames } from './recorded-case-names.js';
+export { recordedCaseNames, recordedNames, type RecordedCaseName, type RecordedCaseNames } from './recorded-case-names.js';
 export {
   fileCases,
+  fileTimes,
+  machinesBeside,
+  machinesIn,
   recordedDurations,
   recordedPaths,
   recordedTimes,
+  type MachineDurations,
+  type MachinesBeside,
   type RecordedCaseDurations,
   type RecordedDurations,
   type TimedTestCase,
   type TimedTestFile,
 } from './recorded-durations.js';
-export { recordedAttempts, type RecordedAttempts, type RetriedCase } from './recorded-attempts.js';
+export { recordedTrace, type RecordedTrace, type TracedCase, type TracedFile, type TracedPhase } from './recorded-trace.js';
+export { UNREPORTED, failedAttempt, recordedAttempts, recordedEnds, retriedIn, unpassedAttempt, type RecordedAttempts, type RanBothWays, type RecordedEnds, type RetriedCase } from './recorded-attempts.js';
 export { recordedChecks, type RecordedChecks } from './recorded-checks.js';
 export type { ChecksScope } from './test-selection/checks-record.js';
 export { type DurationScope, type ScopeCounts } from './recorded-scope.js';
@@ -154,12 +186,14 @@ export {
 export { restrictedChains, type ChainViolation } from './restrictions-transitive.js';
 export {
   codeMapPage,
+  codeRoles,
   declaredRoles,
   packageLayers,
   prepareCodeMap,
   shippedFiles,
   type CodeMapRead,
   type PreparedCodeMap,
+  type RolesAsk,
 } from './code-map.js';
 export {
   type NativeOrientPackageLayer as PackageLayer,
@@ -174,9 +208,12 @@ export {
   type NativeDeclaredRoleFinding as DeclaredRoleFinding,
   type NativeOrientShipped as ShippedFiles,
 } from './native-orient.js';
+export type { NativeOrientRole as CodeRole, NativeOrientRoles as CodeRoles, NativeOrientRoot as CodeRoot } from './native-orient-roles.js';
 export { loadedUnprobed, modulePath } from './module-path.js';
-export { checkoutListing, checkoutPath, existedAt, existingAt, type CheckoutListing, type CheckoutPath } from './checkout-path.js';
+export { checkoutListing, checkoutPath, commonDirectory, existedAt, existingAt, filesNamed, type CheckoutListing, type CheckoutPath } from './checkout-path.js';
+export { passedAt, type PassedAt } from './passed-at.js';
 export {
+  caseBody,
   forksBetween,
   journeysAmong,
   journeysAround,
@@ -184,21 +221,19 @@ export {
   journeyMaps,
   journeysPath,
   linesThen,
-  passedAt,
   pathsThrough,
   prepareJourneys,
-  resonance,
   testCompositions,
+  testFileEntered,
+  testGroups,
   testsRan,
   type SuiteJourneyMap,
   type JourneysAround,
   type PreparedJourneys,
-  type SuiteResonance,
   type SuiteTestComposition,
   type SuiteTestRan,
 } from './journeys.js';
 export {
-  type NativeDeclaration as Declaration,
   type NativeForksBetween as ForksBetween,
   type NativeJourneyBlock as JourneyBlock,
   type NativeJourneyCase as JourneyCase,
@@ -226,18 +261,23 @@ export {
   type NativeJourneysPrepared as JourneysPrepared,
   type NativeJourneysRegion as JourneysRegion,
   type NativeLinesThen as LinesThen,
-  type NativeResonance as Resonance,
-  type NativeResonant as Resonant,
   type NativeRanModule as RanModule,
   type NativeRanRegion as RanRegion,
   type NativeTestComposition as TestComposition,
   type NativeTestRan as TestRan,
 } from './native-journeys.js';
+export {
+  type NativeJourneyPart as JourneyPart,
+  type NativeTestFileEntered as TestFileEntered,
+  type NativeTestGroup as TestGroup,
+  type NativeTestGroups as TestGroups,
+} from './native-test-groups.js';
 
 export { gitDigests } from './tree.js';
 export { seedPaths } from './files.js';
 export { workingTreeChanges, type WorkingTreeChanges } from './working-tree-changes.js';
 export {
+  BINDING,
   declaredDescribedOf,
   declaredLooseOf,
   declaredOf,
@@ -249,19 +289,17 @@ export {
 } from './declared-names.js';
 export {
   aliasesOf,
-  asOneQuestion,
   declarationExported,
+  declarationsOf,
   exportLine,
   encodeHelpStore,
   importersOf,
-  memberDeclarationsOf,
-  membersOn,
   namesFilterOf,
   readHelp,
-  restampHelpStore,
+  sourcePublicationIdentity,
+  reusableHelpPublication,
   ripgrepNative,
   type Alias,
-  type ContainerMember,
   type EncodedStore,
   type ExportedDeclaration,
   type Grepped,
@@ -270,8 +308,6 @@ export {
   type HelpEntry,
   type HelpReading,
   type ImportAsked,
-  type MemberDeclarations,
-  type MemberSite,
   type NameHit,
   type NamesFound,
   type PublishOpening,
@@ -283,11 +319,15 @@ export {
   type StorePackage,
   type StoreUse,
 } from './help-reading.js';
+export { memberDeclarationsOf, membersOn, type ContainerMember, type MemberDeclarations, type MemberSite } from './help-members.js';
+export { answerGaps, answerSymbol, answerUses, dispatchNotes, type NameAnswer, type NameAsked } from './native-names.js';
 export {
   openSourceTree,
   sourceTreeOf,
+  type AreaLines,
   type SourceLink,
   type SourceTree,
+  type ScopedGrep,
   type SourceWalk,
 } from './source-tree.js';
 export {
@@ -316,3 +356,10 @@ export { mayMock, mockTaint, type MockTaintOptions } from './taint/mocks.js';
 export { runGraphOf, type RunGraphOptions } from './taint/graph.js';
 export { shadowReach, type ShadowReach } from './taint/reach.js';
 export { auditTaints, type TaintAuditOptions, type TaintDeviation, type TaintDeviationKind } from './taint/audit.js';
+export { rarityNative, saturationNative } from './rarity.js';
+
+export { asOneQuestion, questionIdentity } from './help-question.js';
+export { physical } from './physical.js';
+export { openWorkspace, readTexts, type CheckoutText, type WorkspaceCheckout, type WorkspaceMember } from './checkout-texts.js';
+export type { CheckoutLook } from './native-checkout.js';
+export { conditionDefinitions, type ConditionDefinition, type ConditionDefinitions } from './condition-definitions.js';

@@ -93,10 +93,10 @@ fn stored(name: &str) -> (Fixture, String, super::Stored) {
     publish(&index);
     let chain = read_chain(&index).unwrap().expect("a published chain");
     let layers: Vec<Layer> = chain.segments.iter().map(|bytes| Layer::open(bytes).unwrap()).collect();
-    let read = read(&root.0.to_string_lossy(), &layers, Some(&paths), &crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None), HashSet::new);
+    let read = read(&root.0.to_string_lossy(), &layers, Some(&paths), &crate::orient_map_inputs::Notes::new(&root.0, false, None, crate::resolve::Tsconfig::Auto), HashSet::new, &[]);
     let (made, pages, placed) = fold(&read, false).ok().expect("named packages to fold");
     let digest = super::manifest_digest(&index).unwrap();
-    let stored = super::Stored { format: super::FORMAT, index: digest, listed: None, workspaces: false, unmarked: false, made: Some(made), unmade: None, pages, placed };
+    let stored = super::Stored { index: digest, unmarked: false, made: Some(made), unmade: None, pages, placed };
     (root, index, stored)
 }
 
@@ -137,7 +137,7 @@ fn the_same_index_folds_into_the_same_bytes() {
 fn a_page_reads_back_and_says_when_the_index_has_moved() {
     let (_root, index, stored) = stored("pages");
     assert!(orient_map_page(index.clone(), None).unwrap().is_none(), "no map is kept before one is written");
-    std::fs::write(map_path(&index), serde_json::to_vec(&stored).unwrap()).unwrap();
+    std::fs::write(map_path(&index), crate::orient_map_head::payload(Some(super::FORMAT), &stored.index, &stored).unwrap()).unwrap();
     let top = orient_map_page(index.clone(), None).unwrap().expect("a kept map");
     assert!(top.current);
     assert_eq!(top.page.expect("the top page").rows.len(), 4);
@@ -146,7 +146,7 @@ fn a_page_reads_back_and_says_when_the_index_has_moved() {
     // A map of another format is no map, whatever the rest of it holds.
     std::fs::write(map_path(&index), br#"{"format": 1, "pages": {}}"#).unwrap();
     assert!(orient_map_page(index.clone(), None).unwrap().is_none());
-    std::fs::write(map_path(&index), serde_json::to_vec(&stored).unwrap()).unwrap();
+    std::fs::write(map_path(&index), crate::orient_map_head::payload(Some(super::FORMAT), &stored.index, &stored).unwrap()).unwrap();
     // Republishing writes a new manifest; the map kept beside it is now older than it.
     std::fs::write(&index, b"moved").unwrap();
     assert!(!orient_map_page(index, None).unwrap().unwrap().current);
@@ -161,20 +161,11 @@ fn indexed(name: &str) -> (Fixture, String, String) {
     (root, at, index)
 }
 
-fn git(root: &str, arguments: &[&str]) {
-    let status = std::process::Command::new("git").arg("-C").arg(root).args(arguments).status().unwrap();
-    assert!(status.success(), "git {arguments:?}");
-}
-
-fn inode(path: &str) -> u64 {
-    std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(path).unwrap())
-}
-
 #[test]
 fn outside_git_the_map_is_folded_from_the_indexed_files_and_the_manifests_beside_them() {
     let (_root, root, index) = indexed("walked");
     // A scan that could not list with git: the map asks git nothing either.
-    let prepared = prepare_orient_map(&root, &index, Some(true), false, crate::resolve::Tsconfig::Auto).unwrap().expect("an index");
+    let prepared = prepare_orient_map(&root, &index, Some(true), false, crate::resolve::Tsconfig::Auto, &[]).unwrap().expect("an index");
     assert!(prepared.walked && !prepared.unmarked && !prepared.relisted && prepared.unmade.is_none());
     let map = prepared.map.expect("a folded map");
     assert_eq!((map.packages, map.areas, map.levels, map.layers, map.unread), (20, 4, 1, 6, 0));
@@ -184,9 +175,10 @@ fn outside_git_the_map_is_folded_from_the_indexed_files_and_the_manifests_beside
 #[test]
 fn every_package_reads_back_with_its_layer_and_what_it_takes() {
     let (_root, root, index) = indexed("placed");
-    prepare_orient_map(&root, &index, Some(true), false, crate::resolve::Tsconfig::Auto).unwrap().expect("an index");
+    prepare_orient_map(&root, &index, Some(true), false, crate::resolve::Tsconfig::Auto, &[]).unwrap().expect("an index");
     let answer = crate::orient_map_layers::orient_layers(index.clone()).unwrap().expect("a kept map");
     assert!(answer.current && answer.unmade.is_none());
+    assert_eq!(answer.index_digest, super::manifest_digest(&index).unwrap());
     let packages = answer.packages.expect("a folded map");
     let layer = |name: &str| packages.iter().find(|package| package.package == name).unwrap();
     // A package that takes nothing is layer 1; each member takes every member before it.
@@ -207,7 +199,7 @@ fn every_package_reads_back_with_its_layer_and_what_it_takes() {
 #[test]
 fn every_package_reads_back_with_the_lines_its_shipped_files_pull_in() {
     let (_root, root, index) = indexed("closures");
-    prepare_orient_map(&root, &index, Some(true), false, crate::resolve::Tsconfig::Auto).unwrap().expect("an index");
+    prepare_orient_map(&root, &index, Some(true), false, crate::resolve::Tsconfig::Auto, &[]).unwrap().expect("an index");
     let packages = crate::orient_map_layers::orient_layers(index.clone()).unwrap().unwrap().packages.unwrap();
     let size = |name: &str| {
         let package = packages.iter().find(|package| package.package == name).unwrap();
@@ -227,159 +219,55 @@ fn every_package_reads_back_with_the_lines_its_shipped_files_pull_in() {
 #[test]
 fn a_checkout_with_nothing_to_fold_says_why_and_keeps_no_map() {
     let (fixture, root, index) = indexed("unmade");
-    assert!(prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto).unwrap().unwrap().map.is_some());
+    assert!(prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap().map.is_some());
     for (directory, _) in packages() {
         std::fs::write(fixture.0.join(directory).join("package.json"), "{}").unwrap();
     }
     std::fs::write(fixture.0.join("package.json"), r#"{"name": "@t/root"}"#).unwrap();
-    let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
+    let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
     assert_eq!((prepared.map.is_none(), prepared.unmade.as_deref()), (true, Some("the root's is the only named manifest")));
     let answer = orient_map_page(index.clone(), None).unwrap().expect("the reason, kept beside the index");
     assert_eq!((answer.page.is_none(), answer.layers, answer.unmade.as_deref()), (true, None, Some("the root's is the only named manifest")));
     std::fs::write(fixture.0.join("package.json"), "{}").unwrap();
-    let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
+    let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
     assert_eq!(prepared.unmade.as_deref(), Some("no manifest names a package"));
 }
 
 #[test]
-fn in_git_an_unchanged_index_and_unchanged_manifests_keep_the_map_unfolded() {
-    let (fixture, root, index) = indexed("kept");
-    git(&root, &["init", "-q"]);
-    git(&root, &["add", "-A"]);
-    // The listing the scan took is carried; git is not asked again.
-    let scanned = crate::git_tree(root.clone()).expect("a checkout");
-    let first = carried(&scanned, &root, &index).unwrap().unwrap();
-    assert!(!first.walked && !first.relisted && !first.kept && first.map.is_some());
-    let folded = inode(&map_path(&index));
-    // The key is the manifest and the listing, so a kept map reads no segment of the chain.
-    let segments = format!("{index}.segments");
-    let aside = format!("{index}.aside");
-    std::fs::rename(&segments, &aside).unwrap();
-    let again = carried(&scanned, &root, &index).unwrap().unwrap();
-    std::fs::rename(&aside, &segments).unwrap();
-    assert_eq!(inode(&map_path(&index)), folded, "nothing moved, so nothing was written");
-    assert!(again.kept);
-    assert_eq!(again.map.map(|map| (map.packages, map.areas)), Some((20, 4)));
-    // With no scan to carry, git lists the checkout for the map, and says so.
-    let alone = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
-    assert!(alone.relisted && !alone.walked && alone.kept);
-    assert_eq!(inode(&map_path(&index)), folded);
-    // A manifest git holds a new blob for folds the map again.
-    std::fs::write(fixture.0.join("packages/ui/ui1/package.json"), r#"{"name": "@t/ui-1", "private": true}"#).unwrap();
-    git(&root, &["add", "-A"]);
-    assert!(!carried(&crate::git_tree(root.clone()).unwrap(), &root, &index).unwrap().unwrap().kept);
-    let refolded = inode(&map_path(&index));
-    assert_ne!(refolded, folded);
-    // So does a new answer to whether the root declares workspaces, with nothing
-    // git lists changed: the file that says so may be one git ignores.
-    prepare_orient_map(&root, &index, None, true, crate::resolve::Tsconfig::Auto).unwrap().unwrap();
-    assert_ne!(inode(&map_path(&index)), refolded);
-}
-
-#[test]
-fn in_git_an_index_published_again_folds_the_map_again_with_the_listing_and_the_workspaces_unchanged() {
-    let (_fixture, root, index) = indexed("moved");
-    git(&root, &["init", "-q"]);
-    git(&root, &["add", "-A"]);
-    let scanned = crate::git_tree(root.clone()).expect("a checkout");
-    assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
-    let folded = inode(&map_path(&index));
-    // The index is published again with one more segment: its manifest moves, and the listing carried does not.
-    let (references, _) = crate::index_chain::manifest_references(&index).expect("a published manifest");
-    let kept: Vec<crate::log::LogSegment> =
-        references.into_iter().map(|reference| crate::log::LogSegment { digest: reference.digest, length: reference.length as i64 }).collect();
-    let empty = r#"{"records": [], "parses": [], "deletedRecords": [], "deletedParses": []}"#.to_owned();
-    crate::log::publish(&index, &kept, &[&merged(&[], &Delta::of(vec![empty]).unwrap())], &[]).unwrap();
-    // The shipped list beside the map is made to name the new manifest, so the map's own key is what moves it.
-    let shipped = format!("{index}.shipped");
-    let mut list: serde_json::Value = serde_json::from_slice(&std::fs::read(&shipped).unwrap()).unwrap();
-    list["index"] = serde_json::Value::String(super::manifest_digest(&index).unwrap());
-    std::fs::write(&shipped, serde_json::to_vec(&list).unwrap()).unwrap();
-
-    let again = carried(&scanned, &root, &index).unwrap().unwrap();
-
-    assert!(!again.kept);
-    assert_ne!(inode(&map_path(&index)), folded, "the manifest moved, so the map was folded again");
-    assert_eq!(again.map.map(|map| (map.packages, map.areas)), Some((20, 4)));
-}
-
-#[test]
-fn a_package_is_taken_for_what_its_importers_take_and_not_what_an_export_type_passes_on() {
-    let root = std::env::temp_dir().join(format!("sense-orient-map-{}-republished", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    for (directory, name) in [("packages/a", "@t/a"), ("packages/b", "@t/b")] {
-        std::fs::create_dir_all(root.join(directory).join("src")).unwrap();
-        std::fs::write(root.join(directory).join("package.json"), format!(r#"{{"name": "{name}"}}"#)).unwrap();
+fn the_roles_read_back_with_the_roots_the_config_declares_and_a_changed_declaration_folds_again() {
+    let (_root, root, index) = indexed("roles");
+    // Only a checkout git lists keeps the state the roles are read from.
+    for arguments in [&["init", "-q"][..], &["add", "-A"]] {
+        assert!(std::process::Command::new("git").arg("-C").arg(&root).args(arguments).status().unwrap().success());
     }
-    std::fs::write(root.join("package.json"), r#"{"private": true}"#).unwrap();
-    let _root = Fixture(root.clone());
-    let a = "packages/a/src/index.ts";
-    let b = "packages/b/src/index.ts";
-    // `import { make } from '@t/a'; export type { Make } from '@t/a'`: one request takes, the other passes on.
-    let requests = [
-        r#"{"value": "@t/a", "kind": "imports", "line": 1, "bindings": [{"imported": "make", "local": "make", "type": false, "line": 1}]}"#,
-        r#"{"value": "@t/a", "kind": "type", "line": 2, "republishes": true, "bindings": [{"imported": "Make", "local": "Make", "type": true, "line": 2}]}"#,
-    ];
-    let document = format!(
-        r#"{{"records": [["{a}", {{"record": {{"file": "{a}", "digest": "da"}}, "witnesses": [], "targets": []}}], ["{b}", {{"record": {{"file": "{b}", "digest": "db"}}, "witnesses": [], "targets": ["{a}", "{a}"]}}]], "parses": [["da\u0000.ts\u0000+", {{"requests": []}}], ["db\u0000.ts\u0000+", {{"requests": [{}]}}]], "deletedRecords": [], "deletedParses": []}}"#,
-        requests.join(", ")
-    );
-    let segment = merged(&[], &Delta::of(vec![document]).unwrap());
-    let layers = [Layer::open(&segment).unwrap()];
-    let paths: Vec<String> = ["package.json", "packages/a/package.json", a, "packages/b/package.json", b].iter().map(|path| (*path).to_owned()).collect();
-
-    let read = read(&root.to_string_lossy(), &layers, Some(&paths), &crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None), HashSet::new);
-
-    let at = read.packages.iter().position(|package| package.name == "@t/a").unwrap();
-    assert_eq!(read.head[at], ["make"]);
+    let read = |files: &[&str]| crate::orient_map_roles_ask::orient_roles(index.clone(), Some("packages/tools".to_owned()), Some(files.iter().map(|file| (*file).to_owned()).collect()), 10).unwrap().expect("roles, kept beside the map");
+    prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().expect("an index");
+    let answer = read(&["packages/tools/tools2/src/index.ts"]);
+    assert!(answer.current);
+    assert_eq!((answer.files, answer.loose), (5, 0));
+    assert_eq!(answer.asked[0].role.as_deref(), Some("production"));
+    // Its own package's computed root, and each member after it, which imports it.
+    assert_eq!(answer.asked[0].roots, ["@t/tools-2", "@t/tools-3", "@t/tools-4"]);
+    assert!(answer.roots.iter().all(|root| root.from == "graph"));
+    // Declared, the root is the config's, and a fold under the old setting is not kept.
+    let declared = [crate::entrypoints::Entrypoint { directory: "packages/tools/tools2".to_owned(), patterns: vec!["src/*.ts".to_owned(), "src/*.tsx".to_owned()] }];
+    let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &declared).unwrap().expect("an index");
+    assert!(!prepared.kept && prepared.map.is_some());
+    let answer = read(&["packages/tools/tools2/src/index.ts", "packages/tools/nowhere.ts"]);
+    assert_eq!(answer.asked[0].roots, ["packages/tools/tools2: src/*.ts", "@t/tools-3", "@t/tools-4"]);
+    assert_eq!(answer.asked[1].role, None);
+    let root = answer.roots.iter().find(|root| root.name == "packages/tools/tools2: src/*.ts").expect("the declared root");
+    assert_eq!((root.from.as_str(), root.starts), ("config", 1));
+    // A pattern that starts at no file is named, so a mistyped declaration shows.
+    let unmatched = answer.roots.iter().find(|root| root.name == "packages/tools/tools2: src/*.tsx").expect("the unmatched pattern");
+    assert_eq!((unmatched.starts, unmatched.files), (0, 0));
 }
 
-#[test]
-fn a_package_held_whole_is_taken_for_the_names_read_off_it_and_not_off_its_default() {
-    let root = std::env::temp_dir().join(format!("sense-orient-map-{}-through-default", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    for (directory, name) in [("packages/a", "@t/a"), ("packages/b", "@t/b")] {
-        std::fs::create_dir_all(root.join(directory).join("src")).unwrap();
-        std::fs::write(root.join(directory).join("package.json"), format!(r#"{{"name": "{name}"}}"#)).unwrap();
-    }
-    std::fs::write(root.join("package.json"), r#"{"private": true}"#).unwrap();
-    let _root = Fixture(root.clone());
-    let a = "packages/a/src/index.ts";
-    let b = "packages/b/src/index.ts";
-    // `import * as a from '@t/a'; a.make; a.default.inner`: `inner` is the default's.
-    let request = r#"{"value": "@t/a", "kind": "imports", "line": 1, "bindings": [{"imported": "*", "local": "a", "type": false, "line": 1}]}"#;
-    let members = r#"[{"request": 0, "name": "make", "line": 2}, {"request": 0, "name": "default", "line": 3}, {"request": 0, "name": "inner", "line": 3, "throughDefault": true}]"#;
-    let document = format!(
-        r#"{{"records": [["{a}", {{"record": {{"file": "{a}", "digest": "da"}}, "witnesses": [], "targets": []}}], ["{b}", {{"record": {{"file": "{b}", "digest": "db"}}, "witnesses": [], "targets": ["{a}"]}}]], "parses": [["da\u0000.ts\u0000+", {{"requests": []}}], ["db\u0000.ts\u0000+", {{"requests": [{request}], "members": {members}}}]], "deletedRecords": [], "deletedParses": []}}"#
-    );
-    let segment = merged(&[], &Delta::of(vec![document]).unwrap());
-    let layers = [Layer::open(&segment).unwrap()];
-    let paths: Vec<String> = ["package.json", "packages/a/package.json", a, "packages/b/package.json", b].iter().map(|path| (*path).to_owned()).collect();
+#[path = "orient_map_keep_tests.rs"]
+mod keep;
 
-    let read = read(&root.to_string_lossy(), &layers, Some(&paths), &crate::resolve::Resolvers::new(crate::resolve::Tsconfig::Auto, None), HashSet::new);
+#[path = "orient_map_part_tests.rs"]
+mod part;
 
-    let at = read.packages.iter().position(|package| package.name == "@t/a").unwrap();
-    assert_eq!(read.head[at], ["default", "make"]);
-}
-
-#[test]
-fn in_git_a_config_git_ignores_in_a_listed_directory_declares_no_output_for_the_map() {
-    // `@t/ui-0` offers its build output, which only its `tsconfig.json` maps back to the source.
-    let declares = |name: &str, ignored: bool| {
-        let (fixture, root, index) = indexed(name);
-        let package = fixture.0.join("packages/ui/ui0");
-        std::fs::write(package.join("package.json"), r#"{"name": "@t/ui-0", "exports": {"./*": "./dist/*.js"}}"#).unwrap();
-        std::fs::write(package.join("tsconfig.json"), r#"{"compilerOptions": {"rootDir": "src", "outDir": "dist"}}"#).unwrap();
-        if ignored {
-            std::fs::write(package.join(".gitignore"), "tsconfig.json\n").unwrap();
-        }
-        git(&root, &["init", "-q"]);
-        git(&root, &["add", "-A"]);
-        carried(&crate::git_tree(root.clone()).unwrap(), &root, &index).unwrap().unwrap();
-        let packages = crate::orient_map_layers::orient_layers(index).unwrap().unwrap().packages.unwrap();
-        !packages.iter().find(|package| package.package == "@t/ui-0").unwrap().undeclared
-    };
-    assert!(declares("config-listed", false));
-    // The scan reads the same directory from the listing, so the map agrees with it.
-    assert!(!declares("config-ignored", true));
-}
+#[path = "orient_map_maven_tests.rs"]
+mod maven;

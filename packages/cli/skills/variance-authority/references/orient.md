@@ -1,10 +1,12 @@
 # Where you are, and what runs here
 
-Four questions answer where code sits and what runs it. They read the source
-index `variance index` publishes and the latest test-selection recording, and
-they need no run and no config. `variance ask` with no question prints each
-one's arguments and what it answers; this page says which to ask and how to read
-the answer. Run them from the checkout you are asking about.
+Run `variance ask` from the checkout you are asking about. With no question
+it lists the arguments for each one. Source questions use the index
+published by `variance index`. To ask what a test ran, you also need a
+recording with the relevant case data. `containment` reads Git history and
+`concurrent` checks worktrees and, when a CLI here owns the mainline's host, open
+pull or merge requests.
+The questions read existing evidence without starting a test run.
 
 | You have | Ask |
 |---|---|
@@ -12,8 +14,12 @@ the answer. Run them from the checkout you are asking about.
 | files from a stack trace, a ticket, your editor or a search | `orient --files <path>[:<line>][,...]` |
 | one file, and the words of a task | `journey-map --file <path> --query <words>` |
 | one test, and the question of what only it runs | `test-composition --file <test> --name <words>` |
+| a test file or a folder, and the question of which tests run the same code | `test-composition --file <path>` |
+| one test, and the question of whether it does what its name says | `test-claims --file <test> --name <words>` |
 | one test, and a text it may have run, such as an error message | `grep --query <pattern> --test <file> --name <words>` |
-| a history, and the question of how far its commits reached | `containment`, with `--after <date>` for another window than the last two weeks |
+| a history, and the question of how far its commits reached | `containment`, with `--after` and a date or a span such as `1w` for another window than the last two weeks |
+| files you plan to change, or a change in progress, and the question of which other unmerged work touches them | `concurrent` |
+| an area you are about to change, and the question of what landed on it lately | `landed --files <path>[:<a>-<b>]`, with `--after` and a date or a span such as `1w` for another window than the last two weeks |
 | a place, and the question of what it may import | `stack --from <path>` |
 | a suite that is slow, or cases near their limit | `slowest-tests`, scoped with `--from` or `--to`, `--over 3s` for cases that ran at least 3s |
 | a suite whose runner retries, and the question of which passes failed first | `retried-tests` |
@@ -25,6 +31,13 @@ With no files it prints the code map: every package in a few areas, each row
 with its size, its dependency layers, the packages the rest of the repository
 imports most from it, and the areas it imports from. The number at the start of
 a row is the id `--area` takes.
+
+A package is a directory whose `package.json` has a `name`, or whose Maven
+`pom.xml` states an `artifactId` of its own, not its parent's, so each module of
+a multi-module Maven build is a package. A `pom.xml` of `pom` packaging, an
+aggregator or a parent, builds no code and names none, and neither does an
+`artifactId` a property fills in, such as `${name}`: its files belong to the
+package above. Where both sit in one directory, the named `package.json` names it.
 
 A root package is on the map beside the packages nested in it when its manifest
 has a `name`, it holds source, and it declares no workspaces: no entry in
@@ -42,12 +55,46 @@ $ variance ask orient --area 1
 When there is no map, or the index changed after the map was built, the answer
 prints that and names `variance index`.
 
-With `--files` it reads no file's text and finds nothing itself; use `search`,
+With `--files` it finds nothing itself; use `search`,
 `symbol` or `grep` in the [workspace API](workspace-api.md) to find the files.
-Each file is answered in the order you gave. A `:<line>` after a path narrows
-the call journeys to the function that contains that line. The answer prints its
-own definitions. What you decide from it:
+When every path includes `:<line>`, the answer contains source text within
+2,000 tokens by default, as described below. File-only and mixed requests
+return the structural map; `--declarations` explicitly requests that map with
+every external dependency declaration. Each file is answered in the order you
+gave. In a structural map, a `:<line>` after a path is
+answered from the source index for every file it parsed, whether or not a case
+ran the line. The recording adds the cases: the call journeys narrow to the
+function the line is in. The answer prints its own definitions. What you decide
+from it:
 
+- **`Lines asked about`** names, for each `:<line>`, the declarations whose
+  first and last lines enclose it, outermost first, such as
+  `in class Basket > method total (lines 12–14)`; the lines are the innermost
+  declaration's. Declarations that share the line are side by side, such as
+  `in function a, function b (line 2)`: one is within another only as the parse
+  records it, a member on its container and a function in the function it is
+  written in. A member counts from the line of its name. `at the top level of
+  the module` means no declaration the index records encloses the line, such as
+  a blank line between two functions; a function written inside a top-level
+  block, such as an `if`, is not recorded. Members are read from JavaScript,
+  TypeScript and Java top-level and member types only, so in another language a line in a class or a
+  type, or in no declaration, may be in a member, a line in a Java type may be in a member of
+  a local or an anonymous class, and the answer says so. `the index holds no
+  parse of its declarations` means the line may be in any declaration. A file
+  changed since `variance index` parsed it is not answered from that parse, as
+  its lines may have moved; `variance index` updates it.
+- **`Declared at the top level`** lists each file's own declarations from the
+  source index, by line: the kind, the name, and `exported` when an export
+  binds it. A class's, an interface's or a type's members follow it, one row
+  per line that declares them; members are read from JavaScript and TypeScript files and Java top-level and member types only, and a file in
+  another language says what it leaves out. A file shows at most 40 declaration and member
+  rows, and one line counts the declarations and member lines it left out; ask
+  `symbol --name <name>` for one of those. A name the file only binds, such as
+  `const { A } = require('./a')`, takes no row unless an export is known to bind it:
+  a `Not listed:` line counts them. `the index kept no exports of it` means an
+  export may bind any of the file's names. `the index holds no parse of its
+  declarations` means the file may declare anything, not that it declares
+  nothing.
 - **External dependency declarations** show the first three entries per
   listed dependency, followed by the count of the rest. Run the printed
   `orient --files … --declarations` command for every entry, including
@@ -66,6 +113,64 @@ own definitions. What you decide from it:
   ran. `not prepared` means `variance index` must prepare them again from the
   latest recording.
 - **`Narrower questions`** are commands. Run them as printed.
+
+With every file given as `<path>:<line>`, and no `--declarations`, the answer
+contains the text to read before an edit at each line. The default budget is
+2,000 tokens for the whole answer. `--budget <tokens>` overrides that limit;
+`--budget=none` removes the output limit and the per-neighbour cap. The same
+source is selected in all three cases. In order, it
+packs the declaration holding the line, its same-file condition constants,
+its `observed` callers and callees, most cases first, and the case whose recorded
+journey through the line's function is the smallest. Each comes as
+`==> <path>:<start>-<end>` and its lines from the
+checkout. A token is estimated as four characters, and the whole answer counts:
+headings, notes and names included. A declaration larger than the budget is cut
+around the asked line; one whose asked line alone is larger than the budget is
+named with what that line costs, to read apart. With a numeric budget, a neighbour takes at most a tenth of the budget, or the
+declaration's size when that is larger, and one larger is cut to it. A cut
+heading names the lines left out, so a caller cut short may leave out its call
+site. `Not packed` names each item that did not fit, with its lines and the
+tokens it would cost, and each one given no text, with the reason. A file
+changed since `variance index` parsed it gets no text, and neither does a
+neighbour's or the case's file changed since the recording, as their lines may
+have moved.
+Callers and callees past the journeys' own lists are counted in a note, as
+the map counts them. Names that find no room are counted on a last line. Several
+lines share one budget. Their declarations are packed first, then condition
+definitions and recorded neighbours. A range already packed is named as
+`packed above` when its packed lines hold a later asked line.
+
+For JavaScript and TypeScript, condition constants are bound by lexical scope,
+so parameters and local names shadow module declarations. Constant aliases,
+destructuring defaults and computed keys carry their own dependencies. These
+are source initializers; runtime values, object mutations and initializer
+effects need separate evidence. Imports and other values without a readable
+same-file constant remain named as unresolved. After 64 distinct bindings,
+the answer counts the stopped bindings and leaves their descendants unknown.
+Definitions use the budget remaining after the asked declaration, before the
+recorded neighbours' per-item limit applies. Cuts and omissions are named by
+the same packing rules. An unavailable condition reader leaves the declaration
+available and qualifies the missing continuation. `--budget=none` preserves
+these qualifications and the 64-binding traversal bound; it removes output
+cuts, not the scope of the source query.
+
+### `orient --roles <folder>`
+
+Each counted file under the folder (`.` for all) has one role. **Production**
+is what a root reaches. **Test** is a test by its path; a pattern in
+`entrypoints` that matches one leaves it a test. **Support** is what tests reach
+and no root does. A **loose end** is what neither reaches. A root is declared,
+never guessed from a framework: a package manifest's entries (`manifest`), a
+pattern in the root config's `entrypoints` (`config`), or, in a package whose
+manifest offers nothing, the files its own code never imports outside the
+directories `entrypoints` names (`graph`). The answer counts the roles, names
+the roots that reach the folder, and lists up to 30 loose ends, each with its
+folder and the files that import it. Settle a loose end by declaring its root
+in `entrypoints`, such as `"site": ["app/**/page.tsx"]` for an application's
+pages, or by deleting it. Declaring a directory also stops its computed roots,
+so a dead file under it then shows as a loose end; a pattern that starts at no
+file, matching none or only tests, is named among the roots. With `--files`, each file's role and roots follow the
+counts. Roles are kept only for a checkout git lists.
 
 ## `journey-map`
 
@@ -89,6 +194,41 @@ establish that it checks the same thing, so a test with neither may still check
 something its pieces do not. It reads execution: a mocked module is entered by
 nobody, so a test that mocks its pieces lists none.
 
+With no `--name`, a file of several tests is answered as groups: the tests of
+one group ran exactly the same regions. What more than half of the file's tests
+ran, those that ran no recorded code aside, is told once, as the shared part, and each group by what it runs beyond it
+and what of it the group does not run. A group shares code. Its tests may
+differ in input or in what they assert, and the answer compares neither, so
+read them before you make a group one parameterised test, and never delete a
+test because it is in one. A folder is answered by file, the file with the
+largest group first, with the next question to ask when a file has a group of
+several. A title the file repeats is numbered, `adds#1`. Long lists are cut and
+what is left out is counted; `--name` reads one test of the file.
+
+## `test-claims`
+
+One test beside what its name says, in four parts read from one recording.
+`--name` chooses the test as `test-composition` does, and a checkout with
+several suites answers once per suite that recorded it.
+
+- `Claims`: its name, then each step and assertion its Eyes journal recorded,
+  from its last attempt, with `not.` kept on a negated assertion. A run with
+  no Eyes journal is named as not recorded, never as a test with no assertion.
+  A journal the page closed on before the test finished says why it stops.
+- `Ran`: the functions it entered, a row per file, each by the name the
+  record gives it, or by its lines where the record gives none. Functions more than half the suite entered are structure, counted on
+  one line.
+- `Adds`: the tests that entered the same regions, structure aside, its pieces
+  and wholes as `test-composition` defines them, and every region no other test
+  entered.
+- `Passed by`: each region it did not take inside a function it entered — a
+  branch, a case, a loop body, a handler — with the number of other tests that
+  take it and the smallest of them, or `no test takes it`.
+
+Each part lists twelve rows and counts the rest; the steps list forty. Every
+part is execution: a test that takes a branch runs it, which does not establish
+that it checks what the branch does.
+
 ## `grep --test`
 
 ripgrep over the files one recorded test entered, in place of a start point
@@ -105,7 +245,9 @@ a line missing from the answer may still have run there.
 ## `containment`
 
 How far the commits of a window reached across package boundaries, counted from
-`git log` over the first parents of `HEAD`. Each line is a count over its own
+`git log` over the first parents of `HEAD`. The window is `--after`, read as
+`landed` reads it: a date, or `1d`, `1w`, `1m` back from today, two weeks when
+not said. Each line is a count over its own
 denominator: the commits that touched one package, the commits that edited a
 test in another package, the same among commits that did and did not edit their
 own tests, and the commits that edited a test in a test-only tree. A commit with
@@ -118,6 +260,121 @@ selects on them. Packages are the ones the workspace lists now that hold source
 now, another package is one the commit changed no source in, and a test-only
 tree is a package or a top folder holding tests and no source. With none listed
 there are no figures.
+
+## `concurrent`
+
+Which other unmerged work touches the files you plan to change, or what the
+checkout's change touches: every other git worktree of the repository, committed and uncommitted, and every open
+pull request or merge request on the forge of the mainline's remote. Each change is its diff from its merge base with the
+mainline `covering --since` measures from — the share's, else the remote's head
+branch, the same for the `docs_concurrent` tool `variance serve` mounts — with
+untracked files read as additions. Where none is selected it refuses and says how
+to name one. A
+change that is both a worktree and a pull request is matched by branch for a
+pull request from this repository, else by head commit, and each place is read
+on its own: the worktree with its uncommitted edits, the pull request on its own
+commit. Places that share the same are listed once together; where they differ,
+each is listed with what it shares, so work the worktree has undone still counts
+for the pull request. For each it names the lines both changed or changed next to each
+other, as git's merge conflicts on, in the numbers of this change's merge base;
+and apart from them the files both changed. The changes that share nothing are
+counted, not listed.
+
+Ask before you edit with `--files <path>[:<first>-<last>],...` — git paths
+from the top level, lines as the checkout holds them, `:<line>` for one line.
+The named places replace the checkout's diff as the change compared, and each
+named line is carried back to the merge base through the checkout's own edits.
+A file named without lines is compared by file alone. With nothing named and
+nothing changed there is nothing to compare: the answer says so and how to name
+files, and reads no other change.
+
+```bash
+variance ask concurrent --files <path>:<first>-<last>,<path>
+```
+
+Sharing a line is where two changes meet, not a conflict, and sharing nothing
+is a finding within what was read. A pull request whose head this clone does not
+hold, or a merge request GitLab gives no head for, is compared by its files
+only, and says so; such a comparison also says when the files may be cut —
+`gh` lists at most 100 for one pull request, and GitLab may list fewer paths
+than a merge request changes — or were listed against another branch than the
+mainline. Without a merge base, or with an index git cannot read, a worktree is
+named as not read.
+
+The forge is read through its own CLI, which holds the login; variance stores
+no token and adds no setting. Only the proposals of the remote the mainline
+tracks are read: the remote the share names, else `origin`, which
+`docs_concurrent` always uses. Its host is that of its fetch URL, or of its push
+URL when it fetches from this machine, without case and with an HTTPS port kept.
+`gh` is asked first. It owns the host when it stores a token for it, or when
+the host is its own (`GH_HOST` when set, else github.com) and it holds a token
+there, as `GH_TOKEN` gives one; it lists up to 200 open pull requests, and
+`GH_REPO` does not change the repository read. Otherwise `glab` owns the host
+when it names it as its own (`GITLAB_HOST` when set, as a host or a URL, else
+its configured host, else gitlab.com) or stores a token for that host itself —
+its config's root token never counts. It lists up to 100 open merge requests,
+named `!<n>`, in one GraphQL query that asks only for each one's number,
+branches, head and paths. `glab` reads the host it names as its own without a
+login, so a public project there is read anonymously.
+
+The credential sent follows which host it is. On the CLI's own host it lists
+with its environment, so a token there — `GH_TOKEN`, or `GITLAB_TOKEN` for the
+host `GITLAB_HOST` names — is sent even when it also stores a login, as the CLI
+itself prefers. On any other host, owned by a token it stores for that host, it
+lists with its token variables left out, so it sends that token and never one
+the environment holds for another host — `GH_ENTERPRISE_TOKEN` or
+`GITLAB_TOKEN` included.
+
+When the CLI that owns the host fails, the worktrees still answer and its
+proposals are named as not read, with its exit and the first line it wrote to
+stderr, or that it timed out after 30 s. When no CLI here reads the host — each
+is not installed or stores no login for it — the answer names the host and says
+its open proposals are not read, with each CLI's reason; nothing failed. When
+the mainline's remote fetches from and pushes to a repository on this machine —
+a path, a Windows drive path or a `file://` URL — no CLI is asked: there are no
+open proposals to read. When this clone has no remote by that name, or no host
+can be read from its URL, as with a remote helper's `<transport>::<address>`,
+no CLI is asked either, and the open proposals are named as not read.
+Nothing is written: no index is refreshed, and no pull request's title or body
+is read.
+
+## `landed`
+
+What landed on an area over a window: some files or folders — a package is its
+folder — or the lines of one file (`--files <path>:<a>-<b>`).
+The window is `--after`, a date or `1d`, `1w`, `1m` back from today, two weeks
+when not said. It reads the mainline `concurrent` reads by first parents, so a
+merged pull request is one commit and its branch's own commits are not listed.
+
+It names the window, the mainline and the commit it stood at, then the runs of
+lines more than one commit of the window changed, with the commits, newest
+first; the commits; and the exported names those lines declare, read from the
+published source index. Lines are numbered as the checkout holds them: each
+commit's lines are carried through what changed since, and a line deleted since
+is not counted. A commit that only deleted lines wrote none: it is listed, and
+gives no region. Asked about lines, it is listed when the lines it deleted stood
+inside them or at their edge.
+
+`variance ask landed` also joins the record `covering --since` reads, suite by
+suite. It asks only about the lines the window's commits wrote, inside the
+asked lines — not a branch's own commits, nor an edit not committed — and reads
+each recorded region they fall in as `covering` reads its reach: reached by a
+case, with how many and the first two by name; reached by no case; or not known to be reached, with why.
+The record was written at one commit and the change spans many, so the join is
+a projection and says so, and the regions written by commits the record's
+commit does not hold are listed. That is ancestry alone: a run can record text
+before it is committed, so it does not say no case ran them. A suite with no record
+says why. The `docs_landed` tool reads no record, and says so.
+
+The answer is `complete`, or `partial` with the reason: a file the window moved
+in from another path, whose history before the move is not read; a checkout
+that does not hold a commit of the window, whose lines it cannot number surely; a
+later commit that rewrote lines beside a commit's own in one hunk, so which line
+replaced which is not known; a file git reads as binary, as a commit wrote it
+or as the checkout holds it, whose lines git does not place; lines a commit
+deleted where a later commit changed the lines around them, so whether they stood inside the asked lines is not known,
+and the commit is listed; or a shallow clone. It is evidence and no verdict: nothing is scored, and no test is asked
+for. Open proposals on the area are `concurrent`'s.
 
 ## `variance layers`: dependencies of entry packages
 
@@ -177,6 +434,8 @@ by time alone.
 Then the test files and test cases that run spent longest in. A file's time is what running it cost: the larger of the duration its
 runner reported and its phases summed, so the environment, setup files and
 import before its first case count, as Vitest's own file duration does not.
+Where the runs named their machines, the files are ranked once per class of
+machine, each under the machine it names, and never compared across two.
 Nothing is timed here. A file or case
 with no reported duration is counted apart and never ranked as fast. `--from`
 keeps the tests declared under the paths you give. `--to` keeps the tests that,
@@ -191,7 +450,13 @@ A listed case whose slowest statement held a millisecond or more carries one
 more line:
 `slowest statement <file>:<line>, <time>, <share>% of the case`. The time is
 that statement's on the real clock, summed over a loop's runs, and never a
-hook's. Read that line of the test before the rest of the case. Vitest, Jest
+hook's. Read that line of the test before the rest of the case. After it,
+`; as it ended: load 16.25, RSS 300 MiB, 0 MiB free, 31 nodes added` says what
+surrounded the statement as it ended: the machine's 1-minute load average, the
+test process's resident memory, the machine's free memory and the nodes it added
+to a jsdom or happy-dom page, each named only where it was read. Each is one
+reading of a figure that moves on its own: it says whether the machine or the
+page was under pressure on that run, not that the test is slow or flaky. Vitest, Jest
 and Rstest time a case's statements unless `cadence: false`; a case without times lists on one
 line, and says nothing about where its time went.
 
@@ -215,7 +480,22 @@ gives an earlier attempt a message only under `logErrorsBeforeRetry`. `ended unr
 worker died first. The retried cases whose attempts all ended the same way are
 counted and not listed.
 
-The answer is about one run. It does not say how often the case fails. A case
+Under its attempts a case is listed with what told them apart, where the record
+kept each attempt's reach: a region only the attempts that threw reached, one
+only those that passed reached, or one charged to a different test line, then
+the `variance story --compare outcome` command that lists them all. An end
+with one run, earlier runs over the same code counted, is one run on a side,
+and the answer says so: the region is the likely cause, not a proven one.
+Runs no region or test-line charge separates say so and name
+`VARIANCE_AUTHORITY_STORY=1`, which records the order a comparison needs.
+
+After the attempts come the cases that passed in one run and threw in another
+over the same code, from the earlier runs the record keeps of a case run again:
+a test run again before any file it reads changed is one. Each names how many runs read each end and
+the `variance story --compare outcome` command that compares those runs; run it
+next. A case listed by its attempts is not listed again.
+
+The attempts are about one run. Neither list says how often the case fails. A case
 the record holds that the answer lacks was not reported as retried in that run;
 a case the record does not hold, as every case of a file recorded as a whole,
 is unknown. A record that kept no attempts says so: read that as unknown, not

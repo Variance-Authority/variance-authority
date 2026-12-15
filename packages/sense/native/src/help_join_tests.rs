@@ -51,7 +51,7 @@ fn runs_of_any_size_visit_the_packages_one_run_visits_and_close_at_the_first_pac
     let (held, names) = packages();
     let mentions = Mentions::new();
     let once = visited(&Joined::new(skeleton_of(&held), &names, &[], &mentions).unwrap());
-    assert_eq!(once, [vec!["a", "a .: one function", "a ./x: two const+type", "b", "c", "c .: five type, four class+interface, three const", "d", "d .: "]]);
+    assert_eq!(once, [vec!["a", "a .: one function", "a ./x: two const+type", "b", "c", "c .: three const, four class+interface, five type", "d", "d .: "]]);
     for (run, expected) in [(1, vec![vec!["a"], vec!["b", "c"], vec!["d"]]), (2, vec![vec!["a"], vec!["b", "c"], vec!["d"]]), (4, vec![vec!["a", "b", "c"], vec!["d"]])] {
         let runs = visited(&Joined::new(skeleton_of(&held), &names, &[], &mentions).unwrap().in_runs_of(run));
         assert_eq!(runs.concat(), once[0], "runs of {run}");

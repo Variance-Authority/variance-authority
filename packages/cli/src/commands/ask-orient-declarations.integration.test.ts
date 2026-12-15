@@ -46,13 +46,13 @@ describe('orient declaration expansion across the installed surfaces', () => {
     process.chdir(root);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
-    const compact = await run(['ask', 'orient', '--files', 'packages/a/index.ts:4']);
+    const compact = await run(['ask', 'orient', '--files', 'packages/a/index.ts']);
     expect(compact.code).toBe(EXIT_CLEAN);
     expect(compact.out).toContain('state-kit — 4 files, 4 requests;');
     expect(compact.out).toContain('2 more declaration entries');
     expect(compact.out).not.toContain('packages/d/package.json (development)');
     const replay = compact.out.split('\n').map((line) => line.trim()).find((line) => line.startsWith('`variance ask orient '));
-    expect(replay).toBe('`variance ask orient --files packages/a/index.ts:4 --declarations`');
+    expect(replay).toBe('`variance ask orient --files packages/a/index.ts --declarations`');
 
     const expanded = await run(replay!.slice(1, -1).split(' ').slice(1));
     expect(expanded.code).toBe(EXIT_CLEAN);
@@ -62,22 +62,22 @@ describe('orient declaration expansion across the installed surfaces', () => {
     }
     expect(expanded.out).not.toContain('more declaration entr');
     expect(expanded.out).not.toContain('--declarations');
-    expect(expanded.out.trim()).toBe(orient.run(undefined, { files: ['packages/a/index.ts:4'], declarations: true }, { root }).trim());
+    expect(expanded.out.trim()).toBe(orient.run(undefined, { files: ['packages/a/index.ts'], declarations: true }, { root }).trim());
     const helpBin = join(cwd, 'packages/help/dist/bin.js');
-    const standalone = execFileSync(process.execPath, [helpBin, 'orient', '--files', 'packages/a/index.ts:4', '--declarations'], { encoding: 'utf8' });
+    const standalone = execFileSync(process.execPath, [helpBin, 'orient', '--files', 'packages/a/index.ts', '--declarations'], { encoding: 'utf8' });
     expect(standalone).toBe(expanded.out);
-    const standaloneCompact = execFileSync(process.execPath, [helpBin, 'orient', '--files', 'packages/a/index.ts:4'], { encoding: 'utf8' });
-    expect(standaloneCompact).toContain('`variance-authority-help orient --files packages/a/index.ts:4 --declarations`');
-    const hashCompact = await run(['ask', 'orient', '--files', '#entry.ts:1']);
+    const standaloneCompact = execFileSync(process.execPath, [helpBin, 'orient', '--files', 'packages/a/index.ts'], { encoding: 'utf8' });
+    expect(standaloneCompact).toContain('`variance-authority-help orient --files packages/a/index.ts --declarations`');
+    const hashCompact = await run(['ask', 'orient', '--files', '#entry.ts']);
     const hashReplay = hashCompact.out.split('\n').map((line) => line.trim()).find((line) => line.startsWith('`variance ask orient '));
-    expect(hashReplay).toBe("`variance ask orient --files '#entry.ts:1' --declarations`");
+    expect(hashReplay).toBe("`variance ask orient --files '#entry.ts' --declarations`");
     const shellExpanded = execFileSync('/bin/sh', ['-c', hashReplay!.slice(1, -1)], {
       encoding: 'utf8',
       env: { ...process.env, PATH: `${join(cwd, 'node_modules/.bin')}:${process.env.PATH}` },
     });
-    expect(shellExpanded.trim()).toBe(orient.run(undefined, { files: ['#entry.ts:1'], declarations: true }, { root }).trim());
-    const mcp = orient.run(undefined, { files: ['packages/a/comma,name.ts:1'] }, { root });
-    expect(mcp).toContain('`docs_orient` with `files` `["packages/a/comma,name.ts:1"]` and `declarations` `true`');
+    expect(shellExpanded.trim()).toBe(orient.run(undefined, { files: ['#entry.ts'], declarations: true }, { root }).trim());
+    const mcp = orient.run(undefined, { files: ['packages/a/comma,name.ts'] }, { root });
+    expect(mcp).toContain('`docs_orient` with `files` `["packages/a/comma,name.ts"]` and `declarations` `true`');
   });
 
 });

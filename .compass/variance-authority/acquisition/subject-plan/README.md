@@ -64,7 +64,8 @@ leak is attributed to different subjects on different machines.
   viewport resolution, ordering
 - `packages/storybook/src/index-file.ts` and `packages/storybook/src/read.ts` —
   parsing what a built index declares
-- `packages/cli/src/commands/collector.ts` — `planStorybook`, `planList`, `matchesGlob`
+- `packages/cli/src/commands/plan.ts` — `planStorybook`, `planList`
+- `packages/cli/src/commands/collector.ts` — `matchesGlob`
 - `packages/route-collector/src/sitemap.ts` — `locationsIn`, `discover`, `routesFromFiles`
 - `packages/playwright/src/viewport.ts` — `widthsOf`, the plan once per declared width
 - `packages/route-collector/src/serve.ts` — `pagesIn`, a served directory as a subject list

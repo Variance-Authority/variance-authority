@@ -191,7 +191,9 @@ font identities, which the config section below explains.
 ### The argument
 
 `collect` is handed a **planned subject** — the state to render, plus what the
-plan declares about it:
+plan declares about it. The CLI fills in only `subject` for the ids in a config.
+A plan of your own can set every field, and `declaredIn`, `title`, `name` and
+`address` then also decide [where people find the picture](#where-the-plan-comes-from):
 
 | field | type | required | what it is |
 | --- | --- | --- | --- |
@@ -202,6 +204,7 @@ plan declares about it:
 | `tags` | `readonly string[]` | no | What the subject declares itself to be, when the artifact that planned it declared tags. Absent for a `list` plan. |
 | `declaredIn` | `string` | no | The file that declares this subject, relative to the repository root, when a plan can supply one. A `baselines.path` with `{dir}` or `{file}` files the image beside it. |
 | `title`, `name` | `string` | no | Where the subject sits in its file's own hierarchy and its name there — a story's title and name. `baselines.path` writes them as `{title}` and `{name}`; absent, both are read from the id. |
+| `address` | `string` | no | Where a route is served: a URL, or a path when the run serves the page itself. The report carries it without its credentials and query. |
 
 One subject id is one image. To observe the same state at two viewports or in
 dark mode, give it two ids.
@@ -281,7 +284,26 @@ receives a plan and returns one because two different things can produce it:
   does.
 - With `subjects.kind: "collector"`, `context.plan` is `undefined` and the plan
   is yours to build: crawl a sitemap, read a template directory, query an
-  inventory. Return `{ subjects: [{ subject: { id, kind: 'fixture' } }], notObserved: [], warnings: [] }`.
+  inventory. Say where each subject comes from as you plan it:
+
+  ```js
+  return {
+    subjects: [
+      {
+        subject: { id: 'receipt/empty', kind: 'fixture' },
+        declaredIn: 'templates/receipt.html',
+        title: 'Receipts',
+        name: 'Empty',
+      },
+    ],
+    notObserved: [],
+    warnings: [],
+  };
+  ```
+
+  Only `subject` is required. The others say where people find the picture: in
+  the catalog of [Tribunal](../packages/tribunal/README.md), the review service you
+  can host, this one is under `templates/receipt.html`, then `Receipts`. Without them it is listed by its id, under "No known origin".
 
 `notObserved` is for subjects you know about and are not observing; they appear
 in the report by name rather than vanishing. Each entry is
@@ -327,7 +349,7 @@ against this file's directory rather than the working directory.
 | `project` | The label this project's rows are filed under in a shared history store. Required even with no history configured. |
 | `profile` | What the run is *capable* of observing — `jsdom` or `chromium`. `jsdom` means structure, ARIA and declared style; `chromium` adds computed style, layout and geometry, and is only honest if your collector read inside a real browser. It does not decide what paints. Set it to match where you acquired. |
 | `viewport` | `width` and `height` in CSS pixels, plus optional `deviceScaleFactor` (default `1`) and `colorScheme`, `light` or `dark` (default `light`). The fallback for a subject whose planned entry sets no viewport of its own. Keep it equal to the viewport your collector acquires at, since that is what media queries were resolved against. |
-| `timezoneId`, `locale` | The timezone and language the renderer paints in, `UTC` and `en-US` when unset. Your collector's own process keeps the host's unless you pin it to the same pair, as the list above says. Both are part of the render identity, so changing one names the moved pair as the cause of every change against a baseline painted under the other. Review the changes and adopt them with `accept --all` ([the first loop](#run-the-first-loop)). |
+| `timezoneId`, `locale` | The timezone and language the renderer paints in, `UTC` and `en-US` when unset. Your collector's own process keeps the host's unless you pin it to the same pair, as the list above says. Both are part of the render identity, so changing one names the moved pair as the cause of every change against a baseline painted under the other. Review and accept the affected ids individually ([the first loop](#run-the-first-loop)). |
 | `retention` | `durable` compares against an image a previous run stored, and requires `baselines`. `ephemeral` renders both sides inside one run and keeps neither, and then `baselines` must be absent and your `collect` must return `before`. Setting both is refused. |
 | `subjects.kind` | `list` — the ids are in this file. `storybook` — read them from a built story index. `collector` — your `plan()` discovers them, and the config stops being the statement of what is watched. |
 | `baselines.kind` | `directory` — files you commit. `lfs` — the same files through the Git LFS filter. `remote` — an endpoint and a token, with nothing in the repository. No default; see [baseline placement](placement.md). |
@@ -344,10 +366,11 @@ more than the simplicity of this page, acquire inside a browser — the
 
 ### Where the approved images live
 
-`.variance/baselines` is what every later run compares against, so it has to be
-tracked and pushed. A run that cannot read it does not fail: it finds nothing,
-reports every subject `new`, records what is on screen as the new truth, and
-exits `0`.
+Track and push `.variance/baselines` so the next checkout can read your
+approvals. A missing baseline gives `new` and leaves the candidate awaiting
+approval. If the store cannot be read, fix that error before accepting
+anything. An unexpected set of new subjects is a reason to check the path
+and the checkout.
 
 The wildcard is the mistake to avoid. `.variance/` also contains the report and
 candidate images that genuinely are per-run junk, so exclude the contents
@@ -374,8 +397,8 @@ A `--save-dev` install puts `variance` in `node_modules/.bin`, so run it through
 `npx` or from a package script.
 
 ```bash
-variance doctor --config variance.config.json
-variance run --config variance.config.json
+npm exec -- variance doctor --config variance.config.json
+npm exec -- variance run --config variance.config.json
 ```
 
 `doctor` reports what this machine can do and guesses at nothing: it opens the
@@ -387,7 +410,7 @@ moved, and an image nobody has approved is not a pass either. Write the HTML rep
 because the image links inside it are relative to the report:
 
 ```bash
-variance report --config variance.config.json --format html > .variance/report.html
+npm exec -- variance report --config variance.config.json --format html > .variance/report.html
 ```
 
 Open it in a browser. Each subject opens on what changed at its own size, and
@@ -396,12 +419,12 @@ candidate, with a wipe, a blend and a blink between them. A `new` subject has no
 is the candidate alone, and the question is only whether that is what the
 template is supposed to look like.
 
-It is, so approve them by id:
+Approve each receipt only if you checked its candidate and it looks right.
 
 ```bash
-variance accept --config variance.config.json receipt/empty
-variance accept --config variance.config.json receipt/one-item
-variance run --config variance.config.json
+npm exec -- variance accept --config variance.config.json receipt/empty
+npm exec -- variance accept --config variance.config.json receipt/one-item
+npm exec -- variance run --config variance.config.json
 ```
 
 `accept` promotes the image that run already produced. It renders nothing, so
@@ -412,10 +435,8 @@ From here the loop is: edit the template, run `variance run`. Change
 `font-weight: 700` to `400` in the harness and the next run exits `1` with both
 receipts `changed` and the region that changed named in the report.
 
-Exit codes are three, and they mean different things to different people: `0`
-nothing to review, `1` the run happened and found something a person must decide
-about, `2` the run did not happen as configured — a bad config, a missing
-browser, a store the run cannot talk to.
+See the [build gate](gates.md#the-gate) for the difference between a change,
+a failed observation and a command that could not run.
 
 ## If you already have the pictures
 

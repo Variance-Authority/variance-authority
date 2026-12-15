@@ -6,8 +6,8 @@ Record, that makes the record they read:
 
 | Gear | Reads | Commands |
 |---|---|---|
-| **Fast** | what is known without a run: the diff, the code, the source index | `git diff`, the source, `variance ask symbol\|uses\|search`, `variance select` |
-| **Smart** | what a run recorded: which cases ran which lines, at which commit, and what the last runs found, a flake told apart from a change | `variance covering`, `variance coverage`, `variance review`, `variance ask` about a run ([ask a run](ask-a-run.md)) |
+| **Fast** | what is known without a run: the diff, the code, the source index | `git diff`, the source, `variance ask symbol\|uses\|search`, `variance reach --since <ref>` |
+| **Smart** | what a run recorded: which cases ran which lines, at which commit, and what the last runs found, a flake told apart from a change | `variance select`, `variance covering`, `variance coverage`, `variance review`, `variance ask` about a run ([ask a run](ask-a-run.md)) |
 | **Deep** | one story per named case: the functions it called, in order, and the branches it took | `variance story`, on at most three tests ([story](story.md)) |
 | **Record** | nothing: it is a normal recorded run, and it writes the record Smart reads | the project's own runner, wrapped as [producers](producers.md) says |
 
@@ -53,7 +53,7 @@ Each answer of `covering` gives one gap, one per suite over several suites, and 
 
 | The answer | Gap |
 |---|---|
-| a line at file grain (`At file grain`, `grain: "file"`, `fileGrain`) with named tests, asked by `--file`, `--line` or `--lines` | Deep: the story of the first three tests, in the order the answer lists them |
+| a line at file grain (`At file grain`, `grain: "file"`, `fileGrain`) with named tests, asked by `--file` or `--line` | Deep: the story of the first three tests, in the order the answer lists them |
 | `frame: "stale"`, lines `written` since the recording, lines no case is known to have run (`overwritten`: a case ran over them, and a run over another text has landed there since), or ranges `moved` | Record: the test files `variance select` runs for the file, among them every test file the record holds only in part, under the suite's own `relations`, `ignore` and `before` |
 | `older`: the record is older than the file, so the file is new | Record: the recorded test files `variance select` runs for the file, by reach, under the suite's own configuration, or the whole suite when selection runs it. Then `variance reach --since <commit>`, from the commit the record was made at, never a ref such as `origin/main`, whose merge base can already hold the file: it takes every file the diff added at once, new test files no record names among them. When selection refuses, the gap says why in its words, as in every Record gap. No run when selection names no file, and never the share |
 | `unrecorded`: no run is recorded | `variance share --suite <name>` in a suite given to the share; otherwise Record: wire the producer and record one run of the suite, with no cost, since no record counts it |
@@ -71,11 +71,10 @@ beside `refused` and `reason`.
   run those cases under `VARIANCE_AUTHORITY_STORY=1`, then read each with
   `variance story` ([story](story.md)).
 - **Record what the gap names when the record is missing, stale or older than
-  the file.** That is a normal recorded run of the files it names; for a new
-  file, the test files selection runs for it; for no record,
-  the mainline's record fetched. Never a story, and never the whole suite
-  over a record that exists unless selection runs it. A story of a test
-  over text the record no longer has answers a question about another file.
+  the file.** Run the files the gap names with recording enabled. For a new
+  file, follow the gap's selection and reach steps. With no record, fetch
+  the mainline record if the suite uses the share. Otherwise configure the
+  producer and record the suite. An older story describes different code.
 - **Skip a gear only when its record cannot have the answer.** The source index
   cannot say which case ran a line, so that is Smart; the record cannot say
   which values a function was handed or in what order it ran, so that is Deep.

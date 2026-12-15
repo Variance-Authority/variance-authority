@@ -326,9 +326,26 @@ fn combined<'a>(paths: &[String], cut: Option<&[u8]>, load: impl Fn(usize, Optio
             Ok(((*name).to_owned(), record_parts::Ran { cases: cases_ran, files: files_ran }))
         })
         .collect::<Result<HashMap<_, _>, String>>()?;
-    // Attempts are kept by the combined run only when every shard that ran cases kept them: absent is not "none retried".
-    if !attempts.is_empty() && attempts.len() == last.len() {
-        columns.push(Column::Plain(LAYOUT.coverage.part("attempts"), record_attempts::fold_attempts(&attempts, cases.is_some().then_some(&ids), &ran)?));
+    // Attempts are kept by the combined run only when every shard whose last run named cases kept them: absent is not
+    // "none retried". A shard that ran none only carries rows, and neither blocks nor enables keeping.
+    let every_runner_kept = ran.iter().filter(|(_, own)| !own.cases.is_empty()).all(|(name, _)| attempts.iter().any(|(kept, ..)| kept == name));
+    if !attempts.is_empty() && every_runner_kept {
+        let unran = HashSet::new();
+        let shards: Vec<record_attempts::Run> = attempts
+            .iter()
+            .map(|(name, bytes, renames)| record_attempts::Run {
+                name,
+                held: record_attempts::Held::Section { bytes, ids: rows.get(*name).map(Vec::as_slice) },
+                ran: ran.get(*name).map_or(&unran, |own| &own.cases).iter().map(String::as_str).collect(),
+                renames: Some(renames),
+            })
+            .collect();
+        // With no shard's case index, `combined_rows` is empty, and every row is refused.
+        match record_attempts::lay(record_attempts::Base::Carried, &shards, &combined_rows, record_attempts::Unreadable::Refused)? {
+            record_attempts::Lay::Kept(bytes) => columns.push(Column::Plain(LAYOUT.coverage.part("attempts"), bytes)),
+            record_attempts::Lay::NotKept => {}
+            record_attempts::Lay::Past(why) => eprintln!("variance-authority: {why}"),
+        }
     }
     if !readings.is_empty() {
         if cases.is_none() {
@@ -422,3 +439,11 @@ mod tests;
 #[cfg(test)]
 #[path = "record_combine_dispute_tests.rs"]
 mod dispute_tests;
+
+#[cfg(test)]
+#[path = "record_combine_lane_tests.rs"]
+mod lane_tests;
+
+#[cfg(test)]
+#[path = "record_combine_attempts_tests.rs"]
+mod attempts_tests;

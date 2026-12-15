@@ -111,7 +111,7 @@ pub(crate) fn index_graph(
     // whole, from the store, as a warm update writes one (`source_update.rs`).
     let mut rows: Vec<(String, Parse)> = (0..files.len())
         .filter(|&index| read[index].2.parsed() && !identities[index].is_empty())
-        .filter_map(|index| Parse::of(store, &identities[index], &files[index], answered[index], &read[index].0))
+        .filter_map(|index| Parse::of(store, &identities[index], &files[index], answered[index], Some(Parse::Read(&read[index].0))))
         .collect();
     rows.sort_unstable_by(|left, right| code_unit(&left.0, &right.0));
     rows.dedup_by(|left, right| left.0 == right.0);

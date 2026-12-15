@@ -50,6 +50,14 @@ export function hostTarget() {
  */
 export const LINKER = { zig: '0.16.0', zigbuild: '0.24.1' };
 
+/**
+ * How a published binary is compiled over `Cargo.toml`'s release profile: one
+ * codegen unit under fat LTO, the smallest and fastest binary this crate makes.
+ * Every other optimised build keeps the manifest's thin LTO, which links on
+ * every core. `build.mjs --published` and `scripts/tuned-cost.mjs` read it here.
+ */
+export const PUBLISHED = { CARGO_PROFILE_RELEASE_LTO: 'fat', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1' };
+
 /** What a binary linked at `glibc` was linked with, as one stamp and key segment. */
 export function linkedAt(glibc) {
   return `glibc ${glibc} zig ${LINKER.zig} cargo-zigbuild ${LINKER.zigbuild}`;

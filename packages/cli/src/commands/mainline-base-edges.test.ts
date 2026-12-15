@@ -8,6 +8,7 @@ import {
   cacheRootFor,
   commitRunsFile,
   declaredSuites,
+  lastFetchedMainline,
   mainlineReadRoot,
   readFetchedMainline,
   testCoverageFile,
@@ -61,7 +62,8 @@ async function laptop(origin: string, ...clone: string[]) {
 
 /** What `dir` last fetched, marked as another job of its run handed it on, as `carry receive` lays it. */
 async function handed(dir: string, readRoot: string): Promise<void> {
-  await writeFetchedMainline(cacheRootFor(dir), 'unit', { ...readFetchedMainline(readRoot)!, handed: true });
+  const { commit } = lastFetchedMainline(dir, 'unit')!;
+  await writeFetchedMainline(cacheRootFor(dir), 'unit', { ...readFetchedMainline(join(readRoot, commit))!, handed: true });
 }
 
 /** A commit pushed to `ci`'s `main`, and none of its records published. */
@@ -172,6 +174,7 @@ describe('a line that gave no record a moment ago', () => {
       // No record fetched before it, so only the note could stop the ask.
       const now = NOW + step;
       await rm(join(readRoot, 'fetched.json'), { force: true });
+      await rm(join(readRoot, first), { recursive: true, force: true });
       await writeFile(join(readRoot, 'missed.json'), note.replace(at(NOW), at(now)));
 
       const read = await base(now);

@@ -159,18 +159,14 @@ export function ownedIn(
 /**
  * Whether a module's run while it evaluated can belong to a case, when the
  * record writes that on the block and names nobody (`ExecutionBlock.loaded`).
- *
- * The file graph names who loaded it. It is a mock's run alone when the graph
- * holds the module and every recorded case's file, reaches none of those
- * files, and cut one by a mock on the way: the one file that would have loaded
- * it replaced it. Every other answer keeps the flag — no graph, no shadows, a
- * module or a case's file the graph does not hold, so it cannot say who loaded
- * it, a case that runs a file whose imports the scan could not all read, so the
- * graph does not know everything that case loaded, or a run no mock explains,
- * such as a page-side module a browser spec reached through the page. Asked
- * only of a graph that carries shadows.
+ * It is a mock's run alone only when the graph can say who loaded it, and says
+ * a mock replaced the one file that would have; every other answer keeps it.
  */
-function loadOwned(index: ExecutionIndex, file: string, relations: Relations): boolean {
+function loadOwned(index: ExecutionIndex, file: string, relations: Relations, loadedBy: readonly string[]): boolean {
+  const mocks = (test: string) => relations.shadows.get(test)?.includes(file) === true;
+  // A loader the record names that does not mock the module loaded the real one, whatever the graph says.
+  if (loadedBy.some((one) => !mocks(one))) return true;
+  // A module or a case's file the graph does not hold: it cannot say who loaded it.
   const affected = affectedBy(relations, [file], { through: RUNTIME_EDGES });
   if (affected.missing.length > 0) return true;
   const recorded = new Set(index.tests.map((test) => test.file));
@@ -178,8 +174,8 @@ function loadOwned(index: ExecutionIndex, file: string, relations: Relations): b
   if (affected.files.some((one) => recorded.has(one))) return true;
   // A case that mocks the module itself loads the mock by every route, read or
   // not; any other case running an unread import may have loaded the real one.
-  const mocks = (test: string) => relations.shadows.get(test)?.includes(file) === true;
   if (unreadFor(relations).some((one) => recorded.has(one) && !mocks(one))) return true;
+  // A run no mock explains, such as a page-side module a browser spec reached through the page.
   return !affected.shadowed.some((one) => recorded.has(one));
 }
 
@@ -210,18 +206,20 @@ const unreadPerGraph = new WeakMap<Relations, readonly string[]>();
  * The module's blocks holding only what their cases own, by {@link ownedIn}
  * and {@link loadOwned}: the one record every covering reader reads a region
  * from, so a mock's evaluation of the real module is nobody's entry, and
- * nobody's load, on any answer.
+ * nobody's load, on any answer. `loadedBy` is the test files the record
+ * says loaded the module (`testFilesLoadingFromView`); empty when it names none.
  */
 export function ownedBlocks(
   index: ExecutionIndex,
   module: ExecutionModule,
   relations: Relations | undefined,
+  loadedBy: readonly string[] = [],
 ): readonly ExecutionBlock[] {
   if (relations === undefined) return module.blocks;
   const shadowed = shadowedFor(relations);
   if (shadowed === undefined) return module.blocks;
   const owned = ownedIn(index, module, shadowed);
-  const loads = module.blocks.some((block) => block.loaded === true) && !loadOwned(index, module.file, relations);
+  const loads = module.blocks.some((block) => block.loaded === true) && !loadOwned(index, module.file, relations, loadedBy);
   return module.blocks.map(({ loaded, ...block }) => ({
     ...block,
     ...(loaded === true && !loads ? { loaded } : {}),

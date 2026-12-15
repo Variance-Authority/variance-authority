@@ -5,7 +5,11 @@
 import { digestString } from './digest.js';
 import type { Digest } from '@variance-authority/core/format';
 
-/** Every directory in the tree, named by the entries it holds. */
+/**
+ * Every directory in the tree, named by the entries it holds, and every stem in
+ * it, named by the entries that share it: `stem_key` in `tree.rs`, where a
+ * record's witnesses are written.
+ */
 export function directoriesOf(paths: Iterable<string>): ReadonlyMap<string, Digest> {
   const members = new Map<string, Set<string>>();
   const add = (directory: string, name: string): void => {
@@ -30,7 +34,16 @@ export function directoriesOf(paths: Iterable<string>): ReadonlyMap<string, Dige
 
   const digests = new Map<string, Digest>();
   for (const [directory, held] of members) {
-    digests.set(directory, digestString([...held].sort().join('\n')));
+    const names = [...held].sort();
+    digests.set(directory, digestString(names.join('\n')));
+    const stems = new Map<string, string[]>();
+    for (const name of names) {
+      const stem = name.split('.', 1)[0]!.toLowerCase();
+      const sharing = stems.get(stem);
+      if (sharing === undefined) stems.set(stem, [name]);
+      else sharing.push(name);
+    }
+    for (const [stem, sharing] of stems) digests.set(`${directory}\0${stem}`, digestString(sharing.join('\n')));
   }
 
   return digests;

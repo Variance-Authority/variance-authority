@@ -59,3 +59,26 @@ pub(crate) fn commit(root: &Path) {
     git(root, &["add", "-A"]);
     git(root, &["commit", "--quiet", "--allow-empty", "-m", "step"]);
 }
+
+/// What an update of the index at `index` over `root` asks for: TypeScript and
+/// JavaScript read, nothing packed, no store.
+pub(crate) fn update_options(root: &Path, index: &Path) -> crate::source_update::UpdateOptions {
+    let extensions: Vec<String> = [".ts", ".js"].map(String::from).to_vec();
+    crate::source_update::UpdateOptions {
+        root: root.to_string_lossy().into_owned(),
+        index: index.to_string_lossy().into_owned(),
+        config: "writers".to_owned(),
+        largest_file: None,
+        readers: None,
+        tsconfig: None,
+        condition_names: None,
+
+        builtins: Vec::new(),
+        code_extensions: extensions.clone(),
+        readable: extensions,
+        stores: None,
+        packs: Some(false),
+        others: None,
+        published: None,
+    }
+}

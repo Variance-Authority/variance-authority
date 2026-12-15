@@ -131,3 +131,12 @@ describe('reading a built directory', () => {
       .toThrow(/two pages that are both the subject `cart\/empty`/);
   });
 });
+
+describe('the address of a route', () => {
+  it('is carried by a planned route', () => {
+    expect(plannedRoute('cart', 'https://shop.example/cart')).toEqual({
+      subject: { id: 'cart', kind: 'route' },
+      address: 'https://shop.example/cart',
+    });
+  });
+});

@@ -1,10 +1,9 @@
 # Changes before and beyond
 
 Two changes widen a run that no import graph can narrow: a config file nothing
-imports, and a package you never wrote. Selection answers from the names files
-import from each other, so a change with no name in those imports is either the
-whole suite or nothing at all — and which of the two is a choice you make rather
-than one the walk makes for you. This page is about those two changes, about
+imports, and a package you never wrote. A wrapped runner can record some
+setup inputs itself. See [when to declare a setup file](#how-a-change-before-reach-is-declared)
+for inputs a run cannot observe or changes that must run the whole suite. This page is about those two changes, about
 [the files a suite ignores](#what-a-suite-ignores) because none of its results
 can move with them, and [selection](selecting.md) is about everything between
 them.
@@ -46,10 +45,9 @@ a file you wrote, and yet the code that imports the bumped package renders
 differently. That change is reachable, because the thing that changed has a
 name and your files import that name.
 
-**Before reach** is the far left: the node version, the harness config, the
-bundler setup. Nothing imports them and they change everything downstream of
-themselves. That change is not reachable, and a diff that touches only it runs
-the whole suite.
+**Before reach** covers changes to the node version, harness config or bundler
+setup. These can affect tests without an import path. A config-only diff runs
+the whole suite when there is no [execution record](execution-record.md).
 
 ## What a bumped package reaches
 
@@ -97,18 +95,14 @@ not be made is not a comparison that found nothing.
 
 ## How a change before reach is declared
 
-A change to `vite.config.ts`, to the jest environment, to the node version in
-CI: none of them is imported by anything, so there is no edge to walk back
-along and no answer smaller than the whole suite. That much is decided for you.
-What is not decided is whether the run notices.
+A change to the harness config, test environment or Node version can affect
+tests without an import path. The import graph cannot tell which tests use
+those inputs.
 
-A diff that is *only* a config file already runs everything when no execution
-record is kept, because a diff no part of which is in the graph shows nothing
-about which component changed. That stops being true the moment anything else
-is in the diff, or a record is kept: the record has no row for the config file,
-so it keeps no subject in the run. A CI workflow edited
-beside one component gives the walk a seed, and the run narrows to that
-component, though it never examined the change that seeded it.
+With an execution record, a config change selects the tests that declared the
+file as a precondition. Name the file in `before` when its change should run
+the whole suite. Without either entry, editing a CI workflow alongside one
+component gives the import walk only the component as a starting point.
 
 Name the files the run rests on and it stops being an accident. What every
 suite rests on goes at the top, and what one suite rests on goes beside its
@@ -128,19 +122,21 @@ kind:
 A runner config names its setup files and its environment as strings —
 `setupFiles: ['./test/setup.ts']`, `testEnvironment: 'jsdom'` — and a string
 is not an import, so nothing in the graph runs from the config to them. The
-runner integrations record some of them on every test they run, as
-preconditions: Vitest records the config file Vite loaded, the local modules it
-imports, its `setupFiles`, `snapshotSerializers` and `diff` file; Jest records
-`setupFiles` and `setupFilesAfterEnv` when they are files of the repository,
-and the environment it built for each test file — `testEnvironment` or the
-file's `@jest-environment` — with every repository file it loaded; Rstest records `setupFiles`. Every test a configuration runs
-declares them, so a change to one selects every test it governs. Name the rest
-in `before`: `globalSetup` in every runner, Jest's `globalTeardown`, Jest's and
-Rstest's config file, Jest's `moduleNameMapper` and `transform` targets, and
-everything a Playwright config names. Name a recorded file too, as the example
-does with `vitest.config.ts`, when its change must run every test file: a
-recorded file reruns only the recorded tests that declared it, and a `before`
-entry also runs the tests no recording has seen.
+runner integrations record some of them on every test they run as
+preconditions. Vitest records the config file Vite loaded, the local modules
+it imports, its `setupFiles`, `snapshotSerializers` and `diff` file. Jest records
+repository files in `setupFiles` and `setupFilesAfterEnv` and the environment
+for each test file, including the repository files the environment loads.
+Rstest records `setupFiles`. Vitest and Rstest also record the checkout modules
+their global setup runs load under instrumentation. A change to a recorded
+input selects the tests in the configuration that depends on it.
+
+Name the other inputs in `before`. These include global setup files the runner
+did not record, Jest's `globalTeardown`, Jest's and Rstest's config files,
+Jest's `moduleNameMapper` and `transform` targets, and everything a Playwright
+config names. Name a recorded file too when its change must run the whole suite.
+For example, the `before` entry for `vitest.config.ts` also runs test files the
+record has yet to see.
 
 Each entry is matched against the diff by path, so naming a directory of
 workflows is one line rather than one per file. A directory is also walked: every
@@ -183,17 +179,19 @@ to an entry point runs the suite whole.
 
 ## What a suite ignores
 
-The opposite case is a file a suite imports but that cannot change any of its
-results. A unit test that imports a component also imports its stylesheet and
-its icons, but jsdom paints nothing, so a changed `.css` or `.png` leaves every
-assertion where it was. The graph still reaches each test that imports the
-component. List those files in the suite's `ignore`, as globs from the
-repository root:
+Ignore a file only if changing it cannot affect this suite. Even under
+jsdom, a test can read a CSS module export, check a computed style, snapshot
+a class name or assert on an image URL. Check how imports are transformed
+and what the application and tests read before excluding an asset.
+
+Suppose the unit suite substitutes fixed values for two imports regardless
+of their contents, while the stories use the real files. List just those
+paths in the unit suite's `ignore`, relative to the repository root.
 
 ```json
 {
   "suites": {
-    "unit": { "kind": "unit", "ignore": ["**/*.css", "**/*.png"] },
+    "unit": { "kind": "unit", "ignore": ["src/card.css", "src/card.png"] },
     "stories": { "kind": "visual" }
   }
 }

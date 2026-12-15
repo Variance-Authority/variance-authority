@@ -95,7 +95,7 @@ it('indexes every declared available package, including one no source file impor
   // A catalogue that does not read is written again from nothing, and the refresh after it has nothing to do.
   writeFileSync(first.path, 'not a catalogue');
   expect((await refreshDependencyLexicon(root)).reused).toBe(0);
-  expect(await refreshDependencyLexicon(root)).toMatchObject({ unchanged: true, reused: 6 });
+  expect(await refreshDependencyLexicon(root)).toMatchObject({ outcome: 'unchanged', reused: 6 });
   writeFileSync(join(installed, 'index.d.ts'), '/** Use local state. */\nexport declare function makeStore<T>(value: T, id: string): T;\n');
   expect((await refreshDependencyLexicon(root)).reused).toBe(5);
   expect(queryDependencyLexicon(root, 'makeStore', undefined, true, 'state-kit')?.shown.map((match) => match.signature)).toEqual([

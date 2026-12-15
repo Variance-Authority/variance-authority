@@ -6,7 +6,7 @@ export interface ParsedJanus {
   readonly command: 'janus';
   /** The ref whose text the files are rolled back to: the merge base with it. */
   readonly since: string;
-  /** The files to roll back, as given: each one the checkout and the base both hold. */
+  /** The files to roll back, as given: each one the checkout or the base holds. */
   readonly files: readonly [string, ...string[]];
   /** The command to run, as it follows `--`. */
   readonly run: readonly [string, ...string[]];

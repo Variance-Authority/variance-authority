@@ -1,4 +1,3 @@
-#[cfg(feature = "yarn_pnp")]
 use std::sync::Arc;
 use std::{
     cfg_select, fs, io,
@@ -12,6 +11,18 @@ use crate::ResolveError;
 
 /// File System abstraction used for `ResolverGeneric`
 pub trait FileSystem: Send + Sync {
+    /// A filesystem that records the probes used to locate and load TypeScript project inputs.
+    fn tsconfig_file_system(&self) -> Option<Arc<dyn FileSystem>> {
+        None
+    }
+
+    /// The real directories that `<dir>/node_modules/<package_name>` is, for
+    /// each `<dir>` from `directory` up, nearest first, where the file system
+    /// knows that a `node_modules` holds nothing else; `None` to walk them.
+    fn package_directories(&self, _directory: &Path, _package_name: &str) -> Option<Vec<PathBuf>> {
+        None
+    }
+
     #[cfg(feature = "yarn_pnp")]
     fn new(yarn_pnp: bool) -> Self
     where

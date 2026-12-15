@@ -110,6 +110,12 @@ export interface SelectionRun {
    * not, set once the runner has said so. See `prepareRecord`.
    */
   alone: boolean;
+  /**
+   * The workers the runner ran test files in, set once it has said so: the
+   * machine its landing names carries them (`readMachine`).
+   * TODO: Rstest, `node --test`, cargo and a wrapped runner do not say them yet.
+   */
+  workers: number | undefined;
 }
 
 const RUNS = Symbol.for('variance-authority.test-selection.runs');
@@ -158,6 +164,7 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
     settled: false,
     watching: false,
     alone: false,
+    workers: undefined,
   };
 }
 
@@ -223,7 +230,7 @@ const IGNORE_FILE = '.gitignore';
  * write each other's shim, and a shim carries the directory its journals go to.
  * The run directory already carries a pid and a uuid; the same stamp names it.
  */
-export function seamModuleId(configRoot: string, run: SelectionRun, role: 'setup' | 'case-runner'): string {
+export function seamModuleId(configRoot: string, run: SelectionRun, role: 'setup' | 'case-runner' | `global-setup-${string}` | `global-inputs-${string}`): string {
   return resolve(configRoot, '.variance-authority', `${SEAM_MODULE}${role}-${runStamp(run)}.mjs`);
 }
 

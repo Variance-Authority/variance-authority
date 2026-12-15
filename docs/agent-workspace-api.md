@@ -5,31 +5,27 @@ coding agent, which name matches your words in the part of the import graph you
 are working in — an exported name first, then one a file keeps to itself — then
 gives you its declaration, signature and documentation, and for an exported name
 its import line and existing import sites. `variance index` reads your source
-into it once, outside your tracked files. Your code is not built or run, and no
+into it, outside your tracked files. Your code is not built or run, and no
 generated API site or `variance.config.json` is involved.
 
 ## Connect your agent
 
-You need a git repository and Node 22.15 or newer. You do not need a
+You need a git repository and Node 22.15 or newer on a [supported scanner platform](native-code.md#platforms-and-architectures), or a local scanner-addon build. You do not need a
 `variance.config.json` or a run.
 
-Your agent asks the same questions by either of two routes: the shell, `npx
-variance ask`, for an agent that runs commands, and MCP, for a client that reaches
-tools only through a server. Both start here: `@variance-authority/cli` builds
-the index and `@variance-authority/help` is the server. Install them, build the
-index and ask about a name, with one your code exports in place of `price`, then
-read the code map:
+Install the [CLI](../packages/cli/README.md#install), publish the
+[source index](source-index.md#publishing-it), then ask about a name your
+code exports. Replace `price` with that name.
 
 ```bash
-npm install --save-dev @variance-authority/cli @variance-authority/help
-variance index
-variance ask symbol --name price
-variance ask orient
+npm install --save-dev @variance-authority/cli
+npm exec -- variance index --wait
+npm exec -- variance ask symbol --name price
 ```
 
-The index lives in `node_modules/.cache`, so it adds no tracked file. `ask symbol`
-is the check: it answers with the name, the line that imports it, where it is
-declared and who uses it, above its signature.
+The index lives in the [checkout cache](cache.md#where-it-is).
+Look for the declaration's file and line. For a name another package
+imports, you can also see the import and which package uses it.
 
 ```text
 price [const]
@@ -38,37 +34,44 @@ declared at packages/price/src/index.ts:1
 used by 1 package: @shop/cart — 1 import by published path
 ```
 
-The last line waits for the map the index makes, then prints it. A repository of
-several packages gets them listed, here two:
+To see how the packages fit together, run:
+
+```bash
+npm exec -- variance ask orient
+```
+
+Here is the map for a repository with two packages.
 
 ```text
 # shop: 2 packages in 2 dependency layers (1 takes nothing), 2 source files, 0 areas
   packages: cart, price
 ```
 
-The map is of packages, so a repository of one has none to draw and says so, with
-your own path. That is not a failure: every other question answers, as `ask
-symbol` just did.
+If the root package is the only named package, the index has no package
+map. You can still ask about a name or pass a path to `ask orient --files`.
 
 ```text
 The source index at …/source-index.bin was folded into no code map, because the root's is the only named manifest. With files in hand, `files` reads the graph around them.
 ```
 
-A question answers from the index `variance index` last published, at any age,
-and does nothing else: it does not read the checkout, look at what changed, or
-write the index. So after you edit, run `variance index`, then ask. Until you
-do, a function written since is reported missing, and a name you moved is given
-at the line it held. Every answer's last line names when the index was made and
-says the checkout was not compared with it.
+Check the `Snapshot` time on a source answer. After an edit, run
+`npm exec -- variance index --wait` again. Until then, the CLI can miss new
+names or give you an earlier line number. If no index exists, the source
+question names the command that publishes it.
 
-Your agent can now run any `variance ask` question, and one step is left:
-[point it at them](#point-an-agent-at-it). A client that reaches tools only
-through a server adds the server first.
+An agent with shell access can now ask about your source. You can
+[add project instructions](#point-an-agent-at-it) or connect an MCP client.
 
 ### Add the MCP server
 
-Add this entry to the file your client keeps its servers in, `.mcp.json` at the
-repository root for Claude Code:
+Install the workspace MCP server in the same project.
+
+```bash
+npm install --save-dev @variance-authority/help
+```
+
+Add this entry to the file your client keeps its servers in. Claude Code uses
+`.mcp.json` at the repository root.
 
 ```json
 {
@@ -89,9 +92,10 @@ client starts in. A client that starts outside the repository takes its absolute
 path twice: `"args": ["--prefix", "/path/to/repo", "variance-authority-help",
 "/path/to/repo"]`.
 
-A workspace that already has a `variance.config.json` can declare `variance serve`
-instead of this entry: it carries the same tools under the same names, beside the
-ones about a run. With no config it exits 2.
+If you have `variance.config.json` and a readable report, `variance serve`
+offers these workspace tools alongside the report tools. At startup it reads
+the configured report or a [shared report](sharing.md#a-checkout-with-no-run-of-its-own).
+Use the workspace server above for a checkout without a report.
 
 Check the entry before you open the client. This launches it from the same
 file and asks for the tools. It starts the server in the directory you run it
@@ -104,34 +108,35 @@ npx @modelcontextprotocol/inspector@1 --cli --config .mcp.json --server workspac
 
 Version 2 of the Inspector needs Node 22.19, so this line stays on version 1, which
 runs on every Node these packages do. It prints a notice that version 1 is
-deprecated, then the answer, which lists these eighteen:
+deprecated, then the answer, which lists these twenty-one:
 
 ```text
 docs_packages docs_classify docs_entrypoint docs_symbol docs_uses docs_search docs_grep
 docs_discover docs_intersection docs_orient docs_slowest_tests docs_retried_tests docs_not_run
-docs_journey_map docs_test_composition docs_containment docs_stack docs_gaps
+docs_journey_map docs_test_composition docs_test_claims docs_containment docs_concurrent
+docs_landed docs_stack docs_gaps
 ```
 
-Then start the client, approve the server if it asks, and have your agent call
-`docs_orient` with no arguments. It returns the answer `ask orient` printed.
+Start the client, approve the server if prompted and ask the agent to call
+`docs_symbol` with the same `name` you used for `ask symbol`. Check the
+declaration's file and line.
 
 ### Point an agent at it
 
-This step finishes setup on either route. Your agent can use these questions
-now, and it reaches for them once something tells it to. It reads `AGENTS.md` at
-the start of every session, and a skill only when its description matches the
-task. Put these lines in `AGENTS.md`, with `npx` changed to however your package
-manager runs a local binary:
+If your agent reads `AGENTS.md`, add guidance there to make the source
+questions easy to find. Adapt the command prefix to your package manager.
 
 ```markdown
 ## Finding your way in the code
 
-Ask before you grep: `variance ask uses --name <name>` lists who imports a
-name, `ask symbol --name <name>` prints what it is and where it is declared, and
-`ask search --query <words>` finds a name by what it does. They answer from the
-code its index parses; YAML, JSON, Markdown and shell are `rg`'s, run beside
-them, and an empty answer says nothing about a file they did not search. The
-`variance-authority` skill lists what the index parses, and has the rest.
+After an edit, run `npm exec -- variance index --wait`. Use
+`npm exec -- variance ask uses --name <name>` for importers,
+`npm exec -- variance ask symbol --name <name>` for declarations, and
+`npm exec -- variance ask search --query <words>` to find a name by what it does.
+Use `npm exec -- variance ask classify --query '<the task text>'` to find names
+and files on a package map. Use `rg` for YAML, JSON, Markdown and shell files too. An empty
+source result says nothing about a file the index did not read. The
+`variance-authority` skill lists the file types the index reads.
 ```
 
 The skill is `variance-authority`. It ships in `@variance-authority/cli` at
@@ -159,11 +164,53 @@ search, indexed source search and observed-subject search.
 | You need | Start with |
 | --- | --- |
 | Text outside the source: YAML, JSON, Markdown, shell, workflows, logs | `rg` or `git grep`, beside `variance` rather than after it; it needs no index, and an empty `variance` answer says nothing about a file `variance` did not search. |
-| A string or a regular expression in code | `ask grep --query <pattern> --from <path>`, or `docs_grep` over MCP; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b`; it matches only the files that path names and reaches along the imports, a Markdown or JSON file that code imports among them, nearest first, and a top folder is the widest path it takes. |
+| A string or a regular expression in code | `ask grep --query <pattern> --from <path>`, or `docs_grep` over MCP; the query is a ripgrep regular expression: to match a literal, escape each metacharacter with a backslash, as `'a\(b'` matches `a(b`; a name may be [read again loosely](#a-name-you-half-remember); it matches only the files that path names and reaches along the imports, a Markdown or JSON file that code imports among them, nearest first, and a top folder is the widest path it takes. Past 20 matching lines, with no `limit` or `offset` said, it answers with the first 10, then the folders and files they are all in, at most 10 rows, the line count of each, a row for what is left of a folder past its own rows, and, where one start point was given and `ask discover` reads it and the pattern as `grep` does, the question that lists the files of the first row that is not such a rest. One start point that is not found or reaches no match, with no `limit` or `offset` said, is answered from the nearest folder around it that has one. |
 | An exact string in committed source | `git grep <tree>`; a named tree searches Git objects and deliberately leaves working-tree edits out. |
 | A name you can only describe, its exact signature, or the code that imports it | The workspace index; those answers depend on declarations, exports, resolved imports, and the area named by `from` or `to`. |
 | Nothing in hand, and the repository unknown | `ask orient`, or `docs_orient` over MCP; it prints the code map, the repository's packages in areas, and `--area`, `area` over MCP, opens one area. |
-| Files in hand, and the code around them unknown | `ask orient --files <path>`, or `docs_orient` with `files`; it names each file's package, names crossing its package boundary, external packages requested along its local imports, the separately refreshed installed API of those imports when present, the recorded tests that ran it, and the calls those tests took into and out of it. It finds no file itself. |
+| Files in hand, and the code around them unknown | `ask orient --files <path>`, or `docs_orient` with `files`; it lists what each file declares at its top level, with lines, and names each file's package, names crossing its package boundary, external packages requested along its local imports, the separately refreshed installed API of those imports when present, the recorded tests that ran it, and the calls those tests took into and out of it. It finds no file itself. |
+
+### A name you half remember
+
+`ask grep` reads a name you spelled in another notation, or a letter off, when
+no line holds it as written:
+
+- **When.** The query is a name — ASCII letters and digits, `_`, `-` and
+  spaces, nothing else — and no line holds it as written in the files the
+  start points reach, nor in any folder around each of them. That walk climbs
+  to the start point's top folder, such as `src/`, and never to the
+  repository root. A start point with a `.` or `..` part, or a `*` anywhere
+  but a final `/*`, has no folder around it. A `limit`, an `offset` or a second start point keeps the
+  folders' lines out of the answer, not out of that check: where only a
+  folder around holds the name as written, the answer is that nothing in the
+  files asked matches, and nothing is read loosely.
+- **Folded.** Case and punctuation are set aside, and a match is any stretch
+  of a line read that way, not a whole identifier: `loaduser` matches
+  `load_user_by_id(id)` and `reloadUser()`, and not a `load` that ends one
+  line and a `user` that starts the next. A space splits the name into words
+  that stand on one line in that order, with anything between them. A
+  character past ASCII breaks a word, so `abécd` is not `abcd`.
+- **One letter off.** A word of five letters or more also matches a stretch
+  with one letter changed, dropped or added, or two neighbours swapped, each
+  counted as one. A shorter word matches only folded.
+- **In order.** The name is read as written in the start point, then in every
+  folder around it, nearest first; only then is it read loosely, in the same
+  order. A line written exactly anywhere on that walk is the answer, however
+  near a loose one stands.
+
+The loose lines are the answer, and its first line says how they were read:
+
+```text
+$ variance ask grep --query loaduser --from src/body.ts
+3 lines in 1 file match `loaduser` folded, 1 of them one letter off; none matches as written. Nearest first:
+0 imports away:
+src/body.ts
+  2: LoadUser(id);
+  3: const loadUsr = id;
+  4: load_user_by_id(id);
+```
+
+A pattern, or a name some line holds as written, is answered as written alone.
 
 ## Search finds the name; the graph finds the area
 
@@ -182,7 +229,7 @@ candidate belongs to the code in question.
 Carry a path into the first search whenever you have one:
 
 ```bash
-variance ask search --query createStore --from src/fulfilment/
+npm exec -- variance ask search --query createStore --from src/fulfilment/
 ```
 
 `--from` walks along imports and keeps names used inside that closure. Use
@@ -196,11 +243,14 @@ its exact import sites. `uses --from` only orders those sites by path proximity;
 it does not perform another graph traversal or remove any result.
 
 `variance index` publishes a separate catalogue of installed third-party APIs.
-`ask search` shows those names in their own section, after the repository's
-own; when the repository answered, that section is one line naming the
-`--limit` that lists it in full. A `--from` or `--to` path
-limits them to packages available to the workspaces in that graph closure; the
-answer labels imports separately from availability. Ask `symbol --name <name>
+`ask search` shows installed names and packages that describe your words in a
+separate section after repository results. When repository results include a
+match, those package results stay compact: up to five names by default or up to
+`--limit <n>`. If more names remain, the answer offers a larger limit to show
+them; the results stay compact. When only package results match, the answer
+includes their detailed rows. A `--from` or `--to` path limits them to packages
+available to the workspaces in that graph closure; the answer labels imports
+separately from availability. Ask `symbol --name <name>
 --package <package>` for the installed signature and full documentation. The
 declaration provider is named when it differs from the runtime package. A
 package the workspace resolves but that ships no declarations has no names to
@@ -220,7 +270,7 @@ rests on, what rests on that file, and where an exported name is imported. A
 member of an interface, a type literal or a class is never imported: `uses`
 names where a member by that name is declared, after any imports, and under
 each declaration the lines that call, read, write or destructure it through a
-value whose type the line writes, joined to that declaration through the import that
+value whose type is written, on the line or on the value's declaration, joined to that declaration through the import that
 binds the type's name, and the members of the classes that write `implements`
 of that declaration. A line whose value's type a checker would infer, a JSX
 attribute, or an object that implements the member with no type on its line,
@@ -229,8 +279,10 @@ declaration's `file:line`, or with several declarations the one you
 pick from its list, for
 find-references and go-to-implementation in that language's tooling, TypeScript's language
 service for JavaScript and TypeScript, which lists those uses and implementations. Members are read
-from JavaScript and TypeScript files only, so a Python class's methods and a
-Rust struct's fields and `impl` methods are not; top-level declarations are read in
+from JavaScript and TypeScript files and Java top-level and member types only, so a Python
+class's methods, a Rust struct's fields and `impl` methods and a Java local or
+anonymous class's members are not, and the lines that use a member
+are read from JavaScript, TypeScript and Java files; top-level declarations are read in
 every language the index reads, Python, Rust, Java, Kotlin and Swift
 included, and a function or an arrow function declared inside another
 function's body is read in JavaScript and TypeScript and answered with the
@@ -243,8 +295,8 @@ Framework file formats and bundler-only aliases are not read yet: a Vue or
 Svelte single-file component is not indexed, so nothing it declares or imports
 is answered; the files an Angular component names in `templateUrl` and
 `styleUrls` are not linked to it; and an import through an alias declared only
-in a bundler's configuration resolves to no file, where one declared as `paths`
-in a `tsconfig` does. [The source scan's limits](source.md#limits) say what each
+in a bundler's configuration resolves to no file.
+[The source scan's limits](source.md#limits) say what each
 leaves out.
 
 `ask search` finds a
@@ -255,12 +307,12 @@ their full names, so a rule written only as a test is found by the words of its
 title, however the test was registered. A title holds a word as a name does: a
 word of it is that word, starts with it, or shares its stem. The list is each
 suite's last run: a case added since is missing and one removed since is still
-listed, until a run of that suite writes its record. When the workspace also holds Python, Rust, Java, Kotlin or Swift
-files, `ask symbol` ends with a sentence that names those languages, whether or
+listed, until a run of that suite writes its record. When the workspace also holds Python, Rust, Kotlin or Swift
+files, or Java files, whose local and anonymous classes are not read, `ask symbol` ends with a sentence that names those languages, whether or
 not it found a member, and `ask search` says it when nothing answered, and each
-sends you to their language server's workspace symbols. The graph does not record that one
-function called another at runtime; open the named file or use a language
-server for that question. Where a recording holds the tests that ran a line,
+sends you to their language server's workspace symbols. An import cannot establish
+which calls ran. For that, check the [execution record](execution-record.md).
+Where a recording lists the tests that ran a line,
 `ask symbol --name <name> --line <file>:<line>` ranks the name's declarations
 by how closely the tests that entered each match those tests. The ranking is
 overlap of recorded tests: it does not establish which declaration the line
@@ -275,8 +327,10 @@ service an adopter has to operate.
 Text search remains the shorter route when text is the answer. It has to scan
 content again for the next word, and it does not resolve the imports it finds.
 The workspace producer pays for parsing and resolution, then publishes an
-answerable generation outside the checkout. The question path reads that value
-without scanning the repository again. Producing and answering are separate operations:
+answerable generation in [the cache](cache.md). By default it is inside the
+checkout under `node_modules/.cache/variance-authority`; a clean install or
+ignored-file cleanup can remove it. The question path reads that value without
+scanning the repository again. Producing and answering are separate operations:
 a CI step can publish once, then every agent in that step can ask the same dated
 facts.
 
@@ -358,18 +412,16 @@ with a few files edited. The index adds the facts
 that neither read supplies — declarations and resolved relations — and keeps
 them for the next question.
 
-A question on `variance ask` answers from the generation `variance index` last
-published, whatever its age, and does nothing else: it reads no Git status,
-looks at no file the answer rests on, and writes no index. The one who edited a
-file knows it did, so the workflow is: edit, run `variance index`, then ask.
-Every answer names the time its generation was made and says the checkout was
-not compared with it; as JSON, `search` carries `compared: false` beside
-`generatedAt`. A function you wrote since, or a package you installed since, is
-reported missing until you run `variance index`. Of a file written after the
-generation's read, the answer gives what the generation recorded, a declaration
-and its members by name, and none of the file's text: its lines are no longer
-the ones that were read. With no generation published, the question refuses in
-one line that names `variance index`.
+By default the source questions in `variance ask` read the last published
+generation at any age. `grep` and `discover --text` match the current file
+contents. `uses --consumer` checks the file against the index before quoting
+its lines. These reads leave the index unchanged.
+An indexed answer gives the generation time and warns that it may miss later
+changes. In JSON, `search` gives `compared: false` beside `generatedAt`.
+Run `variance index` after adding a function or installing a package.
+When a declaration's file has changed, the indexed name and members may
+still be available even when the CLI cannot quote the declaration's text.
+Without a published generation, the refusal names `variance index`.
 
 A server holds a generation across calls, so it keeps an expiry of its own. It
 reuses a generation for one hour, then refreshes it, and reads the one
@@ -379,15 +431,15 @@ one held. A found `symbol` or `uses`, a `grep`, and a `docs_search`, is asked
 again of a generation made from the checkout as it is when a file it rests on
 changed or went away after the generation: the rows `docs_search` prints with
 the entry and each barrel that publish them, for `grep` every file of the area
-it searched, and for the other two the files that declare the name or pass it
-on and the entry that publishes it, with each row `uses` lists. An edit anywhere
+it was asked about, and for the other two the files that declare the name or pass it
+on and the entry that publishes it, with each row `uses` lists. The folder a `grep`
+answers from where that area holds no match is not among them. An edit anywhere
 else waits for the hour. The look is a stat of each file. When the checkout
 cannot be read again, or the new read cannot be saved, or a file the answer
 rests on is saved during the read that answers it, the answer or the refusal
-names the generation time, says the checkout was not compared with it, and says
-why. Start the server with `--just-answer` when the caller owns freshness: it
-then answers from the last published generation and nothing else, as `variance
-ask` does.
+names the generation time, says it may miss later changes, and says why. Start
+the server with `--just-answer` when the caller owns freshness: it then answers
+from the last published generation and nothing else, as `variance ask` does.
 
 When an editor, watcher, or orchestrator produces a generation and already has
 the changed paths, write their scan-root-relative paths to a newline-delimited
@@ -406,9 +458,9 @@ A workspace with `@variance-authority/cli` installed asks these questions on
 `variance index` published for the checkout under the working directory:
 
 ```bash
-variance ask search --query viewport
-variance ask symbol --name Viewport
-variance ask search --query viewport --from packages/app/
+npm exec -- variance ask search --query viewport
+npm exec -- variance ask symbol --name Viewport
+npm exec -- variance ask search --query viewport --from packages/app/
 ```
 
 The flags are the tool arguments, spelled `--name`, `--package`, `--subpath`,
@@ -417,8 +469,8 @@ The flags are the tool arguments, spelled `--name`, `--package`, `--subpath`,
 `docs_symbol`. [Ask about the code and its runs from the
 command line](agent-cli.md#find-a-name-in-the-source) shows each one.
 
-Without an install, `variance-authority-help` answers the same search on the
-command line, with no client and no server:
+If the target checkout already has a published index, you can run the same
+search without installing `@variance-authority/help` in that project.
 
 ```bash
 npx @variance-authority/help search viewport --root .
@@ -439,24 +491,38 @@ when the package declares no entry, or past the entry it declares, a deep
 import. A package whose declared entry the reading could not follow to a source
 file, such as a build output the checkout does not hold, opens no names, and
 the imports that name that entry are counted apart from the deep ones. Either
-row goes to `docs_entrypoint` as `package`, exactly as printed.
+row goes to `docs_entrypoint` as `package`, exactly as printed. Each block
+shows 20 rows; `limit` and `offset` page every block alike, and a block cut
+short ends with how many rows it left and the `offset` of the next page.
 
-Holding a request in words rather than a name, call `docs_classify` with it as
-`query` instead. It says which of its words are, whole, a package, an
-entrypoint or an exported name, each with its area and layer on the code map,
-and ends with the question each one takes next, written as the `variance ask`
-command whatever the caller: `symbol` (`docs_symbol`) for an exported name,
-`entrypoint` (`docs_entrypoint`) for a published package or entrypoint, and
-`orient --area` (`docs_orient`) for a package that publishes nothing, or no
-question when the map placed it in no area. After the entities it ranks the
-areas of the tree the request's words point to, best first — a directory of at
-most 500 tracked files, scored by the words its path, its files' names and the
-top-level names its files declare, exported or not, hold, a rare word counting for more, each
-with the package it sits in and that package's place on the code map — and asks
+Holding a request in words, whether or not it spells code names and paths, call
+`docs_classify` with it as `query` instead. It says which of its words are,
+whole, a package, an entrypoint or an exported name, and then which
+identifier-shaped words left — `ModuleLoader`, `child_process` — are a name
+`docs_symbol` finds declared or a file's name before its first dot in the
+published source index, and which paths and file names written with an
+extension — `lib/loader.js`, `run_main.js` — are a file in it; a path that names
+nothing is read as the words in it. Each is listed with its
+area and layer on the code map, and then the question each one takes next,
+written as the `variance ask` command whatever the caller: `symbol`
+(`docs_symbol`) for an exported or declared name, none for a file, which is
+already the answer, `entrypoint` (`docs_entrypoint`) for a published package or
+entrypoint, and `orient --area` (`docs_orient`) for a package that publishes
+nothing, or no question when the map placed it in no area. When words remain unrecognized or
+`from` or `to` is supplied, it also ranks the areas of the tree the request's
+words point to, best first — a directory of at
+most 500 indexed files, scored by the words its path, its files' names and the
+top-level names its files declare, exported or not, hold, a rare word counting for more
+and an area's length counting every declared name once per file whatever its
+export visibility, each with the package it sits in and that package's place on the code map — and asks
 `search` (`docs_search`) from the best one. A request that names nothing still
 gets its areas. Given `from` or `to`, it ranks only the files that start point
 reaches along the imports, so a product's folder ranks that product and the
-shared code it imports.
+shared code it imports. It ends with the source files the request
+names, each with up to eight functions and classes it declares,
+exported first, under a line saying they are the answer. It reads the published
+snapshot without consulting Git or updating the index; run `variance index`
+explicitly to publish a new snapshot.
 
 Called with a specifier, `docs_entrypoint` lists the names it opens, ranked by
 how many workspace packages import them. Called with a package's name, it lists
@@ -523,16 +589,22 @@ calls, is answered from the source index. Not exported means no export of a
 JavaScript or TypeScript file names it, a Rust item at the top of the file is
 not `pub` or is `pub(self)`, a Rust item inside an inline module is not `pub`
 or sits in a module that is not, a Swift declaration is `private` or
-`fileprivate`, a Kotlin one is `private`, or a Python name has a leading
+`fileprivate`, a Kotlin one is `private`, a top-level Java type has no
+`public`, or a Python name has a leading
 underscore or is left out of `__all__`. A `pub` Rust item whose inline modules
 are all `pub` is not declared on its own: the file exports the outermost of
 them, and you ask for that module by name. `docs_symbol` gives its kind, the
 file and line that declare it, its signature, what is written above it, and who
 can reach it under the file's language, after any export of the same name in
-another file. A name
+another file. A name a file does not export and only binds, by destructuring
+it out of a value or with `const x = require('m')`, is not declared there:
+`docs_symbol` lists the file after every declaration as one that binds it, and
+when nothing else answers the name, says first that no file declares it. `docs_uses` lists it as a use, not as
+another declaration. A name
 in a JavaScript or TypeScript module, a Swift `private` or `fileprivate` one
 and a Kotlin `private` one are that file's alone: no other file can import
-them. Another Python module can still import the name by spelling it. A Rust
+them. A Java type without `public` is named only by the files of its
+package. Another Python module can still import the name by spelling it. A Rust
 item is named only by its module and the modules inside it. A Rust item inside
 an inline module, such as a helper in `mod tests`, is declared on its module
 path inside the file, `tests::helper`, and answers to that path or to its own
@@ -607,7 +679,15 @@ imports. A module your code hands to a function the same file declares, as
 `count(lib)` with `function count(held)`, is followed into that function, and
 what it reads off the parameter is what the line reads, not a type-only read,
 whatever the parameter's type says. A parameter the function writes to is not
-followed. A module that goes on
+followed. A variable the file writes again holds, where a name is read off it,
+each module a write that may reach that line put there: after
+`let m = await import('./a')` and `if (offline) m = await import('./b')`,
+`m.foo()` reads `foo` off both, and after `m = stub()` it reads off neither. A
+write inside a loop, a `switch`, a label or a `try` only adds its module, since
+a jump or a throw may leave from above a later write. A write inside a function
+may run at any time, so its module stays held from that write on, and a read
+inside a function or a type query reads each module the variable was given
+above it. A module that goes on
 whole anywhere else — to a call the file does not declare, a property or a
 return — may read any name it exports, because what the receiver reads is out
 of the file's sight. It is listed as a site that may
@@ -621,8 +701,14 @@ imports the source index resolved. An import it resolved to no file, such as
 not listed; a name no file here declares, such as `parseSync` from
 `oxc-parser`, has no uses to list.
 
-Open those files yourself. The server names the place and the line; it does not
-serve the text, so what you read is the file as it is now.
+`consumer` is optional. Pass an importing file's workspace path to `docs_uses`,
+or use `--consumer` with `variance ask uses`, to read its numbered use lines.
+For a name kept to its package or file, pass a file that can name it, including
+the declaring file. The answer quotes only when that exact file matches the
+indexed version. After
+you edit it, run `variance index --wait` before asking for a quote; the server
+reads the refreshed generation on its next call. Open the file yourself to read
+its surrounding code.
 
 Use `docs_search` only when the name is unknown: it performs a
 case-insensitive substring match over names and documentation, not semantic
@@ -676,7 +762,7 @@ The same start points are available from the shell, under whichever binary you
 have:
 
 ```bash
-variance ask search --query order --from src/fulfilment/
+npm exec -- variance ask search --query order --from src/fulfilment/
 variance-authority-help search order --from src/fulfilment/
 ```
 
@@ -687,18 +773,25 @@ TypeScript with `oxc-parser` and resolves with `oxc-resolver`; no TypeScript
 language service runs behind it. Rust, Python, Swift, Java and Kotlin files are
 read with tree-sitter grammars, for their imports and their top-level
 declarations, and Rust files also for the declarations inside inline modules. A types target under an output directory is mapped back to that
-package's source. A consumer is a workspace package whose source imports the
-symbol; it is not a claim about runtime execution or external adoption. For a
-top-level name, a site in another file is an import of the name, or a read of
-it off a module the file holds whole, not a call to it: where that file uses a
-named import is a question for your editor's language server. A member has no
-import, so its sites are the typed lines described
+package's source. An importing consumer is a workspace package whose source
+imports the symbol. A `consumer` question can also name a file that can see a
+package-local or file-local declaration. Neither is a claim about runtime
+execution or external adoption. For a
+JavaScript or TypeScript top-level name, a site in another file is an import
+of the name or a read from an imported module. Java can also list a type named
+by its full package path without an import. Neither establishes that code ran.
+`docs_uses` lists lines that use a named import, including a local alias. Use
+your editor's language server for references that depend on an inferred type.
+A member has no import, so its sites are the typed lines described
 [above](#search-finds-the-name-the-graph-finds-the-area).
 
 Missing documentation remains missing, and a search with no exact substring
 match reports that before it offers anything near it. Those absences are source
 facts, not prompts for the server to infer an answer: a looser reading of your
 own words can add names below the answer, and nothing can promote one into it.
+`ask grep`'s loose lines are never beside an exact one: they are the answer,
+under a first line that says so, and [when it reads loosely](#a-name-you-half-remember)
+is its own rule.
 
 Where nothing is written above a declaration, the server may quote the nearest
 `README.md` that names the symbol, labelled with the file and line it came from.

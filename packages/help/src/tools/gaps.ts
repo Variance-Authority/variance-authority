@@ -1,8 +1,8 @@
 import type { Tool } from '@variance-authority/mcp/tools';
 import { NO_ARGS } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
-import { undocumented } from '@variance-authority/package/help';
-import { audience } from './format.js';
+import { answerGaps } from '@variance-authority/sense';
+import { storeRowsOf } from '../snapshot.js';
 
 /**
  * `docs_gaps` — the names other packages import and which say nothing.
@@ -15,31 +15,20 @@ import { audience } from './format.js';
  * A name nothing imports is left out. It may be undocumented because it is dead,
  * and a list that mixed the two would bury the ones with an audience under the
  * ones with a question mark.
+ *
+ * Read by the addon from the published snapshot, the one reading `variance ask
+ * gaps` answers with; refused when the host holds no snapshot.
  */
 export const gaps: Tool<Help> = {
   name: 'docs_gaps',
   description:
-    'Published names that other packages import and that have no documentation, ordered by how ' +
-    'many packages import them. Each carries the file and line to open. Names nothing imports ' +
-    'are excluded — the list is what is undocumented in front of an audience.',
+    'Published names that other packages import and that carry no documentation, most imported first, ' +
+    'each with the file and line to open.',
   inputSchema: NO_ARGS,
 
   run(help) {
-    const found = undocumented(help);
-    if (found.length === 0) return 'Every name imported across a package boundary carries documentation.';
-
-    const crossing =
-      found.length === 1
-        ? '1 name crosses a package boundary'
-        : `${found.length} names cross a package boundary`;
-
-    return [
-      `${crossing} with nothing written above the declaration:`,
-      '',
-      ...found.map(
-        (entry) =>
-          `${entry.name} [${entry.kind}] ${entry.at}:${entry.line} — used by ${audience(entry, 5)}`,
-      ),
-    ].join('\n');
+    const store = storeRowsOf(help);
+    if (store === undefined) throw new Error('`docs_gaps` reads a published workspace snapshot, and this host holds none; run `variance index`');
+    return answerGaps(store.rows, store.layer);
   },
 };

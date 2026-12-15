@@ -11,11 +11,12 @@ use rayon::prelude::*;
 
 use super::{kind_of, taken, Namespace, NameUse};
 use crate::compact::Layer;
+use crate::help_member_uses::IMPLEMENT;
 use crate::help_origin::star_passes;
-use crate::orient_map_read::beside;
 use crate::chain_lookup::importers;
 use crate::package_graph::{join_parses, passed_on, Crossing};
-use crate::package_owners::{owners, NO_OWNER};
+use crate::package_owners::{Ownership, NO_OWNER};
+use crate::resolve_jvm::enclosing_types;
 
 /// One use `importers_from` found, of the `origin` it was asked for, with the
 /// name the import binds in the file, empty for a member read.
@@ -23,15 +24,19 @@ pub(crate) struct Taken {
     pub(crate) origin: usize,
     pub(crate) taken: NameUse,
     pub(crate) local: String,
+    /// Each line of the binding's file that holds a method of a class that
+    /// extends or implements it, with the method's name: an override only of a
+    /// member the asked declaration declares, which the walk's origin names.
+    pub(crate) implements: Vec<(u32, String)>,
 }
 
 /// What `importers_from` walked: every use, every file that passes a wanted
 /// name on with the origin it passed it on for, and every namespace a file passes
-/// one on inside.
+/// one on inside, with the origin it passed it on for.
 pub(crate) struct Walked {
     pub(crate) taken: Vec<Taken>,
     pub(crate) through: HashSet<(usize, String)>,
-    pub(crate) namespaces: Vec<Namespace>,
+    pub(crate) namespaces: HashSet<(usize, Namespace)>,
 }
 
 /// A name wanted out of a file: an export of it, and the names read off that
@@ -101,7 +106,7 @@ fn deepest(layers: &[Layer]) -> usize {
 /// one on carries them along, so one walk answers them all. Each file is
 /// followed once per name and origin, and once more when a value path reaches
 /// it after a type-only one; a site reached both ways is a value use.
-pub(crate) fn importers_from(root: &str, layers: &[Layer], asked: HashMap<String, HashMap<String, HashSet<usize>>>) -> Walked {
+pub(crate) fn importers_from(owners: &Ownership, layers: &[Layer], asked: HashMap<String, HashMap<String, HashSet<usize>>>) -> Walked {
     let deepest = OnceLock::new();
     let mut wanted: Wanted = asked
         .into_iter()
@@ -121,7 +126,7 @@ pub(crate) fn importers_from(root: &str, layers: &[Layer], asked: HashMap<String
     let mut through = HashSet::new();
     let mut namespaces = HashSet::new();
     while !wanted.is_empty() {
-        let (uses, passed) = importers_of(root, layers, &wanted, &deepest);
+        let (uses, passed) = importers_of(owners, layers, &wanted, &deepest);
         for one in uses {
             let site = (one.origin, one.taken.at.clone(), one.taken.line, one.taken.name.clone(), one.taken.key.clone(), one.local.clone());
             match found.entry(site) {
@@ -140,7 +145,7 @@ pub(crate) fn importers_from(root: &str, layers: &[Layer], asked: HashMap<String
         for (file, want, origin, typed) in passed {
             if let Within::Path(path) = &want.within {
                 if !path.is_empty() {
-                    namespaces.insert(Namespace { at: file.clone(), name: want.export.clone(), members: path.clone() });
+                    namespaces.insert((origin, Namespace { at: file.clone(), name: want.export.clone(), members: path.clone() }));
                 }
             }
             let key = (file.clone(), want.clone(), origin);
@@ -156,7 +161,7 @@ pub(crate) fn importers_from(root: &str, layers: &[Layer], asked: HashMap<String
             }
         }
     }
-    Walked { taken: found.into_values().collect(), through, namespaces: namespaces.into_iter().collect() }
+    Walked { taken: found.into_values().collect(), through, namespaces }
 }
 
 /// One step of `importers_from`: the uses of each wanted name out of its
@@ -164,7 +169,7 @@ pub(crate) fn importers_from(root: &str, layers: &[Layer], asked: HashMap<String
 ///
 /// The files importing a wanted file are read off the wanted files alone
 /// (`importers` in `chain_lookup.rs`), not off every record of the chain.
-fn importers_of(root: &str, layers: &[Layer], wanted: &Wanted, deepest: &OnceLock<usize>) -> (Vec<Taken>, Vec<Pass>) {
+fn importers_of(owners: &Ownership, layers: &[Layer], wanted: &Wanted, deepest: &OnceLock<usize>) -> (Vec<Taken>, Vec<Pass>) {
     let mut crossings: Vec<Crossing> = wanted
         .keys()
         .flat_map(|path| importers(layers, path))
@@ -176,8 +181,6 @@ fn importers_of(root: &str, layers: &[Layer], wanted: &Wanted, deepest: &OnceLoc
         super::read_record(crossing.file);
     }
     join_parses(layers, &mut crossings);
-    let paths = beside(root, crossings.iter().map(|crossing| crossing.file));
-    let owners = owners(root, &paths);
     let parts: Vec<(Vec<Taken>, Vec<Pass>)> = crossings
         .par_iter()
         .map(|crossing| {
@@ -197,8 +200,27 @@ fn importers_of(root: &str, layers: &[Layer], wanted: &Wanted, deepest: &OnceLoc
                 if parses.request_republishes[request] != 1 {
                     let written = text.text(parses.request_value.at(request));
                     for (mut taken, local) in taken(&layers[layer], row, request, written, by, crossing.file, kind) {
-                        if !local.is_empty() { taken.lines = Some(bound_lines(&layers[layer], row, local)); }
-                        found.extend(answered(names, taken, local));
+                        let mut implements = Vec::new();
+                        // An item named by its whole path is a reference at
+                        // the request itself, unless its binding is in scope.
+                        if parses.request_flags[request] & 6 == 2 {
+                            taken.lines = Some(vec![taken.line]);
+                        } else if !local.is_empty() {
+                            let (lines, methods) = bound_lines(&layers[layer], row, local);
+                            (taken.lines, implements) = (Some(lines), methods);
+                        }
+                        // `import p.Flags.GREEN_BUTTON` landed on `p/Flags.java` uses `Flags`
+                        // too, and `p.Limits.Paged.MAX` uses `Limits` and `Paged`.
+                        // A member's lines are the local's own, and a static
+                        // member's unrecorded lines are unknown, never none. The
+                        // local binds the member, not the type, so the type's use
+                        // binds none: a member read through it is the member's.
+                        for enclosing in enclosing_types(written, from).into_iter().filter(|enclosing| *enclosing != taken.name) {
+                            let lines = taken.lines.clone().filter(|lines| !lines.is_empty());
+                            let outer = NameUse { name: enclosing.to_owned(), local: None, lines, ..taken.clone() };
+                            found.extend(answered(names, outer, "", &[]));
+                        }
+                        found.extend(answered(names, taken, local, &implements));
                     }
                     let at = Site { key: written, by, at: crossing.file, kind };
                     found.extend(read_off(&layers[layer], row, request, names, &at));
@@ -246,18 +268,34 @@ fn importers_of(root: &str, layers: &[Layer], wanted: &Wanted, deepest: &OnceLoc
     (found, passed)
 }
 
-/// The lines the parse at `row` uses its top-level binding `local` on, as the
-/// scan recorded them with the file's parse, in line order.
-fn bound_lines(layer: &Layer, row: usize, local: &str) -> Vec<u32> {
+/// The lines the parse at `row` of `layer` uses its top-level binding `local`
+/// on, as the scan recorded them with the file's parse: each line that names
+/// it, and each that reaches a member through a value whose type is written as
+/// it, once each, in line order. Apart from them, each method of a class that
+/// extends or implements it, with its line: the reader credits every such
+/// method, and only one the declaration declares overrides a member, which
+/// only the asked declaration, not the file this import resolves to, can say.
+fn bound_lines(layer: &Layer, row: usize, local: &str) -> (Vec<u32>, Vec<(u32, String)>) {
     let (text, parses) = (&layer.stored, &layer.parses);
-    parses.own_uses.range(row).filter(|&at| text.text(parses.own_use_name.at(at)) == local).map(|at| parses.own_use_line.at(at)).collect()
+    let named = parses.own_uses.range(row).filter(|&at| text.text(parses.own_use_name.at(at)) == local).map(|at| parses.own_use_line.at(at));
+    let (mut through, mut implements) = (Vec::new(), Vec::new());
+    for at in parses.member_uses.range(row).filter(|&at| text.text(parses.member_use_of.at(at)) == local) {
+        let line = parses.member_use_line.at(at);
+        if text.text(parses.member_use_how.at(at)) == IMPLEMENT {
+            implements.push((line, text.text(parses.member_use_name.at(at)).to_owned()));
+        } else {
+            through.push(line);
+        }
+    }
+    let lines: std::collections::BTreeSet<u32> = named.chain(through).collect();
+    (lines.into_iter().collect(), implements)
 }
 
 /// The wants one name a request takes answers: a module that escapes whole
 /// may be read for any of them, a binding or member read answers the want of
 /// its name, and a name read off the module's `default` answers too a member
 /// of the namespace a module passes on as its `default`, for certain.
-fn answered(names: &HashMap<Want, HashMap<usize, bool>>, mut taken: NameUse, local: &str) -> Vec<Taken> {
+fn answered(names: &HashMap<Want, HashMap<usize, bool>>, mut taken: NameUse, local: &str, implements: &[(u32, String)]) -> Vec<Taken> {
     let mut asked: Vec<(&Want, &HashMap<usize, bool>, bool)> = Vec::new();
     if taken.whole {
         asked.extend(names.iter().map(|(want, origins)| (want, origins, taken.through_default)));
@@ -276,7 +314,7 @@ fn answered(names: &HashMap<Want, HashMap<usize, bool>>, mut taken: NameUse, loc
         taken.through_default = through_default;
         for (&origin, &typed) in origins {
             taken.r#type = written_type || typed;
-            found.push(Taken { origin, taken: taken.clone(), local: local.to_owned() });
+            found.push(Taken { origin, taken: taken.clone(), local: local.to_owned(), implements: implements.to_vec() });
         }
     }
     found
@@ -336,7 +374,7 @@ fn read_off(layer: &Layer, row: usize, request: usize, names: &HashMap<Want, Has
                 whole: false,
                 lines: None,
             };
-            found.push(Taken { origin, taken, local: String::new() });
+            found.push(Taken { origin, taken, local: String::new(), implements: Vec::new() });
         }
     }
     found

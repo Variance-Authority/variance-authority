@@ -9,6 +9,8 @@
  * numbers are made.
  */
 
+import type { NativeOrientEntrypoint, NativeOrientRoles } from './native-orient-roles.js';
+
 /**
  * One name another package takes. Its share is of every use the package
  * exporting it gets from outside, so it says what part of that package the
@@ -228,6 +230,8 @@ export interface NativeDeclaredRoleCheck {
 
 /** Every package's layer from the map kept beside an index. */
 export interface NativeOrientLayers {
+  /** The source-index manifest this map was folded from; absent in an older addon. */
+  readonly indexDigest?: string;
   /** Whether the map was folded from the index as it stands now. */
   readonly current: boolean;
   /** Absent when there was nothing to fold, and `unmade` says why. */
@@ -263,8 +267,18 @@ export interface NativeOrientMapPrepared {
   readonly unmarked: boolean;
   /** No scan's listing was carried to the map, so git listed the checkout again for it. */
   readonly relisted: boolean;
-  /** The map kept beside the index was folded from this index and these manifests, so it was kept as it is and nothing was read or folded. */
+  /** Every file and manifest the map reads holds what its fold read, so it was kept and nothing was folded: the index moved, if at all, only in files that read as they did. */
   readonly kept: boolean;
+  /** When the map was updated from the files and manifests that moved, the packages whose table was derived again; absent when it was kept or folded whole. */
+  readonly derived?: number | null;
+  /** When the map was updated, the pages that came out other than they were. */
+  readonly changed?: number | null;
+  /** When the map was updated, the files beside the index written again, joined: of `map`, `shipped list`, `state`, `basis` and `head`, in that order. The map is one file, so a page that changed rewrites it whole. */
+  readonly rewritten?: string | null;
+  /** When an update from what moved was refused and the map folded whole, why, as a clause: `a .gitattributes moved`. */
+  readonly refused?: string | null;
+  /** The line `variance index` prints for this map. */
+  readonly line: string;
 }
 
 /** A package or an area on one row, and how many importing files the share counts. */
@@ -333,7 +347,7 @@ export interface NativeOrientMapListing {
    * resolving under the `tsconfig` the scan did; `null` when there is no index.
    * `workspaces` is whether the root declares workspaces, which keeps it off the map.
    */
-  prepareOrientMap?(root: string, index: string, workspaces: boolean, tsconfig?: string | false): Promise<NativeOrientMapPrepared | null>;
+  prepareOrientMap?(root: string, index: string, workspaces: boolean, tsconfig?: string | false, entrypoints?: readonly NativeOrientEntrypoint[]): Promise<NativeOrientMapPrepared | null>;
 }
 
 /** The addon's code-map calls, kept apart from the scanner's other calls. */
@@ -343,14 +357,18 @@ export interface NativeOrientMaps {
    * scan's listing to carry: git lists the checkout for the map. `scanned` is a
    * scan that ran and git could not list, so none is asked for. `null` when
    * there is no index. `workspaces` is whether the root declares workspaces, which
-   * keeps it off the map. `tsconfig` is the one the scan that built the index resolved under.
+   * keeps it off the map. `tsconfig` is the one the scan that built the index resolved under;
+   * `entrypoints` what the root config declares, where the roots no manifest offers start.
    */
-  prepareOrientMap?(root: string, index: string, scanned: boolean | null | undefined, workspaces: boolean, tsconfig?: string | false): Promise<NativeOrientMapPrepared | null>;
+  prepareOrientMap?(root: string, index: string, scanned: boolean | null | undefined, workspaces: boolean,
+    tsconfig?: string | false, entrypoints?: readonly NativeOrientEntrypoint[]): Promise<NativeOrientMapPrepared | null>;
   /** One page of the code map kept beside the index at `index`, the top one without `area`; `null` when none is kept, or one of a format this reader does not know. */
   orientMapPage?(index: string, area?: string | null): NativeOrientMapAnswer | null;
   orientLayers?(index: string): NativeOrientLayers | null;
   /** The shipped files kept beside the index at `index`; `null` when none are kept. */
   orientShipped?(index: string): NativeOrientShipped | null;
+  /** The roles of the files under `from` kept beside the index at `index`, with the first `limit` loose ends; `null` when none are kept. */
+  orientRoles?(index: string, from: string | null, files: readonly string[] | null, limit: number): NativeOrientRoles | null;
   /** The declared roles in the index at `index`, checked against the shipped files kept beside it; `null` when either is missing. */
   checkDeclaredRoles?(index: string): Promise<NativeDeclaredRoleCheck | null>;
 }
@@ -360,11 +378,17 @@ export interface NativeDependencyLexicon {
   /** Refresh all installed third-party public declarations on the Rust side, resolving under `tsconfig` as the scan did. */
   refreshDependencyLexicon(root: string, index: string, path: string, sites: string, tsconfig?: string | false): Promise<{
     readonly path: string; readonly sites: string; readonly packages: number; readonly entrypoints: number;
-    readonly reused: number; readonly unavailable: number; readonly unresolved?: number; readonly unchanged: boolean;
+    readonly reused: number; readonly unavailable: number; readonly unresolved?: number;
     /** The source files whose requests this refresh recorded. */
     readonly appended: number;
     /** The requests file was written whole, because its base or the names a request is internal to moved. */
     readonly rebuilt: boolean;
+    /** The edited manifests whose stamps the catalogue was written again with, every row kept; 0 when none was. */
+    readonly restamped: number;
+    /** What became of the catalogue: left alone, kept as it was, kept under new stamps, or made again. */
+    readonly outcome: 'unchanged' | 'kept' | 'restamped' | 'made';
+    /** The line `variance index` prints for this refresh, saying what became of the catalogue. */
+    readonly line: string;
   }>;
   queryDependencyLexicon(path: string, sites: string, query: string, files: string[] | null,
     exact: boolean, packageName: string | null, limit: number): string | null;
@@ -423,12 +447,6 @@ export interface NativeImporters {
   groups: NativeGroup[];
   /** Every line of a file asked about that uses the name it declares, by file in code units, then by line. */
   inFile: NativeInFile[];
-  /**
-   * Every namespace a file passes the name on inside, by file in code units,
-   * then by name: `export * as shout` passes `greet` as `shout.greet`, `name`
-   * `shout` and `members` `['greet']`, the last member the name itself.
-   */
-  namespaces: NativeNamespace[];
 }
 
 /** One file asked who imports a name out of it, and the name it exports it under. */
@@ -443,6 +461,12 @@ export interface NativeGroup {
   uses: NativeNameUse[];
   /** Every file that passes one of its names on, in code-unit order; none of the group's own files. */
   through: string[];
+  /**
+   * Every namespace a file passes one of its names on inside, by file in code
+   * units, then by name: `export * as shout` passes `greet` as `shout.greet`,
+   * `name` `shout` and `members` `['greet']`, the last member the name itself.
+   */
+  namespaces: NativeNamespace[];
 }
 
 /** A namespace one file passes a name on inside, under the name it exports it as. */

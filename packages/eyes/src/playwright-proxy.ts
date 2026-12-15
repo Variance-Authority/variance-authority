@@ -82,6 +82,16 @@ function step(member: string, arguments_: readonly unknown[]): LocatorStep {
   return { member, arguments: snapshotArguments(arguments_) };
 }
 
+/**
+ * What an `expect` assertion said beyond its matcher. Playwright hands
+ * `_expect(matcher, options)` an `isNot` that is true for `.not`, and the entry
+ * says so, because `not.toBeEmpty()` asserts the opposite of `toBeEmpty()`.
+ */
+function assertionSaid(options: unknown): { readonly negated?: true } {
+  const isNot = typeof options === 'object' && options !== null && (options as { isNot?: unknown }).isNot === true;
+  return isNot ? { negated: true } : {};
+}
+
 async function consume(
   locator: Locator,
   log: EyesLog,
@@ -90,21 +100,10 @@ async function consume(
   operation: ConsumedLocatorAttention['operation'],
   member: string,
   invoke: () => unknown,
+  said: { readonly negated?: true } = {},
 ): Promise<unknown> {
-  let before: readonly TargetSnapshot[];
-  try {
-    before = await snapshot(locator);
-  } catch (error) {
-    log.record({
-      kind: 'playwright-locator',
-      operation,
-      member,
-      locator: path,
-      outcome: 'threw',
-      error: `could not capture locator before ${member}: ${errorMessage(error)}`,
-    });
-    throw error;
-  }
+  const before = await read(snapshot, locator);
+  const beforeRead = before === undefined ? {} : { before };
 
   let result: unknown;
   try {
@@ -115,33 +114,44 @@ async function consume(
       operation,
       member,
       locator: path,
-      before,
+      ...said,
+      ...beforeRead,
       outcome: 'threw',
       error: errorMessage(error),
     });
     throw error;
   }
 
-  let after: readonly TargetSnapshot[] | undefined;
-  try {
-    after = await snapshot(locator);
-  } catch {
-    // The operation itself already succeeded. Navigation, a closed page, or a
-    // detached frame can lose the post-operation read, and an observer may not
-    // break its subject, so the record omits `after` to say the read never
-    // completed rather than failing an interaction that passed.
-  }
-
+  const after = await read(snapshot, locator);
   log.record({
     kind: 'playwright-locator',
     operation,
     member,
     locator: path,
-    before,
+    ...said,
+    ...beforeRead,
     ...(after === undefined ? {} : { after }),
     outcome: 'resolved',
   });
   return result;
+}
+
+/**
+ * The Locator's targets, or `undefined` when the page agent could not read
+ * them. Navigation, a closed page or a detached frame can lose the read on
+ * either side of a call, and an observer may not change what its subject does,
+ * so the call runs and returns or throws as it would without Eyes. The entry
+ * leaves the lost read out, which says it never completed.
+ */
+async function read(
+  snapshot: SnapshotLocator,
+  locator: Locator,
+): Promise<readonly TargetSnapshot[] | undefined> {
+  try {
+    return await snapshot(locator);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -179,6 +189,7 @@ function instrumentLocator(
             'assertion',
             matcher,
             () => Reflect.apply(value, target, arguments_),
+            assertionSaid(arguments_[1]),
           );
         }
 

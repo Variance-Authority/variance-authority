@@ -82,7 +82,7 @@ describe.each(Object.entries(runners))('a %s case that names its preconditions',
       (failed: { stdout?: string; stderr?: string }) => `${failed.stdout ?? ''}${failed.stderr ?? ''}`,
     );
     index = decodeExecutionIndex(await readFile(coverageFile));
-    attempts = recordedAttemptsAt(coverageFile);
+    attempts = recordedAttemptsAt(coverageFile, index.tests.map((test) => test.id));
     for (const file of new Set(['checkout.case.ts', 'misplaced.case.ts', runner.retries])) {
       sources.set(file, (await readFile(resolve(fixture, 'test', file), 'utf8')).split('\n'));
     }
@@ -179,12 +179,17 @@ describe.each(Object.entries(runners))('a %s case that names its preconditions',
 
   it('keeps how each attempt of a retried case ended, beside the one outcome its runner reported', () => {
     const retried = row('retries');
-    // The fixture retries one case, which fails once and then passes: every other case ran once and has no row.
-    expect(attempts?.map(({ attempt, ended, ...rest }) => ({ attempt, ended, case: rest.case }))).toEqual([
+    // The fixture retries one case, which fails once and then passes: every other case ran once and has its one end.
+    const rows = attempts!.filter((one) => one.case === retried.id);
+    expect(rows.map(({ attempt, ended, ...rest }) => ({ attempt, ended, case: rest.case }))).toEqual([
       { case: retried.id, attempt: 1, ended: 'failed' },
       { case: retried.id, attempt: 2, ended: 'passed' },
     ]);
-    const [first, second] = attempts!;
+    const others = attempts!.filter((one) => one.case !== retried.id);
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.map((one) => one.attempt)).toEqual(others.map(() => 1));
+    expect(new Set(others.map((one) => one.case)).size).toBe(others.length);
+    const [first, second] = rows;
     // Jest names what an earlier attempt failed with only under `logErrorsBeforeRetry`, which this fixture leaves off.
     if (runnerName === 'jest') expect([first!.message, first!.frame]).toEqual([undefined, undefined]);
     else {
@@ -193,7 +198,7 @@ describe.each(Object.entries(runners))('a %s case that names its preconditions',
     }
     expect(second!.message).toBeUndefined();
     // Only Vitest times an attempt apart from the case.
-    expect(attempts!.map((one) => typeof one.duration)).toEqual(runnerName === 'vitest' ? ['number', 'number'] : ['undefined', 'undefined']);
+    expect(rows.map((one) => typeof one.duration)).toEqual(runnerName === 'vitest' ? ['number', 'number'] : ['undefined', 'undefined']);
     // What the runner said of the case is what it was: it finished, in a time, under the runner's limit.
     expect(retried.stopped).toBe(false);
     expect(retried.duration).toBeGreaterThanOrEqual(0);

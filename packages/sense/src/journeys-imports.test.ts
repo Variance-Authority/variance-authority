@@ -125,9 +125,22 @@ async function walk(testFile: string, ran: readonly Ran[], asked: string) {
 const ranGet: readonly Ran[] = [{ file: 'src/api.ts', functions: ['get'], entered: ['get'] }];
 
 describe('a call reaches the function its case ran', () => {
-  it('through `tsconfig` paths', async () => {
+  it('through the runtime target of a mixed type and value import', async () => {
+    checkout({
+      'package.json': JSON.stringify({ imports: { '#api': './src/api.ts' } }),
+      'tsconfig.json': JSON.stringify({ compilerOptions: { paths: { '#api': ['./types/api.d.ts'] } } }),
+      'src/api.ts': functions('get'),
+      'types/api.d.ts': 'export interface Shape {}',
+      'test/api.test.ts': test("import { get, type Shape } from '#api';", 'get'),
+    });
+
+    expect(await walk('test/api.test.ts', ranGet, 'src/api.ts')).toEqual({ entered: 1, placed: 1, callers: [{ cases: 1, known: 'static' }] });
+  });
+
+  it('through a named project’s paths', async () => {
     checkout({
       'package.json': JSON.stringify({ name: 'app', private: true }),
+      'variance.config.json': JSON.stringify({ typescript: { tsconfig: 'tsconfig.json' } }),
       'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { '@app/*': ['src/*'] } } }),
       'src/api.ts': functions('get'),
       'test/api.test.ts': test("import { get } from '@app/api';", 'get'),
@@ -357,6 +370,6 @@ describe('a call placed by what the source says', () => {
     expect(await walk('test/api.test.ts', [
       ...ranGet,
       { file: 'src/run.ts', functions: [{ name: 'run', start: 2, end: 4 }], entered: ['run'] },
-    ], 'src/api.ts')).toEqual({ entered: 2, placed: 2, callers: [{ cases: 1, file: 'src/run.ts', known: 'observed', line: 2, name: 'run' }] });
+    ], 'src/api.ts')).toEqual({ entered: 2, placed: 2, callers: [{ cases: 1, file: 'src/run.ts', known: 'observed', line: 2, end: 4, name: 'run' }] });
   });
 });

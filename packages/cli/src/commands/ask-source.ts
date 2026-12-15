@@ -1,21 +1,21 @@
 import { readFile } from 'node:fs/promises';
-import { countingShown, generationSourceIndex, readNamedTree, readSearchForAnswer, readWorkspaceForAnswer, workspaceGeneration, type AnsweringOptions, type Unopened } from '@variance-authority/help';
-import { answerSearch, containmentOf, discover, formatContainment, importingOf, intersection, namesWanted, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
+import { generationSourceIndex, readNamedTree, readSearchForAnswer, readWorkspaceForAnswer, workspaceGeneration, type AnsweringOptions, type Unopened } from '@variance-authority/help';
+import { answerSearch, concurrent, concurrentOf, containment, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, formatLanded, importingOf, intersection, landed, landedOf, namesWanted, plannedIn, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
 import { spellingOf, type Tool, type Tree } from '@variance-authority/mcp/tools';
 import { sourceIndexPath } from '@variance-authority/sense';
 import { taintFile as readTaintFile, type Taint } from '@variance-authority/sense/taint';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { invocationOf } from './asking.js';
+import { measuredMainline } from './mainline-selected.js';
 import type { AskRequest, SourceReadOptions, Sourced } from './ask.js';
 
 /**
  * How `variance ask` reads the generation `variance index` published for a question about the code.
  *
- * Every source question reads the published workspace value, except `search`:
- * it reads only names, docs and sites, and opens the file published for that
- * beside the value instead of parsing all of it. Both are answered by the tool
- * `@variance-authority/help` publishes, over the same generation.
+ * Source questions read the published workspace value in place, decoding only
+ * the names, docs and sites they need. The tool `@variance-authority/help`
+ * publishes answers each question over that same generation.
  */
 
 /** A source answer not yet given, and the generation it will be given from. */
@@ -44,7 +44,7 @@ export async function wholeSource(
   const drawn = tree === undefined ? {} : { tree, sourceIndex: generationSourceIndex(sourced.help, root, sourceIndexPath(root)) };
   return {
     answer: () => tool.run(sourced.help, input, invocationOf({ ...drawn, root })),
-    data: () => searchNames(searchIndexOf(sourced.help), searchQuestionOf(input, spellingOf(invocationOf({ root }))), tree, root, importingOf(sourced.help, root)),
+    data: () => searchNames(searchIndexOf(sourced.help), searchQuestionOf(input, spellingOf(invocationOf({ root }))), tree, root, importingOf(sourced.help, root), declarationLookupsOf(sourced.help, root)),
     at: workspaceGeneration(sourced.help),
   };
 }
@@ -62,12 +62,13 @@ export async function searchSource(
     ...(options.justAnswer === true ? { justAnswer: true } : {}),
     ...(options.tree === true ? { tree: (drawn: Tree) => { tree = drawn; } } : {}),
   });
-  const { index, compared } = read;
+  const { index, compared, help, unopened } = read;
   const spell = spellingOf(invocationOf({ root }));
-  const { importing, unopened } = await countingShown(read, searchQuestionOf(input, spell), tree, root);
+  const importing = importingOf(help, root);
+  const declarations = declarationLookupsOf(help, root);
   return {
-    answer: () => answerSearch(index, input, tree, root, importing, spell),
-    data: () => searchNames(index, searchQuestionOf(input, spell), tree, root, importing),
+    answer: () => answerSearch(index, input, tree, root, importing, spell, declarations),
+    data: () => searchNames(index, searchQuestionOf(input, spell), tree, root, importing, declarations),
     at: index.generation?.generatedAt,
     unseen: !compared,
     ...(unopened === undefined ? {} : { unopened }),
@@ -153,3 +154,28 @@ export function containmentSource(root: string, input: Readonly<Record<string, u
   const figures = containmentOf(root, input);
   return { answer: () => formatContainment(figures), data: () => figures, at: undefined };
 }
+
+/** `concurrent` reads git and `gh`, so it has no generation to date it by; it measures from the mainline this checkout's selection names. */
+export async function concurrentSource(root: string, input: Readonly<Record<string, unknown>>): Promise<Answering> {
+  const read = concurrentOf(root, await measuredMainline(root), plannedIn(input));
+  return { answer: () => formatConcurrent(read, spellingOf(invocationOf({ root }))), at: undefined };
+}
+
+/** `landed`: what landed on an area on the mainline `concurrent` reads, joined to the record `covering` reads. */
+export async function landedSource(root: string, input: Readonly<Record<string, unknown>>): Promise<Answering> {
+  const read = landedOf(root, input, (await measuredMainline(root)).ref);
+  // The record's half reads `covering`'s modules, which no other question loads.
+  const { landedRecords } = await import('./landed-record.js');
+  const records = await landedRecords(root, read);
+  return { answer: () => formatLanded(read, records), at: undefined };
+}
+
+/**
+ * The questions that read Git, each with the reader that answers it: dispatch
+ * answers from it, and the listing names these questions as reading Git.
+ */
+export const GIT_READERS: Readonly<Record<string, (root: string, input: Readonly<Record<string, unknown>>) => Answering | Promise<Answering>>> = {
+  [containment.name]: containmentSource,
+  [concurrent.name]: concurrentSource,
+  [landed.name]: landedSource,
+};

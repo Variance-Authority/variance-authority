@@ -10,18 +10,30 @@
 
 // compass: variance-authority.reach.source-index
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 
 use napi::bindgen_prelude::{AsyncTask, Buffer};
 use napi_derive::napi;
 
 use crate::breadth_first::breadth_first;
-use crate::help_publish::{open_index, opened_chain};
+use crate::help_grep_answer::{self, AreaLines, Asked, Roots, Said};
+use crate::help_surface::Surface;
+use crate::index_chain::OpenedChain;
 use crate::off_thread::{off_thread, OffThread};
 use crate::order::code_unit;
 use crate::segment::NONE;
 use crate::source_tree::{tree, Mocking, EDGE_KINDS, FORMAT, VERSION};
 use crate::stored::{partition, Stored};
+
+#[cfg(feature = "standalone-cli")]
+#[path = "source_runtime.rs"]
+mod runtime;
+#[cfg(feature = "standalone-cli")]
+pub(crate) use runtime::RuntimeTree;
+
+#[path = "source_scope.rs"]
+mod scope;
 
 /// One direction of the arrows: each file's row of neighbours, and the kind of each arrow.
 #[derive(Default)]
@@ -73,6 +85,8 @@ pub(crate) struct Graph {
     /// The workspace's files, a run of ids because the paths are sorted.
     lo: u32,
     hi: u32,
+    plain: bool,
+    paths_key: OnceLock<String>,
 }
 
 impl Graph {
@@ -94,11 +108,13 @@ impl Graph {
         }
         let (mut text, mut starts) = (String::new(), Vec::with_capacity(nodes + 1));
         starts.push(0);
+        let mut plain = true;
         for row in 0..nodes {
             let path = stored.text(paths.at(row));
             if row > 0 && !code_unit(&text[starts[row - 1] as usize..], path).is_lt() {
                 return Err(format!("the source tree's paths are out of order at {path}"));
             }
+            plain &= !path.starts_with('/') && !path.contains("//");
             text.push_str(path);
             starts.push(text.len() as u32);
         }
@@ -110,7 +126,7 @@ impl Graph {
         let backward = forward.transposed(nodes);
         let unknown = (0..nodes).map(|row| reasons.at(row) != NONE).collect();
         let prefix = if workspace.is_empty() { String::new() } else { format!("{}/", workspace.trim_end_matches('/')) };
-        let mut graph = Graph { text, starts, unknown, forward, backward, prefix, lo: 0, hi: nodes as u32 };
+        let mut graph = Graph { text, starts, unknown, forward, backward, prefix, lo: 0, hi: nodes as u32, plain, paths_key: OnceLock::new() };
         if !graph.prefix.is_empty() {
             let prefix = graph.prefix.clone();
             graph.lo = partition(nodes, |row| code_unit(graph.path(row as u32), &prefix).is_lt()) as u32;
@@ -171,6 +187,7 @@ impl Graph {
     /// one it was entered from, so the way back is a shortest chain, and the
     /// first row wins a tie.
     pub(crate) fn walk(&self, seeds: &[u32], backward: bool) -> Walked {
+
         let rows = if backward { &self.backward } else { &self.forward };
         let (mut depth, mut via) = (vec![NONE; self.nodes()], vec![NONE; self.nodes()]);
         breadth_first(&rows.offset, &rows.target, seeds, |from, next| {
@@ -227,6 +244,20 @@ pub struct SourceTree {
     graph: Arc<Graph>,
 }
 
+impl SourceTree {
+    pub(crate) fn read(bytes: &[u8], workspace: &str) -> Result<Self, String> {
+        Graph::read(bytes, workspace)
+            .map(|graph| Self { graph: Arc::new(graph) })
+            .map_err(|error| format!("the source tree did not read: {error}"))
+    }
+
+    #[cfg(feature = "standalone-cli")]
+    pub(crate) fn workspace_paths(&self) -> impl Iterator<Item = &str> {
+        (self.graph.lo..self.graph.hi).map(|id| self.graph.said(id))
+    }
+
+}
+
 /// A walk over a [`SourceTree`], held so each file it reached can say how.
 #[napi]
 pub struct SourceWalk {
@@ -234,10 +265,22 @@ pub struct SourceWalk {
     walked: Walked,
 }
 
+#[napi(object)]
+pub struct ScopedGrep {
+    pub root: String,
+    pub graph_root: String,
+    pub query: String,
+    pub from: Vec<String>,
+    pub to: Vec<String>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+    pub shell: Option<String>,
+}
+
 /// The tree in `bytes` as a workspace at `workspace` below its root sees it; empty for the root itself.
 #[napi(catch_unwind)]
 pub fn open_source_tree(bytes: Buffer, workspace: String) -> napi::Result<SourceTree> {
-    Graph::read(&bytes, &workspace).map(|graph| SourceTree { graph: Arc::new(graph) }).map_err(|error| napi::Error::from_reason(format!("the source tree did not read: {error}")))
+    SourceTree::read(&bytes, &workspace).map_err(napi::Error::from_reason)
 }
 
 /// The tree drawn from the source index at `index`, as `read_help` draws the
@@ -246,9 +289,11 @@ pub fn open_source_tree(bytes: Buffer, workspace: String) -> napi::Result<Source
 pub fn source_tree_of(root: String, index: String, tsconfig: Option<napi::Either<String, bool>>, code: Vec<String>) -> AsyncTask<OffThread<Option<SourceTree>>> {
     let tsconfig = crate::resolve::Tsconfig::from_js(tsconfig);
     off_thread(move || {
+        let opened = OpenedChain::read(&index).map_err(napi::Error::from_reason)?;
         let mocking = Mocking::at(&root, tsconfig, code);
-        let drawn = opened_chain(&open_index(index)?, |layers| tree(layers, &mocking))?;
-        drawn.map(|bytes| open_source_tree(bytes.into(), String::new())).transpose()
+        opened.map(|held| SourceTree::read(&tree(held.layers(), &mocking), ""))
+            .transpose()
+            .map_err(napi::Error::from_reason)
     })
 }
 
@@ -266,6 +311,28 @@ impl SourceTree {
         self.graph.own(&path).is_some()
     }
 
+    /// Answer a scoped grep through the same walk and renderer as the standalone CLI.
+    ///
+    /// bound: the page of matches the caller asked for, or the rows they collapse to when it asked for none
+    #[napi(catch_unwind)]
+    pub fn scoped_grep(&self, request: ScopedGrep) -> napi::Result<String> {
+        let counted = |said: Option<i64>| said.map(|said| usize::try_from(said).unwrap_or(0));
+        let said = Said { limit: counted(request.limit), offset: counted(request.offset) };
+        let roots = Roots { workspace: std::path::Path::new(&request.root), graph: std::path::Path::new(&request.graph_root) };
+        let asked = Asked { query: &request.query, from: request.from, to: request.to, said };
+        help_grep_answer::answered(self, &roots, asked, Surface(request.shell.as_deref())).map_err(napi::Error::from_reason)
+    }
+
+    /// The lines a scoped grep prints from the area asked about, uncapped,
+    /// each by its file: the set a question crossing grep's files reads.
+    ///
+    /// bound: the lines this question's query matches in the area its start points name, the count its printed answer gives
+    #[napi(catch_unwind)]
+    pub fn scoped_grep_lines(&self, request: ScopedGrep) -> napi::Result<AreaLines> {
+        let roots = Roots { workspace: std::path::Path::new(&request.root), graph: std::path::Path::new(&request.graph_root) };
+        help_grep_answer::area_lines(self, &roots, &request.query, request.from, request.to).map_err(napi::Error::from_reason)
+    }
+
     /// The workspace's files from the `from`th, at most `limit` of them, said from it.
     #[napi]
     pub fn paths(&self, from: u32, limit: u32) -> Vec<String> {
@@ -279,21 +346,7 @@ impl SourceTree {
     /// path that is no file names the folder of that name.
     #[napi]
     pub fn entries(&self, said: String, width: String) -> Vec<String> {
-        let mut named: Vec<&str> = segments(&said).collect();
-        if width == "own" {
-            named.pop();
-        }
-        if named.is_empty() {
-            return Vec::new();
-        }
-        let (least, most) = match width.as_str() {
-            "file" => (named.len(), usize::MAX),
-            "own" => (named.len() + 1, named.len() + 1),
-            _ => (named.len() + 1, usize::MAX),
-        };
-        let joined = named.join("/");
-        let graph = &self.graph;
-        (graph.lo..graph.hi).map(|id| graph.said(id)).filter(|path| starts_at(path, &named, &joined, least, most)).map(str::to_owned).collect()
+        self.entry_ids(&said, &width).into_iter().map(|id| self.graph.said(id).to_owned()).collect()
     }
 
     /// Those of `paths`, below the graph root, whose imports could not all be read, sorted.
@@ -309,6 +362,25 @@ impl SourceTree {
     pub fn unknown_files(&self) -> Vec<String> {
         let graph = &self.graph;
         (graph.lo..graph.hi).filter(|&id| graph.unknown[id as usize]).map(|id| graph.path(id).to_owned()).collect()
+    }
+
+    /// How many files import each of `paths` directly, each importer counted
+    /// once however many imports it writes; zero for a path the tree does not hold.
+    /// bound: the paths the caller asked
+    #[napi]
+    pub fn importers(&self, paths: Vec<String>) -> Vec<u32> {
+        let graph = &self.graph;
+        paths
+            .iter()
+            .map(|path| {
+                graph.seed(path).map_or(0, |id| {
+                    let mut from: Vec<u32> = graph.backward.of(id).map(|edge| graph.backward.target[edge]).collect();
+                    from.sort_unstable();
+                    from.dedup();
+                    from.len() as u32
+                })
+            })
+            .collect()
     }
 
     /// Every file reachable from `seeds` along the imports, or against them
@@ -355,7 +427,24 @@ impl SourceWalk {
     }
 }
 
+/// Each file `walks` reached together, below the graph root, with whether its
+/// imports could not all be read: the union a start point said both ways scopes.
+pub(crate) fn reached_by<'a>(walks: &[&'a SourceWalk]) -> HashMap<&'a str, bool> {
+    let mut reached = HashMap::new();
+    for walk in walks {
+        for id in walk.reached() {
+            reached.insert(walk.graph.path(id), walk.graph.unknown[id as usize]);
+        }
+    }
+    reached
+}
+
 impl SourceWalk {
+    #[cfg(feature = "standalone-cli")]
+    pub(crate) fn reached_with_depth(&self) -> impl Iterator<Item = (&str, u32)> {
+        self.reached().map(|id| (self.graph.path(id), self.walked.depth[id as usize]))
+    }
+
     fn reached(&self) -> impl Iterator<Item = u32> + '_ {
         (0..self.graph.nodes() as u32).filter(|&id| self.walked.depth[id as usize] != NONE)
     }

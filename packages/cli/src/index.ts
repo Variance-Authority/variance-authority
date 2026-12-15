@@ -63,7 +63,8 @@ export {
 export type { ExitCode, ReviewableReport } from './exit.js';
 
 export { run } from './commands/run.js';
-export { collectorPath, loadCollector, matchesGlob, planList, planStorybook } from './commands/collector.js';
+export { collectorPath, loadCollector, matchesGlob } from './commands/collector.js';
+export { planList, planStorybook } from './commands/plan.js';
 export { readCliRunReport, writeCliRunReport } from './commands/run-report.js';
 export { recordOf } from './commands/record.js';
 export { settle } from '@variance-authority/raster';
@@ -87,7 +88,7 @@ export type { ReportFormat, ReportOptions } from './commands/report.js';
 export { ask } from './commands/ask.js';
 export { ASKED } from './commands/ask-previous.js';
 export { questions } from './commands/ask-questions.js';
-export { QUESTIONS, argumentsOf, questionFor, takes } from './commands/asking.js';
+export { QUESTIONS, argumentsOf, invocationOf, questionFor, takes } from './commands/asking.js';
 export type { Argument, Question } from './commands/asking.js';
 export { readVantage, watch, watching } from './commands/watch.js';
 export type { Watching } from './commands/watch.js';

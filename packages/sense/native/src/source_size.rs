@@ -44,36 +44,46 @@ pub fn size_of(source: &str, program: &Program, typescript: bool, parsed: bool) 
 /// and how a walk over a tree-sitter tree that stops at a comment finds them.
 pub(crate) fn code_lines(source: &str, comments: impl IntoIterator<Item = (usize, usize)>) -> u32 {
     let bytes = source.as_bytes();
-    let mut comments = comments.into_iter().peekable();
     let mut count = 0u32;
     let mut counted = false;
     let mut at = 0usize;
+    for (start, end) in comments {
+        let start = start.clamp(at, bytes.len());
+        code_lines_in(&bytes[at..start], &mut count, &mut counted);
+        // A comment's newlines still end lines.
+        let end = end.clamp(start, bytes.len());
+        if memchr::memchr(b'\n', &bytes[start..end]).is_some() {
+            counted = false;
+        }
+        at = end;
+    }
+    code_lines_in(&bytes[at..], &mut count, &mut counted);
+    count
+}
+
+/// [`code_lines`] over text outside every comment. Once a line holds code, the
+/// rest of it is skipped to its newline: on a large scan this count reads every
+/// byte of every module, and the bytes after a line's first token decide nothing.
+fn code_lines_in(bytes: &[u8], count: &mut u32, counted: &mut bool) {
+    let mut at = 0usize;
     while at < bytes.len() {
-        if let Some(&(start, end)) = comments.peek() {
-            if at >= start {
-                comments.next();
-                // A comment's newlines still end lines.
-                for &byte in &bytes[at..end.min(bytes.len())] {
-                    if byte == b'\n' {
-                        counted = false;
-                    }
+        match bytes[at] {
+            b'\n' => *counted = false,
+            b' ' | b'\t' | b'\r' | 0x0b | 0x0c => {}
+            _ => {
+                if !*counted {
+                    *counted = true;
+                    *count += 1;
                 }
-                at = end.max(at);
+                match memchr::memchr(b'\n', &bytes[at..]) {
+                    Some(newline) => at += newline,
+                    None => return,
+                }
                 continue;
             }
         }
-        match bytes[at] {
-            b'\n' => counted = false,
-            b' ' | b'\t' | b'\r' | 0x0b | 0x0c => {}
-            _ if !counted => {
-                counted = true;
-                count += 1;
-            }
-            _ => {}
-        }
         at += 1;
     }
-    count
 }
 
 #[cfg(test)]

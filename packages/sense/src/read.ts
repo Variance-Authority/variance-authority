@@ -11,12 +11,11 @@
  *
  * ## A request is not a name
  *
- * `import { Card, type Props } from './ui'` is **one** request and **two**
- * bindings, and collapsing them loses two different things. Reduced to a single
- * edge, `Props` stops being type-only — the whole statement is type-only or none
- * of it is — and `Card` stops being a name at all, so nothing downstream can ask
- * which file declares it. Reduced the other way, to one edge per name, a barrel
- * republishing fifty exports becomes fifty edges to the same file.
+ * `import { Card, type Props } from './ui'` binds `Card` on an `imports`
+ * request and `Props` on a `type` request. Both name `./ui`, but the runtime
+ * and the importing file's TypeScript project can resolve it to different
+ * files. Re-exports group names by the same rule, so fifty value exports
+ * from one module share one request.
  *
  * So a request carries the specifier **as written** and the bindings hang off
  * it. The specifier survives resolution on purpose: a bare one that resolves to
@@ -74,6 +73,7 @@ import { native, nativeRefusal } from './addon.js';
 import type { BindingMember, OwnUse, SourceSize } from './cache.js';
 import type { SourceSymbol, TextSpan } from './harvest.js';
 import type { ImportDiff } from './taint/index.js';
+import { lineOfStart, lineStarts } from './test-selection/line-starts.js';
 
 /**
  * The imported name of a default import, and the exported name of a default
@@ -102,9 +102,8 @@ export interface Binding {
   /**
    * The 1-based line the statement binding it is written on.
    *
-   * Per binding rather than only per request, because a barrel republishing
-   * fifty names across five statements is one request by design, and a reader
-   * sent to open the file needs the statement that names the one it asked about.
+   * A barrel can group names from several statements in one request. Each
+   * binding keeps the line of the statement that names it.
    */
   readonly line: number;
 }
@@ -116,27 +115,26 @@ export interface Request {
   /**
    * What the whole request is, for the file-level edge.
    *
-   * What the statement declares, never a sum of its bindings: `type` only for
-   * `import type` and `export type`, and for a re-export only when every
-   * statement writing it says so. Each binding keeps its own typeness.
+   * Every request in a declaration file is `type`. In an implementation,
+   * `import type` and `export type` make only a `type` request. An inline
+   * type name belongs to a separate `type` request alongside the runtime one.
    */
   readonly kind: EdgeKind;
 
   /**
    * What this request binds, one entry per name.
    *
-   * Empty is a real answer with three causes: `import './x'` is a side effect
-   * and binds nothing, `export * from './x'` republishes a set this file never
-   * names, and a dynamic `import('./x')` binds nothing the module record sees.
+   * A side-effect import binds no names. So does the runtime request for
+   * `import { type T } from './x'`, which can load `./x` under
+   * `verbatimModuleSyntax`. A bare `export *` republishes an open set of
+   * names, and a dynamic `import()` binds nothing the module record sees.
    */
   readonly bindings: readonly Binding[];
 
   /**
    * The 1-based line this request is first written on.
    *
-   * A summary of the bindings in the same way `kind` is, and for the same
-   * reason: one request can be written across several statements, and the
-   * per-binding truth stays in `bindings` for anything that needs to disagree.
+   * For re-exports grouped across statements, each binding keeps its own line.
    */
   readonly line: number;
 
@@ -161,22 +159,27 @@ export interface Request {
   readonly guessed?: boolean;
 
   /**
-   * Whether the reader asked for the whole specifier as the item it names.
-   *
-   * Rust needs it: `crate::map::JourneyMap::new()` does not say whether `map`
-   * is a module, or whether `new` is a function of the module or of the type,
-   * so the reader asks for every prefix of the path, each bound to its last
-   * segment. A prefix names that item only where the module tree leaves
-   * exactly one segment past the modules; any other prefix names nothing, and
-   * is silent the way a guess is (`native/src/resolve_rust.rs`).
+   * Whether the reader asked for the whole specifier as the item it names,
+   * one prefix of a path that does not say where its modules end, such as
+   * `crate::map::Map::new` or `com.example.util.Counter`: it lands only on the
+   * file it names exactly, and is silent elsewhere, as a guess is
+   * (`native/src/resolve_rust.rs`, `native/src/resolve_jvm.rs`).
    */
   readonly item?: boolean;
 
   /**
+   * Whether the item's binding is a name the file's scope holds, as an
+   * import's is. Java asks a package imported on demand, `import p.*;`, for
+   * each type name the body uses, `p.Units` bound to `Units`: it lands only on
+   * the file it names, and every line that uses `Units` is its use. An item
+   * without it is a reference at its own line alone.
+   */
+  readonly binds?: boolean;
+
+  /**
    * Set on an `export … from`: what it binds it passes on, and takes for no
    * use of its own. Every `reexports` request carries it, and a `type` one
-   * does when `export type` writes it, which `kind` alone cannot tell from
-   * `import type` of the same file.
+   * does when an export passes on types, including inline type names.
    */
   readonly republishes?: true;
 }
@@ -304,19 +307,8 @@ export const MODULE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', 
  * [`package/doc.ts`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/package/src/doc.ts).
  */
 export function linesOf(contents: string): (offset: number) => number {
-  const starts: number[] = [0];
-  for (let at = contents.indexOf('\n'); at !== -1; at = contents.indexOf('\n', at + 1)) starts.push(at + 1);
-
-  return (offset) => {
-    let low = 0;
-    let high = starts.length - 1;
-    while (low < high) {
-      const mid = (low + high + 1) >> 1;
-      if ((starts[mid] ?? 0) <= offset) low = mid;
-      else high = mid - 1;
-    }
-    return low + 1;
-  };
+  const starts = lineStarts(contents);
+  return (offset) => lineOfStart(starts, offset) + 1;
 }
 
 /**

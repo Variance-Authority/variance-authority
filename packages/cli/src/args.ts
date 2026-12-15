@@ -1,5 +1,6 @@
 import { OperatorError } from './exit.js';
 import { didYouMean } from '@variance-authority/core/nearest';
+import { quoted } from './direct-call.js';
 
 /**
  * The flag lexer: hyphens, `=`, `--`, and nothing about what any command means.
@@ -46,13 +47,15 @@ export interface Unknown {
  *
  * Every other flag is refused when repeated. These are the exceptions because
  * their repetitions do not contradict: each `--where` and `--read` of
- * `covering` is a condition, and all of them hold; each `--name` of `story` is a case, and
+ * `covering` is a condition, and all of them hold; each `--file` and `--function` of `grow`
+ * widens the area or what in it is touched; each `--name` of `story` is a case, and
  * all of them are compared; each `--session` of `coverage` is one more run set beside
  * the record; each `--file` of `janus` is one more file rolled back.
  */
 export const REPEATABLE: Readonly<Record<string, ReadonlySet<string>>> = {
   coverage: new Set(['--session']),
   covering: new Set(['--read', '--where']),
+  grow: new Set(['--file', '--function']),
   story: new Set(['--name']),
   layers: new Set(['--package']),
   janus: new Set(['--file']),
@@ -149,6 +152,11 @@ export function readFlags(
    * throws. The caller decides, because only it knows what ignoring costs.
    */
   unknownFlags: 'refuse' | 'keep' = 'refuse',
+  /**
+   * Flags whose value is one regular expression. A repeat of one is still
+   * refused, and the refusal gives the alternation of the two values.
+   */
+  patterns: ReadonlySet<string> = new Set(),
 ): Flags {
   const values = new Map<string, string>();
   const present = new Set<string>();
@@ -195,12 +203,11 @@ export function readFlags(
       );
     }
     const repeatable = REPEATABLE[command]?.has(name) === true;
-    if (present.has(name) && !repeatable) {
-      // Repeated flags are refused rather than last-wins: two contradicting
-      // `--subjects` on one line means the operator believes one of them is in
-      // force, and picking either silently makes half of those beliefs wrong.
-      throw new OperatorError(`\`${name}\` was given more than once`);
-    }
+    // Repeated flags are refused rather than last-wins: two contradicting
+    // `--subjects` on one line means the operator believes one of them is in
+    // force, and picking either silently makes half of those beliefs wrong.
+    const twice = present.has(name) && !repeatable;
+    if (twice && BOOLEAN.has(name)) throw new OperatorError(givenTwice(name));
     present.add(name);
 
     if (BOOLEAN.has(name)) {
@@ -217,11 +224,29 @@ export function readFlags(
       throw new OperatorError(`\`${name}\` needs a value; nothing followed it.`);
     }
     if (inline === undefined) index += 1;
+    if (twice) throw new OperatorError(givenTwice(name, patterns.has(name) ? [values.get(name) ?? '', value] : []));
     values.set(name, value);
     if (repeatable) repeated.set(name, [...repeated.get(name) ?? [], value]);
   }
 
   return { values, present, positionals, repeated, unknown };
+}
+
+/** A backreference by number or name, or a named group: what changes meaning once two patterns are joined. */
+const UNJOINABLE = /\\[1-9]|\\k<|\(\?<(?![=!])/u;
+
+/**
+ * The refusal of a repeated flag, with the one pattern that matches either value
+ * when both are patterns. It says *either*: a second pattern may have meant both,
+ * which no one pattern asks, and an empty one would match everything. A value
+ * with a backreference or a named group gets none: joined, a number would count
+ * the other value's groups, and a name could be declared twice.
+ */
+function givenTwice(name: string, patterns: readonly string[] = []): string {
+  const refusal = `\`${name}\` was given more than once`;
+  if (patterns.length === 0 || patterns.some((pattern) => pattern === '' || UNJOINABLE.test(pattern))) return refusal;
+  const joined = patterns.map((pattern) => `(?:${pattern})`).join('|');
+  return `${refusal}. It takes one regular expression; to match either, give \`${name} ${quoted(joined)}\``;
 }
 
 export function noPositionals(positionals: readonly string[], command: string): void {

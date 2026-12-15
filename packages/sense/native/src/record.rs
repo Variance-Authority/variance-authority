@@ -47,6 +47,10 @@ pub struct FileRecord {
     pub unresolved: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unknown: Option<String>,
+    /// The checkout leaves the file out and git's objects hold no blob for it,
+    /// which an `ask symbol` that finds nothing reads to name the files not held.
+    #[serde(rename = "notHeld", default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_held: bool,
 }
 
 /// `IndexedRecord` in `source-index-format.ts`. A target JavaScript held as
@@ -145,6 +149,7 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
                 file: file.to_owned(),
                 digest: (outcome == Outcome::Declined && !identity.is_empty()).then(|| identity.to_owned()),
                 unknown: unknown.map(str::to_owned),
+                not_held: read.not_held,
                 ..FileRecord::default()
             },
             witnesses: Vec::new(),
@@ -186,12 +191,15 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
 
     let mut reasons: Vec<String> = unknown.map(str::to_owned).into_iter().collect();
     if !holes.is_empty() {
+        let mut seen = HashSet::new();
+        holes.retain(|specifier| seen.insert(*specifier));
         reasons.push(format!("{} relative specifier(s) that resolve to nothing: {}", holes.len(), holes.join(", ")));
     }
     let settled = dedupe(edges);
     let witnesses = if settling.remembering {
         witnesses_of(
             file,
+            language,
             read.requests.iter().map(|request| request.value.as_str()),
             settled.iter().map(|edge| edge.to.as_str()),
             settling.directories,
@@ -214,6 +222,7 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
             declares: (!read.declares.is_empty()).then(|| read.declares.clone()),
             unresolved: (!unresolved.is_empty()).then_some(unresolved),
             unknown: (!reasons.is_empty()).then(|| format!("{file} — {}", reasons.join("; "))),
+            not_held: false,
         },
         witnesses,
         targets: Some(held),

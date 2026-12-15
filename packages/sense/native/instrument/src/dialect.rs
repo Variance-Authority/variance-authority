@@ -1,6 +1,13 @@
 //! The dialect a source file is read in, by its extension.
 
 use oxc_span::SourceType;
+use std::path::Path;
+
+/// The basename before TypeScript's declaration extension, including `.d.<extension>.ts`.
+pub fn declaration_stem(name: &str) -> Option<&str> {
+    [".d.ts", ".d.mts", ".d.cts"].iter().find_map(|suffix| name.strip_suffix(suffix))
+        .or_else(|| name.strip_suffix(".ts")?.split_once(".d.").map(|(stem, _)| stem))
+}
 
 /// The dialect a source file is read in.
 ///
@@ -13,6 +20,10 @@ use oxc_span::SourceType;
 /// recording names is the region a reader finds.
 pub fn dialect(file: &str) -> Option<SourceType> {
     let source_type = SourceType::from_path(file).ok()?;
+    if source_type.is_typescript() {
+        let name = Path::new(file).file_name()?.to_str()?;
+        return Some(source_type.with_typescript_definition(declaration_stem(name).is_some()));
+    }
     let widened = [".js", ".mjs", ".cjs"].iter().any(|end| file.ends_with(end));
     Some(if widened { source_type.with_jsx(true) } else { source_type })
 }

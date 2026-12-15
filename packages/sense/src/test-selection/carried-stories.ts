@@ -4,12 +4,13 @@
  * own result, written there as a case in Node writes its own.
  *
  * A page tapes, and the runner's setup module leaves each case's tape on the
- * case's `meta`, under {@link BROWSER_JOURNAL}; the runner sends `meta` with
+ * case's `meta`, under {@link META_KEY}; the runner sends `meta` with
  * the case's result. The names the case goes by are the result's, as the
  * record's are: the page carries the tape alone.
  */
 
-import { BROWSER_JOURNAL, type PageStorySource } from './worker-source.js';
+import { META_KEY } from './meta-key.js';
+import type { PageStorySource } from './worker-source.js';
 import type { StoryCase } from '../story/page.js';
 import type { PageStory } from '../story/page-story.js';
 
@@ -20,7 +21,7 @@ export interface CarriedStory {
 
 /** The tape a case's `meta` carries, if it carries one. */
 export function carriedStory(meta: object | undefined): CarriedStory | undefined {
-  const held = (meta as Record<string, unknown> | undefined)?.[BROWSER_JOURNAL] as CarriedStory | undefined;
+  const held = (meta as Record<string, unknown> | undefined)?.[META_KEY] as CarriedStory | undefined;
   return typeof held?.story === 'object' && held.story !== null ? held : undefined;
 }
 
@@ -39,7 +40,7 @@ afterEach(function () {
   const task = arguments[0]?.task;
   const story = execution.story?.();
   if (task === undefined || story === undefined) return;
-  (task.meta ??= {})[${JSON.stringify(BROWSER_JOURNAL)}] = { story };
+  ((task.meta ??= {})[${JSON.stringify(META_KEY)}] ??= {}).story = story;
 });`;
 }
 

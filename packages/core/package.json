@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/core",
-  "version": "0.34.0",
+  "version": "0.39.0",
   "description": "The Variance Authority format, rules, comparison, attribution and verdicts. Pure data in, pure data out, no DOM and no I/O.",
   "keywords": [
     "variance-authority",
@@ -30,6 +30,10 @@
     "./nearest": {
       "types": "./dist/nearest.d.ts",
       "default": "./dist/nearest.js"
+    },
+    "./span": {
+      "types": "./dist/span.d.ts",
+      "default": "./dist/span.js"
     },
     "./format": {
       "types": "./dist/format/index.d.ts",

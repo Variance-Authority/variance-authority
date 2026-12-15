@@ -251,20 +251,19 @@ npm install --save-dev @variance-authority/eyes @playwright/test
 npx playwright install chromium
 ```
 
-**2. Wrap the config in `withTestSelection`** from
-[`@variance-authority/playwright-test`](https://variance-authority.dev/reference/packages/playwright-test),
-which records what each test executed into the run's record.
+**2. Set up [Playwright recording](https://variance-authority.dev/reference/packages/playwright-test).**
+Follow that guide to wrap the configuration with `withTestSelection` and extend
+your test with `varianceFixtures`. The example below imports that extended test
+from `./recorded-test`; replace this with your own extension module.
 
-**3. Compose `eyesFixtures` after the recording's fixtures** in the extension
-module your suite already owns. Here `recorded` is your `test` already extended
-with `varianceFixtures` from `@variance-authority/playwright-test`. The `eyes`
-fixture opens a journal for each test and, when the test is over, hands it to
-the case the run is recording:
+**3. Add `eyesFixtures` after `varianceFixtures`.** Each attempt's journal
+goes to the recorded case at teardown. Import `test` from this fixture
+module in the specs you want to record.
 
 ```ts
 // tests/fixtures.ts
+import { test as recorded } from './recorded-test';
 import { eyesFixtures } from '@variance-authority/eyes/playwright';
-import { test as recorded } from './recorded';
 
 export const test = recorded.extend(eyesFixtures);
 ```
@@ -280,7 +279,8 @@ browser agent as an init script, so the React commit tap is in place before page
 code loads — the Playwright path needs no equivalent of the RTL hook step.
 
 `parseEyesJournal` from `@variance-authority/eyes/archive` validates a journal
-before it crosses a process boundary. `bundleEyesAgent` is exported for custom
+before it crosses a process boundary, and `parseJournalRow` validates one a
+record keeps, named by its case and attempt. `bundleEyesAgent` is exported for custom
 fixture authors; the standard fixture reads and installs that same bundle.
 
 ## One journal per attempt

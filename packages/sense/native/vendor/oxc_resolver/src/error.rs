@@ -95,6 +95,10 @@ pub enum ResolveError {
     #[error(r#"Invalid "exports" target "{0}" defined for '{1}' in the package config {2}"#)]
     InvalidPackageTarget(String, String, PathBuf),
 
+    /// An active package map target explicitly supplies no file.
+    #[error("Package target for '{0}' in {1} is blocked")]
+    PackageTargetBlocked(String, PathBuf),
+
     #[error(r#""{subpath}" is not exported under {conditions} from package {package_path} (see exports field in {package_json_path})"#)]
     PackagePathNotExported {
         subpath: String,

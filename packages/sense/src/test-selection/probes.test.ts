@@ -14,6 +14,7 @@ import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { instrumentationId, probeRecipe } from '../instrument/index.js';
 import { EXECUTION_GLOBAL, TELLER_GLOBAL } from './execution-global.js';
+import { withoutCollectorImport } from './collector-import.js';
 import { type ExecutionCollector, testSelectionProbes } from './probes.js';
 import { inRoot } from './__fixtures__/browser-page.js';
 
@@ -37,6 +38,20 @@ describe('the collector import', () => {
       // Every line of the module stays where the file had it.
       expect(code.split('\n')[0]).toMatch(/^"use client";/);
       expect(code.split('\n')[1]).toMatch(/^import \{ useState \} from "react";/);
+    });
+  });
+
+  it('comes off again for a realm with no bundler, and nothing else does', async () => {
+    await inRoot(async (root) => {
+      const module = resolve(root, 'Since.js');
+      await writeFile(module, CLIENT, 'utf8');
+
+      const { code } = testSelectionProbes({ root }).transform.handler(CLIENT, module)!;
+      const served = withoutCollectorImport(code);
+
+      expect(statements(served).some((statement) => statement.type === 'ImportDeclaration' && statement.source?.value === 'variance-authority:execution-collector')).toBe(false);
+      expect(served.startsWith('"use client";')).toBe(true);
+      expect(() => withoutCollectorImport(CLIENT)).toThrow(/collector import/);
     });
   });
 });
@@ -73,6 +88,30 @@ describe('a module the dev server loads, whose file is there and cannot be read'
       await rm(module);
       await mkdir(module);
       expect(() => plugin.load(module)).toThrow(/Since\.js.*EISDIR/s);
+    });
+  });
+});
+
+describe('one plugin a script gives a dev server and then a build', () => {
+  it('spells the collector for each by who loads the module, whichever was set up last', async () => {
+    await inRoot(async (root) => {
+      const module = resolve(root, 'Since.js');
+      await writeFile(module, CLIENT, 'utf8');
+      const plugin = testSelectionProbes({ root });
+      const collected = (context: object) => plugin.transform.handler.call(context as never, CLIENT, module)!.code.split('\n').at(-1);
+      const served = { command: 'serve', base: '/shop/' };
+      const built = { command: 'build', base: '/' };
+      const byUrl = ';import "/shop/@id/__x00__variance-authority:execution-collector";';
+      const byName = ';import "variance-authority:execution-collector";';
+
+      plugin.configResolved({ ...served, plugins: [] });
+      // Vite 5 names no environment, so the config it resolved last answers.
+      expect(collected({})).toBe(byUrl);
+      plugin.configResolved({ ...built, plugins: [] });
+      expect(collected({})).toBe(byName);
+      // Vite 6 and 7 do not say whether an environment is bundled.
+      expect(collected({ environment: { config: { ...served, consumer: 'client' } } })).toBe(byUrl);
+      expect(collected({ environment: { config: { ...built, consumer: 'client' } } })).toBe(byName);
     });
   });
 });

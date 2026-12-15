@@ -128,10 +128,7 @@ fn walk(root: &Path, dirs: Vec<String>, keep: fn(&str) -> bool, asked: &[String]
 
     while !pending.is_empty() {
         let work = || pending.par_iter().map(|directory| read(directory, keep, asked)).collect::<Vec<_>>();
-        let found = match &pool {
-            Ok(pool) => pool.install(work),
-            Err(_) => work(),
-        };
+        let found = crate::acquire::on_pool(&pool, work);
         pending = Vec::new();
         for mut batch in found.into_iter().flatten() {
             pending.append(&mut batch.directories);

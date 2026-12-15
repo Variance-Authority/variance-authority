@@ -117,6 +117,35 @@ describe('the slowest recorded test files, as printed', () => {
       .toBe('Slowest recorded test files, that entered src/a.ts: /r holds no row at src/a.ts, so it cannot say which files entered it.');
   });
 
+  it('ranks the files once for each class of machine they ran on, naming the machine, and counts what it left out once', () => {
+    const answer = printed([{
+      recording: '/cache/coverage.bin',
+      origin: 'own',
+      slowest: [{ file: 'test/b.test.ts', duration: 900 }, { file: 'test/c.test.ts', duration: 300 }],
+      timed: 3,
+      untimed: 1,
+      machines: [
+        { machine: { arch: 'x64', cores: 2, workers: 2 }, slowest: [{ file: 'test/b.test.ts', duration: 900 }], timed: 1 },
+        { slowest: [{ file: 'test/c.test.ts', duration: 300 }, { file: 'test/a.test.ts', duration: 40 }], timed: 2 },
+      ],
+      scope: ANYWHERE,
+      cases: NO_CASES,
+    }]);
+
+    expect(answer.split('\n').slice(2, 11)).toEqual([
+      'Slowest recorded test files, on x64, 2 cores, 2 workers, as their runner timed them:',
+      '  900 ms  test/b.test.ts',
+      '1 of 1 timed file(s) shown.',
+      '',
+      'Slowest recorded test files, on a machine its run did not name, as their runner timed them:',
+      '  300 ms  test/c.test.ts',
+      '   40 ms  test/a.test.ts',
+      '2 of 2 timed file(s) shown; 1 recorded file(s) have no duration.',
+      '',
+    ]);
+    expect(answer.split('\n').at(-1)).toBe('Slowest recorded test cases, on 2 classes of machine together: none read from /cache/coverage.bin, nothing is recorded there.');
+  });
+
   it('prints milliseconds under a second and tenths of a second above', () => {
     expect([0, 999, 1000, 12_345].map(spent)).toEqual(['0 ms', '999 ms', '1.0 s', '12.3 s']);
   });
@@ -267,6 +296,20 @@ describe('the slowest statement of a listed case', () => {
       '3 of 3 limited case(s) shown.',
     ]);
     expect(answer).toContain('   3.0 s  test/b.test.ts  long\n          slowest statement test/b.test.ts:9, 1.5 s, 50% of the case');
+  });
+
+  it('says beside it what surrounded the statement as it ended, naming only the figures read', () => {
+    const slowest = [
+      { file: 'test/a.test.ts', name: 'renders', duration: 1_400, times: [{ line: 12, time: 1_204_000, load: 16.25, rss: 300, free: 0, added: 30_000 }] },
+      { file: 'test/b.test.ts', name: 'node', duration: 200, times: [{ line: 7, time: 190_000, rss: 90, free: 2_048 }] },
+    ];
+
+    expect(printed([suite(read({ slowest, timed: 2 }))]).split('\n').slice(-5, -1)).toEqual([
+      '   1.4 s  test/a.test.ts  renders',
+      '          slowest statement test/a.test.ts:12, 1.2 s, 86% of the case; as it ended: load 16.25, RSS 300 MiB, 0 MiB free, 30000 nodes added',
+      '  200 ms  test/b.test.ts  node',
+      '          slowest statement test/b.test.ts:7, 190 ms, 95% of the case; as it ended: RSS 90 MiB, 2048 MiB free',
+    ]);
   });
 });
 

@@ -304,7 +304,7 @@ describe('saying where a push has got to', () => {
     expect(result.images.after).toBe(1);
   });
 
-  it('asks for a redeploy at API 2 only when the project stores its share at that deployment', async () => {
+  it('names the missing share at API 2 only when the project stores its share at that deployment', async () => {
     const noteOf = async (share?: PushOptions['share']): Promise<string | undefined> => {
       const seen: PushProgress[] = [];
       await push(
@@ -318,9 +318,10 @@ describe('saying where a push has got to', () => {
       return service?.phase === 'service' ? service.note : undefined;
     };
 
-    // API 2 lacks only the share, so a project with none there has nothing to hear.
-    expect(await noteOf()).toBeUndefined();
-    expect(await noteOf({ kind: 'http', endpoint: 'https://bucket.example/share' })).toBeUndefined();
+    // Every project loses the origins it pushes there; only this one loses a share.
+    expect(await noteOf()).toContain('where a subject comes from');
+    expect(await noteOf()).not.toContain('/share/');
+    expect(await noteOf({ kind: 'http', endpoint: 'https://bucket.example/share' })).not.toContain('/share/');
     expect(await noteOf({ kind: 'http', endpoint: `${REVIEW.endpoint}/share` })).toContain('404 under /share/');
   });
 
@@ -338,8 +339,8 @@ describe('saying where a push has got to', () => {
       return service?.phase === 'service' ? service.note : undefined;
     };
 
-    expect(await noteOf()).toBeUndefined();
-    expect(await noteOf({ kind: 'remote', endpoint: 'https://store.example' })).toBeUndefined();
+    expect(await noteOf()).not.toContain('kept a snapshot');
+    expect(await noteOf({ kind: 'remote', endpoint: 'https://store.example' })).not.toContain('kept a snapshot');
     expect(await noteOf({ kind: 'remote', endpoint: REVIEW.endpoint })).toContain('kept a snapshot of its nodes');
   });
 });

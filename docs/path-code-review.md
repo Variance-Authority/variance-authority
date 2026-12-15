@@ -1,7 +1,7 @@
 # Review a pull request
 
-A diff shows what changed and nothing about what watched it: a changed branch no
-test ran reads like every other line. This path puts the evidence beside the
+A diff shows what changed and nothing about which tests ran it: a changed branch
+no test ran reads like every other line. This path puts the evidence beside the
 diff, in the order a review reaches for it: what stood under each changed
 function before CI ran, the part of one that no case ran, what CI's run did,
 what the change did to the layering, and what may block the merge.

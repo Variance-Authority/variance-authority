@@ -8,9 +8,13 @@ Part of [Variance Authority](https://variance-authority.dev).
 Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt).
 
 Your Playwright test already navigates, authenticates, mounts data and
-waits for the application. This package adds one call to that test. The call
-screenshots a locator, compares the image against the baseline you approved, and
-fails with the components behind the changed pixels:
+waits for the application. `observe` captures a locator's document, repaints it
+with a separate renderer by default, compares it with the approved baseline and
+returns an observation. In-place capture screenshots the live locator instead.
+`assertUnchanged` fails on a different verdict; where source evidence is
+available, the result can name components behind changed pixels:
+
+## What an observation returns
 
 ```
 cart/empty: changed — 1530 pixels differ
@@ -63,7 +67,8 @@ viewport set.
 
 Keep importing `test` and `expect` from the suite's existing owner. Pass the
 opened `Page`, a bounded `Locator`, and Playwright's `TestInfo` to the additive
-helper.
+helper. Save the first example as `cart.spec.ts` and replace the URL,
+button and locator with the ones that show your application's empty cart.
 
 ```ts
 import { test } from '@playwright/test';
@@ -108,33 +113,28 @@ test('the cart states', async ({ page }, testInfo) => {
 
 ## Establish the first baseline
 
-The first run has nothing to compare against. It returns `new`, `assertUnchanged`
-fails, and no image is written: a subject nobody has approved is not an unchanged
-subject, and there is no candidate on disk to review yet.
-
-Run it again with Playwright's existing snapshot flag:
+For the first example, assume one Playwright project and a file containing
+only this test. For multiple projects, add `--project` with the project
+name to each command.
 
 ```bash
-npx playwright test --update-snapshots=all
+npx playwright test cart.spec.ts --grep 'the cart survives an empty basket'
 ```
 
-That run repaints the subject and stores the image it just painted as the
-baseline — it never paints a second, unseen one. It **passes**: the subject comes
-back `unchanged`, with a `because` naming the acceptance and the verdict it
-replaced. The comparison and the ranked regions are dropped with it; both
-described the baseline that was just replaced. The image is then a file in the
-baselines directory (`.variance/baselines` unless you moved it), which is where
-you look at what was approved.
+Without a baseline the assertion fails with `cart/empty: new`. Inspect the
+state at the observation step in Playwright's UI. Check the test list and
+project before updating. An update takes a **fresh capture** and can also
+change other snapshots in the selected tests.
 
-Only `--update-snapshots=all` and `=changed` promote anything. Playwright
-defaults the field to `missing` when no flag is supplied, and treating the
-default as approval would write a baseline from the same failed run that reported
-it unreviewed.
+```bash
+npx playwright test cart.spec.ts --grep 'the cart survives an empty basket' --update-snapshots=changed
+```
 
-Both adopt every changed image, whatever moved it. After an upgrade of this
-package moves its render recipe, every subject is compared with the recipe named
-as the cause, and either flag adopts the ones that changed once you have looked
-at them.
+A successful promotion returns `unchanged` and explains the prior verdict.
+Both `changed` and `all` enable updates. Playwright's default `missing`
+leaves these baselines alone. Inspect the new `.webp` and `.json` in
+`.variance/baselines` and repeat the first command without an update.
+The assertion should pass. See the [worked Playwright review](https://variance-authority.dev/start/playwright#review-accept-and-prove-the-rerun).
 
 Use an explicit `subjectId` for long-lived baselines. When it is omitted, the id
 comes from the test title path; renaming the test then produces `new` instead of
@@ -743,8 +743,10 @@ The journal is kept under the same case id as the test's crossings, and under
 its attempt, `testInfo.retry + 1`, so a retried test keeps both.
 `variance distill --test '<case id>'` reads the two together.
 
-`varianceFixtures` alone keeps how each attempt of a retried test ended: its
-`testInfo.status`, its `testInfo.duration` and, when it did not pass, the error's
+`varianceFixtures` alone keeps how each attempt of every test ended, one attempt
+for a test run once: Playwright's outcome, its `testInfo.status` read against its
+`testInfo.expectedStatus`, so a `test.fail()` test whose body threw passed; its
+`testInfo.duration`; and, when it did not pass, the error's
 message and its frame inside the checkout. A test that failed and passed on the
 retry is a pass in Playwright's report and two attempts in the record, and
 `variance ask retried-tests` lists it. Each repeat of `repeatEach` is a test of
@@ -1038,11 +1040,15 @@ and what it heard is discarded. That is right for a wait and useless to anybody 
 a person or an agent — trying to understand a suite that is *still going*.
 
 `varianceVantageFixtures` reports the run to a watching process, and
-`varianceFixtures` already includes it. One variable is the whole of the setup:
+`varianceFixtures` already includes it. Extend the `test` your specs import with
+one of those fixtures. Start the watcher first, then use the address it prints:
 
 ```bash
 VARIANCE_AUTHORITY_VANTAGE=http://127.0.0.1:54321 npx playwright test
 ```
+
+The variable routes the installed fixture to that listener; it does not install
+the fixture or start the watcher.
 
 With it unset, nothing happens and the run pays one environment read per worker
 — the same bargain the heads make above. With it set, the watcher receives each
@@ -1143,8 +1149,9 @@ the time it is read throws as well.
 
 ## Read and act on failures
 
-- **`new`:** no baseline exists for this subject id. Run once with
-  `--update-snapshots=all`, look at the image it stored, then rerun normally.
+- **`new`** means there is no baseline for the subject. Check the id and
+  directory first. [Review the first capture](#establish-the-first-baseline)
+  if the state is intentional.
 - **`changed` with a moved identity first:** the baseline was painted under
   another renderer identity. Align browser, platform, scale, and asserted fonts
   instead of accepting the wall of changes.

@@ -337,13 +337,6 @@
   },
   {
     "files": [
-      "packages/sense/src/read.ts",
-      "packages/sense/src/test-selection/source-lines.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
       "packages/sense/src/source-index.ts",
       "packages/sense/src/source-index.ts"
     ],
@@ -388,20 +381,6 @@
     "files": [
       "packages/sense/src/test-selection/execution-format.ts",
       "packages/sense/src/test-selection/format-view.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/sense/src/test-selection/execution-format.ts",
-      "packages/sense/src/test-selection/format.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
-      "packages/sense/src/test-selection/jest-reporter.ts",
-      "packages/sense/src/test-selection/selection-fold.ts"
     ],
     "count": 1
   },

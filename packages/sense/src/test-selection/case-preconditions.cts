@@ -116,6 +116,8 @@ function recorder(
   entered(key: string, token?: unknown): void;
   /** The file has loaded: a read from now on is a case's, or nobody's. */
   loaded(): void;
+  /** Whether the file is still loading: {@link loaded} has not been said yet. */
+  stillLoading(): boolean;
   take(key: string): Heard;
   /**
    * What another realm read for the case `key` names, at the sites it named:
@@ -306,6 +308,7 @@ function recorder(
     loaded() {
       loading = false;
     },
+    stillLoading: () => loading,
     take(key) {
       const said = byCase.get(key) ?? [];
       byCase.delete(key);

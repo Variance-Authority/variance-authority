@@ -45,6 +45,8 @@ pub struct OrientPackageArea {
 
 #[napi(object)]
 pub struct OrientLayers {
+    /// The source-index manifest this map was folded from.
+    pub index_digest: String,
     /// Whether the map was folded from the index as it stands now.
     pub current: bool,
     /// Every package in code-unit order of name; `undefined` when there was
@@ -62,7 +64,8 @@ pub fn orient_layers(index: String) -> napi::Result<Option<OrientLayers>> {
     let Some(bytes) = kept_bytes(&path).map_err(napi::Error::from_reason)? else { return Ok(None) };
     let stored: Stored = serde_json::from_slice(&bytes)
         .map_err(|error| napi::Error::from_reason(format!("the code map at {path} did not read: {error}")))?;
-    let current = manifest_digest(&index).as_deref() == Some(stored.index.as_str());
+    let answering = crate::orient_map_head::answering(&index, crate::orient_map_head::Payload::Pages, &stored.index);
+    let current = manifest_digest(&index).as_deref() == Some(answering.as_str());
     // A page lists only the packages no area inside it took, so each package
     // is listed on exactly one page.
     let mut areas: HashMap<String, (String, String)> = HashMap::new();
@@ -89,5 +92,5 @@ pub fn orient_layers(index: String) -> napi::Result<Option<OrientLayers>> {
             })
             .collect()
     });
-    Ok(Some(OrientLayers { current, packages, unmade: stored.unmade }))
+    Ok(Some(OrientLayers { index_digest: answering, current, packages, unmade: stored.unmade }))
 }

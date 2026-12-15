@@ -137,6 +137,7 @@ async function written(request: IndexRequest, alone: Alone): Promise<SourceUpdat
     ...(request.noGit ? { packs: false } : {}),
     ...(request.progress === undefined ? {} : { progress: request.progress }),
     fetch: fetchFromMainline,
+    layer: true,
   }));
   // A scan treats an unwritable cache as a cold next run. This step exists to
   // write it, so a refusal is the answer, and nothing after it has an index to read.
@@ -205,11 +206,12 @@ async function followUps(request: IndexRequest, update: SourceUpdate, alone: Alo
     // the update itself never folds one while somebody waits on it.
     await stepped(progress, 'readying the index for the follow-ups', () => readySourceIndex(update.path));
     readied?.();
-    // The map, the journeys, the lexicon and the published value each read the index
-    // the update wrote and nothing another writes, so they are made at once.
-    const [map, walks, names, questions] = await Promise.all([
-      stepped(progress, 'writing the code map', () => codeMap(cwd, update)),
-      stepped(progress, 'writing the journeys', () => journeys(cwd, update, request.failed)),
+    // Each reads the index the update wrote and nothing another writes. The code map
+    // is the largest, so it and the journeys finish first and the lexicon and the
+    // published value then run side by side: their peaks no longer add to the map's.
+    const map = await stepped(progress, 'writing the code map', () => codeMap(cwd, update));
+    const walks = await stepped(progress, 'writing the journeys', () => journeys(cwd, update, request.failed));
+    const [names, questions] = await Promise.all([
       stepped(progress, 'writing the dependency lexicon', () => lexicon(cwd)),
       stepped(progress, 'writing the questions', () => answerable(cwd, update, noGit, progress)),
     ]);
@@ -227,7 +229,7 @@ async function followUps(request: IndexRequest, update: SourceUpdate, alone: Alo
  * cache it could not write is a line in the log rather than a later refusal; a
  * value the publisher kept wrote nothing, and is printed as it says.
  */
-async function answerable(root: string, { path: index, readStartedAt }: SourceUpdate, noGit: boolean, progress: Progress | undefined): Promise<string> {
+async function answerable(root: string, { path: index, readStartedAt, listing }: SourceUpdate, noGit: boolean, progress: Progress | undefined): Promise<string> {
   // Loaded here, by the follow-ups alone: the index a command waits on reads no help.
   const { publishedGeneration, publishWorkspaceFromIndex, workspaceSnapshotPath } = await import('@variance-authority/help');
   const at = workspaceSnapshotPath(index);
@@ -238,6 +240,7 @@ async function answerable(root: string, { path: index, readStartedAt }: SourceUp
       index,
       readStartedAt,
       ...(noGit ? { packs: false } : {}),
+      ...(listing === undefined ? {} : { listing }),
       ...(progress === undefined ? {} : { progress }),
     });
     if (published?.kept === true) return `questions: kept at ${published.generation}, because the index and the manifests are the ones it was published from`;
@@ -253,10 +256,7 @@ async function answerable(root: string, { path: index, readStartedAt }: SourceUp
 async function lexicon(root: string): Promise<string> {
   const { refreshDependencyLexicon } = await import('@variance-authority/help');
   try {
-    const { path, packages, entrypoints, reused, unavailable, unchanged, appended, rebuilt } = await refreshDependencyLexicon(root);
-    if (unchanged) return `dependency lexicon: unchanged, nothing read: ${packages} workspace-dependency pairs, ${entrypoints} public entrypoints, ${unavailable} unavailable, at ${path}`;
-    const read = !rebuilt && appended > 0 ? `${appended} changed source ${appended === 1 ? 'file' : 'files'} read: ` : '';
-    return `dependency lexicon: ${read}${packages} workspace-dependency pairs, ${entrypoints} public entrypoints, ${reused} reused, ${unavailable} unavailable, at ${path}`;
+    return (await refreshDependencyLexicon(root)).line;
   } catch (error) {
     return `dependency lexicon: not prepared: ${error instanceof Error ? error.message : String(error)}`;
   }
@@ -283,35 +283,12 @@ async function journeys(cwd: string, update: SourceUpdate, failed?: (why: string
   return prepared.map(journeysLine);
 }
 
-/** A share as a whole percent; a share that rounds to nothing but is not nothing is `<1%`. */
-function percent(part: number, whole: number): string {
-  const share = (part / whole) * 100;
-  return part > 0 && share < 0.5 ? '<1%' : `${Math.round(share)}%`;
-}
-
-/** `n` and its unit, the unit in the singular for one. */
-function count(n: number, unit: string): string {
-  return `${n} ${n === 1 ? unit : `${unit}s`}`;
-}
-
 /** The line `variance index` prints for one suite's journeys, and why they were not prepared when they were not. */
-export function journeysLine(one: PreparedJourneys): string {
+function journeysLine(one: PreparedJourneys): string {
   const named = one.suite === undefined ? 'journeys' : `journeys, suite ${one.suite}`;
   if ('unprepared' in one) return `${named}: not prepared: ${one.unprepared}`;
   if ('failed' in one) return `${named}: not prepared: ${one.failed}`;
-  const { prepared } = one;
-  const share = prepared.functionsEntered === 0 ? '' : ` (${percent(prepared.placed, prepared.functionsEntered)})`;
-  const notes = [
-    prepared.kept ? 'kept, because the recording, the index and the walk are the ones they were made from' : '',
-    prepared.fellBack > 0 ? `${count(prepared.fellBack, 'import specifier')} the index did not resolve were resolved by the walk` : '',
-  ].filter((note) => note !== '');
-  // A function two cases entered is two entries: the share is over entries,
-  // and the calls and flows are distinct over every case.
-  return [
-    `${named}: ${count(prepared.cases, 'case')} walked; a caller is placed for ${prepared.placed} of the ${prepared.functionsEntered} functions the cases entered, ` +
-      `counted once per case that entered each${share}; ${count(prepared.calls, 'distinct call')}, ${count(prepared.flows, 'distinct package flow')}`,
-    ...notes,
-  ].join('; ');
+  return `${named}: ${one.prepared.line}`;
 }
 
 /**
@@ -329,29 +306,19 @@ async function codeMap(cwd: string, update: SourceUpdate): Promise<string> {
 }
 
 function mapped({ prepared }: PreparedCodeMap): string {
-  if (prepared === undefined) return 'code map: not prepared: there is no source index';
-  const notes = [
-    prepared.walked ? 'git could not list the checkout, so its files are the ones the index holds and its manifests the ones found beside them' : '',
-    prepared.unmarked ? 'git could not say which files are generated or vendored, so none were set aside' : '',
-    prepared.relisted ? 'no scan\'s listing of the checkout was carried, so git listed it again for the map' : '',
-    prepared.kept ? 'kept, because the index and the manifests are the ones it was folded from' : '',
-  ].filter((note) => note !== '');
-  const map = prepared.map;
-  if (map === undefined || map === null) return [`code map: none, because ${prepared.unmade ?? 'there is no package to fold'}`, ...notes].join('; ');
-  const unread = map.unread === 0 ? [] : [`${map.unread} files could not be read against their parse, so the names they take are not on it`];
-  return [`code map: ${map.packages} packages in ${map.areas} areas, ${map.levels} deep, over ${map.layers} dependency layers`, ...unread, ...notes].join('; ');
+  return prepared === undefined ? 'code map: not prepared: there is no source index' : prepared.line;
 }
 
 function describe(update: SourceUpdate): string {
   const files = `${update.files} ${update.files === 1 ? 'file' : 'files'}`;
   const reread = `${update.reread} read again`;
   // An index started from another checkout's names it, and what it read beyond it.
-  // An index fetched in place of another release's names whose it is.
+  // An index started from CI's fetched one names whose it is.
   const from = update.fetched !== undefined ? ` from the one fetched, ${update.fetched}` : update.from === undefined ? '' : ` from the one at ${update.from}`;
   switch (update.was) {
     case 'missing': return from === '' ? `source index built: ${files}, at ${update.path}` : `source index built${from}: ${files}, ${reread}, at ${update.path}`;
     case 'damaged': return `source index repaired${from}: ${files}, ${reread}, at ${update.path}`;
     case 'other-version': return `source index rebuilt${from} over one written in format version ${String(update.written)}: ${files}, ${reread}, at ${update.path}`;
-    case 'published': return `source index updated: ${files}, ${reread}, at ${update.path}`;
+    case 'published': return `source index updated${from}: ${files}, ${reread}, at ${update.path}`;
   }
 }

@@ -20,6 +20,7 @@
 
 import { join } from 'node:path';
 import { isCI } from 'ci-info';
+import { plural } from '@variance-authority/help/tools';
 import {
   cappedLayers,
   cappedTiers,
@@ -89,10 +90,6 @@ function seeds(root: string, files: readonly RuleFile[]): readonly string[] {
     throw new OperatorError('A transitive rule is written, but the code map was folded from an older source index; `variance index` folds it again.');
   }
   return shipped.files;
-}
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 function because(message: string | undefined, directory: string): string {

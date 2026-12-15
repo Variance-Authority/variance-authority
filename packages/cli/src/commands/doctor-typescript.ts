@@ -3,19 +3,9 @@
 import { tsconfigUse, TypescriptError, type TsconfigUse } from '@variance-authority/sense';
 
 /**
- * Whether the `tsconfig` a scan reads asks anything of a resolution.
- *
- * Every scan finds and reads the config that governs each file it opens, for
- * the conditions it adds, the `paths` it maps and the `baseUrl` it resolves
- * bare specifiers through. A repository whose configs do none of these pays for that and gains no resolved import, and `typescript.tsconfig:
- * false` in the root config stops it. The setting reaches the whole
- * repository, so the suggestion is made only when no config the listing holds
- * asks; the configs that can govern the directory doctor runs in are counted
- * apart, so a product inside a monorepo sees what it would lose and what the
- * others would. A base read through a package's `exports` is not seen here.
- * This reports and suggests, and never moves the exit code. Turned off while a
- * config asks for either, every import that reaches its target only through
- * one is not resolved, and it says so.
+ * The repository's TypeScript settings and which requests can use them.
+ * Doctor counts the configs that can govern its working directory separately.
+ * The inventory can omit a base reached through a package's exports.
  */
 
 export type TypescriptFinding = TsconfigUse | { readonly refused: string };
@@ -49,7 +39,7 @@ export function formatTypescript(finding: TypescriptFinding): readonly string[] 
   };
   lines.push(`  ${configs.length} tsconfig ${configs.length === 1 ? 'file' : 'files'} in the repository; ${counted(configs)}`);
   if (under !== '') lines.push(`  ${governing.size} of them can govern ${under}; ${counted([...governing])}`);
-  // The configs that govern here first: they are what this directory loses.
+  // Show the configs that can govern this directory first.
   const asking = [...configs.filter((file) => governing.has(file)), ...configs.filter((file) => !governing.has(file))]
     .filter((file) => asks(file).length > 0);
   lines.push(
@@ -58,12 +48,15 @@ export function formatTypescript(finding: TypescriptFinding): readonly string[] 
   );
   if (finding.declared === false) {
     if (asking.length > 0) lines.push('  no scan reads them for paths, baseUrl or conditions, so an import that reaches its target only through one is not resolved');
-  } else if (asking.length === 0) {
+  } else if (finding.declared === undefined || finding.declared === 'auto') {
     lines.push(
-      '  reading them resolves no import differently; `"typescript": { "tsconfig": false }` in the root ' +
-        'variance.config.json stops every scan reading one for paths, baseUrl or conditions',
+      '  Runtime imports follow files and package manifests. A package miss can use customConditions, then a matching paths entry from the root tsconfig.json or its bases.',
+      '  Type imports use the project that owns the importing file. Name a project in typescript.tsconfig to give its mappings priority for runtime imports.',
     );
-  } else if (asking.every((file) => !governing.has(file))) {
+  } else {
+    lines.push('  Runtime and type imports use the named project and its references.');
+  }
+  if (finding.declared !== false && asking.length > 0 && asking.every((file) => !governing.has(file))) {
     lines.push(`  none that can govern ${under} asks; \`false\` reaches the whole repository, so it would stop the ${asking.length} that do as well`);
   }
   return lines;

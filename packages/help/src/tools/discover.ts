@@ -1,7 +1,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { FileSet, Link, Tool, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
-import { entryPoints, nextPage, pageAt, pageOf, paged, refusalFor, spellingOf } from '@variance-authority/mcp/tools';
-import type { NameHit } from '@variance-authority/sense';
+import { entryPoints, nextPage, OFFSET_SCHEMA, pageAt, pageOf, paged, refusalFor, spellingOf } from '@variance-authority/mcp/tools';
+import { dispatchNotes, type NameHit } from '@variance-authority/sense';
 import { startPointNeeded } from './area.js';
 import { atLine, chainsEnd, ownSteps } from './format.js';
 import { foundOf, type Found } from './discover-names.js';
@@ -89,6 +89,8 @@ interface Operand {
   readonly lines?: (file: string) => readonly number[];
   /** What the set could not read, so a set short of files says so. */
   readonly unread?: string;
+  /** The files a call may reach it from by dispatch, which no import shows; a walk to one file only. */
+  readonly dispatch?: readonly string[];
 }
 
 const counted = (count: number): string => `${count} ${count === 1 ? 'file' : 'files'}`;
@@ -156,7 +158,7 @@ function holesOf(tree: Tree, files: ReadonlySet<string>, along: boolean, said: s
  * Against the imports, `file#name` for a file the tree holds starts at the
  * imports of that name rather than at the file.
  */
-function reach(term: string, tree: Tree, along: boolean, root: string | undefined, out: boolean): Operand {
+function reach(term: string, tree: Tree, along: boolean, root: string | undefined, out: boolean, shell?: string): Operand {
   if (!along) {
     const named = nameOf(term);
     if (named.name !== undefined && tree.has(named.spec)) return reachingName(term, named.spec, named.name, tree, root, out);
@@ -187,6 +189,7 @@ function reach(term: string, tree: Tree, along: boolean, root: string | undefine
     },
     lines: () => [],
     ...(holes === undefined ? {} : { unread: holes }),
+    ...(along || out || root === undefined || !tree.has(term) ? {} : { dispatch: dispatchNotes(root, term, shell) }),
   };
 }
 
@@ -329,7 +332,7 @@ function operandsOf(input: Readonly<Record<string, unknown>>, tree: Tree, invoca
     const key = (name: string): string => (prefix === '' ? name : `${prefix}${name[0]!.toUpperCase()}${name.slice(1)}`);
     const operands: Operand[] = [];
     for (const term of listArg(input, key('from'))) operands.push(reach(term, tree, true, root, prefix !== ''));
-    for (const term of listArg(input, key('to'))) operands.push(reach(term, tree, false, root, prefix !== ''));
+    for (const term of listArg(input, key('to'))) operands.push(reach(term, tree, false, root, prefix !== '', invocation?.shell));
     for (const written of listArg(input, key('imports'))) operands.push(importsOf(written, tree, found, root));
     const declares = textArg(input, key('declares'));
     if (declares !== undefined) operands.push(declaresOf(declares, tree, found()));
@@ -347,29 +350,28 @@ function operandsOf(input: Readonly<Record<string, unknown>>, tree: Tree, invoca
 export const discover: Tool<unknown> = {
   name: 'docs_discover',
   description:
-    'Answer the files that are in every one of several sets, each read whole: what a path reaches ' +
-    '(`from`) or what reaches it (`to`), who imports a name (`imports`, `module#name` or `module`), ' +
-    'who declares a name matching a pattern (`declares`), whose path matches one (`path`). Several ' +
-    'values of one operand are several sets, crossed. `except…` operands take their files out, and ' +
-    '`text` keeps only the files with a line ripgrep matches. Nearest first, with the line that puts ' +
-    'each file in each set. `declares`, and `imports` of anything but `file#name`, are read from the ' +
-    'source index the tree came from.',
+    'The files in every one of several sets, nearest first, each with the line that puts it in each ' +
+    'set. A set is what a path imports (`from`) or what imports it (`to`), the files importing a ' +
+    'module or name (`imports`), declaring a matching name (`declares`), or whose path matches ' +
+    '(`path`); several values of one operand are several sets. `exceptFrom` and each other `except…` operand take out what its operand keeps, and ' +
+    '`text` keeps the files with a ripgrep match. `declares` and `imports` read the source index. Use docs_intersection to cross whole questions ' +
+    'instead.',
   inputSchema: {
     type: 'object',
     properties: {
-      from: { type: 'array', items: { type: 'string' }, description: 'Paths; each is the set of files it reaches along the imports, itself included. Same path forms as `search --from`.' },
-      to: { type: 'array', items: { type: 'string' }, description: 'Paths; each is the set of files that reach it along the imports, every kind of import walked, itself included, and each file shown carries one shortest chain of imports to it. `file#name` for a repo-relative file starts at the imports of that name, as `docs_uses` reads them from the source index, so a file importing another name through the same barrel is not reached.' },
-      imports: { type: 'array', items: { type: 'string' }, description: '`module#name` or `module`, as written in the import or as the repo-relative file it resolved to; each is the set of files importing it. A subpath of a package matches the package; a relative specifier matches only as written. `file#name` for a repo-relative file is answered as `docs_uses` answers it, from the source index: an import through a barrel that passes the name on counts.' },
-      declares: { type: 'string', description: 'A regular expression in the syntax of Rust\'s `regex` crate (no lookaround or backreferences), case-insensitive; the set of files declaring a matching name. An export of an imported name, with `from` or without, is declared where it comes from; `export default function make()` declares `make`.' },
+      from: { type: 'array', items: { type: 'string' }, description: 'Paths, in `search`\'s forms (`x/` and `x/*` for folders); each the files it imports, itself included.' },
+      to: { type: 'array', items: { type: 'string' }, description: 'Paths, as `from`; each the files importing it, itself included. `file#name` starts at that name\'s imports.' },
+      imports: { type: 'array', items: { type: 'string' }, description: '`module#name` or `module`, as written or as the file it resolves to; each the files importing it.' },
+      declares: { type: 'string', description: 'A Rust `regex` (no lookaround or backreferences), case-insensitive; the files declaring a matching name. `export default function make()` declares `make`.' },
       path: { type: 'string', description: 'A regular expression over repo-relative paths.' },
-      text: { type: 'string', description: 'A ripgrep pattern, run only over the files every other operand kept.' },
-      exceptFrom: { type: 'array', items: { type: 'string' }, description: 'As `from`, taken out.' },
-      exceptTo: { type: 'array', items: { type: 'string' }, description: 'As `to`, taken out.' },
-      exceptImports: { type: 'array', items: { type: 'string' }, description: 'As `imports`, taken out.' },
-      exceptDeclares: { type: 'string', description: 'As `declares`, taken out.' },
-      exceptPath: { type: 'string', description: 'As `path`, taken out.' },
-      limit: { type: 'integer', description: `Files to show. ${SHOWN} when not said; the rest are counted.` },
-      offset: { type: 'integer', minimum: 0, description: 'Rows to skip before the first shown; an answer with more names the next. 0 when not said.' },
+      text: { type: 'string', description: 'A ripgrep pattern over the files the other operands kept.' },
+      exceptFrom: { type: 'array', items: { type: 'string' } },
+      exceptTo: { type: 'array', items: { type: 'string' } },
+      exceptImports: { type: 'array', items: { type: 'string' } },
+      exceptDeclares: { type: 'string' },
+      exceptPath: { type: 'string' },
+      limit: { type: 'integer', description: `Files to show, the rest counted; ${SHOWN} when not said.` },
+      offset: OFFSET_SCHEMA,
     },
     additionalProperties: false,
   },
@@ -438,6 +440,7 @@ function answered(input: Readonly<Record<string, unknown>>, invocation: ToolInvo
   // One index answers every name set, so a note two sets share is said once.
   const notes = [...new Set([...kept, ...out].flatMap((operand) => (operand.unread === undefined ? [] : [operand.unread])))];
   const unread = [...notes];
+  notes.push(...new Set(kept.flatMap((operand) => operand.dispatch ?? [])));
 
   const matched = new Map<string, Evidence[]>();
   if (text !== undefined && answer.length > 0) {

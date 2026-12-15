@@ -19,7 +19,7 @@ import { limitAcross } from './execution-set-columns.js';
 import { linesAcross } from './reached-lines.js';
 import { isMissing } from './instrumented-modules.js';
 import type { ObservedEyes } from './eyes-record.js';
-import { joinObservations, type ObservedCase, type ObservedSubject } from './observed.js';
+import { joinObservations, type ObservedCase, type ObservedSubject, type ObservedTry } from './observed.js';
 
 /**
  * Where a process that is one of several puts what it recorded.
@@ -134,15 +134,21 @@ function inWrittenOrder<T>(written: readonly T[], owner: (one: T) => string): re
  * join, which knows neither: a case retried in another worker settled once it
  * finished once, and cost both attempts. Its Eyes journals ride the same way,
  * every attempt kept: a retry is a second journal, never a replacement of the
- * first, and so does how each attempt ended.
+ * first, and so does how each attempt ended. A case more than one source
+ * settled keeps each source's journal apart too, as its tries.
  */
 function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase[] {
   const settled = new Map<
     string,
     { stopped?: boolean; duration?: number; limit?: number; said?: ObservedCase['said']; eyes?: readonly ObservedEyes[]; attempts?: NonNullable<ObservedCase['attempts']>; lines?: ObservedCase['lines'] }
   >();
+  const tried = new Map<string, { readonly first: number; readonly attempt: ObservedTry }[]>();
   const staging = observations.map((observed) => {
     const owner = caseOwner(observed);
+    // The attempt the source began with orders it among the others; written order where it names none.
+    const first = Math.min(...(observed.attempts ?? []).map(({ attempt }) => attempt));
+    const attempt: ObservedTry = { ...(observed.stopped === undefined ? {} : { stopped: observed.stopped }), journal: observed.journal, ...(observed.lines === undefined ? {} : { lines: observed.lines }) };
+    tried.set(owner, [...(tried.get(owner) ?? []), { first, attempt }]);
     const held = settled.get(owner) ?? {};
     const eyes = [...(held.eyes ?? []), ...(observed.eyes ?? [])];
     const attempts = [...(held.attempts ?? []), ...(observed.attempts ?? [])];
@@ -157,11 +163,15 @@ function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase
     });
     return { owner, journal: observed.journal };
   });
-  return joinObservations([staging]).map((subject): ObservedCase => ({
-    ...unpackCase(subject.owner),
-    ...settled.get(subject.owner),
-    journal: subject.journal,
-  }));
+  return joinObservations([staging]).map((subject): ObservedCase => {
+    const tries = (tried.get(subject.owner) ?? []).filter(({ attempt }) => attempt.stopped !== undefined);
+    return {
+      ...unpackCase(subject.owner),
+      ...settled.get(subject.owner),
+      journal: subject.journal,
+      ...(tries.length < 2 ? {} : { tries: tries.sort((left, right) => left.first - right.first || 0).map(({ attempt }) => attempt) }),
+    };
+  });
 }
 
 /** Stop staging and take the directory back down. */

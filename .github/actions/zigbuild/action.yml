@@ -17,6 +17,11 @@ runs:
     - uses: mlugg/setup-zig@v2
       with:
         version: ${{ steps.pins.outputs.zig }}
+        # Gates the global Zig cache alone, so only a push to `main` saves one.
+        # The compiler tarball setup-zig caches whatever this says: a pull
+        # request's entry holds a download that passed the signature check,
+        # and only that pull request's runs can restore it.
+        use-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     - uses: taiki-e/install-action@v2
       with:
         tool: cargo-zigbuild@${{ steps.pins.outputs.zigbuild }}

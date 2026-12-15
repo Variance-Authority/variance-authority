@@ -12,12 +12,20 @@
 
 // compass: variance-authority.report.agent-surface
 
+import type { CheckoutLook } from './native-checkout.js';
 import { native, nativeRefusal } from './addon.js';
+import { onQuestionIndex, type OpenedIndex } from './help-question.js';
 import type { NativeAsked, NativeImporters, NativeIndexedUsage } from './native-orient.js';
+import type { ClassifiedAreas } from './classified-areas.js';
+import type { ClassifiedNames } from './classify-names.js';
 import type { DeclaredNames, NameTerms } from './declared-names.js';
+import type { FileDeclarations } from './orient.js';
 import { sourceIndexPath } from './source-index.js';
+import type { NameAnswer, NameAsked } from './native-names.js';
 import type { Mention, WalkedHelp } from './help-walked.js';
-import { mocking } from './source-tree.js';
+import { mocking, type SourceWalk } from './source-tree.js';
+import type { JoinedQuestionsRows } from './questions-store-files.js';
+import type { ContainerMember, MemberDeclarations } from './help-members.js';
 
 /** One name the export list holds, as the store's encoder takes it. */
 export type NamedExport = NativeIndexedUsage['exported'][number];
@@ -38,7 +46,10 @@ export interface StoreUse {
   readonly name?: string;
 }
 
-/** `Entry`, with its uses as {@link StoreUse}. */
+/**
+ * `Entry`, with its uses as {@link StoreUse}, short of who uses it and how
+ * often: a reader counts those off the sites.
+ */
 export interface StoreEntry {
   readonly name: string;
   readonly kind: string;
@@ -47,8 +58,6 @@ export interface StoreEntry {
   readonly line: number;
   readonly signature?: string;
   readonly doc?: string;
-  readonly usedBy: readonly string[];
-  readonly uses: number;
   readonly sites: readonly StoreUse[];
   readonly throughDefault: readonly StoreUse[];
   readonly mention?: { readonly at: string; readonly line: number; readonly text: string };
@@ -98,9 +107,10 @@ export interface StoreMeta {
   readonly packagesDigest?: string;
 }
 
-/** A store's bytes, and the digest of the export list it was encoded from. */
+/** A store's rows and its head, and the digest of the export list it was encoded from. */
 export interface EncodedStore {
   readonly bytes: Uint8Array;
+  readonly head: Uint8Array;
   readonly exported: string;
 }
 
@@ -131,8 +141,10 @@ export interface HelpPublish {
   readonly generatedAt: string;
   /** When the read behind the value began, before any of it was read. */
   readonly readStartedAt: string;
-  /** The digest of the index manifest the reading was made from; absent when the value holds what no manifest says. */
+  /** Full-byte source manifest digest; absent for a value no published index describes. */
   readonly indexDigest?: string;
+  /** Writer-proven identity used to reuse payloads while retaining raw-manifest provenance. */
+  readonly sourceIdentity?: string;
   /** What the package manifests the value was joined against state, as the store keeps it. */
   readonly packagesDigest: string;
   /** The directory every recorded path is relative to, under which READMEs are read. */
@@ -142,13 +154,23 @@ export interface HelpPublish {
   readonly packages: readonly PublishPackage[];
   /** The digest of the tree the caller publishes, when the reading drew none. */
   readonly graphDigest?: string;
+  /**
+   * What reading the manifests saw on disk — a text read, what is at a path, a directory's names, where a path
+   * resolves — kept beside the READMEs, so a keep asks the disk the same rather than read the manifests.
+   */
+  readonly observed?: readonly CheckoutLook[];
+  /** Where the store will be published: a small change since the rows standing there is encoded as a layer over them. */
+  readonly over?: string;
 }
 
-/** The store's bytes, and the tree's when the reading drew it, under its digest. */
+/** The store's rows and head, and the tree's bytes when the reading drew it, under its digest. */
 export interface HelpEncoded {
   readonly store: Uint8Array;
+  readonly head: Uint8Array;
   readonly tree?: Uint8Array | null;
   readonly graphDigest: string;
+  /** When `store` is a layer rather than rows: the digest of the rows at `over` it lies over, which `layerHelpStore` takes. */
+  readonly base?: string | null;
 }
 
 /** The chain's answer for a Help value; nothing it holds crosses into JavaScript. */
@@ -160,37 +182,6 @@ export interface HelpReading {
    * name nothing in its file binds, or one the file it leads to does not hand out.
    */
   publish(options: HelpPublish): Promise<HelpEncoded>;
-}
-
-/** One declaration of a member, `on` the interface, type alias or class that holds it. */
-export interface MemberSite {
-  readonly at: string;
-  readonly line: number;
-  /** The package of the file, or empty when no package holds it. */
-  readonly by: string;
-  readonly kind: 'source' | 'story' | 'test';
-  /** The container's name, or `a type literal` or `a class` when it has none. */
-  readonly on: string;
-  /**
-   * Every line that uses the member through a value whose type is written as
-   * the container, by file in code units, then by line; absent for a
-   * container with no name, which no line can write.
-   */
-  readonly uses?: readonly MemberUseSite[];
-}
-
-/** The declarations of a member by one name, and the extensions of the files the index holds. */
-export interface MemberDeclarations {
-  readonly sites: readonly MemberSite[];
-  readonly extensions: readonly string[];
-}
-
-/** One member a container declares: its name, its line, and that line's text. */
-export interface ContainerMember {
-  readonly name: string;
-  readonly line: number;
-  /** The line as the read the index recorded saw it, its line end dropped; absent when the index kept none. */
-  readonly text?: string | null;
 }
 
 /**
@@ -206,16 +197,6 @@ export interface ExportedDeclaration {
   readonly kind: string;
   readonly signature?: string | null;
   readonly doc?: string | null;
-}
-
-/** One line that uses a member, and how. */
-export interface MemberUseSite {
-  readonly at: string;
-  readonly line: number;
-  /** The package of the file, or empty when no package holds it. */
-  readonly by: string;
-  readonly kind: 'source' | 'story' | 'test';
-  readonly how: 'destructure' | 'implement' | 'read' | 'write';
 }
 
 /** One import that binds a local name to an export of another name. */
@@ -240,13 +221,21 @@ export interface NativeHelp {
   openIndex?(index: string): OpenedIndex;
   readHelp?(root: string, index: string, entries: HelpEntry[], published: string[], unentered: string[], declared: string[], drawn: boolean, tsconfig: string | boolean | null, code: string[]): Promise<HelpReading | null>;
   encodeHelpStore?(store: HelpStore, exported: NamedExport[], meta: StoreMeta | null): EncodedStore;
-  restampHelpStore?(bytes: Uint8Array, generatedAt: string): Uint8Array;
+  publishHelpStore?(at: string, rows: Uint8Array, head: Uint8Array): string;
+  restampHelpStore?(at: string, rows: string, generatedAt: string): Uint8Array | null;
+  layerHelpStore?(at: string, base: string, layer: Uint8Array, head: Uint8Array): boolean;
+  mergedHelpRows?(rows: Uint8Array, layer: Uint8Array): Uint8Array;
+  joinedHelpRows?(rows: Uint8Array): JoinedQuestionsRows;
+  sourcePublicationIdentity?(manifest: Uint8Array): string | null;
+  reusableHelpPublication?(root: string, graphRoot: string, index: string, sourceIndex: string, manifest: string, source: string, packages: string): Promise<string | null>;
   joinWalkedHelp?(walked: WalkedHelp): Uint8Array;
   readmeMention?(root: string, at: string, name: string): Mention | null;
   importersOf?(root: string, index: OpenedIndex, asked: NativeAsked[][]): NativeImporters | null;
   namesFilterOf?(index: OpenedIndex, imports: ImportAsked[], declares: string[], readable: string[]): NamesFound | null;
+  dispatchNotesOf?(index: OpenedIndex, file: string, shell: string | null): string[] | null;
   memberDeclarationsOf?(root: string, index: OpenedIndex, name: string): MemberDeclarations | null;
   membersOnOf?(index: OpenedIndex, file: string, on: string): ContainerMember[] | null;
+  fileDeclarationsOf?(index: OpenedIndex, files: string[], budget: number): FileDeclarations[] | null;
   declarationExportedOf?(index: OpenedIndex, file: string, name: string): { readonly declaration?: ExportedDeclaration | null } | null;
   exportLineOf?(index: OpenedIndex, file: string, line: number): string | null;
   aliasesOf?(root: string, index: OpenedIndex, local: string): Alias[] | null;
@@ -255,6 +244,11 @@ export interface NativeHelp {
   declaredTermsOf?(index: OpenedIndex, files: string[] | null): string[] | null;
   nameTerms?(names: string[]): NameTerms;
   declaredLooseOf?(root: string, index: OpenedIndex, groups: string[][], files: string[] | null): DeclaredNames | null;
+  classifyNames?(words: string[], cap: number, index: string, within: string): ClassifiedNames;
+  classifyAreas?(root: string, query: string, terms: number[][], store: Uint8Array | null, index: string, within: string, scoped: boolean, from: SourceWalk | null, to: SourceWalk | null): ClassifiedAreas;
+  answerSymbol?(root: string, index: OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Uint8Array | null): NameAnswer | null;
+  answerUses?(root: string, index: OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Uint8Array | null): NameAnswer | null;
+  answerGaps?(store: Uint8Array, layer: Uint8Array | null): string;
   /** ripgrep's matching lines of `files` under `root`, as columns; throws `ripgrep refused the pattern: …` for an invalid one. */
   ripgrep?(root: string, pattern: string, files: string[]): Grepped;
 }
@@ -287,46 +281,9 @@ export function entry<Name extends keyof NativeHelp>(name: Name): NonNullable<Na
   return (call as (...args: never[]) => unknown).bind(scanner) as NonNullable<NativeHelp[Name]>;
 }
 
-/** The source index the addon read and checked once for one question; `close` lets its bytes go. */
-export interface OpenedIndex {
-  close(): void;
-}
-
-/** The indexes the running question opened, by path; `undefined` outside one. */
-let question: Map<string, OpenedIndex> | undefined;
-
-/**
- * `ask`, run as one question: each source index the readers here ask during it
- * is read and checked the first time one asks, held while `ask` runs, and closed
- * when it returns. Reading the chain is most of what one reader costs, and an
- * answer about a name declared in ten files asks ten times. Nothing is held
- * between questions, so a question never answers from a chain an index
- * replaced before it began. `ask` is synchronous: no other question can run
- * inside it, and a question asked within it is part of it.
- */
-export function asOneQuestion<T>(ask: () => T): T {
-  if (question !== undefined) return ask();
-  const held = new Map<string, OpenedIndex>();
-  question = held;
-  try {
-    return ask();
-  } finally {
-    question = undefined;
-    for (const opened of held.values()) opened.close();
-  }
-}
-
 /** `read` over the index at `index` as the running question holds it, or as a question of its own. */
 export function onIndex<T>(index: string, read: (opened: OpenedIndex) => T): T {
-  return asOneQuestion(() => {
-    const held = question!;
-    let opened = held.get(index);
-    if (opened === undefined) {
-      opened = entry('openIndex')(index);
-      held.set(index, opened);
-    }
-    return read(opened);
-  });
+  return onQuestionIndex(index, () => entry('openIndex')(index), read);
 }
 
 /**
@@ -355,9 +312,14 @@ export function encodeHelpStore(store: HelpStore, exported: readonly NamedExport
   return entry('encodeHelpStore')(store, [...exported], meta ?? null);
 }
 
-/** The same store with a new `generatedAt`: the body is copied as it is. */
-export function restampHelpStore(bytes: Uint8Array, generatedAt: string): Uint8Array {
-  return entry('restampHelpStore')(bytes, generatedAt);
+/** Identity of the source facts the manifest bytes `manifest` name, retained when a writer proves only metadata changed. */
+export function sourcePublicationIdentity(manifest: Uint8Array): string | undefined {
+  return entry('sourcePublicationIdentity')(manifest) ?? undefined;
+}
+
+/** Keep a proven equivalent publication and rebind its source-manifest provenance when needed. */
+export async function reusableHelpPublication(root: string, graphRoot: string, index: string, sourceIndex: string, manifest: string, source: string, packages: string): Promise<string | undefined> {
+  return await entry('reusableHelpPublication')(root, graphRoot, index, sourceIndex, manifest, source, packages) ?? undefined;
 }
 
 /**
@@ -414,29 +376,15 @@ export function namesFilterOf(
 }
 
 /**
- * Every declaration of a member named `name` the index at `index` records: a
- * property or method signature, a class method, property or accessor, or a
- * constructor parameter property, each on its interface, type alias or class.
- * The scan records them with each file's parse, for the languages
- * `readsMembers` names, so beside them are the distinct extensions of the
- * files the index holds, dot included, in code units, which `languageOf`
- * names. Ordered by file in code units, then by line; `undefined` when no
- * index was published. Throws when the index does not read.
+ * What each of `files` the source index holds declares at its top level, in the
+ * order asked, each within `declarationLines` lines, from the chain the running
+ * question opened: no listing of the tree is taken, so a checkout git cannot
+ * list is answered, and no package or dependency walk is made. A file the index
+ * does not hold is left out. `undefined` when no index was published; throws
+ * when the index does not read.
  */
-export function memberDeclarationsOf(root: string, name: string, index: string = sourceIndexPath(root)): MemberDeclarations | undefined {
-  return onIndex(index, (opened) => entry('memberDeclarationsOf')(root, opened, name)) ?? undefined;
-}
-
-/**
- * Every member the interface, type alias or class named `on` declares in
- * `file`, repo-relative, by line, as the newest parse the index at `index`
- * holds of the file records them: a property or method signature, a class
- * method, property or accessor, or a constructor parameter property. A member
- * of a type literal inside the container is the literal's. `undefined` when no
- * index was published; throws when the index does not read.
- */
-export function membersOn(root: string, file: string, on: string, index: string = sourceIndexPath(root)): readonly ContainerMember[] | undefined {
-  return onIndex(index, (opened) => entry('membersOnOf')(opened, file, on)) ?? undefined;
+export function declarationsOf(root: string, files: readonly string[], declarationLines: number, index: string = sourceIndexPath(root)): readonly FileDeclarations[] | undefined {
+  return onIndex(index, (opened) => entry('fileDeclarationsOf')(opened, [...files], declarationLines)) ?? undefined;
 }
 
 /**

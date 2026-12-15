@@ -167,7 +167,7 @@ describe('variance ask uses over the file that declares the name', () => {
     const { code, out } = await run(['ask', 'uses', '--name', 'helper']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toContain('`helper` [function] is declared, not exported, at packages/kit/src/graph.rs:2');
-    expect(out).toMatch(/^packages\/kit\/src\/graph\/child\.rs:1$/m);
+    expect(out).toMatch(/^packages\/kit\/src\/graph\/child\.rs:1; used on line 3$/m);
     expect(section(out, own('packages/kit/src/graph.rs'))).toEqual([
       '  6',
       '  10',
@@ -187,7 +187,7 @@ describe('variance ask uses over the file that declares the name', () => {
 
     const { code, out } = await run(['ask', 'uses', '--name', 'helper']);
     expect(code).toBe(EXIT_CLEAN);
-    expect(out).toMatch(/^packages\/kit\/src\/graph\/child\.rs:1 \(as aid\)$/m);
+    expect(out).toMatch(/^packages\/kit\/src\/graph\/child\.rs:1 \(as aid\); used on line 3$/m);
     expect(section(out, own('packages/kit/src/graph.rs'))).toEqual(['  6']);
   });
 

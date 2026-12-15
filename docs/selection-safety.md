@@ -10,6 +10,8 @@ there but cannot be read stops the command. A changed file that no import
 connects to a test runs no test, and is named so you can add a `/// <depends>`
 for it. The whole-suite run on your main branch is where a test a skip hid
 fails.
+To see what it would have done on your own pull requests before it skips
+anything, go to [try it before it skips anything](#try-it-before-it-skips-anything).
 
 ## One edit and its answer
 
@@ -99,11 +101,16 @@ against that text before it is compared with your diff.
 | The record holds no coverage | every test file | `the record at <path> holds no coverage` / `the run that wrote it instrumented no module, so every test file runs` |
 | The record holds no test file whole | every test file | `the journal holds no whole observation of any test file` / `nothing recorded whole, so every test file runs` |
 | git cannot produce the diff | every test file | `cannot read what changed since <ref>` / `no diff, so every test file runs` |
+| git cannot write the working state as a tree | every test file | `git could not write the working state as a tree to read what changed since <commit>: <what git said>` / `no diff, so every test file runs` |
 | The install cannot be compared with the one the record ran over | every test file | the reason the lockfile could not be compared, then `a package bump shows in no covered line, so every test file runs` |
 | The diff moves a file the suite declares in `before` | every test file | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and this diff moves it `` / `what a suite rests on runs before every test in it, so every test file runs` |
+| The diff from the commit some test files last ran at moves a file the suite declares in `before` | those test files | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and the diff from <commit> moves it, so the N test files that last ran there run `` |
+| The diff from the journal's commit moves a file the suite declares in `before`, or its install cannot be compared, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence or the install's reason, then `, so every test file read from the journal's commit <commit> runs` |
+| The install cannot be compared with the one some test files last ran over | those test files | `N test files last ran at <commit>, and <the reason>, so they run` |
 | A changed module was recorded from a text nobody kept | every test that ran any region of it | `N changed modules were recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of them was charged rather than read` |
 | The record names no commit, and `--since` names the base | every test that ran a changed module | `the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole` |
-| Some test files last ran at an earlier commit | those files are read against both texts | `N test files last ran at <commit>, before the journal's commit <commit>, so the K files changed between the two are read from both texts for them` |
+| Some test files last ran at an earlier commit | those files are charged what changed from their commit to the tree | `N test files last ran at <commit>, before the journal's commit <commit>, so they are charged what changed from <commit> to the tree, read in the journal's lines` |
+| git cannot write the diff from an earlier commit to the tree | the test files that last ran at that commit | `git could not write the diff from <commit>, where N test files last ran, to the tree, so they run` |
 
 A package bump is not by itself a doubt. When the lockfile can be compared, the
 files that import a moved package are read as changed whole, and a note names
@@ -151,7 +158,11 @@ reaches, never every test file:
   that module.
 
 A diff that moves a file the suite declares in `before` still runs the whole
-suite: the declaration asks for it.
+suite: the declaration asks for it. Under `VARIANCE_AUTHORITY_BUDGET=<seconds>`,
+the ceiling of recorded test time an edit loop sets, that run is cut to the test
+files the diff edited: those the record times, shortest first, as many as fit,
+and a new one it does not time yet, which runs outside the ceiling. The rest of
+the suite is left for CI, which runs it whole, and the first note says why.
 
 The change is the diff from `--since`, else from `HEAD`'s merge base with the
 mainline, else from `HEAD`. A `--since` git cannot read is refused, never
@@ -295,6 +306,66 @@ Read the output of your next run with three questions:
 
 A run with none of these left is as sure as its record: every skipped test ran
 before and did not touch what you changed.
+
+## Try it before it skips anything
+
+You can watch selection on your own pull requests before it leaves out a single
+test file. Keep running the whole suite, ask `variance select` what it would
+have run for the same change, and compare the answer with the test files that
+failed. Nothing in CI is skipped, so the cost is the whole run you already pay.
+The answer reads the mainline's record, so the run needs no recording of its
+own; if your job records anyway, [what that costs](selecting.md#what-recording-costs-while-the-suite-runs)
+is measured.
+
+Ask first, then run. A run that records lays its own record over the checkout
+([each run moves the starting point](test-an-edit.md#each-run-moves-the-starting-point)),
+and an answer asked afterwards reads that record, not the mainline's it would
+have skipped against. A fresh CI checkout has no record of its own; with the
+suite set to share, `variance select` reads the one your mainline
+[published](sharing.md#a-suite-your-checkout-has-not-recorded), so nothing needs
+restoring by hand:
+
+```bash
+variance select --suite unit --format json > "${TMPDIR:-/tmp}/selection.json" || rm -f "${TMPDIR:-/tmp}/selection.json"
+# then your whole suite, as it runs today, with your runner's report of failed files
+```
+
+Write the answer outside the checkout, as above: a file inside it is read as part
+of the change. Selection can refuse, for instance when a record exists and cannot
+be read; the `|| rm -f` keeps the whole suite running and leaves that pull
+request out of the comparison. The checkout needs the history the record is
+found by, as [what a CI checkout needs](selecting.md#what-a-ci-checkout-needs)
+says.
+
+Then read the two together, for each test file that failed in the whole run.
+**A failed file in `skip` is a miss**: selection would have left it out, so keep
+the pull request, the file and the diff that did it. A failed file anywhere else
+in the answer, or in none of it, such as a test file the record has never
+seen, is one selection would have run. When `widened` is set, selection fell
+back to the whole suite: the first line on stderr reads `skipping nothing: <why>.`,
+`skip` is empty, and nothing can be a miss.
+
+A fallback and "nothing to run" are different answers, and the first line tells
+them apart. `skipping nothing: <why>.` means selection could not establish what
+to run, and [every doubt](#every-doubt-about-the-record-is-named-first) is named
+there. `skipping N of M test files recorded whole: none covered a changed line`
+means it could, and found nothing the change reached. Count how often each
+appears: a team whose pull requests mostly fall back would save little, however
+few misses it sees.
+
+What this path cannot tell you:
+
+- **Zero misses is not proof.** Most pull requests fail nothing, and only a
+  failing one can show a miss. With no misses in 30 failing pull requests, the
+  rate could still be as high as one in ten at 95% confidence; 300 bring that
+  bound to one in a hundred. Report a miss count with the number it was counted
+  over, never alone.
+- **It reads whole test files.** `select` names files; whether a failing case
+  inside a selected file was one the edit reached is a question for
+  [`variance covering`](agent-code-review.md), one change at a time.
+- **It keeps nothing for you.** `variance select` answers one change. Saving
+  each `selection.json`, joining it to that run's failures and counting over a
+  window is yours to do.
 
 ## Where to go next
 

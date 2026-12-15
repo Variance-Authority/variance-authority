@@ -45,6 +45,8 @@ const RAISED: Concern = {
   events: [{ state: 'open', by: 'marina', at: '2026-08-01T10:00:00.000Z', hypothesis: 'The banner gained a margin' }],
 };
 
+const pictureUrl = (_subject: string, picture: string): string => `/picture/${picture}`;
+
 describe('evidenceFor', () => {
   it('offers what the regions name, causes first, once each, then the baseline', () => {
     expect(evidenceFor(SUBJECT)).toEqual(['CartSummary', 'src/CartSummary.tsx:84', 'Banner', 'baseline']);
@@ -61,6 +63,7 @@ describe('ConcernTrail', () => {
           events: [...RAISED.events, { state: 'investigating', by: 'anton', at: '2026-08-01T11:00:00.000Z', note: 'Looking' }],
         }}
         build="ci-1001"
+        pictureUrl={pictureUrl}
         busy={false}
         onMove={() => undefined}
       />,
@@ -80,6 +83,7 @@ describe('ConcernTrail', () => {
       <ConcernTrail
         concern={{ ...RAISED, region: { x: 10, y: 20, width: 30, height: 8 }, evidence: [] }}
         build="ci-1001"
+        pictureUrl={pictureUrl}
         busy={false}
         onMove={() => undefined}
       />,
@@ -89,14 +93,46 @@ describe('ConcernTrail', () => {
 
   it('names the build a concern was raised in when it is not this one', () => {
     const html = renderToStaticMarkup(
-      <ConcernTrail concern={RAISED} build="ci-1002" busy={false} onMove={() => undefined} />,
+      <ConcernTrail concern={RAISED} build="ci-1002" pictureUrl={pictureUrl} busy={false} onMove={() => undefined} />,
     );
     expect(html).toContain('raised in ci-1001');
   });
 
+  it('says what picture it was raised on, and opens it only while it is kept', () => {
+    const said = (held: boolean): string =>
+      renderToStaticMarkup(
+        <ConcernTrail
+          concern={{
+            ...RAISED,
+            expired: true,
+            commit: '3f2a9c1d77',
+            branch: 'feat/cart',
+            picture: { id: 'objects/a', side: 'before', held },
+          }}
+          pictureUrl={pictureUrl}
+          busy={false}
+          onMove={() => undefined}
+        />,
+      );
+    expect(said(true)).toContain('href="/picture/objects/a"');
+    const gone = said(false);
+    expect(gone).not.toContain('href');
+    for (const part of ['on the before', 'raised in ci-1001', 'feat/cart', '3f2a9c1d', 'a build no longer kept', 'its picture is no longer kept']) {
+      expect(gone).toContain(part);
+    }
+  });
+
+  it('offers to open a note as a concern', () => {
+    const html = renderToStaticMarkup(
+      <ConcernTrail concern={{ ...RAISED, state: 'noted' }} pictureUrl={pictureUrl} busy={false} onMove={() => undefined} />,
+    );
+    expect(html).toContain('Open as a concern');
+    expect(html).not.toContain('Resolve');
+  });
+
   it('offers to reopen a resolved concern, and nothing else', () => {
     const html = renderToStaticMarkup(
-      <ConcernTrail concern={{ ...RAISED, state: 'resolved' }} build="ci-1001" busy={false} onMove={() => undefined} />,
+      <ConcernTrail concern={{ ...RAISED, state: 'resolved' }} build="ci-1001" pictureUrl={pictureUrl} busy={false} onMove={() => undefined} />,
     );
     expect(html).toContain('Reopen');
     expect(html).not.toContain('Investigate');
@@ -105,10 +141,11 @@ describe('ConcernTrail', () => {
 
 describe('ConcernTallyLine', () => {
   it('counts what stands, and says nothing when nothing was ever flagged', () => {
-    expect(renderToStaticMarkup(<ConcernTallyLine tally={{ open: 2, investigating: 1, resolved: 0 }} />)).toContain(
+    expect(renderToStaticMarkup(<ConcernTallyLine tally={{ open: 2, investigating: 1, resolved: 0, noted: 0 }} />)).toContain(
       'concerns: <b>2 open</b>',
     );
-    expect(renderToStaticMarkup(<ConcernTallyLine tally={{ open: 0, investigating: 0, resolved: 0 }} />)).toBe('');
+    expect(renderToStaticMarkup(<ConcernTallyLine tally={{ open: 0, investigating: 0, resolved: 0, noted: 0 }} />)).toBe('');
+    expect(renderToStaticMarkup(<ConcernTallyLine tally={{ open: 0, investigating: 0, resolved: 0, noted: 3 }} />)).toContain('3 noted');
   });
 });
 
@@ -171,7 +208,7 @@ function type(input: HTMLInputElement | HTMLTextAreaElement, value: string): voi
 
 async function mount(client: ReviewClient): Promise<void> {
   await act(async () => {
-    root.render(<Concerns client={client} reviewer="marina" build="ci-1001" subject={SUBJECT} />);
+    root.render(<Concerns client={client} reviewer="marina" on={{ build: 'ci-1001' }} build="ci-1001" subject={SUBJECT} />);
   });
 }
 
@@ -182,7 +219,7 @@ async function suspect(client: ReviewClient): Promise<void> {
       <Concerns
         client={client}
         reviewer="marina"
-        build="ci-1001"
+        on={{ build: 'ci-1001' }}
         subject={SUBJECT}
         asked={{ state: 'open', seq: 1 }}
       />,
@@ -223,6 +260,21 @@ describe('Concerns', () => {
     ]);
     expect(host.textContent).toContain('Total moved below the fold');
     expect(host.querySelector('form.va-concern-form')).toBeNull();
+  });
+
+  it('raises on the before picture when the reviewer picks it', async () => {
+    const client = concernClient(async () => []);
+    await mount(client);
+    await suspect(client);
+    type(host.querySelector<HTMLInputElement>('input[name="title"]')!, 'It was fine');
+    const side = host.querySelector<HTMLSelectElement>('select[name="side"]')!;
+    act(() => {
+      side.value = 'before';
+      side.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(async () => host.querySelector<HTMLFormElement>('form.va-concern-form')!.requestSubmit());
+
+    expect(client.raised).toEqual([expect.objectContaining({ build: 'ci-1001', side: 'before' })]);
   });
 
   it('refuses to save a concern with no title, on the page rather than at the server', async () => {
@@ -280,13 +332,13 @@ describe('useConcernTally', () => {
     let late: (tally: ConcernTally) => void = () => undefined;
     const answers: Record<string, Promise<{ concerns: readonly Concern[]; tally: ConcernTally }>> = {
       '1': new Promise((resolve) => (late = (tally) => resolve({ concerns: [], tally }))),
-      '2': Promise.resolve({ concerns: [], tally: { open: 2, investigating: 0, resolved: 0 } }),
+      '2': Promise.resolve({ concerns: [], tally: { open: 2, investigating: 0, resolved: 0, noted: 0 } }),
     };
     const client = { ...concernClient(async () => []), concerns: ({ seenIn }: { seenIn?: string }) => answers[seenIn!]! };
 
     await act(async () => root.render(<Tally client={client} build="1" />));
     await act(async () => root.render(<Tally client={client} build="2" />));
-    await act(async () => late({ open: 9, investigating: 0, resolved: 0 }));
+    await act(async () => late({ open: 9, investigating: 0, resolved: 0, noted: 0 }));
 
     expect(host.textContent).toContain('2 open');
   });
@@ -303,7 +355,7 @@ describe('Concerns, across subjects', () => {
     const other: SubjectView = { ...SUBJECT, subject: 'story:cart--empty' };
     const show = (subject: SubjectView): Promise<void> =>
       act(async () =>
-        root.render(<Concerns client={client} reviewer="marina" build="ci-1001" subject={subject} asked={asked} />),
+        root.render(<Concerns client={client} reviewer="marina" on={{ build: 'ci-1001' }} build="ci-1001" subject={subject} asked={asked} />),
       );
 
     await show(SUBJECT);
@@ -323,7 +375,7 @@ describe('Concerns, across subjects', () => {
     };
     const other: SubjectView = { ...SUBJECT, subject: 'story:cart--empty' };
     const show = (subject: SubjectView): Promise<void> =>
-      act(async () => root.render(<Concerns client={client} reviewer="marina" build="ci-1001" subject={subject} />));
+      act(async () => root.render(<Concerns client={client} reviewer="marina" on={{ build: 'ci-1001' }} build="ci-1001" subject={subject} />));
 
     await show(SUBJECT);
     await suspect(client);

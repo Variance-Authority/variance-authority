@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { relationsOfFiles } from '@variance-authority/core/relate';
-import { coveringChange, coveringTestsInFile, stoppedBefore, type ExecutionIndex } from './reverse.js';
+import { coveringChange } from './covering-change.js';
+import { coveringTestsInFile, stoppedBefore, type ExecutionIndex } from './reverse.js';
 import { anyStopped } from './stopped.js';
 
 // `total.ts` has `priceOf` at 1-4 and `refund` at 6-9. `guest` walks `priceOf`

@@ -31,11 +31,11 @@ describe('the attempts of a run\'s cases', () => {
     expect(triedAttempts([{ file: 'a.test.ts', name: 'plain', id: 'plain' }], new Map(), undefined, '/repo')).toBeUndefined();
   });
 
-  it('become rows only for a case the run recorded and the runner tried again', () => {
+  it('become rows for every case the run recorded, one row for a case the runner ran once', () => {
     const tried = caseAttempts(file(finishedCase('flaky', undefined, 1, undefined, failed), finishedCase('once', undefined, 1, undefined, [{ attempt: 1, ended: 'passed' }])), '/repo');
     const cases = [{ file: 'a.test.ts', name: 'flaky', id: 'flaky' }, { file: 'a.test.ts', name: 'once', id: 'once' }];
     const ids = new Map([['a.test.ts\0flaky\0flaky', 'a.test.ts > flaky'], ['a.test.ts\0once\0once', 'a.test.ts > once']]);
     expect(triedAttempts(cases, ids, tried, '/repo').map((row) => `${row.case} ${row.attempt} ${row.ended}`))
-      .toEqual(['a.test.ts > flaky 1 failed', 'a.test.ts > flaky 2 passed']);
+      .toEqual(['a.test.ts > flaky 1 failed', 'a.test.ts > flaky 2 passed', 'a.test.ts > once 1 passed']);
   });
 });

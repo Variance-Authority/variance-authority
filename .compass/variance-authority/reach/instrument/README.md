@@ -117,6 +117,9 @@ its own probes handed back with none in it, carry the same mark.
   hands to another realm as text, found from the calls that send them
 - `packages/sense/native/instrument/src/place.rs` — `place`: the authored
   cut, placed on the transformed text through the composed map
+- `packages/sense/native/instrument/src/fires.rs` — `Fires`: the authored
+  regions each transformed region fires, in order, and the one a function hands
+  over under
 - `packages/sense/native/instrument/src/carry.rs` — the project's map moved
   past the probes placed in the text it maps
 - `packages/sense/src/test-selection/unmapped-transforms.ts` — the plugins
@@ -145,6 +148,8 @@ its own probes handed back with none in it, carry the same mark.
   module for the transform and the join: `planModule` decides from `include`
   and `unprobed` whether a module is probed, marked or skipped, and
   `markedId`/`markUnplaced` write the `path@~digest` mark
+- `packages/sense/src/test-selection/collector-import.ts` — the collector import the plugin
+  appends, and its removal for a stand-in for a build with no bundler
 - `packages/sense/src/test-selection/probes.ts` — the build-side plugin: probes in, inventory out
 - `packages/sense/src/test-selection/source-lines.ts` — transformed offsets back to authored lines
 - `packages/sense/src/test-selection/instrumented-modules.ts` — the inventory as

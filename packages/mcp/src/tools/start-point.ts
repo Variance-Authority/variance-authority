@@ -218,34 +218,21 @@ export function saysStartPoint(input: Readonly<Record<string, unknown>>): boolea
 }
 
 /**
- * What a tool says about `from` and `to` in its own schema.
- *
- * One rule about what a path means, said once. Two servers that each wrote
- * their own paragraph would drift, and the drift lands on the model as
- * `app/billing/` meaning one thing in one tool and another in the next.
- *
- * The text is sent in every `tools/list`, so it states the rule and not the
- * argument for it. A path is read from the root down, whole segment for whole
- * segment, case included, against the files the repository holds; nothing is
- * looked for inside it, so `Badge.tsx` is a file at the root and not the one
- * under `apps/web`, a path that is not there is rejected as not found, and the
- * root is rejected as the root (`refusalFor`). A `*` anywhere but the last segment is a pattern and is
- * refused. One string is one path, spaces and all; an array is several entry
- * points taken together. Nothing outside the closure is answered from.
+ * The `from` and `to` schema every start-point tool sends. A path matches whole
+ * segments, case included; a missing one or a `*` before the last segment is
+ * refused (`refusalFor`), and a bare `src/x` no file has is the folder. `from`
+ * with `to` is answered side by side; only `docs_grep` answers outside the closure.
  */
 export const START_POINT_SCHEMA = {
   from: {
     oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
     description:
-      'Optional. Repo-relative path, or an array of them: `app/dispatch/page.tsx` a file, ' +
-      "`app/dispatch/*` that folder's own files, `app/dispatch/` everything under it (a bare folder name no file has is the folder). Exact " +
-      'case, from the root, no other globs; a path the repository does not hold is rejected. ' +
-      'Scope: everything it imports, transitively. `to` is the other direction.',
+      'Optional. Repo paths: `src/a.ts` a file, `src/x/*` its own files, `src/x/` all under it. ' +
+      'Scope: what it imports, at any depth.',
   },
   to: {
     oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
     description:
-      'Optional. Same path forms as `from`. Scope: everything that imports it, transitively. ' +
-      'With `from`, the two scopes are answered side by side, not intersected.',
+      'Optional. Paths as `from`. Scope: what imports it, at any depth; beside `from`, not intersected.',
   },
 } as const;

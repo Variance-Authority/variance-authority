@@ -290,7 +290,7 @@ names a commit. You publish after the run, from each job whose entries the line
 should include:
 
 ```bash
-variance share --publish
+npm exec -- variance share --publish
 ```
 
 It reads the run report `report` names, or the path you give as the last
@@ -410,7 +410,7 @@ census, the same lexicon, counted across every shard — keeps it, and publishes
 it with the costs of the merged run report:
 
 ```bash
-variance share --publish shard-1/report.json shard-2/report.json shard-3/report.json
+npm exec -- variance share --publish shard-1/report.json shard-2/report.json shard-3/report.json
 ```
 
 ```text
@@ -430,7 +430,7 @@ not shard publishes from its own run and needs no extra job.
 ## Looking up mainline's record
 
 ```bash
-variance share
+npm exec -- variance share
 ```
 
 reads the suite index of the mainline your checkout is measured against:
@@ -513,7 +513,7 @@ Every answer read from the share opens with a sentence starting `report:` that
 says which line it came from. From a branch line:
 
 ```text
-report: read from branch feat/cart, evaluated at 51ab09e… for pull request head 9c4e1d2…, 2 commit(s) before HEAD; kept at <cache>/report/<digest>/.variance/report.json.
+report: read from branch feat/cart, evaluated at 51ab09e… for pull request head 9c4e1d2…, 2 commit(s) before HEAD.
 ```
 
 The commit the run report was published at is compared with your `HEAD`, the
@@ -533,7 +533,7 @@ a lookup prints, and when your branch's line did not answer, the reason follows
 underneath:
 
 ```text
-report: read from mainline main, evaluated at 3f1c9a2…, 2 commit(s) behind the merge base with this checkout; kept at <cache>/report/<digest>/.variance/report.json.
+report: read from mainline main, evaluated at 3f1c9a2…, 2 commit(s) behind the merge base with this checkout.
 branch feat/cart: https://variance.example.com/share/branch/feat/cart/manifest.json: HTTP 403.
 ```
 
@@ -609,10 +609,20 @@ Records are read in this order:
    worktree's own, not the primary checkout's.
 2. **The mainline's record.** It is kept at
    `<cache>/share/read/<suite>/<commit>/coverage.bin`, apart from every record a
-   run writes, so it is never read as your checkout's own. The record read is
-   the one kept at your `HEAD`'s merge base with the mainline when the share
-   keeps one there. Until it does, because that commit's CI has not published
-   yet, it is the newest kept behind your merge base that holds your suite's
+   run writes, so it is never read as your checkout's own. In a worktree,
+   `<cache>` is the primary checkout's, so every checkout of the repository
+   reads the record any of them fetched, and removing a worktree keeps it. Each
+   checkout reads the nearest kept record its `HEAD` contains, so a sibling's
+   fetch of a newer commit does not change what an older checkout reads, and a
+   checkout that merges the mainline reads the newer record without fetching
+   again. A directory or HTTP share is the exception: it keeps only its newest
+   record, which every checkout reads, since that share has nothing nearer to
+   give. A worktree that cannot write there, as in a sandbox, keeps the record
+   in its own cache, and the answer says why.
+
+   The record fetched is the one at your `HEAD`'s merge base with the mainline
+   when the share keeps one there. Until it does, because that commit's CI has
+   not published yet, it is the newest kept behind your merge base that holds your suite's
    record, and the remote is asked again on each read, at most once a minute,
    until your merge base's record is there. With nothing kept at or behind
    your merge base, it is the mainline's newest. A record fetched at your merge
@@ -630,7 +640,7 @@ Records are read in this order:
 The answer prints which one it read:
 
 ```text
-record of "stories": read from mainline main, published at 3f1c9a2…, 2 commit(s) behind the merge base with this checkout; kept at <cache>/share/read/stories/3f1c9a2…/coverage.bin
+record of "stories": read from mainline main, published at 3f1c9a2…, 2 commit(s) behind the merge base with this checkout
 ```
 
 `variance share --suite <name>` queries the remote now, whenever the last fetch
@@ -679,6 +689,17 @@ such commit: a selection widens to stay safe, and `covering` answers what your
 change changed, so its files come from your merge base. A file no record holds and no import
 reaches selects nothing, here as for a file your branch adds: a directory scan
 onto a file added after the record is seen once the merge base's record is read.
+
+A branch that changes only Markdown no test reads is the exception: it selects no
+test because of those commits, and `select` says how many test files it left to
+the mainline and between which commits. Every `.md` file you changed, untracked
+ones included, must be one that the record holds nothing about, no import
+reaches, no recorded test declares as a precondition and no suite names in
+`before`. One file that is not, or that you deleted or renamed, and the branch
+selects as above. `select` cannot see one case: the mainline's commits since the
+record make a test read, through `fs` or a path built at run time, the same
+Markdown you change. That test runs against your change after the merge, not on
+your branch.
 
 `review` diffs from the merge base of that
 commit and `HEAD`. It compares the cases, the tests each test file declares,
@@ -773,12 +794,21 @@ every checkout those minutes:
 
 - **A mainline's publish adds the index CI built** as one more entry beside the
   record, at the same commit.
-- **An update over an index a release in another format wrote fetches it** as
-  it starts, while it lists the checkout; the mainline's record never waits for
-  it. The update reads only the files that differ from CI's index. An index in
-  this release's format is never replaced. When another checkout on the
-  machine has an index in this release's format that opens, the update starts
-  from that one and drops the download without waiting for it.
+- **An update with no index, or over one a release in another format wrote,
+  fetches it** as it starts, while it lists the checkout; the mainline's record
+  never waits for it. The update reads only the files that differ from CI's
+  index. When another checkout on the machine has an index in this release's
+  format that opens, the update starts from that one and drops the download
+  without waiting for it. A download that stops part way places nothing, and
+  the next update asks again.
+- **`variance index` layers an index it fetched again once the merge base
+  moves.** It asks the share once for each merge base the checkout has with the
+  mainline, and not again while that base stays, so a CI that has not yet
+  published at it is not asked on every run. When the share holds an index at
+  or behind the new base, at a commit other than the one the index stands on,
+  the update downloads only the segments its own index does not hold, and
+  reads again only the files the checkout changed. Commands that only read the
+  index never ask, and an index no fetch was layered under is never replaced.
 - **The index is large, and stored once.** On Firefox, about 200,000 files, it
   is about 2 GB, or 0.7 GB compressed. It is published in pieces of 32 MiB, and
   the share stores each piece once by its content, however many commits name
@@ -962,7 +992,7 @@ curl -s -H "Authorization: Bearer $VARIANCE_SHARE_TOKEN" https://variance.exampl
 ```
 
 ```text
-{"service":"variance-authority-tribunal","api":7,"schema":21}
+{"service":"variance-authority-tribunal","api":11,"schema":23}
 ```
 
 `/version` answers any of the deployment's tokens and refuses any other with
@@ -972,7 +1002,7 @@ On a laptop, then read CI's latest run on your mainline, as
 [looking up mainline's record](#looking-up-mainlines-record) describes:
 
 ```bash
-variance share
+npm exec -- variance share
 ```
 
 It prints `mainline <name> evaluated at <commit>…`, or a line that says why it
@@ -980,7 +1010,7 @@ found nothing. Then read what review settled, which only the share token and a
 signed-in reviewer can do. Your machine reads with the share token:
 
 ```bash
-variance ask decisions --subject cart/empty
+npm exec -- variance ask decisions --subject cart/empty
 ```
 
 Name any subject your project reviews. The command reads the deployment that
@@ -997,12 +1027,12 @@ deployment serves an API older than 5.
 reviewers flagged as suspect on the subjects that build showed:
 
 ```bash
-variance ask concerns --build ci-42
+npm exec -- variance ask concerns --build ci-42
 ```
 
 ```text
 https://variance.example.com: 1 concern seen in build ci-42, in the order they were raised.
-build ci-42, over every subject it showed: 1 open, 0 investigating, 0 resolved.
+build ci-42, over every subject it showed: 1 open, 0 investigating, 0 resolved, 0 noted.
 
   #7  open  cart/empty  ci-42  "The border is clipped"
       region 154,85 24x18 on Button
@@ -1245,12 +1275,23 @@ push to a mainline, `--from-queue` publishes it:
   that step's `if:`.
 - **The run is the latest green `merge_group` run of the same workflow** whose
   head is `HEAD`, found and downloaded with `gh`, which reads `GH_TOKEN`.
+- **When the queue's run kept no record, the pull request's run is read.** A
+  group that ran no shard, or failed and was retried, keeps none. `HEAD` then
+  merged the pull request's head into its first parent, and the latest green
+  `pull_request` run of the same workflow at that head ran on the head merged
+  with the record's commit, as [`carry merge`](#a-pull-request-that-runs-the-mainlines-changes-too)
+  makes it. Its records are published at `HEAD` only when the head merged with
+  `HEAD`'s first parent is `HEAD`'s own tree, and the records name the merge
+  `carry merge` makes of those two commits, made again to compare. The run
+  then tested the exact files that landed. A different tree, another merge, no
+  green run or no record publishes nothing, and the line says which.
 - **The entry is marked partial.** What the queue ran stands at this commit,
   and every other test keeps the stand the mainline's record gave it. The whole
   run's publish at the same commit replaces it. A test file no run has listed,
   such as one the group added, stands nowhere, so a checkout runs it. A suite the
-  queue ran none of is skipped with a line, and a group whose tests had already
-  run on the pull request's head may have run none, so it publishes nothing.
+  queue ran none of is skipped with a line. A group whose tests had already run
+  on the pull request's head may have run none, and keeps no record: then the
+  pull request's run is read, as above.
 - **A newer commit's entry wins.** When the next push's partial entry lands
   before this commit's whole run publishes, the whole one is kept off the line as
   older. A partial publish never replaces a whole entry at its own commit, and
@@ -1260,10 +1301,10 @@ push to a mainline, `--from-queue` publishes it:
 kept suite-v1/unit: the line holds the whole run at 3f1c…, and this run ran part of it.
 ```
 
-A push with no such run publishes nothing, exits 0, and says why:
+A push with neither run publishes nothing, exits 0, and says why:
 
 ```text
-nothing published from the merge queue: no green merge-queue run of .github/workflows/check.yml tested 3f1c…; the whole run at this commit publishes its record.
+nothing published from the merge queue: no green merge-queue run of .github/workflows/check.yml tested 3f1c…; no green pull_request run of .github/workflows/check.yml tested its head 9a7e…; the whole run at this commit publishes its record.
 ```
 
 Without `--publish` it reads the mainline's record the way `select` does, and
@@ -1373,6 +1414,6 @@ colleague's `variance ask` on the same branch reads it when their checkout has
 no run report of its own. Off CI, the run report needs a commit:
 
 ```bash
-variance run --run local-1 --commit "$(git rev-parse HEAD)"
-variance share --publish
+npm exec -- variance run --run local-1 --commit "$(git rev-parse HEAD)"
+npm exec -- variance share --publish
 ```

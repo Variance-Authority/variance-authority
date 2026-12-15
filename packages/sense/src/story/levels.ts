@@ -5,8 +5,8 @@
  * reader can use is a page, not a tape. So one part of a route is drawn at up
  * to five levels, each finer than the one before: the packages it went
  * through, the files, the declarations in each file, the steps with other
- * packages passed through, and every step. The reading is the finest level that
- * fits in {@link BUDGET} characters, so a short case is read step by step and a long
+ * packages passed through, and every step. The reading is the finest level whose
+ * whole answer, its header and key included, is under {@link BUDGET} characters, so a short case is read step by step and a long
  * one opens on its table of contents. A reader who wants finer narrows the part
  * with `--in`, `--package` or `--around`, which picks again inside it, or asks for every
  * step with `--whole`. The level is named in the reading, with the size of the
@@ -28,7 +28,7 @@ import type { Place } from './read.js';
 import { overview, type FileVisits, type Gap, type Line } from './view.js';
 
 /**
- * Characters a reading is held to before it is drawn one level coarser. A
+ * Characters an answer stays under, or its part is drawn one level coarser. A
  * page is counted in characters, not lines, because what a reader pays for is
  * text, and a step drawn with the arms it took is several short lines.
  */
@@ -97,12 +97,12 @@ export function drawings(
 }
 
 /**
- * The finest drawing whose text fits the budget, or the coarsest when none
- * does; the finest, whatever its size, when `whole` asks for every step.
+ * The finest drawing whose answer, `sizes` long, is under the budget, or the
+ * coarsest when none is; the finest, whatever its size, when `whole` asks for every step.
  */
 export function pick(sizes: readonly number[], whole: boolean): number {
   if (whole) return sizes.length - 1;
-  for (let at = sizes.length - 1; at >= 0; at -= 1) if (sizes[at]! <= BUDGET) return at;
+  for (let at = sizes.length - 1; at >= 0; at -= 1) if (sizes[at]! < BUDGET) return at;
   return 0;
 }
 

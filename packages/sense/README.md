@@ -309,8 +309,9 @@ what an install moved and what the harness rests on, are `beyondReach` and
 
 ## Where the snapshot lives, and when it is rebuilt
 
-`withTestSelection` writes outside your checkout by default: the coverage data
-a run records is operational state rather than source.
+`withTestSelection` writes coverage data as operational state, not source. By
+default the cache is `node_modules/.cache/variance-authority` inside the
+checkout; a clean install or ignored-file cleanup can remove it.
 
 ```text
 <cache>/test-selection/<digest>/coverage.bin
@@ -411,10 +412,11 @@ A changed file selects by how the snapshot records it.
   keeps its preconditions and `/// <depends>` edges, and is listed in `ignored`.
   A module that declares it answers by its own row, and one with no row as
   any unmeasured file does: by its importers, or declined. A
-  unit suite under jsdom paints nothing, so `ignore: ['**/*.css', '**/*.png']`
-  keeps a changed stylesheet from selecting every test that imports the
-  component. `variance select` passes the `ignore` list of the suite it reads,
-  from `variance.config.json`.
+  unit suite under jsdom paints nothing, but its assertions may still read
+  class names or asset values. Ignore a specific stylesheet or image only after
+  checking that its contents cannot affect that suite, for example when its
+  transform replaces that file with a fixed stub. `variance select` reads the
+  selected suite's `ignore` list from `variance.config.json`.
 
 Each changed file is first read from both of its texts, and the verdict decides
 what is charged, as [running less of the
@@ -488,6 +490,11 @@ setup files become preconditions automatically, and the runtime's own setup file
 is placed ahead of them so a setup file that loads an instrumented module finds
 the counter factory it needs. A setup entry that names a package
 rather than a file is not a precondition, since no diff mentions it.
+
+Vitest runs `globalSetup` and its teardown in the controller. A wrapped test
+project records as preconditions its setup entries and the checkout's modules
+the controller loaded by the time the run settles. Test configurations that run
+setup in the same controller share those modules. Workers record their own cases.
 
 Under `isolate: false` a run still records every file that consumed a module as
 having covered it. A file consumes a module by running something in it: a module
@@ -886,6 +893,11 @@ until the worker's heap is close to its limit, with or without the recorder, and
 the flag releases it. Then lower `maxWorkers` or set `workerIdleMemoryLimit` so
 Jest restarts a worker once it passes that size.
 
+The record keeps each case's attempts as Jest reports them: how the last one
+ended, and each earlier one `failed`, the only end a retry follows. Jest cannot
+end a case it is running as skipped, so no Jest attempt reads `skipped`, and a
+case declared with `it.skip` never ran, so the record holds no row for it.
+
 Asking for the skip list yourself is the same call as for Vitest. `narrowByExecution` returns paths
 relative to the checkout, whatever `rootDir` is set to, and each remaining path
 is a pattern Jest accepts on its command line — `jest test/alpha.case.ts
@@ -966,11 +978,14 @@ with the wrapper's mark after what your transformer wrote.
 ## Cut an Rstest run down to a diff
 
 Rstest builds the suite with Rspack and runs what it built, so the recording
-half is a loader rather than a plugin. Wrap the configuration once and it
-changes in three places:
+half is a loader rather than a plugin. The wrapper adds the pieces that record
+the run.
 
 - The rule is appended to `tools.rspack` rather than replacing it.
-- `setupFiles` keep their order and gain the counter factory at the start.
+- `setupFiles` gain the counter factory at the start.
+- For `globalSetup`, the wrapper installs the collector before the setup runs
+  and records the checkout modules it observes as preconditions of that
+  configuration's tests.
 - `reporters` gain one at the end.
 
 ```ts
@@ -1038,6 +1053,17 @@ loaders by path, and you can name them yourself:
 `@variance-authority/sense/rstest-after-loader` with `enforce: 'post'`. A
 configuration that names the first and not the second fails when the run ends,
 naming each file that never reached the second loader.
+
+## Record and select a `node:test` suite
+
+`@variance-authority/sense/node-test` is the runner above, written for
+`node:test`. `runNodeTest({ files })` runs the files with `node:test`'s own
+`run()`, one process per file, records each case under its `describe` path, and
+reads `VARIANCE_AUTHORITY_SINCE`: a file the record proves the diff did not
+reach is not started, and the run prints `selected N of M`. It takes the options
+`startRecording` takes. [Record and select tests under
+`node:test`](https://variance-authority.dev/docs/node-test) walks through it, and
+says why Bun's `bun test` is not recorded.
 
 ## Record a runner this package has no seam for
 
@@ -1122,8 +1148,9 @@ Each function has one place in your runner:
   whatever a loader registered before it hands on. It needs Node 22.15 or
   newer. `include` narrows which files count as product source; the default
   is JavaScript and TypeScript inside the checkout, without test files,
-  dependencies or built output. `unprobed` names the ones a probe cannot sit
-  in, as it does on the Vitest seam.
+  dependencies or built output. Built output whose map names an included source
+  is recorded under that source, as on every seam. `unprobed` names the ones a
+  probe cannot sit in, as it does on the Vitest seam.
   It also cuts the test file being observed, statement by statement, so each
   case records [which of its lines reached each region](#record-which-test-line-reached-a-region).
 - **`instrumentModule` replaces it if your runner already transforms
@@ -1179,6 +1206,10 @@ modules are product source, `mode`, `placement`, which at `'before-transforms'`
 runs it at `enforce: 'pre'` and places the probes in the file as read
 ([above](#place-the-probes-ahead-of-your-transforms)), and `journeys` with `label`, which install
 a journey head for a service bundle under that name (`build` by default).
+Under a Vite dev server the probed app is recorded both where it loads in the
+browser and where the server renders it. On Vite 5, an app the dev server
+renders on the server under a `base` other than `/` needs
+`placement: 'before-transforms'`.
 
 `testSelectionProbes` runs at `enforce: 'post'`, after your transforms, so a
 compiler that reads the syntax it compiles, such as a CSS-in-JS
@@ -1291,6 +1322,11 @@ that map, so what they hand back maps to its sources rather than to the file. A
 `vite build` and Jest probe it after them, like any other module, where the
 transforms' map leads back to the file; a Jest transformer that composed the
 build's map instead has the file probed before it, without a warning.
+`registerRecording` probes the JavaScript Node evaluates the same way. On every
+seam, a map that embeds its source text, as TypeScript's `inlineSources` writes
+it, must embed the text the source holds now: a build of an older text is not
+read through its map, and is recorded under its own name only where `include`
+accepts it.
 
 A module reports the id it was instrumented under: its repository-relative path
 and a digest of the text the regions were cut from, `src/cart/total.ts@<digest>`.
@@ -1346,7 +1382,9 @@ finish and keeps it from ever justifying a skip. `commit` overrides where the
 recording stands, which otherwise reads the checkout's `HEAD`. `checks` holds
 which declared checks each case's attempts entered and the scope the run was
 asked for, as the Playwright reporter records them for `variance ask not-run`;
-it replaces what the record held, and absent, the record keeps none.
+it replaces what the record held, and absent, the record keeps none. `workers`
+is how many workers the run ran its subjects in; the runs record names it with
+the machine the run landed on, and absent, the machine names none.
 
 Recording refuses in one direction only. Each of these records **nothing** and
 prints why, costing the next run its full suite:
@@ -1415,8 +1453,9 @@ Started with `VARIANCE_AUTHORITY_STORY=1` as well, a head with a watcher tapes
 each execution it reports there, and the account carries its story: the steps
 it took and the arguments each function was handed, which `variance ask ran
 --story` prints. It shows no local or module variable. Concurrent requests are
-taped apart, by the journey each runs under. Without the variable nothing is
-taped. A page that calls `reportPage` tells its story the same way when its
+taped apart, by the journey each runs under. Each step is stamped with the
+machine's own clock, so `--story` can say when it ran and how long it was until
+the next recorded step. Without the variable nothing is taped. A page that calls `reportPage` tells its story the same way when its
 build ran with the variable: the build plugin reads it and serves the
 collector with the page's tape, and each execution is told, with the page's
 own notes, once the page runs nothing more for it or leaves. The webpack and Rspack
@@ -1638,25 +1677,23 @@ const selection = affectedBy(relations, ['src/tokens.css']);
 console.log(selection.components); // components that import the changed file, directly or through others
 ```
 
-You need a readable checkout, installed dependencies for bare specifiers, and
-any `tsconfig.json` path mappings the source uses. Resolving a bare specifier is
-the one step that needs them; the pure readers in
-`@variance-authority/sense/read` take source text plus a file id instead and
-never touch a disk. An alias declared only in a bundler's configuration, such
-as webpack's or Vite's `resolve.alias`, is not read, so declare it as `paths`
-in a `tsconfig` too.
+In a Git checkout, a bare import of a workspace member resolves through the member list with no install, and a bare import of anything else reaches only a file Git lists, so an install adds no edge. Outside a Git checkout, install dependencies to follow bare imports through `node_modules`. The pure readers in `@variance-authority/sense/read` take source
+text and a file id. An alias declared only in a bundler's configuration, such as
+webpack's or Vite's `resolve.alias`, is not read.
 
 `sourcesWithin(records, root, dirs, before)` takes the directories to seed and,
 in `before`, individual files the run rests on that nothing imports — a
 `vitest.config.ts`, the setup it loads — so the harness and everything below it
 become ordinary nodes; a path the index does not hold is skipped.
 
-A file resolves under `source`, `import`, `require` and `default` plus the
-`customConditions` of the `tsconfig` that governs it, following `extends` the
-way TypeScript does. So a workspace whose packages export source under a
-condition of their own, such as `"@tanstack/custom-condition":
-"./src/index.ts"`, gets edges into that source rather than into built output
-the checkout does not hold. `await tsconfigUse(directory)` lists every config the repository
+By default, a runtime import follows files and package manifests under
+`source`, `import`, `require` and `default`. If a package request finds no target,
+it can use `customConditions` from the checkout's root `tsconfig.json`, including
+inherited conditions. If the package still has no target, a matching `paths`
+entry in that same config can supply a runtime file. Type requests use the
+project that owns the importing file. To give a project's mappings priority,
+name it in `typescript.tsconfig` in the root `variance.config.json`.
+`await tsconfigUse(directory)` lists every config the repository
 holds, the ones that can govern that directory, and which ask for `paths`,
 `baseUrl` or conditions.
 
@@ -1726,14 +1763,34 @@ they import, rather than all of it. An index that is missing, damaged or another
 release's starts from the same index of another checkout of the repository, its
 primary checkout's first, and reads only the files that differ from it; `from`
 names that index. A record of it that holds a parse stands only where the
-cache's parse store holds the same parse of the blob, so a file the other
-checkout edited without telling git is read again. With no such index, it reads
+parse store that checkout fills, where this run would find it, holds the same
+parse of the blob, so a file the other checkout edited without telling git is
+read again. That store is read, never written, and a file resolved again
+here takes its parse from it as from this checkout's own. The checkout records
+that store beside its own, so `parseStoresFor` lists it after its own and its
+primary checkout's, for later updates and for `variance ask grep`, which skips a
+file its signatures rule out; checkouts sharing a cache that start from
+different checkouts each keep theirs. When that checkout, or the primary
+checkout, was itself started this way, the stores it started from are listed
+after it. The publications beside that index, the code map, the dependency
+lexicon and the questions, are copied beside the new one where it has none of
+its own, so each one's next update keeps it, or updates it from what differs,
+rather than making it again. The questions, which have no partial update, are
+published again where the files differ. With no such index, it reads
 every file, and the parse store is what a second checkout reuses. Pass
 `fetch` to start from an index somebody else built, such as the one CI
-published: it is asked only when the index is another release's, as the update
-starts, and places that index at the path it is given while the checkout is
-listed. When another checkout's index of this release opens, the update starts
-from that one, aborts the `signal` it gave `fetch`, and does not wait for it.
+published: it is asked as the update starts when the index is missing or
+another release's, and places that index at the path it is given while the
+checkout is listed. With `layer` true, as `variance index` passes and readers
+do not, it is also asked over an index of this release that an update started
+from a fetched one, with that index's path as its fourth argument, `held`:
+`fetch` places an index only when the merge base moved, and the addon writes
+the checkout's own part over it. What `fetch` returns names the base it was
+layered over, which the update keeps beside the index, as
+`sourceIndexLayered(path)` reads it, only once it started from the placed index;
+an update that rebuilds or drops the index removes it. When another checkout's index of this release
+opens for an update with none of its own, the update starts from that one,
+aborts the `signal` it gave `fetch`, and does not wait for it.
 The addon tries a fetched index after every other checkout's, and trusts a record
 of it without the parse store wherever the tree names the record's digest: the
 index keys a file git calls changed by the bytes it read, so an edit CI made
@@ -1744,9 +1801,11 @@ that name its manifest and each segment's pieces of `SOURCE_INDEX_PIECE` bytes
 by their SHA-256, the names of those pieces once in `pieces`, and `piece(name)`
 to read one. A segment never changes under its digest, so the names of its
 pieces are kept beside the chain, and a carry hashes only the segments no carry
-before it hashed. `placeSourceIndex(into, bytes, piece)` places such an index from
+before it hashed. `placeSourceIndex(into, bytes, piece, held)` places such an index from
 those bytes and a reader of each piece by name; no segment is held whole, and
-one whose length or digest is not its own leaves nothing placed; `fetchedSourceIndexPath(path)` names a place beside
+one whose length or digest is not its own leaves nothing placed; a segment the
+chain at `held` keeps under the same name, at the length the manifest names, is
+linked from there, its digest trusted to its name, and none of its pieces is read; `fetchedSourceIndexPath(path)` names a place beside
 `path` for one update to have it placed, another on every call, so a download an
 update dropped without waiting removes only its own when it ends, and the next
 update that fetches removes those of a process `processAlive(pid)` says has ended; and
@@ -1896,6 +1955,15 @@ change affects a file only when some trail from the change arrives without
 crossing one of its shadows, and what is reached only through such a file goes
 with it. `affectedBy` names the files it left out this way in `shadowed`.
 
+You can apply a taint to existing records on a machine without the native
+addon. A package entry that resolves directly to an implementation still
+adds or shadows that file. The addon can find an executable behind a declaration
+and distinguish a missing package entry from a malformed one. Without it, a
+declaration or failed package lookup leaves an addition in the record’s
+`unresolved` list and a removal creates no shadow. The portable resolver can
+report a later `default` target as a success when the active package condition
+is `null`. In automatic mode the native addon enforces the active condition’s refusal.
+
 An addition can name a file outside the directories the scan walked. That file
 comes back as a record of its own, marked `unknown` rather than given an empty
 edge list: nobody read it, so the graph has none of its edges and the recorded
@@ -1999,7 +2067,7 @@ Where both exist, `auditTaints` compares one with the other and names every
 disagreement as a coordinate to look at:
 
 ```ts
-import { auditTaints } from '@variance-authority/sense/taint';
+import { auditTaints } from '@variance-authority/sense';
 import { readTestCoverage, testCoverageFile } from '@variance-authority/sense/test-selection';
 
 // `relations` and `tainted` come from the sample above.
@@ -2435,6 +2503,20 @@ reason share a sentence by kind, and each hole keeps its own with the cases that
 stopped short of it. `whyUnentered(stopped)` closes each: unwalked, a hole, or
 neither when the record cannot tell.
 
+A region that ran only while its module evaluated names the cases whose files
+loaded the module. `loadedBy` in the options takes the test files the record
+says loaded it, `testFilesLoadingFromView(coverage, file)`, and `loadedIn` the
+ones it says loaded one region, `testFilesLoadingFromView(coverage, file,
+region)`; a region whose own set is empty takes the module's. A file that mocks
+the module is none of them. Without either, `relations` names the files that
+import the module.
+
+`coveringChange(index, changed)` reads the regions a set of changed lines falls
+in, each with its cases, its passengers and the cases that stopped short of it.
+With `addresses` set each region also carries the address the case index
+keeps it by, the same in every record of its module, so a reader joins one
+region across several suites' records.
+
 Every seam here writes an `ExecutionIndex` into its snapshot. In the snapshot
 a crossing joins the whole test file, which is the granularity selection
 spends; in the index it joins the case.
@@ -2569,8 +2651,9 @@ Which registrar declared the case does not come into it: a file that imported
 `it` from `@jest/globals` — what `injectGlobals: false` forces, and what any
 file may do regardless — is bracketed like any other. The realm's `test` and
 `it` are wrapped as well, for a project that replaced the runner. A
-`test.concurrent` case is named by its declared name rather than the resolved
-one, because its body starts outside the runner's own bracket.
+`test.concurrent` case, whose body starts outside the runner's own bracket, is
+named by the full name Jest reports for it, read off the case `test_fn_start`
+hands over.
 
 Every crossing has `distance: 0`: the recording holds which case covered a
 region, not how it got there, so every answer is ordered by identity rather
@@ -2737,8 +2820,9 @@ which is whatever the host schedules, and where the per-case bracket goes.
 | Storybook | the story | the story, which is already the subject the preview shows |
 | Your runner, through `/runner` | the test file you observe | none: you call `observer.case` around each case |
 
-None of the five seams requires the project to change a runner option for the
-case axis, and every host writes the index beside its snapshot.
+None of the five seams requires a runner option to record cases. A host that
+records cases writes the case index into the same coverage record as the
+file-level snapshot.
 
 Two answers are properties of the record rather than of a host, so they read the
 same under every host:
@@ -2767,6 +2851,8 @@ same under every host:
 | `@variance-authority/sense/cache-root` | `cacheRootFor`, the checkout's cache directory, without loading the parser and resolver | a checkout |
 | `@variance-authority/sense/checkout-path` | `checkoutPath`, a path asked about spelled the way the recording spells it, or why it is outside the checkout, without loading the parser and resolver | a checkout |
 | `@variance-authority/sense/side-effects` | `declaresSideEffects(files)`, which of these modules their package's `sideEffects` names, the reading test selection uses | absolute paths |
+| `@variance-authority/sense/memory-ceiling` | `guardMemory(command)`, called first by a program's entry: this process warns on stderr past half its memory limit and stops itself at the limit, `VARIANCE_AUTHORITY_MEMORY_LIMIT` MiB or 20 GiB, and a limit it cannot read exits 2 at once, all without loading the parser and resolver | the native addon; without it, nothing is watched |
+| `@variance-authority/sense/rarity` | `rarityNative` and `saturationNative`, the ranking weights the addon defines, without loading the parser and resolver | the native addon |
 | `@variance-authority/sense` | the source index: `updateSourceIndex`, `readPublishedSources`, `sourcesWithin` | a readable checkout and the native addon |
 | `@variance-authority/sense/read` | `readModule` when a module's source text already comes from a VFS, editor, or bundler | a file id and source string |
 | `@variance-authority/sense/lock` | reading which packages an install changed between two revisions, and how they rest on each other | the lockfile's text at both revisions; nothing else, and no `node_modules` |
@@ -2774,6 +2860,7 @@ same under every host:
 | `@variance-authority/sense/instrument` | transforming one module to add execution-presence probes | a module id and source string |
 | `@variance-authority/sense/journal` | instrumenting your own build and recording what a driven page executed | a Vite-compatible build, and a driver that can evaluate in the page |
 | `@variance-authority/sense/journey` | carrying one execution across processes, so a service's crossings join the subject that caused them | a service running Node, its own instrumented build, and a driver that sets a cookie |
+| `@variance-authority/sense/record` | reading a record's sections without Node, the reader the page `variance view` writes is bundled from | a record `rawRecord` unpacked, since a browser has no zstd |
 | `@variance-authority/sense/page` | `reportPage(address)`, a page used by hand reporting what it ran to a watcher, one execution per load, click and submit | a browser, a build that placed the probes, and the address `variance watch` printed; without one it installs nothing |
 
 ## Related contracts

@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
 
-use super::{lay, open, readings_of, Region, Run};
+use super::{lay, open, ran_both_ways, readings_of, Announced, Region, Run};
 
 /// Lay a run's case readings over the record's; see `layReadings`. `same` is
 /// every file the run recorded from the text the landed index holds it at,
@@ -29,7 +29,7 @@ pub fn lay_readings(
             Err(_) => Err(napi::Error::from_reason("an input is a file and its digest")),
         }).collect::<napi::Result<HashMap<_, _>>>())
         .transpose()?;
-    let run = fresh.as_deref().map(|fresh| Run { fresh, announced: announced.into_iter().collect(), same: same.into_iter().collect(), inputs });
+    let run = fresh.as_deref().map(|fresh| Run { fresh, announced: Announced::Cases(announced.into_iter().collect()), same: same.into_iter().collect(), inputs, attempts: None });
     let cases: HashSet<String> = cases.into_iter().collect();
     lay(kept.as_deref(), previous.as_deref(), landed.as_deref(), &cases, run.as_ref()).map(|bytes| bytes.map(Buffer::from)).map_err(napi::Error::from_reason)
 }
@@ -56,12 +56,40 @@ pub struct CaseRegion {
 /// The readings of case `id`; see `readingsOf`.
 #[napi(catch_unwind)]
 pub fn readings_of_case(section: Buffer, index: Option<Buffer>, id: String) -> napi::Result<Option<Vec<CaseReading>>> {
-    let readings = readings_of(&section, index.as_deref(), &id).map_err(napi::Error::from_reason)?;
-    Ok(readings.map(|readings| readings.into_iter().map(|reading| CaseReading {
+    readings_of(&section, index.as_deref(), &id, |reading| CaseReading {
         count: reading.count as f64,
         stopped: reading.stopped,
         regions: reading.regions.into_iter().map(region).collect(),
-    }).collect()))
+    })
+    .map_err(napi::Error::from_reason)
+}
+
+/// A case `section` keeps both a passing and a throwing reading of.
+#[napi(object)]
+pub struct RanBothWays {
+    pub id: String,
+    pub passed: f64,
+    pub threw: f64,
+}
+
+/// The first cases `section` keeps both a passing and a throwing reading of, and how many it keeps.
+#[napi(object)]
+pub struct CasesRanBothWays {
+    pub cases: Vec<RanBothWays>,
+    pub total: f64,
+}
+
+/// The first `limit` cases `section` keeps both a passing and a throwing reading of, apart from `skip`; see `ranBothWays`.
+/// bound: the `limit` the caller names
+#[napi(catch_unwind)]
+pub fn cases_ran_both_ways(section: Buffer, limit: u32, skip: Vec<String>) -> napi::Result<CasesRanBothWays> {
+    let skip: HashSet<&str> = skip.iter().map(String::as_str).collect();
+    ran_both_ways(&section, limit as usize, &skip)
+        .map(|(found, total)| CasesRanBothWays {
+            cases: found.into_iter().map(|(id, passed, threw)| RanBothWays { id, passed: passed as f64, threw: threw as f64 }).collect(),
+            total: total as f64,
+        })
+        .map_err(napi::Error::from_reason)
 }
 
 /// The regions case `id` crossed as `index` holds its newest run; see `newestRegions`.
@@ -72,7 +100,7 @@ pub fn newest_regions_of_case(index: Buffer, id: String) -> napi::Result<Option<
     Ok(read.map(|read| read.regions.into_iter().map(region).collect()))
 }
 
-fn region(region: Region) -> CaseRegion {
+fn region(region: Region<'_>) -> CaseRegion {
     CaseRegion {
         module: region.module.to_string(),
         name: region.name.to_string(),
@@ -81,4 +109,20 @@ fn region(region: Region) -> CaseRegion {
         end: region.end as f64,
         value: region.value.map(|value| value as f64),
     }
+}
+
+/// One retried case: its id, and the ids its attempts hold in an index, in the order they ran.
+#[napi(object)]
+pub struct CaseAttempts {
+    pub id: String,
+    pub attempts: Vec<String>,
+}
+
+/// The readings section of each case's attempts in `index`, the last attempt
+/// first, for a driver that joins its attempts outside the case journals.
+/// bound: the cases one test file's run retried, and each one's attempts
+#[napi(catch_unwind)]
+pub fn attempt_readings(index: Buffer, cases: Vec<CaseAttempts>) -> napi::Result<Buffer> {
+    let cases: Vec<(String, Vec<String>)> = cases.into_iter().map(|case| (case.id, case.attempts)).collect();
+    super::attempts::section(&index, &cases).map(Buffer::from).map_err(napi::Error::from_reason)
 }

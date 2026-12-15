@@ -44,37 +44,37 @@ it('does nothing when nothing moved, and something exactly when one of its input
   await updateSourceIndex(root);
 
   const first = await refreshDependencyLexicon(root);
-  expect(first.unchanged).toBe(false);
+  expect(first.outcome).not.toBe('unchanged');
   const { path, sites } = first;
   const written = [statSync(path).mtimeMs, statSync(sites).mtimeMs];
 
   const second = await refreshDependencyLexicon(root);
-  expect(second).toMatchObject({ unchanged: true, entrypoints: first.entrypoints, unavailable: first.unavailable, packages: first.packages, appended: 0, rebuilt: false });
+  expect(second).toMatchObject({ outcome: 'unchanged', entrypoints: first.entrypoints, unavailable: first.unavailable, packages: first.packages, appended: 0, rebuilt: false });
   expect([statSync(path).mtimeMs, statSync(sites).mtimeMs]).toEqual(written);
 
   // Either file missing is written again.
   rmSync(path);
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(false);
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(true);
+  expect((await refreshDependencyLexicon(root)).outcome).not.toBe('unchanged');
+  expect((await refreshDependencyLexicon(root)).outcome).toBe('unchanged');
   rmSync(sites);
   expect((await refreshDependencyLexicon(root)).rebuilt).toBe(true);
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(true);
+  expect((await refreshDependencyLexicon(root)).outcome).toBe('unchanged');
 
   put(root, { 'packages/app/src/y.ts': "import { one } from 'alpha';\none();\n" });
   await updateSourceIndex(root);
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(false);
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(true);
+  expect((await refreshDependencyLexicon(root)).outcome).not.toBe('unchanged');
+  expect((await refreshDependencyLexicon(root)).outcome).toBe('unchanged');
 
   const index = join(root, 'packages/app/node_modules/alpha/index.d.ts');
   writeFileSync(index, 'export declare function one(): void;\nexport declare function two(): void;\n');
   utimesSync(index, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(false);
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(true);
+  expect((await refreshDependencyLexicon(root)).outcome).not.toBe('unchanged');
+  expect((await refreshDependencyLexicon(root)).outcome).toBe('unchanged');
 
   // `beta` is declared and was never installed; installing it adds a directory, not a file the lexicon read.
   put(root, kit('beta', 'export declare function bee(): void;\n'));
   const installed = await refreshDependencyLexicon(root);
-  expect(installed.unchanged).toBe(false);
+  expect(installed.outcome).not.toBe('unchanged');
   expect(installed.unavailable).toBeLessThan(first.unavailable);
-  expect((await refreshDependencyLexicon(root)).unchanged).toBe(true);
+  expect((await refreshDependencyLexicon(root)).outcome).toBe('unchanged');
 });

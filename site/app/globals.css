@@ -553,28 +553,14 @@ html {
   scrollbar-color: #383e41 transparent;
 }
 
-.mermaid-canvas > div {
-  width: max-content;
-  min-width: 100%;
-}
-
 .mermaid-canvas svg {
   display: block;
-  max-width: none;
+  width: 100%;
+  max-width: 100%;
   height: auto;
   margin-inline: auto;
   /* A vertical chart centres its top tick label on the top edge. */
   overflow: visible;
-}
-
-.mermaid-canvas.is-fit > div {
-  width: 100%;
-  min-width: 0;
-}
-
-.mermaid-canvas.is-fit svg {
-  width: 100%;
-  max-width: 100%;
 }
 
 /* The placeholder only: a rendered label is a <p> too, sized in Inter. */
@@ -583,24 +569,6 @@ html {
   color: #8f8580;
   font-family: var(--font-mono);
   font-size: 0.72rem;
-}
-
-.mermaid-size-control {
-  margin-top: 0.65rem;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  color: #ff7651;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.mermaid-size-control:hover {
-  color: #ff9a7e;
 }
 
 @media (max-width: 639px) {

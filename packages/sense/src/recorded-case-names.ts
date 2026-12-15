@@ -11,6 +11,7 @@
 // compass: variance-authority.reach
 
 import { readFileSync } from 'node:fs';
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import { eachSuiteCases, type SuiteCases } from './suite-cases.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
 
@@ -26,6 +27,15 @@ export type RecordedCaseNames = SuiteCases<{ readonly cases: readonly RecordedCa
 /** Every case each suite's nearest record holds, one answer to a suite. */
 export function recordedCaseNames(root: string): readonly RecordedCaseNames[] {
   return eachSuiteCases(root, (recording) => ({
-    cases: decodeExecutionTests(readFileSync(recording)).map(({ file, name }) => ({ file, name })),
+    cases: casesOf(readFileSync(recording)),
   }));
+}
+
+/** The names of the cases declared in `file` that any of `records` holds, once each in code-unit order: how the record spells each, `<describe> > <title>` for a case inside a `describe`. */
+export function recordedNames(records: readonly Uint8Array[], file: string): readonly string[] {
+  return [...new Set(records.flatMap((record) => casesOf(record).filter((one) => one.file === file).map((one) => one.name)))].sort(codeUnitOrder);
+}
+
+function casesOf(record: Uint8Array): readonly RecordedCaseName[] {
+  return decodeExecutionTests(record).map(({ file, name }) => ({ file, name }));
 }

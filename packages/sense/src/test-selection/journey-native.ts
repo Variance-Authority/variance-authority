@@ -23,6 +23,7 @@ import { EDGE_KINDS, RUNTIME_EDGES, type Relations } from '@variance-authority/c
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native } from '../addon.js';
 import type { NativeJourneyChange, NativeJourneyGraph } from '../native-journey.js';
+import type { NativeScopeAsk, NativeScopeRead } from '../native-scope.js';
 import { declaredBehindFiles } from './declared.js';
 import type { LineRange } from './diff-lines.js';
 import { declaredReach, dependsReaders, type JourneySelectionOptions } from './execution-select.js';
@@ -140,6 +141,20 @@ export async function projectJourneyFile(
     })),
   };
   return { index, files: [...projected.files].sort(codeUnitOrder) };
+}
+
+/**
+ * The folders' functions as `scopeFunctions` read them where the record is, longest first and cut: what crosses is
+ * the rows shown and the counts. Says why not when no addon with the reader loaded, or a record is not in the
+ * journey spelling it opens: the area is never listed in JavaScript instead.
+ */
+export async function readScope(ask: NativeScopeAsk): Promise<NativeScopeRead | { readonly unread: string }> {
+  const read = native()?.scopeFunctions;
+  if (read === undefined) return { unread: 'the native addon that reads a folder where its record is did not load' };
+  for (const record of ask.records) {
+    if ((await casesVersion(record)) !== SET_EXECUTION_FORMAT) return { unread: `the record at ${record} is not in the journey spelling a folder is read in; record the suite again` };
+  }
+  return read(ask);
 }
 
 export interface JourneyProjection {

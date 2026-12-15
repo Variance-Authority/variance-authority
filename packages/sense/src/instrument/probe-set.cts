@@ -36,7 +36,7 @@ function probeSet(
   flags: Uint8Array,
   base: number,
   passing: Uint8Array,
-  handing?: (region: number, names: string, ...values: unknown[]) => void,
+  handing?: (region: number, names: string, ...values: unknown[]) => unknown,
 ) {
   // Its own function, so that the gate stays small enough to inline at every
   // site: folded into it, the same logic measures slower at 16 regions and

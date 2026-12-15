@@ -17,7 +17,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -46,7 +46,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app (type only)
+packages/app/src/main.ts:1 — app (type only); used on lines 5, 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -70,7 +70,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -94,7 +94,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -118,7 +118,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -142,7 +142,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -150,6 +150,9 @@ Snapshot <masked>
 ## symbol --name Clock.now
 Clock.now
 a member of `Clock`, declared at packages/kit/src/clock.ts:4
+now(): number;
+The time now, in milliseconds.
+
 `variance-authority-help uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.
 Snapshot <masked>
 
@@ -161,16 +164,21 @@ Member declarations:
 
 packages/kit/src/clock.ts:4 — Clock
 
-No line uses `now` through a value whose type is written as `Clock` at packages/kit/src/clock.ts:4.
+`Clock.now`, declared at packages/kit/src/clock.ts:4, is used in 1 place:
+
+packages/app/src/main.ts:6 — app, read
 
 An implementation of `Clock.now` that takes its type from where it goes — an argument, a property, a returned value — writes no type on its line and is not listed: TypeScript's language service's go-to-implementation on packages/kit/src/clock.ts:4 names it.
-A use is listed here only where its line writes the value's type. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
+A use is listed here only where the value's type is written, on its line or on the value's declaration. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
 Ask TypeScript for those: its language service's find-references on `Clock.now` at packages/kit/src/clock.ts:4.
 Snapshot <masked>
 
 ## symbol --name Shape.area
 Shape.area
 a member of `Shape`, declared at packages/kit/src/shape.ts:4
+area(): number {
+The area the figure covers.
+
 `variance-authority-help uses` names the lines that use it through a value written as its container, and the declaration to ask its language's find-references about for the rest.
 Snapshot <masked>
 
@@ -185,7 +193,7 @@ packages/kit/src/shape.ts:4 — Shape
 No line uses `area` through a value whose type is written as `Shape` at packages/kit/src/shape.ts:4.
 
 An implementation of `Shape.area` that takes its type from where it goes — an argument, a property, a returned value — writes no type on its line and is not listed: TypeScript's language service's go-to-implementation on packages/kit/src/shape.ts:4 names it.
-A use is listed here only where its line writes the value's type. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
+A use is listed here only where the value's type is written, on its line or on the value's declaration. A use through an inferred value, a generic, a subtype by `extends`, a JSX attribute, a utility type or an inline type literal is not: which type a value has is a type checker's answer, and none runs here.
 Ask TypeScript for those: its language service's find-references on `Shape.area` at packages/kit/src/shape.ts:4.
 Snapshot <masked>
 
@@ -220,7 +228,7 @@ Path order; `--from` sorts nearest first.
 
 Source, from other packages:
 
-packages/app/src/main.ts:1 — app
+packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
 Snapshot <masked>
@@ -263,6 +271,7 @@ Next: `variance-authority-help symbol --name Clock --package kit`
 Snapshot <masked>
 
 ## packages
+Published entries, one row per import specifier:
 app — 1 name, 0 imported elsewhere, 1 documented
 kit — 6 names, 6 imported elsewhere, 4 documented
 kit/extra — 1 name, 1 imported elsewhere, 1 documented

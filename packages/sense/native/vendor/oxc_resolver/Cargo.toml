@@ -11,9 +11,12 @@
 
 [package]
 # Vendored from crates.io oxc_resolver 11.24.3 by `packages/sense/native/Cargo.toml`'s
-# `[patch.crates-io]`; the only change is in `src/tsconfig.rs` and
-# `src/cache/cache_impl.rs` (a shared `paths` map), and the upstream tests,
-# which need fixtures the published crate does not ship, are left out.
+# `[patch.crates-io]`; `src/tsconfig.rs` and `src/cache/cache_impl.rs` share
+# a `paths` map and expose its candidates separately from `baseUrl`.
+# Package-map resolution can report an active blocked target separately from
+# unmatched conditions, and the `AvailablePackageTarget` restriction lets an
+# active declaration give way to an executable. The upstream tests need fixtures
+# absent from the published crate and are left out.
 edition = "2024"
 rust-version = "1.95.0"
 name = "oxc_resolver"

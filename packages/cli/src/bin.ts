@@ -74,9 +74,17 @@ export async function main(
       const { runCargo } = await import('./commands/cargo.js');
       return await runCargo(parsed);
     }
+    if (parsed.command === 'python') {
+      const { runPython } = await import('./commands/python.js');
+      return await runPython(parsed);
+    }
     if (parsed.command === 'janus') {
       const { runJanus } = await import('./commands/janus.js');
       return await runJanus(parsed, streams);
+    }
+    if (parsed.command === 'proves') {
+      const { runProves } = await import('./commands/proves.js');
+      return await runProves(parsed, streams);
     }
     // Loaded here and not above: the version and the help answer without a
     // command, and every module a command needs is a module they would wait on.
@@ -153,6 +161,10 @@ function isProgram(entry: string): boolean {
  */
 const entry = process.argv[1];
 if (entry !== undefined && isProgram(entry)) {
+  // Before the command runs, in this process and in each one it relaunches: a
+  // process past its memory limit stops itself, as `memory-ceiling.ts` says.
+  const { guardMemory } = await import('@variance-authority/sense/memory-ceiling');
+  guardMemory(['variance', ...process.argv.slice(2)].join(' '));
   process.exitCode = await main(process.argv.slice(2), {
     ...readerOf(process.stdout),
     err: (text) => process.stderr.write(text),

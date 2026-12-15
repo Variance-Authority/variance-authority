@@ -22,7 +22,7 @@
 // compass: variance-authority.reach.source-index
 
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promises';
+import { copyFile, link, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Digest } from '@variance-authority/core/format';
 import { digestPieces, sha256Hex } from './digest.js';
@@ -171,17 +171,24 @@ export async function carriedSourceIndex(chain: SourceIndexChain, size = SOURCE_
  * the bytes carry no chain, a segment or a piece is missing, or a segment is not
  * what its digest says. Whether the chain opens under this release is the
  * addon's to say.
+ *
+ * A segment the chain at `held` keeps under the same digest name, at the
+ * length the manifest names, is linked from there without reading it, and none
+ * of its pieces is asked for: a checkout whose merge base moved downloads only
+ * what the mainline wrote since its index was layered.
  */
 export async function placeSourceIndex(
   into: string,
   bytes: Uint8Array,
   piece: (name: string) => Promise<Uint8Array | undefined>,
+  held?: string,
 ): Promise<boolean> {
   const carried = carriedOf(bytes);
   const manifest = carried === undefined ? undefined : Buffer.from(carried.manifest, 'base64');
   const segments = manifest === undefined ? undefined : manifestOf(manifest);
   if (carried === undefined || manifest === undefined || segments === undefined || segments.length === 0) return false;
   for (const { digest, length } of segments) {
+    if (held !== undefined && await linkedSegment(segmentPath(held, digest), segmentPath(into, digest), length)) continue;
     const names = Object.hasOwn(carried.segments, digest) ? carried.segments[digest] : undefined;
     const pieces = names === undefined ? undefined : (async function* () {
       for (const name of names) yield await piece(name);
@@ -283,6 +290,18 @@ async function readPiece(at: Piece): Promise<Uint8Array> {
   }
 }
 
+/**
+ * Whether the segment at `from`, of `length` bytes, now stands at `file` too.
+ * Its digest is not checked: the addon names a segment by its digest and
+ * writes it whole, so the name and the length are trusted, as the addon trusts
+ * its own chain. Copied where the file system links nothing across.
+ */
+async function linkedSegment(from: string, file: string, length: number): Promise<boolean> {
+  if ((await stat(from).catch(() => undefined))?.size !== length) return false;
+  await mkdir(dirname(file), { recursive: true });
+  return link(from, file).catch(() => copyFile(from, file)).then(() => true, () => false);
+}
+
 /** One segment written from its pieces beside `file`, and moved there only once its length and digest are its own. */
 async function placeSegment(
   file: string,
@@ -321,10 +340,44 @@ async function placeSegment(
   return false;
 }
 
-/** Remove the chain at `path`, manifest and segments, and what a carry kept of its pieces. */
+/**
+ * The mainline's index the index at a path was last layered over: which
+ * mainline, the commit CI published it at, and the merge base the checkout
+ * last asked the share about, so a merge base CI has not published at yet is
+ * asked about once.
+ */
+export interface SourceIndexLayered {
+  readonly mainline: string;
+  readonly commit: string;
+  readonly base?: string;
+}
+
+function layeredPath(path: string): string {
+  return `${path}.mainline`;
+}
+
+/** What the index at `path` was last layered over, or undefined when no update started it from a fetched index, or the record does not read. */
+export async function sourceIndexLayered(path: string): Promise<SourceIndexLayered | undefined> {
+  try {
+    const kept = JSON.parse(await readFile(layeredPath(path), 'utf8')) as Partial<SourceIndexLayered>;
+    if (typeof kept.mainline !== 'string' || typeof kept.commit !== 'string') return undefined;
+    return { mainline: kept.mainline, commit: kept.commit, ...(typeof kept.base === 'string' ? { base: kept.base } : {}) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keep `layered` as what the index at `path` is layered over, or forget it: a write that fails leaves the next update to ask again. */
+export async function keepSourceIndexLayered(path: string, layered: SourceIndexLayered | undefined): Promise<void> {
+  if (layered === undefined) await rm(layeredPath(path), { force: true }).catch(() => undefined);
+  else await writeCoverageBytes(layeredPath(path), Buffer.from(JSON.stringify(layered), 'utf8')).catch(() => undefined);
+}
+
+/** Remove the chain at `path`, manifest and segments, what a carry kept of its pieces, and what it was layered over. */
 export async function dropSourceIndex(path: string): Promise<void> {
   await rm(path, { force: true });
   await rm(piecesPath(path), { force: true });
+  await rm(layeredPath(path), { force: true });
   await rm(segmentDirectory(path), { recursive: true, force: true });
 }
 

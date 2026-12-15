@@ -5,22 +5,19 @@ import type { VantageReading } from '@variance-authority/vantage/attach';
 import type { Unknown } from '../args.js';
 import type { Crossing } from '../ask-args.js';
 import { OperatorError } from '../exit.js';
-import { readClaims } from './adjudicate.js';
-import { argumentsOf, ignored, inputFor, invocationOf, questionFor, unasked, wordless, type Question } from './asking.js';
+import { argumentsOf, ignored, inputFor, invocationOf, questionFor, wordless, type Question } from './asking.js';
 import { foundNothingAnswer, readWorkspaceForAnswer, refusalFooter, snapshotLine, unopenedLine } from '@variance-authority/help';
 import { containment, discover, intersection, RECORDED, search, type Help } from '@variance-authority/help/tools';
 import { asOneQuestion } from '@variance-authority/sense';
 import type { Taint } from '@variance-authority/sense/taint';
 import { repositoryRoot } from '@variance-authority/sense/test-selection';
 import { cutFor, verbOf, type CostsSubject, type Reviewed, type ReviewTool, type Tool, type Tree } from '@variance-authority/mcp/tools';
-import { flagged, type Flagged } from './ask-flagged.js';
+import { flagged, unasked, type Flagged } from './ask-flagged.js';
 import { intersectionInput } from './ask-intersection.js';
 import { ASKED, record, recorded } from './ask-previous.js';
 import { questions } from './ask-questions.js';
-import { type Answering, containmentSource, discoverSource, intersectionSource, readChanged, readSource, readTaint, rootedSource, searchSource, wholeSource } from './ask-source.js';
-import { readingFor } from './report-source.js';
+import { type Answering, discoverSource, GIT_READERS, intersectionSource, readChanged, readSource, readTaint, rootedSource, searchSource, wholeSource } from './ask-source.js';
 import type { Here } from './share.js';
-import { readVantage } from './watch.js';
 
 /**
  * `variance ask` — every answer `variance serve` gives an agent, with no agent
@@ -82,7 +79,7 @@ import { readVantage } from './watch.js';
  */
 
 export interface AskRequest extends Crossing {
-  /** The question. Absent asks for the list of them, which is the MCP handshake. */
+  /** The question. Absent lists them only when no question arguments are supplied. */
   readonly question?: string;
   /** The flags no question takes, each answered past and named beside the answer. */
   readonly unknown?: readonly Unknown[];
@@ -100,11 +97,17 @@ export interface AskRequest extends Crossing {
   /** `--build <id>`: a review build, for the questions about what reviewers decided and flagged. */
   readonly build?: string;
   readonly file?: string;
+  /** The importing file whose binding use lines to read. */
+  readonly consumer?: string;
   readonly files?: readonly string[];
   /** `--area <id>`: the page of the code map `orient` prints. */
   readonly area?: string;
+  /** `--roles <folder>`: what each file under it is for, as `orient` reads the code map's roles. */
+  readonly roles?: string;
   /** `--declarations`: expand external dependency declarations for `orient --files`. */
   readonly declarations?: boolean;
+  /** `--budget <tokens|none>`: override the default source-answer limit for `orient` line requests. */
+  readonly budget?: number | 'none';
   /** `--name <name>`, `--package <name>`, `--subpath <subpath>`: what the source questions take. */
   readonly name?: string;
   /** `--line <file>:<line>`: the line `symbol` orders the declarations by. */
@@ -112,6 +115,7 @@ export interface AskRequest extends Crossing {
   readonly package?: string;
   readonly subpath?: string;
   readonly query?: string;
+  readonly map?: string;
   /** The relation flags: the words naming what the thing sits by. At most one. */
   readonly under?: string;
   readonly above?: string;
@@ -129,11 +133,11 @@ export interface AskRequest extends Crossing {
   readonly changedFile?: string;
   /** An addition-only Sense taint table for declarative module edges. */
   readonly taintFile?: string;
-  /** `--story`: what each execution's functions were handed, for `ran`. */
+  /** `--story`: when each execution's functions ran and what they were handed, for `ran`. */
   readonly story?: boolean;
   /** `--over <time>`: only the cases that ran at least that long. */
   readonly over?: string;
-  /** `--after <date>`: the first day `containment` counts, as `YYYY-MM-DD`. */
+  /** `--after <date>|<span>`: the first day `containment` and `landed` count, a date as `YYYY-MM-DD` or a span back from today such as `1w`. */
   readonly after?: string;
   readonly limit?: number;
   /** Rows a paged question skips. */
@@ -192,7 +196,7 @@ export interface Sourced {
 /** One question, answered from the artifact or the watcher. Never re-runs and never renders. */
 export async function ask(request: AskRequest): Promise<string> {
   if (request.question === undefined) {
-    unasked(request.unknown ?? [], ignoring(request));
+    unasked(request);
     return questions();
   }
 
@@ -268,7 +272,7 @@ export async function askSource(request: SourceRequest): Promise<string> {
   // A question answers from the generation `variance index` published, at any
   // age and whatever was edited since: the one who edited knows it, and runs
   // `variance index`. Only a changed-file list or a taint, which ask for a new
-  // generation by name, has one made; every other answer says it was not compared.
+  // generation by name, has one made; no other answer is compared with the checkout.
   const named = changed !== undefined || taints !== undefined;
   const reading: SourceReadOptions = {
     ...(changed === undefined ? {} : { changed }),
@@ -309,12 +313,13 @@ async function sourceAnswering(request: SourceRequest, tool: Tool<Help>, input: 
   // value, which is most of what a large repository's question costs. The
   // answer is the tool's, over the same generation.
   const rooted = RECORDED.find((one) => one.name === tool.name);
+  const git = GIT_READERS[tool.name];
   return request.source !== undefined ? await wholeSource(request.source, tool, input, reading)
     : tool.name === search.name ? await searchSource(process.cwd(), input, reading)
     : tool.name === discover.name ? await discoverSource(process.cwd(), input, reading)
     : tool.name === intersection.name ? await intersectionSource(process.cwd(), input, reading)
     : rooted !== undefined ? rootedSource(rooted, process.cwd(), input)
-    : tool.name === containment.name ? containmentSource(process.cwd(), input)
+    : git !== undefined ? await git(process.cwd(), input)
     : await wholeSource(readSource, tool, input, reading);
 }
 
@@ -351,7 +356,7 @@ async function live(
 ): Promise<string> {
   // The watcher rotates its own previous reading as it hands this one over, so
   // there is nothing to record here and nothing left behind when this exits.
-  const reading = await (request.look ?? readVantage)(at);
+  const reading = await (request.look ?? (await import('./watch.js')).readVantage)(at);
   // `file` is a path, and a terminal, unlike the watcher, has a directory `./x` is read from.
   const file = input['file'];
   const asked = typeof file === 'string' && file !== '' ? { ...input, file: resolve(file) } : input;
@@ -375,7 +380,7 @@ async function finished(
 
   // Read first: a report fetched from the share keeps its subject beside the
   // fetched copy, never beside `config.report`, where it would outlive nothing.
-  const { report, path, says } = await readingFor(request, input);
+  const { report, path, says } = await (await import('./report-source.js')).readingFor(request, input);
   const asked = join(dirname(path), ASKED);
   const previous = await recorded(asked);
   // A path is a fact about a tree, and this is the one side of the product that
@@ -455,7 +460,7 @@ async function inputFrom(
       // takes it: elsewhere it is a flag answered past, and its path is never read.
       claims: request.claims === undefined || !argumentsOf(question.tool).some((argument) => argument.property === 'claims')
         ? request.claims
-        : await readClaims(request.claims),
+        : await (await import('./adjudicate.js')).readClaims(request.claims),
     },
     ignore,
     request.unknown,

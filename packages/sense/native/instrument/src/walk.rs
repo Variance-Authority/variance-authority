@@ -14,9 +14,10 @@
 //! that visits the same nodes in another order is a different recording, not a
 //! faster one.
 //!
-//! What each decision opens is in `walk_decisions.rs`, and how a region is
+//! What each decision opens is in `walk_decisions.rs`, how a region is
 //! named — its step label, its scope, and the name it takes from where it is
-//! written — is in `walk_names.rs`.
+//! written — is in `walk_names.rs`, and what a function's entry opens and hands
+//! over is in `walk_entry.rs`.
 //!
 //! ## Nothing is re-printed
 //!
@@ -42,24 +43,6 @@
 //! ownership and digests are the ordinary walk's, computed over the regions that
 //! are left, so a function keeps the address it has under the full walk.
 //!
-//! ## Functions that leave the realm
-//!
-//! A function the module hands to a page as text — `crossing.rs` finds them
-//! before the descent starts — is entered for its name and left at once: it
-//! takes its anonymous number, so every function after it keeps its address,
-//! and opens no region, so its text is the enclosing region's and carries no
-//! probe into a realm that has no `__va`.
-//!
-//! A declaration is the exception to the enclosing region. It is hoisted: it
-//! exists from the moment its block is entered, and can be handed over before
-//! a branch that leaves, so its text, written after that branch, is in a
-//! continuation the test that left never reached. Such a declaration opens the
-//! region it would have as a function, owned by the region its block is
-//! entered with and probed where the block's statements start, ahead of
-//! anything that can leave. Nothing is placed in its text. Every case of a
-//! `switch` is one block, so a declaration under any case is charged to the
-//! region the `switch` is reached in, and probed in its discriminant.
-//!
 //! ## Offsets
 //!
 //! Offsets are UTF-8 bytes throughout. Every offset is a node boundary, so the
@@ -71,58 +54,30 @@ use std::fmt::Write;
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
-use oxc_span::{GetSpan, Span};
+use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 
+#[path = "walk_block.rs"]
+mod block;
 #[path = "walk_capture.rs"]
 pub mod capture;
 #[path = "walk_decisions.rs"]
 mod decisions;
+#[path = "walk_entry.rs"]
+mod entry;
+#[path = "walk_guarded.rs"]
+pub mod guarded;
 #[path = "walk_hoisted.rs"]
 mod hoisted;
+#[path = "walk_reads.rs"]
+pub(crate) mod reads;
 #[path = "walk_names.rs"]
 mod names;
 #[path = "walk_params.rs"]
 mod params;
 
-/// What kind of region a block is, named for the construct that opens it.
-/// `kind_name` spells each as `BlockKind` in `spliced.ts` does.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    /// A module's top level.
-    Module = 0,
-    /// A function body, from its parameters.
-    Function = 1,
-    /// An `if`'s `then` or `else`, a missing `else` included.
-    Branch = 2,
-    /// The statements after an `if`, `switch`, loop or `try`.
-    Continuation = 3,
-    /// Where an `await` returns.
-    Resume = 4,
-    /// A loop body.
-    Loop = 5,
-    /// A `switch` clause, `default` included, a missing one written in.
-    Case = 6,
-    /// A `catch` clause or a `finally` block.
-    Handler = 7,
-}
-
-pub struct Block {
-    pub kind: Kind,
-    pub owner: Option<u32>,
-    pub name: String,
-    pub path: String,
-    pub start: u32,
-    pub end: u32,
-}
-
-/// One insertion: the offset, and the range of `Walker::texts` it inserts.
-#[derive(Clone, Copy)]
-pub struct Edit {
-    pub at: u32,
-    pub from: u32,
-    pub to: u32,
-}
+pub use block::{Block, Edit, Guard, Kind};
+use names::Scope;
 
 /// What a function's region is laid over.
 #[derive(Clone, Copy)]
@@ -132,19 +87,7 @@ enum Body<'b, 'a> {
     Expression(&'b Expression<'a>),
 }
 
-struct Scope {
-    name: String,
-    counts: HashMap<String, u32>,
-    anon: u32,
-}
-
-impl Scope {
-    fn new(name: String) -> Self {
-        Self { name, counts: HashMap::new(), anon: 0 }
-    }
-}
-
-pub struct Walker {
+pub struct Walker<'p> {
     entries: bool,
     /// The functions whose text leaves this realm, by span: `crossing.rs`.
     crossing: HashSet<(u32, u32)>,
@@ -155,17 +98,30 @@ pub struct Walker {
     path: String,
     owner: u32,
     hint: Option<String>,
+    /// The name a variable declaration binds the function or arrow it starts with to, by where that function starts.
+    bound: Option<(u32, String)>,
     /// The crossing declaration the statement being walked is, when control can skip its text.
     declared: Option<hoisted::Declared>,
     /// The slot a `switch` hands the case it walks next: every case is its block.
     cased: Option<hoisted::Slot>,
+    /// Each guard's subject that no parameter holds, by span, with the region it is noted under and its site, the
+    /// name and the authored line: `walk_capture.rs`' `passing`.
+    passing: HashMap<(u32, u32), (u32, String)>,
+    /// Every site a subject passes through for.
+    pub(crate) sites: std::collections::HashSet<String>,
+    /// The sites the authored text's own walk passes through, when this text is a transform of it: a subject a
+    /// compiler wrote, or one the authored text holds in a parameter, is at no guard the reader finds, so nothing
+    /// passes through for it.
+    pub authored: Option<std::collections::HashSet<String>>,
+    /// What a guard's subject needs to pass through the tap: none for a walk that only cuts regions.
+    through: Option<reads::Through<'p>>,
     /// The authored regions each region of this text fires, when the text is a
-    /// project's transform of the file the regions were cut from: `place.rs`.
-    pub fires: Option<Vec<Vec<u32>>>,
+    /// project's transform of the file the regions were cut from: `fires.rs`.
+    pub fires: Option<crate::fires::Fires>,
 }
 
-impl Walker {
-    pub fn new(entries: bool, crossing: HashSet<(u32, u32)>) -> Self {
+impl<'p> Walker<'p> {
+    pub(crate) fn new(entries: bool, crossing: HashSet<(u32, u32)>, through: Option<reads::Through<'p>>) -> Self {
         Self {
             entries,
             crossing,
@@ -176,8 +132,13 @@ impl Walker {
             path: String::new(),
             owner: 0,
             hint: None,
+            bound: None,
             declared: None,
             cased: None,
+            passing: HashMap::new(),
+            through,
+            authored: None,
+            sites: std::collections::HashSet::new(),
             fires: None,
         }
     }
@@ -185,7 +146,7 @@ impl Walker {
     pub fn open(&mut self, kind: Kind, path: &str, start: u32, end: u32, owner: Option<u32>) -> u32 {
         let ordinal = self.blocks.len() as u32;
         let name = self.scope().name.clone();
-        self.blocks.push(Block { kind, owner, name, path: path.to_string(), start, end });
+        self.blocks.push(Block { kind, owner, name, path: path.to_string(), start, end, guard: None });
         ordinal
     }
 
@@ -282,101 +243,32 @@ impl Walker {
         }
     }
 
-    /// A statement that becomes a region: entered, visited inside it, closed.
-    fn region(&mut self, body: &Statement, kind: Kind, path: &str) {
+    /// A statement that becomes a region: entered, visited inside it, closed. Returns its ordinal.
+    fn region(&mut self, body: &Statement, kind: Kind, path: &str) -> u32 {
         let span = body.span();
         let block = matches!(body, Statement::BlockStatement(_));
         let (ordinal, closer) = self.enter((span.start, span.end), block, kind, path);
         self.at(path, ordinal, |w| w.statement(body));
         self.close(closer);
-    }
-
-    /// A function: a new name scope, a fresh path, and a region from its parameters to its end.
-    ///
-    /// A parameter is the function's, not the scope's that declares it: its
-    /// default is evaluated on every call, and a parameter added to read in the
-    /// body changes what the function does and nothing its declarer does. So the
-    /// region opens before the parameters are walked, and a function in a default
-    /// value is owned by the function whose parameter it is. The probe stands in
-    /// the body, unless binding a parameter can throw: then it stands in front of
-    /// that parameter, by the rewrite `walk_params.rs` describes, because a
-    /// call that throws while binding has arrived.
-    ///
-    /// A function whose text leaves this realm holds nothing: its text, nested
-    /// functions and all, is the enclosing region's, unless it is a declaration
-    /// in a continuation or a case, which opens a region with nothing in it. It still
-    /// takes its name, so every other function keeps the address it would have.
-    fn entered(&mut self, span: Span, own: Option<String>, params: &FormalParameters, body: Body, arrow: bool, generator: bool) {
-        let hint = self.hint.take();
-        self.named(own.or(hint));
-        let end = match body {
-            // A TypeScript overload signature or an `abstract` method has no body at all.
-            Body::None => None,
-            Body::Block(body) => Some(body.span.end),
-            Body::Expression(expression) => Some(expression.span().end),
-        };
-        if self.crossing.contains(&(span.start, span.end)) {
-            if let (Some(declared), Some(end)) = (self.declared.take_if(|it| it.span == (span.start, span.end)), end) {
-                self.hoisted(declared.slot, params.span.start, end);
-            }
-            self.scopes.pop();
-            return;
-        }
-        let owner = self.owner;
-
-        let Some(end) = end else {
-            self.at("", owner, |w| w.visit_formal_parameters(params));
-            self.scopes.pop();
-            return;
-        };
-
-        let entry = self.at("", owner, |w| w.open(Kind::Function, "entry", params.span.start, end, Some(owner)));
-        let plan = params::plan(params, &self.probe(entry), arrow);
-        let handed = if generator { None } else { capture::call(entry, &capture::parameters(params)) };
-        self.at("", entry, |w| {
-            for (at, text) in plan.iter().flat_map(|plan| &plan.before) {
-                w.push(*at, format_args!("{text}"));
-            }
-            w.visit_formal_parameters(params);
-            if let Some(plan) = &plan {
-                w.push(plan.close, format_args!("}}"));
-            }
-            let body_probe = plan.is_none();
-            match body {
-                Body::None => {}
-                Body::Block(body) => {
-                    if body_probe {
-                        w.hit(body.span.start + 1, entry);
-                    }
-                    // After the body's directives, so `"use strict"` stays one;
-                    // the `;` ends a directive written without its own.
-                    match (&handed, body.directives.last()) {
-                        (Some(handed), None) => w.push(body.span.start + 1, format_args!("{handed};")),
-                        (Some(handed), Some(last)) => w.push(last.span.end, format_args!(";{handed};")),
-                        (None, _) => {}
-                    }
-                    w.list(&body.statements, "", entry);
-                }
-                Body::Expression(expression) if !body_probe && handed.is_none() => w.visit_expression(expression),
-                Body::Expression(expression) => {
-                    // `(n) => n * 2` becomes `(n) => (probe, handed, n * 2)`.
-                    let span = expression.span();
-                    let probe = if body_probe { format!("{},", w.probe(entry)) } else { String::new() };
-                    let handed = handed.as_ref().map_or(String::new(), |handed| format!("{handed},"));
-                    w.push(span.start, format_args!("({probe}{handed}"));
-                    w.visit_expression(expression);
-                    w.push(span.end, format_args!(")"));
-                }
-            }
-        });
-
-        self.scopes.pop();
+        ordinal
     }
 }
 
-impl<'a> Visit<'a> for Walker {
+impl<'a> Visit<'a> for Walker<'_> {
     fn visit_statement(&mut self, it: &Statement<'a>) {
         self.statement(it);
+    }
+
+    /// A guard's subject no parameter holds passes through the tap, wrapped whole, so it is evaluated once, where it stood.
+    fn visit_expression(&mut self, it: &Expression<'a>) {
+        let span = it.span();
+        let Some((region, site)) = self.passing.remove(&(span.start, span.end)) else {
+            return walk::walk_expression(self, it);
+        };
+        let open = capture::passing(region, &site);
+        self.push(span.start, format_args!("{open}"));
+        walk::walk_expression(self, it);
+        self.push(span.end, format_args!(")"));
     }
 
     fn visit_block_statement(&mut self, it: &BlockStatement<'a>) {
@@ -401,6 +293,14 @@ impl<'a> Visit<'a> for Walker {
         self.push(it.span.start, format_args!("{open}"));
         walk::walk_await_expression(self, it);
         self.push(it.span.end, format_args!("{close}"));
+    }
+
+    fn visit_return_statement(&mut self, it: &ReturnStatement<'a>) {
+        self.result(it.argument.as_ref(), '<');
+    }
+
+    fn visit_throw_statement(&mut self, it: &ThrowStatement<'a>) {
+        self.result(Some(&it.argument), '!');
     }
 
     fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
@@ -436,6 +336,7 @@ impl<'a> Visit<'a> for Walker {
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
         self.visit_binding_pattern(&it.id);
         if let Some(init) = &it.init {
+            self.bind(&it.id, init);
             self.hint_for(init, |_| match &it.id {
                 BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
                 _ => None,

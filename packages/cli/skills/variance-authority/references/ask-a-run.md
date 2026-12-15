@@ -1,12 +1,10 @@
 # Ask a finished run
 
-`variance ask` answers from the report the last run wrote, at the config's
-`report` path (default `.variance/report.json`, resolved against the config
-file's directory). When that file is absent, it reads the shared report instead
-— your branch's line, then the mainline's — and the answer names where it read.
-It needs no server, no MCP client and no connection. Each answer is the text an
-MCP client gets from the same function, and it is text only: `--format json` is
-refused on every question but `search`.
+For a local run, start with the configured `report` path, normally
+`.variance/report.json` relative to the config file. If absent, `ask` can
+read a shared report from the branch or mainline. Check the origin the
+answer names. Local report queries need no MCP client. A remote share
+or a question about deployed review decisions requires a connection.
 
 ## Check before the first question
 
@@ -17,19 +15,21 @@ refused on every question but `search`.
    `--to` read the source tree in the working directory, not the report, and
    are refused when no source tree was read. `summary` names the commit the
    run's index stands at and how many files differ from it.
-3. **The build kept `file:line`.** A production build strips the line, and a
-   build with owner links stripped has an empty `createdBy` everywhere. Both
-   make `locate` and `describe` less precise without failing.
-4. **Retention is not `ephemeral`** if the run must stay answerable after the
-   process that made it. An ephemeral run answers while its report file exists,
-   and keeps no images.
+3. **Attribution has the required detail.** Component names can be
+   available without exact source coordinates. A production build may
+   need explicit JSX instrumentation to preserve those coordinates.
+4. **The report was retained.** Even an ephemeral comparison can be
+   queried while its report exists. It has no approved baseline images.
 5. **The suite is React** if you need update initiators or `createdBy`.
 
 `variance ask` with no question lists every question and its flags.
 
 ## Ask `summary`, then `changes`
 
-These two are unconditional, in this order.
+If you made the edit and intend to check your claims, [write the claims
+file](#declare-before-you-read-the-claims-file) before reading either
+answer. Then ask `summary` to check the run and `changes` to group its
+differences.
 
 **`summary`** gives verdict counts, the subjects that need attention, and the
 subjects that were not observed at all. Unobserved is not unchanged. Its shape
@@ -60,12 +60,11 @@ subjects it covers listed beneath it. A first run that makes every subject
 `new` reads as one line, `[new] 4697 subjects: …`, not as four thousand copies
 of it.
 
-**`changes`** groups changed subjects into distinct changes: a token edit that
-touches forty stories is one change, not forty. Ask it before any question about
-one subject, because it decides how many of the remaining questions are worth
-asking. Each change names the component, its `file:line`, how many subjects it
-changed, and the `variance accept --shape` digest that settles it.
-`--component <name>` keeps the changes attributed to that component:
+**`changes`** groups subjects by shared differences. A group can name
+a component and source line when those were captured. Use a fingerprint
+to inspect a selection. It does not prove that the whole change is
+covered or that any subject was accepted. `--component <name>` keeps
+changes attributed to that component.
 
 ```
 3 subject(s) changed, and they are 3 distinct change(s) — 2 of which can be decided in one action
@@ -120,12 +119,52 @@ Button
 - **`concerns --build <id>` or `--subject <id>` — before changing a render a
   reviewer flagged, or proposing its baseline.** What reviewers suspect without
   having decided: each concern's title, its state (`open`, `investigating`,
-  `resolved`), the region and component it is about, what the reviewer pointed
+  `resolved`, or `noted` for a remark that asks for nothing), the region and component it is about, what the reviewer pointed
   at, and every step since with its note and hypothesis. `--build` reads the
   concerns on every subject that build showed, whichever build raised them, and
   counts them by state; `--state open` keeps the ones nobody has picked up. It
   reads the same deployment with the same share token as `decisions`, so nothing
   you ask here raises, moves or resolves a concern.
+
+## The pictures a run leaves
+
+No question prints a picture. Each observation in the report lists the ones
+the run kept under `images`, as paths relative to the report: take the paths from there
+rather than build a file name, because a long subject id is cut and suffixed
+with a digest. A subject in `notObserved` has none. Locally they sit in
+`images/` beside the report, or the config's `images` directory. In CI they
+are wherever the workflow put them:
+
+- **An artifact,** if the workflow uploads the action's `report` and `images`
+  outputs: find it with `gh run view <run-id>`, then
+  `gh run download <run-id> --name <artifact> --dir <empty dir>`.
+- **A git ref,** when the action's `image-ref-prefix` is set and it commented
+  on a pull request with a change to show: each subject's
+  `change`, or its `before` and `after` where it has none, at
+  `<prefix>/<project>/images/<head branch>`. It is outside `refs/heads/`, so
+  fetch it by name: `git fetch origin <ref>`, then read the files at
+  `FETCH_HEAD`. A run with nothing to show pushes nothing, so the ref may hold
+  an earlier run's pictures.
+- **One HTML page** with the pictures inside, the `variance-report-<project>.html`
+  artifact, when the action's `report-page` is set.
+
+| Key | Ends in | What it is |
+| --- | --- | --- |
+| `change` | `.change.png` | the changed regions cut out, before beside after, the change marked. Show a person this one first |
+| `before` | `.before.webp` or `.before.png` | the baseline, in the format its store kept it: WebP once accepted, PNG if accepted before kept images became WebP |
+| `after` | `.after.png` | this run's capture |
+| `diff` | `.diff.png` | the after page dimmed, the differing pixels in red |
+| `record` | `.after.json` | the capture's sidecar: document digest, component hashes, accessibility tree; never an image |
+
+Use only the keys present on the observation. A first capture lacks
+`before` and `diff`. A zero-pixel subject can have a record alone.
+An `unchanged` verdict does not guarantee any particular file exists.
+
+`ignored` means policy absorbed a difference. Inspect the available
+pictures and the rule before relying on it. A CLI run can exit `0` with
+a `new` subject still awaiting review. Check for failed observations,
+unabsorbed instability, error diagnostics and missing `notObserved`
+before calling the run complete.
 
 ## `ask diff` has two subjects
 

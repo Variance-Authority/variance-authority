@@ -9,7 +9,7 @@
  * counts no attempts leaves the case without any.
  */
 
-import { recordedAttempt, retriedAttempts, triedAgain, type ObservedAttempt, type RecordedAttempt } from './attempts-record.js';
+import { recordedAttempt, type ObservedAttempt, type RecordedAttempt } from './attempts-record.js';
 import { caseKey, type CaseCoordinate } from './cases.js';
 import { reportedByCase, type FinishedFile } from './case-durations.js';
 
@@ -28,9 +28,9 @@ export function caseAttempts(files: readonly FinishedFile[], root: string): Case
 }
 
 /**
- * The rows of the cases a run recorded that `tried` reports more than one
- * attempt of, each joined to its case by the id `ids` gives it; `undefined`
- * when the run's report counted no attempts.
+ * The rows of every attempt `tried` reports of the cases a run recorded, one
+ * for a case the runner ran once, each joined to its case by the id `ids`
+ * gives it; `undefined` when the run's report counted no attempts.
  */
 export function triedAttempts(
   cases: readonly CaseCoordinate[],
@@ -38,8 +38,6 @@ export function triedAttempts(
   tried: CaseAttempts | undefined,
   root: string,
 ): readonly RecordedAttempt[] | undefined {
-  return tried === undefined ? undefined : retriedAttempts(cases.flatMap((held) => {
-    const attempts = tried(held.file, held.name, held.id) ?? [];
-    return triedAgain(attempts) ? attempts.map((one) => recordedAttempt(ids.get(caseKey(held))!, one, root)) : [];
-  }));
+  return tried === undefined ? undefined : cases.flatMap((held) =>
+    (tried(held.file, held.name, held.id) ?? []).map((one) => recordedAttempt(ids.get(caseKey(held))!, one, root)));
 }

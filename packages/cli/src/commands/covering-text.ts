@@ -31,6 +31,14 @@ import { frameText, ranText } from './covering-fresh-text.js';
 import type { Covering, CoveringFormat, CoveringTarget, StatedChange } from './covering.js';
 
 /**
+ * The answer as JSON, without each region's `address`: the key `grow` joins one region across records by,
+ * internal to the case index and spelled with NUL separators, so no reader of covering is handed it.
+ */
+export function coveringJson(answer: object): string {
+  return `${JSON.stringify(answer, (key, value: unknown) => (key === 'address' ? undefined : value), 2)}\n`;
+}
+
+/**
  * Say the answer in the shape the caller asked for.
  *
  * @param now The clock the answer is dated against, in ms.
@@ -41,7 +49,7 @@ import type { Covering, CoveringFormat, CoveringTarget, StatedChange } from './c
  */
 export function formatCovering(answer: Covering, format: CoveringFormat, now: number, page: Page = FIRST_PAGE, asked?: readonly string[]): string {
   if (format === 'refs') return formatCoveringRefs(answer);
-  if (format === 'json') return `${JSON.stringify(answer, undefined, 2)}\n`;
+  if (format === 'json') return coveringJson(answer);
   const { lines, next } = coveringText(answer, now, page, asked);
   return `${[...lines, ...next].join('\n')}\n`;
 }
@@ -273,7 +281,7 @@ function staleText(answer: Covering, paging: Paging): Paged {
  */
 function wholeFile(answer: Covering, ranges: readonly CoveringRange[], paging: Paging): Paged {
   const file = answer.file ?? '';
-  if (ranges.length === 0) return whole(`No line of ${file} is recorded in ${answer.from}.`);
+  if (ranges.length === 0) return whole(`No line of ${file} is recorded.`);
   const named = new Map(calledInto(ranges).map((test) => [test.id, test] as const));
   // A case that reached the file only while its own file imported the module is counted, not named: on a module
   // every test file imports, those are most of the suite, and say who imports the file rather than who runs it.
@@ -388,14 +396,14 @@ export function narrowedText(answer: Covering): readonly string[] {
  *
  * The words live in `@variance-authority/sense/test-selection` beside
  * `coveringChange`. All this adds is what only the CLI can state: the ref the
- * diff was taken against, the file the index was read from and the commit it
- * stands at.
+ * diff was taken against, that an index was read, and the commit it stands at.
  */
 function sinceText(answer: Covering, changed: readonly StatedChange[]): string {
   return formatCoveringChange(changed, {
     ...(answer.since === undefined ? {} : { since: answer.since }),
     from: answer.from,
     ...(answer.at === undefined ? {} : { at: answer.at }),
+    ...(answer.unreached === undefined ? {} : { unreached: answer.unreached }),
   });
 }
 

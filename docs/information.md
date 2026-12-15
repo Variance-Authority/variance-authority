@@ -1,18 +1,14 @@
 # What every record means, and where it is kept
 
-Run `variance run` once and look at what it leaves on disk: a report at
-`.variance/report.json`, PNGs beside it, an approved baseline directory it only
-updates when you accept a change, and entries in [your cache](cache.md).
+Start with the question you need to answer, then check [which producer
+keeps that evidence](#the-named-evidence-producers). A saved CLI report,
+a test recording and a running watcher can describe the same interaction.
+Each needs its own inputs.
 
-A **subject** is one named UI state you asked for and can ask for again — a
-story, a route, a fixture, or a value — under an id that survives a rename. A
-**run** is one execution of `variance run`: it plans the subjects, captures each
-one, compares each against its baseline, and writes a **report**.
-
-Each of those outputs is tracked separately, by its own producer: the report,
-review images, approved baselines, runtime coverage, scenario paths, history
-facts, and disposable caches all keep their own identity, completeness,
-disclosure, retention, and merge rules.
+A **subject** is one named UI state you can ask for again under a stable
+id. A **run** here means one execution of `variance run`. Its report
+defaults to `.variance/report.json`. With durable retention, a separate
+store holds the baselines you approve.
 
 Read this page for the vocabulary the artifacts are written in, the verdict
 values, the keys you will meet in `report.json`, what lives in each store, how
@@ -40,7 +36,7 @@ several sections.
 | Term | What it is |
 | --- | --- |
 | **semantic snapshot** | The normalized tree a verdict is decided from, and the thing a render hash addresses. It records the subject reference, the profile and environment key it was taken under, a `renderHash` identifying the state plus separate `structureHash` and `styleHash`, the tree itself, where each winning style declaration came from, any subtrees your ignore rules excluded, and whatever the collector could not do. Ids have become structural aliases, class attributes are gone, inapplicable CSS is pruned, and the cascade is resolved to winning values — it is meant to be read. |
-| **observation** | One subject's result: its id, the verdict, one sentence saying why, the comparison, the attributed regions with their components and `file:line`, whether the image was painted or came from the cache, fonts the document declared and the renderer lacked, the independently measured signals, and what your ignores absorbed. This is what `report.observations` is a list of. |
+| **observation** | One subject's id, verdict and reason in `report.observations`. Depending on the capture it can include measured signals, image paths, regions, component names, source positions, missing fonts and the effect of ignores. |
 | **block** | One region of a module's text that control runs under exactly one condition — a condition the region around it does not imply. A function body, a branch arm, a loop body, a `catch`, the module's top level. Running a `try` body follows from running the code around it, so it is no block; running its `catch` does not, so it is. Ternaries and short-circuit operators stay inside the region that encloses them. This is not statement coverage under another name. The **block universe** is the whole set the instrument cut for one checkout under one instrumentation recipe. |
 | **crossing** | One test covering one block. The [execution record](execution-record.md) is the whole set of crossings your suite produced, in one binary file. It is a relation, not a chronology. |
 | **verdict** | The one word an observation assigns its subject: `unchanged`, `changed`, `new`, or `ignored`. [Verdicts](#verdicts) below defines each one. |
@@ -82,17 +78,19 @@ own past.
 
 ### The named evidence producers
 
-- **[Sense](../packages/sense)** builds a versioned binary index of your checkout and the execution
-  record beside it. It answers which components and tests a source change
-  reaches. See [source structures](source-structures.md) and the
-  [execution record](execution-record.md).
-- **[Eyes](eyes.md)** records what one test actually witnessed as an authored
-  Arrange–Act–Assert chronology — the UI it operated, the React work that
-  arrived alongside, the source that merely executed. It is this project's
-  own recorder and has nothing to do with any similarly named commercial
-  service.
-- **[Vantage](vantage.md)** keeps a running suite's in-flight signals in a process that
-  outlives the test, so a suite that has not finished is something to look at.
+| What you have | What produces the reading | What to open |
+| --- | --- | --- |
+| A collector and a named UI state | [`variance run`](start-cli.md) compares the captures it receives. | The configured JSON report and the files each observation names. [Searchable fields](locate.md#what-you-need) depend on what the collector supplied. |
+| A page already open in a test | [Playwright](start-playwright.md) or [Vitest Browser](start-vitest-browser.md) returns an observation to the assertion. | Read the observation or test failure. An assertion alone creates no CLI report. [Approval](start.md#run-the-first-review-loop) uses the runner. |
+| A matching checkout | [Sense](../packages/sense) indexes declarations and imports. | The [source index](source-index.md) answers what the code declares. It cannot tell you what ran. |
+| A suite with execution recording enabled | The [runner integration](selecting.md) records which regions each test executed. | The [execution record](execution-record.md) supplies test coverage and selection evidence. |
+| A test using an instrumented adapter | [Eyes](eyes.md) observes the queries and actions the adapter supports. | Read the journal. When recording is enabled and the adapter submits it, the test record keeps it under that attempt. |
+| A running suite or application | [Vantage](vantage.md) receives events from fixtures or a reporting application. | Ask the live watcher at its printed address. Its in-memory answers disappear when it stops. |
+| A live page and a region | [`sensePresentation`](presentation.md) measures relationships in that region. | The caller receives the full reading. An optional comparison signal in a report retains only the measured consequences. |
+| Several identified runs in one project | A configured [history service](history.md) receives observations and approvals. | Query the service for accumulated changes. A saved report keeps the history answers that run requested. |
+
+If a required reading is missing, [check what was collected](#reading-a-missing-section-in-your-own-report)
+before interpreting an empty answer.
 
 ## Verdicts
 
@@ -101,28 +99,34 @@ and no other:
 
 | `verdict` | What it means |
 | --- | --- |
-| `unchanged` | The stored baseline and the new capture were compared, and nothing differs beyond the default policy's tolerance: antialiasing, and a colour change of up to 1%. |
-| `changed` | Pixels moved. The report names the region, the component and the `file:line`. |
+| `unchanged` | The capture matches the baseline under the comparison policy. The default pixel tolerance allows antialiasing and a colour change of up to 1%. |
+| `changed` | The comparison found a difference that needs review. For changed pixels, the report names the region, component and `file:line` when available. A change in browser accessibility alone can produce this verdict. |
 | `new` | The subject was captured and no approved baseline exists. |
-| `ignored` | Pixels moved, and every one of them fell inside a subtree your `ignore` rules excluded. Green, and a separate word from `unchanged`, so a report can be asked how much of its green was earned and how much was declared. |
+| `ignored` | Your rules excluded the differences from review. The report counts these subjects separately from `unchanged`. |
 
 A subject the run could not observe at all gets no verdict. It goes in
 `notObserved` under one of three kinds — `excluded` by configuration, `failed`
 where the run meant to look and could not, or `unreached` by this change — and
 a report whose `notObserved` is absent entirely cannot be read as a clean run.
 
-Beside the verdict, `signals` shows what each boundary independently measured:
-`document` is `unchanged` or `changed`; `pixels` adds `unobservable` for a
-subject that occupies no pixels; `accessibility` is `unchanged` or `changed`.
-When the two images were painted under different identities, `identity` says
-whether only the recipe moved (`recipe`) or anything else did (`machine`), and
-`moved` lists each field with both values, baseline first. For a
-subject that occupies no pixels on either side, `document` is read through the
-component hashes, so a random class name or id your harness puts on each mount
-does not move it; for every other subject it covers every byte of markup.
-These are measurements, not decisions, and they do not override the verdict,
-except for a subject that occupies no pixels on either side, whose verdict is
-its `document` and `accessibility`.
+The `signals` fields describe what the comparison measured.
+
+- `document` and `pixels` can each be `unchanged` or `changed`. When both
+  captures have pixels, a document change alone leaves the verdict unchanged.
+  In the [visual tutorial](tutorial-ui-evidence.md#read-both-signals), the
+  markup changes while every pixel matches.
+- `accessibility.verdict` compares browser accessibility snapshots. If they
+  differ, or only one capture supplied a snapshot, the verdict is `changed`
+  even when the pixels match. If neither capture supplied a snapshot, the
+  comparison omits `signals.accessibility`.
+- When a subject gains or loses all its pixels, `pixels` is `changed`. When it
+  occupies no pixels on either side, `pixels` is `unobservable`. The verdict
+  then depends on the document and any browser accessibility snapshots.
+  The document comparison uses component hashes so a random class name or
+  id on each mount can leave the document signal unchanged.
+- When the two images were painted under different identities, `identity`
+  distinguishes a recipe change (`recipe`) from any other change (`machine`).
+  `moved` lists each differing field with both values, baseline first.
 
 `variance adjudicate --claims <path>` answers a second question — whether the
 change you said you were making is the change that happened — and it uses its
@@ -278,11 +282,11 @@ A presentation reading is taken from one live page at one locator. It is not
 addressed by subject and establishes nothing a later run is measured against,
 and what it measured lasts only as long as the caller has it.
 
-Two readings of the same locator produce relationship effects and a
-presentation-independent content identity. Those, and only those, are written
-into `report.json`, as the presentation signal on the observation you aligned
-the reading with. A pair the tool cannot compare reports its reason and no
-effects: one reading is not a transition.
+A caller comparing two readings of the same region can attach a
+[presentation signal](presentation-reference.md) to the corresponding
+observation. The report then keeps relationship effects and content
+information. A missing side cannot describe a transition. If neither
+side has layout findings, the signal is absent.
 
 ## What crosses process and service boundaries
 
@@ -381,8 +385,11 @@ publish, restore, or share the artifact. The runs record beside it,
 `coverage.runs.json` for `coverage.bin`, says where the runs at the snapshot's
 commit started and, for each of them whose evidence the snapshot holds, the
 test files it finished, the ones it ran only in part with the cases it ran,
-when it landed, the install it ran on, and the digest of each uncommitted text
-it ran over; publish and restore the two together. A snapshot restored without its runs record is read with whatever
+when it landed, the install it ran on, the digest of each uncommitted text
+it ran over, and the class of machine it ran on: the CPU, the OS, the cores and
+memory with any cgroup limit on them, Node, the CI image where the environment
+names one, and the runner's workers, each absent where unknown and none of
+them a host's name. Nothing selects by the machine; it is read for figures. Publish and restore the two together. A snapshot restored without its runs record is read with whatever
 record already lies beside it. Temporary journals are removed after
 consolidation.
 
@@ -425,16 +432,12 @@ view that shows two of them side by side joins on a value both producers
 actually wrote down. There are two joins you will meet, and each fails in a way
 you can check.
 
-**Images join on painter identity.** The producer is the renderer; the
-identity is the digest of renderer, engine, platform, device scale factor,
-fonts, and the two stabilization digests. When a reason opens with a moved
-identity, that is this join failing: the baseline was written under one
-identity and this run painted under another, and the two images were compared
-all the same. The reason names the fields that moved. When they are only the
-recipe — `stabilization` or `rasterization`, moved by an upgrade or a changed
-renderer option on the same machine — review the changes and re-baseline with
-`variance accept --all`; the reason also says whether the document is the one
-the baseline was painted from, so a page that moved too reads apart.
+**Check the painter before attributing a difference.** A baseline and
+candidate can be compared even when the renderer, engine, platform, scale,
+fonts or rendering settings differ. The report lists the differing fields.
+When only the rendering recipe differs, check whether the document also
+changed. [Review the affected ids](start.md#run-the-first-review-loop)
+before accepting them.
 Otherwise run `variance doctor`. It prints your current
 identity, then every identity your baseline root stores and every identity in
 your render cache, with an arrow on yours. If the arrow points at an identity
@@ -577,7 +580,7 @@ A suite big enough to split runs `variance run --subjects <glob>` once per CI
 job and ends with N artifacts. Merge them by naming them:
 
 ```bash
-variance report shard-1.json shard-2.json shard-3.json
+npm exec -- variance report shard-1.json shard-2.json shard-3.json
 ```
 
 `variance ask`, `variance push` and `variance comment` take the same list, so a
@@ -607,7 +610,7 @@ subject is in exactly one shard. See [composition](composition.md).
 Execution records fold the same way, from the command line:
 
 ```bash
-variance journeys shard-1.bin shard-2.bin --into .variance/journeys
+npm exec -- variance journeys shard-1.bin shard-2.bin --into .variance/journeys
 ```
 
 The fold unions the records in any order and refuses shards with differing
@@ -623,8 +626,8 @@ Each durable output is kept, shared and reused on its own terms:
 | visual run report | configured path; `.variance/report.json` by default | CI artifact, filesystem, or any transport preserving the file | review and acceptance read it; observation does not |
 | run review images | configured directory beside the report; `.variance/images` by default | uploaded with the report | acceptance promotes the exact candidate; otherwise no |
 | approved visual references | configured directory, Git LFS, or remote baseline service | checkout/LFS or authenticated service | yes: comparison, digest settlement, and component-based selection |
-| render cache | local XDG cache or backend cache | machine or backend cache scope | yes: avoids repainting an identical document under one painter |
-| source index | versioned binary generation under the configured root; local XDG scan namespace by default | exact artifact through CI cache, shared volume, or artifact transfer | yes: reuses validated source, name, and graph sections |
+| render cache | [checkout cache](cache.md#where-it-is) or backend cache | machine or backend cache scope | yes: avoids repainting an identical document under one painter |
+| source index | versioned binary files in the [checkout cache](cache.md#where-it-is) | exact artifact through CI cache, shared volume, or artifact transfer | yes: reuses validated source, name, and graph sections |
 | runtime coverage | default `coverage.bin` cache or configured file artifact | restored CI cache, shared volume, or explicit artifact transfer | yes: selects tests for later source changes |
 | Eyes attention | the run's record, `coverage.bin`, beside its case index | the machine that ran it; `variance share` or a configured carry uploads it with the record and names it | no: it explains the test execution that produced it |
 | scenario execution | process memory or opt-in scenario archive root | whoever can read the admitted semantic text | assessment and presentation; not automatic visual selection |

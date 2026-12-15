@@ -1,5 +1,25 @@
 # @variance-authority/sense-linux-x64-gnu
 
+## 0.39.0
+
+No changes in this release.
+
+## 0.38.0
+
+No changes in this release.
+
+## 0.37.0
+
+No changes in this release.
+
+## 0.36.0
+
+No changes in this release.
+
+## 0.35.0
+
+No changes in this release.
+
 ## 0.34.0
 
 No changes in this release.

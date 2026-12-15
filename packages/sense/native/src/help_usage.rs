@@ -24,7 +24,7 @@ pub(crate) use importers_walk::importers_from;
 
 #[path = "help_usage_importers.rs"]
 mod importers_answer;
-pub(crate) use importers_answer::{importers, Asked, Importers, Namespace};
+pub(crate) use importers_answer::{importers, Asked, Group, Importers, Namespace};
 
 #[cfg(test)]
 thread_local! {
@@ -146,14 +146,31 @@ fn own_binding<'a>(local: Option<&'a str>, imported: &HashSet<&str>) -> Option<&
     (!imported.contains(name)).then_some(name)
 }
 
+/// The names one parse binds by an import, which an export of the same name
+/// passes on rather than declares. An item, a name a Java or Rust body writes
+/// by its package or path, brings no simple name into scope, so a type of that
+/// name the file declares stays its own export. An item that `binds` does.
+pub(crate) fn imported_locals<'a>(layer: &'a Layer, row: usize) -> HashSet<&'a str> {
+    let (text, parses) = (&layer.stored, &layer.parses);
+    parses.requests.range(row)
+        .filter(|&request| parses.request_flags[request] & 6 != 2)
+        .flat_map(|request| parses.request_bindings.range(request))
+        .map(|binding| text.text(parses.binding_local.at(binding)))
+        .collect()
+}
+
 /// `requested` in `package/src/manifest.ts`: `"<package> .<rest>"`.
 pub(crate) fn requested(specifier: &str) -> (&str, String) {
-    let name = if specifier.starts_with('@') {
+    let name = package_name(specifier);
+    (name, format!("{name} .{}", &specifier[name.len()..]))
+}
+
+pub(crate) fn package_name(specifier: &str) -> &str {
+    if specifier.starts_with('@') {
         specifier.match_indices('/').nth(1).map_or(specifier, |(at, _)| &specifier[..at])
     } else {
         specifier.split('/').next().unwrap_or(specifier)
-    };
-    (name, format!("{name} .{}", &specifier[name.len()..]))
+    }
 }
 
 #[derive(Default)]
@@ -233,10 +250,7 @@ fn collect(layers: &[Layer], crossing: &Crossing, by: &str, targets: &Targets) -
         // file the parse could not read back, and its docs are unknown.
         let unkept = |[start, _, kept]: [crate::stored::U32s; 3], at: usize| start.at(at) != NONE && kept.at(at) == NONE;
         let mut unread = false;
-        let imported_here: HashSet<&str> = parses.requests.range(row)
-            .flat_map(|request| parses.request_bindings.range(request))
-            .map(|binding| text.text(parses.binding_local.at(binding)))
-            .collect();
+        let imported_here = imported_locals(&layers[layer], row);
         for export in parses.exports.range(row) {
             let id = parses.export_exported.at(export);
             let Some(name) = text.optional(id) else { continue };

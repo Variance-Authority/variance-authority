@@ -16,6 +16,8 @@ use crate::record_layout::LAYOUT;
 pub(crate) mod journey_fold;
 #[path = "case_run.rs"]
 pub(crate) mod case_run;
+#[path = "case_attempts.rs"]
+pub(crate) mod case_attempts;
 #[path = "case_layer_sets.rs"]
 pub(crate) mod case_layer_sets;
 #[path = "case_layer_landing.rs"]
@@ -31,7 +33,8 @@ pub(crate) mod case_layer_modules;
 #[path = "case_layer_napi.rs"]
 pub(crate) mod case_layer_napi;
 
-use journey_fold::{fold, replay_run, Charge, Charged, Folded, Placed};
+use crate::case_charge::{replay_run, Charge, Charged};
+use journey_fold::{fold, Folded, Placed};
 
 const DEFAULT_BUDGET: usize = 512 * 1_048_576;
 

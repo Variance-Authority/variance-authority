@@ -14,7 +14,7 @@ use rayon::{ThreadPool, ThreadPoolBuildError, ThreadPoolBuilder};
 
 use crate::digest;
 use crate::git::Oid;
-use crate::git_store::{Objects, Reader, STORE_CROSSOVER};
+use crate::git_store::{Objects, Rewrites, STORE_CROSSOVER};
 use crate::read::Read;
 use crate::read_any::read_file;
 
@@ -39,7 +39,7 @@ impl Outcome {
 pub(crate) type Answer = (Read, String, Outcome);
 /// An answer, and whether the bytes it parsed are the blob its request named:
 /// read out of Git's object store, or off the disk and hashed to that name.
-type Named = (Answer, bool);
+pub(crate) type Named = (Answer, bool);
 
 /// Worktree opens peak before the machine's core count on APFS.
 const READERS: usize = 6;
@@ -61,35 +61,57 @@ pub(crate) const LARGEST_FILE: u32 = 1024 * 1024;
 /// scans have read to it, and every read after comes from it. The tree holds
 /// it, because a scan from the JavaScript side crosses once per wave. It opens
 /// under the root of the read that reaches the crossover, which is the tree's.
-#[derive(Default)]
-pub(crate) struct TreeObjects(Mutex<(usize, Option<Option<Arc<Objects>>>)>);
+/// A tracked file the disk does not hold opens it at any count
+/// ([`TreeObjects::held`]), and it is the same store, so where its record
+/// comes from never depends on how many files the run read.
+pub(crate) struct TreeObjects {
+    /// How many files the tree's scans have read.
+    read: Mutex<usize>,
+    /// The count from which a file the disk holds comes from the store:
+    /// `STORE_CROSSOVER`, or never for a tree read off the disk.
+    crossover: usize,
+    /// The store, opened once; one that cannot open is not asked again.
+    store: std::sync::OnceLock<Option<Arc<Objects>>>,
+    /// What a checkout may rewrite, asked once a store is open.
+    rewrites: std::sync::OnceLock<Arc<Rewrites>>,
+}
 
-impl TreeObjects {
-    /// A store that never opens: every read comes off the disk.
-    pub(crate) fn disk() -> Self {
-        TreeObjects(Mutex::new((0, Some(None))))
-    }
-
-    /// The store a read of `files` under `root` comes from, or `None` for the
-    /// disk; a store that cannot open is not asked again.
-    pub(crate) fn objects(&self, root: &Path, files: usize) -> Option<Arc<Objects>> {
-        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let (read, objects) = &mut *held;
-        *read += files;
-        if objects.is_none() && *read >= STORE_CROSSOVER {
-            *objects = Some(Objects::open(root).map(Arc::new));
-        }
-        objects.clone()?
+impl Default for TreeObjects {
+    fn default() -> Self {
+        TreeObjects { read: Mutex::new(0), crossover: STORE_CROSSOVER, store: std::sync::OnceLock::new(), rewrites: std::sync::OnceLock::new() }
     }
 }
 
-/// Read `files` out of `objects` by `oids`, each file's id or `None` for an
-/// untracked one, and off the disk wherever the store answers nothing; with
-/// each answer, whether its bytes are the blob its id names. No store reads
-/// every file off the disk.
+impl TreeObjects {
+    /// A store no count reaches: every file the disk holds comes off it.
+    pub(crate) fn disk() -> Self {
+        TreeObjects { crossover: usize::MAX, ..TreeObjects::default() }
+    }
+
+    /// The store a read of `files` under `root` comes from, or `None` for the
+    /// disk.
+    pub(crate) fn objects(&self, root: &Path, files: usize) -> Option<Arc<Objects>> {
+        let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
+        *read = read.saturating_add(files);
+        let crossed = *read >= self.crossover;
+        drop(read);
+        if crossed { self.held(root) } else { None }
+    }
+
+    /// The store, opened whatever the tree has read: a sparse checkout leaves
+    /// a tracked file out of the disk and in git's objects alone.
+    pub(crate) fn held(&self, root: &Path) -> Option<Arc<Objects>> {
+        self.store.get_or_init(|| Objects::open(root).map(Arc::new)).clone()
+    }
+}
+
+/// Read `files` by `oids`, each file's id or `None` for an untracked one: out
+/// of the tree's store once it is open, and off the disk wherever the store
+/// answers nothing; with each answer, whether its bytes are the blob its id
+/// names. A tracked file the disk does not hold is its blob either way.
 #[allow(clippy::too_many_arguments, reason = "one read's whole request")]
 pub(crate) fn read_git(
-    objects: Option<&Objects>,
+    store: &TreeObjects,
     root: String,
     files: Vec<String>,
     oids: Vec<Option<Oid>>,
@@ -100,31 +122,47 @@ pub(crate) fn read_git(
 ) -> (Vec<Answer>, Vec<bool>) {
     // Without a store the chunked disk pipeline overlaps the next open with the
     // current parse. Both paths give the same answers.
-    let Some(objects) = objects else {
-        return read_disk(root, files, &oids, largest_file, digests, readers, symbols).into_iter().unzip();
+    let Some(objects) = store.objects(Path::new(&root), files.len()) else {
+        let mut read = read_disk(root.clone(), files.clone(), &oids, largest_file, digests, readers, symbols);
+        absent(store, &root, &files, |at| oids[at], &mut read, largest_file, digests, symbols);
+        return read.into_iter().unzip();
     };
     let largest = u64::from(largest_file.unwrap_or(LARGEST_FILE));
     let wanted = digests.unwrap_or(false);
-    let root = Path::new(&root);
+    let at = Path::new(&root);
     // A blob is decoded and parsed in memory, so the store path runs on every
     // core rather than at the disk reader's width: on Kibana (115,177 files)
     // the whole index took 6.4 s at six threads and 5.7 s at ten or more. The
     // few files the store does not hold open off the disk among them.
-    files
+    // A read draws its reader from the store's pool, not one a split: a reader
+    // holds a snapshot of the loaded pack indexes and its inflate buffers, and
+    // rayon splits a read of half a million files thousands of times.
+    let mut read = files
         .par_iter()
         .zip(&oids)
-        .map_init(
-            || objects.reader(),
-            |reader, (file, oid)| {
-                crate::stages::summed(crate::stages::Sum::Read, || match oid {
-                    Some(oid) => read_blob(root, file, oid, reader, largest, wanted, symbols),
-                    None => open_and_parse(root, file, None, largest, wanted, symbols),
-                })
-            },
-        )
-        .collect::<Vec<Named>>()
-        .into_iter()
-        .unzip()
+        .map(|(file, oid)| {
+            crate::stages::summed(crate::stages::Sum::Read, || match oid {
+                Some(oid) => read_blob(at, file, oid, &objects, largest, wanted, symbols),
+                None => open_and_parse(at, file, None, largest, wanted, symbols),
+            })
+        })
+        .collect::<Vec<Named>>();
+    // A blob checkout would rewrite is not the file: the disk holds it as
+    // checked out, and one it does not hold is declined after (`absent`). A
+    // blob declined for its size is asked too, so the rewrite is named before
+    // the size, as below the crossover. Only a checkout that may leave files
+    // out asks: one that leaves none out reads the blobs as before.
+    if let Some(rewrites) = store.rewrites(at).filter(|rewrites| rewrites.sparse()) {
+        let rows: Vec<usize> = (0..files.len()).filter(|row| oids[*row].is_some() && (read[*row].1 || read[*row].0 .2 == Outcome::Declined)).collect();
+        let asked: Vec<&str> = rows.iter().map(|row| files[*row].as_str()).collect();
+        for (row, why) in rows.into_iter().zip(rewrites.of(at, &asked)) {
+            if why.is_some() {
+                read[row] = open_and_parse(at, &files[row], oids[row].as_ref(), largest, wanted, symbols);
+            }
+        }
+    }
+    absent(store, &root, &files, |row| oids[row], &mut read, largest_file, digests, symbols);
+    read.into_iter().unzip()
 }
 
 #[allow(clippy::too_many_arguments, reason = "one read's whole request")]
@@ -132,22 +170,31 @@ fn read_blob(
     root: &Path,
     file: &str,
     oid: &Oid,
-    reader: &mut Reader,
+    objects: &Objects,
     largest: u64,
     digests: bool,
     symbols: bool,
 ) -> Named {
-    let id = ObjectId::from_bytes_or_panic(oid);
-    let Some(size) = reader.size(&id) else {
-        return open_and_parse(root, file, Some(oid), largest, digests, symbols);
+    // One decode answers the size and the bytes: asking the header first walks
+    // the delta chain twice, and on a store of hundreds of packs that walk is
+    // most of the read. A blob the store does not hold, or a pointer git-lfs
+    // smudged, is answered by the disk, as are bytes that are not UTF-8: the
+    // disk holds the content this scan reads, or declines it by its bytes.
+    // The reader goes back to the pool before the parse.
+    let blob = objects.with(|reader| {
+        reader.blob(&ObjectId::from_bytes_or_panic(oid)).map(|bytes| match bytes.len() as u64 {
+            size if size > largest => Err(size),
+            _ => Ok(std::str::from_utf8(bytes).ok().map(str::to_owned)),
+        })
+    });
+    let source = match blob {
+        None => return open_and_parse(root, file, Some(oid), largest, digests, symbols),
+        Some(Err(size)) => {
+            let unknown = Some(too_large(file, size, largest));
+            return ((Read { unknown, ..Read::default() }, String::new(), Outcome::Declined), false);
+        }
+        Some(Ok(source)) => source,
     };
-    if size > largest {
-        let unknown = Some(too_large(file, size, largest));
-        return ((Read { unknown, ..Read::default() }, String::new(), Outcome::Declined), false);
-    }
-    // A pointer git-lfs smudged, or bytes that are not UTF-8, are answered by the
-    // disk, which holds the content this scan reads or declines it by its bytes.
-    let source = reader.blob(&id).and_then(|bytes| std::str::from_utf8(bytes).ok()).map(str::to_owned);
     match source {
         Some(source) => (parsed(file, source, digests, symbols), true),
         None => open_and_parse(root, file, Some(oid), largest, digests, symbols),
@@ -220,6 +267,15 @@ pub(crate) fn opening_pool(readers: Option<u32>, files: usize) -> Result<ThreadP
         .build()
 }
 
+/// `work` on `pool`, or on the caller's own threads when that pool could not
+/// be built.
+pub(crate) fn on_pool<R: Send>(pool: &Result<ThreadPool, ThreadPoolBuildError>, work: impl FnOnce() -> R + Send) -> R {
+    match pool {
+        Ok(pool) => pool.install(work),
+        Err(_) => work(),
+    }
+}
+
 /// Read `files` off the disk; `oids` is empty, or Git's name for each file.
 fn read_disk(
     root: String,
@@ -276,10 +332,7 @@ fn open_all<'a>(
             .map(|(index, file)| crate::stages::summed(crate::stages::Sum::Read, || open(root, file, largest, digests, oids.get(index).and_then(Option::as_ref))))
             .collect()
     };
-    match opening {
-        Ok(pool) => pool.install(work),
-        Err(_) => work(),
-    }
+    on_pool(opening, work)
 }
 
 // FIXME: parsing runs on the global rayon pool, which sizes itself from every
@@ -370,7 +423,7 @@ fn open<'a>(
     (file, Opened::Source(source), digest, named)
 }
 
-fn too_large(file: &str, size: u64, largest: u64) -> String {
+pub(crate) fn too_large(file: &str, size: u64, largest: u64) -> String {
     format!(
         "{file} is {size} bytes, over the {largest} this scan opens: parsing it \
          costs about fifty times that in memory, and it is almost certainly built \
@@ -394,6 +447,10 @@ pub(crate) fn declined_for_size(file: &str, unknown: &str) -> bool {
 pub(crate) fn still_too_large(root: &Path, file: &str, largest: u64) -> bool {
     fs::metadata(root.join(file)).is_ok_and(|held| held.len() > largest)
 }
+
+#[path = "acquire_left_out.rs"]
+mod left_out;
+pub(crate) use left_out::absent;
 
 #[cfg(test)]
 #[path = "acquire_tests.rs"]

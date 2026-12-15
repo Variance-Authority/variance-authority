@@ -1,12 +1,9 @@
 # Ask a suite that is still running
 
-A finished run left a file. A suite that is still running has not, and what it
-reports exists only in the process that was listening at the time. So start the
-listener first, in its own shell.
-
-That listener is a **vantage**: one process that keeps one run in memory and
-answers at the address it prints. `VARIANCE_AUTHORITY_VANTAGE` passes that
-address to the suite's environment.
+Live evidence belongs to the process listening when the suite ran.
+For Playwright, [configure the reporting fixtures](producers.md#live-journey-and-events)
+and import the extended `test` in the selected specs. Start the watcher
+in its own shell and leave it running.
 
 ```bash
 variance watch                     # prints VARIANCE_AUTHORITY_VANTAGE=…, stays up
@@ -24,11 +21,18 @@ Ask it, from any other shell, with the same address:
 It holds the run in memory and writes nothing down. Stop it and the run is gone.
 ```
 
-`watch` reads no config and can be started in any directory. Start the suite
-with that exact assignment in its environment; an address added after the suite
-started belongs to the next run. Then ask from any shell that can connect to
-it. A question only the watcher answers reads no config; `diff` also reads a
-finished run, and needs a `variance.config.json` or a `--config <path>`.
+Copy the printed assignment to **each** shell that needs the address.
+For example, in a second shell export it before launching the suite.
+In a third shell, export the same value before asking questions. Replace
+the sample address everywhere.
+
+```bash
+export VARIANCE_AUTHORITY_VANTAGE=http://127.0.0.1:64655
+npx playwright test
+```
+
+Watcher-only questions need no config. For `diff`, work in the project
+with its `variance.config.json` or supply `--config <path>`.
 
 ```bash
 variance ask self         --at "$VARIANCE_AUTHORITY_VANTAGE"  # where it listens, what it has
@@ -107,8 +111,21 @@ every execution is read for the name.
 `VARIANCE_AUTHORITY_STORY=1` as well. Each execution is then its steps in the
 order they ran, drawn as `variance story` draws every step: `N  name
 file:lines` with its branches under it, and `» handed name=value`, the
-arguments only: no local or module variable is shown. Concurrent requests are
-taped apart. An execution told again lists what ran since under `told again`.
+arguments only: no local or module variable is shown. The row under the
+execution says when it began and how long it took, `in all`, or `as far as it
+was recorded` where the end of any head listed was not seen; a step ends in
+`+<start> ms, then <time> ms (<share>%)`: when it ran from that beginning, the
+time to the next recorded step, and its share of the whole. That time is elapsed
+time, with unrecorded code and waiting in it, never the function's own; read
+the largest shares first. `other work of the process in it` marks one that another
+request, or work outside every request, ran in the middle of. A loop drawn once adds up its passes,
+and has no time where one has none. Heads are placed by their own machines'
+clocks and run at once, so their shares can pass 100% together. The last step of a page, of a turn under a `trace` alone, and the
+last kept step of a story that lost some, have a start only. Concurrent requests are
+taped apart. An execution told again lists what ran since under `told again`, with how long
+after the list above ended it began (where that end was not seen, after the last recorded of it),
+and whether a telling the watcher did not keep may have run between: under a `trace` and no `enter`, a head tells one each
+turn it ran, so most of a wait is there and in no step.
 What the tape lost is said above the steps; the watcher keeps 8 tellings of an
 execution, up to 1 MiB, and counts the rest as `told N more times`. A head
 without the variable tells no story, and the answer says so and lists regions.

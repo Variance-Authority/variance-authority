@@ -62,3 +62,15 @@ when an entry is added.
    configuration again, or guesses which unresolved specifier might be an
    importer, is a second resolver. The `alignment` reviewer asks it of every
    diff. #1387.
+16. **Which completion criterion of the linked issue does the diff advance?** A
+   documentation clarification does not implement automatic behavior when the
+   issue explicitly leaves instruction-only solutions out. The fidelity
+   reviewer checks the issue's outcome against the diff before accepting the
+   link. #1774.
+17. **Did `proves` produce a judged fine break and a sounding canary on a
+   project we did not write, under its own type checker?** Every fixture
+   compiled through a transformer that strips types, so the text served for a
+   break was never type-checked. Under ts-jest with its diagnostics on and a
+   strict tsconfig, the helpers a break adds failed the test file before any
+   case ran: the canary said nothing, every fine break read untried, and a
+   typed function a break emptied read not judged. #2562.

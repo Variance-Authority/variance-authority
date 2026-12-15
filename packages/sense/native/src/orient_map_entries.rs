@@ -18,39 +18,41 @@
 //! `./dist/*.js` reaches `src/a/b.ts` through `a/b` exactly as a consumer's
 //! `pkg/a/b` would.
 //!
-//! The root config's `entrypoints` is not read here. It says where a directory
-//! starts so that `variance coverage --from` can scope a closure, it may name a
-//! directory that is no package, and where a package has a manifest the two
-//! agree or the manifest is what a consumer gets. The manifests are also what
-//! the kept map is keyed by, so a change to what a package offers folds the map
-//! again, and a change to the config would not.
-// TODO: a package whose manifest offers nothing — an application — starts where
-// the root config's `entrypoints` says; that needs the fold handed the parsed
-// config, and the kept map keyed by it.
+//! The root config's `entrypoints` is not read here: the fold reads it beside
+//! these entries (`roles` in `orient_map_roles.rs`), and the kept map is keyed
+//! by both, so a change to what a package offers or to what the config
+//! declares folds the map again.
 
 // compass: variance-authority.reach.relations
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::Path;
 
 use rayon::prelude::*;
 
 use crate::package_owners::Package;
-use crate::resolve::Resolvers;
+use crate::orient_map_inputs::Notes;
+
+/// What resolving one package's entries found: the files it offers, and
+/// what that read when the notes are taken.
+pub(crate) struct Declared {
+    pub(crate) entries: Vec<usize>,
+    pub(crate) reads: Option<crate::orient_map_inputs::Reads>,
+}
 
 /// Each package's declared entries, as indices into the counted files, by the
 /// package's index in `packages`: the files its manifest offers that resolve to
 /// a counted file it owns. Empty when it offers nothing that does, which is the
 /// caller's to fall back from and to say so. `owner` is each counted file's
-/// package. `resolvers` carries the listing the scan used, under the default
-/// conditions.
-pub(crate) fn declared(root: &str, packages: &[&Package], counted: &HashMap<&str, usize>, owner: &[u32], resolvers: &Resolvers) -> Vec<Vec<usize>> {
+/// package. Each package is resolved by resolvers of its own from `notes`,
+/// over the listing the scan used, under the default conditions; `None` for a
+/// package `asked` leaves out, which is not resolved.
+pub(crate) fn declared(root: &str, packages: &[&Package], counted: &HashMap<&str, usize>, owner: &[u32], notes: &Notes, asked: impl Fn(usize) -> bool + Sync) -> Vec<Option<Declared>> {
+    let unresolved = |at: usize, package: &Package| asked(at).then(|| Declared { entries: Vec::new(), reads: notes.reads(&package.directory, None) });
     if packages.iter().all(|package| package.offers.is_empty()) {
-        return vec![Vec::new(); packages.len()];
+        return packages.iter().enumerate().map(|(at, package)| unresolved(at, package)).collect();
     }
-    // The resolver answers with the path a symlink leads to, and a repository
-    // path is cut from the root that path lies under.
-    let root = std::fs::canonicalize(root).unwrap_or_else(|_| PathBuf::from(root));
+    let root = crate::resolve::checkout_root(Path::new(root));
     // A counted file under a directory the disk alone declines, such as a
     // tracked `build/`, is one git listed, and that is the word `resolve` takes.
     let known: HashMap<String, u32> = counted.keys().map(|&path| (path.to_owned(), 0)).collect();
@@ -66,6 +68,8 @@ pub(crate) fn declared(root: &str, packages: &[&Package], counted: &HashMap<&str
         .par_iter()
         .enumerate()
         .map(|(at, package)| {
+            if package.offers.is_empty() || !asked(at) { return unresolved(at, package) }
+            let (resolvers, seen) = notes.package();
             let from = root.join(&package.directory).join("package.json");
             let reaches = |request: &str| resolvers.resolve(&root, &from, request, Some(&known)).and_then(|file| counted.get(file.as_str()).copied());
             let (patterns, targets): (Vec<String>, Vec<String>) = package
@@ -86,7 +90,8 @@ pub(crate) fn declared(root: &str, packages: &[&Package], counted: &HashMap<&str
             }
             entries.sort_unstable();
             entries.dedup();
-            entries
+            drop(resolvers);
+            Some(Declared { entries, reads: notes.reads(&package.directory, seen.as_deref()) })
         })
         .collect()
 }

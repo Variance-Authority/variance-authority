@@ -143,7 +143,7 @@ function oracle(root: string): Record<Request, string> {
  * whether a bundler wrote it or not, so it lands nowhere either way.
  */
 const LANDED: Record<Request, string> = {
-  lib: SOURCE, sub: NESTED, gone: '', bare: '', split: SPLIT, shared: SHARED, typed: '', types: TYPED,
+  lib: SOURCE, sub: NESTED, gone: '', bare: '', split: SPLIT, shared: SHARED, typed: '', types: '',
 };
 
 describe('built output, read as the source it is built from', () => {
@@ -205,5 +205,33 @@ describe('built output, read as the source it is built from', () => {
 
     expect(tree.scanBatch(root, [file]).targets).toEqual(['vendor/linked/src/index.ts']);
     expect(native()!.scanBatch(root, [file]).targets).toEqual(['vendor/linked/src/index.ts']);
+  });
+});
+
+describe('a root reached through a link', () => {
+  it.runIf(nativeAvailable())('lands the imports its canonical spelling lands, a rootDirs redirect among them', async () => {
+    // macOS spells every temporary directory through `/var`, a link to
+    // `/private/var`; the link is made here so Linux runs the case too.
+    const base = await mkdtemp(join(tmpdir(), 'variance-linked-root-'));
+    roots.push(base);
+    const real = join(base, 'real');
+    const files: Record<string, string> = {
+      'tsconfig.json': '{ "compilerOptions": { "rootDirs": ["src", "generated"] } }',
+      'src/a.ts': "import './b';\nimport './c';\n",
+      'src/b.ts': 'export {};\n',
+      'generated/c.ts': 'export {};\n',
+    };
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(dirname(join(real, path)), { recursive: true });
+      await writeFile(join(real, path), text);
+    }
+    const linked = join(base, 'linked');
+    await symlink(real, linked);
+
+    for (const root of [realPath(real), linked]) {
+      expect(native()!.scanBatch(root, ['src/a.ts']).targets).toEqual(['src/b.ts', '']);
+      const project = join(root, 'tsconfig.json');
+      expect(native()!.scanBatch(root, ['src/a.ts'], undefined, undefined, undefined, project).targets).toEqual(['src/b.ts', 'generated/c.ts']);
+    }
   });
 });

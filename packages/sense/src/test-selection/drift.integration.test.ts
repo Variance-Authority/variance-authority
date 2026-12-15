@@ -23,7 +23,7 @@ const temporary: string[] = [];
 let relations: Relations;
 
 beforeAll(async () => {
-  const records = await scanRelations({ root: repository, dirs: [FIXTURE], before: [SETUP], digests: false });
+  const records = await scanRelations({ root: repository, dirs: [FIXTURE], before: [SETUP], digests: false, tsconfig: resolve(fixture, 'tsconfig.json') });
   relations = await runGraphOf(records, { root: repository });
 });
 

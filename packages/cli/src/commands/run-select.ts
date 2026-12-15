@@ -39,7 +39,8 @@ import { ignoredBy, readingLines, withEveryReading, type ExecutionNarrowing, typ
 import type { ReachReport } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
 import { affectedSubjects, type Affected } from './affected.js';
-import { keyFor, type Plan } from './collector.js';
+import type { Plan } from './collector.js';
+import { keyFor } from './plan.js';
 import { unenteredSubjects } from './journey.js';
 import { withoutManifests, type InstallDiff } from './installed.js';
 import { beyondOf, withWhole } from './select-beyond.js';

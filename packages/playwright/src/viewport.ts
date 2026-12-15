@@ -99,8 +99,6 @@ export function widthsOf<S extends WidthPlanned, P extends { readonly subjects: 
             (width) =>
               ({
                 ...atWidth(planned, width),
-                // One subject, one module graph: a shard keeps its widths together.
-                declaredIn: planned.declaredIn ?? planned.subject.id,
                 viewport: { ...viewport, width },
               }) as S,
           ),

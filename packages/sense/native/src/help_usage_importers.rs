@@ -11,6 +11,7 @@ use super::importers_walk::importers_from;
 use super::NameUse;
 use crate::compact::Layer;
 use crate::help_in_file::{in_file, InFile};
+use crate::help_members::members_exported;
 
 /// Who imports each name asked out of the file asked with it, told apart by
 /// the group asked, and what the files asked hold of it.
@@ -22,9 +23,6 @@ pub struct Importers {
     /// Every line of one of the files asked about that uses the name asked of
     /// it, declared at its top level, by file in code units, then by line.
     pub in_file: Vec<InFile>,
-    /// Every namespace a file passes a name asked on inside, by file in code
-    /// units, then by name: `export * as shout` passes `greet` as `shout.greet`.
-    pub namespaces: Vec<Namespace>,
 }
 
 /// One file asked about, and the name it exports what is asked under.
@@ -42,6 +40,9 @@ pub struct Group {
     /// Every file that passes one of its names on with `export … from`, under
     /// the name it exports, in code-unit order; none of the group's own files.
     pub through: Vec<String>,
+    /// Every namespace a file passes one of its names on inside, by file in
+    /// code units, then by name: `export * as shout` passes `greet` as `shout.greet`.
+    pub namespaces: Vec<Namespace>,
 }
 
 /// A namespace one file passes a name on inside: the name it exports the
@@ -80,7 +81,7 @@ pub struct Namespace {
 /// the names of two of its members is followed once. Each group's answer is
 /// what it would answer alone, so the declarations of one name, each asked as
 /// its own group, are told apart in one walk, a default export among them.
-pub(crate) fn importers(root: &str, layers: &[Layer], asked: &[Vec<Asked>]) -> Importers {
+pub(crate) fn importers(owners: &crate::package_owners::Ownership, layers: &[Layer], asked: &[Vec<Asked>]) -> Importers {
     let mut origins: HashMap<String, HashMap<String, HashSet<usize>>> = HashMap::new();
     let mut by_name: HashMap<&str, Vec<String>> = HashMap::new();
     for (origin, group) in asked.iter().enumerate() {
@@ -89,21 +90,38 @@ pub(crate) fn importers(root: &str, layers: &[Layer], asked: &[Vec<Asked>]) -> I
             by_name.entry(one.name.as_str()).or_default().push(one.file.clone());
         }
     }
-    let mut in_file: Vec<InFile> = by_name.into_iter().flat_map(|(name, files)| in_file(root, layers, &files, name)).collect();
+    let mut in_file: Vec<InFile> = by_name.into_iter().flat_map(|(name, files)| in_file(owners, layers, &files, name)).collect();
     in_file.sort_by(|a, b| crate::order::code_unit(&a.at, &b.at).then(a.line.cmp(&b.line)));
-    let walked = importers_from(root, layers, origins);
+    let walked = importers_from(owners, layers, origins);
     let mut uses: Vec<Vec<NameUse>> = asked.iter().map(|_| Vec::new()).collect();
-    for taken in walked.taken {
+    let mut declared: HashMap<usize, HashSet<String>> = HashMap::new();
+    for mut taken in walked.taken {
+        if !taken.implements.is_empty() {
+            let members = declared.entry(taken.origin).or_insert_with(|| {
+                asked[taken.origin].iter().flat_map(|one| members_exported(layers, &one.file, &one.name)).map(|member| member.name).collect()
+            });
+            let overrides = taken.implements.iter().filter(|(_, name)| members.contains(name)).map(|&(line, _)| line);
+            if let Some(lines) = taken.taken.lines.as_mut() {
+                lines.extend(overrides);
+                lines.sort_unstable();
+                lines.dedup();
+            }
+        }
         uses[taken.origin].push(taken.taken);
     }
     let mut through: Vec<Vec<String>> = asked.iter().map(|_| Vec::new()).collect();
     for (origin, passing) in walked.through {
         if !asked[origin].iter().any(|one| one.file == passing) { through[origin].push(passing); }
     }
+    let mut namespaces: Vec<Vec<Namespace>> = asked.iter().map(|_| Vec::new()).collect();
+    for (origin, inside) in walked.namespaces {
+        namespaces[origin].push(inside);
+    }
     let groups = uses
         .into_iter()
         .zip(through)
-        .map(|(mut uses, mut through)| {
+        .zip(namespaces)
+        .map(|((mut uses, mut through), mut namespaces)| {
             uses.sort_by(|a, b| {
                 crate::order::code_unit(&a.at, &b.at)
                     .then(a.line.cmp(&b.line))
@@ -113,12 +131,11 @@ pub(crate) fn importers(root: &str, layers: &[Layer], asked: &[Vec<Asked>]) -> I
                     .then_with(|| crate::order::code_unit(a.local.as_deref().unwrap_or(""), b.local.as_deref().unwrap_or("")))
             });
             through.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
-            Group { uses, through }
+            namespaces.sort_unstable_by(|a, b| {
+                crate::order::code_unit(&a.at, &b.at).then_with(|| crate::order::code_unit(&a.name, &b.name)).then_with(|| a.members.len().cmp(&b.members.len()))
+            });
+            Group { uses, through, namespaces }
         })
         .collect();
-    let mut namespaces = walked.namespaces;
-    namespaces.sort_unstable_by(|a, b| {
-        crate::order::code_unit(&a.at, &b.at).then_with(|| crate::order::code_unit(&a.name, &b.name)).then_with(|| a.members.len().cmp(&b.members.len()))
-    });
-    Importers { groups, in_file, namespaces }
+    Importers { groups, in_file }
 }

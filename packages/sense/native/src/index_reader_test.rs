@@ -20,17 +20,17 @@ fn full() -> Value {
             { "from": "./c", "imported": "c", "type": true, "line": 3 },
         ],
         "symbols": [
-            { "name": "a", "kind": "function", "line": 0, "signature": span, "reach": "module" },
-            { "name": "b", "kind": "class", "line": 5 },
+            { "name": "a", "kind": "function", "line": 0, "endLine": 3, "signature": span, "reach": "module" },
+            { "name": "b", "kind": "class", "line": 5, "endLine": 9 },
         ],
         "harvested": true,
         "declares": ["a"],
         "mocks": { "plus": ["./m"] },
         "members": [{ "request": 1, "name": "x", "line": 0, "throughDefault": true }, { "request": 0, "name": "y", "line": 4 }],
-        "memberDeclarations": [{ "name": "m", "line": 0, "on": "b", "doc": span, "lineText": "m()" }, { "name": "n", "line": 1, "on": "b" }],
+        "memberDeclarations": [{ "name": "m", "kind": "method", "line": 0, "endLine": 2, "on": "b", "doc": span, "lineText": "m()" }, { "name": "n", "kind": "property", "line": 1, "endLine": 1, "on": "b" }],
         "memberUses": [{ "name": "m", "line": 0, "of": "b", "how": "call" }],
         "ownUses": [{ "name": "a", "line": 0 }],
-        "nested": [{ "name": "inner", "kind": "function", "line": 0, "signature": span, "holder": "a", "holderLine": 0 }, { "name": "loose", "kind": "variable", "line": 2, "signature": span, "holderLine": 0 }],
+        "nested": [{ "name": "inner", "kind": "function", "line": 0, "endLine": 1, "signature": span, "holder": "a", "holderLine": 0 }, { "name": "loose", "kind": "variable", "line": 2, "endLine": 2, "signature": span, "holderLine": 0 }],
         "bindingMembers": [{ "request": 0, "binding": "a", "within": ["p"], "name": "q", "line": 0 }, { "request": 0, "binding": "a", "name": "r", "line": 1 }],
         "unknown": "too large",
         "size": { "bytes": 10, "lines": 0, "blocks": 1 },
@@ -70,7 +70,8 @@ fn keys(chain: &super::Chain) -> Vec<String> {
 
 #[test]
 fn a_parse_crosses_back_as_it_was_held() {
-    let segments = vec![segment(Some("c"), &[("a", full()), ("b", empty()), ("c\0way", bare())], &[("src/a.ts", record("src/a.ts"))], Deleted::default())];
+    let not_held = json!({ "record": { "file": "src/b.ts", "unknown": "src/b.ts is not held", "notHeld": true }, "witnesses": [] });
+    let segments = vec![segment(Some("c"), &[("a", full()), ("b", empty()), ("c\0way", bare())], &[("src/a.ts", record("src/a.ts")), ("src/b.ts", not_held.clone())], Deleted::default())];
     let chain = chain(&segments);
     assert_eq!(chain.layers.len(), 1);
     assert_eq!(read_back(&chain, "a"), full());
@@ -78,6 +79,7 @@ fn a_parse_crosses_back_as_it_was_held() {
     assert_eq!(read_back(&chain, "c\0way"), bare());
     let record_at = chain.records()[0];
     assert_eq!(serde_json::from_str::<Value>(&chain.record_json(record_at)).unwrap(), record("src/a.ts"));
+    assert_eq!(serde_json::from_str::<Value>(&chain.record_json(chain.records()[1])).unwrap(), not_held, "a record that was not held says so as a state");
     assert_eq!(chain.directories, vec![("src", "dd")]);
 }
 

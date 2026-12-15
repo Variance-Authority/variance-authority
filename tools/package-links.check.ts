@@ -94,6 +94,7 @@ function misses(text: string): string[] {
 describe('a site URL names a page the site publishes', () => {
   it('reads the catalogue, so a route that moved is a miss', () => {
     expect(siteMiss(`${SITE}/start/cli`)).toBeNull();
+    expect(siteMiss(`${SITE}/docs/start#run-the-first-review-loop`)).toBe('no such page');
     expect(siteMiss(`${SITE}/start-cli`)).toBe('no such page');
     expect(siteMiss(`${SITE}/docs/flakiness/index.md`)).toBeNull();
     expect(siteMiss(`${SITE}/reference/packages/cli`)).toBeNull();

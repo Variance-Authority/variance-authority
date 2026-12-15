@@ -24,6 +24,11 @@ pub struct Instrumented {
     pub owners: Uint32Array,
     pub starts: Uint32Array,
     pub ends: Uint32Array,
+    /// A branch's `if` condition, in UTF-16 code units; `0xffffffff` on a block that is no branch.
+    pub guard_starts: Uint32Array,
+    pub guard_ends: Uint32Array,
+    /// `1` where the condition's `true` takes the branch, `0` where its `false` does or it is no branch.
+    pub guard_takes: Buffer,
     pub names: Vec<String>,
     pub paths: Vec<String>,
     pub digests: Vec<String>,
@@ -42,6 +47,11 @@ pub fn instrument_module(source: String, file: String, entries: bool, module: Op
     #[cfg(feature = "grammars")]
     if file.ends_with(".rs") {
         return crate::rust_cut::cut(&source).map(columns);
+    }
+    // CPython counts a Python file's lines (`sys.monitoring`), so its cut is the same under either mode too.
+    #[cfg(feature = "grammars")]
+    if file.ends_with(".py") {
+        return crate::python_cut::cut(&source).map(columns);
     }
     let mut out = cut(&source, &file, entries)?;
     if let Some(module) = module {
@@ -89,11 +99,16 @@ fn columns(out: Cut) -> Instrumented {
     let (mut kinds, mut owners, mut starts, mut ends) =
         (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
     let (mut names, mut paths) = (Vec::with_capacity(count), Vec::with_capacity(count));
+    let (mut guard_starts, mut guard_ends, mut guard_takes) =
+        (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
     for block in out.blocks {
         kinds.push(block.kind as u8);
         owners.push(block.owner.unwrap_or(u32::MAX));
         starts.push(block.start);
         ends.push(block.end);
+        guard_starts.push(block.guard.map_or(u32::MAX, |guard| guard.start));
+        guard_ends.push(block.guard.map_or(u32::MAX, |guard| guard.end));
+        guard_takes.push(u8::from(block.guard.is_some_and(|guard| guard.taken)));
         names.push(block.name);
         paths.push(block.path);
     }
@@ -105,6 +120,9 @@ fn columns(out: Cut) -> Instrumented {
         owners: Uint32Array::new(owners),
         starts: Uint32Array::new(starts),
         ends: Uint32Array::new(ends),
+        guard_starts: Uint32Array::new(guard_starts),
+        guard_ends: Uint32Array::new(guard_ends),
+        guard_takes: guard_takes.into(),
         names,
         paths,
         digests: out.digests,
@@ -123,6 +141,40 @@ pub fn probe_header(module: String, count: u32) -> String {
 pub fn probe_recipe(entries: bool) -> String {
     use variance_sense_instrument::{recipe, Mode};
     recipe(if entries { Mode::Entries } else { Mode::Presence })
+}
+
+/// The options `oxc-parser` reads a file with to parse it as the walk does.
+#[napi(object)]
+pub struct ParseDialect {
+    /// `js`, `jsx`, `ts`, `tsx` or `dts`.
+    pub lang: String,
+    /// `script`, `module`, `unambiguous` or `commonjs`.
+    pub source_type: String,
+}
+
+/// The dialect the walk reads `file` in (`dialect`), spelled as `oxc-parser`'s
+/// options, so a parse in JavaScript finds the regions the walk names; `None`
+/// for an extension the walk does not read.
+#[napi(js_name = "parseDialect")]
+pub fn parse_dialect(file: String) -> Option<ParseDialect> {
+    let read = variance_sense_instrument::native::dialect(&file)?;
+    let lang = match (read.is_typescript_definition(), read.is_typescript(), read.is_jsx()) {
+        (true, _, _) => "dts",
+        (false, true, true) => "tsx",
+        (false, true, false) => "ts",
+        (false, false, true) => "jsx",
+        (false, false, false) => "js",
+    };
+    let source_type = if read.is_commonjs() {
+        "commonjs"
+    } else if read.is_module() {
+        "module"
+    } else if read.is_script() {
+        "script"
+    } else {
+        "unambiguous"
+    };
+    Some(ParseDialect { lang: lang.into(), source_type: source_type.into() })
 }
 
 /// A cut test file, the `mappings` of the map back to the text it was handed,
