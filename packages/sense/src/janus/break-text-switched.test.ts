@@ -182,6 +182,13 @@ describe('enteredThrows', () => {
     expect(handed).toEqual([new Error('canary')]);
   });
 
+  it('names its own function apart from one the source already spells so', () => {
+    const source = ['export function size(n) {', '  return n;', '}', 'export const __varianceAuthorityHeld = 1;', ''].join('\n');
+    const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), planned(source, 'size.js').filter(({ kind }) => kind === 'function'), 'canary');
+
+    expect([parseSync('size.js', made).errors, made.includes('function __varianceAuthorityHeld1()'), made.includes('if (!__varianceAuthorityHeld1()) throw')]).toEqual([[], true, true]);
+  });
+
   it('asks the seam through a function of its own, so a function that binds `globalThis` or `Symbol` itself still loads, and still throws once loaded', () => {
     const source = ['export function size(n, Symbol) {', '  const globalThis = 1;', '  return n < 0 ? -n : n + globalThis;', '}', ''].join('\n');
     const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), planned(source, 'size.js'), 'canary');

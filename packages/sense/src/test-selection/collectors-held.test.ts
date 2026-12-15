@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import caseOwner from './case-owner.cjs';
 import journals from './journal-format.cjs';
@@ -8,9 +7,8 @@ import journals from './journal-format.cjs';
  * as the canary of `variance proves` does, and raises it at the end of each
  * case that met none of its own. Built, as a worker loads it.
  */
-const collectors = createRequire(import.meta.url)(
-  '../../dist/test-selection/collectors.cjs',
-) as typeof import('./collectors.cjs');
+// Imported, not required, so the runner transforms the build and the record names the source it maps back to.
+const collectors = ((await import('../../dist/test-selection/collectors.cjs')) as { default: typeof import('./collectors.cjs') }).default;
 
 type Scope = { enter<Result>(key: string, body: () => Result): Result; hold(thrown: unknown): boolean };
 
@@ -73,6 +71,18 @@ describe('a throw held while the file loads', () => {
     // A `beforeEach` meets its own throw and catches it.
     expect(scope.hold(new Error('in a hook'))).toBe(false);
     expect(scope.enter(caseOwner.packCase(FILE, 'after the hook', '0'), () => 'passed')).toBe('passed');
+  });
+
+  it('lets a case that stops on its own error end on it, not on the held throw', async () => {
+    const holder: Record<PropertyKey, unknown> = {};
+    const collector = collectors.scoped(holder, false);
+    const scope = holder[CASE_SCOPE] as Scope;
+    scope.hold(new Error('held'));
+    collector.seal(FILE);
+    const key = (name: string) => caseOwner.packCase(FILE, name, name);
+
+    expect(() => scope.enter(key('throws'), () => { throw new Error('its own'); })).toThrow('its own');
+    await expect(scope.enter(key('rejects'), () => Promise.reject(new Error('its own')))).rejects.toThrow('its own');
   });
 
   it('holds nothing for a case once the file has loaded, and raises nothing at its end', () => {
