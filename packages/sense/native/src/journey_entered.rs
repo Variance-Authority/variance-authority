@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use napi_derive::napi;
 
-use crate::journey_masks::JourneyMasks;
+use crate::journey_masks::{JourneyMasks, Shape};
 use crate::package_owners::{nearest, owners, shown};
 
 /// Package names listed; the rest are counted.
@@ -52,7 +52,7 @@ fn empty(not_recorded: Option<String>) -> TestFileEntered {
 #[napi(catch_unwind)]
 pub fn test_file_entered(recording: String, root: String, file: String) -> TestFileEntered {
     JourneyMasks::open(&recording)
-        .and_then(|mut masks| entered(&mut masks, &root, &file))
+        .and_then(|masks| entered(&masks, &root, &file))
         .unwrap_or_else(|error| empty(Some(unread(&error))))
 }
 
@@ -66,15 +66,27 @@ fn unread(error: &str) -> String {
     }
 }
 
-pub(crate) fn entered(masks: &mut JourneyMasks, root: &str, file: &str) -> Result<TestFileEntered, String> {
+pub(crate) fn entered(masks: &JourneyMasks, root: &str, file: &str) -> Result<TestFileEntered, String> {
     let wanted: Vec<bool> = masks.journey.test_file_names()?.into_iter().map(|test| test == file).collect();
     let cases = wanted.iter().filter(|&&own| own).count() as u32;
     if cases == 0 {
         return Ok(empty(Some(format!("the recording holds no case of {file}"))));
     }
+    // Each case set is expanded once and dropped, keeping only the asked file's
+    // cases in it: a stitched recording's sets are too many to hold whole.
+    let mut kept: HashMap<u32, Vec<u32>> = HashMap::new();
     let mut by_case: HashMap<u32, BTreeSet<u32>> = HashMap::new();
-    for (case, bits) in masks.masks(&wanted)? {
-        by_case.insert(case, bits.iter().map(|&bit| masks.bits[bit as usize].module).collect());
+    for bit in &masks.bits {
+        if bit.shape == Shape::Module {
+            continue;
+        }
+        if !kept.contains_key(&bit.called) {
+            let own = masks.journey.members(bit.called)?.into_iter().filter(|&case| wanted.get(case as usize).copied().unwrap_or(false)).collect();
+            kept.insert(bit.called, own);
+        }
+        for &case in &kept[&bit.called] {
+            by_case.entry(case).or_default().insert(bit.module);
+        }
     }
     let modules: BTreeSet<u32> = by_case.values().flatten().copied().collect();
     let paths: Vec<&str> = modules.iter().map(|&module| masks.journey.module_file(module as usize)).collect::<Result<_, _>>()?;
