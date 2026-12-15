@@ -24,7 +24,7 @@ function scopeText({ root, read, refused, scope }: Scoped): readonly string[] {
   const { functions, total, unstoried, unproved, cases, grades } = scope;
   const lines = [`Read the record${read.length === 1 ? '' : 's'} of ${read.join(', ')}. Lines are as recorded.`, ''];
   const where = 'under' in scope ? `under ${scope.under.join(', ')}` : `${plural(cases?.read ?? 0, 'case')} of ${scope.enteredBy} entered`;
-  lines.push(grades.counts.some((count) => count > 0) ? `Grade ${where}: ${gradeOf(grades.median, grades.provisional)}, by the median of the level below. ${countsOf(grades.counts)}, a file's own top-level code counting as one function.` : `Grade ${where}: no function to grade.`);
+  lines.push(grades.median !== undefined ? `Grade ${where}: ${gradeOf(grades.median, grades.provisional)}, by the median of the level below. ${countsOf(grades.counts)}, a file's own top-level code counting as one function.` : `Grade ${where}: no function to grade.`);
   for (const one of grades.scopes) {
     const colour = one.colour === undefined
       ? (one.level === 'module' || one.level === 'package') && grades.rolesRead !== undefined ? ' (colour unknown)' : ''

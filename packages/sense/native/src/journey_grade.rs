@@ -44,7 +44,8 @@ pub struct ScopeGrade {
 /// The grade of what was asked, and the scopes under it that an answer lists.
 #[napi(object)]
 pub struct ScopeGrades {
-    pub median: String,
+    /// Absent when the requested scopes hold no eligible grade.
+    pub median: Option<String>,
     pub counts: Vec<u32>,
     /// Under a target, the scopes below it, worst first; otherwise the asked scope and the level directly below it.
     /// bound: the `limit` the caller asked for
@@ -118,6 +119,7 @@ struct Node {
     below: Vec<usize>,
     module: bool,
     provisional: bool,
+    has_below_target: bool,
 }
 
 /// The grade of the scopes `files` build, each file with the ranks of its functions.
@@ -138,12 +140,14 @@ pub(crate) fn grade_scopes(
             counts[rank] += 1;
         }
         let at = median(&mut ranks.clone());
-        let provisional = rules[file.as_str()].provisional;
-        nodes.insert(file.clone(), Node { median: at, counts, below: Vec::new(), module: true, provisional });
+        let rule = &rules[file.as_str()];
+        let provisional = rule.provisional;
+        let has_below_target = !rule.flexible && levels.target.is_some_and(|target| counts[..target].iter().any(|&count| count > 0));
+        nodes.insert(file.clone(), Node { median: at, counts, below: Vec::new(), module: true, provisional, has_below_target });
         // Every folder up to the project holds the file, whose counts it adds.
         let mut folder = parent(file);
         loop {
-            let node = nodes.entry(folder.to_owned()).or_insert_with(|| Node { median: 0, counts: [0; 12], below: Vec::new(), module: false, provisional: false });
+            let node = nodes.entry(folder.to_owned()).or_insert_with(|| Node { median: 0, counts: [0; 12], below: Vec::new(), module: false, provisional: false, has_below_target: false });
             node.provisional |= provisional;
             for (total, add) in node.counts.iter_mut().zip(counts) {
                 *total += add;
@@ -158,14 +162,15 @@ pub(crate) fn grade_scopes(
     let mut order: Vec<String> = nodes.keys().cloned().collect();
     order.sort_unstable_by(|a, b| depth(b).cmp(&depth(a)).then_with(|| code_unit(a, b)));
     for path in &order {
-        if !nodes[path].module {
-            let mut below = std::mem::take(&mut nodes.get_mut(path).unwrap().below);
-            let at = median(&mut below);
-            nodes.get_mut(path).unwrap().median = at;
+        let node = nodes.get_mut(path).unwrap();
+        if !node.module {
+            node.median = median(&mut std::mem::take(&mut node.below));
         }
+        let (at, has_below_target) = (node.median, node.has_below_target);
         if path != "." {
-            let (up, at) = (parent(path).to_owned(), nodes[path].median);
-            nodes.get_mut(&up).unwrap().below.push(at);
+            let up = nodes.get_mut(parent(path)).unwrap();
+            up.below.push(at);
+            up.has_below_target |= has_below_target;
         }
     }
     let level = |path: &str, node: &Node| {
@@ -189,12 +194,12 @@ pub(crate) fn grade_scopes(
                 *total += add;
             }
         }
-        (if ranks.is_empty() { 0 } else { median(&mut ranks) }, counts)
+        ((!ranks.is_empty()).then(|| median(&mut ranks)), counts)
     };
     let mut listed: Vec<_> = nodes.iter().filter_map(|(path, node)| {
         let colour = policy.scope(path, node.module, rules);
         let include = match levels.target {
-            Some(target) => within(path, scopes) && node.median < target && !colour.is_some_and(|one| one.value == Colour::Flexible),
+            Some(target) => node.median < target && node.has_below_target && within(path, scopes) && !colour.is_some_and(|one| one.value == Colour::Flexible),
             None => asked.contains(&path) || (within(path, scopes) && asked.iter().any(|one| parent(path) == one.as_str())),
         };
         include.then_some((path, node, colour))
@@ -209,7 +214,7 @@ pub(crate) fn grade_scopes(
     });
     let below = if levels.target.is_some() { listed.len() as u32 } else { 0 };
     ScopeGrades {
-        median: GRADES[root_median].to_owned(),
+        median: root_median.map(|rank| GRADES[rank].to_owned()),
         counts: root_counts.to_vec(),
         scopes: listed.into_iter().take(levels.limit).map(|(path, node, colour)| ScopeGrade {
             path: path.to_owned(),

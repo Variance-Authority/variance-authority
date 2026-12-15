@@ -278,7 +278,7 @@ fn a_function_is_graded_by_the_regions_a_case_entered_and_a_scope_by_the_median_
     assert_eq!(counts("src/b.ts"), ("module".to_owned(), "F".to_owned(), vec![1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
     // Two modules, medians D and F: between two middle grades the lower one counts.
     assert_eq!(counts("src"), ("folder".to_owned(), "F".to_owned(), vec![2, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0]));
-    assert_eq!((read.grades.median.as_str(), read.grades.counts.iter().sum::<u32>()), ("F", 6));
+    assert_eq!((read.grades.median.as_deref(), read.grades.counts.iter().sum::<u32>()), (Some("F"), 6));
 }
 
 #[test]

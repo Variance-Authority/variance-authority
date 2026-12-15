@@ -18,6 +18,7 @@ const ROOT = 'packages/a/src';
 const TEST = ROOT + '/pay.test.ts';
 const paths = (name: string): string => ROOT + '/' + name + '.ts';
 const CASE = { id: 'one', file: TEST, name: 'charges' };
+const UNASKED = { id: 'two', file: TEST, name: 'also charges' };
 
 const sources = {
   'aa-standard': 'standard',
@@ -31,9 +32,9 @@ const sources = {
 };
 
 async function repository(publishRoles = true, shallow = false, missingRole = false) {
-  const modules = Object.entries(sources).map(([name, fn]) => ({ file: paths(name), blocks: [block(fn, 1, 1, [0])] }));
+  const modules = Object.entries(sources).map(([name, fn]) => ({ file: paths(name), blocks: [block(fn, 1, 1, name === 'flexible' ? [0, 1] : [0])] }));
   if (missingRole) modules.push({ file: 'packages/b/src/other.ts', blocks: [block('other', 1, 3, [0])] });
-  const cases = { tests: [CASE], modules };
+  const cases = { tests: [CASE, UNASKED], modules };
   const root = await checkout({
     suites: {
       unit: cases,
@@ -87,7 +88,7 @@ interface Grade {
 interface Answer {
   readonly total: number;
   readonly functions: readonly { readonly name: string; readonly grade?: string }[];
-  readonly grades: { readonly scopes: readonly Grade[]; readonly provisional?: true };
+  readonly grades: { readonly median?: string; readonly counts: readonly number[]; readonly scopes: readonly Grade[]; readonly below: number; readonly provisional?: true };
 }
 
 async function answer(root: string, ...args: string[]): Promise<Answer> {
@@ -97,6 +98,21 @@ async function answer(root: string, ...args: string[]): Promise<Answer> {
 }
 
 const scope = (value: Answer, name: string): Grade | undefined => value.grades.scopes.find(({ path }) => path === paths(name));
+
+async function keepBreak(root: string, file: string, verdict: 'proven' | 'survived'): Promise<void> {
+  const source = await readFile(join(root, file), 'utf8');
+  const cut = sourceCut(source, file, 'presence')!;
+  const row = cut.rows.find(({ kind }) => kind === 'function')!;
+  const fn = cut.blocks[row.ordinal]!;
+  const site = fineSites(file, source, fn, [fn]).find(({ operator }) => operator === 'bumped')!;
+  const key = keptBreakKey(file, { key: regionKey(row), digest: row.digest }, source, fn, site.operator, site);
+  const identity = { suite: 'unit', id: CASE.id };
+  await keepVerdicts({ root, file: TEST, command: ['node'], cwd: root, policy: EXTREME, cases: new Map([[CASE.name, identity]]) }, {
+    deadline: 1000,
+    tests: new Map([[CASE.name, { reads: { preconditions: [], modules: [{ module: file, digests: [digestString(source)] }], case: identity }, cases: 1 }]]),
+    verdicts: [{ key, test: CASE.name, verdict }],
+  });
+}
 
 describe('variance grow scope policy', () => {
   it('orders a recent rooted fix before a standard module at the same grade, even under a limit', async () => {
@@ -125,22 +141,11 @@ describe('variance grow scope policy', () => {
   it('shows a flexible function’s grade and kept strength without owing work', async () => {
     const root = await repository();
     const file = paths('flexible');
-    const source = await readFile(join(root, file), 'utf8');
-    const cut = sourceCut(source, file, 'presence')!;
-    const row = cut.rows.find(({ kind }) => kind === 'function')!;
-    const fn = cut.blocks[row.ordinal]!;
-    const site = fineSites(file, source, fn, [fn]).find(({ operator }) => operator === 'bumped')!;
-    const key = keptBreakKey(file, { key: regionKey(row), digest: row.digest }, source, fn, site.operator, site);
-    const identity = { suite: 'unit', id: CASE.id };
     try {
-      await keepVerdicts({ root, file: TEST, command: ['node'], cwd: root, policy: EXTREME, cases: new Map([[CASE.name, identity]]) }, {
-        deadline: 1000,
-        tests: new Map([[CASE.name, { reads: { preconditions: [], modules: [{ module: file, digests: [digestString(source)] }], case: identity }, cases: 1 }]]),
-        verdicts: [{ key, test: CASE.name, verdict: 'survived' }],
-      });
+      await keepBreak(root, file, 'survived');
       const json = await answer(root, '--file', ROOT, '--target', 'B', ...FULL_SCOPES);
       const flexible = json.functions.find(({ name }) => name === 'flexible');
-      expect(flexible).toMatchObject({ grade: 'C', reach: { own: 1 }, strength: { breaks: 1, survived: 1 } });
+      expect(flexible).toMatchObject({ grade: 'C', reach: { own: 2 }, strength: { breaks: 1, survived: 1 } });
       expect(flexible).not.toHaveProperty('breaks');
       expect(flexible).not.toHaveProperty('next');
       expect(flexible).not.toHaveProperty('missing');
@@ -150,9 +155,47 @@ describe('variance grow scope policy', () => {
       expect(text.out).not.toMatch(/flexible, 1 line:.*next:/u);
       expect(text.out).not.toContain('bumped');
       expect(text.out).not.toContain('--source ' + file);
+
+      await keepBreak(root, file, 'proven');
+      const proved = await answer(root, '--file', ROOT, '--target', 'B', ...FULL_SCOPES);
+      expect(proved.functions.find(({ name }) => name === 'flexible')).toMatchObject({
+        breaks: [{ operator: 'bumped', layers: [{ proven: [{ name: CASE.name, id: CASE.id }], missing: [], moreMissing: 0 }] }],
+      });
+      const provenText = await grow(root, '--file', ROOT, '--target', 'B', ...FULL_SCOPES);
+      expect(provenText.out).toContain('proven by ' + TEST + ': ' + CASE.name);
+      expect(provenText.out).not.toContain(UNASKED.name);
+      expect(provenText.out).not.toContain('--source ' + file);
     } finally {
       await rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true });
     }
+  });
+
+  it('lists a below-target folder only when a non-flexible function is below the target', async () => {
+    const flexible = paths('flexible');
+    const standard = paths('pay');
+    const root = await checkout({
+      suites: { unit: { tests: [CASE], modules: [
+        { file: flexible, blocks: [block('flexible', 1, 1, [])] },
+        { file: standard, blocks: [block('pay', 1, 3, [0])] },
+      ] } },
+      grow: { slices: [{ glob: flexible, colour: 'flexible' }] },
+      edited: {
+        'packages/a/package.json': JSON.stringify({ name: 'a', exports: { '.': './src/pay.ts', './flexible': './src/flexible.ts' } }),
+        [flexible]: 'export function flexible() { return 1; }\n',
+      },
+    });
+    const scan = await updateSourceIndex(root);
+    await prepareCodeMap(root, undefined, scan);
+
+    const satisfied = await answer(root, '--file', ROOT, '--target', 'C', ...FULL_SCOPES);
+    expect(satisfied.grades).toMatchObject({ median: 'F', counts: [1, 0, 0, 1, ...Array<number>(8).fill(0)], scopes: [], below: 0 });
+    const owed = await answer(root, '--file', ROOT, '--target', 'CC', ...FULL_SCOPES);
+    expect(owed.grades).toMatchObject({ median: 'F', below: 2 });
+    expect(owed.grades.scopes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: ROOT, median: 'F' }),
+      expect.objectContaining({ path: standard, median: 'C' }),
+    ]));
+    expect(scope(owed, 'flexible')).toBeUndefined();
   });
 
   it('uses the last matching declaration even for a directory spelled with digits', async () => {
@@ -177,6 +220,44 @@ describe('variance grow scope policy', () => {
     expect(journey.functions.find(({ name }) => name === 'plainHelper')).toEqual(expect.objectContaining({ name: 'plainHelper' }));
     expect(journey.functions.find(({ name }) => name === 'plainHelper')).not.toHaveProperty('grade');
     expect(journey.functions.find(({ name }) => name === 'unusedTest')).not.toHaveProperty('grade');
+
+    const file = paths('plain-helper');
+    try {
+      await keepBreak(root, file, 'survived');
+      const judged = await answer(root, '--entered-by', TEST + ':charges');
+      const helper = judged.functions.find(({ name }) => name === 'plainHelper');
+      expect(helper).toMatchObject({ name: 'plainHelper', strength: { breaks: 1, survived: 1 } });
+      expect(helper).not.toHaveProperty('breaks');
+    } finally {
+      await rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true });
+    }
+  });
+
+  it('omits the median when a recorded scope contains only ineligible functions', async () => {
+    const support = ROOT + '/support';
+    const file = support + '/only.ts';
+    const root = await checkout({
+      suites: { unit: { tests: [CASE], modules: [
+        { file, blocks: [block('only', 1, 1, [0])] },
+        { file: paths('pay'), blocks: [block('pay', 1, 3, [])] },
+      ] } },
+      payTest: "import './support/only.js';\n",
+      edited: {
+        'packages/a/package.json': JSON.stringify({ name: 'a', exports: './src/pay.ts' }),
+        [file]: 'export function only() { return 1; }\n',
+      },
+    });
+    const scan = await updateSourceIndex(root);
+    await prepareCodeMap(root, undefined, scan);
+
+    const parent = await answer(root, '--file', ROOT);
+    expect(parent.grades).toMatchObject({ median: 'F', counts: [1, ...Array<number>(11).fill(0)] });
+    const excluded = await answer(root, '--file', support);
+    expect(excluded.functions).toEqual([expect.objectContaining({ name: 'only' })]);
+    expect(excluded.grades.counts).toEqual(Array<number>(12).fill(0));
+    expect(excluded.grades).not.toHaveProperty('median');
+    const text = await grow(root, '--file', support);
+    expect(text.out).toContain('Grade under ' + support + ': no function to grade.');
   });
 
   it('uses a witnessed fix in shallow history and leaves an unwitnessed colour unknown', async () => {

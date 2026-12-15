@@ -52,7 +52,8 @@ export interface ScopeAnswer {
   readonly unproved: { readonly files: number; readonly judge: readonly { readonly file: string; readonly test: string }[]; readonly unrun: number };
   /** The median of what was asked with the functions at each grade, and the scopes listed: `level` says a folder holding a manifest is a `package`. */
   readonly grades: {
-    readonly median: string;
+    /** Absent when the requested scopes hold no eligible grade. */
+    readonly median?: string;
     readonly counts: readonly number[];
     readonly below: number;
     readonly scopes: readonly (Readonly<Omit<NativeScopeGrade, 'level' | 'counts'>> & { readonly level: NativeScopeGrade['level'] | 'package'; readonly counts: readonly number[] })[];
@@ -110,7 +111,8 @@ export function scopeAnswer(
     const found = regions.get(at(file, startLine, endLine, name));
     const key = regionKey({ kind: 'function', name, path, source: true });
     const judged = strength.get(file)?.get(key);
-    const breaks = flexible ? undefined : compared?.get(scopeBreakKey(file, key));
+    const placed = compared?.get(scopeBreakKey(file, key));
+    const breaks = grade === undefined || flexible ? placedProofs(placed) : placed;
     const detail = breaks?.slice(0, breakDetails);
     breakDetails -= detail?.length ?? 0;
     const moreBreaks = (breaks?.length ?? 0) - (detail?.length ?? 0);
@@ -141,6 +143,12 @@ export function scopeAnswer(
     grades: { ...read.grades, scopes: read.grades.scopes.map((one) => ({ ...one, level: one.level === 'folder' && isPackage(one.path) ? ('package' as const) : one.level })) },
     ...(read.cases == null ? {} : { cases: { read: read.cases, stopped: read.stopped, stoppedCases: read.stoppedCases } }),
   };
+}
+
+function placedProofs(breaks: readonly ScopeBreak[] | undefined): readonly ScopeBreak[] | undefined {
+  const proofs = breaks?.filter(({ layers }) => layers.some(({ proven, moreProven }) => proven.length > 0 || moreProven > 0));
+  if (proofs === undefined || proofs.length === 0) return undefined;
+  return proofs.map((one) => ({ ...one, layers: one.layers.map((layer) => ({ ...layer, missing: [], moreMissing: 0 })) }));
 }
 
 function inputsOf(value: FunctionValues): NonNullable<ScopeFunction['inputs']> {

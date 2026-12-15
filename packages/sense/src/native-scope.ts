@@ -70,5 +70,5 @@ export interface NativeScopeRead {
   stopped: string[];
   stoppedCases: number;
   /** The median and counts of what was asked, the scopes listed, and how many scopes are below the `target`. */
-  grades: { median: string; counts: number[]; scopes: NativeScopeGrade[]; below: number; rolesRead?: boolean; fixHistoryComplete?: boolean; provisional?: true };
+  grades: { median?: string; counts: number[]; scopes: NativeScopeGrade[]; below: number; rolesRead?: boolean; fixHistoryComplete?: boolean; provisional?: true };
 }
