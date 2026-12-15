@@ -17,6 +17,7 @@ import {
   regionCaseFiles,
   type GrowPackage,
   type GrowReading,
+  type SuiteKind,
   type GrowTest as AreaTest,
   type Hunk,
   type LineRange,
@@ -98,7 +99,7 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
     read.push(one.suite);
     const { suite: _, ...record } = one;
     records.push(record);
-    readings.push(await readingOf(one, request, listed));
+    readings.push(await readingOf(one, request, listed, source.kind));
   }
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
   await joinCuts(readings, request.root);
@@ -144,7 +145,8 @@ function sourceOf(request: ParsedGrow) {
     ...(request.suite === undefined ? {} : { suite: request.suite }),
     ...(request.execution === undefined ? {} : { execution: request.execution }),
   };
-  return { source, suites: suitesToRead(source) };
+  const { suites, selected } = suitesToRead(source);
+  return { source: { ...source, kind: selected?.kind }, suites };
 }
 
 /** Where one suite's record lies, refused as `wholeFiles` refuses it. */
@@ -182,9 +184,10 @@ export async function readingsOf(request: ParsedGrow, read: GrowReadings, record
 }
 
 /** One suite's record as a reading: `--since`'s change in the record's numbers, and the commit it was cut at. */
-async function readingOf(one: WholeFiles & { readonly suite: string }, request: ParsedGrow, listed: ListedChange | undefined): Promise<GrowReading> {
+async function readingOf(one: WholeFiles & { readonly suite: string; readonly kind?: SuiteKind }, request: ParsedGrow, listed: ListedChange | undefined, selected?: SuiteKind): Promise<GrowReading> {
   const touched = listed === undefined ? undefined : await changeSince(listed, request.since!, request.root, one.at);
-  return { changes: one.changed, ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }), suite: one.suite };
+  const kind = one.kind ?? selected;
+  return { changes: one.changed, ...(touched === undefined ? {} : { touched }), ...(one.at === undefined ? {} : { cut: one.at }), suite: one.suite, ...(kind === undefined ? {} : { suiteKind: kind }) };
 }
 
 /**

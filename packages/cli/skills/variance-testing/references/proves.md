@@ -94,6 +94,33 @@ options and select the case's package and target, such as `--lib` or
 `--test <target>`. Put the recorded case name before `-- --exact`. Include the
 other covering cases when checking whether the break survives.
 
+## Read a break across test layers
+
+Run `variance grow --file <folder>` after asking `proves` for the relevant test
+files. The function's break rows compare the same edit across declared suite
+kinds. A break reads **redundant** when two kinds prove it, **held** when one
+kind proves it and the others were judged without proving it, and **gap**
+when all reaching candidates were judged and none proves it. When missing
+or conflicting verdicts could change the result, it reads **unknown**.
+
+Only fine breaks can supply a proof. A whole-region break can have a gap and
+nonzero exposure. Exposure counts distinct test files that stop under a break,
+including a file that crashes. Two stopping cases in the same file count once.
+A reaching file only ran the recorded region. When cases lack an agreed
+verdict, the exposure count says how many files stopped so far. The answer
+shares its break detail limit across the listed functions. Increase
+`--limit` to see more break rows.
+
+The follow-up query names the case and source file. Supply the runner that
+records the test. If more than one suite records the same case, ask from a
+checkout whose record holds one suite for it. To ask about a case that may
+have reached a forced condition, use a recording where a case of that file
+took the branch. Ask about the whole file so that case can plan the break.
+
+Earlier verdicts without suite and case attribution still count toward a
+function's unlayered strength. The first matching `proves` ask can rerun those
+breaks to capture the attribution.
+
 ## What each row says
 
 Each row names one break and shows how many of its candidate tests failed or

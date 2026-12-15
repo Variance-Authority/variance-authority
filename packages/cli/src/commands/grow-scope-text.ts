@@ -11,6 +11,7 @@ import { plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
 import type { ScopeFunction } from '@variance-authority/sense/test-selection';
 import { GRADES } from '../grades.js';
+import { quoted } from '../direct-call.js';
 import type { ScopedGrow as Scoped } from './grow.js';
 
 export function formatScope(answer: Scoped, format: 'text' | 'json'): string {
@@ -27,7 +28,10 @@ function scopeText({ read, refused, scope }: Scoped): readonly string[] {
   for (const one of grades.scopes) lines.push(`  ${one.level} ${one.path}: ${one.median}; ${countsOf(one.counts)}`);
   if (grades.below > grades.scopes.length) lines.push(`  and ${plural(grades.below - grades.scopes.length, 'more scope')} below it; --limit widens it.`);
   lines.push('', `Functions ${where}, longest first: ${functions.length} of ${total}.`);
-  for (const one of functions) lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${one.grade}, ${nextOf(one)}; ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
+  for (const one of functions) {
+    lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${one.grade}, ${nextOf(one)}; ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
+    lines.push(...breaksOf(one));
+  }
   if (total > functions.length) lines.push(`${plural(total - functions.length, 'more function')}; a narrower folder lists them.`);
   const stories: string[] = [];
   if (unstoried.functions > 0) {
@@ -70,6 +74,36 @@ function inputsOf({ inputs }: ScopeFunction): string {
 
 function strengthOf({ strength }: ScopeFunction): string {
   return strength === undefined ? 'no verdict' : `${strength.survived} of ${plural(strength.breaks, 'break')} survived`;
+}
+
+function breaksOf({ breaks, file, name, moreBreaks }: ScopeFunction): string[] {
+  if (breaks === undefined) return [];
+  const lines: string[] = [];
+  for (const { operator, change, lines: [start, end], state, layers, region } of breaks) {
+    const place = start === end ? `line ${start}` : `lines ${start}-${end}`;
+    const edit = change === undefined ? '' : ` ${change.text} at offset ${change.start}`;
+    lines.push(`    ${operator}${edit} in ${region} at ${place} — ${state}`);
+    for (const layer of layers) {
+      const noticed = layer.noticingFiles === undefined ? 'exposure unknown' : `${plural(layer.noticingFiles, 'noticing file')}${layer.complete ? '' : ' so far'}`;
+      lines.push(`      ${layer.kind ?? 'kind unknown'}: ${noticed}, ${plural(layer.reachingFiles, 'reaching file')}`);
+      for (const test of layer.proven) lines.push(`        proven by ${test.file}: ${test.name}`);
+      if (layer.moreProven > 0) lines.push(`        and ${plural(layer.moreProven, 'more case')}; --limit widens it.`);
+      for (const test of layer.missing) {
+        const why = test.conditionUnknown ? ' (condition reach unknown)' : test.conflicting ? ' (kept verdicts disagree)' : '';
+        const caseArg = test.conditionUnknown ? '' : ` --name ${quoted(test.name)}`;
+        lines.push(`        ${test.suite ?? 'suite unknown'} · ${test.file}: ${test.name}${why}`);
+        if (test.conditionUnknown && !test.conditionReplay) continue;
+        if (test.conditionReplay) lines.push('          Ask the whole file to judge this case.');
+        lines.push(`          variance proves --file ${quoted(test.file)}${caseArg} --source ${quoted(file)} --function ${quoted(name)} -- <command>`);
+      }
+      if (layer.moreMissing > 0) lines.push(`        and ${plural(layer.moreMissing, 'more case')}; --limit widens it.`);
+    }
+  }
+  if (breaks.some(({ layers }) => layers.some(({ missing }) => missing.some((test) => !test.conditionUnknown || test.conditionReplay)))) {
+    lines.push('    If this case is recorded by more than one suite, use a checkout whose record holds one suite for it.');
+  }
+  if (moreBreaks !== undefined) lines.push(`    and ${plural(moreBreaks, 'more break')}; --limit widens break detail.`);
+  return lines;
 }
 
 /** The grades that hold a function, lowest first: `F 3, C 2`. */

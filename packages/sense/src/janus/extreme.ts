@@ -125,8 +125,15 @@ export interface ModuleRead {
   readonly regions?: readonly NonNullable<Asked['identity']>[];
 }
 
+interface RecordedCase {
+  readonly id: string;
+  readonly suite?: string;
+}
+
 /** What a test read in one run, as the run's record says: each file it ran under by the digest of the text it ran over — its own file, what it declared, and each module it loaded that carried no probes — and each module with probes the run loaded. */
 export interface TestRead {
+  /** The case whose replay supplied the reads, when one case in one suite ran. */
+  readonly case?: RecordedCase;
   readonly preconditions: readonly { readonly name: string; readonly digest: string }[];
   readonly modules: readonly ModuleRead[];
 }
@@ -135,10 +142,12 @@ export interface TestRead {
 export function readBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, several = false): TestRead | undefined {
   const preconditions: TestRead['preconditions'][number][] = [];
   const modules: ModuleRead[] = [];
-  let read = false;
+  let count = 0;
   let whole = true;
-  for (const { ran, recording } of replayRecords(root, file, asked, cacheRoot)) {
-    read = true;
+  let identity: RecordedCase | undefined;
+  for (const { ran, recording, suite } of replayRecords(root, file, asked, cacheRoot)) {
+    count += 1;
+    identity = { id: ran.test!.id, ...(suite === undefined ? {} : { suite }) };
     const one = askCoverageFile(recording, (coverage) => readIn(coverage, several ? { ...ran, modules: [] } : ran, asked.file));
     if (one === undefined) whole = false;
     else {
@@ -146,13 +155,13 @@ export function readBy(root: string, file: string, asked: NativeJourneyCase, cac
       modules.push(...one.modules);
     }
   }
-  return read && whole ? { preconditions, modules } : undefined;
+  return count > 0 && whole ? { preconditions, modules, ...(count === 1 && !several && identity !== undefined ? { case: identity } : {}) } : undefined;
 }
 
 /** The exact case in each readable suite of one replay. A case-only suite cannot answer what the case read or how it was judged. */
-function replayRecords(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): { ran: NativeTestRan; recording: string }[] {
-  return [...eachTestRan(root, file, [asked.name], cacheRoot)].flatMap(({ ran: [one], recording }) =>
-    one?.test?.name === asked.name && one.test.file === asked.file ? [{ ran: one, recording }] : [],
+function replayRecords(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string): { ran: NativeTestRan; recording: string; suite?: string }[] {
+  return [...eachTestRan(root, file, [asked.name], cacheRoot)].flatMap(({ ran: [one], recording, suite }) =>
+    one?.test?.name === asked.name && one.test.file === asked.file ? [{ ran: one, recording, ...(suite === undefined ? {} : { suite }) }] : [],
   );
 }
 
@@ -200,7 +209,7 @@ export function enteredRegions(
   file: string,
   names: readonly string[],
   recorded: (name: string) => boolean,
-): { tests: ({ test: NativeJourneyCase; regions: Asked[]; probed: readonly string[] } | ExtremeRefusal)[]; unread: string[] } {
+): { tests: ({ test: NativeJourneyCase; suite?: string; regions: Asked[]; probed: readonly string[] } | ExtremeRefusal)[]; unread: string[] } {
   const read = [...eachTestRan(root, file, names)];
   const unread = read.flatMap(({ suite, unread }) => unread === undefined ? [] : [suite === undefined ? unread.reason : `${suite}: ${unread.reason}`]);
   const suites = read.filter((suite) => suite.unread === undefined);
@@ -222,7 +231,7 @@ export function enteredRegions(
       if (asked.length === 0) return [];
       return askCoverageFile(recording, (coverage) => {
         const probed = [...probedIn(coverage)];
-        return asked.map((at) => [at, { test: ran[at]!.test!, regions: regionsEntered(coverage, ran[at]!.modules), probed }] as const);
+        return asked.map((at) => [at, { test: ran[at]!.test!, ...(suite.suite === undefined ? {} : { suite: suite.suite }), regions: regionsEntered(coverage, ran[at]!.modules), probed }] as const);
       });
     }),
   );

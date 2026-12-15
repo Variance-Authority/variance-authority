@@ -1,14 +1,29 @@
 // compass: variance-authority.reach
 import { describe, expect, it } from 'vitest';
-import { readFile, rm } from 'node:fs/promises';
+import { appendFile, readFile, rm } from 'node:fs/promises';
 import { digestString } from '@variance-authority/core/format';
 import { join } from 'node:path';
 import { EXTREME, cacheRootFor, scopeAnswer, type GrowAreaOf } from '@variance-authority/sense/test-selection';
 import { formatScope } from './grow-scope-text.js';
-import { keepVerdicts } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
+import { keepVerdicts, keptBreakKey } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
+import { sourceCut } from '../../../sense/src/test-selection/coverage-rows.js';
+import { regionKey } from '../../../sense/src/test-selection/region-key.js';
 import { INDEX, PAY, block, growFixture } from './grow.fixture.js';
 
 const { checkout, grow } = growFixture();
+
+/** A branch and its kept identity as the source cut spells them. */
+function keptBranch(file: string, source: string, line: number) {
+  const mode = 'presence' as const;
+  const cut = sourceCut(source, file, mode)!;
+  const row = cut.rows.find((row) => row.kind === 'branch' && row.startLine === line)!;
+  const identity = { key: regionKey(row), digest: row.digest };
+  return {
+    path: row.path,
+    read: { module: file, digests: [digestString(source)], mode, regions: [identity] },
+    key: (operator: string) => keptBreakKey(file, identity, source, cut.blocks[row.ordinal]!, operator),
+  };
+}
 
 /** Each listed function as `file:line name`, in the order `grow` lists them. */
 async function listed(root: string, ...argv: string[]): Promise<readonly string[]> {
@@ -73,7 +88,7 @@ describe('variance grow over a folder, a package or the project', () => {
     ].join('\n'));
   });
 
-  it('counts the breaks a kept `proves` verdict judged in a function, and those that survived, and asks no `proves` of its file', async () => {
+  it('counts unlayered verdicts even when layer attribution needs a fresh ask', async () => {
     const root = await checkout();
     // A test that read `pay.ts` whole holds its verdicts while the file's text does; `fee` is keyed as `protectionOf` keys a break.
     const fee = ['function', 'fee', 'entry', '1'].join('\0');
@@ -88,7 +103,204 @@ describe('variance grow over a folder, a package or the project', () => {
     const { out } = await grow(root, '--file', 'packages/a', '--limit', '2').finally(() => rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true }));
     expect(out).toContain('  packages/a/src/pay.ts:5-10 fee, 6 lines: C, next: breaks a kept `proves` verdict caught; 0 own cases, 1 case of other packages; no story; 1 of 2 breaks survived');
     expect(out).toContain('Not read: 2 files no `proves` verdict judged:');
-    expect(out).not.toContain('--source packages/a/src/pay.ts');
+    expect(out).toContain('unit: exposure unknown, 1 reaching file');
+    expect(out).toContain('--source packages/a/src/pay.ts --function fee -- <command>');
+    expect(out.slice(out.indexOf('Not read: 2 files no'))).not.toContain('--source packages/a/src/pay.ts');
+  });
+
+  it.each([
+    { title: 'held when another layer proves it', unit: 'survived', integration: 'proven', state: 'held', exposure: 1 },
+    { title: 'redundant when two kinds prove it', unit: 'proven', integration: 'proven', state: 'redundant', exposure: 1 },
+    { title: 'a gap when only code notices', unit: 'survived', integration: 'noticed', state: 'gap', exposure: 1 },
+    { title: 'unknown when a candidate was never asked', unit: 'proven', state: 'unknown' },
+    { title: 'unknown when a replay misses the break', unit: 'proven', integration: 'notReached', state: 'unknown' },
+    { title: 'unknown when the proof test changed', unit: 'survived', integration: 'proven', stale: true, state: 'unknown' },
+    { title: 'unknown when current asks disagree', unit: 'survived', integration: 'proven', conflict: true, state: 'unknown', exposure: 1 },
+    { title: 'unknown when a third suite was not recorded', unit: 'proven', integration: 'survived', unread: true, state: 'unknown', exposure: 0 },
+    { title: 'unknown when another suite records the same case', unit: 'proven', shared: true, state: 'unknown' },
+  ] as const)('reports a layered break as $title', async (scenario) => {
+    const file = 'packages/a/src/pay.ts';
+    const unitCase = INDEX.tests[0];
+    const integrationCase = 'shared' in scenario ? unitCase : INDEX.tests[1];
+    const second = { ...integrationCase, id: 'another', name: 'another use of fee' };
+    const unit = { ...INDEX, tests: [unitCase], modules: [{ file, blocks: [block('fee', 5, 10, [0])] }] };
+    const integration = { ...INDEX, tests: [integrationCase, second], modules: [{ file, blocks: [block('fee', 5, 10, [0, 1])] }] };
+    const root = await checkout({ suites: { unit, integration, ...('unread' in scenario ? { e2e: null } : {}) } });
+    const read = { module: file, digests: [digestString(await readFile(join(root, file), 'utf8'))] };
+    const key = JSON.stringify([file, ['function', 'fee', 'entry', '1'].join('\0'), 'd', 't', 'swapped', 0, 1, '>']);
+    async function keep(suite: string, testFile: string, cases: readonly { readonly name: string; readonly id: string }[], verdict: 'proven' | 'survived' | 'noticed' | 'notReached', command: readonly string[] = ['node']) {
+      const digest = digestString(await readFile(join(root, testFile), 'utf8'));
+      const identities = new Map(cases.map(({ name, id }) => [name, { suite, id }]));
+      await keepVerdicts({ root, file: testFile, command, cwd: root, policy: EXTREME, cases: identities }, {
+        deadline: 1000,
+        tests: new Map([...identities].map(([name, seen]) => [name, { reads: { preconditions: [{ name: testFile, digest }], modules: [read], case: seen }, cases: 1 }])),
+        verdicts: cases.map(({ name }) => ({ key, test: name, verdict })),
+      });
+    }
+    try {
+      await keep('unit', unitCase.file, [unitCase], scenario.unit);
+      if ('integration' in scenario) await keep('integration', integrationCase.file, [integrationCase, second], scenario.integration);
+      if ('conflict' in scenario) await keep('integration', integrationCase.file, [integrationCase, second], 'survived', ['node', 'second-runner.js']);
+      if ('stale' in scenario) await appendFile(join(root, integrationCase.file), '\n// refreshed fixture test\n');
+      const { code, out } = await grow(root, '--file', 'packages/a', '--format', 'json');
+      expect(code).toBe(0);
+      const [broken] = JSON.parse(out).functions.find((one: { name: string }) => one.name === 'fee').breaks;
+      expect(broken.state).toBe(scenario.state);
+      expect(broken.layers).toEqual([
+        expect.objectContaining({ kind: 'unit', noticingFiles: scenario.unit === 'proven' ? 1 : 0 }),
+        expect.objectContaining({ kind: 'integration', reachingFiles: 1 }),
+      ]);
+      const integrationLayer = broken.layers[1];
+      expect(integrationLayer.noticingFiles).toBe('exposure' in scenario ? scenario.exposure : undefined);
+      if (scenario.state === 'held' || scenario.state === 'redundant') {
+        expect(integrationLayer.proven).toHaveLength(2);
+        expect(integrationLayer.proven).toEqual(expect.arrayContaining([
+          expect.objectContaining({ file: integrationCase.file, name: integrationCase.name }),
+          expect.objectContaining({ file: integrationCase.file, name: second.name }),
+        ]));
+      }
+      if (!('exposure' in scenario) || 'conflict' in scenario) {
+        const cases = [integrationCase, second].map(({ file: test, name, id }) => ({
+          file: test, name, id, suite: 'integration', ...('conflict' in scenario ? { conflicting: true } : {}),
+        }));
+        expect(integrationLayer.missing).toHaveLength(2);
+        expect(integrationLayer.missing).toEqual(expect.arrayContaining(cases));
+      }
+      if ('conflict' in scenario) expect(integrationLayer).toMatchObject({ complete: false, proven: [] });
+      if ('shared' in scenario) {
+        const { out: text } = await grow(root, '--file', 'packages/a');
+        expect(text).toContain('If this case is recorded by more than one suite, use a checkout whose record holds one suite for it.');
+        expect(text).toContain(`integration · ${integrationCase.file}: ${integrationCase.name}`);
+        expect(text).toContain(`variance proves --file ${integrationCase.file} --name ${integrationCase.name} --source ${file} --function fee -- <command>`);
+      }
+    } finally {
+      await rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    { title: 'failed replay', verdict: 'failed', reachingFiles: 2, noticingFiles: 1, state: 'unknown' },
+    { title: 'survived replay', verdict: 'survived', reachingFiles: 2, noticingFiles: 0, state: 'gap' },
+    { title: 'notReached replay', verdict: 'notReached', reachingFiles: 1, noticingFiles: 0, state: 'gap' },
+    { title: 'unasked replay', verdict: 'unasked', reachingFiles: 1, noticingFiles: 0, state: 'unknown' },
+    { title: 'unasked replay with no owner evidence', verdict: 'unasked', legacy: true, reachingFiles: 1, noticingFiles: 0, state: 'unknown' },
+  ] as const)('reports enclosing and direct candidates for a forced branch with a $title', async (scenario) => {
+    const { verdict, reachingFiles, noticingFiles, state } = scenario;
+    const file = 'packages/a/src/pay.ts';
+    const [skipped, took] = INDEX.tests;
+    const passedBy = verdict === 'unasked' ? { ...skipped, file: took.file } : skipped;
+    const branch = keptBranch(file, PAY, 6);
+    const unit = { tests: [passedBy, took], modules: [{ file, blocks: [block('fee', 5, 10, [0, 1]), block('fee', 6, 8, [1], 'branch', branch.path)] }] };
+    const root = await checkout({ suites: { unit } });
+    const read = 'legacy' in scenario ? { module: file, digests: branch.read.digests } : branch.read;
+    async function keep(test: typeof took | typeof passedBy, operator: string, outcome: 'failed' | 'survived' | 'notReached' = 'failed') {
+      const recorded = { id: test.id, suite: 'unit' };
+      await keepVerdicts({ root, file: test.file, command: ['node'], cwd: root, policy: EXTREME, cases: new Map([[test.name, recorded]]) }, {
+        deadline: 1000,
+        tests: new Map([[test.name, { reads: { preconditions: [], modules: [read], case: recorded }, cases: 1 }]]),
+        verdicts: [{ key: branch.key(operator), test: test.name, verdict: outcome }],
+      });
+    }
+    try {
+      await keep(took, 'skipped');
+      if (verdict !== 'unasked') await keep(passedBy, 'alwaysTaken', verdict);
+      if (verdict !== 'failed') await keep(took, 'alwaysTaken', 'survived');
+      const { code, out } = await grow(root, '--file', 'packages/a', '--suite', 'unit', '--format', 'json');
+      expect(code).toBe(0);
+      const breaks = JSON.parse(out).functions.find((one: { name: string }) => one.name === 'fee').breaks;
+      expect(breaks).toHaveLength(2);
+      expect(breaks).toEqual(expect.arrayContaining([
+        expect.objectContaining({ operator: 'skipped', state: 'gap', lines: [6, 8], region: 'branch', layers: [expect.objectContaining({ kind: 'unit', reachingFiles: 1, noticingFiles: 1, proven: [] })] }),
+        expect.objectContaining({ operator: 'alwaysTaken', state, lines: [6, 8], region: 'branch', layers: [expect.objectContaining({ kind: 'unit', reachingFiles, noticingFiles, proven: [] })] }),
+      ]));
+      if (verdict === 'unasked') {
+        const forced = breaks.find((one: { operator: string }) => one.operator === 'alwaysTaken');
+        expect(forced.layers[0]).toMatchObject({
+          complete: false,
+          missing: 'legacy' in scenario ? [] : [{ file: passedBy.file, name: passedBy.name, id: passedBy.id, suite: 'unit', conditionUnknown: true, conditionReplay: true }],
+        });
+        const { out: text } = await grow(root, '--file', 'packages/a', '--suite', 'unit');
+        const ask = `variance proves --file ${passedBy.file} --source ${file} --function fee -- <command>`;
+        if ('legacy' in scenario) expect(text).not.toContain(ask);
+        else expect(text).toContain(ask);
+        expect(text).not.toContain(`--name ${passedBy.name} --source ${file} --function fee`);
+      }
+    } finally {
+      await rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true });
+    }
+  });
+
+  it('uses the owner of a nested condition and offers whole-file replay only where a case entered the branch', async () => {
+    const file = 'packages/a/src/pay.ts';
+    const source = [
+      'export function fee(amount: number): number {',
+      '  if (amount > 10) {',
+      '    if (amount < 20) {',
+      '      return 1;',
+      '    }',
+      '  }',
+      '  return 0;',
+      '}',
+      '',
+    ].join('\n');
+    const outside = { file: 'packages/a/src/outside.test.ts', id: 'outside', name: 'skips outer branch' };
+    const took = INDEX.tests[1];
+    const sameFile = { file: took.file, id: 'same file', name: 'skips inner branch' };
+    const otherFile = { file: 'packages/a/src/other.test.ts', id: 'other file', name: 'also skips inner branch' };
+    const inner = keptBranch(file, source, 3);
+    const outer = keptBranch(file, source, 2);
+    const unit = { tests: [outside, took, sameFile, otherFile], modules: [{ file, blocks: [
+      block('fee', 1, 8, [0, 1, 2, 3]),
+      block('fee', 2, 6, [1, 2, 3], 'branch', outer.path),
+      block('fee', 3, 5, [1], 'branch', inner.path),
+    ] }] };
+    const root = await checkout({ suites: { unit: null }, later: { pay: source, suites: { unit } } });
+    const recorded = { id: took.id, suite: 'unit' };
+    try {
+      await keepVerdicts({ root, file: took.file, command: ['node'], cwd: root, policy: EXTREME, cases: new Map([[took.name, recorded]]) }, {
+        deadline: 1000,
+        tests: new Map([[took.name, { reads: { preconditions: [], modules: [inner.read], case: recorded }, cases: 1 }]]),
+        verdicts: [{ key: inner.key('alwaysTaken'), test: took.name, verdict: 'survived' }],
+      });
+      const { out } = await grow(root, '--file', 'packages/a', '--suite', 'unit', '--format', 'json');
+      const [forced] = JSON.parse(out).functions.find((one: { name: string }) => one.name === 'fee').breaks;
+      expect(forced).toMatchObject({ state: 'unknown', layers: [{ missing: [
+        { ...otherFile, suite: 'unit', conditionUnknown: true },
+        { ...sameFile, suite: 'unit', conditionUnknown: true },
+      ] }] });
+      const { out: text } = await grow(root, '--file', 'packages/a', '--suite', 'unit');
+      expect(text).toContain(`variance proves --file ${sameFile.file} --source ${file} --function fee -- <command>`);
+      expect(text).not.toContain(`variance proves --file ${otherFile.file} --source ${file} --function fee -- <command>`);
+      expect(text).not.toContain(outside.name);
+    } finally {
+      await rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true });
+    }
+  });
+
+  it('shares the break detail limit across functions and counts omitted breaks', async () => {
+    const file = 'packages/a/src/pay.ts';
+    const root = await checkout();
+    const read = { module: file, digests: [digestString(await readFile(join(root, file), 'utf8'))] };
+    try {
+      for (const [name, test] of [['fee', INDEX.tests[1]], ['pay', INDEX.tests[0]]] as const) {
+        const identity = { id: test.id, suite: 'unit' };
+        const key = [file, ['function', name, 'entry', '1'].join('\0'), 'd', 't', 'swapped', 0, 1, '>'];
+        await keepVerdicts({ root, file: test.file, command: ['node'], cwd: root, policy: EXTREME, cases: new Map([[test.name, identity]]) }, {
+          deadline: 1000,
+          tests: new Map([[test.name, { reads: { preconditions: [], modules: [read], case: identity }, cases: 1 }]]),
+          verdicts: [{ key: JSON.stringify(key), test: test.name, verdict: 'survived' }],
+        });
+      }
+      const { out } = await grow(root, '--file', 'packages/a', '--format', 'json', '--limit', '1');
+      expect(JSON.parse(out).functions).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: 'fee', breaks: [expect.objectContaining({ state: 'gap' })] }),
+        expect.objectContaining({ name: 'pay', breaks: [], moreBreaks: 1 }),
+      ]));
+      const { out: text } = await grow(root, '--file', 'packages/a', '--limit', '1');
+      expect(text).toContain('and 1 more break; --limit widens break detail.');
+    } finally {
+      await rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true });
+    }
   });
 
   it('counts a file a case ran only the top-level code of among the files no `proves` verdict judged', async () => {

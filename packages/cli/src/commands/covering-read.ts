@@ -58,18 +58,18 @@ export function missedSaid(found: FoundRecord | undefined): string | undefined {
 }
 
 /**
- * The suites a question is asked of, as declared, or `undefined` when it
- * reads one record: `--execution` and `--suite` each name one, and a
- * repository that declares no suites has one. A `--suite` the root config does
+ * The suites a question is asked of, as declared. When it names a suite
+ * explicitly, `selected` is its declaration. A `--suite` the root config does
  * not declare is refused here, where the refusal is the operator's, rather
  * than failing as a missing file.
  */
-export function suitesToRead(request: Pick<CoveringSource, 'root' | 'suite' | 'execution'>): readonly DeclaredSuite[] | undefined {
-  if (request.execution !== undefined) return undefined;
+export function suitesToRead(request: Pick<CoveringSource, 'root' | 'suite' | 'execution'>): { readonly suites?: readonly DeclaredSuite[]; readonly selected?: DeclaredSuite } {
+  if (request.execution !== undefined) return {};
   const declared = asOperator(() => declaredSuites(request.root));
-  if (request.suite === undefined && declared !== undefined) return declared;
+  if (request.suite === undefined && declared !== undefined) return { suites: declared };
   asOperator(() => testCoverageFile(request.root, { suite: request.suite }));
-  return undefined;
+  const selected = declared?.find((one) => one.name === request.suite);
+  return selected === undefined ? {} : { selected };
 }
 
 /**

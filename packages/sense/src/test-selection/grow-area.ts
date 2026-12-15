@@ -56,6 +56,8 @@ export interface GrowReading {
   readonly cut?: string;
   /** The suite this record is of, named where a region it measured no line of is said unknown. */
   readonly suite?: string;
+  /** The kind its suite declares, when this reading is of a declared suite. */
+  readonly suiteKind?: import('./suites.js').SuiteKind;
 }
 
 /** A file's package: the manifest directory that decides whose case is own, and the name a reader is shown. */

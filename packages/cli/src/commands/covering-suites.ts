@@ -51,7 +51,7 @@ export interface CoveringSuites {
 export async function coveringAnswer(question: ParsedCovering | CoveringListed): Promise<Covering | CoveringSuites> {
   // Read once: every suite's answer starts from the same change, unless the caller already read it.
   const request: CoveringQuestion = question.since === undefined || 'listed' in question ? question : { ...question, listed: await listedChange(question.since, question.root) };
-  const read = suitesToRead(request);
+  const { suites: read } = suitesToRead(request);
   if (read === undefined) return covering(request);
 
   // Standard input is read once, and every suite places its ranges in that text.

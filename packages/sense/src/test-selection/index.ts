@@ -236,7 +236,7 @@ export { recordPython, type PythonRun } from './python-recording.js';
 export { serveBase } from '../janus/serve-base.js';
 export type { ExtremeRefusal, ExtremeRegion } from '../janus/extreme.js';
 export { protectionOf, type Protection, type ProtectionAsk } from '../janus/protection.js';
-export { keptStrength, type KeptStrength } from '../janus/kept.js';
+export { keptStrength, type KeptBreak, type KeptStrength } from '../janus/kept.js';
 export { EXTREME, type ExtremePolicy, type Stop } from '../janus/extreme-policy.js';
 export { askPerStand, readingFrom, standChange, standDiff, standsAt, wholeEntry, withoutFiles, type Git, type Stand, type StandAnswer, type StandQuestion, type StandReading } from './stands.js';
 export { assumedOf, lastRunsOf, testPlaces, type CasesLastRan, type TestPlace } from './test-places.js';

@@ -602,6 +602,8 @@ one between two; `--target <grade>` lists only the scopes below that grade,
 worst first. A folder takes no `--since`,
 `--function` or `--closes`, and a folder that holds no file a recorded run
 loaded is refused as a folder, not as a file the run never loaded.
+See [kept breaks across test layers](../../variance-testing/references/proves.md#read-a-break-across-test-layers)
+for the per-break verdict and file count.
 
 `--entered-by <test file>` answers the same way about the functions a test's
 cases entered rather than those under a folder: every case of the file, or the
