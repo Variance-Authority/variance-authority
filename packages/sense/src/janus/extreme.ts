@@ -117,13 +117,14 @@ function casesNamed(index: Uint8Array | undefined, asked: NativeJourneyCase): re
 }
 
 /** One module a test's run loaded, as the run's record holds it: the digest of the text its probes cut, absent when its rows name more than one, the probes, and the identity of each source region the test may have read there — every one but those only other tests entered — absent when the probes cut none. */
-export interface ModuleRead {
+export type ModuleRead = {
   readonly module: string;
   /** Each text the run's record holds the module by; the module holds by its text only when the checkout's is the one. */
   readonly digests: readonly string[];
-  readonly mode?: WalkMode;
-  readonly regions?: readonly NonNullable<Asked['identity']>[];
-}
+} & (
+  | { readonly mode?: never; readonly regions?: never }
+  | { readonly mode: WalkMode; readonly regions: readonly NonNullable<Asked['identity']>[] }
+);
 
 interface RecordedCase {
   readonly id: string;

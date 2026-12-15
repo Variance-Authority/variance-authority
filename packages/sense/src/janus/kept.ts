@@ -229,7 +229,6 @@ async function regionStands(
     const text = await readText(root, read.module, texts);
     return text !== undefined && read.digests.every((each) => each === digestString(text)) ? true : undefined;
   }
-  if (read.mode === undefined) return undefined;
   const at = `${read.module}\0${read.mode}`;
   if (!cuts.has(at)) cuts.set(at, cutOf(root, read.module, read.mode));
   const cut = await cuts.get(at)!;
@@ -264,7 +263,7 @@ async function readsHold(root: string, { preconditions, modules }: TestRead, fil
     const text = await readText(root, read.module, files);
     if (text === undefined) return false;
     if (read.digests.every((each) => each === digestString(text))) continue;
-    if (read.regions === undefined || read.mode === undefined) return false;
+    if (read.regions === undefined) return false;
     // Each source region of the file cut as the record's probes cut it: the module's own holds its lines outside every other.
     const cut = sourceCut(text, join(root, read.module), read.mode);
     const held = new Set(cut?.rows.filter((row) => row.source).map((row) => `${regionKey(row)}\0${row.digest}`));

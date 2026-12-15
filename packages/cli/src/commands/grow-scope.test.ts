@@ -147,7 +147,7 @@ describe('variance grow over a folder, a package or the project', () => {
       const [broken] = JSON.parse(out).functions.find((one: { name: string }) => one.name === 'fee').breaks;
       expect(broken.state).toBe(scenario.state);
       expect(broken.layers).toEqual([
-        expect.objectContaining({ kind: 'unit', noticingFiles: scenario.unit === 'proven' ? 1 : 0 }),
+        expect.objectContaining({ kind: 'unit', reachingFiles: 1, noticingFiles: scenario.unit === 'proven' ? 1 : 0 }),
         expect.objectContaining({ kind: 'integration', reachingFiles: 1 }),
       ]);
       const integrationLayer = broken.layers[1];
@@ -158,6 +158,11 @@ describe('variance grow over a folder, a package or the project', () => {
           expect.objectContaining({ file: integrationCase.file, name: integrationCase.name }),
           expect.objectContaining({ file: integrationCase.file, name: second.name }),
         ]));
+      }
+      if (scenario.title === 'held when another layer proves it' || scenario.title === 'unknown when a candidate was never asked') {
+        const { out: text } = await grow(root, '--file', 'packages/a', '--limit', '1');
+        expect(text).toContain('and 1 more case; --limit widens it.');
+        expect(text).not.toContain(integrationCase.name);
       }
       if (!('exposure' in scenario) || 'conflict' in scenario) {
         const cases = [integrationCase, second].map(({ file: test, name, id }) => ({
@@ -230,7 +235,12 @@ describe('variance grow over a folder, a package or the project', () => {
     }
   });
 
-  it('uses the owner of a nested condition and offers whole-file replay only where a case entered the branch', async () => {
+  it.each([
+    { title: 'uses the owner of a nested condition and offers whole-file replay only where a case entered the branch', placement: 'exact' },
+    { title: 'keeps a forced condition unknown when its recorded owner is ambiguous', placement: 'ambiguousOwner' },
+    { title: 'leaves a kept break without a recorded region unplaced', placement: 'missingRegion' },
+    { title: 'leaves a kept branch unplaced when the shown function does not enclose it', placement: 'missingFunction' },
+  ] as const)('$title', async ({ placement }) => {
     const file = 'packages/a/src/pay.ts';
     const source = [
       'export function fee(amount: number): number {',
@@ -250,9 +260,10 @@ describe('variance grow over a folder, a package or the project', () => {
     const inner = keptBranch(file, source, 3);
     const outer = keptBranch(file, source, 2);
     const unit = { tests: [outside, took, sameFile, otherFile], modules: [{ file, blocks: [
-      block('fee', 1, 8, [0, 1, 2, 3]),
+      block('fee', 1, placement === 'missingFunction' ? 2 : 8, [0, 1, 2, 3]),
       block('fee', 2, 6, [1, 2, 3], 'branch', outer.path),
-      block('fee', 3, 5, [1], 'branch', inner.path),
+      ...(placement === 'ambiguousOwner' ? [block('fee', 6, 6, [0], 'branch', outer.path)] : []),
+      ...(placement === 'missingRegion' ? [] : [block('fee', 3, 5, [1], 'branch', inner.path)]),
     ] }] };
     const root = await checkout({ suites: { unit: null }, later: { pay: source, suites: { unit } } });
     const recorded = { id: took.id, suite: 'unit' };
@@ -262,8 +273,20 @@ describe('variance grow over a folder, a package or the project', () => {
         tests: new Map([[took.name, { reads: { preconditions: [], modules: [inner.read], case: recorded }, cases: 1 }]]),
         verdicts: [{ key: inner.key('alwaysTaken'), test: took.name, verdict: 'survived' }],
       });
-      const { out } = await grow(root, '--file', 'packages/a', '--suite', 'unit', '--format', 'json');
-      const [forced] = JSON.parse(out).functions.find((one: { name: string }) => one.name === 'fee').breaks;
+      const { code, out } = await grow(root, '--file', 'packages/a', '--suite', 'unit', '--format', 'json');
+      expect(code).toBe(0);
+      const fee = JSON.parse(out).functions.find((one: { name: string }) => one.name === 'fee');
+      if (placement === 'missingRegion' || placement === 'missingFunction') {
+        expect(fee.breaks).toBeUndefined();
+        return;
+      }
+      const [forced] = fee.breaks;
+      if (placement === 'ambiguousOwner') {
+        expect(forced).toMatchObject({ state: 'unknown', layers: [{ complete: false, reachingFiles: 1, missing: [] }] });
+        const { out: text } = await grow(root, '--file', 'packages/a', '--suite', 'unit');
+        expect(text).not.toContain('--function fee -- <command>');
+        return;
+      }
       expect(forced).toMatchObject({ state: 'unknown', layers: [{ missing: [
         { ...otherFile, suite: 'unit', conditionUnknown: true },
         { ...sameFile, suite: 'unit', conditionUnknown: true },

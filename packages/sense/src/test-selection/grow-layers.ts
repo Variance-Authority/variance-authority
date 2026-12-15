@@ -148,8 +148,7 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
   const recorded = new Map<string, GrowJoined | null>();
   for (const row of rows.values()) {
     const { file, region: { kind, name, address } } = row;
-    const path = address?.split('\0')[1];
-    if (path === undefined) continue;
+    const path = address!.split('\0')[1]!;
     const key = scopeBreakKey(file, regionKey({ kind, name, path, source: true }));
     // A cut occurrence disambiguates the covering address, not the kept region's path.
     // Where two such rows share that path the kept verdict cannot be placed on one.
