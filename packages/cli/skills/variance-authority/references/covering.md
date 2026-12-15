@@ -618,9 +618,12 @@ closes a region under `--closes`.
 
 The header counts held, gap and unknown steps across the recorded functions,
 including those outside the displayed rows. A step is one function the case
-called. It is held when at least one break was asked and every asked break
-has a current proof in some declared suite kind. A judged gap on any break
-makes the step a gap. Missing judgments leave the remaining steps unknown.
+called. A step is held when every asked fine break has a current proof in
+some declared suite kind and at least one such proof exists. A whole-region
+stop supplies reach evidence. A judged fine break with a gap, or a
+whole-region break that every reaching case survived, makes the step a gap.
+A missing judgment or a saved verdict from before `proves` recorded which
+breaks it asked leaves an otherwise undecided step unknown.
 For a displayed gap, read the recorded suites and test files that entered
 its function. An unknown step can include a follow-up `proves` command where
 the record can name one. To check arrangement or call order, use a break that

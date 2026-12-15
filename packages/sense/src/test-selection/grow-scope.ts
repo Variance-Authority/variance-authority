@@ -116,12 +116,12 @@ export function scopeAnswer(
   const regions = new Map([...(now?.regions ?? [])].filter(([, region]) => region.region === 'function').map(([, region]) => [at(region.file, region.startLine, region.endLine, region.name), region]));
   const entered = [...read.rows, ...(read.judgedSteps ?? [])];
   const steps = read.cases == null ? undefined : { held: 0, gap: 0, unknown: read.total };
-  const compared = layerRead === undefined || now === undefined ? undefined : scopeBreaks(layerRead, now.rows, entered, steps !== undefined);
+  const compared = layerRead === undefined || now === undefined ? undefined : scopeBreaks(layerRead, now.rows, entered);
   const shown = new Map<NativeScopeStep, Step>();
   if (steps !== undefined && compared !== undefined && layerRead !== undefined) {
     for (const [index, fn] of entered.entries()) {
-      const breaks = compared.byStep.get(fn);
-      if (breaks === undefined) continue;
+      const breaks = compared.framed.get(fn)?.filter((one) => !compared.reachOnly.has(one));
+      if (breaks === undefined || breaks.length === 0) continue;
       const gap = breaks.some((one) => one.state === 'gap');
       if (!gap && (compared.unplaced.has(fn) || !breaks.every((one) => one.layers.some(layerProves)))) continue;
       const entry = compared.entry(fn);
@@ -138,7 +138,7 @@ export function scopeAnswer(
     const found = regions.get(at(file, startLine, endLine, name));
     const key = regionKey({ kind: 'function', name, path, source: true });
     const judged = strength.get(file)?.get(key);
-    const breaks = compared?.byStep.get(fn);
+    const breaks = (steps === undefined ? compared?.byStep : compared?.framed)?.get(fn);
     const detail = breaks?.slice(0, breakDetails);
     breakDetails -= detail?.length ?? 0;
     const moreBreaks = (breaks?.length ?? 0) - (detail?.length ?? 0);

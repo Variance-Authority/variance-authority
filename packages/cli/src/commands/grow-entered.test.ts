@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 import { digestString } from '@variance-authority/core/format';
-import { EXTREME } from '@variance-authority/sense/test-selection';
-import { access } from 'node:fs/promises';
+import { EXTREME, cacheRootFor } from '@variance-authority/sense/test-selection';
+import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fineSites } from '../../../sense/src/janus/fine-break.js';
@@ -34,7 +34,7 @@ async function listed(root: string, ...argv: string[]): Promise<readonly string[
 }
 
 /** A journey with more functions than its page shows, and both layers' current kept breaks. */
-async function judgedJourney() {
+async function judgedJourney(inventory: 'complete' | 'unjudged' | 'legacy' | 'coarse' | 'coarse conflict' | 'no baseline' | 'no source read' = 'complete') {
   const file = 'packages/a/src/pay.ts';
   const late = 'packages/a/src/z.ts';
   const marker = 'unexpected-proves-run';
@@ -77,6 +77,7 @@ async function judgedJourney() {
     })),
   }] as const));
   const root = await checkout({ suites, later: { pay: text, add: { [late]: modules[1]!.text }, suites } });
+  await rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true });
   const writes = [
     ['browserHeld', 'bumped', 'proven', undefined],
     ['unitHeld', 'bumped', undefined, 'proven'],
@@ -87,28 +88,52 @@ async function judgedJourney() {
     ['lateHeld', 'bumped', 'survived', 'proven'],
     ['lateGap', 'bumped', 'survived', 'survived'],
   ] as const;
+  const coarse = [
+    ['browserHeld', 'returnsNothing', 'failed', undefined],
+    ['unitHeld', 'returnsNothing', 'survived', 'survived'],
+  ] as const;
   for (const [suite, test, at] of [['e2e', browserCase, 2], ['unit', unitCase, 3]] as const) {
     const id = { id: test.id, suite };
     const reads = modules.map((one) => ({ module: one.file, digests: [digestString(one.text)] }));
-    await keepVerdicts({
-      root, file: test.file, cwd: root, policy: EXTREME, cases: new Map([[test.name, id]]),
-      command: [process.execPath, '-e', `require('node:fs').writeFileSync('${marker}', '')`],
-    }, {
+    const keyOf = (name: string, operator: string): string => {
+      const { file, text, cut, functions } = modules.find((one) => one.functions.some((fn) => fn.name === name))!;
+      const row = functions.find((fn) => fn.name === name)!;
+      const owner = cut.blocks[row.ordinal]!;
+      if (operator === 'returnsNothing') return keptBreakKey(file, { key: regionKey(row), digest: row.digest }, text, owner, operator);
+      const site = fineSites(file, text, owner, functions.map((fn) => cut.blocks[fn.ordinal]!)).find((candidate) => candidate.operator === operator);
+      if (site === undefined) throw new Error(`Missing ${operator} site for ${name}`);
+      return keptBreakKey(file, { key: regionKey(row), digest: row.digest }, text, owner, operator, site);
+    };
+    const verdicts = [...writes, ...(inventory === 'coarse' || inventory === 'coarse conflict' ? coarse : [])].flatMap((entry) => {
+      const [name, operator] = entry;
+      const verdict = entry[at];
+      return verdict === undefined ? [] : [{ key: keyOf(name, operator), test: test.name, verdict }];
+    });
+    const asked = verdicts.map(({ key, test }) => ({ key, test, mode: 'presence' as const }));
+    if (inventory === 'unjudged' && suite === 'e2e') asked.push({ key: keyOf('browserHeld', 'callRemoved'), test: test.name, mode: 'presence' });
+    const learnt = {
       deadline: 1000,
       tests: new Map([[test.name, { reads: { preconditions: [], modules: reads, case: id }, cases: 1 }]]),
-      verdicts: writes.flatMap((entry) => {
-        const [name, operator] = entry;
-        const verdict = entry[at];
-        if (verdict === undefined) return [];
-        const { file, text, cut, functions } = modules.find((one) => one.functions.some((fn) => fn.name === name))!;
-        const row = functions.find((fn) => fn.name === name)!;
-        const owner = cut.blocks[row.ordinal]!;
-        const site = fineSites(file, text, owner, functions.map((fn) => cut.blocks[fn.ordinal]!)).find((candidate) => candidate.operator === operator);
-        if (site === undefined) throw new Error(`Missing ${operator} site for ${name}`);
-        const key = keptBreakKey(file, { key: regionKey(row), digest: row.digest }, text, owner, operator, site);
-        return [{ key, test: test.name, verdict }];
-      }),
-    });
+      verdicts,
+      ...(inventory === 'legacy' ? {} : { asked }),
+    };
+    const kept = {
+      root, file: test.file, cwd: root, policy: EXTREME, cases: new Map([[test.name, id]]),
+      command: [process.execPath, '-e', `require('node:fs').writeFileSync('${marker}', '')`],
+    };
+    await keepVerdicts(kept, learnt);
+    if (suite === 'e2e' && (inventory === 'coarse conflict' || inventory === 'no baseline' || inventory === 'no source read')) {
+      const conflict = inventory === 'coarse conflict';
+      const key = keyOf('browserHeld', conflict ? 'returnsNothing' : 'callRemoved');
+      const second = { key, test: test.name, mode: 'presence' as const };
+      const readsForAsk = inventory === 'no baseline' ? undefined : { preconditions: [], modules: conflict ? reads : [reads[1]!], case: id };
+      await keepVerdicts({ ...kept, command: ['node', 'second-runner.js'] }, {
+        deadline: 1000,
+        tests: new Map([[test.name, { reads: readsForAsk, cases: 1 }]]),
+        asked: [second],
+        verdicts: conflict ? [{ key, test: test.name, verdict: 'survived' }] : [],
+      });
+    }
   }
   return { root, file, marker, unitCase, browserCase };
 }
@@ -142,6 +167,73 @@ describe('variance grow --entered-by a test file, a case or a journey', () => {
     expect(text).toContain(`variance proves --file ${browserCase.file} --name 'pays and refunds' --source ${file} --function needsReplay -- <command>`);
     expect(text).not.toMatch(/guaranteed|call order (?:is )?proved/iu);
     await expect(access(join(root, marker))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('keeps an asked break without a judgment visible and leaves a partly proven step unknown', async () => {
+    const { root, browserCase } = await judgedJourney('unjudged');
+    const ask = `${browserCase.file}:${browserCase.name}`;
+    const { out } = await grow(root, '--entered-by', ask, '--format', 'json', '--limit', '10');
+    const answer = JSON.parse(out);
+    expect(answer.steps).toEqual({ held: 2, gap: 3, unknown: 22 });
+    expect(answer.functions.find((one: { name: string }) => one.name === 'browserHeld')).toMatchObject({
+      step: { state: 'unknown' },
+      breaks: expect.arrayContaining([expect.objectContaining({ operator: 'callRemoved', state: 'unknown', layers: [
+        expect.objectContaining({ missing: [expect.objectContaining({ file: browserCase.file, replay: { scope: 'case', name: browserCase.name } })] }),
+      ] })]),
+    });
+  });
+
+  it('keeps legacy per-break proofs visible without using them to establish a held step', async () => {
+    const { root, browserCase } = await judgedJourney('legacy');
+    const { out } = await grow(root, '--entered-by', `${browserCase.file}:${browserCase.name}`, '--format', 'json', '--limit', '10');
+    const answer = JSON.parse(out);
+    expect(answer.steps).toEqual({ held: 0, gap: 3, unknown: 24 });
+    expect(answer.functions.find((one: { name: string }) => one.name === 'browserHeld')).toMatchObject({
+      step: { state: 'unknown' },
+      strength: { breaks: 1, survived: 0 },
+      breaks: expect.arrayContaining([expect.objectContaining({ operator: 'bumped', layers: [
+        expect.objectContaining({ proven: [expect.objectContaining({ file: browserCase.file })] }),
+      ] })]),
+    });
+  });
+
+  it('reads a whole-region stop as reach alongside a fine proof and still reports a whole-region survivor as a gap', async () => {
+    const { root, browserCase } = await judgedJourney('coarse');
+    const { out } = await grow(root, '--entered-by', `${browserCase.file}:${browserCase.name}`, '--format', 'json', '--limit', '10');
+    const answer = JSON.parse(out);
+    expect(answer.steps).toEqual({ held: 2, gap: 4, unknown: 21 });
+    expect(answer.functions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'browserHeld', step: { state: 'held' } }),
+      expect.objectContaining({ name: 'unitHeld', step: expect.objectContaining({ state: 'gap' }) }),
+    ]));
+  });
+
+  it.each(['no baseline', 'no source read'] as const)('leaves a separately proven step unknown when another ask has %s', async (inventory) => {
+    const { root, browserCase } = await judgedJourney(inventory);
+    const { out } = await grow(root, '--entered-by', `${browserCase.file}:${browserCase.name}`, '--format', 'json', '--limit', '10');
+    const answer = JSON.parse(out);
+    expect(answer.steps).toEqual({ held: 2, gap: 3, unknown: 22 });
+    expect(answer.functions.find((one: { name: string }) => one.name === 'browserHeld')).toMatchObject({
+      step: { state: 'unknown' },
+      strength: { breaks: 1, survived: 0 },
+      breaks: expect.arrayContaining([expect.objectContaining({ operator: 'callRemoved', state: 'unknown' })]),
+    });
+    const folder = await grow(root, '--file', 'packages/a', '--format', 'json', '--limit', '10');
+    expect(JSON.parse(folder.out).functions.find((one: { name: string }) => one.name === 'browserHeld').breaks)
+      .toEqual([expect.objectContaining({ operator: 'bumped' })]);
+  });
+
+  it('leaves a step unknown when a whole-region stop and survival conflict despite a fine proof', async () => {
+    const { root, browserCase } = await judgedJourney('coarse conflict');
+    const { out } = await grow(root, '--entered-by', `${browserCase.file}:${browserCase.name}`, '--format', 'json', '--limit', '12');
+    const answer = JSON.parse(out);
+    expect(answer.steps).toEqual({ held: 1, gap: 4, unknown: 22 });
+    expect(answer.functions.find((one: { name: string }) => one.name === 'browserHeld')).toMatchObject({
+      step: { state: 'unknown' },
+      breaks: expect.arrayContaining([expect.objectContaining({ operator: 'returnsNothing', state: 'unknown', layers: [
+        expect.objectContaining({ noticingFiles: 1, missing: [expect.objectContaining({ conflicting: true })] }),
+      ] })]),
+    });
   });
 
   it('leaves every entered step unknown with empty kept evidence and keeps file and folder answers as they were', async () => {

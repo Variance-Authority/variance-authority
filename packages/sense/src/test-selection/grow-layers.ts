@@ -117,18 +117,20 @@ const fileSet = (cases: readonly Pick<Case, 'file'>[]): Set<string> => new Set(c
 const stoppedUnder = (verdicts: Verdicts): boolean => [...verdicts].some(noticedBy);
 const NO_VERDICTS: Verdicts = new Set();
 
-function layerAnswer(layer: LayerCandidates, judgments: ReadonlyMap<string, Verdicts>, fine: boolean, limit: number, repeated: ReadonlySet<string>): BreakLayer {
+function layerAnswer(layer: LayerCandidates, judgments: ReadonlyMap<string, Verdicts>, fine: boolean, limit: number, repeated: ReadonlySet<string>): { readonly detail: BreakLayer; readonly uncontestedStop: boolean } {
   const proofs: Case[] = [];
   const missing: MissingCase[] = [...(layer.possible ?? [])];
   const noticed: Case[] = [];
   const cases = [...layer.tests.values()];
   let observed = false;
+  let uncontestedStop = false;
   for (const test of cases) {
     const verdicts = judgments.get(caseKey(test)) ?? NO_VERDICTS;
     const stopped = stoppedUnder(verdicts);
     const reached = stopped || verdicts.has('survived');
     if (stopped) noticed.push(test);
     observed ||= reached;
+    uncontestedStop ||= stopped && verdicts.size === 1;
     if (!reached || verdicts.size !== 1) {
       missing.push({ ...test, ...(verdicts.size > 1 ? { conflicting: true } : {}) });
     } else if (fine && verdicts.has('proven')) {
@@ -136,7 +138,7 @@ function layerAnswer(layer: LayerCandidates, judgments: ReadonlyMap<string, Verd
     }
   }
   missing.sort((left, right) => codeUnitOrder(left.file, right.file) || codeUnitOrder(left.name, right.name) || codeUnitOrder(left.suite ?? '', right.suite ?? '') || codeUnitOrder(left.id, right.id));
-  return {
+  const detail: BreakLayer = {
     ...(layer.kind === undefined ? {} : { kind: layer.kind }),
     reachingFiles: fileSet(cases).size,
     ...(observed ? { noticingFiles: fileSet(noticed).size } : {}),
@@ -150,6 +152,7 @@ function layerAnswer(layer: LayerCandidates, judgments: ReadonlyMap<string, Verd
     }),
     moreMissing: Math.max(0, missing.length - limit),
   };
+  return { detail, uncontestedStop };
 }
 
 /** A declared layer held a current proof, including one omitted by the display limit. */
@@ -167,12 +170,14 @@ function stateOf(layers: readonly BreakLayer[], unread: boolean): ScopeBreak['st
 
 interface ScopeBreakReading {
   readonly byStep: ReadonlyMap<NativeScopeStep, readonly ScopeBreak[]>;
+  readonly framed: ReadonlyMap<NativeScopeStep, readonly ScopeBreak[]>;
+  readonly reachOnly: ReadonlySet<ScopeBreak>;
   readonly unplaced: ReadonlySet<NativeScopeStep>;
   readonly entry: (step: NativeScopeStep) => GrowJoined | undefined;
 }
 
 /** Read each exact kept break against the record, keeping the identity of the function that owns it. */
-export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, GrowJoined>, functions: readonly NativeScopeStep[], frameOnly = false): ScopeBreakReading {
+export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, GrowJoined>, functions: readonly NativeScopeStep[]): ScopeBreakReading {
   const owners = new Map<string, NativeScopeStep[]>();
   for (const fn of functions) {
     const key = `${fn.file}\0${fn.name}`;
@@ -215,9 +220,10 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
     return facts;
   };
   const byStep = new Map<NativeScopeStep, ScopeBreak[]>();
+  const framed = new Map<NativeScopeStep, ScopeBreak[]>();
+  const reachOnly = new Set<ScopeBreak>();
   const unplaced = new Set<NativeScopeStep>();
   const frames = framesOf(evidence.readings);
-  const inFrame = (row: GrowJoined): boolean => !frameOnly || row.unpaired !== true;
   const repeated = duplicateNames(evidence.readings);
   for (const same of groups.values()) {
     const { file, region, operator, change } = same[0]!;
@@ -227,16 +233,16 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
     const framing = frames.get(file);
     // The scope's frame may own one row while a diff left an old row unpaired.
     // Readings of one cut still cannot disambiguate occurrences of the same path.
-    const placed = matches.filter((one) => inFrame(one) && (!differentCuts || one.readings.includes(framing!) ||
-      one.readings.some((at) => (evidence.readings[at]!.toFrame?.get(file)?.length ?? 0) === 0)));
+    const placed = matches.filter((one) => !differentCuts || one.readings.includes(framing!) ||
+      one.readings.some((at) => (evidence.readings[at]!.toFrame?.get(file)?.length ?? 0) === 0));
     const [breakKind, name, path] = region.split('\0');
     const named = owners.get(`${file}\0${name}`) ?? [];
     const active = breakKind === 'function' ? named.filter((fn) => fn.path === path) : named;
     const contains = (fn: NativeScopeStep, candidate: GrowJoined): boolean => fn.startLine <= candidate.region.startLine && candidate.region.endLine <= fn.endLine;
     const [row] = placed;
-    if (row === undefined || placed.length !== 1) {
-      for (const fn of active) if (matches.length === 0 || matches.some((candidate) => !inFrame(candidate) || contains(fn, candidate))) unplaced.add(fn);
-      continue;
+    if (row === undefined || placed.length !== 1 || row.unpaired === true) {
+      for (const fn of active) if (matches.length === 0 || matches.some((candidate) => candidate.unpaired === true || contains(fn, candidate))) unplaced.add(fn);
+      if (row === undefined || placed.length !== 1) continue;
     }
     // A branch or continuation belongs to its enclosing function. Ambiguous owners leave the break unplaced.
     const enclosing = active.filter((fn) => contains(fn, row));
@@ -246,12 +252,22 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
       for (const fn of enclosing) unplaced.add(fn);
       continue;
     }
+    if (same.some((one) => one.inventoryMissing === true)) unplaced.add(owner);
     const { kind, startLine, endLine } = row.region;
     const detail = { operator, ...(change === undefined ? {} : { change }), lines: [startLine, endLine] as const, region: kind };
-    const held = byStep.get(owner) ?? [];
-    byStep.set(owner, held);
+    const views = [
+      ...(same.some((one) => one.askedOnly !== true) ? [byStep] : []),
+      ...(row.unpaired === true ? [] : [framed]),
+    ];
+    const show = (one: ScopeBreak): void => {
+      for (const view of views) {
+        const shown = view.get(owner) ?? [];
+        shown.push(one);
+        view.set(owner, shown);
+      }
+    };
     if (differentCuts) {
-      held.push({ ...detail, state: 'unknown', differentCuts: true, layers: [] });
+      show({ ...detail, state: 'unknown', differentCuts: true, layers: [] });
       continue;
     }
     const judgments = findJudgments(same);
@@ -260,19 +276,24 @@ export function scopeBreaks(evidence: ScopeLayers, rows: ReadonlyMap<string, Gro
     const condition = same.find((one) => one.condition !== undefined)?.condition;
     const callers = operator === 'alwaysTaken' ? conditionCandidates(row, condition, recorded, evidence.readings) : undefined;
     const layers = callers === undefined ? seen.layers : withConditionCallers(seen.layers, callers.layers, judgments);
-    const shown = layers.map((layer) => layerAnswer(
+    const answers = layers.map((layer) => layerAnswer(
       callers?.unknown.has(layer.kind) === true ? { ...layer, uncertain: true } : layer,
       judgments, change !== undefined, evidence.limit, repeated,
     ));
+    const shown = answers.map(({ detail }) => detail);
     const state = stateOf(shown, seen.unread || (callers?.unknown.size ?? 0) > 0);
-    held.push({ ...detail, state, layers: shown });
+    const one = { ...detail, state, layers: shown };
+    if (change === undefined && answers.some(({ uncontestedStop }) => uncontestedStop)) reachOnly.add(one);
+    show(one);
   }
   return {
     byStep,
+    framed,
+    reachOnly,
     unplaced,
     entry: ({ file, name, path, startLine, endLine }) => {
       const key = scopeBreakKey(file, regionKey({ kind: 'function', name, path, source: true }));
-      const matches = recorded.get(key)?.filter((row) => inFrame(row) && row.region.startLine === startLine && row.region.endLine === endLine);
+      const matches = recorded.get(key)?.filter((row) => row.unpaired !== true && row.region.startLine === startLine && row.region.endLine === endLine);
       return matches?.length === 1 ? matches[0] : undefined;
     },
   };
