@@ -632,7 +632,10 @@ Each candidate is put to the function's guards on its parameters:
 
 A path is the property or element one level below a parameter that a guard
 tests, such as `o.constructor` or `key[1]`, or that a local holds when it is
-never written, as `const ctor = o.constructor` holds it. It is listed under the
+never written, as `const ctor = o.constructor` holds it, or as `const {
+returnFocus: r = false } = props` holds `props.returnFocus`. A guard of such a
+local is the path's wherever it stands, in a callback or a function returned
+too, and a default compares the path with `undefined`. It is listed under the
 parameter, with the classes the stories noted at it, and it is read from what
 the function was handed, as an own data property up the prototype chain, so no
 getter or proxy trap runs for it. A story in a browser page reads no path at

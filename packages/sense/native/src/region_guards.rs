@@ -10,9 +10,12 @@
 //! truthiness, a comparison with a literal, or `??` and `?.`; of a length, a
 //! local's too, an order against a bound no literal spells, `i < xs.length - 1`; and of a
 //! path, a member read of it, which throws on `undefined` and `null`. A local
-//! declared to hold a path and never written is that path: `const ctor =
-//! o.constructor` makes `ctor === undefined` a guard of `o.constructor`. A
-//! member read of a parameter itself is no guard.
+//! declared to hold a path and never written is that path, wherever it is
+//! tested, its `typeof` too: `const ctor = o.constructor` makes `ctor ===
+//! undefined` a guard of `o.constructor`, and `const { returnFocus: r = false }
+//! = props` makes `typeof r` in a callback a guard of `props.returnFocus`, of
+//! the function that destructured it, whose default is a guard `=== undefined`.
+//! A member read of a parameter itself is no guard.
 //!
 //! A value no parameter holds is guarded too, where the guard reads it: a
 //! local the function declares, however often it is written, and a call tested
@@ -141,24 +144,24 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
         if scoping.get_resolved_references(found.symbol).any(|reference| reference.is_write()) {
             continue;
         }
-        let changed = match &found.subject {
-            Subject::Length => visit.mutated.contains(&found.symbol),
+        let changed = match (&found.path, &found.subject) {
             // An element moves when the array is written or reordered; a property, when it or a computed member is written.
-            Subject::Path(path) => {
+            (Some(path), _) => {
                 visit.written.contains(&(found.symbol, path.clone()))
                     || visit.rewritten.contains(&found.symbol)
                     || (path.starts_with('[') && visit.moved.contains(&found.symbol))
             }
-            Subject::Value | Subject::Typeof => false,
+            (None, Subject::Length) => visit.mutated.contains(&found.symbol),
+            (None, _) => false,
         };
         if changed {
             continue;
         }
         let Some(at) = own(*bound_at) else { continue };
         let guard = ParameterGuard {
-            name: match &found.subject {
-                Subject::Path(path) => format!("{name}{path}"),
-                _ => name.clone(),
+            name: match &found.path {
+                Some(path) => format!("{name}{path}"),
+                None => name.clone(),
             },
             subject: found.subject.kind().to_owned(),
             test: found.test.to_owned(),
@@ -251,6 +254,9 @@ impl<'a> Visit<'a> for Functions<'_> {
 
 struct Found {
     symbol: SymbolId,
+    /// The path below the parameter it tests, if any: `.constructor`, `[1]`.
+    path: Option<String>,
+    /// What of the parameter or its path it tests: never a [`Subject::Path`], which `path` holds.
     subject: Subject,
     test: &'static str,
     operator: Option<&'static str>,
@@ -299,7 +305,7 @@ impl Guards<'_> {
         let Some((array, bound)) = bounded(object, &subject, operator, with) else { return };
         let Some(symbol) = self.param(array) else { return };
         let spelled = Some(bound.spelled(self.source));
-        self.found.push(Found { symbol, subject: Subject::Length, test: "bound", operator: Some(bound.operator), literal: None, spelled, at });
+        self.found.push(Found { symbol, path: None, subject: Subject::Length, test: "bound", operator: Some(bound.operator), literal: None, spelled, at });
     }
 }
 
@@ -325,28 +331,33 @@ impl<'a> Tests<'a> for Guards<'_> {
             },
             None => None,
         };
-        let (symbol, subject) = match (self.param(object), subject) {
-            (Some(symbol), subject) => (symbol, subject),
-            (None, Subject::Path(_)) => return,
-            (None, subject) => {
-                if let Some(symbol) = self.symbol(object).filter(|local| self.held.contains_key(local)).filter(|_| subject == Subject::Value) {
-                    let (symbol, path) = self.held[&symbol].clone();
-                    (symbol, Subject::Path(path))
-                } else {
-                    return;
-                }
-            }
+        let (symbol, path, subject) = match (self.param(object), subject) {
+            (Some(symbol), Subject::Path(path)) => (symbol, Some(path), Subject::Value),
+            (Some(symbol), subject) => (symbol, None, subject),
+            // A local that holds a path, wherever it is tested, tests that path, its `typeof` too.
+            (None, subject @ (Subject::Value | Subject::Typeof)) => match self.symbol(object).and_then(|local| self.held.get(&local)) {
+                Some((symbol, path)) => (*symbol, Some(path.clone()), subject),
+                None => return,
+            },
+            (None, _) => return,
         };
-        if test == "member" && !matches!(subject, Subject::Path(_)) {
+        if test == "member" && path.is_none() {
             return;
         }
-        self.found.push(Found { symbol, subject, test, operator, literal, spelled: None, at });
+        self.found.push(Found { symbol, path, subject, test, operator, literal, spelled: None, at });
     }
 
     fn holds(&mut self, local: &BindingIdentifier<'a>, object: &Expression<'a>, path: String) {
         let (Some(local), Some(symbol)) = (local.symbol_id.get(), self.param(object)) else { return };
         if !self.scoping.get_resolved_references(local).any(|reference| reference.is_write()) {
             self.held.insert(local, (symbol, path));
+        }
+    }
+
+    fn defaults(&mut self, object: &Expression<'a>, path: String, at: u32) {
+        if let Some(symbol) = self.param(object) {
+            let literal = Some("undefined".to_owned());
+            self.found.push(Found { symbol, path: Some(path), subject: Subject::Value, test: "compare", operator: Some("==="), literal, spelled: None, at });
         }
     }
 

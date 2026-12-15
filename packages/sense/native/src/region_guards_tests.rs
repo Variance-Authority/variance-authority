@@ -323,3 +323,42 @@ fn a_local_declared_to_hold_a_parameter_s_path_and_written_again_is_guarded_wher
     assert_eq!(sites(source), ["base base@4:10"]);
     assert_eq!(wrapped(source), ["base@4:10"]);
 }
+
+#[test]
+fn a_local_destructured_from_a_parameter_is_its_path_where_a_nested_function_tests_it_and_its_default_compares_it_with_undefined() {
+    // react-focus-lock `Lock.js:43,81-93` at 17a9477 and kashe `weak.ts:136` at e6befef, cut to their shapes.
+    let source = [
+        "export function lock(props) {",
+        "  const { returnFocus: shouldReturnFocus = false, persistent } = props;",
+        "  const back = (el) => {",
+        "    const how = typeof shouldReturnFocus === 'function' ? shouldReturnFocus(el) : shouldReturnFocus;",
+        "    if (persistent === true) return 1;",
+        "    return how;",
+        "  };",
+        "  return back;",
+        "}",
+        "export function kashe(func, options = {}) {",
+        "  const { limit } = options;",
+        "  return function (...args) {",
+        "    if (limit > 3) return 3;",
+        "  };",
+        "}",
+        "",
+    ].join("\n");
+    assert_eq!(guards(&source), [
+        "lock props.returnFocus value compare === undefined 2",
+        "lock props.returnFocus typeof compare === \"function\" 4",
+        "lock props.persistent value compare === true 5",
+        "kashe options.limit value compare > 3 13",
+    ]);
+    // Each is what the function was handed, which its entry notes: nothing passes through for it.
+    assert_eq!(sites(&source), Vec::<String>::new());
+    assert_eq!(wrapped(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_local_destructured_and_written_computed_from_a_call_or_nested_deeper_or_from_an_iterator_holds_no_path() {
+    // An array pattern reads `props`' iterator, which a `Set` or a string answers otherwise than `props[0]`.
+    let source = "export function f(props) {\n  let { a } = props;\n  a = 2;\n  const { b } = make(props);\n  const { c: { d }, ...rest } = props;\n  const [e] = props;\n  return () => a === 2 || b === 3 || d === 4 || rest === 5 || e === 6;\n}\n";
+    assert!(guards(source).iter().all(|guard| !guard.contains("props.") && !guard.contains("props[")), "{:?}", guards(source));
+}
