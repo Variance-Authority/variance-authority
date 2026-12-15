@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,10 +44,10 @@ afterAll(async () => {
 });
 
 /** What `variance proves` prints for `file` and `source`, or every file its tests entered where `source` is undefined, run by Rstest on that file alone, the file asked as `spelt`. */
-async function proves(file: string, source: string | undefined, spelt = `${fixture}/${file}`): Promise<string[]> {
+async function proves(file: string, source: string | undefined, spelt = `${fixture}/${file}`, run: readonly string[] = rstest): Promise<string[]> {
   let out = '';
   const code = await runProves(
-    { command: 'proves', file: spelt, ...(source === undefined ? {} : { source: `${fixture}/${source}` }), run: [...rstest, `${fixture}/${file}`] },
+    { command: 'proves', file: spelt, ...(source === undefined ? {} : { source: `${fixture}/${source}` }), run: [...run, `${fixture}/${file}`] },
     { out: (text) => { out += text; } },
     repository,
   );
@@ -60,6 +61,18 @@ const rowsOf = (answer: readonly string[]): string[] => answer.map((line) => lin
 describe('variance proves under Rstest', () => {
   it('judges the breaks of a source file Rspack reads below Node, as served', async () => {
     const answer = rowsOf(await proves('test/price.case.ts', 'src/price.ts'));
+    expect(answer).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^  src\/price\.ts:1-5  function total  returns nothing  1\/1 failed: 1 at test\/price\.case\.ts:5$/),
+      expect.stringMatching(/^  src\/price\.ts:7-12  function label  returns nothing  0\/1 failed; survived: label runs$/),
+    ]));
+  }, 300_000);
+
+  it('judges the canary and each break by its run when a run on new text starts slower than five times the unbroken one', async () => {
+    const price = resolve(repository, fixture, 'src/price.ts');
+    const digest = createHash('sha256').update(await readFile(price)).digest('hex');
+    const cold = [process.execPath, resolve(repository, fixture, 'cold-start.mjs'), join(cache, 'cold-start-runs'), price, digest, ...rstest];
+    const answer = rowsOf(await proves('test/price.case.ts', 'src/price.ts', undefined, cold));
+    expect(answer.filter((line) => line.includes('canary'))).toEqual([]);
     expect(answer).toEqual(expect.arrayContaining([
       expect.stringMatching(/^  src\/price\.ts:1-5  function total  returns nothing  1\/1 failed: 1 at test\/price\.case\.ts:5$/),
       expect.stringMatching(/^  src\/price\.ts:7-12  function label  returns nothing  0\/1 failed; survived: label runs$/),

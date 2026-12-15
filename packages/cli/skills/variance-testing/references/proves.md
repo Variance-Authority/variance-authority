@@ -74,7 +74,8 @@ in the function around each region a break is planned in, or in the module
 where no function holds the region. Check that the intended tests fail.
 A test can pass because it expects a throw or the code it calls catches
 one. The canary is also inconclusive if it cannot start, no process
-reads the files or the run times out. Check the message below the rows.
+reads the files or the run is still going after ten minutes, the bound the
+unbroken run has. Check the message below the rows.
 The command still judges individual breaks, but a survivor needs
 independent verification in these cases.
 
@@ -154,8 +155,10 @@ the broken file: neither a pass nor a failure. Where the test repeats in a run
 its file's tests share, the deadline is three times its own attempt with
 nothing broken and at least a quarter of a second, so a test of one second may
 take two under a break but not five; in a run of its own, and for a break that
-never yields to the runner in a shared run, it is five times the whole unbroken
-run and at least two seconds. `not broken` names why a region was left alone: its source
+never yields to the runner in a shared run, it is five times the slower of the
+whole unbroken run and the canary's, and at least two seconds: the canary is
+the first run on changed text, so it pays the start-up and transform a run of
+its own pays, which the unbroken run did not. `not broken` names why a region was left alone: its source
 changed since the recording, the record holds no one region at its lines, or no
 process the command started read the file, which happens when a bundler or the
 browser reads it rather than Node. The breaks past the cap are counted on a
