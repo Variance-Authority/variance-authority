@@ -341,6 +341,47 @@ describe('how a case settles', () => {
     expect(settled).toEqual([['returned', false], ['threw', true], ['rejected', true], ['abandoned', true]]);
   });
 
+  it.each([false, true])(
+    'raises a throw held while the file loaded at the end of each case that met none of its own, continuations %s',
+    async (continuations) => {
+      const holder: Record<PropertyKey, unknown> = {};
+      const collector = collectors.scoped(holder, continuations);
+      const scope = holder[CASE_SCOPE] as Scope & { hold(thrown: unknown): boolean };
+      const held = new Error('held');
+      // Work in a describe body: the file is still loading, so the throw is held and the work goes on.
+      expect(scope.hold(held)).toBe(true);
+      collector.seal(FILE);
+      const key = (name: string) => caseOwner.packCase(FILE, name, name);
+
+      expect(() => scope.enter(key('reads the value'), () => {})).toThrow(held);
+      await expect(scope.enter(key('awaits the value'), async () => {})).rejects.toThrow(held);
+      // A case that meets the throw itself is judged by that throw alone: caught, it passes.
+      expect(scope.enter(key('catches'), () => {
+        try {
+          if (!scope.hold(new Error('its own'))) throw new Error('its own');
+        } catch {
+          return 'caught';
+        }
+        return 'not thrown';
+      })).toBe('caught');
+      const frames = journals.unpackFrames(journals.packFrames(collector.finish(FILE).frames ?? []));
+      const settled = frames.map((frame) => caseOwner.unpackCase(journals.decodeJournal(frame).testFile))
+        .filter((unpacked) => unpacked.name !== '')
+        .map((unpacked) => [unpacked.name, unpacked.stopped]);
+
+      expect(settled).toEqual([['reads the value', true], ['awaits the value', true], ['catches', false]]);
+    },
+  );
+
+  it('holds nothing for a case once the file has loaded, and raises nothing at its end', () => {
+    const holder: Record<PropertyKey, unknown> = {};
+    const collector = collectors.scoped(holder, false);
+    const scope = holder[CASE_SCOPE] as Scope & { hold(thrown: unknown): boolean };
+    collector.seal(FILE);
+
+    expect([scope.hold(new Error('after load')), scope.enter(caseOwner.packCase(FILE, 'passes', '0'), () => 'passed')]).toEqual([false, 'passed']);
+  });
+
   it('names a case that handed out a journey by both its settling and its journey', () => {
     const holder: Record<PropertyKey, unknown> = {};
     const collector = collectors.scoped(holder, true);

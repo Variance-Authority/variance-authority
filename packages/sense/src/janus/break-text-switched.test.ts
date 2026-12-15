@@ -123,7 +123,7 @@ describe('switchedText', () => {
 });
 
 describe('enteredThrows', () => {
-  // What a function's throw asks first: whether the seam says the file is still loading.
+  // What a function's throw asks first: whether the seam holds it, as it does while the file is still loading.
   const SCOPE = `globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(CASE_SCOPE))})]`;
   // A break is planned only in a region of a kind the policy breaks.
   const planned = (source: string, path: string): Block[] => (sourceCut(source, path, 'presence')?.blocks ?? []).filter(({ kind }) => kind in EXTREME.breaks);
@@ -157,10 +157,10 @@ describe('enteredThrows', () => {
     const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), all, 'canary');
 
     expect(all.some(({ kind, start, end }) => kind === 'branch' && start === end)).toBe(true);
-    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; if (!__varianceAuthorityLoading()) throw new Error("canary");`, ...source.split('\n').slice(2, -1), `function __varianceAuthorityLoading() { try { return (__varianceAuthorityLoading.ask ??= (() => {}).constructor(${JSON.stringify(`return ${SCOPE}?.loading?.();`)}))(); } catch { return undefined; } }`]);
+    expect(made.split('\n')).toEqual(['export function size(n) {', `  'use strict'; if (!__varianceAuthorityHeld()) throw new Error("canary");`, ...source.split('\n').slice(2, -1), `function __varianceAuthorityHeld() { try { return (__varianceAuthorityHeld.ask ??= (() => {}).constructor("thrown", ${JSON.stringify(`return ${SCOPE}?.hold?.(thrown);`)}))(new Error("canary")); } catch { return undefined; } }`]);
   });
 
-  it('throws in a function only once the seam says the file has loaded, and as entered where no seam says', () => {
+  it('hands its throw to the seam while the file loads, throws once the seam no longer holds it, and throws as entered where no seam says', () => {
     const source = ['export function size(n) {', '  return n < 0 ? -n : n;', '}', ''].join('\n');
     const made = enteredThrows('size.js', source, blocksOf(source, 'size.js'), planned(source, 'size.js'), 'canary');
     const called = (scope: unknown): unknown => {
@@ -176,7 +176,10 @@ describe('enteredThrows', () => {
       }
     };
 
-    expect([called({ loading: () => true }), called({ loading: () => false }), called(undefined)]).toEqual([2, 'canary', 'canary']);
+    const handed: unknown[] = [];
+    // A module that calls the function as it loads still loads: the seam holds the throw, and is handed it to raise later.
+    expect([called({ hold: (thrown: unknown) => handed.push(thrown) > 0 }), called({ hold: () => false }), called(undefined)]).toEqual([2, 'canary', 'canary']);
+    expect(handed).toEqual([new Error('canary')]);
   });
 
   it('asks the seam through a function of its own, so a function that binds `globalThis` or `Symbol` itself still loads, and still throws once loaded', () => {
@@ -195,7 +198,7 @@ describe('enteredThrows', () => {
       }
     };
 
-    expect([made.split('\n').length, called({ loading: () => true }), called({ loading: () => false })]).toEqual([source.split('\n').length, 3, 'canary']);
+    expect([made.split('\n').length, called({ hold: () => true }), called({ hold: () => false })]).toEqual([source.split('\n').length, 3, 'canary']);
   });
 
   it('asks the seam past the module\'s own bindings too, so a module that declares `globalThis` and `Symbol` still loads, and still throws once loaded', () => {
@@ -214,7 +217,7 @@ describe('enteredThrows', () => {
       }
     };
 
-    expect([made.split('\n').length, called({ loading: () => true }), called({ loading: () => false })]).toEqual([source.split('\n').length, 4, 'canary']);
+    expect([made.split('\n').length, called({ hold: () => true }), called({ hold: () => false })]).toEqual([source.split('\n').length, 4, 'canary']);
   });
 
   it('throws as entered where the page refuses to compile code, as where no seam says', () => {
@@ -224,7 +227,7 @@ describe('enteredThrows', () => {
     const before = holder[CASE_SCOPE];
     const run = new Function(`${made.replace('export ', '')}\nreturn size(2);`);
     const compile = Object.getOwnPropertyDescriptor(Function.prototype, 'constructor')!;
-    holder[CASE_SCOPE] = { loading: () => true };
+    holder[CASE_SCOPE] = { hold: () => true };
     Object.defineProperty(Function.prototype, 'constructor', { ...compile, value: () => { throw new EvalError('refused by the page'); } });
     try {
       expect(() => run()).toThrow('canary');

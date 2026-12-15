@@ -33,7 +33,9 @@ yarn vitest run --config vitest.integration.config.mts packages/cli/src/commands
 
 ## What it shows
 
-- The canary sounds, and a typed function emptied by a break is judged.
+- The canary sounds, also for a test that reaches a function only through
+  work built in a describe body, and a typed function emptied by a break is
+  judged.
 - A stop inside the served source names the line the checkout holds.
 - The fine breaks of work built in a describe body, and of a timer's callback,
   are judged rather than left untried.
