@@ -14,10 +14,11 @@ Take two neighbouring cases and ask what changed between them.
 | Conditions that meet | A decision table |
 | Conditions where the first match answers | An ordered list of rules |
 | What happened before | A [state chart](#draw-a-state-chart) |
+| The state the cases arranged before they acted: a model, a flag, an environment | The form of the calls, with the [arranged state](#place-each-case-at-its-arranged-state) as one more axis |
 | Who acts, and in what order | A sequence |
 | Nothing: one statement over all inputs | A law: [what the code must keep true](writing.md#find-what-the-code-must-keep-true) |
 | Nothing: one path to its end | A list of steps |
-| The subject itself | No single model: list the subjects, then take each through the steps below on its own |
+| The subject itself | No single model: list the subjects, then take each through the steps below on its own. Cases that call the same functions under another arranged state are one subject, not two |
 
 A cell is what the form lists: a class, a row, a transition, a step. A few cases
 on one axis whose names already list the classes need no drawing: say so, and
@@ -38,8 +39,10 @@ still look for the class that is missing.
    the cases the runner lists: none is dropped to make the model neat.
 4. **Correct the axes.** Read the source for conditions no name mentions. A
    recorded [story](../../variance-authority/references/story.md) and `grow`'s
-   Values section show the values the cases handed over. Say where a cell no
-   name gave came from: the record, the code or the requirement.
+   Values section show the values the cases handed over. Then find the
+   [state each case arranged](#place-each-case-at-its-arranged-state). Say
+   where a cell no name gave came from: the record, the code or the
+   requirement.
 5. **Look beside the file** before you call a cell open:
    `variance covering --file <source> --function <name>` names the other tests
    that enter the function, and `--line <a>-<b>` only those that enter the
@@ -72,7 +75,9 @@ for each of these, wherever you first noticed it:
   the callback never ran", "a pan that goes too far still passes". The row is
   the behaviour that would go wrong;
 - a region `grow` lists as unwalked, "no case runs it";
-- an input class no case handed, from a story or `grow`'s Values.
+- an input class no case handed, from a story or `grow`'s Values;
+- a cell that one arranged state has cases for and another does not. Its break
+  is guarded by that state, as a table row's is by its conditions.
 
 Prose elsewhere in the answer points to a row by its number, and does not name
 a miss of its own. Each row has one mark:
@@ -116,6 +121,38 @@ Unplaced: "formats the price", which belongs to the formatter's tests.
 | 1 | Up to 2 kg abroad charges the flat rate | No case in this file | Held elsewhere: `checkout.test.ts`, "ships a book abroad" |
 | 2 | Over 2 kg abroad adds the fee | No case in this file | Confirmed: with the fee dropped only abroad, every test passes |
 | 3 | A parcel with no weight | No case, no requirement | Question, what is right here: refused, or the flat rate? |
+
+## Place each case at its arranged state
+
+Inputs are what a function was handed. The state a case set up before it acted
+is a second kind of axis: a cache model, a feature flag, a mock's answer, a
+render environment. Names spell it only sometimes. Take its values from these
+sources, in this order, and name the source beside each value:
+
+1. **A breadcrumb: what the code read.** `variance covering --file <source>
+   --function <name>` prints `read flags:discount=true` on each case that ran a
+   `varianceBreadcrumb`, and `--read` keeps the cases by it.
+2. **A precondition: what the case said.** The same answer prints
+   `flags:discount (test/flags.ts:6)` for a `variancePrecondition`, and
+   `--where` keeps by it. Where a case's read differs from what it said, place
+   it by the read: [case preconditions](../../variance-authority/references/case-preconditions.md).
+3. **An arrange call: what setup handed to a function that configures.** Read
+   the setup of each file the cases come from: the describe body, a
+   `beforeEach`, the case's first lines. A call there such as
+   `configureCacheModel(asyncLocalStorageModel)` is a value of the axis, at its
+   file and line. A file with no such call runs under the default, which is a
+   value too, at the line that sets it. The case's
+   [story](../../variance-authority/references/story.md) confirms the value:
+   it enters the functions of the model, flag or environment it ran under.
+
+Place each case at its state and its input class. `grow`'s Values pool what
+every case handed, whatever its state, and may name a handed function only as
+`function`: a class there says nothing of the state it was handed under.
+
+The plan holds the cells once for each state. A cell held under one state and
+open under another is a ledger row. Two files that run the same calls under two
+states are one plan, so compare their cells: a behaviour one file checks is a
+question for the other file's state.
 
 ## Divide the file by the plan
 
