@@ -91,7 +91,9 @@ impl<'a> Policy<'a> {
             fixed: ask.fixed.iter().map(String::as_str).collect(),
             packages,
             history: Some(ask.history_complete),
-            slices: ask.slices.iter().map(|one| Ok((pattern(&one.glob)?, Colour::parse(&one.colour)?))).collect::<Result<_, String>>()?,
+            slices: ask.slices.iter().map(|one| {
+                Ok((pattern(one.glob.trim_end_matches('/'))?, Colour::parse(&one.colour)?))
+            }).collect::<Result<_, String>>()?,
             support: ask.support.iter().map(|one| pattern(one)).collect::<Result<_, _>>()?,
         })
     }

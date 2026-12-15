@@ -96,9 +96,10 @@ scopes below that grade, critical before standard, then by path within each colo
 length is the size of the place, not a measurement of how well it is tested.
 
 Set scope colours in `variance.config.json`. Add ordered rules to `grow.slices`,
-such as `{ "glob": "src/layout/**", "colour": "flexible" }`. A glob is
-relative to the repository root. A rule for a directory also applies to
-paths below it. The last matching rule takes precedence. Flexible scopes
+such as `{ "glob": "src/layout", "colour": "flexible" }`. A glob is
+relative to the repository root. Both `src/layout` and `src/layout/` apply
+to the directory and the paths below it. The last matching rule takes
+precedence. Flexible scopes
 keep their grades and stay out of below-target results. Their function rows
 omit the next grade requirement and per-break follow-up queries.
 

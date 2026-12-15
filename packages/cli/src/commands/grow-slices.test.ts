@@ -43,7 +43,10 @@ async function repository(publishRoles = true, shallow = false, missingRole = fa
         modules: [{ file: TEST, blocks: [block('fixtureTest', 1, 1, [0])] }],
       } }),
     },
-    grow: { slices: [{ glob: paths('flexible'), colour: 'flexible' }], support: [ROOT + '/opted-*.ts'] },
+    grow: {
+      slices: [{ glob: paths('flexible'), colour: 'flexible' }],
+      support: [ROOT + '/opted-*.ts', paths('plain-helper') + '/'],
+    },
     payTest: "import './plain-helper.js';\nimport './opted-helper.js';\n",
   });
   const put = (file: string, value: string) => writeFile(join(root, file), value);
@@ -199,6 +202,18 @@ describe('variance grow scope policy', () => {
       expect.objectContaining({ path: standard, median: 'C' }),
     ]));
     expect(scope(owed, 'flexible')).toBeUndefined();
+  });
+
+  it.each(['packages/a', 'packages/a/'])('applies the %s rule to the directory and its descendants', async (glob) => {
+    const standard = paths('split');
+    const root = await checkout({
+      grow: { slices: [{ glob, colour: 'flexible' }, { glob: standard, colour: 'standard' }] },
+    });
+    const targeted = await answer(root, '--file', 'packages/a', '--target', 'B', ...FULL_SCOPES);
+    expect(targeted.grades.scopes).toEqual([expect.objectContaining({ path: standard, colour: 'standard', colourFrom: 'declared' })]);
+
+    const listed = await answer(root, '--file', ROOT, ...FULL_SCOPES);
+    expect(scope(listed, 'rate')).toMatchObject({ colour: 'flexible', colourFrom: 'declared' });
   });
 
   it('uses the last matching declaration even for a directory spelled with digits', async () => {
