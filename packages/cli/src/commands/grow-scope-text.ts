@@ -24,12 +24,22 @@ function scopeText({ root, read, refused, scope }: Scoped): readonly string[] {
   const { functions, total, unstoried, unproved, cases, grades } = scope;
   const lines = [`Read the record${read.length === 1 ? '' : 's'} of ${read.join(', ')}. Lines are as recorded.`, ''];
   const where = 'under' in scope ? `under ${scope.under.join(', ')}` : `${plural(cases?.read ?? 0, 'case')} of ${scope.enteredBy} entered`;
-  lines.push(grades.counts.some((count) => count > 0) ? `Grade ${where}: ${grades.median}, by the median of the level below. ${countsOf(grades.counts)}, a file's own top-level code counting as one function.` : `Grade ${where}: no function to grade.`);
-  for (const one of grades.scopes) lines.push(`  ${one.level} ${one.path}: ${one.median}; ${countsOf(one.counts)}`);
+  lines.push(grades.counts.some((count) => count > 0) ? `Grade ${where}: ${gradeOf(grades.median, grades.provisional)}, by the median of the level below. ${countsOf(grades.counts)}, a file's own top-level code counting as one function.` : `Grade ${where}: no function to grade.`);
+  for (const one of grades.scopes) {
+    const colour = one.colour === undefined
+      ? (one.level === 'module' || one.level === 'package') && grades.rolesRead !== undefined ? ' (colour unknown)' : ''
+      : ` (${one.colour}, ${one.colourFrom})`;
+    lines.push(`  ${one.level} ${one.path}: ${gradeOf(one.median, one.provisional)}; ${countsOf(one.counts)}${colour}`);
+  }
+  if (grades.rolesRead === false) lines.push('Code roles unavailable. Run `variance index` to publish them.');
+  if (grades.fixHistoryComplete === false) lines.push('Fix history is incomplete. Some scope colours are unknown.');
   if (grades.below > grades.scopes.length) lines.push(`  and ${plural(grades.below - grades.scopes.length, 'more scope')} below it; --limit widens it.`);
   lines.push('', `Functions ${where}, longest first: ${functions.length} of ${total}.`);
   for (const one of functions) {
-    lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${one.grade}, ${nextOf(one)}; ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
+    const grade = gradeOf(one.grade ?? 'ungraded', one.provisional);
+    const next = one.next === undefined ? '' : `, ${nextOf(one)}`;
+    const flexible = one.flexible ? ' (flexible)' : '';
+    lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${grade}${next}${flexible}; ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
     lines.push(...breaksOf(one, root));
   }
   if (total > functions.length) lines.push(`${plural(total - functions.length, 'more function')}; a narrower folder lists them.`);
@@ -55,6 +65,10 @@ function scopeText({ root, read, refused, scope }: Scoped): readonly string[] {
   }
   for (const one of refused) lines.push('', `Not read: ${one.suite}: ${one.reason}`);
   return lines;
+}
+
+function gradeOf(grade: string, provisional: true | undefined): string {
+  return provisional ? grade + ' (provisional)' : grade;
 }
 
 function reachOf({ reach }: ScopeFunction): string {
@@ -127,7 +141,7 @@ function countsOf(counts: readonly number[]): string {
 
 /** The one requirement that stands between a function and the next grade, with the lines no case entered. */
 function nextOf({ next, missing }: ScopeFunction): string {
-  const lines = missing.map((one) => (one.startLine === one.endLine ? `${one.startLine}` : `${one.startLine}-${one.endLine}`)).join(', ');
+  const lines = (missing ?? []).map((one) => (one.startLine === one.endLine ? `${one.startLine}` : `${one.startLine}-${one.endLine}`)).join(', ');
   if (next === 'enter') return 'next: a case that enters it';
   if (next === 'half') return `next: a case that enters half of it; not entered: ${lines}`;
   if (next === 'every') return `next: a case that enters every region; not entered: ${lines}`;

@@ -13,7 +13,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { KeptStrength } from '../janus/kept.js';
 import { regionKey } from './region-key.js';
 import { scopeBreakKey, scopeBreaks, type ScopeBreak, type ScopeLayers } from './grow-layers.js';
-import type { NativeScopeRead } from '../native-scope.js';
+import type { NativeScopeGrade, NativeScopeRead } from '../native-scope.js';
 import type { GrowAreaOf, GrowKind } from './grow-area.js';
 import type { FunctionValues } from './grow-values-read.js';
 
@@ -34,9 +34,11 @@ export interface ScopeFunction {
   readonly breaks?: readonly ScopeBreak[];
   readonly moreBreaks?: number;
   /** The grade the record gives it, the one requirement it still misses, and the regions no case entered. */
-  readonly grade: string;
-  readonly next: 'enter' | 'half' | 'every' | 'breaks';
-  readonly missing: readonly { readonly startLine: number; readonly endLine: number }[];
+  readonly grade?: string;
+  readonly next?: 'enter' | 'half' | 'every' | 'breaks';
+  readonly missing?: readonly { readonly startLine: number; readonly endLine: number }[];
+  readonly flexible?: true;
+  readonly provisional?: true;
 }
 
 /** The area's answer: the first `rows` functions, longest first, how many there are, and what was not read, `limit` named of each. */
@@ -53,7 +55,10 @@ export interface ScopeAnswer {
     readonly median: string;
     readonly counts: readonly number[];
     readonly below: number;
-    readonly scopes: readonly { readonly path: string; readonly level: 'module' | 'folder' | 'package' | 'project'; readonly median: string; readonly counts: readonly number[] }[];
+    readonly scopes: readonly (Readonly<Omit<NativeScopeGrade, 'level' | 'counts'>> & { readonly level: NativeScopeGrade['level'] | 'package'; readonly counts: readonly number[] })[];
+    readonly rolesRead?: boolean;
+    readonly fixHistoryComplete?: boolean;
+    readonly provisional?: true;
   };
   /** Under a test: how many of its cases the records hold, and those that stopped before they finished, the first `limit` and how many. */
   readonly cases?: { readonly read: number; readonly stopped: readonly string[]; readonly stoppedCases: number };
@@ -101,11 +106,11 @@ export function scopeAnswer(
   const regions = new Map([...(now?.regions ?? [])].filter(([, region]) => region.region === 'function').map(([, region]) => [at(region.file, region.startLine, region.endLine, region.name), region]));
   const compared = layerRead === undefined || now === undefined ? undefined : scopeBreaks(layerRead, now.rows, read.rows);
   let breakDetails = layerRead?.limit ?? 0;
-  const functions = read.rows.map(({ file, name, path, startLine, endLine, grade, next, missing }): ScopeFunction => {
+  const functions = read.rows.map(({ file, name, path, startLine, endLine, grade, next, missing, flexible, provisional }): ScopeFunction => {
     const found = regions.get(at(file, startLine, endLine, name));
     const key = regionKey({ kind: 'function', name, path, source: true });
     const judged = strength.get(file)?.get(key);
-    const breaks = compared?.get(scopeBreakKey(file, key));
+    const breaks = flexible ? undefined : compared?.get(scopeBreakKey(file, key));
     const detail = breaks?.slice(0, breakDetails);
     breakDetails -= detail?.length ?? 0;
     const moreBreaks = (breaks?.length ?? 0) - (detail?.length ?? 0);
@@ -121,9 +126,11 @@ export function scopeAnswer(
       ...(judged === undefined ? {} : { strength: judged }),
       ...(detail === undefined ? {} : { breaks: detail }),
       ...(moreBreaks === 0 ? {} : { moreBreaks }),
-      grade,
-      next,
-      missing,
+      ...(grade === undefined ? {} : { grade }),
+      ...(next === undefined ? {} : { next }),
+      ...(missing === undefined ? {} : { missing }),
+      ...(flexible === undefined ? {} : { flexible }),
+      ...(provisional === undefined ? {} : { provisional }),
     };
   });
   return {

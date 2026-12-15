@@ -92,8 +92,29 @@ case entered. A module is graded by the median of its functions, a folder by
 that of its modules, and the project by that of its folders: between two middle
 grades the lower counts, and each scope says how many functions sit at each
 grade, so a median does not hide the `F`s. `--target <grade>` lists only the
-scopes below that grade, worst first. A function's
+scopes below that grade, critical before standard, then by path within each colour. A function's
 length is the size of the place, not a measurement of how well it is tested.
+
+Set scope colours in `variance.config.json`. Add ordered rules to `grow.slices`,
+such as `{ "glob": "src/layout/**", "colour": "flexible" }`. A glob is
+relative to the repository root. A rule for a directory also applies to
+paths below it. The last matching rule takes precedence. Flexible scopes
+keep their grades and stay out of below-target results. Their function rows
+omit the next grade requirement and per-break follow-up queries.
+
+Without a declaration, a module is critical when a root in the published
+code map reaches it and a conventional `fix` commit changed it since midnight
+UTC 14 days ago. A package is critical if it has such a module. Scopes with
+complete evidence and no such fix read as standard. Incomplete history or
+unavailable roles can leave the colour unknown. They do not cancel a declared
+colour or positive evidence of a recent fix with known root reach.
+
+`grow` reads file roles from the last published code map. Publish changes to
+the map and source index with `variance index`. The code map excludes tests
+from grades. Grade a file reached only by tests by naming its
+repository-relative glob in `grow.support`. Where a file's role is unavailable,
+its execution-based grade is provisional. That marker also applies to scopes
+whose counts include one of those files.
 
 To judge an experience rather than a package, give `grow` the test or journey
 that walks it: `variance grow --entered-by e2e/checkout.spec.ts` lists the

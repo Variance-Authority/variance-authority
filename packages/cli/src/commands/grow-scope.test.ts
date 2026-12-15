@@ -51,13 +51,13 @@ describe('variance grow over a folder, a package or the project', () => {
     expect(code).toBe(0);
     expect(out).toContain([
       'Functions under packages/a, longest first: 6 of 6.',
-      '  packages/a/src/pay.ts:5-10 fee, 6 lines: C, next: breaks a kept `proves` verdict caught; 0 own cases, 1 case of other packages; no story; no verdict',
-      '  packages/a/src/pay.ts:1-3 pay, 3 lines: D, next: a case that enters every region; not entered: 2; 1 own case; no story; no verdict',
-      '  packages/a/src/pay.ts:12-14 refund, 3 lines: F, next: a case that enters it; 0 own cases; no story; no verdict',
+      '  packages/a/src/pay.ts:5-10 fee, 6 lines: C (provisional), next: breaks a kept `proves` verdict caught; 0 own cases, 1 case of other packages; no story; no verdict',
+      '  packages/a/src/pay.ts:1-3 pay, 3 lines: D (provisional), next: a case that enters every region; not entered: 2; 1 own case; no story; no verdict',
+      '  packages/a/src/pay.ts:12-14 refund, 3 lines: F (provisional), next: a case that enters it; 0 own cases; no story; no verdict',
     ].join('\n'));
     // The grade of the folder is the median of the modules, the lower middle one where two stand, with the functions at each grade.
-    expect(out).toContain('Grade under packages/a: C, by the median of the level below. F 1, D 1, C 4, a file\'s own top-level code counting as one function.');
-    expect(out).toContain('  package packages/a: C; F 1, D 1, C 4');
+    expect(out).toContain('Grade under packages/a: C (provisional), by the median of the level below. F 1, D 1, C 4, a file\'s own top-level code counting as one function.');
+    expect(out).toContain('  package packages/a: C (provisional); F 1, D 1, C 4');
     expect(out).not.toContain('more function');
     // A scope's answer is its functions: no region is listed whole.
     expect(out).not.toContain('Unguarded:');
@@ -105,7 +105,7 @@ describe('variance grow over a folder, a package or the project', () => {
     });
     // The file's checkouts share one cache: the verdicts kept here are removed before the next test asks.
     const { out } = await grow(root, '--file', 'packages/a', '--limit', '2').finally(() => rm(join(cacheRootFor(root), 'proves'), { recursive: true, force: true }));
-    expect(out).toContain('  packages/a/src/pay.ts:5-10 fee, 6 lines: C, next: breaks a kept `proves` verdict caught; 0 own cases, 1 case of other packages; no story; 1 of 2 breaks survived');
+    expect(out).toContain('  packages/a/src/pay.ts:5-10 fee, 6 lines: C (provisional), next: breaks a kept `proves` verdict caught; 0 own cases, 1 case of other packages; no story; 1 of 2 breaks survived');
     expect(out).toContain('Not read: 2 files no `proves` verdict judged:');
     expect(out).toContain('unit: exposure unknown, 1 reaching file');
     expect(out).toContain('--source packages/a/src/pay.ts --function fee -- <command>');

@@ -15,10 +15,14 @@ use std::collections::{HashMap, HashSet};
 use napi_derive::napi;
 
 use crate::journey_compose::{chosen, declared};
-use crate::journey_grade::{grade_scopes, keyed, Cell, next_of, rank_of, reach_rank, Inner, Levels, ScopeGrades, GRADES};
+use crate::journey_grade::policy::{Policy, ScopePolicy};
+use crate::journey_grade::{grade_scopes, keyed, Cell, rank_of, reach_rank, Inner, Levels, ScopeGrades};
 use crate::journey_journal::STOPPED;
 use crate::journey_read::Journey;
 use crate::order::code_unit;
+
+#[path = "journey_scope_rows.rs"]
+mod rows;
 
 /// What a folder is asked for.
 #[napi(object)]
@@ -42,6 +46,7 @@ pub struct ScopeAsk {
     pub judged: Vec<String>,
     /// The grade the scopes are asked against; absent, the asked scope and the level directly below it are listed.
     pub target: Option<String>,
+    pub policy: Option<ScopePolicy>,
 }
 
 #[napi(object)]
@@ -53,12 +58,14 @@ pub struct ScopeRow {
     pub start_line: u32,
     pub end_line: u32,
     /// The grade the record alone gives the function.
-    pub grade: String,
+    pub grade: Option<String>,
     /// The requirement it still misses: `enter`, `half`, `every` or `breaks`.
-    pub next: String,
+    pub next: Option<String>,
     /// The regions no case entered, for a function that has some, the first `limit`.
     /// bound: the `limit` the caller asked for
-    pub missing: Vec<ScopeMissing>,
+    pub missing: Option<Vec<ScopeMissing>>,
+    pub flexible: Option<bool>,
+    pub provisional: Option<bool>,
 }
 
 #[napi(object)]
@@ -365,12 +372,16 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     functions.retain(|function| function.asked);
     files.retain(|_, state| state.asked);
 
-    // Each file's functions by rank, and its own code as one more of them.
+    let map = ask.policy.as_ref().and_then(|one| crate::orient_map_state::kept(&one.index))
+        .and_then(|(current, state)| current.then_some(state));
+    let policy = Policy::of(ask.policy.as_ref(), map)?;
+    let rules: HashMap<_, _> = files.keys().map(|file| (file.as_str(), policy.file(file, interned.contains_key(file)))).collect();
+    // Role eligibility applies to grading, independently of the recorded scope.
     let mut ranked: HashMap<String, Vec<usize>> = HashMap::new();
-    for function in &functions {
+    for function in functions.iter().filter(|one| rules[one.file.as_str()].eligible) {
         ranked.entry(function.file.clone()).or_default().push(reach_rank(!function.tests.is_empty(), &function.inner));
     }
-    for (file, state) in &files {
+    for (file, state) in files.iter().filter(|(file, _)| rules[file.as_str()].eligible) {
         if let Some(top) = state.top {
             ranked.entry(file.clone()).or_default().push(reach_rank(top, &state.top_inner));
         }
@@ -403,7 +414,10 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     let judged: HashSet<&str> = ask.judged.iter().map(String::as_str).collect();
     let mut unjudged: Vec<(&String, &File)> = Vec::new();
     let mut unrun_files = 0;
-    for (file, state) in &files {
+    for (file, state) in files.iter().filter(|(file, _)| {
+        let rule = &rules[file.as_str()];
+        rule.eligible && !rule.flexible
+    }) {
         if state.tests.is_empty() {
             unrun_files += 1;
         } else if !judged.contains(file.as_str()) {
@@ -425,29 +439,10 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         })
         .collect();
 
-    functions.sort_unstable_by(|a, b| {
-        let length = |one: &Function| one.end.saturating_sub(one.start);
-        length(b)
-            .cmp(&length(a))
-            .then_with(|| code_unit(&a.file, &b.file))
-            .then(a.start.cmp(&b.start))
-            .then_with(|| code_unit(&a.name, &b.name))
-            .then_with(|| code_unit(&a.path, &b.path))
-    });
-    let rows = functions
-        .into_iter()
-        .take(ask.rows as usize)
-        .map(|function| {
-            let rank = reach_rank(!function.tests.is_empty(), &function.inner);
-            let mut missing: Vec<ScopeMissing> = function.inner.values().filter(|one| !one.entered).map(|one| ScopeMissing { start_line: one.start, end_line: one.end }).collect();
-            missing.sort_unstable_by_key(|one| (one.start_line, one.end_line));
-            missing.truncate(ask.limit as usize);
-            ScopeRow { file: function.file, name: function.name, path: function.path, start_line: function.start, end_line: function.end, grade: GRADES[rank].to_owned(), next: next_of(rank).to_owned(), missing }
-        })
-        .collect();
+    let rows = rows::listed(functions, &rules, ask.rows, ask.limit);
     let target = ask.target.as_deref().map(rank_of).transpose()?;
     let everything = [".".to_owned()];
-    let grades = grade_scopes(&ranked, if ask.scopes.is_empty() { &everything } else { &ask.scopes }, &Levels { target, limit: ask.limit as usize });
+    let grades = grade_scopes(&ranked, if ask.scopes.is_empty() { &everything } else { &ask.scopes }, &Levels { target, limit: ask.limit as usize }, &policy, &rules);
     Ok(ScopeRead {
         rows,
         total,

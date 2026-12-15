@@ -52,6 +52,11 @@ pub(crate) struct Graph {
 }
 
 impl Graph {
+    /// The counted file's position, shared by every role reading.
+    pub(crate) fn file_index(&self, path: &str) -> Option<usize> {
+        self.paths.binary_search_by(|probe| crate::order::code_unit(probe, path)).ok()
+    }
+
     /// Walk the roles and the catalogs again, then the closures. The tests'
     /// side is a test and its support; where a package's closure starts is
     /// its manifest's entries, else what `entrypoints` declares in it and,

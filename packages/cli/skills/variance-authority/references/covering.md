@@ -598,8 +598,9 @@ each of those lines gives. Above the list, a
 it, `E` when its own region was, `D` when half its regions were and `C` when all
 were, and its row says the one requirement it misses and the lines no case
 entered. A scope's grade is the median of the level below it, the lower middle
-one between two; `--target <grade>` lists only the scopes below that grade,
-worst first. A folder takes no `--since`,
+one between two; `--target <grade>` lists scopes below that grade, critical
+before standard. See [scope colours and roles](../../variance-testing/references/judge-a-project.md)
+for how to declare a colour or grade test support. A folder takes no `--since`,
 `--function` or `--closes`, and a folder that holds no file a recorded run
 loaded is refused as a folder, not as a file the run never loaded.
 See [kept breaks across test layers](../../variance-testing/references/proves.md#read-a-break-across-test-layers)

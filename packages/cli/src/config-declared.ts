@@ -1,5 +1,6 @@
 import { EntrypointsError, parseEntrypoints } from '@variance-authority/sense/test-selection';
 import { declaredTiers, parseTiers, parseTypescript, TiersError, TypescriptError, type Tiers } from '@variance-authority/sense';
+import { parseGrowPolicy } from './config-grow.js';
 import { OperatorError } from './exit.js';
 import { fail, object, type ParseOptions } from './config-values.js';
 
@@ -15,6 +16,7 @@ import { fail, object, type ParseOptions } from './config-values.js';
  * command would refuse later.
  */
 export function parseDeclaredAt(root: Record<string, unknown>, options: ParseOptions): void {
+  if (root['grow'] !== undefined) parseGrowPolicy(root['grow'], options);
   try {
     if (root['entrypoints'] !== undefined) parseEntrypoints(root['entrypoints'], options.source);
     if (root['tiers'] !== undefined) parseTiers(root['tiers'], options.source);
