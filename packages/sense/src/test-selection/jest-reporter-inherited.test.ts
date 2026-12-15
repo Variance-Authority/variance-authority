@@ -2,8 +2,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { CASE_DIRECTORY_VARIABLE, CONTINUATIONS_VARIABLE, STORY_DIRECTORY_VARIABLE } from './jest.js';
+import { CASE_DIRECTORY_VARIABLE, CONTINUATIONS_VARIABLE, RUN_DIRECTORY_VARIABLE, STORY_DIRECTORY_VARIABLE } from './jest.js';
 import SelectionReporter from './jest-reporter.js';
+import storyRuns from './story-run.cjs';
 
 const VARIABLES = [CASE_DIRECTORY_VARIABLE, CONTINUATIONS_VARIABLE, STORY_DIRECTORY_VARIABLE];
 // The reporter also publishes its own run to the workers it starts.
@@ -34,4 +35,20 @@ it('hands its workers no case scope of a run it was started inside, under the lo
   reporter.onRunStart({ numTotalTestSuites: 1 });
 
   expect(VARIABLES.map((name) => process.env[name])).toEqual([undefined, undefined, undefined]);
+});
+
+
+it('publishes the story directory and a cycle before Jest starts its workers', async () => {
+  const root = await mkdtemp(resolve(tmpdir(), 'variance-authority-jest-inherited-'));
+  temporary.push(root);
+  process.env['VARIANCE_AUTHORITY_STORY'] = '1';
+  const reporter = new SelectionReporter(undefined, { root, coverageFile: resolve(root, 'coverage.bin'), preconditions: [] });
+
+  reporter.onRunStart({ numTotalTestSuites: 1 });
+  const runDirectory = process.env[RUN_DIRECTORY_VARIABLE];
+  expect(process.env[STORY_DIRECTORY_VARIABLE]).toBe(resolve(root, 'coverage.stories'));
+  expect(storyRuns.storyRunOf(runDirectory)).toEqual(expect.any(String));
+
+  await reporter.onRunComplete([], { testResults: [] });
+  expect(storyRuns.storyRunOf(runDirectory)).toBeUndefined();
 });

@@ -62,6 +62,26 @@ describe('the cycle a worker reads before taping a story', () => {
     expect(rerun).toEqual(expect.any(String));
     expect(rerun).toBe(run.storyRun);
     expect(rerun).not.toBe(first);
+    expect(storyRuns.takeStoryRun(run.runDirectory)).toBe(rerun);
+  });
+
+  it('clears only the run stamp it published when the process exits without folding', () => {
+    const runDirectory = resolve(project, '.run-open');
+    const unrelated = resolve(project, '.run-other-story-run');
+    writeFileSync(unrelated, 'other-cycle');
+    const before = new Set(process.listeners('exit'));
+
+    storyRuns.writeStoryRun(runDirectory, 'open-cycle');
+    try {
+      const registered = process.listeners('exit').filter((listener) => !before.has(listener));
+      expect(registered).toHaveLength(1);
+      expect(storyRuns.storyRunOf(runDirectory)).toBe('open-cycle');
+      registered[0]!(0);
+      expect(storyRuns.storyRunOf(runDirectory)).toBeUndefined();
+      expect(existsSync(unrelated)).toBe(true);
+    } finally {
+      storyRuns.takeStoryRun(runDirectory);
+    }
   });
 
   it('has no cycle without a worker journal directory', () => {

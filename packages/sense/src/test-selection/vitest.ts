@@ -3,7 +3,6 @@ import { createRequire } from 'node:module';
 import { dirname, relative, resolve, sep } from 'node:path';
 import type { ViteUserConfig as UserConfig } from 'vitest/config';
 import type { Reporter } from 'vitest/node';
-import { probesRegions } from '../instrument/identity.js';
 import type { InstrumentMode } from '../instrument/index.js';
 import { captureAfter, type CapturedAfter, type ComposedMap } from './capture-after.js';
 import { placeModule, type Captured } from './captured-modules.js';
@@ -21,7 +20,6 @@ import { recordsAlone } from './mainline-layer.js';
 import { testFilesAt } from './test-files.js';
 import { selectionReporter } from './vitest-reporter.js';
 import { repositoryRoot } from './repository-root.js';
-import { askedForStories } from '../story/directory.js';
 import type { SuiteSelection } from './suite-selection.js';
 import { askedSelection, landingTimes } from './selection-environment.js';
 import { readCommandLine, seedInBanner, selectingSequencer, type SequencerClass } from './vitest-sequencer.js';
@@ -202,7 +200,7 @@ export function withTestSelection(
   });
   // Asked of the mode, not of `run.cases`: a page clears that on the run, and
   // Vitest loads the configuration again for its browser server, in this process.
-  const story = recording && probesRegions(mode) ? askedForStories(coverageFile) : undefined;
+  const story = recording ? run.story : undefined;
   // A landing takes the record the run's selection read; a run that lands
   // nothing takes it when it ends. Vitest 2 ends a run with `onFinished` alone,
   // and Vitest 4 with `onTestRunEnd` alone.

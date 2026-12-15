@@ -1,6 +1,12 @@
 // compass: variance-authority.reach.story
+import crypto = require('node:crypto');
 import fs = require('node:fs');
 import path = require('node:path');
+
+/** An opaque ID for one recording cycle, whether or not its workers tape stories. */
+function newRunId(): string {
+  return `${process.pid}-${crypto.randomUUID()}`;
+}
 
 /** Beside the journals, which the fold reads by taking every file in their directory. */
 function storyRunFile(runDirectory: string): string {
@@ -44,4 +50,4 @@ function takeStoryRun(runDirectory: string): string | undefined {
   return storyRun;
 }
 
-export = { storyRunFile, storyRunOf, takeStoryRun, writeStoryRun };
+export = { newRunId, storyRunFile, storyRunOf, takeStoryRun, writeStoryRun };

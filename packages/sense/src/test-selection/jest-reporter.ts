@@ -15,7 +15,6 @@
  * journals here and layers the result over its snapshot.
  */
 
-import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -178,7 +177,7 @@ class JestCoverageReporter {
     if (!('journeyFile' in this.#config) && results.numTotalTestSuites > 0) this.#refuseUnreadable(this.#config.declared ?? []);
     this.#startedAt = Date.now();
     const recordFile = 'journeyFile' in this.#config ? this.#config.journeyFile : this.#config.coverageFile;
-    const stamp = `${process.pid}-${randomUUID()}`;
+    const stamp = storyRuns.newRunId();
     this.#runDirectory = resolve(dirname(recordFile), `.run-${stamp}`);
     process.env[RUN_DIRECTORY_VARIABLE] = this.#runDirectory;
     process.env[ROOT_VARIABLE] = this.#config.root;

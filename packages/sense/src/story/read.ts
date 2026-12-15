@@ -159,7 +159,7 @@ export function listStories(root: string): StoryEntry[] {
       for (const { name, reading } of readings) {
         const path = join(directory, name);
         const story = stories.storyHeader(path);
-        const entry: StoryEntry = {
+        entries.push({
           path,
           file: inCheckout(root, story.file),
           name: story.name,
@@ -167,11 +167,11 @@ export function listStories(root: string): StoryEntry[] {
           visits: story.visits,
           ...(reading.written === undefined ? {} : { written: reading.written }),
           ...(reading.storyRun === undefined ? {} : { storyRun: reading.storyRun }),
+          ...(retentionReached ? { retentionReached: true } : {}),
           ...(reading.label === undefined ? {} : { label: reading.label }),
           ...(story.stopped === undefined ? {} : { stopped: story.stopped }),
           ...(story.lost === undefined ? {} : { lost: story.lost }),
-        };
-        entries.push(retentionReached ? Object.defineProperty(entry, 'retentionReached', { value: true }) : entry);
+        });
       }
     }
   }

@@ -35,7 +35,6 @@ import { fileURLToPath } from 'node:url';
 import { cadence } from '../instrument/cadence.js';
 import type { InstrumentMode, ModuleId } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
-import { askedForStories } from '../story/directory.js';
 import storyFormat from '../story/format.cjs';
 import caseOwner from './case-owner.cjs';
 import { captureModule, placeModule } from './captured-modules.js';
@@ -152,8 +151,7 @@ export function startRecording(options: RecordingOptions = {}): Recording {
   const mode = options.mode ?? 'presence';
   const run = newRun(coverageFile, root, mode);
   prepareStoryRun(run);
-  // Under `loads` no case is told from another, so no case has a story.
-  const story = probesRegions(mode) ? askedForStories(coverageFile) : undefined;
+  const { story } = run;
   for (const file of options.preconditions ?? []) run.preconditions.add(resolve(file));
   const carried: Carried = {
     root,

@@ -111,7 +111,7 @@ describe('where stories go', () => {
     expect(full).toHaveLength(READINGS);
     expect(new Set(full.map(({ label }) => label))).toEqual(new Set(['slow', 'fast']));
     expect(new Set(full.map(({ storyRun }) => storyRun))).toEqual(new Set(['earlier', 'current']));
-    expect(full.every((entry) => 'retentionReached' in entry && entry.retentionReached === true)).toBe(true);
+    expect(full.every((entry) => ({ ...entry }).retentionReached === true)).toBe(true);
     expect(listed.filter((entry) => entry.name === 'under the cap' || dirname(entry.path) === other)).toHaveLength(2);
     expect(listed.filter((entry) => 'retentionReached' in entry)).toEqual(full);
   });

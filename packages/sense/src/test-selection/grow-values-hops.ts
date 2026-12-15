@@ -186,7 +186,7 @@ export function classPlaces(
         continue;
       }
       if (nearer.length === 0) {
-        if (tellsApart(guard, samples, possible.flatMap(seen))) noNearer ??= guard.line;
+        noNearer ??= guard.line;
         continue;
       }
       if (tellsApart(guard, samples, nearer.flatMap(seen))) {

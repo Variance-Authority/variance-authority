@@ -13,7 +13,6 @@
  * configuration modules and loader instances were evaluated to describe it.
  */
 
-import { randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import type { InstrumentMode, ModuleId } from '../instrument/index.js';
@@ -41,6 +40,8 @@ export interface SelectionRun {
   readonly cutFile: string;
   /** When the run, or the rerun a watching runner reopened it for, began: see `runTexts`. */
   startedAt: number;
+  /** Where cases write their stories when recording asked for them. */
+  readonly story: string | undefined;
   /** The cycle handed to each worker before it opens a story. */
   storyRun: string | undefined;
   /** The cases the selection skips in the files this run kept: each such file is recorded incomplete. */
@@ -143,8 +144,10 @@ export function runFor(coverageFile: string, root: string, mode: InstrumentMode)
  * `runner.ts` hands its halves the run through the environment instead.
  */
 export function newRun(coverageFile: string, root: string, mode: InstrumentMode): SelectionRun {
-  const storyRun = `${process.pid}-${randomUUID()}`;
-  const runDirectory = resolve(dirname(coverageFile), `.run-${storyRun}`);
+  const id = storyRuns.newRunId();
+  const cases = probesRegions(mode);
+  const story = cases ? askedForStories(coverageFile) : undefined;
+  const runDirectory = resolve(dirname(coverageFile), `.run-${id}`);
   return {
     root,
     runDirectory,
@@ -152,7 +155,8 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
     finishedDirectory: `${runDirectory}-files`,
     cutFile: `${runDirectory}-cut.json`,
     startedAt: Date.now(),
-    storyRun: probesRegions(mode) && askedForStories(coverageFile) !== undefined ? storyRun : undefined,
+    story,
+    storyRun: story === undefined ? undefined : id,
     cut: new Map<string, readonly string[]>(),
     modules: new Map<ModuleId, CapturedModule>(),
     preconditions: new Set<string>(),
@@ -166,7 +170,7 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
     shims: new Set<string>(),
     made: new Set<string>(),
     awaiting: new Set<string>(),
-    cases: probesRegions(mode),
+    cases,
     settled: false,
     watching: false,
     alone: false,
@@ -189,7 +193,7 @@ export function prepareStoryRun(run: SelectionRun): void {
  */
 export function reopenRun(run: SelectionRun, startedAt: number): void {
   if (run.settled && run.storyRun !== undefined) {
-    run.storyRun = randomUUID();
+    run.storyRun = storyRuns.newRunId();
     prepareStoryRun(run);
   }
   run.settled = false;

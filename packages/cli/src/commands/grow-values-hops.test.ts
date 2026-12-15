@@ -59,9 +59,9 @@ const { checkout, grow } = growFixture();
 const tests = [{ id: 'near', file: NEAR, name: 'adds a fee' }, { id: 'far', file: FAR, name: 'checks out without a fee' }];
 const another = { id: 'also-far', file: ALSO_FAR, name: 'also checks out without a fee' };
 
-async function recorded({ tie = false, skipGuard = false, loaded = false } = {}) {
+async function recorded({ tie = false, skipGuard = false, loaded = false, comparison = '=== 0' } = {}) {
   const cases = tie ? [another, ...tests] : tests;
-  const source = skipGuard ? totalWithEarlyReturn : total;
+  const source = (skipGuard ? totalWithEarlyReturn : total).replace('cart.fee === 0', `cart.fee ${comparison}`);
   const all = cases.map((_, at) => at);
   const remote = all.filter((at) => cases[at]!.file !== NEAR);
   const entry = { ...block('total', 1, skipGuard ? 9 : 6, all), ...(loaded ? { loaded: true as const } : {}) };
@@ -319,6 +319,27 @@ describe('variance grow --function, where each class was handed', () => {
     recordStories(fixture);
     const zero = (await handed(fixture.root))?.find((kind) => kind.class === '0');
     expect(zero).toMatchObject({ cases: 1, nearest: { file: FAR, hops: 2 }, farther: { file: NEAR, hops: 1, line: 2 } });
+  });
+
+  it('reports absent nearer guard coverage when both handed values would take the same outcome', async () => {
+    const fixture = await recorded({ skipGuard: true, comparison: '< 10' });
+    recordStories(fixture);
+
+    const zero = (await handed(fixture.root))?.find((kind) => kind.class === '0');
+    expect(zero).toMatchObject({ cases: 1, nearest: { file: FAR, hops: 2 }, noNearer: 4 });
+    expect(zero).not.toHaveProperty('farther');
+    const { out } = await grow(fixture.root, '--file', TOTAL, '--function', 'total');
+    expect(out).toContain('no nearer recorded file covers guard line 4');
+  });
+
+  it('requires different outcomes to name a nearer guard file that did enter the guard', async () => {
+    const fixture = await recorded({ comparison: '< 10' });
+    recordStories(fixture);
+
+    const zero = (await handed(fixture.root))?.find((kind) => kind.class === '0');
+    expect(zero).toMatchObject({ cases: 1, nearest: { file: FAR, hops: 2 } });
+    expect(zero).not.toHaveProperty('farther');
+    expect(zero).not.toHaveProperty('noNearer');
   });
 
   it('says no nearer file covers the guard line when the nearest function test skips it', async () => {
