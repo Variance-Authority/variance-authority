@@ -30,6 +30,47 @@ fix names the invariant: what the maintainer changed is what the test asserts.
 Code that keeps state, declared or not, gets its cases from a
 [state chart](plan.md#draw-a-state-chart).
 
+## Choose the test boundary
+
+Start with the behaviour the task can change. Use the existing tests at that
+boundary to find where the test belongs and how to name it.
+
+| The task changes | Where the test goes | What it may use and should check |
+|---|---|---|
+| A function's algorithm | The existing tests of the function | Call the function directly. Use code names and check the returned value or another effect the function promises. Use internal setup if a branch or invariant needs it. |
+| A package's contract | The existing tests of its public entry | Use the package's exports. Name the contract in a consumer's terms and check what a consumer can see, such as a returned value, persisted data or an emitted event. |
+| A process capability | The existing tests that drive the capability | Use the process's outer interface, such as its CLI, page or HTTP API. Name the user's goal and check their outcome. |
+
+Ask `variance covering --file <source> --line <a>-<b>` about the line
+that decides the outcome. Choose the lowest boundary whose recorded cases both
+run that line and can observe the outcome. Check the
+[grain of the answer](../../variance-authority/references/covering.md#which-tests-ran-this-line).
+File-grain reach only places a test at the module. If the record is coarse,
+stale or unavailable, say that reach of the deciding line is unknown. A wiring
+check needs a case that drives both sides of the join. A browser case fits an
+outcome that needs a real browser, such as focus or layout. Use the declared
+suite kind when it is present. For an undeclared suite, ask
+[`covering --file <test file>`](../../variance-authority/references/covering.md)
+how many modules and which packages its cases entered. Read the case itself for
+the boundary it drives, including whether it uses a browser or another process.
+
+At that boundary, use the case whose recorded story shares most of the path
+with the missing case. Name its file and full title. When many files enter the
+line, add `--hops` to sort the candidates. If no case runs the line, use
+`covering --file <source> --function <name>` to find the lowest boundary whose
+cases run the enclosing function and can observe the outcome. Cite that
+function-level evidence. If the record gives no such case, give the boundary the
+requirement calls for and say what evidence is missing. If you choose a higher
+boundary despite a suitable lower case, record the pyramid inversion with the
+lower case and the reason for your choice.
+
+For a package or process test, arrange state through a control exposed at
+the chosen boundary. Read the assertion to see what the test observes, even when a story or an Eyes journal
+also records internal behaviour. A mocked call establishes the
+interaction. When a downstream result is the contract, check that result. A
+completion event tells you when to inspect it, and can itself be the assertion
+when the event is the promised outcome.
+
 ## Find what the code must keep true
 
 An invariant is a fact every run keeps. Find them in order of trust:
@@ -47,9 +88,8 @@ An invariant is a fact every run keeps. Find them in order of trust:
 4. What recorded values suggest, such as an argument that is never empty. That
    is a hypothesis, kept only once a break shows a test noticing it.
 
-Assert an invariant at the boundary whose signal establishes it, as the
-[reminder](../SKILL.md#reminder-of-opportunities-and-best-practices) says, and
-in a state chart after each transition. In a test of the supported
+Assert an invariant where the [test boundary](#choose-the-test-boundary) exposes
+it. In a state chart, assert it after each transition. In a test of the supported
 interface, if a refactor that keeps behaviour would turn it red, the assertion
 reads the implementation, not the contract. If the effect shows nowhere, make it observable first:
 [observability](observability.md).
