@@ -2,7 +2,6 @@
 //! The role and colour of a graded slice. The code map owns roles and root reach.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path};
 
 use napi_derive::napi;
 use regex::Regex;
@@ -11,7 +10,7 @@ use super::scope_path;
 use crate::entrypoints::glob;
 use crate::orient_map_roles::Role;
 use crate::orient_map_state::State;
-use crate::package_owners::{packages_above, parent};
+use crate::package_owners::{parent, Package};
 
 #[napi(object)]
 pub struct ScopePolicy {
@@ -85,14 +84,11 @@ pub(crate) struct Policy<'a> {
 }
 
 impl<'a> Policy<'a> {
-    pub(crate) fn of<'p>(ask: Option<&'a ScopePolicy>, map: Option<State>, paths: impl Iterator<Item = &'p str>) -> Result<Self, String> {
+    pub(crate) fn of(ask: Option<&'a ScopePolicy>, map: Option<State>, manifests: Vec<Package>) -> Result<Self, String> {
         let (fixed, slices, support) = ask.map(|one| (one.fixed.as_slice(), one.slices.as_slice(), one.support.as_slice())).unwrap_or_default();
         let pattern = |value: &str| Regex::new(&glob(value)).map_err(|error| error.to_string());
-        let packages = map.as_ref().zip(ask).map(|(map, ask)| Self::packages(map, ask)).or_else(|| {
-            let root = ask?.root.as_deref().filter(|root| Path::new(root).is_absolute())?;
-            let relative = paths.filter(|path| Path::new(path).components().all(|component| matches!(component, Component::Normal(_))));
-            Some(packages_above(root, relative).into_iter().map(|package| (package.directory, None)).collect())
-        }).unwrap_or_default();
+        let packages = map.as_ref().zip(ask).map(|(map, ask)| Self::packages(map, ask))
+            .unwrap_or_else(|| manifests.into_iter().map(|package| (package.directory, None)).collect());
         Ok(Self {
             map,
             fixed: fixed.iter().map(String::as_str).collect(),
