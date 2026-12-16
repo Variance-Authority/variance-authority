@@ -68,7 +68,7 @@ async function open(): Promise<void> {
   const suite = document.body.dataset['suite'] ?? '';
   const [bytes, cases] = await Promise.all([carried('recording'), carried('tests')]);
   const tests = cases === undefined ? undefined : (JSON.parse(new TextDecoder().decode(cases)) as ViewTests);
-  const record = bytes === undefined ? undefined : openRecord(bytes, carriedJson<MachinesBeside>('ran'));
+  const record = bytes === undefined ? undefined : openRecord(bytes, carriedJson<MachinesBeside>('ran'), document.body.dataset['attempts'] === 'kept');
   const panes = panesOf(record, suite, carriedJson<History>('history'), carriedJson<ViewMap>('map'), tests);
   document.querySelector('.tabs')!.replaceChildren(
     ...panes.tabs.map(({ id, label }) => {

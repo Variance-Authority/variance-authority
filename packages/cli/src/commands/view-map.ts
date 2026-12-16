@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.reach.relations
 /**
  * The checkout as pictures: which boxes each one holds, what each box takes
  * and where it stands. Nothing here draws; `view-map-draw.ts` does.
@@ -108,7 +108,7 @@ export interface Box {
   /** Its layer in the checkout; an area's is the middle one of its packages. */
   readonly layer: number;
   readonly area?: string;
-  /** The boxes of the same picture it imports from, and how many imports between packages each stands for. */
+  /** The boxes of the same picture it imports from, and for how many pairs of packages, one importing the other, each stands. */
   readonly takes: ReadonlyMap<string, number>;
   readonly counts?: readonly number[];
   readonly recorded?: Pick<Recorded, 'regions' | 'entered'>;

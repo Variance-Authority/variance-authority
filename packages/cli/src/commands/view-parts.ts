@@ -28,15 +28,15 @@ type Fields = { readonly [key: string]: Json };
 const JSON_PARTS = ['cases.last', 'eyes', 'run.checks'] as const;
 const ATTEMPTS = 'cases.attempts';
 
-/** The parts `part` reads by name; a part the record lacks is left out. */
-export function openParts(part: (name: string) => Uint8Array | undefined, cases: Cases | undefined): Parts {
+/** The parts `part` reads by name; a part the record lacks is left out, and attempts are read where they are `attemptsKept`. */
+export function openParts(part: (name: string) => Uint8Array | undefined, cases: Cases | undefined, attemptsKept: boolean): Parts {
   const texts = new TextDecoder();
   const held: Part[] = [];
   const parsed = new Map<string, Json>();
   const kept = part(ATTEMPTS);
   if (kept !== undefined) {
-    const rows = attemptRows(kept, cases);
-    if (rows === undefined) held.push({ name: ATTEMPTS, facts: [[ATTEMPTS, 'not laid as this page reads them']], tables: [] });
+    const rows = attemptsKept && cases !== undefined ? attemptRows(kept, cases) : undefined;
+    if (rows === undefined) held.push({ name: ATTEMPTS, facts: [[ATTEMPTS, 'not kept: they do not read against the cases beside them']], tables: [] });
     else {
       parsed.set(ATTEMPTS, rows);
       held.push({ name: ATTEMPTS, facts: [], tables: [arrayTable(ATTEMPTS, '', rows)] });
@@ -79,10 +79,9 @@ export function openParts(part: (name: string) => Uint8Array | undefined, cases:
   };
 }
 
-/** Each attempt with the case it is of; undefined where the section does not read against the case index, or there is none. */
-function attemptRows(bytes: Uint8Array, cases: Cases | undefined): readonly Fields[] | undefined {
-  if (cases === undefined) return undefined;
-  return decodeAttempts(bytes, cases.count)?.flatMap((attempts, row) => (attempts ?? []).map((attempt) => ({ case: cases.idAt(row), ...attempt })));
+/** Each attempt with the case it is of. */
+function attemptRows(bytes: Uint8Array, cases: Cases): readonly Fields[] {
+  return decodeAttempts(bytes).flatMap((attempts, row) => (attempts ?? []).map((attempt) => ({ case: cases.idAt(row), ...attempt })));
 }
 
 /** A case's name where the index holds it, and its id where it does not. */

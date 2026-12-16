@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cacheRootFor, commitRunsFile, decodeTestCoverage, encodeTestCoverage, recordOfCases, testCoverageFile } from '@variance-authority/sense/test-selection';
-// Sense publishes the case index's readers and not its writer, which only a
-// recording run calls, so this writes a record the way that run does.
+import { cacheRootFor, commitRunsFile, decodeTestCoverage, encodeTestCoverage, recordOfCases, testCoverageFile, withCaseSections } from '@variance-authority/sense/test-selection';
+// Sense publishes the readers of the case index and of attempts and not their
+// writers, which only a recording run calls, so this writes a record the way that run does.
+import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
+import { compress, TEXT } from '../../../sense/src/test-selection/column-codec.js';
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { OperatorError } from '../exit.js';
 import { viewOutput } from './view-command.js';
@@ -120,6 +122,20 @@ describe('variance view', () => {
     const html = readFileSync((await viewOutput({ command: 'view' }, root)).out.trim(), 'utf8');
 
     expect(JSON.parse(ran(html)!)).toEqual({ files: { 'a.test.ts': 'x64, 2 cores' } });
+  });
+
+  it.each([
+    ['kept', attemptsSection([{ case: 'one', attempt: 1, ended: 'failed' }], ['one']), true],
+    ['not kept, for a field the addon does not know', compress(Buffer.from(JSON.stringify({ version: 2, cases: [null], more: 1 })), TEXT), false],
+  ])('tells the page whether the attempts are kept, as the addon says: %s', async (_, attempts, kept) => {
+    const at = testCoverageFile(root, {});
+    mkdirSync(dirname(at), { recursive: true });
+    const index = encodeAsSetExecutionIndex({ tests: [{ id: 'one', file: 'a.test.ts', name: 'one', stopped: false }], modules: [] });
+    writeFileSync(at, withCaseSections(encodeTestCoverage(COVERAGE), { index, attempts }));
+
+    const { out } = await viewOutput({ command: 'view' }, root);
+
+    expect(readFileSync(out.trim(), 'utf8').includes('data-attempts="kept"')).toBe(kept);
   });
 
   it('writes the page of a record that holds cases and no coverage, with the runs beside it', async () => {

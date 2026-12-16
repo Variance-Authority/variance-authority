@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.crossings
+// compass: variance-authority.reach.relations
 /** The code map kept beside the source index, as `variance view` puts it in its page. */
 
 import { packageFolders, packageLayers } from '@variance-authority/sense';
