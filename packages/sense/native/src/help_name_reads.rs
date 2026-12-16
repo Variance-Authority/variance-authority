@@ -1,21 +1,23 @@
 //! Where a JavaScript file reads a name off a value, or passes it as a string,
 //! whatever the value is: the lines a name alone can give.
 //!
-//! [`help_member_uses`](super::help_member_uses) reads the uses whose type the
-//! source writes; this reads every one, with that type where there is one. A write, a type, a comment and a test's title are no read.
+//! The walk of [`help_member_uses`](super::help_member_uses) finds the reads,
+//! with the type the source writes where there is one; the strings a call is
+//! given are found here. A write, a type, a comment and a test's title are
+//! neither.
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
 use oxc_parser::Parser;
 use oxc_semantic::SemanticBuilder;
-use oxc_span::{GetSpan, Span};
+use oxc_span::GetSpan;
 
-use crate::help_member_uses::typed_reads;
+use crate::help_member_uses::{reads_of, spelled_string};
 use crate::read::{dialect, Lines};
 
 /// What a name is read off: values of one type on a line are one, as the index
@@ -45,53 +47,32 @@ pub(crate) fn name_reads<'s>(file: &str, source: &'s str, name: &str) -> Option<
     if parsed.fatal_error { return None }
     let lines = Lines::new(source);
     let built = SemanticBuilder::new().build(&parsed.program);
-    let typed = typed_reads(&parsed.program, built.semantic.scoping(), &lines, name);
-    let mut reads = Reads { name, source, lines, typed, found: BTreeMap::new() };
-    reads.visit_program(&parsed.program);
-    Some(reads.found)
+    let mut found: BTreeMap<u32, NameLine<'s>> = BTreeMap::new();
+    for read in reads_of(&parsed.program, built.semantic.scoping(), &lines, name) {
+        let off = read.of.map_or_else(|| Off::Value(&source[read.off.start as usize..read.off.end as usize]), Off::Typed);
+        found.entry(lines.at(read.at)).or_default().off.insert(off);
+    }
+    let mut passed = Passed { name, lines, found };
+    passed.visit_program(&parsed.program);
+    Some(passed.found)
 }
 
-struct Reads<'s, 'n> {
+/// Marks each line that passes the name as a string.
+struct Passed<'s, 'n> {
     name: &'n str,
-    source: &'s str,
     lines: Lines,
-    typed: HashMap<u32, String>,
     found: BTreeMap<u32, NameLine<'s>>,
 }
 
-impl<'s> Reads<'s, '_> {
-    fn line(&mut self, at: Span) -> &mut NameLine<'s> {
-        self.found.entry(self.lines.at(at.start)).or_default()
-    }
-
-    // `this` in a class is the class's own value, never another one.
-    fn read(&mut self, at: Span, object: &Expression<'_>) {
-        if matches!(object, Expression::ThisExpression(_)) { return }
-        let off = match self.typed.remove(&at.start) {
-            Some(of) => Off::Typed(of),
-            None => Off::Value(&self.source[object.span().start as usize..object.span().end as usize]),
-        };
-        self.line(at).off.insert(off);
-    }
-
-    /// Whether an expression is the name as a string, however it is quoted and
-    /// whatever type is written on it.
-    fn spells(&self, expression: &Expression<'_>) -> bool {
-        match expression.get_inner_expression() {
-            Expression::StringLiteral(text) => text.value == self.name,
-            Expression::TemplateLiteral(text) => text.single_quasi().is_some_and(|text| text == self.name),
-            _ => false,
-        }
-    }
-
+impl Passed<'_, '_> {
     fn passed(&mut self, arguments: &[Argument<'_>]) {
         for argument in arguments.iter().filter_map(Argument::as_expression) {
-            if self.spells(argument) { self.line(argument.span()).passed = true }
+            if spelled_string(argument) == Some(self.name) { self.found.entry(self.lines.at(argument.span().start)).or_default().passed = true }
         }
     }
 }
 
-impl<'a> Visit<'a> for Reads<'_, '_> {
+impl<'a> Visit<'a> for Passed<'_, '_> {
     fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
         if !titles(&it.callee) { self.passed(&it.arguments) }
         walk::walk_call_expression(self, it);
@@ -100,28 +81,6 @@ impl<'a> Visit<'a> for Reads<'_, '_> {
     fn visit_new_expression(&mut self, it: &NewExpression<'a>) {
         self.passed(&it.arguments);
         walk::walk_new_expression(self, it);
-    }
-
-    fn visit_static_member_expression(&mut self, it: &StaticMemberExpression<'a>) {
-        if it.property.name == self.name { self.read(it.property.span, &it.object) }
-        walk::walk_static_member_expression(self, it);
-    }
-
-    fn visit_computed_member_expression(&mut self, it: &ComputedMemberExpression<'a>) {
-        if self.spells(&it.expression) { self.read(it.expression.span(), &it.object) }
-        walk::walk_computed_member_expression(self, it);
-    }
-
-    // `addon.name = fake` gives the member a value and reads none; what it is written on is read.
-    fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
-        match it {
-            SimpleAssignmentTarget::StaticMemberExpression(member) => self.visit_expression(&member.object),
-            SimpleAssignmentTarget::ComputedMemberExpression(member) => {
-                self.visit_expression(&member.object);
-                self.visit_expression(&member.expression);
-            }
-            _ => walk::walk_simple_assignment_target(self, it),
-        }
     }
 }
 
@@ -172,7 +131,7 @@ mod tests {
 
     #[test]
     fn leaves_out_a_write_and_reads_what_it_is_written_on() {
-        let source = "addon.start = () => 1;\n(native as any)['start'] = fake;\naddon.start.calls = 0;\nown.start = addon.start;\n";
+        let source = "addon.start = () => 1;\n(native as any)['start'] = fake;\naddon.start.calls = 0;\nown.start = addon.start;\n[addon.start] = [fake];\naddon.start++;\n";
         assert_eq!(found(source), [(3, vec!["addon".to_owned()], false), (4, vec!["addon".to_owned()], false)]);
     }
 
