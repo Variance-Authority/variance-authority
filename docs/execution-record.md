@@ -627,7 +627,8 @@ twice. After them come the distinct sets of visits the case's regions ran on,
 and for each of the case's regions, in region order, one more than the set it
 is in, or `0` where its path is not known. A path is
 `location.pathname` as the page had it, with no origin, query or hash. A case
-with no path, as under every other runner, holds an empty row, and an index
+whose pages were at no such address holds a count of `0`. A case no page was
+followed for, as under every other runner, holds an empty row, and an index
 written before the section has none: either way the case reads as having no
 paths kept, never as having visited none. Where shards or projects hold one
 case twice, one row is kept whole and the two are never joined. A retried case

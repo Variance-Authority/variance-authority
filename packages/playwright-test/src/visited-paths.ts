@@ -24,7 +24,7 @@ export interface VisitedPaths {
    * answer, absent where the document has no collector, or none yet.
    */
   readonly draining: (key: string, frame: EvaluatingPage) => (journal: ExecutionJournal | undefined) => void;
-  /** What {@link ObservedCase.visits} carries of a case; absent for one whose pages had no path. */
+  /** What {@link ObservedCase.visits} carries of a case: none for one whose pages had no path, absent for one never followed. */
   readonly of: (key: string) => ObservedCase['visits'];
 }
 
@@ -94,13 +94,10 @@ export function visitedPaths(): VisitedPaths {
       };
     },
     // What ran while a module evaluated is no case's own, as in the index.
-    of: (key) => {
-      const visits = cases.get(key)?.visits ?? [];
-      return visits.length === 0 ? undefined : visits.map(({ path, entered }) => ({
-        path: path!,
-        modules: [...entered.plain].filter(([, plain]) => plain.size > 0).map(([id, plain]) => ({ id, hits: [...plain].sort((left, right) => left - right) })),
-      }));
-    },
+    of: (key) => cases.get(key)?.visits.map(({ path, entered }) => ({
+      path: path!,
+      modules: [...entered.plain].filter(([, plain]) => plain.size > 0).map(([id, plain]) => ({ id, hits: [...plain].sort((left, right) => left - right) })),
+    })),
   };
 }
 

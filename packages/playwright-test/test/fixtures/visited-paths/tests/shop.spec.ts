@@ -89,6 +89,13 @@ test('moves in a browser without the Navigation API', async ({ page }) => {
 
 test.describe('retried', () => {
   test.describe.configure({ retries: 1 });
+  // First, so that the worker retrying it goes on to a page with a collector.
+  test('passes the second time with no page opened', async ({ page }, testInfo) => {
+    if (testInfo.retry === 1) return;
+    await serve(page);
+    await page.goto('http://shop.test/');
+    expect(testInfo.retry).toBe(1);
+  });
   test('passes the second time', async ({ page }, testInfo) => {
     await serve(page);
     await page.goto('http://shop.test/');
