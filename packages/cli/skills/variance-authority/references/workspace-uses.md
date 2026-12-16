@@ -28,12 +28,41 @@ the workspace, add no line.
 
 A Rust item that `#[napi]` or `#[wasm_bindgen]` exports to JavaScript is called
 through the built addon or module, which no import shows. The answer gives the
-name JavaScript reads it by, and counts Rust files alone:
+name JavaScript reads it by. For a napi item it lists the lines of the item's
+own package that use that name, after the Rust uses and apart from them:
 
 ```
-`region_guards` [function] is exported, without being published, at packages/sense/native/src/region_guards.rs:110, and no Rust file in this workspace imports it; a namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
-`region_guards` is exported to JavaScript through napi as `regionGuards`, and its JavaScript callers are not counted.
+`orient_packages` [function] is exported, without being published, at packages/sense/native/src/package_graph.rs:96, and no Rust file in this workspace imports it; a namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
+`orient_packages` is exported to JavaScript through napi as `orientPackages`.
+
+JavaScript uses in @variance-authority/sense, matched by the name `orientPackages`, which `NativeScanner` declares at packages/sense/src/native.ts:359:
+
+packages/sense/src/orient.ts:55 — passed as a string
+packages/sense/src/source-index-writers.integration.test.ts:105 — read
 ```
+
+These lines are matched by name, not by type: when several types of the package
+declare the name, the heading counts them and the reads of all of them are
+listed. Check a line before you change it.
+The name has to be declared by an interface or a type of the package, as the
+type of the addon is. A line is listed when it reads the name off a value,
+`addon.orientPackages` or `addon['orientPackages']`, or passes it as a string,
+`entry('orientPackages')`. A function that only shares the name is not listed, nor
+is a read off a module that exports one, a member the index ties to a class, or
+a test's title. A read by destructuring, `const { orientPackages } = addon`, is
+not listed either.
+
+Where the package has no such type or no such line, the answer says that no
+JavaScript caller was found. That does not prove the item has none: a caller may be in
+another package, or use the name in a way not listed above.
+
+When another declaration of the name is answered first, the Rust item is one
+line, which leaves its JavaScript callers uncounted. `--file` with the Rust file
+lists them.
+
+For a `#[wasm_bindgen]` item, a napi item inside a namespace, and one that no
+named `package.json` holds, the answer says instead that its JavaScript callers
+are not counted.
 
 The name is the one `js_name` writes, or the one the macro gives without it, and
 may be only a type there, as the one `#[napi(object)]` gives a struct is. An

@@ -29,6 +29,8 @@ use crate::package_owners::Ownership;
 mod consumer;
 #[path = "help_uses_exported.rs"]
 mod exported;
+#[path = "help_uses_javascript.rs"]
+mod javascript;
 #[path = "help_uses_kept.rs"]
 mod kept;
 #[path = "help_uses_published.rs"]

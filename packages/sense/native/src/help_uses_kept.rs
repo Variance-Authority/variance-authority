@@ -18,6 +18,7 @@ use crate::help_symbol_published::joined_sites;
 use crate::help_usage::{importers, Asked};
 use crate::read_any::{language_of, Language};
 
+use super::javascript::javascript_uses;
 use super::{list_kinds, list_own, more_line, narrow, nearest, order_line, places, Asking, Counts};
 
 /// The lines a kept name opens with, its declaring files' block first, and the rest: the binding files, the imports and each file's own uses.
@@ -86,7 +87,7 @@ pub(super) fn others_lines(name: &str, namesakes: Vec<String>, kept: &[&Declared
     let mut others = namesakes;
     let mut kept = kept.to_vec();
     kept.sort_by_key(|held| declaration_kind_order(held));
-    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, not exported{}", held.at, held.line, spelled_as(&held.name, name), ToJavaScript::clause(ToJavaScript::of_kept(layers, held).as_ref()))));
+    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, not exported{}", held.at, held.line, spelled_as(&held.name, name), ToJavaScript::clause_in(ToJavaScript::of_kept(layers, held).as_ref(), &held.by))));
     others.extend(members.iter().map(|site| format!("{}:{}, a member of `{}`", site.at, site.line, site.on)));
     if others.is_empty() { return others }
     let count = others.len();
@@ -235,6 +236,7 @@ fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
     let verb = if first.reach.as_deref() == Some("package") { "Named" } else { "Imported" };
     let Imported { imports, own } = imported(asking, verb, name, home, &files, &files_of(&declaring))?;
     rest.extend(imports.into_iter().chain(own));
+    rest.extend(javascript_uses(asking, declaring.iter().filter_map(|held| Some((held.at.as_str(), ToJavaScript::of_kept(asking.layers, held)?)))));
     Some(Keeping { first: opening, rest })
 }
 
@@ -327,5 +329,5 @@ fn private_reach(asking: &Asking<'_>, held: &DeclaredName) -> String {
         _ if exported => "; who can reach it in Rust is not recorded".into(),
         _ => "; who can reach it is not recorded".into(),
     };
-    reach + &ToJavaScript::clause(to_javascript.as_ref())
+    reach + &ToJavaScript::clause_in(to_javascript.as_ref(), &held.by)
 }

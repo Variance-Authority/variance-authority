@@ -1,7 +1,7 @@
 //! What an answer about a Rust item says when napi or wasm-bindgen exports it
-//! to JavaScript: the name it has there, and that its callers there are not
-//! counted. JavaScript calls it through a built addon or module, which no
-//! import read here reaches.
+//! to JavaScript: the name it has there, and, where no answer lists them, that
+//! its callers there are not counted. JavaScript calls it through a built addon
+//! or module, which no import read here reaches.
 
 // compass: variance-authority.report.agent-surface
 
@@ -34,10 +34,27 @@ impl<'a> ToJavaScript<'a> {
         Some(Self { exports: vec![exported(layers, &held.at, &held.name, held.line)?] })
     }
 
-    /// What every line about the item says of it, after `is`.
+    /// What a line about the item says of it, after `is`, where its callers are not looked for.
     pub(crate) fn words(&self) -> String {
+        format!("{}, and its JavaScript callers are not counted", self.named())
+    }
+
+    fn named(&self) -> String {
         let named: Vec<_> = self.exports.iter().map(|(through, name)| format!("through {through} as `{name}`")).collect();
-        format!("exported to JavaScript {}, and its JavaScript callers are not counted", named.join(" and "))
+        format!("exported to JavaScript {}", named.join(" and "))
+    }
+
+    /// The names whose uses `uses` looks for in `home`, the package of the
+    /// item: napi's alone, and none for an item no named package holds or a
+    /// name inside a namespace, `native.start`.
+    pub(crate) fn sought(&self, home: &str) -> Option<Vec<&'a str>> {
+        let sought = !home.is_empty() && self.exports.iter().all(|(through, name)| *through == "napi" && !name.contains('.'));
+        sought.then(|| self.exports.iter().map(|(_, name)| *name).collect())
+    }
+
+    /// [`Self::words`] in an answer that lists the uses [`Self::sought`] in `home`.
+    pub(crate) fn words_in(&self, home: &str) -> String {
+        if self.sought(home).is_some() { self.named() } else { self.words() }
     }
 
     /// The line an answer about `item` adds.
@@ -45,9 +62,19 @@ impl<'a> ToJavaScript<'a> {
         format!("`{item}` is {}.", self.words())
     }
 
+    /// [`Self::note`] in an answer that lists the uses [`Self::sought`] in `home`.
+    pub(crate) fn note_in(&self, item: &str, home: &str) -> String {
+        format!("`{item}` is {}.", self.words_in(home))
+    }
+
     /// The same as a clause on a line that has named the item; empty when nothing exports it.
     pub(crate) fn clause(held: Option<&Self>) -> String {
         held.map_or_else(String::new, |export| format!("; it is {}", export.words()))
+    }
+
+    /// [`Self::clause`] in an answer that lists the uses [`Self::sought`] in `home`.
+    pub(crate) fn clause_in(held: Option<&Self>, home: &str) -> String {
+        held.map_or_else(String::new, |export| format!("; it is {}", export.words_in(home)))
     }
 }
 

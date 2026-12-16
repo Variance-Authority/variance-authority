@@ -7,8 +7,9 @@ import { checkout, run } from './ask-packages.fixture.js';
 
 /**
  * `variance ask` over a Rust item that napi or wasm-bindgen exports to
- * JavaScript. No Rust file imports it and JavaScript calls it, so an answer
- * that counts imports says which callers it left out.
+ * JavaScript. No Rust file imports it and JavaScript calls it, so `uses` lists
+ * the lines of its package that name it there, and an answer that cannot says
+ * which callers it left out.
  */
 
 const cwd = process.cwd();
@@ -49,6 +50,50 @@ const ADDON = {
     '',
   ].join('\n'),
   'packages/addon/src/calls.rs': 'use crate::guards::called_twice;\n\nfn walk() {\n    called_twice();\n}\n',
+};
+
+/** The addon with the TypeScript of its package: a type that declares the addon, its callers, and lines that only share a name. */
+const CALLED = {
+  ...ADDON,
+  'packages/addon/package.json': JSON.stringify({ name: '@acme/addon' }),
+  'packages/addon/src/native.ts': [
+    'export interface Native {', //                                          1
+    '  regionGuards(): number;', //                                          2
+    '  guardMemory?(): void;', //                                            3
+    '  calledTwice(): void;', //                                             4
+    '}', //                                                                  5
+    'declare const load: () => Native;', //                                  6
+    "export const entry = <Name extends 'regionGuards' | 'guardMemory'>(name: Name): Native[Name] => load()[name];", // 7
+    '',
+  ].join('\n'),
+  'packages/addon/src/callers.ts': [
+    "import { entry, type Native } from './native.js';", //                  1
+    '// regionGuards is in a comment, and is no caller.', //                 2
+    "export const guards = () => entry('regionGuards')();", //               3
+    'export const both = (addon: Native) => addon.regionGuards();', //       4
+    "export const indexed = (addon: Native) => addon['regionGuards']();", // 5
+    'export const memory = (addon: Native) => addon.guardMemory?.();', //    6
+    '',
+  ].join('\n'),
+  // A function, a class and a module that only share the name, and what reads them.
+  'packages/addon/src/shape.ts': 'export function regionGuards(): number {\n  return 1;\n}\nexport class Fence {\n  regionGuards() {\n    return 2;\n  }\n  all() {\n    return this.regionGuards();\n  }\n}\n',
+  'packages/addon/src/shaped.ts': [
+    "import { Fence, regionGuards } from './shape.js';", //                  1
+    "import * as shape from './shape.js';", //                               2
+    'export const own = regionGuards();', //                                 3
+    'export const whole = shape.regionGuards();', //                         4
+    'export const fenced = (fence: Fence) => fence.regionGuards();', //      5
+    '',
+  ].join('\n'),
+  'packages/addon/src/shape.test.ts': "import { regionGuards } from './shape.js';\ndescribe('regionGuards', () => {\n  it.only('regionGuards', () => regionGuards());\n});\n",
+  // Another package may hold a member of that name, and it is not this addon's.
+  'apps/app/src/guarded.ts': 'export const guarded = (other: { regionGuards(): void }) => other.regionGuards();\n',
+};
+
+/** The places the answer lists under the JavaScript uses of `name`. */
+const javaScriptUses = (out: string, name: string): string[] => {
+  const after = out.split(`matched by the name \`${name}\``)[1]?.split('\n\n')[1] ?? '';
+  return after.split('\n').filter((line) => line !== '' && !line.startsWith('Snapshot '));
 };
 
 const ask = async (question: 'uses' | 'symbol', name: string): Promise<string> => {
@@ -128,6 +173,60 @@ describe('variance ask over a Rust item exported to JavaScript', () => {
     expect(kept).toContain('In Rust, only the module it is declared in');
     expect(await ask('uses', 'held_inside')).toContain('who can reach it in Rust is not recorded; it is exported to JavaScript through napi as `heldInside`');
     expect(await ask('symbol', 'held_inside')).toContain('is exported to JavaScript through napi as `heldInside`');
+  });
+
+  it('lists the lines of its package that call it, apart from the Rust uses and from what only shares the name', async () => {
+    checkout(CALLED);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const out = await ask('uses', 'region_guards');
+    expect(javaScriptUses(out, 'regionGuards')).toEqual([
+      'packages/addon/src/callers.ts:3 — passed as a string',
+      'packages/addon/src/callers.ts:4 — read',
+      'packages/addon/src/callers.ts:5 — read',
+    ]);
+    expect(out).toContain('JavaScript uses in @acme/addon, matched by the name `regionGuards`, which `Native` declares at packages/addon/src/native.ts:2:');
+    expect(out).toContain('`region_guards` is exported to JavaScript through napi as `regionGuards`.');
+    expect(out).toMatch(/no Rust file in this workspace imports it/i);
+    expect(out).not.toContain('JavaScript callers are not counted');
+
+    // The name `js_name` writes is the one looked for.
+    expect(javaScriptUses(await ask('uses', 'guard_napi'), 'guardMemory')).toEqual(['packages/addon/src/callers.ts:6 — read']);
+  });
+
+  it('cuts the JavaScript uses at `--limit` and counts the rest', async () => {
+    checkout(CALLED);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { out } = await run(['ask', 'uses', '--name', 'region_guards', '--limit', '1']);
+    expect(javaScriptUses(out, 'regionGuards')).toEqual(['packages/addon/src/callers.ts:3 — passed as a string', '… 2 more not shown; a higher `--limit` shows them.']);
+  });
+
+  it('lists the JavaScript uses of a declaration answered by `--file`, under the name it exports', async () => {
+    checkout({
+      ...CALLED,
+      'packages/addon/src/lib.rs': 'mod mac;\nmod linux;\n',
+      'packages/addon/src/mac.rs': '#[napi(js_name = "watchMac")]\npub fn watch_dir() {}\n',
+      'packages/addon/src/linux.rs': '#[napi(js_name = "watchLinux")]\npub fn watch_dir() {}\n',
+      'packages/addon/src/watch.ts': 'interface Watch {\n  watchMac(): void;\n  watchLinux(): void;\n}\nexport const mac = (addon: Watch) => addon.watchMac();\nexport const linux = (addon: Watch) => addon.watchLinux();\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { out } = await run(['ask', 'uses', '--name', 'watch_dir', '--file', 'packages/addon/src/mac.rs']);
+    expect(javaScriptUses(out, 'watchMac')).toEqual(['packages/addon/src/watch.ts:5 — read']);
+    expect(out).not.toContain('watchLinux');
+  });
+
+  it('says no JavaScript caller was found where no type declares the name, or nothing reads it, and never that it is unused', async () => {
+    checkout(CALLED);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const kept = await ask('uses', 'kept_here');
+    expect(kept).toContain('No JavaScript caller of `keptHere` was found in @acme/addon: no interface or type there declares the name.');
+    const twice = await ask('uses', 'called_twice');
+    expect(twice).toMatch(/^packages\/addon\/src\/calls\.rs:1\b/m);
+    expect(twice).toContain('No JavaScript caller of `calledTwice` was found in @acme/addon: `Native` declares the name at packages/addon/src/native.ts:4, and no line there reads it off a value or passes it as a string.');
+    for (const out of [kept, twice]) expect(out).not.toContain('unused');
   });
 
   it('keeps the answer of an item no binding exports', async () => {

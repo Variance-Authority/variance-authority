@@ -19,6 +19,7 @@ use crate::help_key::SLOT;
 use crate::help_usage::{Asked, Group, Namespace};
 use crate::order::code_unit;
 
+use super::javascript::javascript_uses;
 use super::kept::others_lines;
 use super::{headline, imported, importers_of_every, list_kinds, list_own, narrow, places, primary_sites, Asking, Beside, Counts, Strays};
 
@@ -97,7 +98,7 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     // Imports by path are listed apart below, so an export no site is credited to is still imported.
     let none = if strays.dead.is_empty() && strays.unresolved.is_empty() { no_importer(to_javascript.as_ref(), false) } else { "no import read here is credited with it" };
     let mut lines = vec![headline(asking, &kinds, None, Some((&format!("{}{passed}", exported_at(primary)), member.as_deref())), home, &sites, none)];
-    lines.extend(to_javascript.map(|export| export.note(name)));
+    lines.extend(to_javascript.as_ref().map(|export| export.note_in(name, owners.package_of(&primary[0].declared_at))));
     // Nothing imports it: a supertype it names may reach it by dispatch.
     if sites.is_empty() { lines.extend(crate::help_supertypes::uses_notes(layers, &primary[0].declared_at, name, asking.surface)) }
     // Asked for no file, each other declaration is one line; `--file` answers the ones a file declares, each in full.
@@ -107,6 +108,7 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     }).collect();
     lines.extend(others_lines(name, namesakes, &beside.kept, &beside.members, !folded || others.is_empty(), layers));
     primary_sites(&mut lines, asking, home, &in_file_of(&read.in_file, &own), sites, strays, &read.in_file);
+    lines.extend(javascript_uses(asking, to_javascript.map(|export| (primary[0].declared_at.as_str(), export))));
     if !folded {
         for ((_, held), group) in others.iter().zip(&read.groups[1..]) { namesake(&mut lines, asking, held, paths, &landed, group, &read.in_file) }
     }
@@ -131,7 +133,7 @@ pub(super) fn namesake(lines: &mut Vec<String>, asking: &Asking<'_>, held: &[&Un
     lines.push(format!("\n`{name}` is exported, without being published, at {} as well, which is another declaration.", exported_at(held)));
     let sites = namesake_sites(held, paths, landed, group);
     let to_javascript = ToJavaScript::of(asking.layers, held);
-    lines.extend(to_javascript.as_ref().map(|export| export.note(name)));
+    lines.extend(to_javascript.as_ref().map(|export| export.note_in(name, asking.owners.package_of(&held[0].declared_at))));
     if sites.is_empty() {
         lines.push(format!("{}.", no_importer(to_javascript.as_ref(), true)));
     } else {
@@ -142,6 +144,7 @@ pub(super) fn namesake(lines: &mut Vec<String>, asking: &Asking<'_>, held: &[&Un
         list_kinds(lines, asking, home, sites);
     }
     for at in in_file_of(in_file, &files(held)) { list_own(lines, asking, at, "declares", in_file); }
+    lines.extend(javascript_uses(asking, to_javascript.map(|export| (held[0].declared_at.as_str(), export))));
 }
 
 /// The imports of a declaration exported without being published: those its group read, and the imports by path that land on its files.
