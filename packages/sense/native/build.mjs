@@ -1,70 +1,16 @@
 #!/usr/bin/env node
 
 /**
- * Build the native scanner, and put it where the loader looks.
+ * Build the addon, or with `--cli` the `variance` command, and put it where the
+ * loader looks. `--target <triple>` cross-compiles one for a release.
  *
- * `cargo` produces a `cdylib` under its own name and extension; Node loads a
- * `.node`, which is the same Mach-O, ELF or PE object under a different suffix.
- * The copy is the whole build step — there is no bundler here and no generated
- * bindings.
+ * Both are artifacts of one crate. A build that is not `--published` asks Cargo
+ * for the two at once, so the second call finds its artifact compiled; outside
+ * CI that compile is incremental.
  *
- * Where the copy lands is the one decision this script makes. A platform we
- * publish for has a package under `npm/`, and the binary goes into it: that is
- * the same directory a consumer's package manager unpacks, so this checkout and
- * an install resolve the addon by the identical path and there is no
- * development-only loading path to keep working. A platform we do not publish
- * for has nowhere like that to write, so the binary goes to `dist/native/`,
- * which is the loader's second attempt and this script's only reason to have
- * one: somebody on a musl Linux who compiles gets the addon without a package
- * existing for them.
- *
- * `--target <triple>` cross-compiles, which is how the release matrix fills one
- * package per runner.
- *
- * One binary per platform, built for the floor of it: `rustc` builds
- * `aarch64-apple-darwin` for `apple-m1`, which every Apple Silicon Mac runs.
- * Narrowing that to a later core was measured and did not pay — what a newer
- * machine wants is a different number of workers, which is a runtime decision.
- *
- * `SENSE_TARGET_CPU` appends a `-C target-cpu`, which is the knob that says so
- * again when a generation lands; `scripts/tuned-cost.mjs` is what drives it.
- *
- * A missing toolchain is not a failure of the build: the TypeScript half compiles
- * without it, and a prebuilt package under `npm/` may already hold the binary.
- * What a checkout with neither cannot do is read: seeding, reading, scanning and
- * recording all need this addon, and each fails by name, quoting the loader's
- * refusal, until a toolchain or a prebuilt package provides it. A missing
- * toolchain for a target that was *asked for* is a failure, because somebody
- * asking for one wanted it.
- *
- * The same argument, one level in: a build that fails on the tree-sitter
- * grammars is retried without them rather than given up on. They are five C
- * parsers this crate did not write, compiled by whatever `cc` is here, and
- * dropping them costs five languages while the scanner —
- * git identity, the path set, the oxc parse, resolution, the journey fold —
- * still ships. A build that fails again is a build that failed.
- *
- * The addon and the `variance` command are two artifacts of one crate, and a
- * build that is not `--published` asks Cargo for both at once, so the `--cli`
- * call after it finds its executable compiled. Outside CI it is incremental.
- * A published command is compiled alone, without napi's bindings.
- *
- * Another worktree of this repository that built the same inputs has the same
- * binary: a local build takes that one before it asks for a compiler
+ * Nothing is compiled when the binary in place was built from the inputs git
+ * holds, nor when another worktree of this repository has that binary
  * (`borrow.mjs`).
- *
- * A host build is skipped when the binary already in place was built from the
- * compiled inputs git holds: this directory's tree and the external
- * `record-layout.json` blob compiled by Rust's `include_str!`.
- * `nativeBuildInputs` owns that identity, and a full build writes it, with the
- * glibc floor it linked against, beside the binary as `scan.node.tree`. Git owns what the directory contains;
- * nothing here hashes it again. A directory with uncommitted changes has no
- * tree id that describes it, and neither does a build narrowed by
- * `SENSE_TARGET_CPU`, `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` (which `cargo`
- * reads first), or one that lost the grammars: each of
- * those builds, and leaves no stamp. That is what lets CI restore a binary and
- * its stamp from a cache and pay nothing for a crate nobody changed, and it
- * says so when it skips.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -95,8 +41,10 @@ if (at !== -1 && (asked === undefined || !(asked in TARGETS))) {
   process.exit(1);
 }
 
-// A host build lands in its own package when we publish one for this host, and
-// in `dist/native/` when we do not.
+// A host build lands in its own package under `npm/` when we publish one for this
+// host: the directory a package manager unpacks, so a checkout and an install
+// load the addon by one path. Any other host, such as a musl Linux, gets
+// `dist/native/`, the loader's second attempt.
 const host = hostTarget();
 const published = asked === undefined ? host?.package : TARGETS[asked].package;
 const into =
@@ -109,7 +57,8 @@ const stamp = join(into, `${artifact}.tree`);
  *
  * A change git has not committed to any compiled input — edited,
  * staged or untracked — means the files on disk are not that tree, so the
- * answer is nothing rather than an id that describes something else.
+ * answer is nothing rather than an id that describes something else. A build
+ * narrowed by flags, or one that lost the grammars, leaves no stamp either.
  */
 function builtFrom() {
   const inputs = nativeBuildInputs(resolve(here, '../../..'));
@@ -167,6 +116,8 @@ if (plain && !ci && identity !== undefined) {
  * `~/.cargo/env` needs, and the first is what a CI runner with rustup already
  * on `PATH` has — including Windows, where `HOME` is not the variable holding
  * the home directory and the constructed path is not one.
+ *
+ * Without one, a host build is skipped: a prebuilt package may hold the binary.
  */
 const cargo = [process.env['CARGO'], 'cargo', join(process.env['HOME'] ?? '', '.cargo', 'bin', 'cargo')]
   .filter((candidate) => candidate !== undefined && candidate !== '')
@@ -265,7 +216,8 @@ const profile = ci || asPublished ? {} : { CARGO_INCREMENTAL: '1' };
  *
  * A `target-cpu` changes the code for every crate in the graph, so cargo treats
  * it as a different build and the two do not share artifacts. That is what a
- * measurement of one costs: a full build, not a relink.
+ * measurement of one costs: a full build, not a relink. `SENSE_TARGET_CPU`
+ * asks for one, and `scripts/tuned-cost.mjs` drives it.
  */
 function build(cpu, extra = []) {
   const flags = [process.env['RUSTFLAGS'] ?? '', cpu === undefined ? '' : `-C target-cpu=${cpu}`]
