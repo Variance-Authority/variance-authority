@@ -7,7 +7,7 @@
 //! value of an object, a class field or a JSX attribute hand it on. A call, a
 //! tag, a `typeof`, a comparison, a spread, an export and a type do not; nor
 //! does what keeps it in the file under another name, a variable, a default
-//! or a returned value, nor one side of a `?:` or a `??`: none is followed.
+//! or a returned value, nor one side of a `?:`, a `??`, an `&&` or an `||`: none is followed.
 
 // compass: variance-authority.reach.relations
 

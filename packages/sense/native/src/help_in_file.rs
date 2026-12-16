@@ -9,7 +9,6 @@
 use napi_derive::napi;
 
 use crate::compact::Layer;
-use crate::help_key::SLOT;
 use crate::help_origin::own_export;
 use crate::help_usage::kind_of;
 use crate::chain_lookup::record;
@@ -25,8 +24,17 @@ pub struct InFile {
     pub kind: String,
 }
 
-/// The lines of each of `files` that use `name`, a name the file declares or exports a declaration of its own under.
+/// The lines of each of `files` that use `name`, a name the file exports a declaration of its own under or declares.
 pub(crate) fn in_file(owners: &Ownership, layers: &[Layer], files: &[String], name: &str) -> Vec<InFile> {
+    lines_of(owners, layers, files, name, local_name)
+}
+
+/// The lines of each of `files` that use what the file itself spells `name`, whatever it exports under it.
+pub(crate) fn spelled_in_file(owners: &Ownership, layers: &[Layer], files: &[String], name: &str) -> Vec<InFile> {
+    lines_of(owners, layers, files, name, |_, _, name| name)
+}
+
+fn lines_of(owners: &Ownership, layers: &[Layer], files: &[String], name: &str, local: impl for<'n> Fn(&'n Layer<'_>, usize, &'n str) -> &'n str) -> Vec<InFile> {
     let mut crossings: Vec<Crossing> = files
         .iter()
         .filter_map(|file| record(layers, file))
@@ -44,7 +52,7 @@ pub(crate) fn in_file(owners: &Ownership, layers: &[Layer], files: &[String], na
         // file's declaration, which the import answers for: an entry may
         // import a name and pass it on. A file that declares it may bind it
         // again, as Rust's `use super::name;` in an inline test module does.
-        let name = local_name(&layers[layer], row, name);
+        let name = local(&layers[layer], row, name);
         let declared = declares(&layers[layer], row, name);
         let bound = parses.requests.range(row).any(|request| {
             parses.request_bindings.range(request).any(|binding| text.text(parses.binding_local.at(binding)) == name)
@@ -69,9 +77,8 @@ pub(crate) fn local_names(layers: &[Layer], file: &str, names: &[String]) -> Vec
 }
 
 /// The name parse `row` declares its export `name` by: `plugin` for the `default` of `export default plugin`.
-/// A file that declares `name` itself is asked about that declaration, whatever it exports under the name.
+/// The export decides, so another declaration of the file spelled `name` is not asked about.
 fn local_name<'n>(layer: &'n Layer<'_>, row: usize, name: &'n str) -> &'n str {
-    if name != SLOT && declares(layer, row, name) { return name }
     own_export(layer, row, name).and_then(|export| layer.stored.optional(layer.parses.export_local.at(export))).unwrap_or(name)
 }
 

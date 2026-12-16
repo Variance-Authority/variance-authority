@@ -21,6 +21,7 @@ use crate::read_any::{language_of, Language};
 
 use super::javascript::javascript_uses;
 use super::own::list_own;
+use crate::help_in_file::spelled_in_file;
 use super::{list_kinds, more_line, narrow, nearest, order_line, places, Asking, Counts};
 
 /// The lines a kept name opens with, its declaring files' block first, and the rest: the binding files, the imports and each file's own uses.
@@ -253,7 +254,8 @@ struct Imported {
 /// file that uses it where it is declared, or where it is bound.
 fn imported(asking: &Asking<'_>, verb: &str, name: &str, home: Option<&str>, files: &BTreeSet<&str>, declaring: &BTreeSet<&str>) -> Option<Imported> {
     let &Asking { owners, layers, .. } = asking;
-    let asked = files.iter().map(|&file| Asked { file: file.to_owned(), name: name.to_owned() }).collect();
+    let asked: Vec<_> = files.iter().map(|&file| Asked { file: file.to_owned(), name: name.to_owned() }).collect();
+    let at: Vec<_> = files.iter().map(|&file| file.to_owned()).collect();
     let read = importers(owners, layers, &[asked]);
     let group = read.groups.first()?;
     let mut imports = Vec::new();
@@ -264,11 +266,13 @@ fn imported(asking: &Asking<'_>, verb: &str, name: &str, home: Option<&str>, fil
         imports.push(format!("\n{verb} in {}{split}.{}", places(count.certain), count.may_read(name)));
         list_kinds(&mut imports, asking, home, sites);
     }
+    // The file may export another declaration under the name, whose lines are not this one's.
+    let spelled = spelled_in_file(owners, layers, &at, name);
     let mut own = Vec::new();
     let mut at = None;
-    for site in &read.in_file {
+    for site in &spelled {
         if at == Some(site.at.as_str()) { continue }
-        list_own(&mut own, asking, &site.at, if declaring.contains(site.at.as_str()) { "declares" } else { "binds" }, &read.in_file);
+        list_own(&mut own, asking, &site.at, if declaring.contains(site.at.as_str()) { "declares" } else { "binds" }, &spelled);
         at = Some(&site.at);
     }
     Some(Imported { imports, own })

@@ -112,6 +112,15 @@ describe('variance ask uses over a name its own file hands on', () => {
     }
   });
 
+  it('names the line of the declaration a file exports under the name, not of another it declares by that name', async () => {
+    checkout({ 'packages/lib/src/chip.ts': 'interface Chip { size: number }\nconst ChipImpl = (): void => {};\nexport { ChipImpl as Chip };\nregistry.push(ChipImpl);\nconst shown = (props: Chip): number => props.size;\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { out } = await run(['ask', 'uses', '--name', 'Chip']);
+    expect(out).toContain('which declares it:\n\n  4\n\nLine 4 hands `Chip` on as a value;');
+    expect(out).toMatch(/`Chip` \[interface\] is declared, not exported,[^]*which declares it:\n\n  5\n/);
+  });
+
   it('asks for the index again, and names no line, where the file changed since it', async () => {
     const root = checkout(REGISTERS);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);

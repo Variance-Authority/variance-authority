@@ -174,7 +174,7 @@ A line hands a name on when it passes it as an argument, assigns it to a
 property, or puts it in an array or an object; a class field and a JSX attribute
 count as properties. A call, a tag `<Name />`, a comparison, `typeof`, a spread
 and an export do not. A name copied to a variable, used as a default, returned,
-placed between JSX tags or chosen by `?:` or `??` is not followed, so an answer
+placed between JSX tags or chosen by `?:`, `??`, `&&` or `||` is not followed, so an answer
 without the sentence does not prove the name unused.
 Nothing is said of an enum or of a constant written as a number, a string or
 another primitive. To find who calls the value, search for the registry's key
