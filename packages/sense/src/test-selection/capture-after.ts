@@ -1,4 +1,5 @@
 import { dirname, resolve } from 'node:path';
+import { parseSync } from 'oxc-parser';
 import { instrument, type InstrumentMode } from '../instrument/index.js';
 import { instrumentTransformed } from '../instrument/transformed.js';
 import { carriesTheFile } from './carried-text.js';
@@ -168,8 +169,6 @@ export function captureAfter(
 
 /** The server's stand-in for an export of a `"use client"` module, as the instrumenter names it. */
 const STAND_IN = 'registerClientReference.arg0';
-/** A function that takes nothing and only throws an error worded in string literals, so none of it is the author's code. */
-const REFUSES = /^\(\)\s*=>\s*\{\s*throw new Error\((?:\s*(?:\+\s*)?(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'))+\s*\);?\s*\}$/;
 
 /**
  * What a step that returned an empty map left of `file` in `code`, where that
@@ -183,10 +182,36 @@ const REFUSES = /^\(\)\s*=>\s*\{\s*throw new Error\((?:\s*(?:\+\s*)?(?:"(?:[^"\\
  *   which code of the file that ran is not known, so it depends on all of it.
  */
 function leftOf(code: string, file: string, id: string): 'reference' | 'load' | undefined {
+  // Cut apart from the probed text, whose blocks are the file's regions and not those of what was written.
   const inside = instrument(code, file, id)?.blocks.slice(1);
   if (inside?.length === 0) return 'load';
-  const standIns = inside?.every(({ name, start, end }) => name === STAND_IN && REFUSES.test(code.slice(start, end)));
+  const standIns = inside?.every(({ name, start, end }) => name === STAND_IN && refuses(code.slice(start, end)));
   return standIns ? 'reference' : undefined;
+}
+
+interface Node {
+  readonly type: string;
+  readonly [field: string]: unknown;
+}
+
+/** Whether `text` is a function that takes nothing and only throws an error worded in string literals, so none of it is the author's code. */
+function refuses(text: string): boolean {
+  const parsed = parseSync('stand-in.js', `(${text})`, { preserveParens: false });
+  const [statement, ...after] = parsed.program.body as unknown as readonly Node[];
+  const written = statement?.expression as Node | undefined;
+  if (parsed.errors.length > 0 || after.length > 0 || written?.type !== 'ArrowFunctionExpression' || written.async === true) return false;
+  if ((written.params as readonly Node[]).length > 0) return false;
+  const [only, ...rest] = ((written.body as Node).body ?? []) as readonly Node[];
+  if (only?.type !== 'ThrowStatement' || rest.length > 0) return false;
+  const { type, callee, arguments: given } = only.argument as Node;
+  const said = given as readonly Node[];
+  return type === 'NewExpression' && (callee as Node).name === 'Error' && said.length === 1 && worded(said[0]!);
+}
+
+/** Whether an expression is string literals alone, joined or not. */
+function worded(node: Node): boolean {
+  if (node.type === 'BinaryExpression') return node.operator === '+' && worded(node.left as Node) && worded(node.right as Node);
+  return node.type === 'Literal' && typeof node.value === 'string';
 }
 
 /**

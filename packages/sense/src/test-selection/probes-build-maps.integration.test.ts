@@ -139,8 +139,12 @@ describe('a step that writes a module holding none of the file, and returns an e
     expect(code).toMatch(/\.m\("src\/flag\.js@~[0-9a-f]{32}"\)/);
   });
 
-  it('enters the module region alone where it left a reference to a client module', async () => {
-    const { root, code } = await built(false, [replaces(REFERENCED)], LOADS);
+  it.each([
+    ['as React writes it', `"'" + "flag" + "'`],
+    ['with the parts of its message grouped', `("'" + "flag") + "'`],
+    ['with a comment in its message', `"'" + /* the export */ "flag" + "'`],
+  ])('enters the module region alone where it left a reference to a client module, %s', async (_what, message) => {
+    const { root, code } = await built(false, [replaces(REFERENCED.replace(`"'" + "flag" + "'`, message))], LOADS);
 
     expect(await ran(root, code)).toEqual(MODULE_ALONE);
   });
@@ -164,10 +168,12 @@ describe('a step that writes a module holding none of the file, and returns an e
   });
 
   it.each([
-    ['returns first', '() => { if (on) return 1; throw'],
-    ['calls code of its own for what it throws', '() => { throw refusal() ||'],
-  ])('is refused where a function it wrote %s', async (_what, written) => {
-    const kept = REFERENCED.replace('() => { throw', written);
+    ['returns first', '{ throw', '{ if (on) return 1; throw'],
+    ['calls code of its own for what it throws', 'throw new', 'throw refusal() || new'],
+    ['computes a part of the message', 'Error(', 'Error(+'],
+    ['calls code of its own for a part of the message', '+ "flag" +', '+ named("flag") +'],
+  ])('is refused where a function it wrote %s', async (_what, plain, written) => {
+    const kept = REFERENCED.replace(plain, written);
 
     await expect(built(false, [replaces(kept)], LOADS)).rejects.toThrow(/`src\/flag\.js`: the transforms ahead of the probes rewrote the file and handed on a map with no mappings/);
   });
