@@ -314,7 +314,7 @@ Not read from a route table:
         "path: 'around', element: <Suspense fallback={<Guard />}><Home /></Suspense>",
         "path: 'made', element: <Made />",
       ]),
-      'src/b-made.tsx': routes("import { lazy, memo } from 'react'; import * as People from './people/index.js'; import { Home } from './home.js'; import { Later } from './later.js'; const Safe = memo(Home); const { Team } = People; const Own = () => { void import('./home.js'); return null; }; const Lazy = lazy(() => import('./people/index.js').then((m) => ({ default: m.Team })));", [
+      'src/b-made.tsx': routes("import { lazy, memo } from 'react'; import * as People from './people/index.js'; import { Home } from './home.js'; import { Later } from './later.js'; const Safe = memo(Home); const { Team } = People; const Own = () => { void import('./home.js'); return <p />; }; const Lazy = lazy(() => import('./people/index.js').then((m) => ({ default: m.Team })));", [
         "path: 'wrapped', Component: Safe",
         "path: 'taken', element: <Team />",
         "path: 'own', element: <Own />",
@@ -341,15 +341,15 @@ Not read from a route table:
       '- /around (page): src/home.tsx, declared at src/a-elements.tsx:7',
       '- /awaited (page): src/people.tsx, declared at src/c-lazy.tsx:4',
       '- /lazy (page): src/people.tsx, declared at src/b-made.tsx:8',
-      '- /made (page): src/made.tsx, declared at src/a-elements.tsx:8',
       '- /member (page): src/people.tsx, declared at src/b-made.tsx:7',
       '- /own (page): src/b-made.tsx, declared at src/b-made.tsx:6',
       '- src/a-elements.tsx:4: /workspace, `@t/ui`, which it renders, resolved to no file',
       '- src/a-elements.tsx:5: /inside, it renders `Chart` of `charts` inside `Guard`, and which of them is the page is not written',
-      '- src/a-elements.tsx:6: /prop, it gives `Guard` a component in `page`, and which of them is the page is not written',
+      '- src/a-elements.tsx:6: /prop, it gives `Guard` a `page` that may be a component, and which of them is the page is not written',
+      '- src/a-elements.tsx:8: /made, `default` is not followed to a component in src/made.tsx',
       '- src/b-made.tsx:4: /wrapped, `Safe`, which it renders, is not followed to a component',
       '- src/b-made.tsx:5: /taken, `Team`, which it renders, is not followed to a component',
-      '- src/b-made.tsx:9: /elsewhere, `Later` is loaded lazily in src/later.ts, which is not followed',
+      '- src/b-made.tsx:9: /elsewhere, `Later` is not followed to a component in src/later.ts',
       '- src/c-lazy.tsx:5: /handed, which component it takes from src/people/index.ts is not followed',
       '- src/d-reasons.tsx:4: it is a spread, which is not followed',
       '- src/d-reasons.tsx:5: `Paths.Home` is neither imported nor a `const` of this file',
@@ -359,6 +359,93 @@ Not read from a route table:
       '- src/g-namespace.tsx:3: `RR.createBrowserRouter` is called off the whole package, which is not followed',
       '- src/routes/api.ts:2: /api, it has no `component`, so this file is not its page',
       '- src/routes/posts.lazy.tsx:2: `createLazyRoute` completes a route declared elsewhere, which is not followed',
+    ]);
+  });
+
+  it('lists a route as not read where its page is in no shape known to hold one', async () => {
+    const router = (head: string, entries: readonly string[]): string =>
+      `import { createBrowserRouter } from 'react-router';\n${head}\ncreateBrowserRouter([\n${entries.map((entry) => `{ ${entry} },\n`).join('')}]);\n`;
+    repository({
+      'package.json': JSON.stringify({ name: '@t/shapes', private: true, dependencies: { react: '19.0.0', 'react-router': '7.0.0', '@tanstack/react-router': '1.0.0' } }),
+      'src/pages/login.tsx': 'export default function Login() { return null; }\n',
+      'src/wrap.ts': 'export const wrap = (it: unknown) => it as () => null;\nexport const convert = wrap;\n',
+      'src/guard.tsx': 'export const Guard = () => null;\n',
+      'src/made.tsx': `import { wrap } from './wrap.js';
+import Login from './pages/login.js';
+const load = () => import('./pages/login.js');
+const Panel = () => <p />;
+export const Called = wrap(() => import('./pages/login.js'));
+export const { Deep } = wrap(() => import('./pages/login.js'));
+export const Named = wrap(load);
+export const Alias = Login;
+export const Wrapped = wrap(Panel);
+export const Drawn = wrap(wrap(() => <Panel />));
+export default wrap(() => import('./pages/login.js'));
+`,
+      'src/a-declared.tsx': router("import Made, { Alias, Called, Deep, Drawn, Named, Wrapped } from './made.js'; import { convert } from './wrap.js';", [
+        "path: 'called', element: <Called />",
+        "path: 'deep', element: <Deep />",
+        "path: 'named', element: <Named />",
+        "path: 'alias', element: <Alias />",
+        "path: 'default', element: <Made />",
+        "path: 'handed', lazy: () => import('./made.js').then(convert)",
+        "path: 'wrapped', element: <Wrapped />",
+        "path: 'drawn', element: <Drawn />",
+      ]),
+      'src/b-props.tsx': router("import { lazy } from 'react'; import { Guard } from './guard.js'; import { wrap } from './wrap.js'; import Login from './pages/login.js'; import * as pages from './made.js'; const FAQ = Login;", [
+        "path: 'lazy', element: <Guard component={lazy(() => import('./pages/login.js'))} />",
+        "path: 'called', element: <Guard component={wrap(Login)} />",
+        "path: 'upper', element: <Guard component={FAQ} />",
+        "path: 'member', element: <Guard component={pages.Alias} />",
+        "path: 'spread', element: <Guard {...{ component: Login }} />",
+        "path: 'inline', element: <Guard><h1>Not found</h1></Guard>",
+        "path: 'text', element: <Guard>Not found</Guard>",
+        "path: 'plain', element: <Guard wide size={2} title={`a`} roles={['admin', { level: 1 }]} fallback={<Login />} />",
+      ]),
+      'src/c-both.tsx': `import * as RR from 'react-router';
+import { createBrowserRouter, createRoutesFromElements, Route, Routes } from 'react-router';
+import { wrap } from './wrap.js';
+const Root = () => <Routes><Route path="/jsx" /></Routes>;
+createBrowserRouter([{ path: '/both/*', Component: Root }]);
+RR.createHashRouter([]);
+wrap(createBrowserRouter);
+createBrowserRouter(createRoutesFromElements(<Route />));
+`,
+      'src/d-index.tsx': router("import Login from './pages/login.js'; const home = true;", ['index: home, element: <Login />']),
+      // A type import resolves through the nearest tsconfig, a value import through the root's alone.
+      'web/tsconfig.json': JSON.stringify({ compilerOptions: { paths: { '@/*': ['./*'] } } }),
+      'web/dash.tsx': 'export const Dash = () => null;\nexport type Kind = string;\n',
+      'web/typed.tsx': router("import { Dash } from '@/dash'; import type { Kind } from '@/dash'; export type { Kind };", ["path: 'typed', element: <Dash />"]),
+      'web/untyped.tsx': router("import { Dash } from '@/dash';", ["path: 'untyped', element: <Dash />"]),
+      'src/g-class.ts': "import { Route } from '@tanstack/react-router';\nexport const old = new Route({ path: '/old' });\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const { out } = await run(['ask', 'orient', '--roles', '.']);
+    const lost = (name: string): string => `\`${name}\` is not followed to a component in src/made.tsx`;
+    const given = (prop: string): string => `it gives \`Guard\` a \`${prop}\` that may be a component, and which of them is the page is not written`;
+    const written = 'part of it is written in its `element`, beside or inside `Guard`, and which of them is the page is not written';
+    expect(out.slice(out.indexOf('\nRoutes, read from'), out.indexOf('\nLoose ends')).split('\n').filter((line) => line.startsWith('- '))).toEqual([
+      '- /both/* (page): src/c-both.tsx, declared at src/c-both.tsx:5',
+      '- /drawn (page): src/made.tsx, declared at src/a-declared.tsx:11',
+      '- /plain (page): src/guard.tsx, declared at src/b-props.tsx:11',
+      '- /wrapped (page): src/made.tsx, declared at src/a-declared.tsx:10',
+      `- src/a-declared.tsx:4: /called, ${lost('Called')}`,
+      `- src/a-declared.tsx:5: /deep, ${lost('Deep')}`,
+      `- src/a-declared.tsx:6: /named, ${lost('Named')}`,
+      `- src/a-declared.tsx:7: /alias, ${lost('Alias')}`,
+      `- src/a-declared.tsx:8: /default, ${lost('default')}`,
+      '- src/a-declared.tsx:9: /handed, which component it takes from src/made.tsx is not followed',
+      ...['lazy', 'called', 'upper', 'member'].map((path, at) => `- src/b-props.tsx:${at + 4}: /${path}, ${given('component')}`),
+      '- src/b-props.tsx:8: /spread, it gives `Guard` properties from elsewhere, and a component may be one',
+      `- src/b-props.tsx:9: /inline, ${written}`,
+      `- src/b-props.tsx:10: /text, ${written}`,
+      '- src/c-both.tsx:4: its routes are written as `<Route>` elements, which are not read',
+      '- src/c-both.tsx:6: `RR.createHashRouter` is called off the whole package, which is not followed',
+      '- src/c-both.tsx:7: `createBrowserRouter` is passed on, not called',
+      '- src/d-index.tsx:4: its `index` is not written as `true` or `false`',
+      '- src/g-class.ts:2: `Route` is a class whose routes are not followed',
+      '- web/typed.tsx:4: /typed, `@/dash`, which it renders, resolved to no file',
+      '- web/untyped.tsx:4: /untyped, `@/dash`, which it renders, resolved to no file',
     ]);
   });
 });
