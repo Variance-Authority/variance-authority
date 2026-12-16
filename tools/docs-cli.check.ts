@@ -18,19 +18,8 @@ import { FENCES, MARKDOWN, ROOT, fencesIn, type Fence } from './markdown.js';
  */
 
 /**
- * Where a command that does not exist is the point rather than a mistake.
- *
- * A spec and an ADR are proposals. Naming the command a capability would be
- * reached by is most of what a proposal *is*, and holding that name to the
- * binary's table would mean no proposal could name one until after it shipped —
- * at which point the document nobody could write has nothing left to decide.
- * `docs-claims.check.ts` takes the same position on the same directories for the
- * same reason: what a spec says has nothing to check it against, and that is
- * what makes it a spec.
- *
- * Published documentation is not covered by this. A reader retypes what `docs/`
- * shows them; nobody retypes a proposal. A release page is about one version, and
- * a command renamed later is still the one that version had.
+ * Pages whose commands need not exist today. A spec or an ADR may name one that
+ * is not built yet. A release page names the ones its version had.
  */
 const NOT_OF_TODAY = ['docs/specs/', 'docs/context/adr/', 'docs/releases/'];
 
