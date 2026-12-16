@@ -321,7 +321,7 @@ pub(super) fn answer(
     let routes_shown = (request.page.offset == 0 && request.sets.contains_key(&(false, Set::To))).then_some(request.page.limit);
     let mut answer = render::answer(&kept, &headers, &notes, &files, &text, request.page);
     if let Some(limit) = routes_shown {
-        for line in crate::routes_reached::lines(Path::new(root), index.to_str()?, &files, limit) {
+        for line in crate::routes_reached::lines(Path::new(root), index.to_str()?, owners(), &files, limit) {
             answer.push('\n');
             answer.push_str(&line);
         }

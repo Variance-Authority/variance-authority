@@ -102,7 +102,7 @@ export function dispatchNotes(root: string, file: string, shell?: string): reado
  * package that holds one of `files` has such routes.
  */
 export function routesReached(root: string, files: readonly string[], limit: number): readonly string[] {
-  return entry('routesReachedOf')(root, sourceIndexPath(root), [...files], limit);
+  return onIndex(sourceIndexPath(root), (opened) => entry('routesReachedOf')(root, opened, [...files], limit)) ?? [];
 }
 
 /** `answer` over the index of `root`, opened once for the question. */

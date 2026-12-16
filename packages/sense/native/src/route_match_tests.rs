@@ -24,6 +24,14 @@ fn the_leftmost_segment_decides_between_two_dynamic_routes() {
 }
 
 #[test]
+fn an_address_that_ends_in_no_route_below_a_fixed_segment_is_tried_below_a_dynamic_one() {
+    let patterns = ["/en/[section]/new", "/[lang]/blog/[slug]", "/en/[...rest]"];
+    assert_eq!(serving(&patterns[..2], "/en/blog/old"), ["/[lang]/blog/[slug]"]);
+    assert_eq!(serving(&patterns, "/en/blog/old"), ["/en/[...rest]"], "a catch-all below the fixed segment comes first");
+    assert_eq!(serving(&patterns[..2], "/en/about/old"), [""; 0]);
+}
+
+#[test]
 fn a_catch_all_needs_a_segment_and_an_optional_one_does_not() {
     assert_eq!(serving(&["/docs/[...slug]"], "/docs"), [""; 0]);
     assert_eq!(serving(&["/docs/[[...slug]]"], "/docs"), ["/docs/[[...slug]]"]);

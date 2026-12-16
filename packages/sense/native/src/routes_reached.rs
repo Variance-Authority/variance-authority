@@ -19,9 +19,10 @@ use serde_json::Value;
 
 use crate::checkout_layers::{config_read, physical, Layers};
 use crate::help_grep_collapse::plural;
+use crate::help_publish::{opened_chain, OpenedIndex};
 use crate::orient_map_routes::{routes, titles, PathRoute, Routes};
-use crate::orient_map_state::{kept, kept_packages, State};
-use crate::package_owners::{nearest, packages_above};
+use crate::orient_map_state::{kept, State};
+use crate::package_owners::Ownership;
 use crate::route_join::{reached, served, unread_among, Reached, Served};
 use crate::route_visits::{visits, Visited};
 
@@ -62,17 +63,6 @@ fn unvisited(one: &Reached<'_>, visited: &Visited) -> String {
     format!("  {none}{but}{fetched}")
 }
 
-/// Why nothing is said of the routes where the index keeps no map to read them
-/// from; nothing where no manifest above the files names a framework that has any.
-fn unmapped(root: &Path, files: &[&str], off: &[String]) -> Vec<String> {
-    let packages = root.to_str().map(|root| packages_above(root, files.iter().copied())).unwrap_or_default();
-    let directories = packages.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
-    if !files.iter().any(|file| nearest(&directories, file).is_some_and(|at| titles(&packages[at as usize], off).next().is_some())) {
-        return Vec::new();
-    }
-    vec![String::new(), format!("No roles are kept beside the source index of {}: `variance index` derives them in a checkout git lists. The routes of these files are read from them.", root.display())]
-}
-
 fn joined(names: BTreeSet<&str>) -> String {
     names.into_iter().collect::<Vec<_>>().join(", ")
 }
@@ -80,7 +70,7 @@ fn joined(names: BTreeSet<&str>) -> String {
 /// The lines that end `discover`'s answer about `files`: the routes they reach,
 /// at most `limit`, and the cases whose page paths fit each. None when no package that
 /// holds one of them has routes, so the answer there is the files alone.
-pub(crate) fn lines(root: &Path, index: &str, files: &[&str], limit: usize) -> Vec<String> {
+pub(crate) fn lines(root: &Path, index: &str, owners: &Ownership, files: &[&str], limit: usize) -> Vec<String> {
     let config = config_read(root).ok().flatten();
     let (off, refused) = match crate::conventions::off(root, config.as_ref()) {
         Ok(off) => (off, None),
@@ -89,20 +79,16 @@ pub(crate) fn lines(root: &Path, index: &str, files: &[&str], limit: usize) -> V
     if files.is_empty() {
         return Vec::new();
     }
-    // The packages lead the state, so a checkout without a routed application reads no further.
-    let packages = kept_packages(index);
-    if packages.as_ref().is_some_and(|(_, packages)| !packages.iter().any(|package| titles(package, &off).next().is_some())) {
-        return Vec::new();
-    }
-    let Some((current, state)) = packages.and_then(|_| kept(index)) else { return unmapped(root, files, &off) };
-    let owners: BTreeSet<u32> = files.iter().filter_map(|file| state.graph.file_index(file)).map(|at| state.graph.owner[at]).collect();
-    let conventions: BTreeSet<_> = owners.iter().filter_map(|&owner| state.manifests.get(owner as usize)).flat_map(|package| titles(package, &off)).collect();
+    let conventions: BTreeSet<_> = owners.holding(files.iter().copied()).into_iter().flat_map(|package| titles(package, &off)).collect();
     if conventions.is_empty() {
         return Vec::new();
     }
     if let Some(why) = refused {
         return vec![String::new(), format!("The routes of these files were not read: {why}.")];
     }
+    let Some((current, state)) = kept(index) else {
+        return vec![String::new(), format!("No roles are kept beside the source index of {}: `variance index` derives them in a checkout git lists. The routes of these files are read from them.", root.display())];
+    };
     let Routes { routes: all, unread } = routes(&state, &off);
     let asked: HashSet<&str> = files.iter().copied().collect();
     let unread = unread_among(unread, &asked);
@@ -193,7 +179,7 @@ fn rows(lines: &mut Vec<String>, found: &[Reached<'_>], limit: usize, read: &Rea
 ///
 /// bound: `limit` routes, and a few cases beside each
 #[napi(catch_unwind)]
-pub fn routes_reached_of(root: String, index: String, files: Vec<String>, limit: u32) -> Vec<String> {
+pub fn routes_reached_of(root: String, index: &OpenedIndex, files: Vec<String>, limit: u32) -> napi::Result<Option<Vec<String>>> {
     let files: Vec<&str> = files.iter().map(String::as_str).collect();
-    lines(&physical(Path::new(&root)), &index, &files, limit as usize)
+    opened_chain(index, |layers| lines(&physical(Path::new(&root)), index.path(), &Ownership::indexed(&root, index.path(), layers), &files, limit as usize))
 }
