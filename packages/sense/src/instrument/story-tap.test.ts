@@ -137,6 +137,20 @@ describe('a story tap', () => {
     for (const at of [0, 1]) expect(presence(tapped, tappedCases[at]!)).toEqual(presence(plain, plainCases[at]!));
   });
 
+  it('keeps what a module entered when it is marked loaded beside itself, with the count it holds', () => {
+    const engine = probeLog.createEngine(false, probeSet.probeSet);
+    const bucket = engine.open('case');
+    engine.use(bucket);
+    const { root } = storyTap.createTap(engine, storyTap.TAPE_LIMIT);
+    const { run, blocks } = load(root);
+    run(1);
+    const entered = presence(engine, bucket);
+
+    root.m('fixture.js', blocks!.blocks.length);
+
+    expect(presence(engine, bucket)).toEqual(entered);
+  });
+
   it('says where each case began', () => {
     const engine = probeLog.createEngine(false, probeSet.probeSet);
     const ambient = engine.open('');
