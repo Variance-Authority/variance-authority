@@ -17,7 +17,7 @@
 
 // compass: variance-authority.reach.source-scan
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -107,7 +107,7 @@ pub(crate) fn walk(head: &Checkout, config: &Config, before: &Before, index: &gi
             let dirs: Vec<Vec<u8>> = again.iter().map(|dir| join(prefix, dir).trim_end_with(|c| c == '/').to_vec()).collect();
             if dirs.is_empty() { Some(BTreeSet::new()) } else { super::worktree_untracked::untracked_below(head, &index, config, dirs) }
         });
-        (worktree(head, &trimmed, config), ignored.join().ok().flatten(), walked.join().ok().flatten())
+        (worktree(head, &trimmed, config), ignored.join().ok().and_then(|(found, whole)| whole.then_some(found)), walked.join().ok().flatten())
     });
     let (removed, compared) = compared?;
     dirty.extend(compared);
@@ -126,7 +126,7 @@ fn on_disk(top: &Path, path: &[u8]) -> bool {
     gix_path::from_bstr(path.as_bstr()).is_ok_and(|path| std::fs::symlink_metadata(top.join(path)).is_ok_and(|meta| !meta.is_dir()))
 }
 
-/// The outermost directory above `path`, below the root, that holds a repository of its own or is a link: git answers for no path beyond it.
+/// The outermost directory above `path`, below the root, that holds a repository of its own or is a link: git may refuse a path beyond it.
 fn nested_above<'p>(top: &Path, prefix: &[u8], path: &'p [u8], seen: &mut HashMap<Vec<u8>, bool>) -> Option<&'p [u8]> {
     let mut at = 0;
     while let Some(slash) = path[at..].find_byte(b'/') {
@@ -145,15 +145,43 @@ fn nested_above<'p>(top: &Path, prefix: &[u8], path: &'p [u8], seen: &mut HashMa
     None
 }
 
-/// Which of `paths`, relative to `root`, git ignores; `None` when git did not answer.
-/// A path beyond a nested repository or a link is as ignored as that directory: asked about itself, it can make git refuse them all.
-pub(crate) fn ignored(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
-    let mut nested = HashMap::new();
-    let asked: Vec<&[u8]> = paths.iter().map(|path| nested_above(root, b"", path, &mut nested).unwrap_or(path)).collect();
-    if asked.is_empty() {
+/// Which of `paths`, relative to `root`, git ignores, and whether it answered for every one of them.
+/// A path beyond a nested repository or a link is ignored when that directory is, and otherwise as git answers from
+/// inside it: a path in a submodule or beyond a link makes git refuse every path asked with it.
+pub(crate) fn ignored(root: &Path, paths: &[&[u8]]) -> (HashSet<Vec<u8>>, bool) {
+    let mut seen = HashMap::new();
+    let mut asked: Vec<&[u8]> = Vec::new();
+    let mut beyond: BTreeMap<&[u8], Vec<&[u8]>> = BTreeMap::new();
+    for path in paths {
+        match nested_above(root, b"", path, &mut seen) {
+            Some(dir) => beyond.entry(dir).or_default().push(&path[dir.len() + 1..]),
+            None => asked.push(path),
+        }
+    }
+    asked.extend(beyond.keys());
+    let (mut found, mut whole) = match check_ignore(root, &asked) {
+        Some(found) => (found, true),
+        None => (HashSet::new(), false),
+    };
+    for (dir, inner) in beyond {
+        let within = |path: &[u8]| [dir, path].join(&b'/');
+        if found.remove(dir) {
+            found.extend(inner.into_iter().map(within));
+            continue;
+        }
+        let (below, answered) = gix_path::from_bstr(dir.as_bstr()).map_or_else(|_| (HashSet::new(), false), |dir| ignored(&root.join(dir), &inner));
+        found.extend(below.iter().map(|path| within(path)));
+        whole &= answered;
+    }
+    (found, whole)
+}
+
+/// `git check-ignore` over `paths` from `root`; `None` when git did not answer.
+fn check_ignore(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
+    if paths.is_empty() {
         return Some(HashSet::new());
     }
-    let sent: Vec<u8> = asked.iter().copied().collect::<BTreeSet<_>>().into_iter().flat_map(|path| path.iter().copied().chain([0])).collect();
+    let asked: Vec<u8> = paths.iter().flat_map(|path| path.iter().copied().chain([0])).collect();
     let mut child = Command::new("git")
         .args(["check-ignore", "--stdin", "-z"])
         .current_dir(root)
@@ -165,15 +193,59 @@ pub(crate) fn ignored(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> 
     let mut pipe = child.stdin.take()?;
     // On its own thread, as `git::answer` writes: a long list outgrows the pipe while git writes back.
     std::thread::spawn(move || {
-        let _ = pipe.write_all(&sent);
+        let _ = pipe.write_all(&asked);
     });
     let output = child.wait_with_output().ok()?;
     // 1 is git ignoring none of them.
     match output.status.code() {
-        Some(0 | 1) => {
-            let answered: HashSet<&[u8]> = output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).collect();
-            Some(paths.iter().zip(&asked).filter(|(_, asked)| answered.contains(*asked)).map(|(path, _)| path.to_vec()).collect())
-        }
+        Some(0 | 1) => Some(output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(<[u8]>::to_vec).collect()),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_git_refuses_is_asked_where_git_answers_and_hides_no_other() {
+        let root = std::env::temp_dir().join(format!("variance-ignored-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let git = |at: &str, args: &[&str]| {
+            let done = Command::new("git").args(args).current_dir(root.join(at)).output().unwrap();
+            assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+        };
+        let write = |path: &str, text: &str| {
+            std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+            std::fs::write(root.join(path), text).unwrap();
+        };
+        write(".gitignore", "dist\n");
+        write("real/dist/a.js", "");
+        for nested in ["sub", "dist/own"] {
+            std::fs::create_dir_all(root.join(nested)).unwrap();
+            git(nested, &["init", "-q"]);
+        }
+        write("sub/.gitignore", "lib\n");
+        git("", &["init", "-q"]);
+        git("", &["update-index", "--add", "--cacheinfo", "160000,1111111111111111111111111111111111111111,sub"]);
+        std::os::unix::fs::symlink(root.join("real"), root.join("link")).unwrap();
+
+        let ask = |paths: &[&str]| {
+            let (found, whole) = ignored(&root, &paths.iter().map(|path| path.as_bytes()).collect::<Vec<_>>());
+            let mut found: Vec<String> = found.into_iter().map(|path| String::from_utf8(path).unwrap()).collect();
+            found.sort();
+            (found, whole)
+        };
+        assert_eq!(
+            ask(&["real/dist/a.js", "real/a.js", "sub/lib/a.js", "sub/a.js", "link/dist/a.js", "link/a.js", "dist/own/a.js"]),
+            (["dist/own/a.js", "link/dist/a.js", "real/dist/a.js", "sub/lib/a.js"].map(String::from).to_vec(), true),
+        );
+        // A link out of every repository has no git to ask, and hides no answer git gave.
+        let outside = root.with_extension("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("away")).unwrap();
+        assert_eq!(ask(&["real/dist/a.js", "away/a.js"]), (vec!["real/dist/a.js".to_owned()], false));
+        let _ = std::fs::remove_dir_all(&outside);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

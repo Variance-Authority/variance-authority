@@ -57,7 +57,7 @@ pub struct ScopeGrades {
     pub fix_history_complete: Option<bool>,
     /// How many recorded files of the area are in no grade because git ignores them; absent when none is.
     pub ignored: Option<u32>,
-    /// `false` when git did not say which recorded files it ignores; absent otherwise.
+    /// `false` when git did not say of every recorded file whether it ignores it; absent otherwise.
     pub ignored_read: Option<bool>,
     pub provisional: Option<bool>,
 }

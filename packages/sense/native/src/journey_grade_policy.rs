@@ -81,12 +81,12 @@ pub(crate) struct Policy<'a> {
     history: Option<bool>,
     slices: Vec<(Regex, Colour)>,
     support: Vec<Regex>,
-    /// Recorded files git ignores: a built file a run loaded, which no map will hold and nobody edits. `None` when git did not answer.
-    ignored: Option<HashSet<String>>,
+    /// Recorded files git ignores: a built file a run loaded, which no map will hold and nobody edits; and whether git answered for every file it was asked about.
+    ignored: (HashSet<String>, bool),
 }
 
 impl<'a> Policy<'a> {
-    pub(crate) fn of(ask: Option<&'a ScopePolicy>, map: Option<State>, manifests: Vec<Package>, ignored: Option<HashSet<String>>) -> Result<Self, String> {
+    pub(crate) fn of(ask: Option<&'a ScopePolicy>, map: Option<State>, manifests: Vec<Package>, ignored: (HashSet<String>, bool)) -> Result<Self, String> {
         let (fixed, slices, support) = ask.map(|one| (one.fixed.as_slice(), one.slices.as_slice(), one.support.as_slice())).unwrap_or_default();
         let pattern = |value: &str| Regex::new(&glob(value)).map_err(|error| error.to_string());
         let packages = map.as_ref().zip(ask).map(|(map, ask)| Self::packages(map, ask))
@@ -106,7 +106,7 @@ impl<'a> Policy<'a> {
 
     pub(crate) fn file(&self, path: &str, recorded_test: bool) -> FilePolicy {
         let role = self.map.as_ref().and_then(|map| map.graph.file_index(path).map(|at| map.graph.roles.role[at]));
-        let eligible = !recorded_test && !self.ignored.as_ref().is_some_and(|ignored| ignored.contains(path)) && match role {
+        let eligible = !recorded_test && !self.ignored.0.contains(path) && match role {
             Some(Role::Test) => false,
             Some(Role::Support) => self.support.iter().any(|glob| glob.is_match(path)),
             _ => true,
@@ -170,12 +170,12 @@ impl<'a> Policy<'a> {
 
     /// How many recorded files were left out because git ignores them; `None` when none was.
     pub(super) fn ignored(&self) -> Option<u32> {
-        self.ignored.as_ref().filter(|ignored| !ignored.is_empty()).map(|ignored| ignored.len() as u32)
+        (!self.ignored.0.is_empty()).then_some(self.ignored.0.len() as u32)
     }
 
-    /// `false` when git did not say which files it ignores, so one of them may be graded.
+    /// `false` when git did not answer for every file it was asked about, so an ignored one may be graded.
     pub(super) fn ignored_read(&self) -> Option<bool> {
-        self.ignored.is_none().then_some(false)
+        (!self.ignored.1).then_some(false)
     }
 
     pub(super) fn history_complete(&self) -> Option<bool> {

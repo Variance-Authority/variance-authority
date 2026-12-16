@@ -361,12 +361,12 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         .filter(|path| Path::new(path).components().all(|component| matches!(component, Component::Normal(_))));
     let manifests = root.filter(|_| map.is_none()).map(|root| packages_above(root, inside())).unwrap_or_default();
     // Git is asked only about files the map does not hold: a source file newer than it is told from one git ignores.
-    let ignored = root.map_or_else(|| Some(HashSet::new()), |root| {
+    let ignored = root.map_or_else(|| (HashSet::new(), true), |root| {
         let unmapped: Vec<&[u8]> = inside()
             .filter(|file| !interned.contains_key(*file) && map.as_ref().is_none_or(|map| map.graph.file_index(file).is_none()))
             .map(str::as_bytes).collect();
-        let found = crate::git::worktree_moved::ignored(Path::new(root), &unmapped)?;
-        Some(found.into_iter().filter_map(|path| String::from_utf8(path).ok()).collect())
+        let (found, whole) = crate::git::worktree_moved::ignored(Path::new(root), &unmapped);
+        (found.into_iter().filter_map(|path| String::from_utf8(path).ok()).collect(), whole)
     });
     let policy = Policy::of(ask.policy.as_ref(), map, manifests, ignored)?;
     let rules: HashMap<_, _> = files.keys().map(|file| (file.as_str(), policy.file(file, interned.contains_key(file)))).collect();

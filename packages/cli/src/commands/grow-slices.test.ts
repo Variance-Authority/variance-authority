@@ -433,15 +433,15 @@ describe('variance grow scope policy', () => {
     const unread = await answer(root, '--file', pkg, ...FULL_SCOPES);
     expect(unread.grades).toMatchObject({ ignoredRead: false });
     expect(unread.grades).not.toHaveProperty('ignored');
-    expect((await grow(root, '--file', pkg)).out).toContain('Git did not say which recorded files it ignores. Built files may be graded.');
+    expect((await grow(root, '--file', pkg)).out).toContain('Git did not say of every recorded file whether it ignores it. Built files may be graded.');
 
-    await mkdir(join(root, pkg, 'vendor', '.git'), { recursive: true });
+    await mkdir(join(root, pkg, 'vendor'));
+    execFileSync('git', ['init', '-q'], { cwd: join(root, pkg, 'vendor') });
     const read = await answer(root, '--file', pkg, ...FULL_SCOPES);
     expect(read.grades).toMatchObject({ median: 'C', ignored: 1 });
     expect(read.grades).not.toHaveProperty('ignoredRead');
 
-    // Built output that is a checkout of its own, as a published branch is, is as ignored as its directory.
-    await mkdir(join(root, pkg, 'dist', '.git'), { recursive: true });
-    expect((await answer(root, '--file', pkg, ...FULL_SCOPES)).grades).toMatchObject({ median: 'C', ignored: 1 });
+    await writeFile(join(root, pkg, 'vendor', '.gitignore'), 'lib.js\n');
+    expect((await answer(root, '--file', pkg, ...FULL_SCOPES)).grades).toMatchObject({ median: 'C', ignored: 2 });
   });
 });

@@ -74,7 +74,7 @@ export interface ScopeAnswer {
     readonly fixHistoryComplete?: boolean;
     /** How many recorded files of the area are in no grade because git ignores them; absent when none is. */
     readonly ignored?: number;
-    /** `false` when git did not say which recorded files it ignores, so one of them may be graded; absent otherwise. */
+    /** `false` when git did not say of every recorded file whether it ignores it, so an ignored one may be graded; absent otherwise. */
     readonly ignoredRead?: boolean;
     readonly provisional?: true;
   };
