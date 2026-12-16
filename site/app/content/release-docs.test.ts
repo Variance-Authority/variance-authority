@@ -24,7 +24,7 @@ describe("a release's address", () => {
     const metadata = await generateMetadata(at("0.36"));
 
     expect(JSON.stringify(metadata.title)).toContain("0.36: Open a whole test run in your browser");
-    expect(metadata.description).toMatch(/^A recorded test run is now a page/);
+    expect(metadata.description).toMatch(/^A test run leaves you a log/);
   });
 
   it("is not found for a version that was never published", async () => {
