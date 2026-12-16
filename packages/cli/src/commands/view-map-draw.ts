@@ -11,7 +11,6 @@ import { address } from './view-rows.js';
 /** What the reader chose, kept while they move between addresses. */
 export interface Chosen {
   colour: string;
-  find: string;
 }
 
 /** How wide a letter of a name is, so a name is cut where its box ends. */
@@ -71,7 +70,6 @@ export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen
   find.type = 'search';
   find.placeholder = picture.kind === 'folders' ? 'find a folder' : 'find a package';
   find.setAttribute('aria-label', find.placeholder);
-  find.value = chosen.find;
   bar.append(control, find);
   const hint = html('p', 'hint');
   const legend = html('ul', 'legend');
@@ -157,7 +155,6 @@ export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen
     control.append(button);
   }
   const dim = (): void => {
-    chosen.find = find.value;
     const wanted = find.value.trim().toLowerCase();
     const matches = (name: string): boolean => name.toLowerCase().includes(wanted);
     for (const { held, node } of drawn) node.classList.toggle('off', wanted === '' ? selected !== undefined && !beside.has(held.key) : !matches(held.name) && !held.packages.some(matches));

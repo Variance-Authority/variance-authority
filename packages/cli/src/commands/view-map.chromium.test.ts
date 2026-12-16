@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { viewOutput } from './view-command.js';
-import { mappedWorkspace, recordWorkspace } from './view-map.fixture.js';
+import { mappedWorkspace, onePackage, recordWorkspace } from './view-map.fixture.js';
 
 /** The Map tab of the page `variance view` writes, read from the picture in a browser. */
 
@@ -26,6 +26,7 @@ if (!BROWSER_AVAILABLE) {
 let browser: Browser;
 let page: Page;
 let bare: Page;
+let solo: Page;
 const requests: string[] = [];
 
 // Each written file is its own document, read as a person opens it from disk: the document is the subject, so no page is shared.
@@ -46,6 +47,7 @@ beforeAll(async () => {
   bare = await opened(root);
   recordWorkspace(root);
   page = await opened(root);
+  solo = await opened(await onePackage());
 }, 60_000);
 
 afterAll(async () => {
@@ -125,6 +127,12 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     expect(await bare.locator('svg.map a.package').count()).toBe(5);
     expect(await bare.locator('main').textContent()).toContain('Nothing is recorded');
     expect(await bare.locator('.colour button', { hasText: 'tests' }).isDisabled()).toBe(true);
+  });
+
+  it('opens a repository of one package on its folders', async () => {
+    expect(await solo.locator('svg.map a.folder').evaluateAll((nodes) => nodes.map((held) => [held.querySelector('.name')!.textContent!, held.getBoundingClientRect().top] as const).sort((a, b) => a[1] - b[1]).map(([name]) => name))).toEqual(['lib/', 'src/']);
+    await solo.locator('svg.map a.folder', { hasText: 'lib/' }).click();
+    await solo.locator('h1.title', { hasText: 'lib' }).waitFor();
   });
 
   it('asked the network for nothing but its own file', () => {

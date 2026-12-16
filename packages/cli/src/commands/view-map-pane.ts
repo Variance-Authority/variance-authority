@@ -45,7 +45,7 @@ export function mapPane(map: ViewMap, modules: Table | undefined): MapPane {
 function drawnPane(map: DrawnMap, modules: Table | undefined, tab: (facts: Tab['facts'], element: () => HTMLElement) => Tab): MapPane {
   const recorded = once(() => (modules === undefined ? undefined : recordedBy(map.packages.map(({ directory }) => directory), modules)));
   const named = new Map(map.packages.map((held) => [held.package, held]));
-  const chosen: Chosen = { colour: 'area', find: '' };
+  const chosen: Chosen = { colour: 'area' };
   const notes: ReturnType<Tab['facts']> = [
     ...(map.current ? [] : [['out of date', 'the source index moved after this map was made; `variance index` makes it again'] as const]),
     ...(modules === undefined ? [['tests', 'Nothing is recorded with regions, so the map cannot show what the tests entered; a recorded run adds that, and the tabs of the record.'] as const] : []),
@@ -130,7 +130,8 @@ function drawnPane(map: DrawnMap, modules: Table | undefined, tab: (facts: Tab['
   };
 
   return {
-    tab: tab(() => notes, () => drawn(pictureOf(map, recorded()))),
+    // One package is one box, so a repository of one opens on what it is made of.
+    tab: tab(() => notes, () => drawn((map.packages.length === 1 ? foldersOf(map.packages[0]!, recordedIn(map.packages[0]!)) : undefined) ?? pictureOf(map, recorded()))),
     detail: (kind, key) => (kind === 'area' ? area(key) : kind === 'package' ? ofPackage(key) : ofFolder(key)),
   };
 }

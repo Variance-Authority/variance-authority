@@ -25,9 +25,19 @@ const FILES: Readonly<Record<string, string>> = {
 };
 
 /** A committed workspace of four packages and any `more` files, indexed, with its code map kept. */
-export async function mappedWorkspace(more: Readonly<Record<string, string>> = {}): Promise<string> {
+export const mappedWorkspace = (more: Readonly<Record<string, string>> = {}): Promise<string> => mapped({ ...FILES, ...more });
+
+/** A repository whose root is its only package, with `lib` taking `src`. */
+export const onePackage = (): Promise<string> =>
+  mapped({
+    'package.json': JSON.stringify({ name: 'solo', exports: './lib/b.ts' }),
+    'src/a.ts': 'export const a = () => 1;\n',
+    'lib/b.ts': "import { a } from '../src/a.js';\nexport const b = () => a();\n",
+  });
+
+async function mapped(files: Readonly<Record<string, string>>): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), 'va-view-map-'));
-  for (const [file, value] of Object.entries({ ...FILES, ...more })) {
+  for (const [file, value] of Object.entries(files)) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), value);
   }

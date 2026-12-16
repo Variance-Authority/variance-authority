@@ -179,7 +179,7 @@ fn every_package_reads_back_with_its_layer_and_what_it_takes() {
     let answer = crate::orient_map_layers::orient_layers(index.clone()).unwrap().expect("a kept map");
     assert!(answer.current && answer.unmade.is_none());
     assert_eq!(answer.index_digest, super::manifest_digest(&index).unwrap());
-    let packages = answer.packages.expect("a folded map");
+    let (packages, areas) = (answer.packages.expect("a folded map"), answer.areas);
     let layer = |name: &str| packages.iter().find(|package| package.package == name).unwrap();
     // A package that takes nothing is layer 1; each member takes every member before it.
     assert_eq!((layer("@t/data-0").layer, layer("@t/data-0").takes.len()), (1, 0));
@@ -192,6 +192,13 @@ fn every_package_reads_back_with_its_layer_and_what_it_takes() {
     let area = |name: &str| layer(name).area.as_ref().map(|area| (area.id.clone(), area.name.clone())).expect("an area");
     assert_eq!(area("@t/data-0"), area("@t/data-4"));
     assert_ne!(area("@t/data-0"), area("@t/server-0"));
+    // Each area reads back with the layers its row on the top page gives.
+    let top = orient_map_page(index.clone(), None).unwrap().unwrap().page.unwrap();
+    assert_eq!(
+        areas.iter().map(|area| (&area.id, &area.name, area.packages, area.low, area.high, area.median)).collect::<Vec<_>>(),
+        top.rows.iter().map(|row| (&row.id, &row.name, row.packages, row.low, row.high, row.median)).collect::<Vec<_>>(),
+    );
+    assert_eq!(areas.len(), 4);
     let page = orient_map_page(index, Some(area("@t/data-0").0)).unwrap().unwrap().page.unwrap();
     assert!(page.list.contains(&"@t/data-0".to_owned()));
 }

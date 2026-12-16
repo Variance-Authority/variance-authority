@@ -64,7 +64,7 @@ describe('variance view', () => {
 
   it('refuses, naming where it looked, when nothing is recorded', async () => {
     await expect(viewOutput({ command: 'view' }, root)).rejects.toThrow(OperatorError);
-    await expect(viewOutput({ command: 'view' }, root)).rejects.toThrow(/^view: nothing is recorded at /u);
+    await expect(viewOutput({ command: 'view' }, root)).rejects.toThrow(/^view: nothing is recorded at .*, and no code map is kept for this checkout; `variance index` makes one$/u);
   });
 
   it('writes the Map alone when a checkout has a source index and no record, and refuses a suite asked for by name', async () => {

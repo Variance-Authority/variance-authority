@@ -43,7 +43,7 @@ export function placed({ boxes, kind }: Picture): Placed {
   const at = new Map<string, { x: number; y: number }>();
   const rows: { label: string; top: number; height: number }[] = [];
   let top = 0;
-  for (const row of kind === 'areas' ? chunked(boxes, columns) : ranked(boxes)) {
+  for (const row of kind === 'areas' ? chunked(boxes, columns) : layered(boxes)) {
     const aside = kind === 'areas' && rows.length % 2 === 1 ? pitch / 2 : 0;
     row.forEach((held, index) => at.set(held.key, { x: GUTTER + aside + (index % columns) * pitch, y: top + Math.floor(index / columns) * (tall + GAP) }));
     const height = Math.ceil(row.length / columns) * (tall + GAP) - GAP;
@@ -54,10 +54,10 @@ export function placed({ boxes, kind }: Picture): Placed {
   return { width: WIDTH, height: Math.max(top - between, 0), wide, tall, rows, at };
 }
 
-/** The boxes of each rank, the highest rank first. */
-function ranked(boxes: readonly Box[]): Box[][] {
-  const byRank = gathered(boxes.length, (row) => String(boxes[row]!.rank));
-  return [...byRank.keys()].sort((a, b) => Number(b) - Number(a)).map((rank) => byRank.get(rank)!.map((held) => boxes[held]!).sort((a, b) => areaOrder(a.area, b.area) || codeUnitOrder(a.key, b.key)));
+/** The boxes of each layer, the highest first; a layer with no box has no row. */
+function layered(boxes: readonly Box[]): Box[][] {
+  const byLayer = gathered(boxes.length, (row) => String(boxes[row]!.layer));
+  return [...byLayer.keys()].sort((a, b) => Number(b) - Number(a)).map((layer) => byLayer.get(layer)!.map((held) => boxes[held]!).sort((a, b) => areaOrder(a.area, b.area) || codeUnitOrder(a.key, b.key)));
 }
 
 /** The boxes by layer, the highest first, `size` to a row: areas rarely share a middle layer. */

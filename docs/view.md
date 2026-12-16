@@ -44,12 +44,15 @@ levels, and each opens on the next:
   its packages, and a thicker line is more imports. An area above 120 packages
   opens on its own areas, where the imports divide it further.
 - **Packages**: the whole repository where it has 120 or fewer, or one area.
+  Packages that no imports gather into an area are drawn one by one, however
+  many there are.
 - **Folders**: what one package is made of, 120 at most, with the imports between
   them. Where folders import each other in a circle, the imports against its main
-  direction do not count towards the layer.
+  direction do not count towards the layer. A repository of one package opens
+  here.
 
 The search finds a package inside an area too. Four buttons colour the boxes, and
-a legend counts each colour:
+a legend counts the boxes of each colour:
 
 - **area**: the area a package is in, whose number the package carries.
 - **layer**: how far up it stands.
@@ -60,8 +63,8 @@ a legend counts each colour:
   nothing of is drawn hollow.
 
 The Map is drawn from the [source index](source-index.md) that `variance index`
-keeps, not from the record, and says so when the repository has moved on since.
-It draws no files: a folder's page lists the ones the record holds.
+keeps, not from the record, so an edit shows once you run `variance index`
+again. It draws no files: a folder's page lists the ones the record holds.
 
 ## If you have no record yet
 
@@ -172,5 +175,5 @@ Read this to share a link to one row.
 
 The address is the page's position: `#<tab>` opens a tab, such as `#files` or
 `#modules`, and `#<kind>/<name>` opens one row: `#test/<file>`, `#module/<file>`,
-`#case/<id>`, `#area/<id>`, `#package/<name>` or `#section/<name>`, the name
-percent-encoded. An address that names nothing the page holds says so.
+`#case/<id>`, `#area/<id>`, `#package/<name>`, `#folder/<package>#<path>` or
+`#section/<name>`, the part after the slash percent-encoded. An address that names nothing the page holds says so.

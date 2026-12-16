@@ -237,6 +237,8 @@ export interface NativeOrientLayers {
   /** Absent when there was nothing to fold, and `unmade` says why. */
   readonly packages?: readonly NativeOrientPackageLayer[] | null;
   readonly unmade?: string | null;
+  /** Every area, largest first among its siblings. */
+  readonly areas: readonly Pick<NativeOrientMapRow, 'id' | 'name' | 'packages' | 'low' | 'high' | 'median'>[];
 }
 
 /** The code map as folded, or as kept when nothing it is folded from moved. */

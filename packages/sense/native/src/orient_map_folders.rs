@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use napi_derive::napi;
 
 use crate::orient_map_roles_ask::{counted, OrientRoleCount};
+use crate::package_owners::{nearest, parent};
 
 /// A package is opened until it lists this many folders.
 const ENOUGH: usize = 24;
@@ -62,11 +63,11 @@ pub fn orient_package_folders(index: String) -> Option<Vec<OrientPackageFolders>
     }
     let mut folder_of = vec![0u32; graph.paths.len()];
     Some(state.shown.iter().zip(files).enumerate().map(|(package, (named, own))| {
-        let inside: Vec<&str> = own.iter().map(|&file| below(&named.directory, folder(&graph.paths[file]))).collect();
-        let listed = listed(&inside);
-        let at: HashMap<&str, usize> = listed.iter().enumerate().map(|(at, (path, _))| (*path, at)).collect();
-        for (&file, path) in own.iter().zip(&inside) {
-            folder_of[file] = nearest(&at, path) as u32;
+        let paths: Vec<&str> = own.iter().map(|&file| below(&named.directory, &graph.paths[file])).collect();
+        let listed = listed(&paths.iter().map(|path| parent(path)).collect::<Vec<_>>());
+        let at: HashMap<&str, u32> = listed.iter().zip(0..).map(|((path, _), at)| (*path, at)).collect();
+        for (&file, path) in own.iter().zip(&paths) {
+            folder_of[file] = nearest(&at, path).expect("a package that owns files lists the folders they are in");
         }
         let mut takes: Vec<BTreeMap<usize, u32>> = vec![BTreeMap::new(); listed.len()];
         let mut counts = vec![[0u32; 4]; listed.len()];
@@ -120,24 +121,9 @@ fn layered(takes: &[BTreeMap<usize, u32>]) -> Vec<u32> {
     layers
 }
 
-fn folder(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(folder, _)| folder)
-}
-
 /// `path` as read from `directory`, which holds it; the root is `''` or `.`.
 fn below<'p>(directory: &str, path: &'p str) -> &'p str {
     if directory.is_empty() || directory == "." { path } else { path.strip_prefix(directory).map_or(path, |rest| rest.trim_start_matches('/')) }
-}
-
-/// The position of the folder in `at` nearest above `path`, itself included.
-fn nearest(at: &HashMap<&str, usize>, mut path: &str) -> usize {
-    loop {
-        match at.get(path) {
-            Some(&found) => return found,
-            None if path.is_empty() => unreachable!("a package that owns files lists the folders they are in"),
-            None => path = folder(path),
-        }
-    }
 }
 
 /// The folders to list for files in the folders `inside`, in code-unit order,
@@ -151,12 +137,12 @@ fn listed<'p>(inside: &[&'p str]) -> Vec<(&'p str, u32)> {
         loop {
             held.entry(up).or_default().1 += 1;
             if up.is_empty() { break }
-            up = folder(up);
+            up = parent(up);
         }
     }
     let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
     for &path in held.keys().filter(|path| !path.is_empty()) {
-        children.entry(folder(path)).or_default().push(path);
+        children.entry(parent(path)).or_default().push(path);
     }
     let largest = |a: &&str, b: &&str| held[b].1.cmp(&held[a].1).then_with(|| crate::order::code_unit(a, b));
     let mut whole: Vec<&str> = held.contains_key("").then_some("").into_iter().collect();

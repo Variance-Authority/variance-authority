@@ -78,7 +78,9 @@ describe.runIf(BROWSER_AVAILABLE)('a checkout of more packages than one picture 
     await title('@t/sea-9');
     expect(await page.locator('svg.map a[aria-current="true"]').getAttribute('data-key')).toBe('@t/sea-9');
     expect(await page.locator('svg.map a.package').count()).toBe(10);
-    await page.locator('input.find').first().fill('');
+    // The search ends where it led: what the package takes is lit, not what was typed.
+    expect(await page.locator('svg.map a.package:not(.off)').count()).toBe(10);
+    expect(await page.locator('input.find').first().inputValue()).toBe('');
   });
 
   it('opens a package on its folders, each above the folders it takes, and a folder on its recorded files', async () => {
