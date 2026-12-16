@@ -118,7 +118,8 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     // bound: the files a kept `proves` verdict judged, one store per ask of `proves`.
     judged: [...strength.keys()],
     ...(request.target === undefined ? {} : { target: request.target }),
-  }, { root: request.root, ...growPolicy(request.root) });
+    policy: growPolicy(request.root),
+  });
   const plan = scopePlan(request.scopes, read, listed, request.enteredBy);
   if ('refusal' in plan) throw new OperatorError(plan.refusal);
   const shown = new Set(plan.listed.rows.map(({ file }) => file));

@@ -5,6 +5,7 @@ import { digestString } from '@variance-authority/core/format';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EXTREME, cacheRootFor, readScope, scopeAnswer, testCoverageFile, type GrowAreaOf } from '@variance-authority/sense/test-selection';
+import { growPolicy } from '../config-grow.js';
 import { quoted } from '../direct-call.js';
 import { formatScope } from './grow-scope-text.js';
 import { keepVerdicts, keptBreakKey } from '../../../sense/src/janus/kept.js'; // sense publishes no writer of kept verdicts
@@ -78,7 +79,7 @@ describe('variance grow over a folder, a package or the project', () => {
     try {
       const record = join(root, 'coverage.bin');
       await copyFile(testCoverageFile(checkoutRoot, { suite: 'unit' }), record);
-      const result = await readScope({ ...scopeAsk, records: [record] }, { root, slices: [], support: [] });
+      const result = await readScope({ ...scopeAsk, records: [record], policy: growPolicy(root) });
       expect(result).toMatchObject({
         total: 6, grades: { median: 'C', rolesRead: false, fixHistoryComplete: false, provisional: true },
       });

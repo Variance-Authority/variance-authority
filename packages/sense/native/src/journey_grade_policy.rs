@@ -6,10 +6,11 @@ use std::collections::{HashMap, HashSet};
 use napi_derive::napi;
 use regex::Regex;
 
-use super::parent;
+use super::scope_path;
 use crate::entrypoints::glob;
 use crate::orient_map_roles::Role;
 use crate::orient_map_state::State;
+use crate::package_owners::parent;
 
 #[napi(object)]
 pub struct ScopePolicy {
@@ -71,7 +72,6 @@ pub(crate) struct FilePolicy {
     colour: Option<ScopeColour>,
 }
 
-#[derive(Default)]
 pub(crate) struct Policy<'a> {
     map: Option<State>,
     fixed: HashSet<&'a str>,
@@ -83,18 +83,18 @@ pub(crate) struct Policy<'a> {
 
 impl<'a> Policy<'a> {
     pub(crate) fn of(ask: Option<&'a ScopePolicy>, map: Option<State>) -> Result<Self, String> {
-        let Some(ask) = ask else { return Ok(Self::default()) };
+        let (fixed, slices, support) = ask.map(|one| (one.fixed.as_slice(), one.slices.as_slice(), one.support.as_slice())).unwrap_or_default();
         let pattern = |value: &str| Regex::new(&glob(value)).map_err(|error| error.to_string());
-        let packages = map.as_ref().map(|map| Self::packages(map, ask)).unwrap_or_default();
+        let packages = map.as_ref().zip(ask).map(|(map, ask)| Self::packages(map, ask)).unwrap_or_default();
         Ok(Self {
             map,
-            fixed: ask.fixed.iter().map(String::as_str).collect(),
+            fixed: fixed.iter().map(String::as_str).collect(),
             packages,
-            history: Some(ask.history_complete),
-            slices: ask.slices.iter().map(|one| {
+            history: ask.map(|one| one.history_complete),
+            slices: slices.iter().map(|one| {
                 Ok((pattern(one.glob.trim_end_matches('/'))?, Colour::parse(&one.colour)?))
             }).collect::<Result<_, String>>()?,
-            support: ask.support.iter().map(|one| pattern(one)).collect::<Result<_, _>>()?,
+            support: support.iter().map(|one| pattern(one)).collect::<Result<_, _>>()?,
         })
     }
 
@@ -126,8 +126,8 @@ impl<'a> Policy<'a> {
 
     fn declared(&self, path: &str) -> Option<ScopeColour> {
         self.slices.iter().rev().find_map(|(glob, value)| {
-            let ancestors = std::iter::successors(Some(path), |one| (*one != ".").then(|| parent(one)));
-            ancestors.into_iter().any(|one| glob.is_match(one)).then_some(ScopeColour { value: *value, declared: true })
+            let mut ancestors = std::iter::successors(Some(path), |one| (!one.is_empty()).then(|| parent(one)));
+            ancestors.any(|one| glob.is_match(scope_path(one))).then_some(ScopeColour { value: *value, declared: true })
         })
     }
 
@@ -146,13 +146,12 @@ impl<'a> Policy<'a> {
             .map(|at| graph.owner[at])
             .collect();
         map.shown.iter().enumerate().map(|(at, package)| {
-            let path = if package.directory.is_empty() { "." } else { &package.directory };
             let colour = if rooted_fixes.contains(&(at as u32)) {
                 Some(Colour::Critical)
             } else {
                 ask.history_complete.then_some(Colour::Standard)
             };
-            (path.to_owned(), colour)
+            (package.directory.clone(), colour)
         }).collect()
     }
 

@@ -3255,6 +3255,7 @@
         "readmeMention": "function",
         "readsMembers": "function",
         "readySourceIndex": "function",
+        "recentFixes": "function",
         "recordedAttempts": "function",
         "recordedCaseNames": "function",
         "recordedCases": "function",

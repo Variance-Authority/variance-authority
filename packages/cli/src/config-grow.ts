@@ -1,4 +1,5 @@
 // compass: variance-authority.reach
+import { recentFixes, sourceIndexPath } from '@variance-authority/sense';
 import { rootConfig } from '@variance-authority/sense/test-selection';
 import { fail, object, type ParseOptions } from './config-values.js';
 
@@ -37,7 +38,16 @@ export function parseGrowPolicy(value: unknown, options: ParseOptions) {
 
 export function growPolicy(root: string) {
   const config = rootConfig(root);
-  return config === undefined || config.value['grow'] === undefined
+  const declarations = config === undefined || config.value['grow'] === undefined
     ? { slices: [], support: [] }
     : parseGrowPolicy(config.value['grow'], { source: config.file, baseDir: root });
+  const after = new Date();
+  after.setUTCDate(after.getUTCDate() - 14);
+  let fixed: ReturnType<typeof recentFixes> | undefined;
+  try {
+    fixed = recentFixes(root, after.toISOString().slice(0, 10));
+  } catch {
+    // A Git history the checkout cannot read supplies no criticality evidence.
+  }
+  return { ...declarations, index: sourceIndexPath(root), fixed: fixed?.files ?? [], historyComplete: fixed?.complete ?? false };
 }

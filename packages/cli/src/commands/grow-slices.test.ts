@@ -216,6 +216,24 @@ describe('variance grow scope policy', () => {
     expect(scope(listed, 'rate')).toMatchObject({ colour: 'flexible', colourFrom: 'declared' });
   });
 
+  it('keeps the project path in root rules and target ordering', async () => {
+    const top = '!root.ts';
+    const root = await checkout({
+      suites: { unit: { tests: [CASE], modules: [
+        { file: top, blocks: [block('top', 1, 1, [0])] },
+        { file: paths('pay'), blocks: [block('pay', 1, 3, [0])] },
+      ] } },
+      grow: { slices: [{ glob: top, colour: 'flexible' }, { glob: './', colour: 'standard' }] },
+      edited: { [top]: 'export function top() { return 1; }\n' },
+    });
+    const targeted = await answer(root, '--file', '.', '--target', 'B', ...FULL_SCOPES);
+    expect(targeted.grades.scopes.slice(0, 2)).toEqual([
+      expect.objectContaining({ path: top, level: 'module', colour: 'standard', colourFrom: 'declared' }),
+      expect.objectContaining({ path: '.', level: 'project', colour: 'standard', colourFrom: 'declared' }),
+    ]);
+    expect(scope(targeted, 'pay')).toMatchObject({ colour: 'standard', colourFrom: 'declared' });
+  });
+
   it('uses the last matching declaration even for a directory spelled with digits', async () => {
     const file = '123/store.ts';
     const root = await checkout({

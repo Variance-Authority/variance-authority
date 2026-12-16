@@ -22,10 +22,8 @@ import { open, type FileHandle } from 'node:fs/promises';
 import { EDGE_KINDS, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native } from '../addon.js';
-import { recentFixes } from '../commit-changes.js';
-import { sourceIndexPath } from '../source-index.js';
 import type { NativeJourneyChange, NativeJourneyGraph } from '../native-journey.js';
-import type { NativeScopeAsk, NativeScopePolicy, NativeScopeRead } from '../native-scope.js';
+import type { NativeScopeAsk, NativeScopeRead } from '../native-scope.js';
 import { declaredBehindFiles } from './declared.js';
 import type { LineRange } from './diff-lines.js';
 import { declaredReach, dependsReaders, type JourneySelectionOptions } from './execution-select.js';
@@ -150,29 +148,13 @@ export async function projectJourneyFile(
  * steps in files with judged breaks. Says why not when no addon with the reader loaded, or a record is not in the
  * journey spelling it opens: the area is never listed in JavaScript instead.
  */
-export async function readScope(
-  ask: NativeScopeAsk,
-  policy?: Pick<NativeScopePolicy, 'slices' | 'support'> & { readonly root: string },
-): Promise<NativeScopeRead | { readonly unread: string }> {
+export async function readScope(ask: NativeScopeAsk): Promise<NativeScopeRead | { readonly unread: string }> {
   const read = native()?.scopeFunctions;
   if (read === undefined) return { unread: 'the native addon that reads a folder where its record is did not load' };
   for (const record of ask.records) {
     if ((await casesVersion(record)) !== SET_EXECUTION_FORMAT) return { unread: `the record at ${record} is not in the journey spelling a folder is read in; record the suite again` };
   }
-  let input = ask;
-  if (policy !== undefined) {
-    const { root, ...declarations } = policy;
-    const after = new Date();
-    after.setUTCDate(after.getUTCDate() - 14);
-    let fixed: ReturnType<typeof recentFixes> | undefined;
-    try {
-      fixed = recentFixes(root, after.toISOString().slice(0, 10));
-    } catch {
-      // A Git history the checkout cannot read supplies no criticality evidence.
-    }
-    input = { ...ask, policy: { ...declarations, index: sourceIndexPath(root), fixed: fixed?.files ?? [], historyComplete: fixed?.complete ?? false } };
-  }
-  return read(input);
+  return read(ask);
 }
 
 export interface JourneyProjection {
