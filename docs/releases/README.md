@@ -11,9 +11,11 @@ Before 1.0, the number tells you what an upgrade can cost:
 - **A patch**, such as 0.8.0 to 0.8.1, only adds or fixes. Nothing you use is removed.
 - **A minor**, such as 0.8 to 0.9, may rename or remove anything. Read *Before you upgrade* on each page between your version and the new one.
 
-A range such as `^0.36.0` takes the patches of 0.36 and never installs 0.37 by itself. Some numbers are missing from the list: those versions were not published, and their changes are in the next one that was.
+A range such as `^0.36.0` takes the patches of 0.36 and never installs 0.37 by itself.
 
 ## Every release
+
+Newest first. A number that is missing was not published, and its changes are in the next one that was.
 
 | Release | What it gives you | Date |
 |---|---|---|
