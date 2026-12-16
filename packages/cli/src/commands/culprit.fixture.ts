@@ -40,6 +40,14 @@ export interface Asked {
   readonly calls: readonly (readonly string[])[];
 }
 
+/** What to ask of the run beside its command: the facts `gh` gives of it, the green runs it lists, and a second shard's record. */
+export interface Over extends Partial<ParsedCulprit> {
+  readonly crashed?: readonly string[];
+  readonly facts?: Readonly<Record<string, unknown>>;
+  readonly greens?: readonly string[];
+  readonly shard?: readonly RanCase[];
+}
+
 export function culpritFixture() {
   const made: string[] = [];
   afterEach(async () => {
@@ -69,8 +77,8 @@ export function culpritFixture() {
   };
 
   /** Writes the record a red shard uploads under `dir`; a file of `crashed` ran and reported no case. */
-  const recorded = async (dir: string, commit: string, cases: readonly RanCase[], crashed: readonly string[] = []): Promise<void> => {
-    const at = join(dir, 'variance-shard-unit-0', 'key', 'suites', 'unit', 'coverage.bin');
+  const recorded = async (dir: string, commit: string, cases: readonly RanCase[], crashed: readonly string[] = [], shard = 0): Promise<void> => {
+    const at = join(dir, `variance-shard-unit-${shard}`, 'key', 'suites', 'unit', 'coverage.bin');
     await mkdir(dirname(at), { recursive: true });
     const files = [...new Set([...cases.map(({ file }) => file), ...crashed])];
     const passed = (file: string) => !crashed.includes(file) && cases.every((one) => one.file !== file || one.ended === 'passed');
@@ -98,7 +106,7 @@ export function culpritFixture() {
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, ...over }: Partial<ParsedCulprit> & { crashed?: readonly string[] } = {},
+    { crashed, run, facts, greens = [commits[0]!], shard, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
@@ -107,10 +115,11 @@ export function culpritFixture() {
       calls.push(args);
       if (args[0] === 'run') {
         await recorded(args[args.indexOf('--dir') + 1]!, commits.at(-1)!, cases, crashed);
+        if (shard !== undefined) await recorded(args[args.indexOf('--dir') + 1]!, commits.at(-1)!, shard, [], 1);
         return { stdout: '' };
       }
-      const red = { id: 9, head_sha: commits.at(-1), head_branch: 'main', event: 'push', workflow_id: 5, conclusion: 'failure' };
-      return { stdout: JSON.stringify(args[1]!.includes('/workflows/') ? { workflow_runs: [{ id: 3, head_sha: commits[0] }] } : red) };
+      const red = { id: 9, head_sha: commits.at(-1), head_branch: 'main', event: 'push', workflow_id: 5, conclusion: 'failure', ...facts };
+      return { stdout: JSON.stringify(args[1]!.includes('/workflows/') ? { workflow_runs: greens.map((head_sha, at) => ({ id: 3 + at, head_sha })) } : red) };
     };
     let out = '';
     let err = '';
