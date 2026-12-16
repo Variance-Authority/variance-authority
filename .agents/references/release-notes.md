@@ -104,7 +104,7 @@ Everything else there applies: the register, plain words, concepts linked at
 first mention, no link to an ADR, a spec or the journal.
 
 - Name each command as that version has it. Check it against the CLI's help at
-  the release's tag; the docs checks leave these pages out, because a later
+  the release's tag; the command check leaves these pages out, because a later
   rename does not make an old page wrong.
 - A changelog entry is a claim by whoever wrote the change. Where a sentence
   depends on a detail that entry leaves unclear, read the change:
@@ -117,7 +117,7 @@ first mention, no link to an ADR, a spec or the journal.
 2. Add its row at the top of [`docs/releases/README.md`](../../docs/releases/README.md).
    The site finds the page by itself; `tools/releases.check.ts` refuses a page
    with no row and a row with no page.
-3. `yarn check tools/releases.check.ts tools/docs-links.check.ts tools/docs-entrypoints.check.ts tools/docs-cli.check.ts`.
+3. `yarn check tools/releases.check.ts tools/docs-links.check.ts tools/docs-entrypoints.check.ts`.
 4. Open a `docs` pull request. The site shows the page after the next deploy,
    which a release does.
 5. When asked to publish, and after the page is approved, create the GitHub
