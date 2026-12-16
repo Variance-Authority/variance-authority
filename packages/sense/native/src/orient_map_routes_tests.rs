@@ -11,7 +11,7 @@ const VITE: &str = r#"{"private": true, "dependencies": {"vite": "7"}}"#;
 
 fn asked(index: &str, files: &[&str], off: &[&str]) -> OrientRoles {
     let owned = |list: &[&str]| Some(list.iter().map(|one| (*one).to_owned()).collect());
-    orient_roles(index.to_owned(), None, owned(files), 50, owned(off)).unwrap().expect("roles, kept beside the map")
+    orient_roles(String::new(), index.to_owned(), None, owned(files), 50, owned(off)).unwrap().expect("roles, kept beside the map")
 }
 
 /// Each route as `address path`.
@@ -59,9 +59,9 @@ fn a_page_is_named_by_its_address_and_the_layouts_that_wrap_it() {
     );
     assert_eq!((answer.routed, answer.unrouted), (9, 0));
     let [layout, page, card] = &answer.asked[..] else { panic!("three answers") };
-    assert_eq!((layout.route.is_none(), layout.wraps, said(&layout.wrapped)), (true, 1, vec!["/product/[handle] app/(shop)/product/[handle]/page.tsx".to_owned()]));
-    assert_eq!(page.route.as_ref().map(|route| (route.address.as_str(), route.convention.as_str())), Some(("/", "Next.js")));
-    assert_eq!((card.route.is_none(), card.wraps), (true, 0));
+    assert_eq!((layout.serves, layout.wraps, said(&layout.wrapped)), (0, 1, vec!["/product/[handle] app/(shop)/product/[handle]/page.tsx".to_owned()]));
+    assert_eq!(page.routes.first().map(|route| (route.address.as_str(), route.convention.as_str())), Some(("/", "Next.js")));
+    assert_eq!((card.serves, card.wraps), (0, 0));
     assert_eq!(asked(&index, &[], &["next"]).routed, 0, "turned off by its name");
 }
 
@@ -80,7 +80,7 @@ fn a_page_in_a_package_without_the_framework_is_no_route_and_two_applications_ke
     let files = ["apps/a/app/login/page.tsx", "apps/b/app/login/page.tsx", "apps/vite/app/page.tsx", "apps/vite/src/pages/Login.tsx", "app/page.tsx"];
     let (_fixture, _, index) = super::unnamed::checkout("apart", &manifests, &files);
     assert_eq!(said(&asked(&index, &[], &[]).routes), ["/login apps/a/app/login/page.tsx", "/login apps/b/app/login/page.tsx"]);
-    let one = orient_roles(index.clone(), Some("apps/b".to_owned()), None, 10, None).unwrap().expect("roles");
+    let one = orient_roles(String::new(), index.clone(), Some("apps/b".to_owned()), None, 10, None).unwrap().expect("roles");
     assert_eq!((one.routed, said(&one.routes)), (1, vec!["/login apps/b/app/login/page.tsx".to_owned()]));
 }
 

@@ -187,4 +187,110 @@ Routes, read from the Next.js file convention (\`conventions\` in the root confi
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
     expect((await run(asked)).out).toMatch(/search\/layout\.tsx: production, reached from @t\/shop\n\nRoots[^\n]*\n- [^\n]*\n$/);
   });
+
+  it('names the pages of a React Router table with the address it gives each, and lists by line what it could not read', async () => {
+    const admin = {
+      'package.json': JSON.stringify({ name: '@t/admin', private: true, dependencies: { 'react-router': '7.0.0' } }),
+      'src/paths.ts': "export const paths = { app: { root: { path: '/app' }, user: { path: 'users/:userId' } }, built: { path: ['/', 'built'].join('') } } as const;\n",
+      'src/router.tsx': `import { createBrowserRouter } from 'react-router';
+import { paths } from './paths.js';
+import { Root } from './root.js';
+import { reportPath } from './report-path.js';
+
+export const router = createBrowserRouter([
+  {
+    path: paths.app.root.path,
+    element: <Root />,
+    children: [
+      { index: true, lazy: () => import('./home.js') },
+      { path: paths.app.user.path, lazy: () => import('./user.js') },
+      { path: reportPath('weekly'), lazy: () => import('./report.js') },
+    ],
+  },
+  { path: paths.built.path, lazy: () => import('./built.js') },
+]);
+`,
+      'src/root.tsx': 'export const Root = () => null;\n',
+      'src/home.tsx': 'export const Component = () => null;\n',
+      'src/user.tsx': 'export const Component = () => null;\n',
+      'src/report.tsx': 'export const Component = () => null;\n',
+      'src/built.tsx': 'export const Component = () => null;\n',
+      'src/report-path.ts': 'export const reportPath = (name: string) => `reports/${name}`;\n',
+    };
+    repository(admin);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const asked = ['ask', 'orient', '--roles', '.', '--files', 'src/user.tsx'];
+    const { out } = await run(asked);
+    expect(out).toContain('\n  route /app/users/:userId (page); read from the route table, src/router.tsx:12\n');
+    expect(out).toContain(`
+Routes, read from the React Router route table (\`conventions\` in the root config turns one off):
+- /app (page): src/home.tsx, declared at src/router.tsx:11
+- /app (page): src/root.tsx, declared at src/router.tsx:8
+- /app/users/:userId (page): src/user.tsx, declared at src/router.tsx:12
+
+Not read from a route table:
+- src/router.tsx:13: its path is built by a call
+- src/router.tsx:16: \`paths.built.path\` is not written as a string in src/paths.ts
+`);
+
+    repository({ ...admin, 'variance.config.json': JSON.stringify({ conventions: { 'react-router': false } }) });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    expect((await run(asked)).out).not.toContain('route');
+  });
+
+  it('names a page through the file that passes it on, and guesses at none whose import did not resolve', async () => {
+    const root = repository({
+      'package.json': JSON.stringify({ name: '@t/site', private: true, dependencies: { react: '19.0.0', 'react-router': '7.0.0' } }),
+      'src/router.tsx': `import { Suspense } from 'react';
+import { createHashRouter, Navigate } from 'react-router';
+import { Lost } from '@/lost';
+import { Frame, Help, links } from './pages/index.js';
+
+createHashRouter([
+  { path: 'help', element: <Suspense><Help /></Suspense> },
+  { path: 'lost', element: <Frame><Lost /></Frame> },
+  { path: 'old', element: <Navigate to="/help" /> },
+  { path: links.far, element: <Help />, children: [
+    { path: 'near', element: <Help /> },
+  ] },
+]);
+`,
+      'src/pages/index.ts': "export { Help } from './help.js';\nexport { Frame } from './frame.js';\nexport { links } from './links.js';\n",
+      'src/pages/help.tsx': 'export const Help = () => null;\n',
+      'src/pages/frame.tsx': 'export const Frame = () => null;\n',
+      'src/pages/links.ts': "export const links = { far: '/far' };\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const asked = ['ask', 'orient', '--roles', '.'];
+    expect((await run(asked)).out).toContain(`
+- /help (page): src/pages/help.tsx, declared at src/router.tsx:7
+
+Not read from a route table:
+- src/router.tsx:8: /lost, \`@/lost\`, which it renders, resolved to no file
+- src/router.tsx:9: /old, it renders only \`Navigate\` of \`react-router\`
+- src/router.tsx:10: \`links.far\` is declared in src/pages/links.ts, more than one import away
+- src/router.tsx:11: its parent's path, line 10, did not read
+`);
+
+    writeFileSync(join(root, 'src/router.tsx'), "import { createHashRouter } from 'react-router';\ncreateHashRouter([]);\n");
+    expect((await run(asked)).out).toContain('\n- src/router.tsx:1: src/router.tsx is not the text the index read: run `variance index`\n');
+  });
+
+  it('names the file of each TanStack Router route with the address its route id gives', async () => {
+    repository({
+      'package.json': JSON.stringify({ name: '@t/desk', private: true, dependencies: { '@tanstack/react-router': '1.0.0' } }),
+      'src/routes/_signed/route.tsx': "import { createFileRoute } from '@tanstack/react-router';\nexport const Route = createFileRoute('/_signed')({});\n",
+      'src/routes/_signed/tickets.$id.tsx': "import { createFileRoute } from '@tanstack/react-router';\n\nexport const Route = createFileRoute('/_signed/tickets/$id')({});\n",
+      'src/extra.tsx': "import { createRoute } from '@tanstack/react-router';\nexport const extra = createRoute({ path: '/extra' });\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    expect((await run(['ask', 'orient', '--roles', '.'])).out).toContain(`
+Routes, read from the TanStack Router route table (\`conventions\` in the root config turns one off):
+- /tickets/$id (page): src/routes/_signed/tickets.$id.tsx, declared at src/routes/_signed/tickets.$id.tsx:3
+
+Not read from a route table:
+- src/extra.tsx:2: \`createRoute\` takes its parent from code
+`);
+  });
 });

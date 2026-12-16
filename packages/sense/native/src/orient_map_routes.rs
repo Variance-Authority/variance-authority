@@ -24,10 +24,10 @@ use crate::orient_map_state::State;
 
 /// One framework's rule: the name the root config turns it off by, what a
 /// reader calls it, and the packages that bring it.
-struct Convention {
-    name: &'static str,
-    title: &'static str,
-    when: &'static [&'static str],
+pub(crate) struct Convention {
+    pub(crate) name: &'static str,
+    pub(crate) title: &'static str,
+    pub(crate) when: &'static [&'static str],
 }
 
 /// `vinext` serves the files Next.js reads, by the same rules.
@@ -50,8 +50,10 @@ pub struct OrientRoute {
     pub intercepts: bool,
     /// The layouts that wrap it, outermost first.
     pub layouts: Vec<String>,
-    /// The convention it was read by, as a reader calls it: `Next.js`.
+    /// The convention it was read by, as a reader calls it: `Next.js`, `React Router`.
     pub convention: String,
+    /// `file:line` of the code that declares it; absent where its path does.
+    pub declared: Option<String>,
 }
 
 /// Every route of a checkout, and the files under a convention's folder that it would serve but whose path did not read.
@@ -170,7 +172,7 @@ impl Reading<'_> {
     }
 
     fn route(&self, path: &str, segments: &[String], kind: &str, layouts: Vec<String>) -> OrientRoute {
-        OrientRoute { address: address(segments), path: path.to_owned(), kind: kind.to_owned(), slot: None, intercepts: false, layouts, convention: self.title.to_owned() }
+        OrientRoute { address: address(segments), path: path.to_owned(), kind: kind.to_owned(), slot: None, intercepts: false, layouts, convention: self.title.to_owned(), declared: None }
     }
 
     fn app(&self, path: &str, into: &mut Routes) {
@@ -219,6 +221,18 @@ impl Reading<'_> {
     }
 }
 
+/// Those of `rows` each package's manifest brings, in the order of `State::manifests`; `off` names the ones the root config turns off.
+pub(crate) fn applied<'c>(state: &State, off: &[String], rows: &'c [Convention]) -> Vec<Vec<&'c Convention>> {
+    state
+        .manifests
+        .iter()
+        .map(|package| {
+            let brings = |one: &&Convention| package.depends.iter().chain(&package.develops).any(|name| one.when.contains(&name.as_str()));
+            rows.iter().filter(|one| !off.iter().any(|name| name == one.name)).filter(brings).collect()
+        })
+        .collect()
+}
+
 /// The routes of every package a convention reads, by address, then path;
 /// `off` names the conventions the root config turns off.
 ///
@@ -228,11 +242,7 @@ impl Reading<'_> {
 pub(crate) fn routes(state: &State, off: &[String]) -> Routes {
     let graph = &state.graph;
     let by_path = ByPath::new();
-    let mut applied: Vec<Vec<&Convention>> = Vec::new();
-    for package in &state.manifests {
-        let brings = |one: &&Convention| package.depends.iter().chain(&package.develops).any(|name| one.when.contains(&name.as_str()));
-        applied.push(CONVENTIONS.iter().filter(|one| !off.iter().any(|name| name == one.name)).filter(brings).collect());
-    }
+    let applied = applied(state, off, CONVENTIONS);
     let mut by_package: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
     for (at, &owner) in graph.owner.iter().enumerate().filter(|(_, &owner)| applied.get(owner as usize).is_some_and(|read| !read.is_empty())) {
         by_package.entry(owner).or_default().push(at);
@@ -261,7 +271,6 @@ pub(crate) fn routes(state: &State, off: &[String]) -> Routes {
             }
         }
     }
-    into.routes.sort_by(|a, b| crate::order::code_unit(&a.address, &b.address).then_with(|| crate::order::code_unit(&a.path, &b.path)));
     into.unread.sort_by(|a, b| crate::order::code_unit(a, b));
     into
 }

@@ -367,8 +367,8 @@ export interface NativeOrientMaps {
   orientLayers?(index: string): NativeOrientLayers | null;
   /** The shipped files kept beside the index at `index`; `null` when none are kept. */
   orientShipped?(index: string): NativeOrientShipped | null;
-  /** The roles of the files under `from` kept beside the index at `index`, with the first `limit` loose ends; `null` when none are kept. */
-  orientRoles?(index: string, from: string | null, files: readonly string[] | null, limit: number, off: readonly string[] | null): NativeOrientRoles | null;
+  /** The roles of the files under `from` kept beside the index at `index`, with the first `limit` loose ends, and the routes of the checkout at `root`; `null` when none are kept. */
+  orientRoles?(root: string, index: string, from: string | null, files: readonly string[] | null, limit: number, off: readonly string[] | null): NativeOrientRoles | null;
   /** The declared roles in the index at `index`, checked against the shipped files kept beside it; `null` when either is missing. */
   checkDeclaredRoles?(index: string): Promise<NativeDeclaredRoleCheck | null>;
 }

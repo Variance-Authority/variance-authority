@@ -5,7 +5,8 @@
  * pure function of the answer. One line counts the four roles; the roots that
  * reach the directory follow, each with who declared it, and a declared
  * pattern that starts at no file; then the routes a framework's file
- * convention gives, each with its layouts; then the loose ends, each with its
+ * convention gives, each with its layouts, or a route table, each with its
+ * line; then the loose ends, each with its
  * folder and the files that import it, and how to settle one.
  */
 
@@ -27,7 +28,8 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
   for (const asked of answer.asked) {
     const role = asked.role ?? 'not counted by the code map';
     lines.push(`${asked.path}: ${role}${asked.roots.length === 0 ? '' : `, reached from ${asked.roots.join(', ')}`}`);
-    if (asked.route != null) lines.push(`  route ${routeOf(asked.route)}; read from the ${asked.route.convention} file convention`);
+    lines.push(...asked.routes.map((route) => `  route ${routeOf(route)}; read from the ${route.declared == null ? `${route.convention} file convention` : `route table, ${route.declared}`}`));
+    if (asked.serves > asked.routes.length) lines.push(`  and ${plural(asked.serves - asked.routes.length, 'more route')}`);
     if (asked.wraps > 0) {
       const more = asked.wraps - asked.wrapped.length;
       lines.push(`  layout of ${plural(asked.wraps, 'page')}: ${asked.wrapped.map((page) => addressOf(page)).join('; ')}${more > 0 ? ` and ${more} more` : ''}`);
@@ -42,15 +44,21 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
     lines.push(...answer.roots.filter((root) => root.starts === 0).map((root) => `- ${root.name} (${root.from}): starts at no file: it matches none, or only tests`));
   }
   if (answer.routed > 0) {
-    const conventions = [...new Set(answer.routes.map((route) => route.convention))].join(', ');
-    lines.push('', `Routes, read from the ${conventions} file convention (\`conventions\` in the root config turns one off):`);
-    lines.push(...answer.routes.map((route) => `- ${routeOf(route)}: ${route.path}${route.layouts.length === 0 ? '' : `, in ${route.layouts.join(', ')}`}`));
+    const from = [...sourcesOf(answer.routes.filter((route) => route.declared == null), 'file convention'), ...sourcesOf(answer.routes.filter((route) => route.declared != null), 'route table')];
+    lines.push('', `Routes, read from ${from.join(' and ')} (\`conventions\` in the root config turns one off):`);
+    lines.push(...answer.routes.map((route) => `- ${routeOf(route)}: ${route.path}${route.layouts.length === 0 ? '' : `, in ${route.layouts.join(', ')}`}${route.declared == null ? '' : `, declared at ${route.declared}`}`));
     const rest = answer.routed - answer.routes.length;
     if (rest > 0) lines.push(`${rest} more not shown; ask a folder inside this one to narrow.`);
   }
   if (answer.unrouted > 0) {
     const rest = answer.unrouted - answer.unread.length;
     lines.push('', `Not read as routes, because the path does not follow the file convention: ${answer.unread.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`);
+  }
+  if (answer.undeclared > 0) {
+    lines.push('', 'Not read from a route table:');
+    lines.push(...answer.unreadRoutes.map((route) => `- ${route.path}:${route.line}: ${route.address == null ? '' : `${route.address}, `}${route.why}`));
+    const rest = answer.undeclared - answer.unreadRoutes.length;
+    if (rest > 0) lines.push(`${rest} more not shown; ask a folder inside this one to narrow.`);
   }
   if (answer.loose > 0) {
     lines.push(
@@ -65,6 +73,12 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
   }
   if (!answer.current) lines.push('', STALE_MAP);
   return lines.join('\n');
+}
+
+/** Where `routes` were read, `kind` being what carries them: none when there are none. */
+function sourcesOf(routes: readonly CodeRoute[], kind: string): readonly string[] {
+  const conventions = [...new Set(routes.map((route) => route.convention))];
+  return conventions.length === 0 ? [] : [`the ${conventions.join(', ')} ${kind}`];
 }
 
 function addressOf(route: CodeRoute): string {

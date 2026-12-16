@@ -85,7 +85,7 @@ pub(super) fn no_import(name: &str, consumer: &str) -> String {
 /// Check the identity of the bytes being quoted before putting indexed line
 /// numbers beside them. Git names a tracked blob, other records name its text.
 /// A file a sparse checkout leaves out of the disk is its committed blob.
-fn checked_source(root: &str, file: &str, digest: Option<&str>) -> Result<String, String> {
+pub(crate) fn checked_source(root: &str, file: &str, digest: Option<&str>) -> Result<String, String> {
     let root = Path::new(root);
     let bytes = crate::git_store::LeftOutLazily::new(root).bytes(&root.join(file))
         .map_err(|why| format!("Cannot read {file}: {why}. No source lines shown."))?;

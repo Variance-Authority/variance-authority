@@ -112,11 +112,11 @@ export interface RolesAsk {
 /**
  * What each counted file under `ask.from` is for — production, test, support
  * or a loose end — with the roots that reach them and the routes a file
- * convention gives, from the code map's state kept beside `index`. Absent when none is kept there: no map, or a checkout
+ * convention or a route table gives, from the code map's state kept beside `index`. Absent when none is kept there: no map, or a checkout
  * git does not list, whose map is never updated and so keeps no state.
  */
 export function codeRoles(root: string, ask: RolesAsk, index: string = sourceIndexPath(root)): NativeOrientRoles | undefined {
-  return entry('orientRoles')(index, ask.from ?? null, ask.files ?? null, ask.limit, conventionsOff(root)) ?? undefined;
+  return entry('orientRoles')(root, index, ask.from ?? null, ask.files ?? null, ask.limit, conventionsOff(root)) ?? undefined;
 }
 
 /**

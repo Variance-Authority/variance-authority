@@ -31,9 +31,11 @@ const ANSWER: CodeRoles = {
   routes: [],
   unrouted: 0,
   unread: [],
+  undeclared: 0,
+  unreadRoutes: [],
   asked: [
-    { path: 'packages/kit/src/util.ts', role: 'production', roots: ['@t/kit'], wraps: 0, wrapped: [] },
-    { path: 'nowhere.ts', role: null, roots: [], wraps: 0, wrapped: [] },
+    { path: 'packages/kit/src/util.ts', role: 'production', roots: ['@t/kit'], serves: 0, routes: [], wraps: 0, wrapped: [] },
+    { path: 'nowhere.ts', role: null, roots: [], serves: 0, routes: [], wraps: 0, wrapped: [] },
   ],
 };
 
@@ -81,8 +83,8 @@ describe('formatRoles', () => {
     const page: CodeRoute = { address: '/search/[collection]', path: 'app/search/[collection]/page.tsx', kind: 'page', intercepts: false, layouts: ['app/layout.tsx', 'app/search/layout.tsx'], convention: 'Next.js' };
     const photo: CodeRoute = { address: '/photo', path: 'app/@modal/(.)photo/page.tsx', kind: 'page', slot: 'modal', intercepts: true, layouts: [], convention: 'Next.js' };
     const asked: CodeRoles['asked'] = [
-      { path: page.path, role: 'production', roots: ['.'], route: page, wraps: 0, wrapped: [] },
-      { path: 'app/search/layout.tsx', role: 'production', roots: ['.'], wraps: 3, wrapped: [page, photo] },
+      { path: page.path, role: 'production', roots: ['.'], serves: 1, routes: [page], wraps: 0, wrapped: [] },
+      { path: 'app/search/layout.tsx', role: 'production', roots: ['.'], serves: 0, routes: [], wraps: 3, wrapped: [page, photo] },
     ];
     const said = formatRoles({ ...ANSWER, roots: [], loose: 0, looseEnds: [], asked, routed: 3, routes: [page, photo], unrouted: 1, unread: ['app/[id/page.tsx'] }, '').split('\n');
     expect(said.slice(1)).toEqual([
@@ -97,6 +99,31 @@ describe('formatRoles', () => {
       '1 more not shown; ask a folder inside this one to narrow.',
       '',
       'Not read as routes, because the path does not follow the file convention: app/[id/page.tsx',
+    ]);
+  });
+
+  it('names each route of a table with the line that declares it, beside those of a file convention, and what did not read', () => {
+    const home: CodeRoute = { address: '/', path: 'web/app/page.tsx', kind: 'page', intercepts: false, layouts: [], convention: 'Next.js' };
+    const user: CodeRoute = { address: '/users/:id', path: 'src/user.tsx', kind: 'page', intercepts: false, layouts: [], convention: 'React Router', declared: 'src/router.tsx:12' };
+    const made: CodeRoute = { ...user, address: '/users/new', declared: 'src/router.tsx:11' };
+    const asked: CodeRoles['asked'] = [{ path: user.path, role: 'production', roots: ['.'], serves: 3, routes: [user, made], wraps: 0, wrapped: [] }];
+    const unreadRoutes = [{ path: 'src/router.tsx', line: 14, why: 'its path is built by a call' }, { path: 'src/router.tsx', line: 20, address: '/app', why: 'it renders `Guard` and `App`' }];
+    const said = formatRoles({ ...ANSWER, roots: [], loose: 0, looseEnds: [], asked, routed: 3, routes: [home, user, made], undeclared: 3, unreadRoutes }, '').split('\n');
+    expect(said.slice(1)).toEqual([
+      'src/user.tsx: production, reached from .',
+      '  route /users/:id (page); read from the route table, src/router.tsx:12',
+      '  route /users/new (page); read from the route table, src/router.tsx:11',
+      '  and 1 more route',
+      '',
+      'Routes, read from the Next.js file convention and the React Router route table (`conventions` in the root config turns one off):',
+      '- / (page): web/app/page.tsx',
+      '- /users/:id (page): src/user.tsx, declared at src/router.tsx:12',
+      '- /users/new (page): src/user.tsx, declared at src/router.tsx:11',
+      '',
+      'Not read from a route table:',
+      '- src/router.tsx:14: its path is built by a call',
+      '- src/router.tsx:20: /app, it renders `Guard` and `App`',
+      '1 more not shown; ask a folder inside this one to narrow.',
     ]);
   });
 });
