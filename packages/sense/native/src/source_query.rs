@@ -26,10 +26,8 @@ use crate::segment::NONE;
 use crate::source_tree::{tree, Mocking, EDGE_KINDS, FORMAT, VERSION};
 use crate::stored::{partition, Stored};
 
-#[cfg(feature = "standalone-cli")]
 #[path = "source_runtime.rs"]
 mod runtime;
-#[cfg(feature = "standalone-cli")]
 pub(crate) use runtime::RuntimeTree;
 
 #[path = "source_scope.rs"]
@@ -251,7 +249,6 @@ impl SourceTree {
             .map_err(|error| format!("the source tree did not read: {error}"))
     }
 
-    #[cfg(feature = "standalone-cli")]
     pub(crate) fn workspace_paths(&self) -> impl Iterator<Item = &str> {
         (self.graph.lo..self.graph.hi).map(|id| self.graph.said(id))
     }
@@ -440,7 +437,6 @@ pub(crate) fn reached_by<'a>(walks: &[&'a SourceWalk]) -> HashMap<&'a str, bool>
 }
 
 impl SourceWalk {
-    #[cfg(feature = "standalone-cli")]
     pub(crate) fn reached_with_depth(&self) -> impl Iterator<Item = (&str, u32)> {
         self.reached().map(|id| (self.graph.path(id), self.walked.depth[id as usize]))
     }

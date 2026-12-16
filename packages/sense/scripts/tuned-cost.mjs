@@ -98,7 +98,7 @@ for (const cpu of wanted) {
     env: {
       ...process.env,
       // Compiled as the published binary is, so a generation is weighed
-      // against what ships rather than against a thin-LTO build.
+      // against what ships rather than against a checkout's own build.
       ...PUBLISHED,
       CARGO_TARGET_DIR: join(into, `target-${cpu}`),
       ...(cpu === 'default' ? {} : { RUSTFLAGS: `${process.env.RUSTFLAGS ?? ''} -C target-cpu=${cpu}`.trim() }),

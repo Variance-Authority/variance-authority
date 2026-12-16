@@ -257,7 +257,6 @@ impl GitTree {
     }
 }
 
-#[cfg(feature = "standalone-cli")]
 pub(crate) fn prepare_listed(
     root: &str, index: &str, recording: &str, at: JourneysCommit, out: &str, tree: Option<&GitTree>, tsconfig: Tsconfig,
 ) -> napi::Result<Option<JourneysPrepared>> {

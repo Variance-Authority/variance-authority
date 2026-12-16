@@ -44,6 +44,15 @@
  * git identity, the path set, the oxc parse, resolution, the journey fold —
  * still ships. A build that fails again is a build that failed.
  *
+ * The addon and the `variance` command are two artifacts of one crate, and a
+ * build that is not `--published` asks Cargo for both at once, so the `--cli`
+ * call after it finds its executable compiled. Outside CI it is incremental.
+ * A published command is compiled alone, without napi's bindings.
+ *
+ * Another worktree of this repository that built the same inputs has the same
+ * binary: a local build takes that one before it asks for a compiler
+ * (`borrow.mjs`).
+ *
  * A host build is skipped when the binary already in place was built from the
  * compiled inputs git holds: this directory's tree and the external
  * `record-layout.json` blob compiled by Rust's `include_str!`.
@@ -63,6 +72,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSyn
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LINKER, PUBLISHED, TARGETS, hostTarget, linkedAt } from './targets.mjs';
+import { borrowed } from './borrow.mjs';
 import { nativeBuildInputs } from './build-inputs.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -140,6 +150,16 @@ if (fresh) {
   process.exit(0);
 }
 
+const ci = (process.env['CI'] ?? '') !== '';
+if (plain && !ci && identity !== undefined) {
+  const from = borrowed(resolve(here, '../../..'), into, artifact, identity);
+  if (from !== undefined) {
+    if (cli) installCli();
+    console.log(`sense: ${artifact} taken from ${from}, which built it from inputs ${identity}`);
+    process.exit(0);
+  }
+}
+
 /**
  * `cargo`, from `PATH` first and from rustup's own directory second.
  *
@@ -176,7 +196,7 @@ if (cargo === undefined) {
  */
 const linkable =
   wanted === undefined || spawnSync(cargo, ['zigbuild', '--help'], { stdio: 'ignore' }).status === 0;
-if (!linkable && (asked !== undefined || (process.env['CI'] ?? '') !== '')) {
+if (!linkable && (asked !== undefined || ci)) {
   console.error(
     `sense: ${asked ?? host.triple} links against glibc ${wanted} through \`cargo zigbuild\`, which is not installed`,
   );
@@ -219,7 +239,7 @@ if (!pinned) {
   console.error(
     `sense: linking with cargo-zigbuild ${installed[0]} and zig ${installed[1]}, not the pinned ${LINKER.zigbuild} and ${LINKER.zig}`,
   );
-  if ((process.env['CI'] ?? '') !== '') process.exit(1);
+  if (ci) process.exit(1);
 }
 const target = asked ?? (floor === undefined ? undefined : host.triple);
 const subcommand = floor === undefined ? 'build' : 'zigbuild';
@@ -229,6 +249,16 @@ if (target === undefined && HOST_ARTIFACT === undefined) {
   console.log(`sense: no native scanner for ${process.platform}, skipping`);
   process.exit(0);
 }
+
+/** What Cargo is asked for: both artifacts, so that one compile of the crate serves both, or the published one alone. */
+const ARTIFACTS = !asPublished
+  ? ['--lib', '--bin', 'variance']
+  : cli
+    ? ['--bin', 'variance', '--features', 'published-cli']
+    : ['--lib'];
+
+/** CI starts with none of this crate's earlier compile, so it would only write the state an incremental build reads. */
+const profile = ci || asPublished ? {} : { CARGO_INCREMENTAL: '1' };
 
 /**
  * One `cargo build --release`, optionally narrowed to a microarchitecture.
@@ -243,8 +273,8 @@ function build(cpu, extra = []) {
     .join(' ');
   const run = spawnSync(
     cargo,
-    [subcommand, '--release', ...(triple === undefined ? [] : ['--target', triple]), ...extra],
-    { cwd: here, stdio: 'inherit', env: { ...process.env, ...(asPublished ? PUBLISHED : {}), ...(flags === '' ? {} : { RUSTFLAGS: flags }) } },
+    [subcommand, '--release', ...ARTIFACTS, ...(triple === undefined ? [] : ['--target', triple]), ...extra],
+    { cwd: here, stdio: 'inherit', env: { ...profile, ...process.env, ...(asPublished ? PUBLISHED : {}), ...(flags === '' ? {} : { RUSTFLAGS: flags }) } },
   );
 
   return run.status ?? 1;
@@ -295,7 +325,7 @@ function installCli() {
 
 if (cli) {
   rmSync(stamp, { force: true });
-  const status = build(undefined, ['--locked', '--bin', 'variance', '--features', 'standalone-cli']);
+  const status = build(undefined, ['--locked']);
   if (status !== 0) process.exit(status);
 
   const executable = (target === undefined ? process.platform === 'win32' : target.includes('-windows-'))

@@ -11,7 +11,6 @@ crate-type = ["cdylib", "rlib"]
 [[bin]]
 name = "variance"
 path = "src/bin/variance.rs"
-required-features = ["standalone-cli"]
 
 # The instrumenter is its own crate so that a Rust transform pipeline can depend
 # on it from `node_modules`; this addon is one of its two callers. The vendored
@@ -34,7 +33,11 @@ exclude = ["vendor"]
 # records every file in them as unknown (`read_any.rs`).
 [features]
 default = ["grammars"]
-standalone-cli = ["dep:jiff", "dep:regress", "serde_json/preserve_order", "napi/noop", "napi/dyn-symbols"]
+# The published `variance` command alone: napi's exports compile to nothing, so
+# the command carries none of the addon's bindings. Every other build leaves it
+# off, because a feature that differs between the addon and the command compiles
+# this crate twice (`build.mjs`).
+published-cli = ["napi/noop"]
 grammars = [
     "dep:tree-sitter",
     "dep:tree-sitter-java",
@@ -45,13 +48,17 @@ grammars = [
 ]
 
 [dependencies]
-jiff = { version = "0.2.45", optional = true }
+jiff = "0.2.45"
 tempfile = "3"
 yaml_serde = "0.10.7"
 # rustc's coverage map and a `.profraw`'s counters, read in-process for a Rust
 # suite's recording (`rust_coverage.rs`) instead of through `llvm-cov`.
 llvm_profparser = { version = "0.16", default-features = false }
-napi = { version = "3", default-features = false, features = ["napi8"] }
+# `dyn-symbols`, napi's own default, makes the bindings function pointers the
+# addon fills from Node when it registers. The command and the unit tests are
+# executables with no Node around them: without it they would reference `napi_*`
+# symbols nothing supplies, and would need a compile of their own.
+napi = { version = "3", default-features = false, features = ["napi8", "dyn-symbols"] }
 napi-derive = "3"
 # The sharded map and the hasher `oxc_resolver` caches paths with, so the
 # layouts `Emitted` keeps beside that cache cost what it costs.
@@ -110,10 +117,10 @@ roxmltree = "0.20"
 self_cell = "1"
 regex = "1"
 # A discover path pattern uses JavaScript RegExp syntax, including lookaround.
-regress = { version = "0.11.1", features = ["utf16"], optional = true }
+regress = { version = "0.11.1", features = ["utf16"] }
 rustc-hash = "2"
 serde = { version = "1", features = ["derive", "rc"] }
-serde_json = { version = "1", features = ["raw_value"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 # Git's name for a blob, to tell bytes read off the disk from the blob the listing named.
 sha1 = "0.11"
 sha2 = "0.11"
@@ -151,23 +158,12 @@ oxc_resolver = { path = "vendor/oxc_resolver" }
 [build-dependencies]
 napi-build = "2"
 
-# The unit tests link a test executable, not the addon, and no Node process is
-# there to supply the `napi_*` symbols: the addon's link leaves them undefined
-# for the host to fill at `dlopen` (`napi-build` says so to the linker on macOS),
-# and an executable cannot. `dyn-symbols` is napi's own default, which this crate
-# turns off for the addon: with it the bindings are function pointers the module
-# fills from the host when Node registers it, so the executable references no
-# symbol it cannot resolve. A feature named here is enabled for the test targets
-# only (resolver 2), so the released binary is built as it was.
-[dev-dependencies]
-napi = { version = "3", default-features = false, features = ["napi8", "dyn-symbols"] }
-
-# What every optimised build starts from. Thin LTO over the default sixteen
-# codegen units links on every core. One unit under fat LTO linked on one, and a
-# pull request that changed the crate waited twelve minutes for it. A published
-# binary is still built that way: `PUBLISHED` in `targets.mjs` asks for it.
+# What a checkout and CI build. No link-time optimisation: it compiles every
+# crate in the graph again at each link, of which there are two, on each edit.
+# A published binary is fat LTO over one codegen unit: `PUBLISHED` in
+# `targets.mjs` asks for it.
 [profile.release]
-lto = "thin"
+lto = "off"
 opt-level = 3
 
 # No debug info in a debug build, so none in the tests, which inherit it. On
