@@ -819,7 +819,7 @@ request sends the page on to another address, both are listed.
 
 A request to any other origin is not listed, so an application whose API is on
 an origin of its own lists none of it. Neither is a WebSocket, a beacon, a
-document, an asset, a `fetch` the page had preloaded with `<link>`, or a request a service worker made by itself.
+document, an asset, a `fetch` the page had preloaded with `<link>` in Chromium, or a request a service worker made by itself.
 
 The path is kept as the page asked for it, so an id or a token in it is in the
 record. The origin, the query, the hash, the headers and the body are never
