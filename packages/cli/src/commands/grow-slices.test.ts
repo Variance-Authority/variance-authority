@@ -133,6 +133,46 @@ describe('variance grow scope policy', () => {
     expect(text.out).toContain('module ' + paths('zz-critical') + ': C; C 1 (critical, derived)');
   });
 
+  it('takes a Maven scope’s package label from the same map as its colour', async () => {
+    const maven = 'modules/ledger';
+    const file = maven + '/src/main/java/Ledger.java';
+    const root = await checkout({
+      suites: { unit: { tests: [CASE], modules: [
+        { file: paths('pay'), blocks: [block('pay', 1, 3, [0])] },
+        { file, blocks: [block('rate', 2, 2, [0])] },
+      ] } },
+      edited: {
+        [maven + '/pom.xml']: '<project><artifactId>ledger</artifactId></project>\n',
+        [file]: 'public class Ledger {\n  public int rate() { return 1; }\n}\n',
+      },
+    });
+    const args = ['--file', '.', '--target', 'B', ...FULL_SCOPES] as const;
+    const unavailable = await answer(root, ...args);
+    expect(unavailable.grades).toMatchObject({
+      rolesRead: false,
+      scopes: expect.arrayContaining([
+        expect.objectContaining({ path: '.', level: 'project' }),
+        expect.objectContaining({ path: 'packages/a', level: 'package' }),
+        expect.objectContaining({ path: ROOT, level: 'folder' }),
+        expect.objectContaining({ path: maven, level: 'folder' }),
+      ]),
+    });
+
+    await prepareCodeMap(root, undefined, await updateSourceIndex(root));
+    const mapped = await answer(root, ...args);
+    expect(mapped.grades).toMatchObject({
+      rolesRead: true,
+      scopes: expect.arrayContaining([
+        expect.objectContaining({ path: '.', level: 'project' }),
+        expect.objectContaining({ path: 'packages/a', level: 'package' }),
+        expect.objectContaining({ path: maven + '/src', level: 'folder' }),
+      ]),
+    });
+    expect(mapped.grades.scopes.find(({ path }) => path === maven)).toMatchObject({
+      level: 'package', colour: 'standard', colourFrom: 'derived',
+    });
+  });
+
   it('keeps the grade of a flexible override and removes it from the below-target list', async () => {
     const root = await repository();
     const untargeted = await answer(root, '--file', ROOT, ...FULL_SCOPES);

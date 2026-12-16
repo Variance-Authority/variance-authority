@@ -32,7 +32,7 @@ pub struct Levels {
 pub struct ScopeGrade {
     /// The module's file, or the folder as the checkout spells it; `.` is the project.
     pub path: String,
-    /// `module`, `folder` or `project`; the caller names the folders that are packages.
+    /// `module`, `folder`, `package` or `project`.
     pub level: String,
     pub median: String,
     /// The functions at each grade, in the order of the ladder from `F` to `AAA`.
@@ -175,15 +175,6 @@ pub(crate) fn grade_scopes(
             up.has_below_target |= has_below_target;
         }
     }
-    let level = |path: &str, node: &Node| {
-        if node.module {
-            "module"
-        } else if path == "." {
-            "project"
-        } else {
-            "folder"
-        }
-    };
     // What was asked: the one scope, or the median of the several.
     let asked: Vec<&String> = nodes.keys().filter(|path| scopes.iter().any(|scope| scope.trim_end_matches('/') == scope_path(path))).collect();
     // A folder asked with its parent is already in the parent's answer.
@@ -202,12 +193,12 @@ pub(crate) fn grade_scopes(
     };
     let mut listed: Vec<_> = nodes.iter().filter_map(|(path, node)| {
         let shown = scope_path(path);
-        let colour = policy.scope(path, node.module, rules);
+        let (level, colour) = policy.scope(path, node.module, rules);
         let include = match levels.target {
             Some(target) => node.median < target && node.has_below_target && within(shown, scopes) && !colour.is_some_and(|one| one.value == Colour::Flexible),
             None => asked.contains(&path) || (within(shown, scopes) && asked.iter().any(|one| parent(path) == one.as_str())),
         };
-        include.then_some((shown, node, colour))
+        include.then_some((shown, node, colour, level))
     }).collect();
     listed.sort_unstable_by(|a, b| {
         let priority = |one: Option<Colour>| one.map_or(2, |colour| colour as u8);
@@ -221,9 +212,9 @@ pub(crate) fn grade_scopes(
     ScopeGrades {
         median: root_median.map(|rank| GRADES[rank].to_owned()),
         counts: root_counts.to_vec(),
-        scopes: listed.into_iter().take(levels.limit).map(|(path, node, colour)| ScopeGrade {
+        scopes: listed.into_iter().take(levels.limit).map(|(path, node, colour, level)| ScopeGrade {
             path: path.to_owned(),
-            level: level(path, node).to_owned(),
+            level: level.to_owned(),
             median: GRADES[node.median].to_owned(),
             counts: node.counts.to_vec(),
             colour: colour.map(|one| one.value.word().to_owned()),

@@ -26,10 +26,10 @@ export interface NativeScopeAsk {
   policy?: NativeScopePolicy;
 }
 
-/** One scope graded: a module, a folder or the project, with the median of the level below it and the functions at each grade, `F` to `AAA`. */
+/** One scope graded: a module, a folder, a package or the project, with the median of the level below it and the functions at each grade, `F` to `AAA`. */
 export interface NativeScopeGrade {
   path: string;
-  level: 'module' | 'folder' | 'project';
+  level: 'module' | 'folder' | 'package' | 'project';
   median: string;
   counts: number[];
   colour?: 'critical' | 'standard' | 'flexible';

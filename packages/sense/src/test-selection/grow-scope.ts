@@ -63,13 +63,13 @@ export interface ScopeAnswer {
   readonly unstoried: { readonly functions: number; readonly record: readonly string[]; readonly files: number; readonly unrun: number };
   /** Files no kept verdict judged, by their longest function: the first `limit`, each with a test file whose cases ran it, how many in all, and how many no case ran. */
   readonly unproved: { readonly files: number; readonly judge: readonly { readonly file: string; readonly test: string }[]; readonly unrun: number };
-  /** The median of what was asked with the functions at each grade, and the scopes listed: `level` says a folder holding a manifest is a `package`. */
+  /** The requested median, function counts by grade, and listed scopes. The code map names packages when it answers. */
   readonly grades: {
     /** Absent when the requested scopes hold no eligible grade. */
     readonly median?: string;
     readonly counts: readonly number[];
     readonly below: number;
-    readonly scopes: readonly (Readonly<Omit<NativeScopeGrade, 'level' | 'counts'>> & { readonly level: NativeScopeGrade['level'] | 'package'; readonly counts: readonly number[] })[];
+    readonly scopes: readonly (Readonly<Omit<NativeScopeGrade, 'counts'>> & { readonly counts: readonly number[] })[];
     readonly rolesRead?: boolean;
     readonly fixHistoryComplete?: boolean;
     readonly provisional?: true;
@@ -175,7 +175,10 @@ export function scopeAnswer(
     total: read.total,
     unstoried: { functions: read.unstoried, record: read.record, files: read.recordFiles, unrun: read.unrun },
     unproved: { files: read.unjudged, judge: read.judge, unrun: read.unrunFiles },
-    grades: { ...read.grades, scopes: read.grades.scopes.map((one) => ({ ...one, level: one.level === 'folder' && isPackage(one.path) ? ('package' as const) : one.level })) },
+    grades: read.grades.rolesRead === true ? read.grades : {
+      ...read.grades,
+      scopes: read.grades.scopes.map((one) => ({ ...one, level: one.level === 'folder' && isPackage(one.path) ? ('package' as const) : one.level })),
+    },
     ...(read.cases == null ? {} : { cases: { read: read.cases, stopped: read.stopped, stoppedCases: read.stoppedCases } }),
     ...(steps === undefined ? {} : { steps }),
   };

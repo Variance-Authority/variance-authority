@@ -131,11 +131,14 @@ impl<'a> Policy<'a> {
         })
     }
 
-    pub(super) fn scope(&self, path: &str, file: bool, files: &HashMap<&str, FilePolicy>) -> Option<ScopeColour> {
+    pub(super) fn scope(&self, path: &str, file: bool, files: &HashMap<&str, FilePolicy>) -> (&'static str, Option<ScopeColour>) {
         if file {
-            return files.get(path)?.colour;
+            return ("module", files.get(path).and_then(|rule| rule.colour));
         }
-        self.declared(path).or_else(|| (*self.packages.get(path)?).map(|value| ScopeColour { value, declared: false }))
+        let package = self.packages.get(path);
+        let level = if path.is_empty() { "project" } else if package.is_some() { "package" } else { "folder" };
+        let colour = self.declared(path).or_else(|| package.copied().flatten().map(|value| ScopeColour { value, declared: false }));
+        (level, colour)
     }
 
     fn packages(map: &State, ask: &ScopePolicy) -> HashMap<String, Option<Colour>> {
