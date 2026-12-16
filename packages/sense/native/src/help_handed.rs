@@ -38,11 +38,11 @@ pub(crate) fn handed_on(file: &str, source: &str, names: &[String]) -> Option<BT
     Some(handing.found)
 }
 
-/// Whether a call may go through the value of `symbol`: not through an enum, nor a constant written as a primitive.
+/// Whether a call may go through the value of `symbol`: not through an enum, nor what is written once, as a primitive.
 fn callable(semantic: &Semantic<'_>, symbol: SymbolId) -> bool {
     match semantic.symbol_declaration(symbol).kind() {
         AstKind::TSEnumDeclaration(_) => false,
-        AstKind::VariableDeclarator(it) => !it.init.as_ref().map(Expression::get_inner_expression).is_some_and(|value| {
+        AstKind::VariableDeclarator(it) => semantic.scoping().symbol_is_mutated(symbol) || !it.init.as_ref().map(Expression::get_inner_expression).is_some_and(|value| {
             value.is_literal() || matches!(value, Expression::TemplateLiteral(_) | Expression::UnaryExpression(_) | Expression::BinaryExpression(_))
         }),
         _ => true,
@@ -152,6 +152,8 @@ mod tests {
         for constant in ["const greet = 3;", "const greet = 'a' as const;", "const greet = -1;", "const greet = 60 * 1000;", "const greet = `a${b}`;", "enum greet { A }"] {
             assert!(!handed(constant), "{constant}");
         }
+        assert!(!handed("let greet = 3;"));
+        assert!(handed("export let greet = null; greet = () => 1;"));
         for value in ["const greet = () => 1;", "const greet = memo(run);", "const greet = { run() {} };", "class greet {}", "let greet;"] {
             assert!(handed(value), "{value}");
         }
