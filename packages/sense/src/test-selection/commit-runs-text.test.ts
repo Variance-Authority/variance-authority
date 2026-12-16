@@ -156,7 +156,6 @@ describe('an absent or unreadable runs record', () => {
     await expect(readCommitRuns(coverageFile)).rejects.toThrow(`the runs record at ${commitRunsFile(coverageFile)} is not JSON`);
     await writeFile(commitRunsFile(coverageFile), '[]', 'utf8');
     await expect(readCommitRuns(coverageFile)).rejects.toThrow(`the runs record at ${commitRunsFile(coverageFile)} is not a JSON object`);
-    await expect(readCommitRuns(coverageFile, 'optional')).resolves.toBeUndefined();
   });
 
   it('refuses a record that is there and cannot be read, rather than reading it as absent', async () => {
@@ -164,7 +163,6 @@ describe('an absent or unreadable runs record', () => {
 
     await mkdir(commitRunsFile(coverageFile));
     await expect(readCommitRuns(coverageFile)).rejects.toThrow(`the runs record at ${commitRunsFile(coverageFile)} could not be read`);
-    await expect(readCommitRuns(coverageFile, 'optional')).resolves.toBeUndefined();
   });
 
   it('writes a fresh record over one it cannot read, without `standing`, and says so', async () => {

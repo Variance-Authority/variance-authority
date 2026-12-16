@@ -111,7 +111,7 @@ export function captureGrowSnapshot(functions: readonly string[], snapshot: stri
   return digest === undefined ? undefined : {
     path: snapshot,
     digest,
-    readRuns: () => readCommitRuns(snapshot, 'optional'),
+    readRuns: () => readCommitRuns(snapshot).catch(() => undefined),
     readDigest: () => storySnapshotDigest(snapshot),
   };
 }

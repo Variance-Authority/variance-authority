@@ -6,7 +6,7 @@ import { digestString } from '@variance-authority/core/format';
 import { updateSourceIndex } from '@variance-authority/sense';
 import { recordChecks } from '@variance-authority/sense/journal';
 import { readRoute, storyDirectory, type Route, type StoryEntry } from '@variance-authority/sense/story';
-import { distanceToSource, encodeAsSetExecutionIndex, landRun, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { commitRunsFile, distanceToSource, encodeAsSetExecutionIndex, landRun, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { describe, expect, it, vi } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
@@ -248,6 +248,16 @@ describe('variance grow --function, where each class was handed', () => {
     expect(got.err).toBe('');
     expect(got.code).toBe(0);
     expect(vi.mocked(distanceToSource).mock.calls.map(([, target]) => target)).toEqual([{ file: TOTAL }]);
+  });
+
+  it('keeps historical Values when the runs sidecar is invalid', async () => {
+    const fixture = await recorded();
+    recordStories(fixture);
+    await writeFile(commitRunsFile(fixture.coverageFile), '[]');
+
+    const values = await handed(fixture.root);
+    expect(values?.map(({ class: kind, cases, nearest, farther }) => [kind, cases, nearest, farther]))
+      .toEqual([['0', 1, undefined, undefined], ['num', 1, undefined, undefined]]);
   });
 
   it('keeps historical Values when the snapshot cannot be read for distance', async () => {

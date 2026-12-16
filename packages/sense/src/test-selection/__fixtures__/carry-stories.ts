@@ -238,7 +238,7 @@ export async function lastRunAfterCarry(ask: Ask, scope: (walk: Walk) => Promise
     check(walk, 'the carried effect keeps its observer', await ask(walk, touching(walk.text, 'second')), [B]);
     check(walk, 'only the last run owns the scope', await scope(walk), [caseOf(A)]);
     const digest = recordDigest(await readFile(walk.coverageFile));
-    const runs = storyRunsOver(await readCommitRuns(walk.coverageFile, 'optional'), digest);
+    const runs = storyRunsOver(await readCommitRuns(walk.coverageFile), digest);
     const { places } = testPlaces({ commit: walk.head, runs, tests: [A, B] });
     check(walk, 'cycles of the rerun and carried case', [A, B].map((file) => storyRunFor(places.get(file), { file, id: caseOf(file), name: 'runs' })), ['rerun', 'original']);
   });

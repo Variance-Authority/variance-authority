@@ -53,3 +53,32 @@ it('publishes the story directory and a cycle before Jest starts its workers', a
   await reporter.onRunComplete([], { testResults: [] });
   expect(storyRuns.storyRunOf(runDirectory)).toBeUndefined();
 });
+
+it('leaves another run’s worker environment intact on repeated completion', async () => {
+  const root = await mkdtemp(resolve(tmpdir(), 'variance-authority-jest-inherited-'));
+  temporary.push(root);
+  process.env['VARIANCE_AUTHORITY_STORY'] = '1';
+  const completed = new SelectionReporter(undefined, { root, coverageFile: resolve(root, 'first.bin'), preconditions: [] });
+  const active = new SelectionReporter(undefined, {
+    root, coverageFile: resolve(root, 'second.bin'), preconditions: [], continuations: true,
+  });
+  const results = { testResults: [] };
+  completed.onRunStart({ numTotalTestSuites: 1 });
+  await completed.onRunComplete([], results);
+
+  active.onRunStart({ numTotalTestSuites: 1 });
+  try {
+    const variables = [RUN_DIRECTORY_VARIABLE, ...VARIABLES];
+    const published = variables.map((name) => process.env[name]);
+    const cycle = storyRuns.storyRunOf(process.env[RUN_DIRECTORY_VARIABLE]);
+    expect(published).toEqual([expect.any(String), expect.any(String), '1', resolve(root, 'second.stories')]);
+    expect(cycle).toEqual(expect.any(String));
+
+    await completed.onRunComplete([], results);
+
+    expect(variables.map((name) => process.env[name])).toEqual(published);
+    expect(storyRuns.storyRunOf(process.env[RUN_DIRECTORY_VARIABLE])).toBe(cycle);
+  } finally {
+    await active.onRunComplete([], results);
+  }
+});

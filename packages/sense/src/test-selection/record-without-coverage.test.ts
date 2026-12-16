@@ -101,7 +101,7 @@ describe('an uninstrumented run that keeps cases', () => {
     }, root, undefined, fresh());
     const before = readFileSync(record);
     const digest = recordDigest(before);
-    const paired = storyRunsOver(await readCommitRuns(record, 'optional'), digest);
+    const paired = storyRunsOver(await readCommitRuns(record), digest);
     expect(paired?.storySnapshot).toBe(digest);
     expect(testPlaces({ commit: COMMIT, runs: paired, tests: ['a.test.ts'] }).places.get('a.test.ts')?.storyRun).toBe('earlier');
 
@@ -109,7 +109,7 @@ describe('an uninstrumented run that keeps cases', () => {
 
     const after = readFileSync(record);
     expect(decodeTestCoverage(after)).toEqual(decodeTestCoverage(before));
-    expect(storyRunsOver(await readCommitRuns(record, 'optional'), recordDigest(after))?.storySnapshot).toBeUndefined();
+    expect(storyRunsOver(await readCommitRuns(record), recordDigest(after))?.storySnapshot).toBeUndefined();
     const runs = await readCommitRuns(record);
     expect(runs?.storySnapshot).toBeUndefined();
     expect(runs?.landings[0]?.storyRun).toBeUndefined();
@@ -119,12 +119,12 @@ describe('an uninstrumented run that keeps cases', () => {
     await writeTestCoverage(record, { ...uninstrumented, modules: [{ file: 'src/a.ts', sourceDigest: 'd', instrumented: false, blocks: [] }] });
     await writeFile(commitRunsFile(record), '{');
     const before = readFileSync(record);
-    expect(storyRunsOver(await readCommitRuns(record, 'optional'), recordDigest(before))?.storySnapshot).toBeUndefined();
 
     await landRun(record, uninstrumented, root, undefined, fresh());
 
     expect(decodeTestCoverage(readFileSync(record))).toEqual(decodeTestCoverage(before));
     expect(caseSectionsAt(record).index).toBeDefined();
+    await expect(readCommitRuns(record)).rejects.toThrow('is not JSON');
   });
 
   it('lands a file it could not finish measuring, which selects it, and not the files it finished', async () => {

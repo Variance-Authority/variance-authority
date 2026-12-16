@@ -313,7 +313,7 @@ async function landUncovered(coverageFile: string, root: string, cases: FreshCas
   const laid = await layCases(previous, cases.fresh, root, cases.run, cases.eyes, undefined, stands);
   const held = coveredRecord(coverageFile, over);
   const based = { ...laid, base: recordBase(over, cases.run.commit, stands, takeReadFor(coverageFile)), ...(checks === undefined ? {} : { checks }) };
-  const listed = await readCommitRuns(coverageFile, 'optional');
+  const listed = await readCommitRuns(coverageFile).catch(() => undefined);
   if (listed?.storySnapshot !== undefined) await writeCommitRuns(commitRunsFile(coverageFile), withoutStoryRuns(listed));
   if (held !== undefined) return writeCoverageBytes(coverageFile, withCaseSections(held, based));
   return writeCoverageBytes(coverageFile, recordOfCases(based));
@@ -336,7 +336,9 @@ export async function landChecks(coverageFile: string, checks: Uint8Array | unde
   const held = coveredRecord(coverageFile, over);
   if (held === undefined && Object.keys(sections).length === 0) return rm(coverageFile, { force: true });
   const bytes = held === undefined ? recordOfCases(sections) : withCaseSections(held, sections);
-  const runs = held === undefined ? undefined : storyRunsOver(await readCommitRuns(coverageFile, 'optional'), over);
+  const runs = held === undefined
+    ? undefined
+    : storyRunsOver(await readCommitRuns(coverageFile).catch(() => undefined), over);
   await writeCoverageBytes(coverageFile, bytes);
   // A change to checks alone leaves each case paired with its existing reading.
   if (runs?.storySnapshot !== undefined) await writeCommitRuns(commitRunsFile(coverageFile), { ...runs, storySnapshot: recordDigest(bytes) });
@@ -422,28 +424,28 @@ export async function writeCommitRuns(to: string, record: CommitRuns): Promise<v
 }
 
 /**
- * The runs recorded into the snapshot at `coverageFile`. A missing sidecar
- * supplies no record. An unreadable or invalid one throws by default: a
- * selector could otherwise place tests at the wrong commit and skip them.
- * Ask for `optional` when the sidecar only supplies story provenance, or
- * supply a function that reports why a writer will carry less forward.
+ * The runs recorded into the snapshot at `coverageFile`, or `undefined` when no
+ * run has listed itself: when there is no file at all.
+ *
+ * A record that is there and cannot be read throws, naming the file, and so
+ * does one {@link commitRunsIn} refuses: it says where each test last ran, and a
+ * reader that took it for *no record* would place every test at the journal's
+ * commit, which can skip a test that should run. Each caller says what the
+ * record was for and what to do. A writer need not refuse: {@link heldCommitRuns}
+ * lets it write a record that says less, and says so.
  */
-export async function readCommitRuns(
-  coverageFile: string,
-  onUnreadable?: 'optional' | ((message: string) => void),
-): Promise<CommitRuns | undefined> {
+export async function readCommitRuns(coverageFile: string): Promise<CommitRuns | undefined> {
   const file = commitRunsFile(coverageFile);
+  let text: string;
   try {
-    const text = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return undefined;
-      throw new Error(`the runs record at ${file} could not be read: ${error.message}`, { cause: error });
-    });
-    return text === undefined ? undefined : commitRunsIn(text, `the runs record at ${file}`);
+    text = await readFile(file, 'utf8');
   } catch (error) {
-    if (onUnreadable === undefined) throw error;
-    if (typeof onUnreadable === 'function') onUnreadable(error instanceof Error ? error.message : String(error));
-    return undefined;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw new Error(`the runs record at ${file} could not be read: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    });
   }
+  return commitRunsIn(text, `the runs record at ${file}`);
 }
 
 /**
@@ -470,10 +472,15 @@ export async function heldCommitRuns(
   coverageFile: string,
   warn: (line: string) => void = (line) => console.warn(`variance-authority: ${line}`),
 ): Promise<CommitRuns | undefined> {
-  return readCommitRuns(coverageFile, (message) => warn(
-    `${message}; this run writes it afresh, so it says ` +
-      'where each test last ran only as an assumption until the runs at one commit together observe every test.',
-  ));
+  try {
+    return await readCommitRuns(coverageFile);
+  } catch (error) {
+    warn(
+      `${error instanceof Error ? error.message : String(error)}; this run writes it afresh, so it says ` +
+        'where each test last ran only as an assumption until the runs at one commit together observe every test.',
+    );
+    return undefined;
+  }
 }
 
 /** The snapshot at `coverageFile` as the runs record reads it, or `undefined` when there is none to read. */
