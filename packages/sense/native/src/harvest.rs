@@ -43,6 +43,25 @@ pub struct SourceSymbol {
     /// declaration of another language carries none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub supertypes: Vec<String>,
+    /// How it is exported to JavaScript. Only the Rust reader reads it.
+    #[serde(rename = "jsExport", skip_serializing_if = "Option::is_none")]
+    pub js_export: Option<JsExport>,
+}
+
+/// A Rust item exported to JavaScript: `through` one of [`BINDINGS`], under
+/// the `name` JavaScript reads it by.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct JsExport {
+    pub through: &'static str,
+    pub name: String,
+}
+
+/// What exports a Rust item to JavaScript, in the order the index stores them.
+pub const BINDINGS: [&str; 2] = ["napi", "wasm-bindgen"];
+
+/// A binding as the index stores it; none for one it does not know.
+pub fn binding_code(through: &str) -> Option<u8> {
+    BINDINGS.iter().position(|known| *known == through).map(|at| at as u8)
 }
 
 /// A function another function's body declares, as [`crate::nested`] finds
@@ -294,6 +313,7 @@ impl Harvest {
             doc,
             reach: None,
             supertypes: Vec::new(),
+            js_export: None,
         });
     }
 }

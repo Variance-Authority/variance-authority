@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::{Node, Range, Tree};
 
+use super::rust_js_export::js_export;
 use super::rust_paths::{anchored, binding, qualified, used, Named, Scope};
 use super::shape::{Binding, Export, Kind, Read, Request, NAMESPACE_NAME};
 use super::{declaration, kind_of, line_of, named_children, text_of, visibility, RustKind};
@@ -87,6 +88,7 @@ fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, held: &m
             if node.rust_kind() != "macro_definition" && (prefix.is_empty() || !shared) {
                 symbol.reach = Some("module");
             }
+            symbol.js_export = js_export(&attributes(&children[..at]), &path[path.len() - 1], kind, source);
             held.push(symbol);
         }
         if let Some(body) = (node.rust_kind() == "mod_item").then(|| node.child_by_field_name("body")).flatten() {
@@ -454,7 +456,7 @@ fn path_attribute(node: Node, source: &str) -> Option<String> {
 }
 
 /// `/^[a-z]*"|"$/g` — the opening quote with whatever prefixes it, and the closing one.
-fn unquoted(text: &str) -> String {
+pub(super) fn unquoted(text: &str) -> String {
     let lead = text
         .find(|character: char| !character.is_ascii_lowercase())
         .unwrap_or(text.len());

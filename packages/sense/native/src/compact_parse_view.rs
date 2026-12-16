@@ -8,7 +8,7 @@
 
 // compass: variance-authority.reach.source-index
 
-use crate::harvest::{kind_named, reach_of, SourceSymbol};
+use crate::harvest::{kind_named, reach_of, JsExport, SourceSymbol};
 use crate::parse_columns::{ParseColumns, ParseRow};
 use crate::read::{Binding, Kind, Read, Request};
 use crate::segment::{Collected, Strings};
@@ -90,6 +90,7 @@ impl<'s, 'a> ParseView<'s, 'a> {
                     doc: None,
                     reach: reach_of(columns.symbol_reach[at]),
                     supertypes: columns.symbol_supertypes.range(at).map(|supertype| stored.text(columns.supertype_name.at(supertype)).to_owned()).collect(),
+                    js_export: columns.js_export_of(self.row, at).map(|(through, name)| JsExport { through, name: stored.text(name).to_owned() }),
                 })
                 .collect(),
         )
@@ -126,6 +127,9 @@ impl ParseRow for ParseView<'_, '_> {
             for supertype in columns.symbol_supertypes.range(symbol) {
                 text(columns.supertype_name, supertype);
             }
+        }
+        for at in columns.js_exports.range(row) {
+            text(columns.js_export_name, at);
         }
         for at in columns.mocks_minus.range(row) {
             text(columns.mock_minus, at);
@@ -218,6 +222,9 @@ impl ParseRow for ParseView<'_, '_> {
                 columns.symbol_reach[symbol],
                 columns.symbol_supertypes.range(symbol).map(|supertype| id(columns.supertype_name, supertype)),
             );
+        }
+        for at in columns.js_exports.range(row) {
+            into.js_export(columns.js_export_symbol.at(at) as usize, columns.js_export_through[at], id(columns.js_export_name, at));
         }
         for at in self.declares() {
             into.declare(id(columns.declare_name, at));

@@ -325,18 +325,17 @@ fn path_uses(asking: &Asking<'_>, paths: &[crate::help_symbol_rows::PathSite<'_>
     lines.join("\n")
 }
 
-/// `strayed`: imports by path are listed apart below, so an export no site is credited to is still imported.
-fn headline(asking: &Asking<'_>, kinds: &str, published: Option<&str>, exported: Option<(&str, Option<&str>)>, home: &str, sites: &[Site<'_>], strayed: bool) -> String {
+/// `none` says who imports a name no site is credited to.
+fn headline(asking: &Asking<'_>, kinds: &str, published: Option<&str>, exported: Option<(&str, Option<&str>)>, home: &str, sites: &[Site<'_>], none: &str) -> String {
     let name = asking.name;
     let named = if kinds.is_empty() { format!("`{name}`") } else { format!("`{name}` [{kinds}]") };
     if sites.is_empty() {
         if let Some((at, member)) = exported {
             let how = member.map_or_else(|| format!("exported, without being published, at {at}"), |member| format!("{member}, and exported at {at}"));
-            let taken = if strayed { "no import read here is credited with it" } else { "nothing in this workspace imports it" };
-            return format!("{named} is {how}, and {taken}; {UNCOUNTED}.");
+            return format!("{named} is {how}, and {none}; {UNCOUNTED}.");
         }
         let published = published.map_or_else(|| "published".into(), |at| format!("{at},"));
-        return format!("{named} is {published} and nothing in this workspace imports it; {UNCOUNTED}. `{}` has its signature and what is written above it.", asking.surface.tool("symbol"));
+        return format!("{named} is {published} and {none}; {UNCOUNTED}. `{}` has its signature and what is written above it.", asking.surface.tool("symbol"));
     }
     let which = match (published, exported) {
         (Some(at), _) => format!(", {at}"),

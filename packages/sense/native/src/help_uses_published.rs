@@ -12,6 +12,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::help_js_export::no_importer;
 use crate::help_key::Keys;
 use crate::help_name_scope::PackageScope;
 use crate::help_symbol_published::{joined_sites, Declaration};
@@ -80,7 +81,7 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     // An answer covering more than one declaration says which it counts first, and so does one a door or its file spells by another name.
     let renamed = lead.declared != name || lead.doors.iter().any(|entry| entry.name != name);
     let which = (!others.is_empty() || renamed).then(|| published_at(lead, name));
-    let mut lines = vec![headline(asking, &kinds, which.as_deref(), None, owner, &sites, false)];
+    let mut lines = vec![headline(asking, &kinds, which.as_deref(), None, owner, &sites, no_importer(None))];
     lines.extend(others);
     primary_sites(&mut lines, asking, owner, &[lead.at], sites, Strays::default(), &read.in_file);
     // A file named answers each declaration it holds that no entry publishes after the published one.
