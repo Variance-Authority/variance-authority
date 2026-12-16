@@ -65,6 +65,17 @@ describe('the order Jest is handed the files it runs', () => {
     expect(await sorted()).toEqual(['b.test.ts', 'c.test.ts', 'a.test.ts']);
   });
 
+  it('is Jest\'s own when the times a shard asked for could not be read', async () => {
+    const said: string[] = [];
+    configured({ times: unread, ordering: held, say: (line) => said.push(line) });
+    await expect(sequencer().shard(files.map(test) as never, { shardIndex: 1, shardCount: 1 })).rejects.toThrow('read');
+    const ordered = await sorted();
+    expect(said).toEqual(["variance-authority: files start in the runner's own order; no times at the record: Error: read"]);
+
+    configured({});
+    expect(ordered).toEqual(await sorted());
+  });
+
   it('is the project\'s own sequencer\'s, and reads no times for it', async () => {
     await writeFile(resolve(directory, 'own.cjs'), 'module.exports = class { sort(tests) { return [...tests].reverse(); } };\n');
     configured({ rootDir: directory, ordering: unread }, { testSequencer: '<rootDir>/own.cjs' });
