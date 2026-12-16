@@ -4,13 +4,14 @@
  * Apart from the tool for the reason `code-map-format.ts` is: the wording is a
  * pure function of the answer. One line counts the four roles; the roots that
  * reach the directory follow, each with who declared it, and a declared
- * pattern that starts at no file; then the loose ends,
- * each with its folder and the files that import it, and how to settle one.
+ * pattern that starts at no file; then the routes a framework's file
+ * convention gives, each with its layouts; then the loose ends, each with its
+ * folder and the files that import it, and how to settle one.
  */
 
 // compass: variance-authority.report.agent-surface
 
-import type { CodeRoles } from '@variance-authority/sense';
+import type { CodeRoles, CodeRoute } from '@variance-authority/sense';
 import { STALE_MAP } from './code-map-format.js';
 import { plural } from './format.js';
 
@@ -26,6 +27,11 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
   for (const asked of answer.asked) {
     const role = asked.role ?? 'not counted by the code map';
     lines.push(`${asked.path}: ${role}${asked.roots.length === 0 ? '' : `, reached from ${asked.roots.join(', ')}`}`);
+    if (asked.route != null) lines.push(`  route ${routeOf(asked.route)}; read from the ${asked.route.convention} file convention`);
+    if (asked.wraps > 0) {
+      const more = asked.wraps - asked.wrapped.length;
+      lines.push(`  layout of ${plural(asked.wraps, 'page')}: ${asked.wrapped.map((page) => addressOf(page)).join('; ')}${more > 0 ? ` and ${more} more` : ''}`);
+    }
   }
   if (answer.roots.length > 0) {
     lines.push('', 'Roots (manifest: its package.json; config: `entrypoints`; graph: what its own package never imports), by files reached here:');
@@ -35,17 +41,38 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
     if (reaching.length > ROOTS_SHOWN) lines.push(`- ${reaching.length - ROOTS_SHOWN} more roots`);
     lines.push(...answer.roots.filter((root) => root.starts === 0).map((root) => `- ${root.name} (${root.from}): starts at no file: it matches none, or only tests`));
   }
+  if (answer.routed > 0) {
+    const conventions = [...new Set(answer.routes.map((route) => route.convention))].join(', ');
+    lines.push('', `Routes, read from the ${conventions} file convention (\`conventions\` in the root config turns one off):`);
+    lines.push(...answer.routes.map((route) => `- ${routeOf(route)}: ${route.path}${route.layouts.length === 0 ? '' : `, in ${route.layouts.join(', ')}`}`));
+    const rest = answer.routed - answer.routes.length;
+    if (rest > 0) lines.push(`${rest} more not shown; ask a folder inside this one to narrow.`);
+  }
+  if (answer.unrouted > 0) {
+    const rest = answer.unrouted - answer.unread.length;
+    lines.push('', `Not read as routes, because the path does not follow the file convention: ${answer.unread.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`);
+  }
   if (answer.loose > 0) {
     lines.push(
       '',
-      `Loose ends — no root or test reaches them; declare a root in \`entrypoints\` of the root config, or delete the file:`,
-      ...answer.looseEnds.map((end) => `- ${end.path} (in ${end.folder === '' ? 'the root' : end.folder}${importedBy(end.importers)})`),
+      answer.looseServed === 0
+        ? 'Loose ends — no root or test reaches them; declare a root in `entrypoints` of the root config, or delete the file:'
+        : `Loose ends — no root or test reaches them, but the framework loads ${answer.looseServed} of them for a route, with all they import. Declare those in \`entrypoints\` of the root config, then ask again before deleting any:`,
+      ...answer.looseEnds.map((end) => `- ${end.path} (in ${end.folder === '' ? 'the root' : end.folder}${importedBy(end.importers)}${end.served ? '; loaded for a route' : ''})`),
     );
     const rest = answer.loose - answer.looseEnds.length;
     if (rest > 0) lines.push(`${rest} more not shown; ask a folder inside this one to narrow.`);
   }
   if (!answer.current) lines.push('', STALE_MAP);
   return lines.join('\n');
+}
+
+function addressOf(route: CodeRoute): string {
+  return `${route.address}${route.slot == null ? '' : ` in slot @${route.slot}`}${route.intercepts ? ', intercepting' : ''}`;
+}
+
+function routeOf(route: CodeRoute): string {
+  return `${addressOf(route)} (${route.kind})`;
 }
 
 function importedBy(importers: readonly string[]): string {

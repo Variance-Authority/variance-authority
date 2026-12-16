@@ -34,10 +34,49 @@ export interface NativeOrientRoles {
   readonly roots: readonly NativeOrientRoot[];
   /** Every loose end under the directory asked. */
   readonly loose: number;
+  /** Those of them a file convention loads for a route: a page, a handler, or a layout around one. */
+  readonly looseServed: number;
   /** The loose ends of the page asked, in code-unit order of path. */
-  readonly looseEnds: readonly { readonly path: string; readonly folder: string; readonly importers: readonly string[] }[];
+  readonly looseEnds: readonly { readonly path: string; readonly folder: string; readonly served: boolean; readonly importers: readonly string[] }[];
+  /** Every route under the directory asked. */
+  readonly routed: number;
+  /** The routes of the page asked, by address, then path. */
+  readonly routes: readonly NativeOrientRoute[];
+  /** Every page or handler under the directory asked whose path does not read as an address. */
+  readonly unrouted: number;
+  /** The first of them. */
+  readonly unread: readonly string[];
   /** Each file asked about; `role` absent for one the map does not count. */
-  readonly asked: readonly { readonly path: string; readonly role?: NativeOrientRole | null; readonly roots: readonly string[] }[];
+  readonly asked: readonly NativeOrientAsked[];
+}
+
+/** One file asked about: `OrientFileRole` in the addon. */
+export interface NativeOrientAsked {
+  readonly path: string;
+  readonly role?: NativeOrientRole | null;
+  readonly roots: readonly string[];
+  /** The route a file convention makes it. */
+  readonly route?: NativeOrientRoute | null;
+  /** Every page it wraps as a layout. */
+  readonly wraps: number;
+  /** The first of those pages, by address. */
+  readonly wrapped: readonly NativeOrientRoute[];
+}
+
+/** A page or a handler, and the address its path gives it: `OrientRoute` in the addon. */
+export interface NativeOrientRoute {
+  /** The URL pattern, its dynamic segments as the folders spell them: `/search/[collection]`. */
+  readonly address: string;
+  readonly path: string;
+  readonly kind: 'page' | 'handler';
+  /** The parallel slot the page fills at its address, without `@`. */
+  readonly slot?: string | null;
+  /** Whether the page is shown over another while the address changes to this one. */
+  readonly intercepts: boolean;
+  /** The layouts that wrap it, outermost first. */
+  readonly layouts: readonly string[];
+  /** The file convention it was read by, as a reader calls it: `Next.js`. */
+  readonly convention: string;
 }
 
 /** What a counted file is for. */

@@ -1,16 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 
 /**
- * A manifest or a tsconfig, as the object it holds; a `package.yaml` member is
- * YAML. A tsconfig is JSONC whatever it is named, so a config an `extends`
- * chain reaches — Kibana's `tsconfig.base.json` — is read as `tsconfig: true`.
+ * What `source`, the text of the manifest or tsconfig at `path`, holds, as an
+ * object; a `package.yaml` member is YAML. A tsconfig is JSONC whatever it is
+ * named, so a config an `extends` chain reaches — Kibana's `tsconfig.base.json`
+ * — is read as `tsconfig: true`.
  */
-export function read(path: string, tsconfig = path.endsWith('tsconfig.json')): Record<string, unknown> {
-  return parsed(path, readFileSync(path, 'utf8'), tsconfig);
-}
-
-/** What `source`, the text of the manifest or tsconfig at `path`, holds, read as {@link read} reads it. */
 export function parsed(path: string, source: string, tsconfig = path.endsWith('tsconfig.json')): Record<string, unknown> {
   const yaml = path.endsWith('.yaml');
   try {

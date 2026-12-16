@@ -117,6 +117,9 @@ describe('variance ask orient --roles', () => {
       Roots (manifest: its package.json; config: \`entrypoints\`; graph: what its own package never imports), by files reached here:
       - ./apps/admin (graph): 1 from 1 start
       - ./apps/web (graph): 1 from 1 start
+
+      Routes, read from the Next.js file convention (\`conventions\` in the root config turns one off):
+      - / (page): apps/web/app/page.tsx
       "
     `);
   });
@@ -155,5 +158,33 @@ describe('variance ask orient --roles', () => {
       - packages/kit: scripts/*.ts (config): 2 from 1 start
       "
     `);
+  });
+
+  it('names the routes of a Next.js application with their layouts, unless the root config turns the convention off', async () => {
+    const shop = {
+      'package.json': JSON.stringify({ private: true, workspaces: ['apps/*'] }),
+      'apps/shop/package.json': JSON.stringify({ name: '@t/shop', dependencies: { next: '16.0.0' } }),
+      'apps/shop/app/layout.tsx': 'export default function Root() { return null; }\n',
+      'apps/shop/app/page.tsx': 'export default function Home() { return null; }\n',
+      'apps/shop/app/search/layout.tsx': 'export default function Search() { return null; }\n',
+      'apps/shop/app/search/[collection]/page.tsx': 'export default function Collection() { return null; }\n',
+      'apps/shop/app/api/cart/route.ts': 'export const GET = () => new Response();\n',
+    };
+    repository(shop);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const sorted = await run(['ask', 'orient', '--roles', 'apps/shop']);
+    expect(sorted.out).toContain(`
+Routes, read from the Next.js file convention (\`conventions\` in the root config turns one off):
+- / (page): apps/shop/app/page.tsx, in apps/shop/app/layout.tsx
+- /api/cart (handler): apps/shop/app/api/cart/route.ts
+- /search/[collection] (page): apps/shop/app/search/[collection]/page.tsx, in apps/shop/app/layout.tsx, apps/shop/app/search/layout.tsx
+`);
+    const asked = ['ask', 'orient', '--roles', 'apps/shop', '--files', 'apps/shop/app/search/layout.tsx'];
+    expect((await run(asked)).out).toContain('\n  layout of 1 page: /search/[collection]\n');
+
+    repository({ ...shop, 'variance.config.json': JSON.stringify({ conventions: { next: false } }) });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    expect((await run(asked)).out).toMatch(/search\/layout\.tsx: production, reached from @t\/shop\n\nRoots[^\n]*\n- [^\n]*\n$/);
   });
 });
