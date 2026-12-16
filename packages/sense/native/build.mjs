@@ -14,11 +14,11 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LINKER, PUBLISHED, TARGETS, hostTarget, linkedAt } from './targets.mjs';
-import { borrowed } from './borrow.mjs';
+import { LINKER, PUBLISHED, TARGETS, hostTarget, linkedAt, linkedHere } from './targets.mjs';
+import { borrowed, holds, stampOf } from './borrow.mjs';
 import { nativeBuildInputs } from './build-inputs.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -68,16 +68,17 @@ function builtFrom() {
 /** The glibc a build links against when its subcommand can: the target's floor. */
 const wanted = asked === undefined ? host?.glibc : TARGETS[asked].glibc;
 const tree = builtFrom();
-const identity = tree === undefined || wanted === undefined ? tree : `${tree} ${linkedAt(wanted)}`;
+/** What a build of this tree linked at `glibc`, or against this host, is stamped with. */
+const identityAt = (glibc) => tree === undefined ? undefined : `${tree} ${glibc === undefined ? linkedHere() : linkedAt(glibc)}`;
+const identity = identityAt(wanted);
 const plain =
   asked === undefined &&
   !asPublished &&
   (process.env['SENSE_TARGET_CPU'] ?? '') === '' &&
   (process.env['RUSTFLAGS'] ?? '') === '' &&
   (process.env['CARGO_ENCODED_RUSTFLAGS'] ?? '') === '';
-const stamped = existsSync(stamp) ? readFileSync(stamp, 'utf8').trim() : undefined;
-const current = plain && tree !== undefined && existsSync(join(into, artifact));
-const fresh = current && stamped === identity;
+/** Whether the binary in place is the one a stamp of `inputs` was written for. */
+const current = (inputs) => plain && inputs !== undefined && holds(join(into, artifact), inputs);
 
 /**
  * `--compiles` answers whether this build would run cargo in CI, as `true` or
@@ -86,7 +87,7 @@ const fresh = current && stamped === identity;
  * not one this build keeps.
  */
 if (process.argv.includes('--compiles')) {
-  process.stdout.write(`${!fresh}\n`);
+  process.stdout.write(`${!current(identity)}\n`);
   process.exit(0);
 }
 
@@ -97,7 +98,7 @@ const ci = (process.env['CI'] ?? '') !== '';
  * CI lays its binaries down itself, and has no other worktree to ask.
  */
 function keep(inputs) {
-  const held = current && stamped === inputs;
+  const held = current(inputs);
   const from = held || ci || !plain || inputs === undefined ? undefined : borrowed(resolve(here, '../../..'), into, artifact, inputs);
   if (!held && from === undefined) return;
   if (cli) installCli();
@@ -145,7 +146,7 @@ if (cargo === undefined) {
  * machines than the one we publish, and nothing would say so until a `dlopen`.
  * So is a host build without it in CI, which loads and tests the binary we
  * publish. Elsewhere it links against this machine's glibc, says so, and
- * stamps the bare tree, which a floored build never takes for its own.
+ * stamps this host's, which no other glibc's build takes for its own.
  */
 const linkable =
   wanted === undefined || spawnSync(cargo, ['zigbuild', '--help'], { stdio: 'ignore' }).status === 0;
@@ -156,7 +157,7 @@ if (!linkable && (asked !== undefined || ci)) {
   process.exit(1);
 }
 if (!linkable) {
-  keep(tree);
+  keep(identityAt(undefined));
   console.error(
     `sense: no \`cargo zigbuild\`, so this scanner links against this machine's glibc, not the ${wanted} floor we publish`,
   );
@@ -204,6 +205,18 @@ const ARTIFACTS = !asPublished
     ? ['--bin', 'variance', '--features', 'published-cli']
     : ['--lib'];
 
+/**
+ * Where Cargo writes. It names an artifact the same whatever it was compiled
+ * with, so another build in this checkout could replace ours between Cargo's
+ * exit and the copy, and Cargo does not recompile for a changed libc. Only
+ * builds that would be stamped alike share a directory.
+ */
+const output = join(
+  here,
+  'target',
+  ...(!plain ? ['custom'] : floor === undefined && process.platform === 'linux' ? [linkedHere().replaceAll(' ', '-')] : []),
+);
+
 /** CI starts with none of this crate's earlier compile, so it would only write the state an incremental build reads. */
 const profile = ci || asPublished ? {} : { CARGO_INCREMENTAL: '1' };
 
@@ -221,7 +234,7 @@ function build(cpu, extra = []) {
     .join(' ');
   const run = spawnSync(
     cargo,
-    [subcommand, '--release', ...ARTIFACTS, ...(triple === undefined ? [] : ['--target', triple]), ...extra],
+    [subcommand, '--release', '--target-dir', output, ...ARTIFACTS, ...(triple === undefined ? [] : ['--target', triple]), ...extra],
     { cwd: here, stdio: 'inherit', env: { ...profile, ...process.env, ...(asPublished ? PUBLISHED : {}), ...(flags === '' ? {} : { RUSTFLAGS: flags }) } },
   );
 
@@ -263,12 +276,26 @@ function buildScanner(cpu) {
 }
 
 /**
- * Stamp the binary just laid down with what it was built from. Git is asked
- * again: an edit or a checkout during the compile may be in the binary, and
- * another worktree takes it on the stamp's word.
+ * Lay `compiled` down, and answer how to stamp it with what it was built from.
+ *
+ * Copied beside and renamed over, never written in place: macOS keeps the code
+ * signature of a binary it has loaded by inode, and a process that loads a
+ * Mach-O rewritten under the same inode is killed at `require`.
+ *
+ * The stamp names the bytes as well as the inputs, so one left beside a binary
+ * that replaced them is no claim about it. Git is asked again: an edit or a
+ * checkout during the compile may be in the binary.
  */
-function vouch() {
-  if (plain && pinned && tree !== undefined && builtFrom() === tree) writeFileSync(stamp, `${floor === undefined ? tree : identity}\n`);
+function place(compiled) {
+  mkdirSync(into, { recursive: true });
+  const staging = join(into, `${artifact}.${process.pid}`);
+  copyFileSync(compiled, staging);
+  const claim = plain && pinned && tree !== undefined ? stampOf(staging, identityAt(floor)) : undefined;
+  rmSync(stamp, { force: true });
+  renameSync(staging, join(into, artifact));
+  return () => {
+    if (claim !== undefined && builtFrom() === tree) writeFileSync(stamp, `${claim}\n`);
+  };
 }
 
 function installCli() {
@@ -281,44 +308,29 @@ function installCli() {
 }
 
 if (cli) {
-  rmSync(stamp, { force: true });
   const status = build(undefined, ['--locked']);
   if (status !== 0) process.exit(status);
 
   const executable = (target === undefined ? process.platform === 'win32' : target.includes('-windows-'))
     ? 'variance.exe'
     : 'variance';
-  const compiled = join(here, 'target', ...(target === undefined ? [] : [target]), 'release', executable);
-  mkdirSync(into, { recursive: true });
-  const staging = join(into, `${artifact}.${process.pid}`);
-  copyFileSync(compiled, staging);
-  renameSync(staging, join(into, artifact));
-  vouch();
+  const compiled = join(output, ...(target === undefined ? [] : [target]), 'release', executable);
+  place(compiled)();
   if (asked === undefined) installCli();
   console.log(`variance: native CLI at ${join(into, artifact)}`);
   process.exit(0);
 }
 
-// Removed before building, so a build that fails or narrows leaves no claim
-// about what the binary in place was built from.
-rmSync(stamp, { force: true });
 const full = buildScanner(process.env['SENSE_TARGET_CPU']);
 
 const from = join(
-  here,
-  'target',
+  output,
   ...(target === undefined ? [] : [target]),
   'release',
   target === undefined ? HOST_ARTIFACT : TARGETS[target].artifact,
 );
 
-mkdirSync(into, { recursive: true });
-// Copied beside and renamed over, never written in place: macOS keeps the code
-// signature of a binary it has loaded by inode, and a process that loads a
-// Mach-O rewritten under the same inode is killed at `require`.
-const staging = join(into, `scan.node.${process.pid}`);
-copyFileSync(from, staging);
-renameSync(staging, join(into, 'scan.node'));
+const vouch = place(from);
 
 if (!existsSync(join(into, 'scan.node'))) process.exit(1);
 // The refusal `prepack` makes at publish, made where the binary was built, so a

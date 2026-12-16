@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { borrowed } from '../packages/sense/native/borrow.mjs';
+import { borrowed, stampOf } from '../packages/sense/native/borrow.mjs';
 
 const ARTIFACT = 'scan.node';
 const made: string[] = [];
@@ -24,7 +24,7 @@ function fixture() {
   const built = (tree: string, bytes: string, identity?: string) => {
     mkdirSync(place(tree), { recursive: true });
     writeFileSync(join(place(tree), ARTIFACT), bytes);
-    if (identity !== undefined) writeFileSync(join(place(tree), `${ARTIFACT}.tree`), `${identity}\n`);
+    if (identity !== undefined) writeFileSync(join(place(tree), `${ARTIFACT}.tree`), `${stampOf(join(place(tree), ARTIFACT), identity)}\n`);
   };
   return { main, branch, place, built };
 }
@@ -36,7 +36,7 @@ describe('a worktree takes the native binary another one built', () => {
     built(branch, 'older', 'older inputs');
     expect(borrowed(branch, place(branch), ARTIFACT, 'same')).toBe(main);
     expect(readFileSync(join(place(branch), ARTIFACT), 'utf8')).toBe('compiled');
-    expect(readFileSync(join(place(branch), `${ARTIFACT}.tree`), 'utf8')).toBe('same\n');
+    expect(readFileSync(join(place(branch), `${ARTIFACT}.tree`), 'utf8')).toBe(`${stampOf(join(place(main), ARTIFACT), 'same')}\n`);
     expect(readdirSync(place(branch)).sort()).toEqual([ARTIFACT, `${ARTIFACT}.tree`]);
   });
 
