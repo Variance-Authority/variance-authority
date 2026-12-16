@@ -2,12 +2,10 @@
 
 Shard a [supported](supported-frameworks.md#split-a-run-across-ci-jobs) suite with `--shard k/n`, and each shard takes whole test files by how long they took on the last recorded run, not by
 how many there are. Each file is handed out in turn, longest first, to the shard with
-the least time so far, so the shards finish close together. Inside a shard, the
-files [start nearest the change first](#what-order-a-shard-starts-its-files-in),
-or longest first when that would finish sooner. Each shard
-computes the split from the record the run handed it and the files it collects,
-without talking to the others, so shards that read one record at one commit run
-every file in exactly one shard, and a shard run again takes the files it took.
+the least time so far, so the shards finish close together, and each shard also
+[picks the order it starts them in](#what-order-a-shard-starts-its-files-in).
+Shards that read one record at one commit run every file in exactly one shard,
+without talking to each other, and a shard run again takes the files it took.
 
 Here is this repository's unit suite, 782 test files and 3,259 s of test time,
 on four shards:
@@ -416,14 +414,17 @@ started by [`runNodeTest`](node-test.md):
 The run prints the order it took once, on stderr, with the record the times came
 from: `files start nearest the change first, by the times recorded at <commit>`.
 
-With no recorded times, the runner's own order stands, and the line says why. It also stands when
-your configuration names its own sequencer, under `--shuffle`, and in watch mode.
+With no recorded times, the runner's own order stands, and the line says why.
+The runner's order also stands, with no line, when your configuration names its
+own sequencer, under `--shuffle`, and in watch mode.
+
 Vitest and Playwright order the files inside each project, and run the projects
 in the order they already did, so a long file in a later project still waits for
 the earlier ones. The tests in a file, and Playwright's setup and teardown
 projects, stay where they were. Inside a project, Playwright starts together the
 files that share worker options, so the order holds within each such set.
 Rstest has no setting that orders files, so it keeps its own order.
+
 An unsharded run reads only a record already on the machine, and downloads none
 to order its files.
 

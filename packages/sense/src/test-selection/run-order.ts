@@ -1,20 +1,6 @@
 /**
- * The order a run starts its test files in, applied after the files are chosen
- * and sharded: one rule for Vitest, Jest, Playwright and `node:test`. It waits
- * for Rstest, whose `sequence` takes hooks and setup files and no sequencer.
- *
- * A worker that frees up takes the next file, so two orders pull apart. The
- * longest first finishes soonest, because the short files fill the gaps at the
- * end; the nearest to the change first fails soonest. This takes the nearest,
- * the quickest of them first, for as long as the run still finishes within
- * {@link SLACK} of when longest first would, and the longest otherwise. With no
- * change to measure from, or past the files placed near it, that is longest
- * first. One worker finishes at the same time under any order, so there the
- * nearest always goes next.
- *
- * A file the runner remembers failing goes before everything, as both Vitest
- * and Jest already put it, and then a file the record holds no time for: it is
- * new, and nothing says it is short. Both are priced at the median.
+ * The order a run starts its test files in: one rule for Vitest, Jest,
+ * Playwright and `node:test`. Rstest has no sequencer to say it to.
  *
  * The times are of an earlier run on some other machine, so the finish is an
  * estimate; a wrong one costs time and never a test.
@@ -40,6 +26,7 @@ export interface OrderAsked {
   readonly failed?: (at: number) => boolean;
 }
 
+/** The order to start a run's files in, and the line that tells its reader. */
 export interface RunOrder {
   /** Positions in the order to start them; absent when the runner's own order stands. */
   readonly order?: readonly number[];
@@ -49,8 +36,11 @@ export interface RunOrder {
 
 /**
  * The positions of `files` in the order to start them, or none when the record
- * times none of them: there is nothing to order by, and the runner's own order
- * stands. The order never depends on the one the files were handed in.
+ * times none of them. A failed file goes first, then one the record does not
+ * time, priced at the median. Then the nearest to the change, quickest first,
+ * while the run still finishes within {@link SLACK} of longest first; the
+ * longest otherwise. One worker finishes at the same time under any order, so
+ * there the nearest always goes next.
  */
 export function runOrder(files: readonly string[], asked: OrderAsked): RunOrder {
   const recorded = asked.times;
