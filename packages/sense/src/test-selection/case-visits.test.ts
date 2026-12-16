@@ -71,10 +71,14 @@ describe('a case\'s visits in the case index', () => {
   });
 
   it('tells a case whose paths were not kept from one that visited none', () => {
-    expect(read(index({ [A]: { elsewhere: ['src/api.ts#charge'] }, [B]: { visits: [], elsewhere: ['src/api.ts#charge'] } }))).toEqual({
+    const bytes = index({ [A]: { elsewhere: ['src/api.ts#charge'] }, [B]: { visits: [], elsewhere: ['src/api.ts#charge'] } });
+
+    expect(read(bytes)).toEqual({
       [A]: null,
       [B]: { visits: [], elsewhere: ['src/api.ts#charge'] },
     });
+    const held = openSetColumns(bytes)!.testVisits;
+    expect([visitsOf(held, 0), visitsOf(held, 1)?.paths]).toEqual([undefined, []]);
     expect(openSetColumns(index({ [A]: { elsewhere: ['src/api.ts#charge'] } }))!.testVisits).toBeUndefined();
   });
 

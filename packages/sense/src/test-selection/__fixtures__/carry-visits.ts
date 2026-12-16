@@ -41,10 +41,9 @@ function labelled(walk: Walk, ran: readonly { readonly startLine: number; readon
   });
 }
 
-/** The paths of `test`'s case as the record holds them, opened from disk; `null` where it keeps none. */
-export async function pathsInProcess(walk: Walk, test: string): Promise<Paths | null> {
-  const visited = visitedRegions(caseSectionsAt(walk.coverageFile).index!, caseOf(test));
-  if (visited === undefined) return null;
+/** The paths of `test`'s case as the record holds them, opened from disk. */
+export async function pathsInProcess(walk: Walk, test: string): Promise<Paths> {
+  const visited = visitedRegions(caseSectionsAt(walk.coverageFile).index!, caseOf(test))!;
   const on = (held: (visits: readonly number[]) => boolean) =>
     labelled(walk, visited.regions.filter((region) => held(region.on)).map(({ region: [, , , startLine, endLine] }) => ({ startLine, endLine })));
   return {
@@ -54,16 +53,15 @@ export async function pathsInProcess(walk: Walk, test: string): Promise<Paths | 
 }
 
 /** The same paths as `variance story` answers them in a process of its own. */
-export async function pathsByCli(walk: Walk, test: string): Promise<Paths | null> {
+export async function pathsByCli(walk: Walk, test: string): Promise<Paths> {
   await indexedByCli(walk);
   const { stdout } = await promisify(execFile)(process.execPath, [BIN, 'story', '--file', test, '--name', 'runs', '--format', 'json'], {
     cwd: walk.root, env: cliEnv(walk), maxBuffer: 64 * 1024 * 1024,
   });
-  const { explained } = JSON.parse(stdout) as { readonly explained: { readonly paths?: readonly Ran[]; readonly pathless?: Omit<Ran, 'path'> } };
-  if (explained.paths === undefined) return null;
+  const { explained } = JSON.parse(stdout) as { readonly explained: { readonly paths: readonly Ran[]; readonly pathless: Omit<Ran, 'path'> } };
   return {
     ...Object.fromEntries(explained.paths.map(({ path, regions }) => [path, labelled(walk, regions)])),
-    '': labelled(walk, explained.pathless!.regions),
+    '': labelled(walk, explained.pathless.regions),
   };
 }
 

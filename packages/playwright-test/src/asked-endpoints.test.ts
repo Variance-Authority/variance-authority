@@ -86,9 +86,9 @@ it.each(['firefox', 'webkit'])('does not call an answer with no address mocked i
   expect(read()).toEqual([['GET /api/cart', undefined], ['GET /api/price', 'server']]);
 });
 
-it('keeps only what a page asked its own origin for by fetch or XHR', () => {
+it('keeps only what a page asked its own origin for by fetch or XHR', async () => {
   const { asks, read } = caseIn();
-  asks('http://shop.test/app.js', { type: 'script' });
+  await asks('http://shop.test/app.js', { type: 'script' })(SERVED);
   asks('http://api.shop.test/price');
   asks('https://shop.test/api/price');
   asks('data:text/plain,hello');
