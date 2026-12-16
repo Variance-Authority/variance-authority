@@ -90,6 +90,22 @@ describe('parseConfig', () => {
     expect(attempt({ ...VALID, entrypoints: { 'apps/main': ['../widget/main.tsx'] } }).field).toBe('entrypoints.apps/main');
   });
 
+  it('refuses an unknown grow colour at its position in the rules', () => {
+    const slices = [
+      { glob: 'packages/**', colour: 'standard' },
+      { glob: 'packages/core/**', colour: 'urgent' },
+    ];
+    expect(attempt(withField('grow', { slices })).field).toBe('grow.slices.1.colour');
+  });
+
+  it.each([
+    { field: 'grow.slices.0.glob', grow: { slices: [{ glob: '../packages/**', colour: 'standard' }] } },
+    { field: 'grow.slices', grow: { slices: {} } },
+    { field: 'grow.support', grow: { support: 'packages/**' } },
+  ])('refuses an invalid $field declaration', ({ field, grow }) => {
+    expect(attempt(withField('grow', grow)).field).toBe(field);
+  });
+
   it('takes `typescript.tsconfig` as auto, a path or false, and refuses anything else by the field', () => {
     for (const tsconfig of ['auto', 'tsconfig.app.json', false]) {
       expect(() => parseConfig({ ...VALID, typescript: { tsconfig } }, OPTIONS)).not.toThrow();

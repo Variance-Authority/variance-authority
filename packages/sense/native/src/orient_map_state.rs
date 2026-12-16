@@ -52,6 +52,11 @@ pub(crate) struct Graph {
 }
 
 impl Graph {
+    /// The position of a counted file by path.
+    pub(crate) fn file_index(&self, path: &str) -> Option<usize> {
+        crate::order::index_of(&self.paths, path)
+    }
+
     /// Walk the roles and the catalogs again, then the closures. The tests'
     /// side is a test and its support; where a package's closure starts is
     /// its manifest's entries, else what `entrypoints` declares in it and,
@@ -65,7 +70,7 @@ impl Graph {
         self.roles = roles;
         let paths: Vec<&str> = self.paths.iter().map(String::as_str).collect();
         let catalogued = crate::orient_map_catalogued::catalogued(&paths, &self.out, &self.named, &test);
-        self.catalogued = catalogued.iter().filter_map(|path| paths.binary_search_by(|probe| crate::order::code_unit(probe, path)).ok()).collect();
+        self.catalogued = catalogued.iter().filter_map(|path| self.file_index(path)).collect();
         (self.test, self.roots) = (test, roots);
         self.close();
     }

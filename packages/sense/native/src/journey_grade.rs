@@ -12,6 +12,11 @@ use std::collections::{BTreeMap, HashMap};
 use napi_derive::napi;
 
 use crate::order::code_unit;
+use crate::package_owners::parent;
+
+#[path = "journey_grade_policy.rs"]
+pub(crate) mod policy;
+use policy::{Colour, FilePolicy, Policy};
 
 /// The grades, lowest first: the position in this list is a grade's rank.
 pub const GRADES: [&str; 12] = ["F", "E", "D", "C", "CC", "CCC", "B", "BB", "BBB", "A", "AA", "AAA"];
@@ -27,23 +32,30 @@ pub struct Levels {
 pub struct ScopeGrade {
     /// The module's file, or the folder as the checkout spells it; `.` is the project.
     pub path: String,
-    /// `module`, `folder` or `project`; the caller names the folders that are packages.
+    /// `module`, `folder`, `package` or `project`.
     pub level: String,
     pub median: String,
     /// The functions at each grade, in the order of the ladder from `F` to `AAA`.
     pub counts: Vec<u32>,
+    pub colour: Option<String>,
+    pub colour_from: Option<String>,
+    pub provisional: Option<bool>,
 }
 
 /// The grade of what was asked, and the scopes under it that an answer lists.
 #[napi(object)]
 pub struct ScopeGrades {
-    pub median: String,
+    /// Absent when the requested scopes hold no eligible grade.
+    pub median: Option<String>,
     pub counts: Vec<u32>,
     /// Under a target, the scopes below it, worst first; otherwise the asked scope and the level directly below it.
     /// bound: the `limit` the caller asked for
     pub scopes: Vec<ScopeGrade>,
     /// How many scopes are below the target; zero where none was asked.
     pub below: u32,
+    pub roles_read: Option<bool>,
+    pub fix_history_complete: Option<bool>,
+    pub provisional: Option<bool>,
 }
 
 /// One region of a function the record knows.
@@ -90,8 +102,9 @@ fn median(ranks: &mut [usize]) -> usize {
     ranks[(ranks.len() - 1) / 2]
 }
 
-fn parent(path: &str) -> &str {
-    path.rsplit_once('/').map_or(".", |(parent, _)| parent)
+/// The project's path on the scope boundary, where its directory is empty.
+fn scope_path(path: &str) -> &str {
+    if path.is_empty() { "." } else { path }
 }
 
 fn within(path: &str, scopes: &[String]) -> bool {
@@ -107,10 +120,18 @@ struct Node {
     /// The medians of the scopes directly below it.
     below: Vec<usize>,
     module: bool,
+    provisional: bool,
+    has_below_target: bool,
 }
 
 /// The grade of the scopes `files` build, each file with the ranks of its functions.
-pub fn grade_scopes(files: &HashMap<String, Vec<usize>>, scopes: &[String], levels: &Levels) -> ScopeGrades {
+pub(crate) fn grade_scopes(
+    files: &HashMap<String, Vec<usize>>,
+    scopes: &[String],
+    levels: &Levels,
+    policy: &Policy<'_>,
+    rules: &HashMap<&str, FilePolicy>,
+) -> ScopeGrades {
     let mut nodes: BTreeMap<String, Node> = BTreeMap::new();
     for (file, ranks) in files {
         if ranks.is_empty() {
@@ -121,15 +142,19 @@ pub fn grade_scopes(files: &HashMap<String, Vec<usize>>, scopes: &[String], leve
             counts[rank] += 1;
         }
         let at = median(&mut ranks.clone());
-        nodes.insert(file.clone(), Node { median: at, counts, below: Vec::new(), module: true });
+        let rule = &rules[file.as_str()];
+        let provisional = rule.provisional;
+        let has_below_target = !rule.flexible && levels.target.is_some_and(|target| counts[..target].iter().any(|&count| count > 0));
+        nodes.insert(file.clone(), Node { median: at, counts, below: Vec::new(), module: true, provisional, has_below_target });
         // Every folder up to the project holds the file, whose counts it adds.
         let mut folder = parent(file);
         loop {
-            let node = nodes.entry(folder.to_owned()).or_insert_with(|| Node { median: 0, counts: [0; 12], below: Vec::new(), module: false });
+            let node = nodes.entry(folder.to_owned()).or_insert_with(|| Node { median: 0, counts: [0; 12], below: Vec::new(), module: false, provisional: false, has_below_target: false });
+            node.provisional |= provisional;
             for (total, add) in node.counts.iter_mut().zip(counts) {
                 *total += add;
             }
-            if folder == "." {
+            if folder.is_empty() {
                 break;
             }
             folder = parent(folder);
@@ -139,30 +164,23 @@ pub fn grade_scopes(files: &HashMap<String, Vec<usize>>, scopes: &[String], leve
     let mut order: Vec<String> = nodes.keys().cloned().collect();
     order.sort_unstable_by(|a, b| depth(b).cmp(&depth(a)).then_with(|| code_unit(a, b)));
     for path in &order {
-        if !nodes[path].module {
-            let mut below = std::mem::take(&mut nodes.get_mut(path).unwrap().below);
-            let at = median(&mut below);
-            nodes.get_mut(path).unwrap().median = at;
+        let node = nodes.get_mut(path).unwrap();
+        if !node.module {
+            node.median = median(&mut std::mem::take(&mut node.below));
         }
-        if path != "." {
-            let (up, at) = (parent(path).to_owned(), nodes[path].median);
-            nodes.get_mut(&up).unwrap().below.push(at);
+        let (at, has_below_target) = (node.median, node.has_below_target);
+        if !path.is_empty() {
+            let up = nodes.get_mut(parent(path)).unwrap();
+            up.below.push(at);
+            up.has_below_target |= has_below_target;
         }
     }
-    let level = |path: &str, node: &Node| {
-        if node.module {
-            "module"
-        } else if path == "." {
-            "project"
-        } else {
-            "folder"
-        }
-    };
-    let said = |path: &str, node: &Node| ScopeGrade { path: path.to_owned(), level: level(path, node).to_owned(), median: GRADES[node.median].to_owned(), counts: node.counts.to_vec() };
     // What was asked: the one scope, or the median of the several.
-    let asked: Vec<&String> = nodes.keys().filter(|path| within(path, scopes) && scopes.iter().any(|scope| scope.trim_end_matches('/') == path.as_str())).collect();
+    let asked: Vec<&String> = nodes.keys().filter(|path| scopes.iter().any(|scope| scope.trim_end_matches('/') == scope_path(path))).collect();
     // A folder asked with its parent is already in the parent's answer.
-    let asked: Vec<&String> = asked.iter().copied().filter(|path| !asked.iter().any(|up| up != path && within(path, std::slice::from_ref(up)))).collect();
+    let asked: Vec<&String> = asked.iter().copied().filter(|path| {
+        !asked.iter().any(|up| up != path && (up.is_empty() || within(path, std::slice::from_ref(up))))
+    }).collect();
     let (root_median, root_counts) = {
         let mut ranks: Vec<usize> = asked.iter().map(|path| nodes[*path].median).collect();
         let mut counts = [0u32; 12];
@@ -171,24 +189,47 @@ pub fn grade_scopes(files: &HashMap<String, Vec<usize>>, scopes: &[String], leve
                 *total += add;
             }
         }
-        (if ranks.is_empty() { 0 } else { median(&mut ranks) }, counts)
+        ((!ranks.is_empty()).then(|| median(&mut ranks)), counts)
     };
-    let mut listed: Vec<(&String, &Node)> = match levels.target {
-        Some(target) => nodes.iter().filter(|(path, node)| within(path, scopes) && node.median < target).collect(),
-        None => nodes.iter().filter(|(path, _)| asked.contains(path) || (within(path, scopes) && asked.iter().any(|one| parent(path) == one.as_str()))).collect(),
-    };
-    listed.sort_unstable_by(|a, b| a.1.median.cmp(&b.1.median).then_with(|| code_unit(a.0, b.0)));
+    let mut listed: Vec<_> = nodes.iter().filter_map(|(path, node)| {
+        let shown = scope_path(path);
+        let (level, colour) = policy.scope(path, node.module, rules);
+        let include = match levels.target {
+            Some(target) => node.median < target && node.has_below_target && within(shown, scopes) && !colour.is_some_and(|one| one.value == Colour::Flexible),
+            None => asked.contains(&path) || (within(shown, scopes) && asked.iter().any(|one| parent(path) == one.as_str())),
+        };
+        include.then_some((shown, node, colour, level))
+    }).collect();
+    listed.sort_unstable_by(|a, b| {
+        let priority = |one: Option<Colour>| one.map_or(2, |colour| colour as u8);
+        let order = match (levels.target, a.2, b.2) {
+            (Some(_), None, None) | (None, _, _) => a.1.median.cmp(&b.1.median),
+            _ => priority(a.2.map(|one| one.value)).cmp(&priority(b.2.map(|one| one.value))),
+        };
+        order.then_with(|| code_unit(a.0, b.0))
+    });
     let below = if levels.target.is_some() { listed.len() as u32 } else { 0 };
     ScopeGrades {
-        median: GRADES[root_median].to_owned(),
+        median: root_median.map(|rank| GRADES[rank].to_owned()),
         counts: root_counts.to_vec(),
-        scopes: listed.into_iter().take(levels.limit).map(|(path, node)| said(path, node)).collect(),
+        scopes: listed.into_iter().take(levels.limit).map(|(path, node, colour, level)| ScopeGrade {
+            path: path.to_owned(),
+            level: level.to_owned(),
+            median: GRADES[node.median].to_owned(),
+            counts: node.counts.to_vec(),
+            colour: colour.map(|one| one.value.word().to_owned()),
+            colour_from: colour.map(|one| one.from().to_owned()),
+            provisional: node.provisional.then_some(true),
+        }).collect(),
         below,
+        roles_read: policy.roles_read(),
+        fix_history_complete: policy.history_complete(),
+        provisional: asked.iter().any(|path| nodes[*path].provisional).then_some(true),
     }
 }
 
 fn depth(path: &str) -> usize {
-    if path == "." { 0 } else { path.matches('/').count() + 1 }
+    if path.is_empty() { 0 } else { path.matches('/').count() + 1 }
 }
 
 /// One source region of a module as one record reads it, for the walk that gives each to the function around it.

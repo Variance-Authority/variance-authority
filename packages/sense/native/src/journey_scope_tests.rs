@@ -42,7 +42,7 @@ fn record_with(tests: &[Test], modules: &[(&str, Vec<(&str, &str, u32, u32, Vec<
 }
 
 fn ask(records: Vec<String>, scopes: &[&str], rows: u32) -> ScopeAsk {
-    ScopeAsk { records, scopes: scopes.iter().map(|one| (*one).to_owned()).collect(), test_file: None, test_name: None, rows, limit: 1, storied: vec!["t.test.ts\0one".to_owned()], judged: vec![], target: None }
+    ScopeAsk { records, scopes: scopes.iter().map(|one| (*one).to_owned()).collect(), test_file: None, test_name: None, rows, limit: 1, storied: vec!["t.test.ts\0one".to_owned()], judged: vec![], target: None, policy: None }
 }
 
 /// What the cases of `file`, or its case `name`, entered.
@@ -259,7 +259,7 @@ fn graded() -> String {
 }
 
 fn grade_of(read: &ScopeRead, name: &str) -> String {
-    read.rows.iter().find(|row| row.name == name).map(|row| row.grade.clone()).unwrap()
+    read.rows.iter().find(|row| row.name == name).and_then(|row| row.grade.clone()).unwrap()
 }
 
 #[test]
@@ -278,7 +278,7 @@ fn a_function_is_graded_by_the_regions_a_case_entered_and_a_scope_by_the_median_
     assert_eq!(counts("src/b.ts"), ("module".to_owned(), "F".to_owned(), vec![1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
     // Two modules, medians D and F: between two middle grades the lower one counts.
     assert_eq!(counts("src"), ("folder".to_owned(), "F".to_owned(), vec![2, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0]));
-    assert_eq!((read.grades.median.as_str(), read.grades.counts.iter().sum::<u32>()), ("F", 6));
+    assert_eq!((read.grades.median.as_deref(), read.grades.counts.iter().sum::<u32>()), (Some("F"), 6));
 }
 
 #[test]
@@ -289,7 +289,7 @@ fn a_target_lists_only_the_scopes_below_it_worst_first_and_each_function_names_i
     std::fs::remove_file(file).unwrap();
 
     assert_eq!(target.grades.scopes.iter().map(|one| one.path.as_str()).collect::<Vec<_>>(), [".", "src", "src/b.ts"]);
-    let next = |name: &str| rows.rows.iter().find(|row| row.name == name).map(|row| (row.next.clone(), row.missing.iter().map(|one| one.start_line).collect::<Vec<_>>())).unwrap();
+    let next = |name: &str| rows.rows.iter().find(|row| row.name == name).map(|row| (row.next.clone().unwrap(), row.missing.as_ref().unwrap().iter().map(|one| one.start_line).collect::<Vec<_>>())).unwrap();
     assert_eq!(next("idle"), ("enter".to_owned(), vec![]));
     assert_eq!(next("touched"), ("half".to_owned(), vec![8, 10]));
     assert_eq!(next("halved"), ("every".to_owned(), vec![26]));

@@ -25,7 +25,7 @@ import {
 } from '@variance-authority/raster';
 import { orAbsent } from './absent.js';
 import { claim, placedForIn, placedForOf, refuseOccupied, type Claims, type PlacedFor } from './claims.js';
-import { anyWidthOf, held } from './held.js';
+import { anyWidthOf, held, holdsAny } from './held.js';
 import { legacyHolders, partitionsOf } from './legacy.js';
 import { refuseAPointerRecord } from './lfs-pointer.js';
 import { familyOf, identities, nearness } from './line.js';
@@ -369,6 +369,8 @@ export function createDurableStore(root: string, options: DurableStoreOptions = 
       const widened = atAnyWidth.length === 0 ? undefined : anyWidthOf(template, engine, atAnyWidth);
       return held(recordRoot, { template, engine, digest, planned, ...(widened === undefined ? {} : { widened }) });
     },
+
+    holdsAny: () => holdsAny(recordRoot),
 
     // A durable store is also a render cache: an unchanged document under an
     // unchanged identity has an image already. Wrapped, so an unreadable entry
