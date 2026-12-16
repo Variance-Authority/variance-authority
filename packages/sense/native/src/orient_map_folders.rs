@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use napi_derive::napi;
 
+use crate::orient_map_pages::layers_of;
 use crate::orient_map_roles_ask::{counted, OrientRoleCount};
 use crate::package_owners::{nearest, parent};
 
@@ -113,12 +114,11 @@ fn layered(takes: &[BTreeMap<usize, u32>]) -> Vec<u32> {
         left.remove(&at);
         if end { last.push(at) } else { first.push(at) }
     }
-    let mut layers = vec![0; takes.len()];
-    // A node not yet given a layer is one an import points back to.
-    for at in last.into_iter().chain(first.into_iter().rev()) {
-        layers[at] = 1 + takes[at].keys().map(|&to| layers[to]).max().unwrap_or(0);
+    let mut place = vec![0; takes.len()];
+    for (at, node) in first.into_iter().chain(last.into_iter().rev()).enumerate() {
+        place[node] = at;
     }
-    layers
+    layers_of(&takes.iter().enumerate().map(|(from, to)| to.keys().copied().filter(|&to| place[to] > place[from]).collect()).collect::<Vec<_>>())
 }
 
 /// `path` as read from `directory`, which holds it; the root is `''` or `.`.

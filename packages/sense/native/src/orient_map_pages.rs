@@ -60,11 +60,18 @@ pub(crate) struct Page {
 
 /// Each package's dependency layer, and how many layers there are.
 pub(crate) fn layers(read: &Read) -> (Vec<u32>, u32) {
-    let n = read.packages.len();
-    let mut next: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut next: Vec<Vec<usize>> = vec![Vec::new(); read.packages.len()];
     for &(a, b, _) in &read.edges {
         next[a as usize].push(b as usize);
     }
+    let layers = layers_of(&next);
+    let count = layers.iter().copied().max().unwrap_or(0);
+    (layers, count)
+}
+
+/// The layer of each node, given the nodes it takes.
+pub(crate) fn layers_of(next: &[Vec<usize>]) -> Vec<u32> {
+    let n = next.len();
     // Tarjan, without recursion; a component closes after everything it takes.
     let (mut index, mut low) = (vec![usize::MAX; n], vec![0usize; n]);
     let (mut on, mut stack, mut counter) = (vec![false; n], Vec::new(), 0usize);
@@ -123,9 +130,7 @@ pub(crate) fn layers(read: &Read) -> (Vec<u32>, u32) {
             }
         }
     }
-    let layers: Vec<u32> = component.iter().map(|&c| layer_of[c]).collect();
-    let count = layers.iter().copied().max().unwrap_or(0);
-    (layers, count)
+    component.iter().map(|&c| layer_of[c]).collect()
 }
 
 /// Each area's edges, by position in `edges`, in order: those with an end
