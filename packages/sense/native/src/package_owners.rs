@@ -42,11 +42,9 @@ pub(crate) struct Package {
     pub offers: Vec<String>,
 }
 
-impl Package {
-    /// Whether its manifest gives no name (`Manifest::unnamed`).
-    fn by_folder(&self) -> bool {
-        self.name == "." || self.name.starts_with("./")
-    }
+/// Whether `name` is a package's folder, its manifest giving none (`Manifest::unnamed`).
+pub(crate) fn by_folder(name: &str) -> bool {
+    name == "." || name.starts_with("./")
 }
 
 pub(crate) struct Owners<'a> {
@@ -92,7 +90,8 @@ impl Manifest {
     /// specifier asks for. A manifest under another directory that neither
     /// runs a script, depends on anything nor holds workspaces only says how
     /// the files beside it load (`{"type": "module"}`), so it is no package.
-    /// Read off `bytes` again: `Manifest` holds no field that only one without a name is asked for.
+    /// Read off `bytes` again: a field written twice fails a struct that names
+    /// it, so `scripts` in `Manifest` would lose a named package that repeats it.
     fn unnamed(directory: &str, bytes: &[u8]) -> Option<String> {
         if directory.is_empty() {
             return Some(".".to_owned());
@@ -189,7 +188,7 @@ pub(crate) fn read_manifests<T: Send>(root: &std::path::Path, paths: &[String], 
 pub(crate) fn per_directory(mut named: Vec<Package>) -> Vec<Package> {
     named.dedup_by(|later, first| {
         let same = later.directory == first.directory;
-        if same && first.by_folder() && !later.by_folder() {
+        if same && by_folder(&first.name) && !by_folder(&later.name) {
             std::mem::swap(later, first);
         }
         same

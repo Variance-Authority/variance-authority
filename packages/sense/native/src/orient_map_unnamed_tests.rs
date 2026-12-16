@@ -80,7 +80,7 @@ fn a_module_a_pom_names_keeps_its_name_beside_a_manifest_that_gives_none() {
 }
 
 #[test]
-fn a_manifest_that_writes_one_field_twice_is_read_as_npm_reads_it() {
+fn a_manifest_that_writes_its_scripts_twice_is_read_as_npm_reads_it() {
     let manifests = [("kit/package.json", r#"{"name": "@t/kit", "scripts": {}, "scripts": {"dev": "vite"}}"#), ("app/package.json", r#"{"scripts": {}, "scripts": {"dev": "vite"}}"#)];
     let files = ["kit/index.ts", "app/index.ts"];
     let (_fixture, _, index) = checkout("twice", &manifests, &files);

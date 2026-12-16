@@ -33,7 +33,7 @@ pub(crate) struct Signals {
 /// A package's name as words: no ` (directory)`, no scope, lower case. A name
 /// made of its folder (`package_owners.rs`) has none: where it sits is a signal of its own.
 fn raw(name: &str) -> Vec<String> {
-    if name == "." || name.starts_with("./") {
+    if crate::package_owners::by_folder(name) {
         return Vec::new();
     }
     let name = name.find(" (").filter(|_| name.ends_with(')')).map_or(name, |at| &name[..at]);
