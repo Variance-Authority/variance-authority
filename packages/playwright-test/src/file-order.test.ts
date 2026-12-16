@@ -47,4 +47,12 @@ describe('the order Playwright starts a project\'s files in', () => {
 
     expect(one.order()).toEqual(['c.spec.ts', 'a.spec.ts', 'b.spec.ts']);
   });
+
+  it('reads no record when no project runs two files, so there is nothing to order', async () => {
+    const one = projectOf(['a.spec.ts']);
+
+    await orderFiles(new Map([[one.project, one.files]]), root, { times: () => Promise.reject(new Error('read')), workers: 1 });
+
+    expect(one.order()).toEqual(['a.spec.ts']);
+  });
 });
