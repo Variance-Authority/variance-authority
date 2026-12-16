@@ -95,6 +95,15 @@ fn counts_the_names_a_directorys_files_declare() {
 }
 
 #[test]
+fn names_each_word_of_the_request_once_however_many_of_its_stems_an_area_holds() {
+    // `selectSuite` is cut into `select` and `suit`, and the area holds both.
+    let paths = owned(&["tools/select/suite.ts", "tools/choose.ts", "ui/index.ts"]);
+    let areas = ranked("how does selectSuite choose test files", &paths, &DeclaredWords::default(), 2);
+
+    assert_eq!(path_words(&areas), vec![("tools", vec!["selectsuite", "choose"])]);
+}
+
+#[test]
 fn weighs_a_word_the_same_in_an_area_however_many_other_words_it_holds() {
     let paths = [files_under("alpha", &["restart.ts", "other.ts"]), files_under("beta", &["restart.ts", "other.ts"])].concat();
     // `alpha`'s files declare many names: more subjects, not fewer words for `restart`.
@@ -192,7 +201,8 @@ fn ranks_the_generated_trees_as_recorded() {
     // The trees and requests were written by `rankedAreas` in
     // `packages/help/src/tools/classify-areas.ts` at 6356fad4e, before it was
     // removed; the areas were recorded again when an area's length stopped
-    // discounting its words.
+    // discounting its words, and their words when a word cut into several
+    // stems was named once.
     let cases: Vec<Golden> = serde_json::from_str(include_str!("classify_areas_golden.json")).expect("the golden cases read");
     assert!(!cases.is_empty());
     for (at, case) in cases.iter().enumerate() {
