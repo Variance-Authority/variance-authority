@@ -35,6 +35,9 @@ export const onePackage = (): Promise<string> =>
     'lib/b.ts': "import { a } from '../src/a.js';\nexport const b = () => a();\n",
   });
 
+/** A repository in which no manifest names a package. */
+export const noPackage = (): Promise<string> => mapped({ 'src/a.ts': 'export const a = () => 1;\n' });
+
 async function mapped(files: Readonly<Record<string, string>>): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), 'va-view-map-'));
   for (const [file, value] of Object.entries(files)) {

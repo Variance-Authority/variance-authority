@@ -11,7 +11,7 @@ import { cacheRootFor, commitRunsFile, decodeTestCoverage, encodeTestCoverage, r
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { OperatorError } from '../exit.js';
 import { viewOutput } from './view-command.js';
-import { mappedWorkspace } from './view-map.fixture.js';
+import { mappedWorkspace, noPackage } from './view-map.fixture.js';
 
 /** What `variance view` writes and prints: one file at a fixed place, carrying the record whole. */
 
@@ -65,6 +65,10 @@ describe('variance view', () => {
   it('refuses, naming where it looked, when nothing is recorded', async () => {
     await expect(viewOutput({ command: 'view' }, root)).rejects.toThrow(OperatorError);
     await expect(viewOutput({ command: 'view' }, root)).rejects.toThrow(/^view: nothing is recorded at .*, and no code map is kept for this checkout; `variance index` makes one$/u);
+  });
+
+  it('refuses, saying there are no packages to draw, when nothing is recorded and no manifest names one', async () => {
+    await expect(viewOutput({ command: 'view' }, await noPackage())).rejects.toThrow(/^view: nothing is recorded at .*, and there are no packages to draw: /u);
   });
 
   it('writes the Map alone when a checkout has a source index and no record, and refuses a suite asked for by name', async () => {

@@ -1,6 +1,7 @@
 // compass: variance-authority.reach.crossings
 import { describe, expect, it } from 'vitest';
 import { colourings, placed } from './view-map-colour.js';
+import { mapPane } from './view-map-pane.js';
 import { MOST, pictureOf, type DrawnMap, type MapPackage } from './view-map.js';
 
 const packageAt = (name: string, layer: number, area: string, takes: readonly string[] = []): MapPackage => ({ package: name, directory: `packages/${name}`, layer, takes, area });
@@ -30,6 +31,17 @@ describe('colour by area', () => {
     expect(buckets.map(({ name }) => name)).toEqual(['1 n1', '2 n2', 'no area']);
     expect(new Set(buckets.map(({ colour }) => colour)).size).toBe(3);
     expect(picture.boxes.map((box) => [box.name, buckets[of(box)[0]!.bucket]!.name])).toEqual([['a', '1 n1'], ['b', '2 n2'], ['loose', 'no area']]);
+  });
+});
+
+describe('what the Map says above its picture', () => {
+  it('is why there is no picture, where the map could not be read', () => {
+    expect(mapPane({ unread: 'the code map could not be read: cut short' }, undefined).tab.facts()).toEqual([['map', 'the code map could not be read: cut short']]);
+  });
+
+  it('is that the map is out of date, once the source index has moved', () => {
+    const named = (current: boolean) => mapPane({ ...drawn([packageAt('a', 1, '1')]), current }, undefined).tab.facts().map(([name]) => name);
+    expect([named(true), named(false)]).toEqual([['tests'], ['out of date', 'tests']]);
   });
 });
 
