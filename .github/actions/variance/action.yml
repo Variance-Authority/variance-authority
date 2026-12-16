@@ -521,9 +521,22 @@ runs:
         git show "$VARIANCE_BASE:./$VARIANCE_CONFIG" > "$before" || say unknown
         # shellcheck disable=SC2086
         carried=$($VARIANCE_COMMAND carry restore --config "$before" --format github) || say unknown
-        # `carry` prints the two as one block: the paths between delimiters, then the key.
-        block="baselines-path<<VARIANCE_CARRY_END"$'\n'"$VARIANCE_PATH"$'\n'"VARIANCE_CARRY_END"$'\n'"baselines-key=$VARIANCE_KEY"$'\n'
-        [[ "$carried"$'\n' == *"$block"* ]] || say none
+        # Step outputs as GitHub spells them, `name=value` or `name<<END`, so the
+        # values are compared by name and not by how `carry` lays them out.
+        same=$(node -e '
+          const out = {}, lines = require("node:fs").readFileSync(0, "utf8").split("\n");
+          for (let at = 0; at < lines.length; at += 1) {
+            const [, name, kind, rest] = /^([\w-]+)(=|<<)(.*)$/.exec(lines[at]) ?? [];
+            if (name === undefined) continue;
+            if (kind === "=") { out[name] = rest; continue; }
+            const end = lines.indexOf(rest, at + 1);
+            out[name] = lines.slice(at + 1, end).join("\n");
+            at = end;
+          }
+          const { VARIANCE_KEY, VARIANCE_PATH } = process.env;
+          console.log(out["baselines-key"] === VARIANCE_KEY && out["baselines-path"] === VARIANCE_PATH);
+        ' <<< "$carried") || say unknown
+        [ "$same" = true ] || say none
         if [ "$empty" != true ]; then
           echo "the report does not say whether the store held anything: this CLI is older than the action, or the store could not be listed"
           say unknown
