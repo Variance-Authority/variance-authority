@@ -32,7 +32,7 @@ use crate::order::code_unit;
 
 use super::case_layer_before::before_run;
 use super::case_layer_landing::{cut_alike, landed_through, Edit};
-use super::case_layer_lines::LaidLines;
+use super::case_layer_lines::{CaseRows, LaidCases};
 use super::case_layer_modules::{Laid, Layer, Over, Recorded};
 use super::case_layer_sets::{Pool, Translation, EMPTY};
 
@@ -223,7 +223,7 @@ pub(crate) fn layer(previous: Option<&[u8]>, fresh: &[u8], files: &Files, base: 
     // Every case this run ran crossed the recorded text or was seen not to.
     let ran = sets.of(cases.run_at.iter().map(|at| *at as u32));
     let mut from_run = Translation::from(pool_of(&run), cases.run_at.iter().map(|at| *at as i64).collect());
-    let lines = LaidLines::open(&held.lines, &run.lines, &cases.held_at, &cases.run_at, count)?;
+    let lines = LaidCases::open(&held, Some(&run), &cases.held_at, &cases.run_at, count)?;
     let mut layer = Layer { sets, from_held: Translation::from(pool_of(&held), cases.held_at.clone()), lines, ran };
     let run_modules = run_rows(&run);
     // The before layer reads only the two indexes and the run's files, so it is
@@ -238,9 +238,7 @@ pub(crate) fn layer(previous: Option<&[u8]>, fresh: &[u8], files: &Files, base: 
             let Some(at) = recorded else {
                 let row = row.expect("a union entry names a side");
                 if let Some(kept) = layer.carried_row(&held.modules[row], &held_cuts[row], false)? {
-                    if let Some(lines) = layer.lines.as_mut() {
-                        lines.carried(laid.len() as u32, row as u32);
-                    }
+                    layer.lines.carried(laid.len() as u32, row as u32);
                     laid.push(kept);
                 }
                 continue;
@@ -264,7 +262,7 @@ pub(crate) fn layer(previous: Option<&[u8]>, fresh: &[u8], files: &Files, base: 
             Case::Run(at) => run.tests[*at].id.clone(),
         });
         let ids: Vec<String> = ids.collect();
-        let lines = layer.lines.take().map(|lines| lines.finish(&layer.sets)).transpose()?;
+        let lines = layer.lines.finish(&layer.sets)?;
         let owned = held_cuts.iter().any(|cut| cut.owners.is_some());
         let merged = write(&held, Some(&run), &cases.order, &laid, layer.sets, lines, owned)?;
         let (before, unlined) = match cutting {
@@ -395,16 +393,14 @@ pub(crate) fn follow_cuts(bytes: &[u8], cuts: &[RowCut], edit: &dyn Fn(&str) -> 
     }
     let cases = layered_cases(&held, &[], |_| false)?;
     let count = cases.order.len();
-    let lines = LaidLines::open(&held.lines, &[], &cases.held_at, &[], count)?;
+    let lines = LaidCases::open(&held, None, &cases.held_at, &[], count)?;
     let mut layer = Layer { sets: Translation::new(count), from_held: Translation::from(pool_of(&held), cases.held_at.clone()), lines, ran: EMPTY };
     let mut laid: Vec<Laid> = Vec::new();
     for row in rows {
         let module = &held.modules[row];
         let Some(cut) = onto.get(&row) else {
             if let Some(kept) = layer.carried_row(module, &held_cuts[row], false)? {
-                if let Some(lines) = layer.lines.as_mut() {
-                    lines.carried(laid.len() as u32, row as u32);
-                }
+                layer.lines.carried(laid.len() as u32, row as u32);
                 laid.push(kept);
             }
             continue;
@@ -425,7 +421,7 @@ pub(crate) fn follow_cuts(bytes: &[u8], cuts: &[RowCut], edit: &dyn Fn(&str) -> 
             laid.push(followed);
         }
     }
-    let lines = layer.lines.take().map(|lines| lines.finish(&layer.sets)).transpose()?;
+    let lines = layer.lines.finish(&layer.sets)?;
     let owned = held_cuts.iter().any(|cut| cut.owners.is_some());
     write(&held, None, &cases.order, &laid, layer.sets, lines, owned).map(Some)
 }
@@ -433,9 +429,9 @@ pub(crate) fn follow_cuts(bytes: &[u8], cuts: &[RowCut], edit: &dyn Fn(&str) -> 
 /// The output written: each case as its side held it, without the runner and
 /// project a layered index does not carry, and every module as laid.
 /// `held_owned` says the held index names its regions' owners.
-pub(crate) fn write(held: &Shard, run: Option<&Shard>, order: &[Case], laid: &[Laid], sets: Translation, lines: Option<Vec<Vec<u8>>>, held_owned: bool) -> Result<Vec<u8>, String> {
+pub(crate) fn write(held: &Shard, run: Option<&Shard>, order: &[Case], laid: &[Laid], sets: Translation, rows: CaseRows, held_owned: bool) -> Result<Vec<u8>, String> {
     let mut tests = Vec::with_capacity(order.len());
-    let mut extras = CaseExtras { durations: Vec::new(), limits: Vec::new(), times: Vec::new(), lines: lines.unwrap_or_default(), always_timed: true };
+    let mut extras = CaseExtras { durations: Vec::new(), limits: Vec::new(), times: Vec::new(), lines: rows.lines, visits: rows.visits, always_timed: true };
     for case in order {
         let (shard, at) = match case {
             Case::Held(row) => (held, *row),

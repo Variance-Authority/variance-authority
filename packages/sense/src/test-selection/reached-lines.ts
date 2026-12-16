@@ -53,13 +53,25 @@ export function linesOverIndex(
   modules: readonly IndexedModule[],
 ): readonly (CaseLines | undefined)[] {
   const reached = cases.map((lines) => (lines === undefined ? undefined : reachedAt(lines)));
-  const builders = reached.map((lines) => (lines === undefined ? undefined : new CaseLinesBuilder()));
+  return valuesOverIndex(cases, modules, (test, id, ordinal) => {
+    const line = reached[test]?.get(id)?.get(ordinal);
+    return lineValue(line?.line ?? 0, line === undefined || line.ambient);
+  });
+}
+
+/**
+ * One value for every region each case crossed, as `valueOf` gives it, laid as
+ * `case-lines.ts` stores values; `undefined` for a case `cases` holds none of.
+ */
+export function valuesOverIndex(
+  cases: readonly unknown[],
+  modules: readonly IndexedModule[],
+  valueOf: (test: number, id: ModuleId, ordinal: number) => number,
+): readonly (CaseLines | undefined)[] {
+  const builders = cases.map((held) => (held === undefined ? undefined : new CaseLinesBuilder()));
   for (const [place, { id, ordinals, blocks }] of modules.entries()) {
     for (const [block, { crossings }] of blocks.entries()) {
-      for (const { test } of crossings) {
-        const line = reached[test]?.get(id)?.get(ordinals[block]!);
-        builders[test]?.add(place, block, lineValue(line?.line ?? 0, line === undefined || line.ambient));
-      }
+      for (const { test } of crossings) builders[test]?.add(place, block, valueOf(test, id, ordinals[block]!));
     }
   }
   return builders.map((builder) => builder?.finish());

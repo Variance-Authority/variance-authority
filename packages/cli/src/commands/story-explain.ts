@@ -119,6 +119,15 @@ export function formatExplained(explained: Explained, format: 'text' | 'json'): 
     text.push('', `  no line recorded: ${explained.unlined.length} ${explained.unlined.length === 1 ? 'region' : 'regions'}`);
     regions(explained.unlinedDeclarations, '    ');
   }
+  if (explained.paths !== undefined) text.push('', explained.paths.length === 0 ? '  no page path visited' : '  page paths in the order visited, with the regions that ran on each');
+  for (const { path, declarations } of explained.paths ?? []) {
+    text.push(`    ${path}`);
+    regions(declarations, '      ');
+  }
+  if (explained.pathless !== undefined && explained.pathless.regions.length > 0) {
+    text.push('    no page path known');
+    regions(explained.pathless.declarations, '      ');
+  }
   return `${text.join('\n')}\n`;
 }
 

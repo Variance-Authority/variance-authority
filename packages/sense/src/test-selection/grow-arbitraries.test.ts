@@ -2,7 +2,8 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import storyHanded from '../instrument/story-handed.cjs';
 import { arbitraryOf } from './grow-arbitraries.js';
-import { classOf, valuesOf, type ParameterGuard } from './grow-values.js';
+import { classOf } from './grow-values-classes.js';
+import { valuesOf, type ParameterGuard } from './grow-values.js';
 
 /** The arbitrary's source text, run against fast-check as an agent's test would. */
 function generator(source: string): fc.Arbitrary<unknown> {

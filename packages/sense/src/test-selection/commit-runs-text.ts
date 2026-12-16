@@ -6,11 +6,12 @@
 
 // compass: variance-authority.reach
 
-import type { CommitRuns } from './commit-runs.js';
+import type { CommitRuns, StandingEntry } from './commit-runs.js';
 import { keptInstallOf } from './kept-install.js';
 import { keptTextsOf } from './kept-texts.js';
 import { whatLanded, type Landing } from './landings.js';
 import { machineOf } from './machine.js';
+import { recordDigest } from './record-base.js';
 
 type Fields = { readonly [field: string]: unknown };
 
@@ -68,8 +69,9 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
   // An install, texts or a machine that are not one are left out, where they
   // stand and on a landing: an install not known compares from the record's
   // commit, which runs more and skips nothing, and texts not known say so.
+  const storySnapshot = typeof parsed.storySnapshot === 'string' ? parsed.storySnapshot : undefined;
   const known = (of: Fields): Fields => {
-    const { installed, texts, machine, ...rest } = of;
+    const { installed, texts, machine, storyRun, ...rest } = of;
     const install = keptInstallOf(installed);
     const ranOver = keptTextsOf(texts);
     const ranOn = machineOf(machine);
@@ -78,6 +80,7 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
       ...(install === undefined ? {} : { installed: install }),
       ...(ranOver === undefined ? {} : { texts: ranOver }),
       ...(ranOn === undefined ? {} : { machine: ranOn }),
+      ...(storySnapshot !== undefined && typeof storyRun === 'string' && storyRun !== '' ? { storyRun } : {}),
     };
   };
   return {
@@ -87,6 +90,7 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
     runs: parsed.runs,
     ...(standing === undefined ? {} : { standing: (stands as Fields[]).map(known) }),
     landings: (landings as Fields[]).map(known),
+    ...(storySnapshot === undefined ? {} : { storySnapshot }),
   } as unknown as CommitRuns;
 }
 
@@ -107,4 +111,17 @@ function listsLanded(files: readonly unknown[], landings: readonly Landing[]): b
  */
 export function commitRunsText(record: CommitRuns): string {
   return `${JSON.stringify({ ...record, files: whatLanded(record.landings).files }, null, 2)}\n`;
+}
+
+/** The runs record after its snapshot and the cases it placed can no longer be paired. */
+export function withoutStoryRuns({ storySnapshot: _, landings, standing, ...record }: CommitRuns): CommitRuns {
+  const without = <At extends Pick<StandingEntry, 'storyRun'>>({ storyRun: _storyRun, ...at }: At): Omit<At, 'storyRun'> => at;
+  return { ...record, landings: landings.map(without), ...(standing === undefined ? {} : { standing: standing.map(without) }) };
+}
+
+/** A run may carry story provenance forward only from the snapshot it actually layered over. */
+export function storyRunsOver(record: CommitRuns | undefined, over: Uint8Array | string | undefined): CommitRuns | undefined {
+  if (record?.storySnapshot === undefined) return record;
+  const digest = typeof over === 'string' || over === undefined ? over : recordDigest(over);
+  return record.storySnapshot === digest ? record : withoutStoryRuns(record);
 }

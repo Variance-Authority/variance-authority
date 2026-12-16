@@ -8,7 +8,7 @@
  * so a test missing from it and a test selected for nothing both fail.
  */
 
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { caseSectionsAt } from '../case-record.js';
@@ -16,6 +16,7 @@ import { keepRecord, type Compare } from './carry-comparison.js';
 import { caseOf, commit, flagged, held, noted, owed, runElsewhere, runTests, selected, touching, walking, type Walk } from './carry-contract.js';
 import type { Ran, Stood } from './carry-ran.js';
 import { renamedSubject, type Since } from './carry-since.js';
+import type { Paths } from './carry-visits.js';
 
 export const A = 'test/a.test.ts';
 export const B = 'test/b.test.ts';
@@ -79,6 +80,29 @@ export async function commentThenRunElsewhere(ask: Ask): Promise<void> {
     check(walk, 'owed after the comment', await owed(walk), []);
     check(walk, 'an edit in the first effect', await ask(walk, touching(walk.text, 'first')), [A]);
     check(walk, 'an edit in the second effect', await ask(walk, touching(walk.text, 'second')), [B]);
+  });
+}
+
+/**
+ * The page paths of two tests, each on a path of its own for every label it
+ * hits, over a cut that lacks the first of two callbacks, a comment inside the
+ * second and a run of other tests. A region keeps the paths it ran on at the
+ * lines it stands at now; one a test holds only by inheritance ran on no path
+ * that is known, as {@link lackedCallbackThenComment} says which are.
+ */
+export async function pathsThenRunElsewhere(paths: (walk: Walk, test: string) => Promise<Paths | null>): Promise<void> {
+  await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
+    await runTests(walk, [A, B]);
+    await commit(walk, effects({ note: true }), 'a comment');
+    await runElsewhere(walk);
+    check(walk, 'the paths of A', await paths(walk, A), { '/top': ['top'], '/outer': ['top', 'outer'], '/first': ['top', 'outer', 'first'], '': [] });
+    check(walk, 'the paths of B', await paths(walk, B), { '/top': ['top'], '/outer': ['top', 'outer'], '/second': ['top', 'outer', 'second'], '': [] });
+  });
+  await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
+    await runTests(walk, [A, B], { lacks: ['first'] });
+    await commit(walk, effects({ note: true }), 'a comment inside the second effect');
+    await runElsewhere(walk);
+    check(walk, 'the paths of A', await paths(walk, A), { '/top': ['top'], '/outer': ['top', 'outer'], '/first': ['top', 'outer'], '': ['first', 'second'] });
   });
 }
 
@@ -221,18 +245,26 @@ export async function importEditedThenRunElsewhere(compare: Compare): Promise<vo
 export async function lastRunAfterCarry(ask: Ask, scope: (walk: Walk) => Promise<readonly string[]>): Promise<void> {
   // Defer the reader so the fault-injection harness installs its edit-reading mock before the landing loads.
   const { lastCaseRunOf } = await import('../case-last-run.js');
+  const { recordDigest } = await import('../record-base.js');
+  const { readCommitRuns } = await import('../commit-runs.js');
+  const { storyRunsOver } = await import('../commit-runs-text.js');
+  const { storyRunFor, testPlaces } = await import('../test-places.js');
   await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
-    await runTests(walk, [B, A]);
+    await runTests(walk, [B, A], { storyRun: 'original' });
     const first = caseSectionsAt(walk.coverageFile);
     check(walk, 'compact last-run membership', Array.isArray(JSON.parse(Buffer.from(first.last!).toString()).cases), false);
     const before = walk.head;
     await commit(walk, effects({ note: true }), 'a comment before a partial run');
     await runElsewhere(walk);
-    await runTests(walk, [A]);
+    await runTests(walk, [A], { storyRun: 'rerun' });
     check(walk, 'the before commit survives the carry', lastCaseRunOf(caseSectionsAt(walk.coverageFile))?.before, before);
     check(walk, 'the first effect still selects only its observer', await ask(walk, touching(walk.text, 'first')), [A]);
     check(walk, 'the carried effect keeps its observer', await ask(walk, touching(walk.text, 'second')), [B]);
     check(walk, 'only the last run owns the scope', await scope(walk), [caseOf(A)]);
+    const digest = recordDigest(await readFile(walk.coverageFile));
+    const runs = storyRunsOver(await readCommitRuns(walk.coverageFile), digest);
+    const { places } = testPlaces({ commit: walk.head, runs, tests: [A, B] });
+    check(walk, 'cycles of the rerun and carried case', [A, B].map((file) => storyRunFor(places.get(file), { file, id: caseOf(file), name: 'runs' })), ['rerun', 'original']);
   });
 }
 

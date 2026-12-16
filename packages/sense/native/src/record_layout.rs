@@ -134,6 +134,9 @@ pub struct Cases {
     /// Each case's statement times, a blob of one row a case, as `case_times` lays it.
     pub times: String,
     pub times_offsets: String,
+    /// Each case's visits, a blob of one row a case, as `case_visits` reads it.
+    pub visits: String,
+    pub visits_offsets: String,
 }
 
 pub static LAYOUT: LazyLock<Layout> = LazyLock::new(|| {

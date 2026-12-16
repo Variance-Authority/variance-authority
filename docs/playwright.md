@@ -71,6 +71,14 @@ statement of the spec opens what the page did next, and a navigation marks
 where the next document starts. [Test stories](test-stories.md) shows how to
 read one and compare two.
 
+### See which pages a test visited
+
+`variance story --name <test>`, with no story recorded, lists the page paths the
+test visited, in order, with the code that ran while the page was on each.
+[Record which page paths a case
+visited](../packages/playwright-test/README.md#record-which-page-paths-a-case-visited)
+says what a path keeps.
+
 ### Ask which tests cover a line
 
 `variance covering --file src/cart.ts --line 40` names the Playwright tests

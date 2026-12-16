@@ -35,7 +35,6 @@ import { fileURLToPath } from 'node:url';
 import { cadence } from '../instrument/cadence.js';
 import type { InstrumentMode, ModuleId } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
-import { askedForStories } from '../story/directory.js';
 import storyFormat from '../story/format.cjs';
 import caseOwner from './case-owner.cjs';
 import { captureModule, placeModule } from './captured-modules.js';
@@ -50,7 +49,8 @@ import { repositoryRoot } from './repository-root.js';
 import { reportedDuration } from './reported-time.js';
 import { finishedCase } from './case-durations.js';
 import { foldRun } from './selection-fold.js';
-import { newRun } from './selection-run.js';
+import storyRuns from './story-run.cjs';
+import { newRun, prepareStoryRun } from './selection-run.js';
 
 /** The environment variable that names the open recording to every process of the run. */
 export const RECORDING_VARIABLE = 'VARIANCE_AUTHORITY_RECORDING';
@@ -150,8 +150,8 @@ export function startRecording(options: RecordingOptions = {}): Recording {
   const coverageFile = recordFileFor(root, process.cwd(), options);
   const mode = options.mode ?? 'presence';
   const run = newRun(coverageFile, root, mode);
-  // Under `loads` no case is told from another, so no case has a story.
-  const story = probesRegions(mode) ? askedForStories(coverageFile) : undefined;
+  prepareStoryRun(run);
+  const { story } = run;
   for (const file of options.preconditions ?? []) run.preconditions.add(resolve(file));
   const carried: Carried = {
     root,
@@ -354,7 +354,6 @@ export function observeTestFile(file: string): TestFileObserver | undefined {
         'A process records one test file at a time: call finish() on the first before observing the next.',
     );
   }
-  observing = testFile;
   // Given the checkout, the scope names a precondition's call site from it, as
   // every other host's does, and keeps what Eyes hands each case. Under `loads`
   // a module is marked as the file loads it, before any case opens, so the file
@@ -364,11 +363,12 @@ export function observeTestFile(file: string): TestFileObserver | undefined {
     ? collectors.scoped(
       globalThis as { __VA__?: unknown },
       recording.continuations,
-      recording.story === undefined ? undefined : storyFormat.storyWriter(recording.story),
+      recording.story === undefined ? undefined : storyFormat.storyWriter(recording.story, undefined, storyRuns.storyRunOf(recording.runDirectory)),
       recording.root,
       (site) => saidSite(recording.root, site),
     )
     : collectors.flat(globalThis as { __VA__?: unknown });
+  observing = testFile;
   let loaded: ReadonlyMap<ModuleId, Uint32Array> | undefined;
   let ordinal = 0;
   let finished = false;

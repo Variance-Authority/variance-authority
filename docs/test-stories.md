@@ -51,6 +51,11 @@ lines were not timed is listed by line, and a test from a run recorded without
 statement lines lists only the functions it ran. When a story is recorded for
 the test, `variance story` prints the story instead.
 
+For a Playwright test the explanation ends with the page paths the test visited,
+in order, and the code that ran on each. A path is kept [as
+observed](../packages/playwright-test/README.md#record-which-page-paths-a-case-visited),
+without its origin, query or hash.
+
 ## What you already know, and what you do not
 
 With [Sense](../packages/sense/README.md) set up for your runner, as

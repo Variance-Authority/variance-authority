@@ -88,6 +88,24 @@ describe('statementsOf', () => {
   });
 });
 
+describe('the page paths of a case', () => {
+  it('lists each path in the order visited with what ran on it, and apart what ran on none that is known', () => {
+    const regions = [crossed(WIRE, null), crossed(HANDLE, null), crossed(SETUP, null)];
+    const explained = statementsOf(CASE, regions, {
+      paths: ['/', '/b', '/'],
+      // In an order of its own: a region is the one the reading names, not the one at its place among the others.
+      regions: [{ region: regions[2]!, on: [] }, { region: regions[1]!, on: [1] }, { region: regions[0]!, on: [0, 1] }],
+    });
+
+    expect(explained.paths?.map(({ path, regions: ran }) => [path, ran])).toEqual([['/', [WIRE]], ['/b', [HANDLE, WIRE]], ['/', []]]);
+    expect(explained.pathless).toEqual({ regions: [SETUP], declarations: [{ region: SETUP, arms: 0 }] });
+  });
+
+  it('names no paths where the record keeps none, rather than an empty list', () => {
+    expect(statementsOf(CASE, [crossed(WIRE, 4)])).not.toHaveProperty('paths');
+  });
+});
+
 describe('declarations', () => {
   it('folds a declaration\'s branches and loops into it, counted, and keeps two declarations of one name in one file two', () => {
     const second = { ...HANDLE, startLine: 20, endLine: 24 };
@@ -143,7 +161,7 @@ describe('recordedStatements', () => {
       return builder.finish();
     });
     await writeTestCoverage(testCoverageFile(root), { version: 3, instrumentation: 'fixture', tests: [], modules: [] }, {
-      index: encodeAsSetExecutionIndex({ tests, modules: [{ file: 'src/page.ts', blocks }] }, [], lines),
+      index: encodeAsSetExecutionIndex({ tests, modules: [{ file: 'src/page.ts', blocks }] }, [], { lines }),
     });
     return root;
   }

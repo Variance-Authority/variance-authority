@@ -9,7 +9,7 @@
  * is never approximated. This is spelling only: nothing here runs fast-check.
  */
 
-import type { Candidate } from './grow-values.js';
+import type { Candidate } from './grow-values-classes.js';
 
 /**
  * A string's unit as `.length` counts it: any of the 65,536 UTF-16 code units, lone surrogates among them, which

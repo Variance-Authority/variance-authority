@@ -19,6 +19,7 @@ use crate::record_parts::{read_readings, write_readings};
 
 pub(crate) mod attempts;
 mod napi;
+mod visited;
 
 /// One recorded run of one case, and how many runs read it so.
 #[derive(Clone)]
@@ -44,6 +45,7 @@ struct Index {
     files: Vec<u32>,
     stopped: Option<Vec<u8>>,
     lines: Option<(Vec<u8>, Vec<u32>)>,
+    visits: Option<(Vec<u8>, Vec<u32>)>,
     module_files: Vec<u32>,
     module_blocks: Vec<u32>,
     called: Vec<u32>,
@@ -59,7 +61,7 @@ struct Index {
 fn open(bytes: &[u8]) -> Result<Option<Index>, String> {
     let cases = &LAYOUT.cases;
     let wanted = [
-        "strings.blob", "strings.off", "tests.id", "tests.file", "tests.stopped", cases.lines.as_str(), cases.lines_offsets.as_str(),
+        "strings.blob", "strings.off", "tests.id", "tests.file", "tests.stopped", cases.lines.as_str(), cases.lines_offsets.as_str(), cases.visits.as_str(), cases.visits_offsets.as_str(),
         "modules.file", "modules.blocks", "blocks.calledSet", "blocks.name", "blocks.path", "blocks.start", "blocks.end", "sets.blob", "sets.off",
     ];
     let (version, decoded) = journey_columns::decode_wanted(bytes, &wanted)?;
@@ -67,13 +69,15 @@ fn open(bytes: &[u8]) -> Result<Option<Index>, String> {
         return Ok(None);
     }
     let optional = |decoded: &Decoded, name: &str| if decoded.has(name) { decoded.bytes(name).map(Some) } else { Ok(None) };
+    let rows = |name: &str, offsets: &str| if decoded.has(name) { Ok::<_, String>(Some((decoded.bytes(name)?, decoded.words(offsets)?))) } else { Ok(None) };
     let strings = strings(&decoded)?;
     let index = Index {
         strings,
         ids: decoded.words("tests.id")?,
         files: decoded.words("tests.file")?,
         stopped: optional(&decoded, "tests.stopped")?,
-        lines: if decoded.has(&cases.lines) { Some((decoded.bytes(&cases.lines)?, decoded.words(&cases.lines_offsets)?)) } else { None },
+        lines: rows(&cases.lines, &cases.lines_offsets)?,
+        visits: rows(&cases.visits, &cases.visits_offsets)?,
         module_files: decoded.words("modules.file")?,
         module_blocks: decoded.words("modules.blocks")?,
         called: decoded.words("blocks.calledSet")?,
@@ -87,7 +91,7 @@ fn open(bytes: &[u8]) -> Result<Option<Index>, String> {
     let count = index.ids.len();
     if index.files.len() != count
         || index.stopped.as_ref().is_some_and(|column| column.len() != count)
-        || index.lines.as_ref().is_some_and(|(_, offsets)| offsets.len() != count + 1)
+        || [&index.lines, &index.visits].into_iter().flatten().any(|(_, offsets)| offsets.len() != count + 1)
     {
         return Err("test columns disagree".to_owned());
     }
@@ -186,13 +190,14 @@ impl Walked for Index {
     }
 
     fn lines(&self, row: u32) -> Result<Option<case_lines::Lines>, String> {
-        let Some((blob, offsets)) = &self.lines else { return Ok(None) };
-        let (from, to) = (offsets[row as usize] as usize, offsets[row as usize + 1] as usize);
-        if to < from || to > blob.len() {
-            return Err("case lines bounds are invalid".to_owned());
-        }
-        case_lines::decode(&blob[from..to])
+        case_lines::decode(row_bytes(&self.lines, row)?)
     }
+}
+
+/// One case's bytes of a column of a row a case; none where the index holds no such column.
+fn row_bytes(column: &Option<(Vec<u8>, Vec<u32>)>, row: u32) -> Result<&[u8], String> {
+    let Some((blob, offsets)) = column else { return Ok(&[]) };
+    blob.get(offsets[row as usize] as usize..offsets[row as usize + 1] as usize).ok_or_else(|| "case row bounds are invalid".to_owned())
 }
 
 /// What a run tells the readings of the cases it ran: `ReadingsRun`.

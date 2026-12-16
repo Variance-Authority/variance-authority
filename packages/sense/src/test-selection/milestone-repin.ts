@@ -29,7 +29,8 @@ import { textsIn, textsOf, type ModuleTexts } from './case-landing.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { layerCaseIndex } from './case-layer.js';
 import { commitRunsFile, readCommitRuns, writeCommitRuns, type CommitRuns, type StandingEntry } from './commit-runs.js';
-import { linesOf } from './case-lines.js';
+import { linesOf, movedLines, type CaseLines } from './case-lines.js';
+import { visitsOf } from './case-visits.js';
 import { decodeSetExecutionIndex, encodeAsSetExecutionIndex, openSetColumns, openSetExecutionIndex } from './execution-set-format.js';
 import { layEyes, readableEyes } from './eyes-record.js';
 import { decodeTestCoverage } from './format.js';
@@ -226,20 +227,19 @@ export function repinnedCases(
     }));
     return blocks.some((block) => block.crossings.length > 0) ? [{ module: { ...module, blocks }, owner: opened.modules[place]?.owner, place }] : [];
   });
-  // A kept case's lines name its modules by place, so they follow the kept modules.
-  const table = openSetColumns(own)?.testLines;
+  // A kept case's lines and visits name its modules by place, so they follow the kept modules.
+  const columns = openSetColumns(own);
   const moved = new Map(kept.map(({ place }, to) => [place, to]));
-  const lines = table === undefined ? undefined : [...at.keys()].map((position) => {
-    const held = linesOf(table, position);
-    return held === undefined ? undefined : {
-      ...held,
-      segments: new Map([...held.segments].flatMap(([place, segment]) => {
-        const to = moved.get(place);
-        return to === undefined ? [] : [[to, segment] as const];
-      })),
-    };
+  const follow = (held: CaseLines): CaseLines => movedLines(held, (place) => moved.get(place));
+  const lines = [...at.keys()].map((position) => {
+    const held = linesOf(columns?.testLines, position);
+    return held && follow(held);
   });
-  const fresh = encodeAsSetExecutionIndex({ tests: cases, modules: kept.map(({ module }) => module) }, kept.map(({ owner }) => owner), lines);
+  const visits = [...at.keys()].map((position) => {
+    const held = visitsOf(columns?.testVisits, position);
+    return held && { ...held, on: follow(held.on) };
+  });
+  const fresh = encodeAsSetExecutionIndex({ tests: cases, modules: kept.map(({ module }) => module) }, kept.map(({ owner }) => owner), { lines, visits });
   const files = [...tests];
   return layerCaseIndex(milestone, fresh, { ran: files, finished: files, before: false }, edit).merged;
 }

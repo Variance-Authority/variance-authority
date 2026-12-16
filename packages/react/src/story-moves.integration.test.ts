@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { readRoute } from '@variance-authority/sense/story';
-import { areaOf, valuesRead, type FunctionStates, type FunctionValues } from '@variance-authority/sense/test-selection';
+import { areaOf, readGrowValues, type FunctionStates, type FunctionValues } from '@variance-authority/sense/test-selection';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**
@@ -47,8 +47,12 @@ beforeAll(async () => {
     { file: SOURCE, recorded: true, regions: regions([['Orders', 2, 6], ['label', 9, 13]]), cases: [] },
     { file: LOCK, recorded: true, regions: regions([['Lock', 2, 9]]), cases: [] },
   ];
-  const now = areaOf([{ changes }], { packages: new Map(), functions: ['Orders', 'label', 'Lock'], limit: 10 });
-  const values = valuesRead(repository, now, new Map([[SOURCE, undefined], [LOCK, undefined]]), 10, { entries, route: (path) => routes.get(path)! });
+  const request = { root: repository, functions: ['Orders', 'label', 'Lock'], limit: 10 };
+  const now = areaOf([{ changes }], { packages: new Map(), ...request });
+  const values = await readGrowValues(request, { now, cuts: new Map([[SOURCE, undefined], [LOCK, undefined]]) }, {
+    entries: () => entries,
+    route: (path) => routes.get(path)!,
+  }) ?? [];
   states = new Map(values.map((one) => [one.name, one.states]));
   lock = values.find((one) => one.name === 'Lock');
 });

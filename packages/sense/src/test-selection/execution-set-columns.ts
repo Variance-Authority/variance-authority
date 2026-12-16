@@ -38,6 +38,8 @@ export interface TestColumns {
   readonly testSaid: readonly (Said | undefined)[] | undefined;
   /** The line that reached each region a case crossed; absent in an index written without cuts. */
   readonly testLines: RowsTable | undefined;
+  /** The page paths each case visited; absent in an index that kept none. */
+  readonly testVisits: RowsTable | undefined;
 }
 
 /** The string table: sorted by code unit, each string once. */
@@ -111,7 +113,10 @@ export function testColumns(opened: OpenedSections, strings: number): TestColumn
   const testLines = opened.found.has(LINES_COLUMN) ? rowsTable(opened, LINES_COLUMN, LINES_OFFSETS, testCount) : undefined;
   // Written where a cut case timed its statements; a file without it timed none.
   const testTimes = opened.found.has(TIMES_COLUMN) ? rowsTable(opened, TIMES_COLUMN, TIMES_OFFSETS, testCount) : undefined;
-  return { testId, testFile, testName, testStopped, testDuration, testLimit, testTimes, testSaid, testLines };
+  // Written where a driven page said its path; a file without it kept no case's paths.
+  const { visits, visitsOffsets } = LAYOUT.cases;
+  const testVisits = opened.found.has(visits) ? rowsTable(opened, visits, visitsOffsets, testCount) : undefined;
+  return { testId, testFile, testName, testStopped, testDuration, testLimit, testTimes, testSaid, testLines, testVisits };
 }
 
 /** The section `case_said.rs` lays what each case said in. */

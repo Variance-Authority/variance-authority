@@ -8,7 +8,8 @@
  * kinds are read from the classes the record showed, and from nothing else.
  */
 
-import { kindOf, type ParameterValues, type UnhandedClass } from './grow-values.js';
+import { kindOf } from './grow-values-classes.js';
+import type { ParameterValues, UnhandedClass } from './grow-values.js';
 
 /**
  * The entries of a function's values in rank order: each run of one entry's classes, so an entry whose classes

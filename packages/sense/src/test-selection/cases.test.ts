@@ -249,6 +249,14 @@ describe('folding case frames into an execution index', () => {
 
     expect(opened?.modules.map((module) => [...(module.owner ?? [])])).toEqual([[NO_OWNER, 0, 1], [NO_OWNER, 0]]);
   });
+
+  it('lays each case\'s page paths beside it, in the order of its tests, and none beside a case that kept none', () => {
+    const visiting: CaseJournal = { ...journal('b.test.ts', 'beta', '2', [1]), visits: [{ path: '/b', modules: [{ id: 7, hits: [1] }] }] };
+
+    const { index, visits } = ownedExecutionIndexFrom([visiting, journal('a.test.ts', 'alpha', '1', [2])], inventory);
+
+    expect(index.tests.map(({ file }, test) => [file, visits?.[test]?.paths])).toEqual([['a.test.ts', undefined], ['b.test.ts', ['/b']]]);
+  });
 });
 
 describe('settling two attempts of one case', () => {
