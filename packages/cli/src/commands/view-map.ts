@@ -10,7 +10,6 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { nearestDirectory } from '@variance-authority/sense/record';
 import { address, gathered, type Table } from './view-rows.js';
 
 /** The most packages one picture holds as packages. */
@@ -75,24 +74,42 @@ export interface Recorded {
   readonly entered: number;
 }
 
-/** `modules`' rows, all or those in `among`, gathered by the directory of `directories` nearest above each file. */
-export function recordedBy(directories: readonly string[], modules: Table, among?: readonly number[]): ReadonlyMap<string, Recorded> {
-  const ownerOf = nearestDirectory(directories);
+/** The source files a record holds: rows of its Modules table, and the position in `listedDirectories` each one is under, as the addon says: the page cannot ask it. */
+export interface PlacedModules {
+  readonly modules: Table;
+  readonly under: readonly number[];
+}
+
+/** Every directory the map lists, each package's and its folders', with the package that lists it; the checkout's root is empty. */
+export function listedDirectories(map: DrawnMap): ReadonlyMap<string, MapPackage> {
+  const listed = new Map(map.packages.map((held) => [held.directory === '.' ? '' : held.directory, held]));
+  for (const held of map.packages) {
+    for (const { folder } of held.folders ?? []) {
+      const directory = directoryOf(held, folder);
+      if (!listed.has(directory)) listed.set(directory, held);
+    }
+  }
+  return listed;
+}
+
+/** What the record holds of each package and of each listed folder, by directory. */
+export function recordedBy(map: DrawnMap, { modules, under }: PlacedModules): Readonly<Record<'packages' | 'folders', ReadonlyMap<string, Recorded>>> {
   const column = (name: string) => modules.columns.find((held) => held.name === name)!;
-  const [file, regions, missed] = [column('module'), column('regions'), column('regions no test entered')];
-  const held = new Map<string, { rows: number[]; regions: number; entered: number }>();
-  const add = (row: number): void => {
-    const owner = ownerOf(String(file.at(row)));
-    if (owner === undefined) return;
-    let into = held.get(owner);
-    if (into === undefined) held.set(owner, (into = { rows: [], regions: 0, entered: 0 }));
+  const [regions, missed] = [column('regions'), column('regions no test entered')];
+  const listed = [...listedDirectories(map)];
+  const held = { packages: new Map<string, { rows: number[]; regions: number; entered: number }>(), folders: new Map<string, { rows: number[]; regions: number; entered: number }>() };
+  under.forEach((at, row) => {
+    const found = listed[at];
+    if (found === undefined) return;
     const all = Number(regions.at(row));
-    into.rows.push(row);
-    into.regions += all;
-    into.entered += all - Number(missed.at(row));
-  };
-  if (among === undefined) for (let row = 0; row < modules.count; row += 1) add(row);
-  else among.forEach(add);
+    for (const [into, directory] of [[held.packages, found[1].directory], [held.folders, found[0]]] as const) {
+      const own = into.get(directory) ?? { rows: [], regions: 0, entered: 0 };
+      into.set(directory, own);
+      own.rows.push(row);
+      own.regions += all;
+      own.entered += all - Number(missed.at(row));
+    }
+  });
   return held;
 }
 

@@ -11,6 +11,5 @@ export { BLOCK_KINDS, framedHeader, NO_BLOB, NO_DURATION, NO_OWNER, PHASE_NAMES,
 export { RecordWithoutCoverage } from './format-validation.js';
 export { lineAt, linesOf, lineOf, type CaseLines } from './case-lines.js';
 export { shareOf, type CaseTime } from './case-times.js';
-export { nearestDirectory } from './nearest-directory.js';
 export { decodeReadings, type ReadRegion, type StoredReading } from './readings-bytes.js';
 export { decodeCase } from './readings-case.js';

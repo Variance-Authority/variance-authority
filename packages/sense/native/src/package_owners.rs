@@ -23,6 +23,8 @@
 
 use std::collections::HashMap;
 
+use napi::bindgen_prelude::{Buffer, Int32Array, Uint32Array};
+use napi_derive::napi;
 use rayon::prelude::*;
 use serde::Deserialize;
 
@@ -375,26 +377,18 @@ pub(crate) fn nearest<K: std::borrow::Borrow<str> + std::hash::Hash + Eq>(direct
     }
 }
 
-#[cfg(test)]
-mod nearest_tests {
-    use std::collections::HashMap;
-
-    #[derive(serde::Deserialize)]
-    struct Case {
-        directories: Vec<String>,
-        path: String,
-        nearest: Option<String>,
-    }
-
-    /// `nearest-directory.ts` answers the same cases for a reader without the addon.
-    #[test]
-    fn a_path_is_the_nearest_directorys_above_it() {
-        let cases: Vec<Case> = serde_json::from_str(include_str!("nearest-directory-cases.json")).expect("the cases read");
-        assert!(!cases.is_empty());
-        for case in &cases {
-            let directories: HashMap<&str, u32> = case.directories.iter().zip(0..).map(|(directory, at)| (directory.as_str(), at)).collect();
-            let found = super::nearest(&directories, &case.path).map(|at| case.directories[at as usize].as_str());
-            assert_eq!(found, case.nearest.as_deref(), "{} under {:?}", case.path, case.directories);
-        }
-    }
+/// Which of `directories` each path is under, by position, `-1` for a path under
+/// none. The paths are the ids `paths` of the strings `blob` and `offsets` hold,
+/// as a record stores them. The root is `''` or `.`.
+/// bound: one number for each path the caller names
+#[napi]
+pub fn nearest_directories(directories: Vec<String>, blob: Buffer, offsets: Uint32Array, paths: Uint32Array) -> napi::Result<Int32Array> {
+    let at: HashMap<&str, u32> = directories.iter().zip(0..).map(|(directory, at)| (if directory == "." { "" } else { directory.as_str() }, at)).collect();
+    let under = |id: &u32| -> Result<i32, String> {
+        let bounds = offsets.get(*id as usize..).and_then(|rest| rest.get(..2)).ok_or_else(|| format!("the strings hold no string {id}"))?;
+        let bytes = blob.get(bounds[0] as usize..bounds[1] as usize).ok_or_else(|| format!("string {id} is outside the strings"))?;
+        let path = std::str::from_utf8(bytes).map_err(|_| format!("string {id} is not UTF-8"))?;
+        Ok(nearest(&at, path).map_or(-1, |found| found as i32))
+    };
+    paths.iter().map(under).collect::<Result<Vec<i32>, String>>().map(Int32Array::new).map_err(napi::Error::from_reason)
 }

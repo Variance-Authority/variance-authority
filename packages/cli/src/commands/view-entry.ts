@@ -8,7 +8,7 @@ import './view-buffer.js';
 import './view-no-node.js';
 import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
-import type { ViewMap } from './view-map.js';
+import type { PlacedModules, ViewMap } from './view-map.js';
 import { openRecord } from './view-record.js';
 import { panesOf, type Panes, type Tab } from './view-panes.js';
 import type { ViewTests } from './view-tests.js';
@@ -69,7 +69,7 @@ async function open(): Promise<void> {
   const [bytes, cases] = await Promise.all([carried('recording'), carried('tests')]);
   const tests = cases === undefined ? undefined : (JSON.parse(new TextDecoder().decode(cases)) as ViewTests);
   const record = bytes === undefined ? undefined : openRecord(bytes, carriedJson<MachinesBeside>('ran'), document.body.dataset['attempts'] === 'kept');
-  const panes = panesOf(record, suite, carriedJson<History>('history'), carriedJson<ViewMap>('map'), tests);
+  const panes = panesOf(record, suite, carriedJson<History>('history'), carriedJson<ViewMap>('map'), carriedJson<PlacedModules['under']>('under'), tests);
   document.querySelector('.tabs')!.replaceChildren(
     ...panes.tabs.map(({ id, label }) => {
       const link = made('a', '', label) as HTMLAnchorElement;

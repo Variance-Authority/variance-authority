@@ -328,6 +328,8 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   caseRowIds?(index: Uint8Array, rows: number[]): (string | null)[];
   /** The cases the last-run layer `last` names, by test file in `index`'s order: `native/src/case_last_napi.rs`. */
   casesRanOf?(last: Uint8Array, index: Uint8Array): { file: string; cases: string[] }[];
+  /** Which of `directories` each path is under, by position, `-1` for none; `paths` are ids of the strings `blob` and `offsets` hold: `native/src/package_owners.rs`. */
+  nearestDirectories?(directories: readonly string[], blob: Uint8Array, offsets: Uint32Array, paths: Uint32Array): Int32Array;
   /** Whether an attempts section reads against the case index `index`: `native/src/record_attempts_napi.rs`. */
   attemptsKept?(section: Uint8Array, index: Uint8Array | undefined): boolean;
   /** The cases of `index` with an attempt past their first, by row; `null` when the section does not read against it. */
