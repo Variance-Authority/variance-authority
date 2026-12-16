@@ -49,6 +49,8 @@ pub(crate) mod help_name_answer;
 pub(crate) mod help_name_scope;
 #[path = "help_mention.rs"]
 pub(crate) mod help_mention;
+#[path = "help_reach.rs"]
+pub(crate) mod help_reach;
 #[path = "help_readme.rs"]
 pub(crate) mod help_readme;
 #[path = "help_names.rs"]
@@ -59,6 +61,8 @@ pub(crate) mod help_names_filter;
 pub(crate) mod help_origin;
 #[path = "help_own_uses.rs"]
 pub(crate) mod help_own_uses;
+#[path = "help_js_export.rs"]
+pub(crate) mod help_js_export;
 #[path = "help_supertypes.rs"]
 pub(crate) mod help_supertypes;
 #[cfg(feature = "standalone-cli")]

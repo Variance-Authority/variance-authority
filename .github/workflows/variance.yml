@@ -586,6 +586,22 @@ jobs:
           yarn workspace @variance-authority/tribunal stories:record
           yarn workspace @variance-authority/tribunal build-storybook
 
+      # The build a recorded run of the site needs. It fails where a file cannot
+      # be probed, where none is, and where a file of the site is marked whole
+      # (`@~`) for want of a map to place its probes by. Neither the install nor
+      # the build is wrapped: the step below records what a site build reads, and
+      # replaces this `dist`.
+      - name: the site builds for a recorded run
+        if: matrix.project == 'site' && steps.reach.outputs.observe != 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd site
+          yarn install --immutable
+          VARIANCE_AUTHORITY_PROBES=1 yarn build --mode unminified
+          grep -rqE 'site/app/layout\.tsx@[0-9a-f]{32}' dist/server || { echo '::error::the recorded build of the site carries no probes'; exit 1; }
+          ! grep -rhoE 'site/app/[^"`]*@~' dist || { echo '::error::these files of the site are marked whole, not by function'; exit 1; }
+
       # The site is its own install, outside the workspaces, and its build reads
       # `docs/` and the packages' READMEs from this checkout. It is observed as
       # built, served by the same worker setup it deploys with, so a page that

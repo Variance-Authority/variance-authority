@@ -33,7 +33,7 @@
  * source is what those entry points reach together: a file none of them reaches
  * is not counted anywhere. `--packages` counts every package the same way, as
  * the package graph names them ([`orient.ts`](https://github.com/Variance-Authority/variance-authority/blob/main/packages/sense/src/orient.ts)),
- * less every one the root manifest's `workspaces` leaves out: a named manifest
+ * less every one the root manifest's `workspaces` leaves out: a package
  * under a test's fixtures is a package to the graph and not one of this
  * repository's. Each is counted twice — its own files, and
  * everything it reaches along its imports.
@@ -207,7 +207,7 @@ function packageDirectories(sense: typeof import('@variance-authority/sense'), r
 }
 
 // TODO: a pnpm repository names its workspaces in `pnpm-workspace.yaml`, which
-// is not read here, so every named manifest the graph finds is a package.
+// is not read here, so every package the graph finds is counted.
 function workspacesOf(root: string): readonly string[] | undefined {
   let manifest: unknown;
   try {

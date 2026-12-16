@@ -26,6 +26,20 @@ The supertype is the one the class's own file resolves its name to, through an
 import, a wildcard import or its own package; a name written with its package, and a type outside
 the workspace, add no line.
 
+A Rust item that `#[napi]` or `#[wasm_bindgen]` exports to JavaScript is called
+through the built addon or module, which no import shows. The answer gives the
+name JavaScript reads it by, and counts Rust files alone:
+
+```
+`region_guards` [function] is exported, without being published, at packages/sense/native/src/region_guards.rs:110, and no Rust file in this workspace imports it; a namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
+`region_guards` is exported to JavaScript through napi as `regionGuards`, and its JavaScript callers are not counted.
+```
+
+The name is the one `js_name` writes, or the one the macro gives without it, and
+may be only a type there, as the one `#[napi(object)]` gives a struct is. An
+attribute inside `cfg_attr` adds no line, and neither does an exported `const`,
+`type` or `mod`, or a method of an exported `impl`.
+
 The imports inside the package that declares the name are counted and listed
 apart from the ones from other packages, under `Source, inside <package>:` and
 `Source, from other packages:`, and the same for tests and stories; the first

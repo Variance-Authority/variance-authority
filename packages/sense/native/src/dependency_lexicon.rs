@@ -71,11 +71,10 @@ struct Api {
     /// The agent skills the package ships in `skills/`, read from the installed package at refresh.
     skills: Option<Vec<Skill>>,
 }
-/// A tracked manifest that reads as JSON: what it declares, and `internal`, the name the package owner reads in
-/// it, which a malformed manifest can hold apart from `name`.
+/// A tracked manifest that reads as JSON: what it declares, and its `name`, empty where it gives none.
 #[derive(Clone, PartialEq, Eq)]
 struct Owner {
-    manifest: String, directory: String, name: String, internal: Option<String>,
+    manifest: String, directory: String, name: String,
     declared: BTreeSet<String>, kinds: BTreeMap<String, &'static str>,
 }
 
@@ -349,11 +348,11 @@ mod manifest_tests {
         let owners = catalogue.owners();
         let fields: Vec<_> = owners.iter().map(|owner| (owner.directory.as_str(), owner.name.as_str())).collect();
         assert_eq!(fields, [
-            ("a/nested", "shared"), ("a", "shared"), ("array", ""), ("duplicate", "last"),
+            ("a/nested", "shared"), ("a", "shared"), ("duplicate", "last"),
             ("empty", ""), ("missing", ""), ("number", ""), ("", "root"),
         ]);
-        assert_eq!(owners[6].kinds.get("thing"), Some(&"dependency"));
-        assert_eq!(catalogue.internal(), ["root", "shared", "shared", "positional", ""]);
+        assert_eq!(owners[5].kinds.get("thing"), Some(&"dependency"));
+        assert_eq!(catalogue.internal(), ["root", "shared", "shared", "last"]);
         fs::remove_dir_all(root).unwrap();
     }
 }

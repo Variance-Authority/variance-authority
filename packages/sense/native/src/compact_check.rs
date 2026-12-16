@@ -121,6 +121,7 @@ fn parse_rows(stored: &Stored, columns: &Parses) -> Result<(), String> {
         (columns.binding_member_name, "binding member names"),
         (columns.binding_within_name, "binding member paths"),
         (columns.supertype_name, "supertype names"),
+        (columns.js_export_name, "names exported to JavaScript"),
     ] {
         held(stored, column, what)?;
     }
@@ -147,6 +148,10 @@ fn parse_rows(stored: &Stored, columns: &Parses) -> Result<(), String> {
         (columns.nested_doc, false, "nested docs"),
     ] {
         spans(stored, ends, present, what)?;
+    }
+    for row in 0..columns.key.len() {
+        let symbols = columns.symbols.range(row).len() as u32;
+        need(columns.js_exports.range(row).all(|at| columns.js_export_symbol.at(at) < symbols), "symbols exported to JavaScript")?;
     }
     own_requests(columns, columns.members, columns.member_request, "member requests")?;
     own_requests(columns, columns.binding_members, columns.binding_member_request, "binding member requests")

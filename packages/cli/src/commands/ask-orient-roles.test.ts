@@ -100,6 +100,27 @@ describe('variance ask orient --roles', () => {
     `);
   });
 
+  it('sorts the files of applications whose manifests give no name, each called by its folder', async () => {
+    repository({
+      'package.json': JSON.stringify({ private: true, workspaces: ['apps/*'] }),
+      'apps/web/package.json': JSON.stringify({ private: true, dependencies: { next: '15.0.0' } }),
+      'apps/web/app/page.tsx': 'export default function Page() { return null; }\n',
+      'apps/web/app/page.test.tsx': "import Page from './page.js';\nexport const checked = Page;\n",
+      'apps/admin/package.json': JSON.stringify({ private: true, scripts: { dev: 'vite' } }),
+      'apps/admin/main.ts': 'export const started = true;\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect((await run(['ask', 'orient', '--roles', '.'])).out).toMatchInlineSnapshot(`
+      "# 3 counted files under the checkout: 2 production, 1 test, 0 support, 0 loose ends
+
+      Roots (manifest: its package.json; config: \`entrypoints\`; graph: what its own package never imports), by files reached here:
+      - ./apps/admin (graph): 1 from 1 start
+      - ./apps/web (graph): 1 from 1 start
+      "
+    `);
+  });
+
   it('names what imports a loose end, read off the source index', async () => {
     repository({ ...KIT, 'packages/kit/scripts/seed.ts': "import { util } from '../src/util.js';\nimport { lib } from './lib.js';\nexport const seeded = util + lib;\n", 'packages/kit/scripts/lib.ts': 'export const lib = 1;\n' });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);

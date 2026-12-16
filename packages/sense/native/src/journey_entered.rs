@@ -33,7 +33,7 @@ pub struct TestFileEntered {
     pub packages: Vec<String>,
     /// Packages past those listed.
     pub more: u32,
-    /// Modules no named manifest sits above.
+    /// Modules no package holds.
     pub unpackaged: u32,
     /// Cases that entered exactly one module.
     pub one_module: u32,

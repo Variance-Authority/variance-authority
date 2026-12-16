@@ -36,12 +36,15 @@ afterEach(async () => {
   await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
-async function built(sourcemap: BuildOptions['sourcemap'], ahead: Plugin[] = []) {
+const CALLS = "import { flag } from './flag.js';\nconsole.log(flag(true));\n";
+
+async function built(sourcemap: BuildOptions['sourcemap'], ahead: Plugin[] = [], main = CALLS) {
   const root = await realpath(await mkdtemp(resolve(tmpdir(), 'variance-build-maps-')));
   temporary.push(root);
   await mkdir(resolve(root, 'src'), { recursive: true });
   await writeFile(resolve(root, 'src/flag.js'), FLAG);
-  await writeFile(resolve(root, 'src/main.js'), "import { flag } from './flag.js';\nconsole.log(flag(true));\n");
+  await writeFile(resolve(root, 'src/main.js'), main);
+  await writeFile(resolve(root, 'src/react.js'), 'export const registerClientReference = (...of) => of;\nexport const createServerReference = (id) => id;\n');
   const output = await build({
     root,
     configFile: false,
@@ -54,12 +57,12 @@ async function built(sourcemap: BuildOptions['sourcemap'], ahead: Plugin[] = [])
   return { root, files, code: files.find((file) => file.type === 'chunk')?.code ?? '' };
 }
 
-/** Which regions of `src/flag.js` the built page entered. */
-async function ran(root: string, code: string) {
+/** Which regions of `src/flag.js` the built page entered, its bundles loaded in order. */
+async function ran(root: string, code: string, ...more: string[]) {
   const page = createContext({ console: { log: () => undefined } });
-  runInContext(code, page);
+  for (const bundle of [code, ...more]) runInContext(`(() => {${bundle}\n})()`, page);
   const journal = JSON.parse(runInContext(`JSON.stringify(globalThis[${JSON.stringify(EXECUTION_GLOBAL)}].drain())`, page)) as ExecutionJournal;
-  const id = /\.r\("(src\/flag\.js@[0-9a-f]{32})"/.exec(code)?.[1];
+  const id = /\.[rm]\("(src\/flag\.js@[0-9a-f]{32})"/.exec(code)?.[1];
   const { blocks } = (await deriveModules(root, [id!], undefined)).get(id!)!;
   const hits = journal.modules.find((module) => module.id === id)!.hits;
   return blocks.map((block, ordinal) => [`${block.name}/${block.path}`, hits.includes(ordinal)]);
@@ -102,5 +105,79 @@ describe('`vite build` that writes no source map', () => {
 
     expect(files.map((file) => file.fileName).filter((name) => name.endsWith('.map'))).toHaveLength(1);
     expect(code).toMatch(/sourceMappingURL/);
+  });
+});
+
+/** Writes `text` in place of `src/flag.js`, with the empty map `@vitejs/plugin-rsc` returns where it replaces a module. */
+function replaces(text: string): Plugin {
+  return {
+    name: 'replaces-the-module',
+    transform: (_code, id) => (id.endsWith('/flag.js') ? { code: text, map: { mappings: '' } } : undefined),
+  };
+}
+
+// The stub a server build holds for an export of a `"use client"` module.
+const REFERENCED = [
+  'import * as $$ReactServer from "./react.js";',
+  '// the file\'s own comment — kept',
+  'export const flag = /* #__PURE__ */ $$ReactServer.registerClientReference(  () => { throw new Error("\'" + "flag" + "\' is called on server") },  "9a16",  "flag");',
+  '',
+].join('\n');
+const LOADS = "import { flag } from './flag.js';\nconsole.log(flag);\n";
+const MODULE_ALONE = [
+  ['/module', true],
+  ['flag/entry', false],
+  ['flag/if#0/then', false],
+  ['flag/if#0/else', false],
+  ['flag/if#0/after', false],
+];
+
+describe('a step that writes a module holding none of the file, and returns an empty map', () => {
+  it('is marked as loaded where it left only the imports, as the scan ahead of a React Server Components build does', async () => {
+    const { code } = await built(false, [replaces('import "./main.js";\n')], "import './flag.js';\n");
+
+    expect(code).toMatch(/\.m\("src\/flag\.js@~[0-9a-f]{32}"\)/);
+  });
+
+  it.each([
+    ['as React writes it', `"'" + "flag" + "'`],
+    ['with the parts of its message grouped', `("'" + "flag") + "'`],
+    ['with a comment in its message', `"'" + /* the export */ "flag" + "'`],
+  ])('enters the module region alone where it left a reference to a client module, %s', async (_what, message) => {
+    const { root, code } = await built(false, [replaces(REFERENCED.replace(`"'" + "flag" + "'`, message))], LOADS);
+
+    expect(await ran(root, code)).toEqual(MODULE_ALONE);
+  });
+
+  it.each([
+    ['a reference to a server action', 'import * as $$ReactClient from "./react.js";\nexport const flag = $$ReactClient.createServerReference("9a16#flag");\n'],
+    ['text that only names the call', 'export const flag = "registerClientReference(x)";\n'],
+  ])('is marked as loaded where it left %s', async (_what, text) => {
+    const { code } = await built(false, [replaces(text)], LOADS);
+
+    expect(code).toMatch(/\.m\("src\/flag\.js@~[0-9a-f]{32}"\)/);
+  });
+
+  it('keeps what the module itself entered when the reference loads beside it', async () => {
+    const own = await built(false);
+    const reference = await built(false, [replaces(REFERENCED)], LOADS);
+    const entered = await ran(own.root, own.code);
+
+    expect(await ran(own.root, own.code, reference.code)).toEqual(entered);
+    expect(await ran(own.root, reference.code, own.code)).toEqual(entered);
+  });
+
+  it.each([
+    ['returns first', '{ throw', '{ if (on) return 1; throw'],
+    ['takes an argument', '() => {', '(on) => {'],
+    ['is no arrow function', '() => {', 'function () {'],
+    ['waits for code of its own', '() => { throw', 'async () => { await on(); throw'],
+    ['calls code of its own for what it throws', 'throw new', 'throw refusal() || new'],
+    ['computes a part of the message', 'Error(', 'Error(+'],
+    ['calls code of its own for a part of the message', '+ "flag" +', '+ named("flag") +'],
+  ])('is refused where a function it wrote %s', async (_what, plain, written) => {
+    const kept = REFERENCED.replace(plain, written);
+
+    await expect(built(false, [replaces(kept)], LOADS)).rejects.toThrow(/`src\/flag\.js`: the transforms ahead of the probes rewrote the file and handed on a map with no mappings/);
   });
 });

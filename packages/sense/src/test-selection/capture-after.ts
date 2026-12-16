@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { instrument, type InstrumentMode } from '../instrument/index.js';
 import { instrumentTransformed } from '../instrument/transformed.js';
@@ -93,12 +94,15 @@ export function captureAfter(
   const rewrote = unmapped.filter((step) => step.loaded === undefined || !texts.includes(step.loaded));
   const source = mapsBack(path, code, composed);
   const lost = source !== undefined && source >= 0 && !carriesTheFile(composed!.sourcesContent?.[source], texts, file, mode);
+  const loaded = (): CapturedAfter => {
+    const marked = markedId(named, disk);
+    return { module: { ...unread, id: marked }, code: markLoaded(code, marked), ...(carry && composed ? { carried: composed.mappings } : {}) };
+  };
   // A module built from the file whose code no map leads back from, such as
   // the file's text as a string, holds none of the file's code to place a
   // region in, and depends on all of it: marked, as `unprobed` marks a module.
   if (variant && (rewrote.length > 0 || source === undefined || source < 0 || lost)) {
-    const marked = markedId(projectPath(root, path), disk);
-    return { module: { ...unread, id: marked }, code: markLoaded(code, marked), ...(carry && composed ? { carried: composed.mappings } : {}) };
+    return loaded();
   }
   if (rewrote.length > 0) {
     const plugins = rewrote.map((step) => `\`${step.plugin}\``).join(', ');
@@ -141,8 +145,14 @@ export function captureAfter(
   }
   // Code a map carries to nothing is a module of types compiled to a prologue,
   // which has only the module's region; a file with more was rewritten, and
-  // its map lost on the way.
+  // its map lost on the way, unless what was written holds none of its code.
   if (source === -1 && /\S/.test(code) && done.blocks.length > 1) {
+    const left = leftOf(code, file, id);
+    if (left === 'load') return loaded();
+    if (left === 'reference') {
+      const blocks = recordedBlocks(done.blocks, frame, disk, mode ?? 'presence');
+      return { module: { ...unread, instrumented: true, blocks }, code: markLoaded(code, id, done.blocks.length), ...(carry ? { carried: composed!.mappings } : {}) };
+    }
     throw new MapRefusal(
       `\`${named}\`: the transforms ahead of the probes rewrote the file and handed on a map with no mappings, ` +
         `so no region of it can be placed in what they wrote. ${remedy}, or leave the file out of \`include\`.`,
@@ -155,6 +165,54 @@ export function captureAfter(
     mappings: done.mappings,
     ...(done.carried === undefined ? {} : { carried: done.carried }),
   };
+}
+
+/** The server's stand-in for an export of a `"use client"` module, as the instrumenter names it. */
+const STAND_IN = 'registerClientReference.arg0';
+
+/**
+ * What a step that returned an empty map left of `file` in `code`, where that
+ * is none of the code in the file's regions; `undefined` where it may be some.
+ *
+ * - `reference`: React's references to a client module's exports, read off the
+ *   stand-in each is written with. The module's code runs in another build,
+ *   whose probes report it, so here the module region alone ran.
+ * - `load`: no function and no branch, such as the bare imports that
+ *   `@vitejs/plugin-rsc` scans. Loading it is all there is to record, and
+ *   which code of the file that ran is not known, so it depends on all of it.
+ */
+function leftOf(code: string, file: string, id: string): 'reference' | 'load' | undefined {
+  // Cut apart from the probed text, whose blocks are the file's regions and not those of what was written.
+  const inside = instrument(code, file, id)?.blocks.slice(1);
+  if (inside?.length === 0) return 'load';
+  const standIns = inside?.every(({ name, start, end }) => name === STAND_IN && refuses(code.slice(start, end)));
+  return standIns ? 'reference' : undefined;
+}
+
+interface Node {
+  readonly type: string;
+  readonly [field: string]: unknown;
+}
+
+/** Whether `text` is a function that takes nothing and only throws an error worded in string literals, so none of it is the author's code. The parser is loaded here, when a stand-in is read: a Vitest config imports this file on every run. */
+function refuses(text: string): boolean {
+  const { parseSync } = createRequire(import.meta.url)('oxc-parser') as typeof import('oxc-parser');
+  const parsed = parseSync('stand-in.js', `(${text})`, { preserveParens: false });
+  const [statement] = parsed.program.body as unknown as readonly Node[];
+  const written = statement?.expression as Node | undefined;
+  if (parsed.errors.length > 0 || written?.type !== 'ArrowFunctionExpression') return false;
+  if ((written.params as readonly Node[]).length > 0) return false;
+  const [only, ...rest] = ((written.body as Node).body ?? []) as readonly Node[];
+  if (only?.type !== 'ThrowStatement' || rest.length > 0) return false;
+  const { type, callee, arguments: given } = only.argument as Node;
+  const said = given as readonly Node[];
+  return type === 'NewExpression' && (callee as Node).name === 'Error' && said.length === 1 && worded(said[0]!);
+}
+
+/** Whether an expression is string literals alone, joined or not. */
+function worded(node: Node): boolean {
+  if (node.type === 'BinaryExpression') return node.operator === '+' && worded(node.left as Node) && worded(node.right as Node);
+  return node.type === 'Literal' && typeof node.value === 'string';
 }
 
 /**

@@ -41,7 +41,7 @@ pub struct OrientShare {
 
 #[napi(object)]
 pub struct OrientFlow {
-    /// The other package, `undefined` for files no named manifest sits above.
+    /// The other package, `undefined` for files no package holds.
     pub package: Option<String>,
     pub directory: Option<String>,
     /// This package's units over the side's total.

@@ -71,4 +71,10 @@ export interface SourceSymbol {
    * declaration of another language carries none.
    */
   readonly supertypes?: readonly string[];
+  /**
+   * How a Rust item is exported to JavaScript: through `#[napi]` or
+   * `#[wasm_bindgen]`, under the name JavaScript reads it by. A declaration of
+   * another language carries none.
+   */
+  readonly jsExport?: { readonly through: 'napi' | 'wasm-bindgen'; readonly name: string };
 }

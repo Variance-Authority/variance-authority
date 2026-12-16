@@ -16,6 +16,7 @@ pub(crate) mod jvm_members;
 mod jvm_uses;
 pub mod python;
 pub mod rust;
+mod rust_js_export;
 mod rust_paths;
 pub mod rust_uses;
 pub mod shape;
@@ -81,6 +82,7 @@ pub fn declaration(children: &[Node], at: usize, name: String, kind: &'static st
         doc: doc_above(children, at, source, between),
         reach: None,
         supertypes: Vec::new(),
+        js_export: None,
     }
 }
 

@@ -12,8 +12,7 @@ use crate::git::Oid;
 use crate::graph_index::merged;
 use crate::index_chain::read_chain;
 
-const PATHS: [&str; 12] = [
-    "package.json",
+const PATHS: [&str; 11] = [
     "packages/a/package.json",
     "packages/a/src/index.ts",
     "packages/a/src/util.ts",
@@ -77,7 +76,6 @@ fn fixture(name: &str) -> Fixture {
     let root = std::env::temp_dir().join(format!("sense-package-graph-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in [
-        ("package.json", r#"{"private": true}"#),
         ("packages/a/package.json", r#"{"name": "@t/a"}"#),
         ("packages/b/package.json", r#"{"name": "@t/b"}"#),
         ("packages/c/package.json", r#"{"name": "@t/c"}"#),
