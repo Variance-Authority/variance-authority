@@ -11,7 +11,9 @@ sentence.
 Public pages are the top-level `docs/*.md`, excluding this file and
 `docs/visual-guidelines.md`. Publication is decided by explicit import in
 `site/app/content/product-docs.ts`: every other top-level `docs/*.md` is
-imported there, those two are not. Everything in a subdirectory of `docs/` is
+imported there, those two are not. `docs/releases/` is public too: one page for
+each release, written by [release notes](../.agents/references/release-notes.md)
+and published by being there. Everything in any other subdirectory of `docs/` is
 internal — repository history and specification notes — and is never published
 and never linked from a public page. Package `README.md` files are public and
 may be linked.
@@ -147,6 +149,10 @@ It **must not**:
 - **Compare itself to a previous version of itself.** Eleven→zero, first cut,
   used to be, now does. The reader is meeting this for the first time; there is
   no *before* in their world.
+
+A page in `docs/releases/` is about one version, so it has a date, names the
+version and says what is different from before. The rest of this list applies to
+it.
 
 It **may**: state what the thing is, how it is measured, what a number is, what
 the product refuses to conclude, and what it cannot reach — all in the present.

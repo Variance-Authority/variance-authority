@@ -1,6 +1,7 @@
 import { NAVIGATION_ITEMS, navigationItem } from "../navigation";
 import { packageDocument } from "./package-docs";
 import { productDocument } from "./product-docs";
+import { RELEASE_INDEX, releaseDocument } from "./release-docs";
 
 export interface RoutedDocument {
   readonly source: string;
@@ -18,6 +19,10 @@ export interface RoutedDocument {
 export function routedDocument(path: string): RoutedDocument | undefined {
   const packageName = /^\/reference\/packages\/([^/]+)$/.exec(path)?.[1];
   if (packageName) return packageDocument(packageName);
+
+  if (path === "/releases") return RELEASE_INDEX;
+  const release = /^\/releases\/([^/]+)$/.exec(path)?.[1];
+  if (release) return releaseDocument(release);
 
   const slug = productSlug(path);
   return slug ? productDocument(slug) : undefined;

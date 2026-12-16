@@ -1,4 +1,5 @@
 import { PACKAGE_DOCUMENTS } from "../content/package-docs";
+import { RELEASE_DOCUMENTS } from "../content/release-docs";
 import { SITE } from "../metadata";
 import { NAVIGATION_ITEMS } from "../navigation";
 
@@ -41,9 +42,14 @@ function urlset(): string {
     changeFrequency: "monthly",
     priority: 0.6,
   }));
+  const releases: readonly Entry[] = RELEASE_DOCUMENTS.map(({ version }) => ({
+    url: new URL(`/releases/${version}`, SITE).toString(),
+    changeFrequency: "monthly",
+    priority: 0.6,
+  }));
   const entries = [
     ...new Map(
-      [landing, ...documented, ...packages].map((entry) => [entry.url, entry]),
+      [landing, ...documented, ...packages, ...releases].map((entry) => [entry.url, entry]),
     ).values(),
   ];
 

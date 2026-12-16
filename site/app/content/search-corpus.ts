@@ -9,6 +9,7 @@
 
 import { documentHeadings, documentTitle } from "./markdown-text";
 import { PACKAGE_DOCUMENTS } from "./package-docs";
+import { RELEASE_DOCUMENTS } from "./release-docs";
 import { routedDocument } from "./routed-docs";
 import type { SearchEntry } from "./search-options";
 import {
@@ -22,6 +23,7 @@ function publishedPaths(): readonly string[] {
   return [
     ...NAVIGATION_ITEMS.map(({ href }) => href),
     ...PACKAGE_DOCUMENTS.map(({ name }) => `/reference/packages/${name}`),
+    ...RELEASE_DOCUMENTS.map(({ version }) => `/releases/${version}`),
   ];
 }
 

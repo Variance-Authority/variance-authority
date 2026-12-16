@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as navigation from '../site/app/navigation';
 import { PRODUCT_DOCUMENTS } from '../site/app/content/product-docs';
+import { RELEASE_INDEX } from '../site/app/content/release-docs';
 import { routedDocument } from '../site/app/content/routed-docs';
 
 const paths = navigation.NAVIGATION_ITEMS.map(({ href }) => href);
@@ -38,7 +39,7 @@ describe('documentation entry paths', () => {
       const document = routedDocument(path);
       return document ? [document.sourcePath] : [];
     }));
-    expect([...sources].sort()).toEqual(PRODUCT_DOCUMENTS.map(({ sourcePath }) => sourcePath).sort());
+    expect([...sources].sort()).toEqual([...PRODUCT_DOCUMENTS, RELEASE_INDEX].map(({ sourcePath }) => sourcePath).sort());
   });
 
   it('makes theory, reference, comparisons and the full index direct destinations', () => {
