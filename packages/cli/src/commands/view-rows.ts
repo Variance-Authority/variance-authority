@@ -40,6 +40,8 @@ export interface Detail {
   readonly title: string;
   readonly facts: readonly (readonly [name: string, value: Cell, as?: Column['as']])[];
   readonly tables: readonly Table[];
+  /** Drawn under the facts, where it is more than tables. */
+  element?(): HTMLElement;
 }
 
 /** `table`'s `rows` alone, in that order. */

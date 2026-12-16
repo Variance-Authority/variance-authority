@@ -99,3 +99,9 @@ export interface NativeOrientRoute {
 
 /** What a counted file is for. */
 export type NativeOrientRole = 'production' | 'test' | 'support' | 'loose end';
+
+/** One package's files counted by role: `OrientPackageRoles` in the addon. */
+export interface NativeOrientPackageRoles {
+  readonly package: string;
+  readonly counts: readonly { readonly role: string; readonly files: number }[];
+}

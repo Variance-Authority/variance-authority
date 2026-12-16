@@ -1,6 +1,9 @@
 // compass: variance-authority.reach.crossings
-import { encodeTestCoverage, rawRecord } from '@variance-authority/sense/test-selection';
+import { encodeTestCoverage, rawRecord, withCaseSections } from '@variance-authority/sense/test-selection';
 import { describe, expect, it } from 'vitest';
+// Sense publishes the readers of attempts and of the case index and not their writers.
+import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
+import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { panesOf } from './view-panes.js';
 import { openRecord } from './view-record.js';
 import type { Table } from './view-rows.js';
@@ -85,5 +88,27 @@ describe('the panes of a record', () => {
     expect(panes.detail('test', 'src/nothing.ts')).toBeUndefined();
     expect(panes.detail('region', '99')).toBeUndefined();
     expect(panes.detail('elsewhere', 'x')).toBeUndefined();
+  });
+});
+
+describe('the attempts of a record whose run retried a case', () => {
+  const CASES = ['one', 'two'];
+  const index = encodeAsSetExecutionIndex({ tests: CASES.map((id) => ({ id, file: 'src/a.test.ts', name: `case ${id}`, stopped: false })), modules: [] });
+  const opened = (attempts: Uint8Array) => panesOf(openRecord(rawRecord(withCaseSections(encodeTestCoverage(COVERAGE), { index, attempts }))), 'unit');
+
+  it('shows every attempt by its case, as the addon writes them', () => {
+    const retried = opened(attemptsSection([
+      { case: 'two', attempt: 1, ended: 'failed', duration: 12, message: 'late' },
+      { case: 'two', attempt: 2, ended: 'passed', duration: 9 },
+    ], CASES));
+    const table = retried.tabs.find(({ id }) => id === 'cases.attempts')!.tables()[0]!;
+    expect(['case', 'attempt', 'ended', 'duration'].map((name) => column(table, name))).toEqual([['two', 'two'], [1, 2], ['failed', 'passed'], [12, 9]]);
+    expect(retried.detail('case', 'two')!.tables.find(({ id }) => id === 'cases.attempts-about')!.count).toBe(2);
+  });
+
+  it('opens the rest of a record whose attempts this page does not read, and says so', () => {
+    const older = opened(Buffer.from('{"version":1,"attempts":[]}'));
+    expect(new Map(older.tabs[0]!.facts()).get('cases.attempts')).toBe('not laid as this page reads them');
+    expect(older.tabs.some(({ id }) => id === 'files')).toBe(true);
   });
 });

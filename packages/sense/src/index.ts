@@ -190,6 +190,7 @@ export {
   codeRoles,
   declaredRoles,
   packageLayers,
+  packageRoles,
   prepareCodeMap,
   shippedFiles,
   type CodeMapRead,

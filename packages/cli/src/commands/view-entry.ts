@@ -1,6 +1,6 @@
 // compass: variance-authority.reach.crossings
 /**
- * The page's own code: it inflates the record it carries, opens it, and draws
+ * The page's own code: it inflates the record it carries, if any, opens it, and draws
  * the tab or the thing its address names. It asks the network for nothing.
  */
 
@@ -8,6 +8,7 @@ import './view-buffer.js';
 import './view-no-node.js';
 import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
+import type { ViewMap } from './view-map.js';
 import { openRecord } from './view-record.js';
 import { panesOf, type Panes, type Tab } from './view-panes.js';
 import { tableOf, written } from './view-table.js';
@@ -20,9 +21,11 @@ const made = (tag: string, className = '', text = ''): HTMLElement => {
   return element;
 };
 
-/** The record in the page: base64 of gzip. */
-async function carried(): Promise<Uint8Array> {
-  const packed = Uint8Array.from(atob(document.getElementById('recording')!.textContent!), (letter) => letter.charCodeAt(0));
+/** The record in the page, base64 of gzip; undefined where none was there to carry. */
+async function carried(): Promise<Uint8Array | undefined> {
+  const held = document.getElementById('recording');
+  if (held === null) return undefined;
+  const packed = Uint8Array.from(atob(held.textContent!), (letter) => letter.charCodeAt(0));
   const plain = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Uint8Array(await new Response(plain).arrayBuffer());
 }
@@ -52,16 +55,19 @@ function draw(panes: Panes, main: HTMLElement): void {
   const detail: Detail | undefined = tab === undefined && kind !== '' ? panes.detail(kind, key) : undefined;
   const shown = tab ?? (kind === '' ? panes.tabs[0] : undefined);
   document.querySelectorAll('.tabs a').forEach((link) => link.setAttribute('aria-current', link.getAttribute('href') === `#${shown?.id}` ? 'page' : 'false'));
-  if (shown !== undefined) main.replaceChildren(factList(shown.facts()), ...shownTables(shown.tables()));
-  else if (detail !== undefined) main.replaceChildren(made('h1', 'title', detail.title), factList(detail.facts), ...shownTables(detail.tables));
-  else main.replaceChildren(made('p', 'empty', `The record holds nothing at ${kind}/${key}.`));
+  const drawn = [shown?.element?.() ?? detail?.element?.() ?? []].flat();
+  if (shown !== undefined) main.replaceChildren(factList(shown.facts()), ...drawn, ...shownTables(shown.tables()));
+  else if (detail !== undefined) main.replaceChildren(made('h1', 'title', detail.title), factList(detail.facts), ...drawn, ...shownTables(detail.tables));
+  else main.replaceChildren(made('p', 'empty', `The page holds nothing at ${kind}/${key}.`));
   scrollTo(0, 0);
 }
 
 async function open(): Promise<void> {
   const main = document.querySelector('main')!;
   const suite = document.body.dataset['suite'] ?? '';
-  const panes = panesOf(openRecord(await carried(), carriedJson<MachinesBeside>('ran')), suite, carriedJson<History>('history'));
+  const bytes = await carried();
+  const record = bytes === undefined ? undefined : openRecord(bytes, carriedJson<MachinesBeside>('ran'));
+  const panes = panesOf(record, suite, carriedJson<History>('history'), carriedJson<ViewMap>('map'));
   document.querySelector('.tabs')!.replaceChildren(
     ...panes.tabs.map(({ id, label }) => {
       const link = made('a', '', label) as HTMLAnchorElement;

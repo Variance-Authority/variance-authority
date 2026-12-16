@@ -11,6 +11,7 @@ import { cacheRootFor, commitRunsFile, decodeTestCoverage, encodeTestCoverage, r
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { OperatorError } from '../exit.js';
 import { viewOutput } from './view-command.js';
+import { mappedWorkspace } from './view-map.fixture.js';
 
 /** What `variance view` writes and prints: one file at a fixed place, carrying the record whole. */
 
@@ -64,6 +65,19 @@ describe('variance view', () => {
   it('refuses, naming where it looked, when nothing is recorded', async () => {
     await expect(viewOutput({ command: 'view' }, root)).rejects.toThrow(OperatorError);
     await expect(viewOutput({ command: 'view' }, root)).rejects.toThrow(/^view: nothing is recorded at /u);
+  });
+
+  it('writes the Map alone when a checkout has a source index and no record, and refuses a suite asked for by name', async () => {
+    const indexed = await mappedWorkspace({ 'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' } } }) });
+
+    const { out, err } = await viewOutput({ command: 'view' }, indexed);
+
+    const html = readFileSync(out.trim(), 'utf8');
+    const map = JSON.parse(/<script id="map" type="application\/json">([^<]*)<\/script>/u.exec(html)![1]!) as { packages: { package: string }[] };
+    expect(map.packages.map((held) => held.package)).toContain('@t/kit');
+    expect(html).not.toContain('<script id="recording"');
+    expect(err).toMatch(/^view: nothing is recorded at .*; the page holds the Map alone\n$/u);
+    await expect(viewOutput({ command: 'view', suite: 'unit' }, indexed)).rejects.toThrow(/^view: nothing is recorded at /u);
   });
 
   it('carries a history that says why it holds no series where no share is configured', async () => {

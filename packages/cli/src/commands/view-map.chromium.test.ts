@@ -1,0 +1,128 @@
+// compass: variance-authority.reach.crossings
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, type Browser, type Page } from '@playwright/test';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { viewOutput } from './view-command.js';
+import { mappedWorkspace, recordWorkspace } from './view-map.fixture.js';
+
+/** The Map tab of the page `variance view` writes, read from the picture in a browser. */
+
+const BROWSER_AVAILABLE = ((): boolean => {
+  try {
+    return existsSync(chromium.executablePath());
+  } catch {
+    return false;
+  }
+})();
+
+if (!BROWSER_AVAILABLE) console.warn('\npackages/cli view map in a browser: skipped.\n  no browser — npx playwright install chromium\n');
+
+let browser: Browser;
+let page: Page;
+let bare: Page;
+const requests: string[] = [];
+
+async function opened(root: string): Promise<Page> {
+  const path = (await viewOutput({ command: 'view' }, root)).out.trim();
+  const made = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  made.on('request', (request) => requests.push(request.url()));
+  await made.goto(`file://${path}`);
+  await made.locator('body[data-opened="yes"]').waitFor();
+  return made;
+}
+
+beforeAll(async () => {
+  if (!BROWSER_AVAILABLE) return;
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-map-cache-')));
+  browser = await chromium.launch();
+  const root = await mappedWorkspace();
+  bare = await opened(root);
+  recordWorkspace(root);
+  page = await opened(root);
+}, 60_000);
+
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await browser?.close();
+});
+
+const open = async (hash: string): Promise<void> => {
+  await page.evaluate((to) => (location.hash = to), hash);
+  await page.locator('svg.map').waitFor();
+};
+const node = (name: string) => page.locator(`svg.map a.package[data-package="${name}"]`);
+/** The packages drawn and not dimmed. */
+const lit = (): Promise<string[]> => page.locator('svg.map a.package:not(.off)').evaluateAll((nodes) => nodes.map((held) => (held as HTMLElement).dataset['package']!).sort());
+const colour = (by: string) => page.locator('.colour button', { hasText: by }).click();
+const legend = (): Promise<string[]> => page.locator('.legend li').allTextContents();
+const bucket = (name: string): Promise<string | null> => node(name).getAttribute('data-bucket');
+
+describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
+  it('draws every package above every package it takes, and a line for each take', async () => {
+    await open('#map');
+    const tops = Object.fromEntries(await page.locator('svg.map a.package').evaluateAll((nodes) => nodes.map((held) => [(held as HTMLElement).dataset['package']!, held.getBoundingClientRect()] as const).map(([name, { top, bottom }]) => [name, { top, bottom }] as const)));
+    expect(Object.keys(tops).sort()).toEqual(['@t/app', '@t/core', '@t/kit', '@t/lone', 'map-fixture']);
+    expect(tops['@t/app']!.bottom).toBeLessThan(tops['@t/kit']!.top);
+    expect(tops['@t/kit']!.bottom).toBeLessThan(tops['@t/core']!.top);
+    const lines = await page.locator('svg.map path.takes').getAttribute('d');
+    expect(lines!.match(/M/gu)).toHaveLength(3);
+  });
+
+  it('colours by layer, and the legend counts the packages of each', async () => {
+    await open('#map');
+    await colour('layer');
+    expect(await legend()).toEqual(['layer 31', 'layer 21', 'layer 13']);
+  });
+
+  it('colours by what the recorded tests entered, a package with nothing recorded apart from one no test entered', async () => {
+    await open('#map');
+    await colour('tests');
+    expect(await Promise.all(['@t/core', '@t/kit', '@t/app', '@t/lone'].map(bucket))).toEqual(['over 75%', '26–50%', 'no test entered', 'nothing recorded']);
+  });
+
+  it('colours by what the files are for, one package holding several', async () => {
+    await open('#map');
+    await colour('role');
+    expect(await bucket('@t/core')).toBe('production, test, loose end');
+    expect(await bucket('@t/kit')).toBe('production');
+    expect(await legend()).toEqual(['production4', 'test1', 'support0', 'loose end1', 'no counted file1']);
+  });
+
+  it('selects a package: what it takes and what takes it stay lit, and its recorded files open from there', async () => {
+    await open('#map');
+    await node('@t/kit').click();
+    await page.locator('h1.title', { hasText: '@t/kit' }).waitFor();
+    expect(await lit()).toEqual(['@t/app', '@t/core', '@t/kit']);
+    const rows = (label: string) => page.locator('section.part', { has: page.locator('h2', { hasText: label }) }).locator('.body .row .cell:first-child').allTextContents();
+    expect(await rows('Takes')).toEqual(['@t/core']);
+    expect(await rows('Taken by')).toEqual(['@t/app']);
+    await page.locator('a.go', { hasText: 'packages/kit/src/index.ts' }).click();
+    await page.locator('h1.title', { hasText: 'packages/kit/src/index.ts' }).waitFor();
+  });
+
+  it('finds a package as its name is typed', async () => {
+    await open('#map');
+    await page.locator('input.find').fill('lo');
+    expect(await lit()).toEqual(['@t/lone']);
+    await page.locator('input.find').fill('');
+    expect(await lit()).toHaveLength(5);
+  });
+
+  it('says so for a package the map does not hold', async () => {
+    await page.evaluate(() => (location.hash = '#package/nothing'));
+    await page.locator('main p.empty', { hasText: 'nothing' }).waitFor();
+  });
+
+  it('opens on the map alone where nothing is recorded, and says what a recorded run adds', async () => {
+    expect(await bare.locator('nav.tabs a').allTextContents()).toEqual(['Map']);
+    expect(await bare.locator('svg.map a.package').count()).toBe(5);
+    expect(await bare.locator('main').textContent()).toContain('Nothing is recorded');
+    expect(await bare.locator('.colour button', { hasText: 'tests' }).isDisabled()).toBe(true);
+  });
+
+  it('asked the network for nothing but its own file', () => {
+    expect(requests.filter((url) => !url.startsWith('file://'))).toEqual([]);
+  });
+});

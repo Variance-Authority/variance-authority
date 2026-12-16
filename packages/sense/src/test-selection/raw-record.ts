@@ -6,8 +6,9 @@
  * for a reader that has no zstd: the page `variance view` writes is compressed
  * whole with what the browser inflates, and its runs need nothing more.
  *
- * Nothing is dropped: a section that is itself framed is followed into, and
- * one that is not packed is carried as it is.
+ * Nothing is dropped: a section that is itself framed is followed into, the
+ * attempts section is one run with no table before it, and a section that is
+ * not packed is carried as it is.
  */
 import { decompress, HEAD, laid } from './column-codec.js';
 import { framedHeader, sections, type Stored } from './format-layout.js';
@@ -15,6 +16,9 @@ import { fail } from './format-validation.js';
 import { LAYOUT } from './record-layout.js';
 
 const RAW = Buffer.of(LAYOUT.codecs.raw);
+
+/** The section the addon lays as one run: `encode` in `native/src/record_attempts.rs`. */
+const ATTEMPTS = 'cases.attempts';
 
 /** `record` with its runs raw; bytes that are not framed as a record is are returned as they are. */
 export function rawRecord(record: Uint8Array): Uint8Array {
@@ -26,7 +30,7 @@ export function rawRecord(record: Uint8Array): Uint8Array {
     if (base + offset + length > record.length) fail();
     const bytes = record.subarray(base + offset, base + offset + length);
     if (rows === undefined) {
-      const plain = view(rawRecord(bytes));
+      const plain = name === ATTEMPTS ? rawRun(view(bytes)) : view(rawRecord(bytes));
       held[name] = { plain, rows: plain.length / width, width };
     } else {
       const packed = rawRuns(view(bytes));
@@ -34,6 +38,11 @@ export function rawRecord(record: Uint8Array): Uint8Array {
     }
   }
   return sections(held, header.version);
+}
+
+/** One run stored raw; bytes that are not a run, as an older build laid, are returned as they are. */
+function rawRun(run: Buffer): Buffer {
+  return run[0] === LAYOUT.codecs.zstd ? Buffer.concat([RAW, decompress(run)]) : run;
 }
 
 function rawRuns(section: Buffer): Buffer {

@@ -3,6 +3,7 @@
  * is bundled from. A packed run needs zstd, which no browser has, so the record
  * it reads is `rawRecord`'s.
  */
+export { decompress } from './column-codec.js';
 export { columnBlob, columnBytes, columnWords, members, sectionsOf, stringTable, testAt, type OpenedSections, type SetColumns, type TestColumns } from './execution-set-columns.js';
 export { openSetColumns, type SetExecutionModule } from './execution-set-format.js';
 export { openTestCoverage, type TestCoverageView } from './format-view.js';

@@ -4,6 +4,8 @@
  * the key percent-encoded; one no tab or row answers says so.
  */
 
+import { mapPane } from './view-map-pane.js';
+import type { ViewMap } from './view-map.js';
 import { historyTab, type History } from './view-history-tables.js';
 import type { ViewRecord } from './view-record.js';
 import type { Cell, Detail, Table } from './view-rows.js';
@@ -14,6 +16,8 @@ export interface Tab {
   readonly label: string;
   tables(): readonly Table[];
   facts(): readonly (readonly [string, Cell])[];
+  /** Drawn under the facts, where the tab is more than tables. */
+  element?(): HTMLElement;
 }
 
 export interface Panes {
@@ -22,8 +26,10 @@ export interface Panes {
   detail(kind: string, key: string): Detail | undefined;
 }
 
-/** The panes of `record`, recorded for `suite`, and the mainline series `history` where the page carries one. */
-export function panesOf(record: ViewRecord, suite: string, history?: History): Panes {
+/** The panes of `record`, recorded for `suite`, the mainline series `history` and the checkout's `map` where the page carries them. */
+export function panesOf(record: ViewRecord | undefined, suite: string, history?: History, map?: ViewMap): Panes {
+  const mapped = map === undefined ? undefined : mapPane(map, record?.coverage?.modules);
+  if (record === undefined) return { tabs: mapped === undefined ? [] : [mapped.tab], detail: (kind, key) => (kind === 'package' ? mapped?.detail(key) : undefined) };
   const { coverage, cases, before, parts } = record;
   let sections: Sections | undefined;
   const raw = (): Sections => (sections ??= openSections(record.bytes));
@@ -46,6 +52,7 @@ export function panesOf(record: ViewRecord, suite: string, history?: History): P
       ...parts.parts.filter((part) => part.name !== 'cases.last').flatMap((part) => part.facts),
     ]),
   );
+  if (mapped !== undefined) tabs.push(mapped.tab);
   add('files', 'Test files', coverage?.tests);
   add('cases', 'Cases', cases?.tests);
   add('timeline', 'Timeline', coverage?.timeline);
@@ -62,6 +69,8 @@ export function panesOf(record: ViewRecord, suite: string, history?: History): P
     detail: (kind, key) => {
       const row = Number(key);
       switch (kind) {
+        case 'package':
+          return mapped?.detail(key);
         case 'test':
           return coverage?.testDetail(key);
         case 'module':

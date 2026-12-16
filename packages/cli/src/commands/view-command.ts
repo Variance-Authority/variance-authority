@@ -1,8 +1,8 @@
 // compass: variance-authority.reach.crossings
 /**
- * `variance view`: the recording as one page to explore.
+ * `variance view`: the recording and the checkout's packages as one page to explore.
  *
- * It reads the record and writes a file; nothing runs. Opening the page is the
+ * It reads the record and the code map and writes a file; nothing runs. Opening the page is the
  * person's: the command prints where it is.
  */
 
@@ -19,7 +19,8 @@ import { selectMainline } from './mainline-selected.js';
 import { describeMiss } from './share.js';
 import { historyOf } from './view-history.js';
 import type { History } from './view-history-tables.js';
-import { viewPage } from './view-page.js';
+import { viewMap } from './view-map-read.js';
+import { viewPage, type Carried } from './view-page.js';
 
 /** What the command is told while it works, and when it is. */
 export interface ViewHere {
@@ -30,14 +31,25 @@ export interface ViewHere {
 
 /** The page's path on stdout. */
 export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere = {}): Promise<{ readonly out: string; readonly err: string }> {
-  const { suite, recording } = chosen(cwd, parsed.suite);
+  const { suite, recording, looked } = chosen(cwd, parsed.suite);
+  const map = viewMap(cwd);
+  const path = resolve(cwd, `${cacheRootFor(cwd)}/variance-view.html`);
+  const write = (carried: Omit<Carried, 'map' | 'code'>): { readonly out: string; readonly err: string } => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, viewPage({ ...carried, map, code: code() }));
+    return { out: `${path}\n`, err: '' };
+  };
+  if (recording === undefined) {
+    const nothing = `nothing is recorded at ${looked.join(', ')}`;
+    // A suite asked for by name is asked for its record, which the map is not.
+    if (parsed.suite !== undefined) throw new OperatorError(`view: ${nothing}`);
+    if ('unread' in map) throw new OperatorError(`view: ${nothing}, and ${map.unread}`);
+    return { ...write({}), err: `view: ${nothing}; the page holds the Map alone\n` };
+  }
   const record = readFileSync(recording);
   const history = await historyFor(cwd, parsed.since ?? VIEW_SINCE_DEFAULT, here);
   const ran = machinesBeside(recording, await recordedCommit(recording));
-  const path = resolve(cwd, `${cacheRootFor(cwd)}/variance-view.html`);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, viewPage({ ...(suite === undefined ? {} : { suite }), recording, size: record.length, packed: gzipSync(rawRecord(record)), history, ...(ran === undefined ? {} : { ran }), code: code() }));
-  return { out: `${path}\n`, err: '' };
+  return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)) }, history, ...(ran === undefined ? {} : { ran }) });
 }
 
 const NO_SHARE: History = { unread: 'no share is configured, so no mainline record is kept' };
@@ -62,8 +74,8 @@ async function historyFor(cwd: string, since: number, here: ViewHere): Promise<H
   });
 }
 
-/** The suite asked for, or the first whose record is on disk; each is located, none is read. */
-function chosen(root: string, suite: string | undefined): { readonly suite?: string; readonly recording: string } {
+/** The suite asked for, or the first whose record is on disk, and everywhere one was looked for; each is located, none is read. */
+function chosen(root: string, suite: string | undefined): { readonly suite?: string; readonly recording?: string; readonly looked: readonly string[] } {
   const declared = declaredSuites(root)?.map((held) => held.name);
   if (suite !== undefined && declared !== undefined && !declared.includes(suite)) {
     throw new OperatorError(`view: no suite is declared as ${suite}; the config declares ${declared.join(', ')}`);
@@ -72,9 +84,7 @@ function chosen(root: string, suite: string | undefined): { readonly suite?: str
     ...(name === undefined ? {} : { suite: name }),
     recording: nearestRecord(root, name === undefined ? {} : { suite: name }).file,
   }));
-  const found = located.find((held) => existsSync(held.recording));
-  if (found === undefined) throw new OperatorError(`view: nothing is recorded at ${located.map((held) => held.recording).join(', ')}`);
-  return found;
+  return { ...located.find((held) => existsSync(held.recording)), looked: located.map((held) => held.recording) };
 }
 
 /** The page's code, bundled by the package's build. */

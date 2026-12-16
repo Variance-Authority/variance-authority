@@ -18,7 +18,9 @@ The command reads the record, writes `variance-view.html` in the variance cache
 directory, and prints the path. `--suite <name>` reads the record of one
 declared suite when the repository has more than one; without it, the first
 declared suite that has a record is read. Opening the file is yours: the command
-starts no browser. With no record yet, [make one first](#if-you-have-no-record-yet).
+starts no browser. With no record yet, the page holds the
+[Map](#what-each-tab-shows) alone; [make a record](#if-you-have-no-record-yet)
+for the rest.
 
 ## What you see first
 
@@ -38,6 +40,24 @@ sorts it, the first click largest first.
 
 ## What each tab shows
 
+- **Map**: every package of the checkout, drawn by layer. Layer 1 imports no
+  other package, and every other package stands one above the highest it
+  imports; packages that import each other share a layer. A line runs from a
+  package to one it imports. Four buttons colour the packages, and a legend
+  counts each colour:
+  - **area**: packages that import each other more than the rest, gathered from
+    the imports. The number on a package is its area.
+  - **layer**: how far up it stands.
+  - **role of files**: the share of its files that are production, test, support
+    or a loose end, which nothing that runs reaches.
+  - **what tests entered**: the share of its recorded regions a test entered. A
+    region a test entered is not a region it checked. A package the open record
+    holds nothing of is drawn hollow.
+
+  Opening a package lights the packages it imports and those that import it, and
+  lists both, with its files by role and its recorded files. The Map is drawn
+  from the [source index](source-index.md) that `variance index` keeps, not from
+  the record, and says so when the checkout has moved on since.
 - **Test files**: every test file with its time, when it started and on which
   worker where the runner gave them, the machine it ran on where the runs name
   one, how many cases and regions it reached, and whether its recording
@@ -109,7 +129,10 @@ name in CI.
   test files makes a page of a few megabytes.
 - The page decompresses the record itself, with `DecompressionStream`, which
   every current Chrome, Edge, Firefox and Safari has.
-- With no record on disk, the command writes no page and names where it looked.
+- With no record on disk, the page holds the Map alone, and the command names on
+  stderr where it looked. It writes no page when `--suite` names the suite with
+  no record, or when there is no source index to draw the Map from either.
+- The Map draws packages, not files: a repository of one package is one box.
 - The History tab reads every kept record in the window whole, once: the first
   open of a wide window fetches each one and says on stderr how far it has
   got. What it learnt from each commit and each record is kept in the cache,
@@ -123,5 +146,5 @@ Read this to share a link to one row.
 
 The address is the page's position: `#<tab>` opens a tab, such as `#files` or
 `#modules`, and `#<kind>/<name>` opens one row: `#test/<file>`, `#module/<file>`,
-`#case/<id>` or `#section/<name>`, the name percent-encoded. An address that
+`#case/<id>`, `#package/<name>` or `#section/<name>`, the name percent-encoded. An address that
 names nothing the record holds says so.

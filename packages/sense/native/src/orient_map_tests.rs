@@ -261,6 +261,14 @@ fn the_roles_read_back_with_the_roots_the_config_declares_and_a_changed_declarat
     // A pattern that starts at no file is named, so a mistyped declaration shows.
     let unmatched = answer.roots.iter().find(|root| root.name == "packages/tools/tools2: src/*.tsx").expect("the unmatched pattern");
     assert_eq!((unmatched.starts, unmatched.files), (0, 0));
+    // Counted by package, each file is its own package's once, and the sum is the checkout's.
+    let packages = crate::orient_map_roles_ask::orient_package_roles(index.clone()).expect("roles, kept beside the map");
+    let whole = crate::orient_map_roles_ask::orient_roles(String::new(), index.clone(), None, None, 0, None).unwrap().unwrap();
+    for (at, count) in whole.counts.iter().enumerate() {
+        assert_eq!(packages.iter().map(|package| package.counts[at].files).sum::<u32>(), count.files, "{}", count.role);
+    }
+    let tools = packages.iter().find(|package| package.package == "@t/tools-2").unwrap();
+    assert_eq!((tools.counts[0].role.as_str(), tools.counts[0].files), ("production", 1));
 }
 
 #[path = "orient_map_keep_tests.rs"]

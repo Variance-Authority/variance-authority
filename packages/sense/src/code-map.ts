@@ -20,13 +20,13 @@ import type {
   NativeOrientMapPrepared,
   NativeOrientShipped,
 } from './native-orient.js';
-import type { NativeOrientEntrypoint, NativeOrientRoles } from './native-orient-roles.js';
+import type { NativeOrientEntrypoint, NativeOrientPackageRoles, NativeOrientRoles } from './native-orient-roles.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredEntrypoints } from './test-selection/entrypoints.js';
 import { declaredTsconfig } from './typescript.js';
 
-function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'checkDeclaredRoles'>(name: Name) {
+function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageRoles' | 'checkDeclaredRoles'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -117,6 +117,15 @@ export interface RolesAsk {
  */
 export function codeRoles(root: string, ask: RolesAsk, index: string = sourceIndexPath(root)): NativeOrientRoles | undefined {
   return entry('orientRoles')(root, index, ask.from ?? null, ask.files ?? null, ask.limit, conventionsOff(root)) ?? undefined;
+}
+
+/**
+ * How many files of each package are production, test, support and loose ends,
+ * in one read of what {@link codeRoles} reads a directory at a time. Absent
+ * where {@link codeRoles} is.
+ */
+export function packageRoles(root: string, index: string = sourceIndexPath(root)): readonly NativeOrientPackageRoles[] | undefined {
+  return entry('orientPackageRoles')(index) ?? undefined;
 }
 
 /**

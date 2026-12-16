@@ -9,18 +9,25 @@
 
 import { chip, text } from './report-html-elements.js';
 import { MARK, PAGE } from './report-html-style.js';
+import { MAP_STYLE } from './view-map-draw.js';
+import type { ViewMap } from './view-map.js';
 import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 
-/** The record a page carries, and what is known of it outside its own bytes. */
+/** What a page carries: the record, what is known of it outside its own bytes, and the map of the checkout. */
 export interface Carried {
   readonly suite?: string;
-  /** Where it was read from. */
-  readonly recording: string;
-  /** Its bytes there. */
-  readonly size: number;
-  /** The record with its runs raw, gzipped. */
-  readonly packed: Buffer;
+  /** Absent where nothing is recorded, and the page is the map alone. */
+  readonly record?: {
+    /** Where it was read from. */
+    readonly recording: string;
+    /** Its bytes there. */
+    readonly size: number;
+    /** The record with its runs raw, gzipped. */
+    readonly packed: Buffer;
+  };
+  /** The checkout's packages, or why there is no map of them. */
+  readonly map: ViewMap;
   /** The mainline series the History tab draws; absent where none was read. */
   readonly history?: History;
   /** The machine each test file ran on, from the runs beside the record; absent where none is there. */
@@ -29,25 +36,26 @@ export interface Carried {
   readonly code: string;
 }
 
-/** The record as one self-contained page. */
+/** The record and the map as one self-contained page. */
 export function viewPage(carried: Carried): string {
+  const { record } = carried;
   const chips = [
     ...(carried.suite === undefined ? [] : [chip('suite', carried.suite)]),
-    chip('record', carried.recording.split('/').slice(-2).join('/'), carried.recording),
-    chip('size', `${carried.size.toLocaleString('en-US')} bytes`),
+    ...(record === undefined ? [] : [chip('record', record.recording.split('/').slice(-2).join('/'), record.recording), chip('size', `${record.size.toLocaleString('en-US')} bytes`)]),
   ];
   return [
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     '<title>variance view</title>',
-    `<style>${PAGE}${STYLE}</style>`,
+    `<style>${PAGE}${STYLE}${MAP_STYLE}</style>`,
     `</head><body data-suite="${text(carried.suite ?? '')}">`,
     `<header><div class="brand">${MARK}<span>variance</span></div>` +
-      `<h1>view<span class="more">the recording, as it was written</span></h1><div class="chips">${chips.join('')}</div></header>`,
+      `<h1>view<span class="more">${record === undefined ? 'the checkout’s packages' : 'the recording, as it was written'}</span></h1><div class="chips">${chips.join('')}</div></header>`,
     '<nav class="tabs" aria-label="views"></nav>',
-    '<main><p class="empty">Opening the record…</p></main>',
-    `<script id="recording" type="application/octet-stream">${carried.packed.toString('base64')}</script>`,
+    '<main><p class="empty">Opening the page…</p></main>',
+    ...(record === undefined ? [] : [`<script id="recording" type="application/octet-stream">${record.packed.toString('base64')}</script>`]),
+    `<script id="map" type="application/json">${json(carried.map)}</script>`,
     ...(carried.history === undefined ? [] : [`<script id="history" type="application/json">${json(carried.history)}</script>`]),
     ...(carried.ran === undefined ? [] : [`<script id="ran" type="application/json">${json(carried.ran)}</script>`]),
     `<script>${carried.code.replaceAll('</script', '<\\/script')}</script>`,
