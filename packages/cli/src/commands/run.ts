@@ -20,7 +20,7 @@ import { acquire } from './acquire.js';
 import { budgetOf } from './budget.js';
 import type { ObserveContext, Outcome, RunOptions } from './run-context.js';
 import { selectionFor } from './run-select.js';
-import { unplannedNotes } from './unplanned.js';
+import { heldNothing, unplannedNotes } from './unplanned.js';
 import { isSlice, type CliObservationRecord, type CliRunReport } from './run-report.js';
 import type { NotObserved } from '@variance-authority/report';
 import { suitePartOf } from './suite-part.js';
@@ -317,6 +317,7 @@ async function observeAll(
     if (outcome.kind === 'observed') observations.push(outcome.record);
     else notObserved.push(outcome.entry);
   }
+  const emptyStore = await heldNothing(deps.store);
 
   // Closed here rather than by the caller: a Storybook collector writes the
   // journal as it closes, and `journeys` below reads that journal. Closed after
@@ -415,6 +416,7 @@ async function observeAll(
       : {}),
     observations,
     notObserved,
+    ...(emptyStore === undefined ? {} : { emptyStore }),
     ...(workers === undefined ? {} : { workers }),
     ...(totals.length === 0 ? {} : { steps: totals }),
     ...(recorded.flakiness !== undefined ? { flakiness: recorded.flakiness } : {}),
