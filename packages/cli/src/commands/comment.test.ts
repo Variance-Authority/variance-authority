@@ -227,8 +227,15 @@ describe('renderComment', () => {
 
     expect(exitFor(onlyNew)).toBe(EXIT_CLEAN);
     const body = render({ report: onlyNew });
-    expect(body).toContain(`## Visual variance in project \`${PROJECT}\` — 2 subject(s) NEW, nothing to review`);
+    expect(body).toContain(`## Visual variance in project \`${PROJECT}\` — 2 subject(s) NEW, nothing was compared`);
     expect(body).not.toContain('need review');
+
+    // One subject compared, or left out because nothing in this change reaches it, had a baseline.
+    const held: ObservationRecord = { subject: 'story:b', verdict: 'unchanged', because: 'no pixels differ', changedPixels: 0, regions: [] };
+    const unreached = { subject: 'story:b', kind: 'unreached' as const, because: 'nothing it loads changed' };
+    for (const report of [reportOf([fresh('story:a'), held]), reportOf([fresh('story:a')], { notObserved: [unreached] })]) {
+      expect(render({ report })).toContain(`## Visual variance in project \`${PROJECT}\` — 1 subject(s) NEW, nothing to review`);
+    }
 
     const both = render({ report: reportOf([...tokenChange(1).observations, fresh('story:a')]) });
     expect(both).toContain(`## Visual variance in project \`${PROJECT}\` — 1 subject(s) need review, 1 subject(s) NEW`);

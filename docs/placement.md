@@ -341,12 +341,13 @@ records what `main` renders without waiting for the next push.
 Nothing lands in git history, and approval is a tick rather than a review of a
 diff. A push after an accept does not dismiss a reviewer's approval of the pull
 request, and it does not need to: a push that changes a pixel turns the check red
-again. The store lasts as long as GitHub keeps the cache entry. GitHub removes an
-entry nothing has restored for seven days, and after that every subject reports
-`new` until a push to `main`, or a dispatch on it, records it again. A pull
-request from a fork runs with a read-only token, so it gets no comment and no
-box: its change is accepted by the push to `main` after the merge, and a
-required `variance` check that is red blocks that merge.
+again. The store lasts as long as GitHub keeps the cache entry. GitHub removes
+an entry nothing has restored for seven days. The next pull request then has
+nothing to compare against, so its check goes red and says so. Dispatch the
+workflow on `main` with **accept** ticked to record the store again, then re-run
+the check. A pull request from a fork runs with a read-only token, so it gets no
+comment and no box: its change is accepted by the push to `main` after the
+merge, and a required `variance` check that is red blocks that merge.
 
 #### The whole job
 
@@ -488,8 +489,10 @@ Keep the queue's *Only merge non-failing pull requests* setting on. With it off,
 pull request that failed required checks can join a group as long as the last one
 in the group passed, and `variance` passes for every group.
 
-A subject with no baseline reports `new` and the check stays green, so a pull
-request is green until the first push to `main` records a store.
+A subject with no baseline reports `new` and the check stays green, so the pull
+request that adds variance is green, and its comment says nothing was compared.
+Once it merges, the push to `main` records a store. A pull request checked before
+that push finishes is red: re-run it after.
 
 For a [served route](start-routes.md), replace `npm run build-storybook` with the
 step that builds or starts what the collector reads.

@@ -44,12 +44,15 @@ export function leadBlocks(
     docket.unstable.length === 0 ? '' : `${docket.unstable.length} subject(s) unstable`;
   const besides = [unstable, fresh].filter((part) => part !== '');
 
+  // A subject left out as unreached had a baseline, so only a run of NEW alone compared nothing.
+  const compared = docket.fresh < options.report.observations.length || docket.unreached > 0;
+
   const title = docketTitle(options.project);
   const heading =
     needing > 0
       ? `${title} — ${[`${needing} subject(s) need review`, ...besides].join(', ')}`
       : besides.length > 0
-        ? `${title} — ${besides.join(', ')}${unstable === '' ? ', nothing to review' : ''}`
+        ? `${title} — ${besides.join(', ')}${unstable !== '' ? '' : compared ? ', nothing to review' : ', nothing was compared'}`
         : // Reachable, and the only way to reach it is the case worth naming: a run
           // whose observations are all `unchanged` and whose report never stated
           // what it skipped. `exitFor` calls that review, and a heading claiming
