@@ -216,7 +216,7 @@ pub(super) fn consumer_uses(asking: &Asking<'_>, consumer: &str, kept: &[&Declar
         } else { Vec::new() };
         (format!("{}:{}", held.at, held.line), joined_sites(&[], [], &group.uses, &group.through), own)
     });
-    let reaches: Vec<String> = declaring.iter().map(|held| format!("`{name}`, declared at {}:{}{}", held.at, held.line, private_reach(asking, held))).collect();
+    let reaches: Vec<String> = declaring.iter().map(|held| format!("`{name}`, declared at {}:{}{}", held.at, held.line, private_reach(asking, held, |export| ToJavaScript::clause(export)))).collect();
     let nothing = format!("No indexed line of {consumer} names {}.", reaches.join(", or "));
     super::consumer::answer(asking, consumer, readings, &nothing)
 }
@@ -281,12 +281,12 @@ fn kept_lines(asking: &Asking<'_>, rows: &[&DeclaredName]) -> Vec<String> {
     let name = asking.name;
     match rows {
         [] => Vec::new(),
-        [only] => vec![format!("`{name}` [{}] is {}, at {}:{}{}{}.", only.kind, kept_as(only), only.at, only.line, spelled(only, name), private_reach(asking, only))],
+        [only] => vec![format!("`{name}` [{}] is {}, at {}:{}{}{}.", only.kind, kept_as(only), only.at, only.line, spelled(only, name), private_reach(asking, only, |export| ToJavaScript::clause_in(export, &only.by)))],
         [first, ..] => {
             let files = files_of(rows).len();
             let count = if files == rows.len() { format!("{files} files") } else { places(rows.len()) };
             let mut lines = vec![format!("`{name}` is {}, in {count}:", kept_as(first))];
-            lines.extend(rows.iter().map(|held| format!("  {}:{}{} [{}]{}", held.at, held.line, spelled(held, name), held.kind, private_reach(asking, held))));
+            lines.extend(rows.iter().map(|held| format!("  {}:{}{} [{}]{}", held.at, held.line, spelled(held, name), held.kind, private_reach(asking, held, |export| ToJavaScript::clause_in(export, &held.by)))));
             lines
         }
     }
@@ -305,8 +305,10 @@ pub(super) fn spelled_as(spelled: &str, asked: &str) -> String {
     }
 }
 
-/// Who can name a kept declaration, and its export to JavaScript, where Rust's rule does not hold.
-fn private_reach(asking: &Asking<'_>, held: &DeclaredName) -> String {
+/// Who can name a kept declaration, and its export to JavaScript, where Rust's
+/// rule does not hold, as `clause` words it: the answer that lists the uses
+/// there says it otherwise than the one that does not.
+fn private_reach(asking: &Asking<'_>, held: &DeclaredName, clause: impl Fn(Option<&ToJavaScript<'_>>) -> String) -> String {
     if let Some(line) = held.holder_line {
         let holder = held.holder.as_ref().map(|name| format!("`{name}`"));
         let who = holder.clone().unwrap_or_else(|| format!("the function written at {}:{line}", held.at));
@@ -329,5 +331,5 @@ fn private_reach(asking: &Asking<'_>, held: &DeclaredName) -> String {
         _ if exported => "; who can reach it in Rust is not recorded".into(),
         _ => "; who can reach it is not recorded".into(),
     };
-    reach + &ToJavaScript::clause_in(to_javascript.as_ref(), &held.by)
+    reach + &clause(to_javascript.as_ref())
 }

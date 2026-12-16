@@ -229,6 +229,85 @@ describe('variance ask over a Rust item exported to JavaScript', () => {
     for (const out of [kept, twice]) expect(out).not.toContain('unused');
   });
 
+  it('keeps saying the JavaScript callers are not counted under `--consumer`, which lists none of them', async () => {
+    checkout({ ...CALLED, 'packages/addon/src/kept.ts': 'export const kept = (addon: { keptHere(): void }) => addon.keptHere();\n' });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { out } = await run(['ask', 'uses', '--name', 'kept_here', '--consumer', 'packages/addon/src/kept.ts']);
+    expect(out).toContain('it is exported to JavaScript through napi as `keptHere`, and its JavaScript callers are not counted');
+  });
+
+  it('says of a struct or an enum, which may be only a type in JavaScript, that its callers are not counted', async () => {
+    checkout({
+      ...CALLED,
+      'packages/addon/src/lib.rs': 'mod shapes;\n',
+      'packages/addon/src/shapes.rs': '#[napi(object)]\npub struct RegionRow {}\n#[napi]\npub enum RegionKind { Near }\n',
+      'packages/addon/src/rows.ts': 'export interface RegionRow {}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    for (const name of ['RegionRow', 'RegionKind']) {
+      const { out } = await run(['ask', 'uses', '--name', name, '--file', 'packages/addon/src/shapes.rs']);
+      expect(out).toContain(`\`${name}\` is exported to JavaScript through napi as \`${name}\`, and its JavaScript callers are not counted.`);
+      expect(out).not.toContain('No JavaScript caller');
+    }
+  });
+
+  it('names a caller file that changed since the index, and does not say there is no caller', async () => {
+    const root = checkout(CALLED);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    writeFileSync(join(root, 'packages/addon/src/callers.ts'), `\n${CALLED['packages/addon/src/callers.ts']}`);
+
+    const { out } = await run(['ask', 'uses', '--name', 'region_guards']);
+    expect(out).toContain('The current text of packages/addon/src/callers.ts could not be matched to the source index. Run `variance index` before reading its use lines.');
+    expect(out).not.toContain('No JavaScript caller');
+    expect(out).not.toMatch(/callers\.ts:\d/);
+  });
+
+  it('lists a line that also reads the name off a class or a module, and not one that reads it off those alone', async () => {
+    checkout({
+      ...CALLED,
+      'packages/addon/src/beside.ts': [
+        "import { Fence } from './shape.js';", //                                                                        1
+        "import * as shape from './shape.js';", //                                                                       2
+        "import { entry, type Native } from './native.js';", //                                                          3
+        'export const a = (f: Fence, addon: Native) => { f.regionGuards(); addon.regionGuards(); };', //                 4
+        "export const b = (f: Fence) => { f.regionGuards(); entry('regionGuards')(); };", //                             5
+        'export const c = (f: Fence) => { f.regionGuards(); f.regionGuards(); };', //                                    6
+        'export const d = (f: Fence) => { f.regionGuards(); shape.regionGuards(); };', //                                7
+        'export const e = (addon: Native) => { shape.regionGuards(); addon.regionGuards(); };', //                       8
+        '',
+      ].join('\n'),
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(javaScriptUses(await ask('uses', 'region_guards'), 'regionGuards').filter((line) => line.includes('beside.ts'))).toEqual([
+      'packages/addon/src/beside.ts:4 — read',
+      'packages/addon/src/beside.ts:5 — passed as a string',
+      'packages/addon/src/beside.ts:8 — read',
+    ]);
+  });
+
+  it('lists a name passed as a template or with a type, and no computed write or benchmark title', async () => {
+    checkout({
+      ...CALLED,
+      'packages/addon/src/spelled.ts': [
+        "import { entry, type Native } from './native.js';", //                                        1
+        'export const template = () => entry(`regionGuards`)();', //                                   2
+        "export const typed = () => entry('regionGuards' as const)();", //                             3
+        "export const faked = (addon: Native) => { (addon as any)['regionGuards'] = () => 1; };", //   4
+        "bench('regionGuards', () => {});", //                                                         5
+        '',
+      ].join('\n'),
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(javaScriptUses(await ask('uses', 'region_guards'), 'regionGuards').filter((line) => line.includes('spelled.ts'))).toEqual([
+      'packages/addon/src/spelled.ts:2 — passed as a string',
+      'packages/addon/src/spelled.ts:3 — passed as a string',
+    ]);
+  });
+
   it('keeps the answer of an item no binding exports', async () => {
     checkout(ADDON);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);

@@ -28,7 +28,7 @@ the workspace, add no line.
 
 A Rust item that `#[napi]` or `#[wasm_bindgen]` exports to JavaScript is called
 through the built addon or module, which no import shows. The answer gives the
-name JavaScript reads it by. For a napi item it lists the lines of the item's
+name JavaScript reads it by. For a napi function it lists the lines of the function's
 own package that use that name, after the Rust uses and apart from them:
 
 ```
@@ -48,9 +48,13 @@ The name has to be declared by an interface or a type of the package, as the
 type of the addon is. A line is listed when it reads the name off a value,
 `addon.orientPackages` or `addon['orientPackages']`, or passes it as a string,
 `entry('orientPackages')`. A function that only shares the name is not listed, nor
-is a read off a module that exports one, a member the index ties to a class, or
-a test's title. A read by destructuring, `const { orientPackages } = addon`, is
-not listed either.
+is a read off a module that exports one, a member the index ties to a class, a
+write, `addon.orientPackages = fake`, or a test's title. Neither is a read by
+destructuring, `const { orientPackages } = addon`, or a string that is no
+argument itself, as one in an array or a conditional is.
+
+A file that changed since the index is named in place of its lines, with the
+command that indexes it again.
 
 Where the package has no such type or no such line, the answer says that no
 JavaScript caller was found. That does not prove the item has none: a caller may be in
@@ -60,9 +64,10 @@ When another declaration of the name is answered first, the Rust item is one
 line, which leaves its JavaScript callers uncounted. `--file` with the Rust file
 lists them.
 
-For a `#[wasm_bindgen]` item, a napi item inside a namespace, and one that no
-named `package.json` holds, the answer says instead that its JavaScript callers
-are not counted.
+For a `#[wasm_bindgen]` item, a napi struct or enum, a napi function inside a
+namespace, and one that no named `package.json` holds, the answer says instead
+that its JavaScript callers are not counted. `--consumer` reads the imports of one
+file and lists none of these lines.
 
 The name is the one `js_name` writes, or the one the macro gives without it, and
 may be only a type there, as the one `#[napi(object)]` gives a struct is. An
