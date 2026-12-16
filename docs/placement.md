@@ -492,7 +492,8 @@ in the group passed, and `variance` passes for every group.
 A subject with no baseline reports `new` and the check stays green, so the pull
 request that adds variance is green, and its comment says nothing was compared.
 Once it merges, the push to `main` records a store. A pull request checked before
-that push finishes is red: re-run it after.
+that push finishes is red: re-run it after. A pull request into any other branch
+gets a warning instead, because that branch may never have recorded a store.
 
 For a [served route](start-routes.md), replace `npm run build-storybook` with the
 step that builds or starts what the collector reads.

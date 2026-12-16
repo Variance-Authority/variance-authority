@@ -2,7 +2,6 @@
 
 import { atWidth, identityDigest, type RenderIdentity } from '@variance-authority/core/format';
 import type { BaselineKey, RasterStore } from '@variance-authority/raster';
-import type { ObservationRecord } from '@variance-authority/report';
 import type { PlannedSubject } from './collector.js';
 import { keyFor } from './plan.js';
 import { many } from './prose-counts.js';
@@ -128,20 +127,14 @@ export async function unplannedNotes(
  * `emptyStore`. Every subject is `new` then, and every subject is `new` too
  * when a plan renames them all over a full store, so the verdicts cannot say.
  *
- * Asked with no subject planned, so every name the store has is one it lists.
- * A run that compared a subject is never asked. `false` from a store that has
- * no list, or fails at it: nothing is claimed that was not read.
+ * `undefined` from a store that has no list, or fails at it.
  */
-export async function heldNothing(
-  store: RasterStore,
-  observations: readonly ObservationRecord[],
-  identity: RenderIdentity,
-): Promise<boolean> {
-  if (store.unplanned === undefined || observations.some(({ verdict }) => verdict !== 'new')) return false;
+export async function heldNothing(store: RasterStore): Promise<boolean | undefined> {
   try {
-    return (await store.unplanned([], identity)).length === 0;
+    const any = await store.holdsAny?.();
+    return any === undefined ? undefined : !any;
   } catch {
-    // `unplannedNotes` asked the same store and put the failure in the report.
-    return false;
+    // `unplannedNotes` read the same directory and put the failure in the report.
+    return undefined;
   }
 }

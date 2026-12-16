@@ -108,10 +108,13 @@ describe('a sharded suite becomes one report', () => {
   });
 
   it('says the store held nothing only when every shard opened an empty one', () => {
-    const empty = split().map(({ path, report }) => ({ path, report: { ...report, emptyStore: true as const } }));
+    const said = (...each: readonly (boolean | undefined)[]) =>
+      mergeReports(split().map(({ path, report }, at) => ({ path, report: each[at] === undefined ? report : { ...report, emptyStore: each[at] } }))).emptyStore;
+    const shards = split().length;
 
-    expect(mergeReports(empty).emptyStore).toBe(true);
-    expect(mergeReports([...empty.slice(1), split()[0]!])).not.toHaveProperty('emptyStore');
+    expect(said(...Array<boolean>(shards).fill(true))).toBe(true);
+    expect(said(false, ...Array<boolean>(shards - 1).fill(true))).toBe(false);
+    expect(said(undefined, ...Array<boolean>(shards - 1).fill(true))).toBeUndefined();
   });
 
   it('carries a change through, so the merged run needs review', () => {

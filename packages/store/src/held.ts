@@ -73,6 +73,20 @@ export async function held(root: string, query: HeldQuery): Promise<readonly str
 }
 
 /**
+ * Whether any record is under the root, whoever wrote it. It stops at the first
+ * one, and passes over the render cache, which a first run fills as it paints.
+ */
+export async function holdsAny(root: string): Promise<boolean> {
+  const entries = (await orAbsent(() => readdir(root, { withFileTypes: true }), root)) ?? [];
+  if (entries.some((entry) => entry.isFile() && entry.name.endsWith('.json'))) return true;
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name === 'by-document') continue;
+    if (await holdsAny(join(root, entry.name))) return true;
+  }
+  return false;
+}
+
+/**
  * One walk serves both kinds, because a template with `{dir}` places baselines
  * anywhere in the repository and an old `beside` partition could be anywhere
  * too.

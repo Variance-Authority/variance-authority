@@ -64,6 +64,13 @@ export interface Shard {
   readonly report: CliRunReport;
 }
 
+/** One shard that held a baseline settles it; one that could not say leaves it unsaid. */
+function emptyStoreOf(shards: readonly Shard[]): { readonly emptyStore?: boolean } {
+  const said = shards.map(({ report }) => report.emptyStore);
+  if (said.includes(false)) return { emptyStore: false };
+  return said.includes(undefined) ? {} : { emptyStore: true };
+}
+
 export function mergeReports(shards: readonly Shard[]): CliRunReport {
   const [first, ...rest] = shards;
   if (first === undefined) throw new OperatorError('merging needs at least one report');
@@ -96,7 +103,7 @@ export function mergeReports(shards: readonly Shard[]): CliRunReport {
     ...runOf(shards),
     ...withTotals(observationsOf(shards)),
     ...coverageOf(shards),
-    ...(shards.every((shard) => shard.report.emptyStore === true) ? { emptyStore: true as const } : {}),
+    ...emptyStoreOf(shards),
     ...warningsOf(shards, unmergeable(shards)),
     ...ignoresOf(shards),
     ...lexiconOf(shards),

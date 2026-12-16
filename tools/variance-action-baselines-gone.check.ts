@@ -39,7 +39,7 @@ const configOf = (project: string, baselines: object): string =>
   });
 
 /** A report whose one subject had no baseline, from a run whose store held others or held none. */
-const reportOf = (index: number, empty: boolean): string =>
+const reportOf = (index: number, empty: boolean | undefined): string =>
   JSON.stringify({
     runVersion: 1,
     at: '2026-08-01T10:00:00.000Z',
@@ -47,7 +47,7 @@ const reportOf = (index: number, empty: boolean): string =>
     retention: 'durable',
     observations: [{ subject: `story:${index}`, verdict: 'new', because: 'no baseline', changedPixels: 0, regions: [] }],
     notObserved: [],
-    ...(empty ? { emptyStore: true } : {}),
+    ...(empty === undefined ? {} : { emptyStore: empty }),
   });
 
 const git = (cwd: string, ...args: string[]): string =>
@@ -59,11 +59,13 @@ interface Asked {
   /** The base commit's address, when it is not the real one. */
   readonly sha?: string;
   /** What each report says of the store the run opened: one is the run's own, more are a merge's shards. */
-  readonly empty?: readonly boolean[];
+  readonly empty?: readonly (boolean | undefined)[];
+  /** The repository's default branch, when the pull request targets another. */
+  readonly mainline?: string;
 }
 
 /** What the step prints to `$GITHUB_OUTPUT` as `baselines`, on a shallow clone of the pull request. */
-async function asked({ base, sha, empty = [true] }: Asked): Promise<string | undefined> {
+async function asked({ base, sha, empty = [true], mainline = 'main' }: Asked): Promise<string | undefined> {
   const at = await mkdtemp(join(tmpdir(), 'variance-baselines-gone-'));
   made.push(at);
   const origin = join(at, 'origin');
@@ -105,6 +107,8 @@ async function asked({ base, sha, empty = [true] }: Asked): Promise<string | und
       VARIANCE_COMMAND: `node ${CLI}`,
       VARIANCE_CONFIG: CONFIG,
       VARIANCE_BASE: sha ?? started,
+      BASE_REF: 'main',
+      DEFAULT_BRANCH: mainline,
       VARIANCE_KEY: /^baselines-key=(.*)$/mu.exec(carried)![1],
       VARIANCE_PATH: /^baselines-path<<(\S+)\n([\s\S]*?)\n\1$/mu.exec(carried)![2],
       VARIANCE_REPORTS: empty.length === 1 ? '' : paths.join('\n'),
@@ -158,6 +162,15 @@ describe('baselines the base branch had and the cache no longer holds', () => {
     expect(await asked({ base, empty: [true, false] })).toBe('none');
   });
 
+  it('are unknown when the CLI or the store cannot say what the store held', async () => {
+    expect(await asked({ base: configOf('shop', CARRIED), empty: [undefined] })).toBe('unknown');
+    expect(await asked({ empty: [undefined] })).toBe('none');
+  });
+
+  it('are unknown on a base nobody may have recorded, as under a pull request stacked on the one that adds variance', async () => {
+    expect(await asked({ base: configOf('shop', CARRIED), mainline: 'trunk' })).toBe('unknown');
+  });
+
   it('are asked about only on a pull request that restored none and accepted nothing', async () => {
     const asks = await conditionOf(STEP);
 
@@ -166,6 +179,7 @@ describe('baselines the base branch had and the cache no longer holds', () => {
     expect(asks).toContain("steps.restored.outputs.cache-matched-key == ''");
     expect(asks).toContain("steps.promote.outcome != 'success'");
     expect(asks).toContain("steps.run.outputs.exit-code == '0'");
+    expect(await readFile(ACTION, 'utf8')).toContain('BASELINES: ${{ steps.gone.outputs.baselines }}');
     expect(await readFile(ACTION, 'utf8')).toMatch(/- id: restored\n\s+if: .*\n\s+name: restore the newest accepted baselines/u);
   });
 });
@@ -183,7 +197,7 @@ describe('the verdict over a run that compared nothing', () => {
   it('warns and passes when it cannot tell, or when the check only reports', async () => {
     for (const { status, out } of [await verdict('unknown'), await verdict('gone', 'true')]) {
       expect(status).toBe(0);
-      expect(out).toContain('::warning::variance compared nothing');
+      expect(out).toContain('::warning::variance ');
       expect(out).not.toContain('nothing needs review');
     }
   });

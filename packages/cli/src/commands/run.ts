@@ -317,7 +317,7 @@ async function observeAll(
     if (outcome.kind === 'observed') observations.push(outcome.record);
     else notObserved.push(outcome.entry);
   }
-  const emptyStore = await heldNothing(deps.store, observations, renderer.identityFor({ viewport: config.viewport }));
+  const emptyStore = await heldNothing(deps.store);
 
   // Closed here rather than by the caller: a Storybook collector writes the
   // journal as it closes, and `journeys` below reads that journal. Closed after
@@ -416,7 +416,7 @@ async function observeAll(
       : {}),
     observations,
     notObserved,
-    ...(emptyStore ? { emptyStore } : {}),
+    ...(emptyStore === undefined ? {} : { emptyStore }),
     ...(workers === undefined ? {} : { workers }),
     ...(totals.length === 0 ? {} : { steps: totals }),
     ...(recorded.flakiness !== undefined ? { flakiness: recorded.flakiness } : {}),
