@@ -65,17 +65,16 @@ export async function placementFor(
 type CoveringRead = CoveringSource & Pick<CoveringQuestion, 'record'>;
 
 /**
- * The snapshot the index at `from` is read from, and the commit it was made at
- * when it says: the snapshot the index lies beside, or a record handed in by
- * path that names the commit it was made at. Nothing for a journey file handed
- * in by path, which is no record of a commit.
+ * The snapshot holding the case index at `from`, and the commit it was made
+ * at when it says. A record handed in by path can supply its own snapshot
+ * when it names the commit it was made at.
  */
 export async function recordOf(
   request: CoveringRead,
   from: string,
 ): Promise<{ readonly snapshot: string; readonly at: string | undefined } | undefined> {
   const snapshot = await snapshotFor(request);
-  if (snapshot !== undefined && from.startsWith(snapshot)) return { snapshot, at: await recordedCommit(snapshot) };
+  if (snapshot !== undefined && from === snapshot) return { snapshot, at: await recordedCommit(snapshot) };
   const at = await recordedCommit(from);
   return at === undefined ? undefined : { snapshot: from, at };
 }

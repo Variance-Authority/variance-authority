@@ -34,7 +34,7 @@ import {
   type FinishedFile,
 } from './finished-files.js';
 import { noteABusyIndex, withIndexLock } from './index-lock.js';
-import { removeSeamModules, type SelectionRun } from './selection-run.js';
+import { removeSeamModules, takeStoryRunField, type SelectionRun } from './selection-run.js';
 import { governingPreconditions } from './governing-config.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
@@ -90,13 +90,13 @@ export function foldRun(
     // which carried it here on the file.
     // What git says of the working tree is the slowest answer the write needs,
     // and nothing the fold does changes it: ask before the fold, not after.
+    const storyRun = takeStoryRunField(run);
     const landing = landedTree(root);
     landing.catch(() => {});
     const written = await readWritten(runDirectory);
-    // The run's scratch is four unrelated trees, and each one's removal waits on
-    // nothing but its last reader: the journals and the finished files are in
-    // memory by now, and the case fold reads its own tree. So they go under the
-    // fold rather than after it, and the fold resolves once they are gone.
+    // Each remaining scratch tree stays until its last reader is done. The
+    // journals and finished files are in memory, and the case fold reads its
+    // own tree. The fold resolves after they are gone.
     const cleared: Array<Promise<void>> = [
       rm(runDirectory, { recursive: true, force: true }),
       rm(run.finishedDirectory, { recursive: true, force: true }),
@@ -164,6 +164,7 @@ export function foldRun(
       tests: tests.sort((left, right) => codeUnitOrder(left.file, right.file)),
       ...crossedModules(joined.modules, crossings),
       machine: readMachine(run.workers),
+      ...storyRun,
     };
     // In the record, with the coverage, in one write. A run that could record
     // a case, and recorded none and finished no file — no worker loaded this

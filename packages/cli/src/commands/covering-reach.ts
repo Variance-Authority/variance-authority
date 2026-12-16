@@ -36,13 +36,13 @@
  */
 
 import {
-  distanceToSource,
   type CoveringTest,
   type SourcePoint,
   type SourceTestRange,
 } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { packageOf } from '../package-home.js';
+import { snapshotHops } from '../snapshot-hops.js';
 import { snapshotFor } from './covering-frame.js';
 import { parseAtDistance } from './select-leg.js';
 import { relationsFor } from './source-graph.js';
@@ -149,23 +149,14 @@ async function measureHops(request: CoveringAt): Promise<Hops> {
         'declared suite\'s; ask with `--suite <name>` instead.',
     );
   }
-  const { audience, distances } = await distanceToSource(
-    snapshot,
-    point,
-    { relations },
-  );
-  if (!audience.recorded) {
-    // One run writes the per-case index and the snapshot, so a file in one and not the other means two runs.
-    return {
-      byFile: new Map(),
-      unread: `import hops are unmeasured: the coverage snapshot at ${snapshot} holds no instrumented row for ${request.file}, ` +
-        'though the per-case index holds it, so the two are from different runs and no test file\'s distance can be read',
-    };
-  }
-
-  const hops = new Map<string, number | undefined>();
-  for (const distance of distances) hops.set(distance.test, distance.hops);
-  return { byFile: hops };
+  const byFile = await snapshotHops(snapshot, point, relations);
+  if (byFile !== undefined) return { byFile };
+  // One run writes the per-case index and the snapshot, so a file in one and not the other means two runs.
+  return {
+    byFile: new Map(),
+    unread: `import hops are unmeasured: the coverage snapshot at ${snapshot} holds no instrumented row for ${request.file}, ` +
+      'though the per-case index holds it, so the two are from different runs and no test file\'s distance can be read',
+  };
 }
 
 function relativeTo(root: string, directory: string): string {

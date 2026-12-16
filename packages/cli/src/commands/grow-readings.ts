@@ -12,6 +12,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { caseBody } from '@variance-authority/sense';
 import {
+  captureGrowSnapshot,
   framesOf,
   hunksByFile,
   regionCaseFiles,
@@ -44,6 +45,8 @@ export interface GrowRecord {
   readonly at?: string;
   /** The snapshot beside the record, whose digests name the text each file's rows were cut from; absent where none is. */
   readonly snapshot?: string;
+  /** The captured snapshot the function reading uses to join its runs record. */
+  readonly storySnapshot?: NonNullable<ReturnType<typeof captureGrowSnapshot>>;
   readonly changed?: readonly { readonly file: string; readonly absentAt?: string }[];
   /** Whose record it is, as `recordedOrMainline` found it; absent for one `--execution` named. */
   readonly origin?: RecordOrigin;
@@ -52,6 +55,8 @@ export interface GrowRecord {
 }
 
 export interface GrowReadings {
+  /** The same import graph for the region and distance readings. */
+  readonly graph: Graph;
   /** The files asked: those named, or every file the diff changed. */
   readonly area: readonly string[];
   readonly readings: readonly GrowReading[];
@@ -84,9 +89,10 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
   // Every changed file is asked: whether a record holds it is the record's to say, through a built output or not at all.
   const named = request.files.length > 0 ? request.files : [...listed!.lines.keys()].sort(codeUnitOrder);
   const { source, suites } = sourceOf(request);
+  const graph = graphOnce(request.root);
   const answers = suites === undefined
-    ? [{ ...(await wholeFiles(source, named, graphOnce(request.root))), suite: request.suite ?? 'execution' }]
-    : await askEach(request.root, suites, (one, graph) => wholeFiles({ ...source, suite: one.name }, named, graph));
+    ? [{ ...(await wholeFiles(source, named, graph, request.functions)), suite: request.suite ?? 'execution' }]
+    : await askEach(request.root, suites, (one, shared) => wholeFiles({ ...source, suite: one.name }, named, shared, request.functions), graph);
 
   const readings: GrowReading[] = [];
   const read: string[] = [];
@@ -104,7 +110,7 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
   }
   if (read.length === 0) throw new OperatorError(refused.map((one) => `${one.suite}: ${one.reason}`).join('\n'));
   await joinCuts(readings, request.root);
-  return { area: named, readings, read, records, refused, ...(listed === undefined ? {} : { listed }) };
+  return { graph, area: named, readings, read, records, refused, ...(listed === undefined ? {} : { listed }) };
 }
 
 /**
@@ -199,16 +205,19 @@ async function wholeFiles(
   source: { readonly command: 'covering'; readonly root: string; readonly format: 'json'; readonly suite?: string; readonly execution?: string },
   named: readonly string[],
   graph: Graph,
+  functions: readonly string[] = [],
 ): Promise<WholeFiles> {
   const found = source.execution === undefined ? await recordedOrMainline(source) : undefined;
   try {
     const { from, record } = await recordAt(source, found);
+    const storySnapshot = captureGrowSnapshot(functions, record?.snapshot);
     const changed = new Map(named.map((file) => [file, WHOLE]));
     const { index } = await readIndex(from, changed);
     const at = record?.at;
     const laid = { ...(found?.origin === undefined ? {} : { origin: found.origin }), ...(found?.pinned === undefined ? {} : { pinned: found.pinned }) };
     return {
       from, ...(at === undefined ? {} : { at }), ...(record === undefined ? {} : { snapshot: record.snapshot }), ...laid,
+      ...(storySnapshot === undefined ? {} : { storySnapshot }),
       changed: recordedChange({ index }, changed, await graph(), { root: source.root, from, at }),
       tests: index.tests,
     };

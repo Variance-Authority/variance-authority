@@ -17,13 +17,9 @@
  * pass did inside the stop, not where the route went; a folded stop adds its
  * passes' counts together.
  *
- * What a declaration holds and the case never went into — anywhere in it,
- * before the case or during it — is carried once for the route, not on a stop:
- * `untaken`, each declaration's arms that no visit reached, a nested arm left
- * out when the arm around it is listed. It is the difference between the
- * regions the snapshot holds and the ones the tape names, so it is computed
- * here, where both are read, and nowhere else. An `else` nobody wrote is one of
- * them: never going into it says the condition held every time.
+ * `untaken` compares the snapshot with the visits on the tape. It lists each
+ * arm no visit reached, before or during the case, including an unwritten
+ * `else` when the condition always held. A listed arm stands for its descendants.
  *
  * A region is named from the coverage snapshot, which holds every recorded
  * module's regions by ordinal, and is keyed by its coordinate
@@ -35,7 +31,7 @@
  * a region by guess.
  */
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import { digestOfSha256 } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -142,37 +138,41 @@ export interface StoryEntry {
   /** The project the case ran under, where its runner names one. */
   readonly project?: string;
   readonly visits: number;
-  /** When the reading was written, in milliseconds since the epoch; absent on one written before readings were kept. */
+  /** When the reading was written, in milliseconds since the epoch. */
   readonly written?: number;
+  /** The recorded cycle that wrote this reading, where the writer named it. */
+  readonly storyRun?: string;
+  /** The writer may have discarded earlier readings of this case. */
+  readonly retentionReached?: true;
   /** What the run called it: the value of `VARIANCE_AUTHORITY_STORY` when it was not `1`. */
   readonly label?: string;
-  /** Whether the case threw or rejected in this reading; absent where the collector could not see it settle. */
   readonly stopped?: boolean;
-  /** Whether a page the case ran in was gone before it was read, so the reading is missing what ran there. */
   readonly lost?: boolean;
 }
-
 /** Every reading in this checkout, by test file, then case name, then project, then newest first. */
 export function listStories(root: string): StoryEntry[] {
   const entries: StoryEntry[] = [];
   for (const directory of storyDirectories(root)) {
     if (!existsSync(directory)) continue;
-    for (const name of readdirSync(directory)) {
-      const reading = stories.readingOf(name);
-      if (reading === undefined) continue;
-      const path = join(directory, name);
-      const story = stories.storyHeader(path);
-      entries.push({
-        path,
-        file: inCheckout(root, story.file),
-        name: story.name,
-        ...(story.project === undefined ? {} : { project: story.project }),
-        visits: story.visits,
-        ...(reading.written === undefined ? {} : { written: reading.written }),
-        ...(reading.label === undefined ? {} : { label: reading.label }),
-        ...(story.stopped === undefined ? {} : { stopped: story.stopped }),
-        ...(story.lost === undefined ? {} : { lost: story.lost }),
-      });
+    for (const readings of stories.readingGroups(readdirSync(directory)).values()) {
+      const retentionReached = readings.length >= stories.READINGS;
+      for (const { name, reading } of readings) {
+        const path = join(directory, name);
+        const story = stories.storyHeader(path);
+        entries.push({
+          path,
+          file: inCheckout(root, story.file),
+          name: story.name,
+          ...(story.project === undefined ? {} : { project: story.project }),
+          visits: story.visits,
+          ...(reading.written === undefined ? {} : { written: reading.written }),
+          ...(reading.storyRun === undefined ? {} : { storyRun: reading.storyRun }),
+          ...(retentionReached ? { retentionReached: true } : {}),
+          ...(reading.label === undefined ? {} : { label: reading.label }),
+          ...(story.stopped === undefined ? {} : { stopped: story.stopped }),
+          ...(story.lost === undefined ? {} : { lost: story.lost }),
+        });
+      }
     }
   }
   return entries.sort((left, right) =>

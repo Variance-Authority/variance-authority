@@ -21,8 +21,8 @@ async function repository(config: object): Promise<string> {
 }
 
 /** One case's story over one module of two regions, visited in order. */
-function story(root: string): { key: string; bytes: Buffer } {
-  const key = `${root}/src/cart.test.ts\u0000removes the last item\u00001`;
+function story(root: string, name = 'removes the last item'): { key: string; bytes: Buffer } {
+  const key = `${root}/src/cart.test.ts\u0000${name}\u00001`;
   const bytes = encodeStory(
     {
       tape: Int32Array.from([0, 1]), taped: 2, visits: 2, at: [0], keys: [key], notes: [], lines: [], unnoted: 0, held: new Map(),
@@ -68,6 +68,7 @@ describe('where stories go', () => {
 
     const { key, bytes } = story(root);
     storyWriter(storyDirectory(unit))(key, bytes);
+    await writeFile(resolve(storyDirectory(unit), 'notes.txt'), 'a file beside the stories');
     const [listed, ...rest] = listStories(root);
     expect(rest).toEqual([]);
     expect(listed).toMatchObject({ file: 'src/cart.test.ts', name: 'removes the last item', visits: 2 });
@@ -90,6 +91,29 @@ describe('where stories go', () => {
     expect(listed[0]).not.toHaveProperty('label');
     expect(listed.slice(1).every((entry) => entry.label === 'slow-run')).toBe(true);
     expect(listed.every((entry, at) => at === 0 || entry.written! <= listed[at - 1]!.written!)).toBe(true);
+  });
+
+  it('marks a case at the story retention cap across labels and cycles, in its own directory only', async () => {
+    const root = await repository({ suites: { unit: { kind: 'unit' }, other: { kind: 'unit' } } });
+    const unit = storyDirectory(testCoverageFile(root, { suite: 'unit' }));
+    const other = storyDirectory(testCoverageFile(root, { suite: 'other' }));
+    const { key, bytes } = story(root);
+    const earlier = storyWriter(unit, 'slow', 'earlier');
+    const current = storyWriter(unit, 'fast', 'current');
+    earlier(key, bytes);
+    for (let at = 0; at < READINGS; at += 1) (at % 2 === 0 ? earlier : current)(key, bytes);
+    storyWriter(other, 'fast', 'current')(key, bytes);
+    const spare = story(root, 'under the cap');
+    storyWriter(unit, 'fast', 'current')(spare.key, spare.bytes);
+
+    const listed = listStories(root);
+    const full = listed.filter((entry) => dirname(entry.path) === unit && entry.name !== 'under the cap');
+    expect(full).toHaveLength(READINGS);
+    expect(new Set(full.map(({ label }) => label))).toEqual(new Set(['slow', 'fast']));
+    expect(new Set(full.map(({ storyRun }) => storyRun))).toEqual(new Set(['earlier', 'current']));
+    expect(full.every((entry) => ({ ...entry }).retentionReached === true)).toBe(true);
+    expect(listed.filter((entry) => entry.name === 'under the cap' || dirname(entry.path) === other)).toHaveLength(2);
+    expect(listed.filter((entry) => 'retentionReached' in entry)).toEqual(full);
   });
 
   it('reads a reading\'s name back, and a story written before readings as one with no time', () => {

@@ -642,6 +642,20 @@ the record says ran the function. Each value is read as a class:
 - `undefined` and `null`;
 - for any other object, its kind.
 
+For each handed parameter class, Values names the nearest measured test file
+that handed it, using the same import hops as `covering --hops`. A class
+handed only farther away names the nearer file that `covering --line` records
+for the guard. The nearer cases must have complete stories from their last
+recorded run. Their recorded inputs would take a different outcome at that
+guard. Line coverage measures entry into a region. A short-circuited
+expression inside the region can still go unevaluated. When a nearer test
+enters the function but no nearer test covers the guard line, the answer says
+so. Older stories still contribute to the Values counts. Playwright page
+stories and file-grain recordings from Vitest or Rstest browser mode leave
+locality unknown. A story without a matching recorded case run or a file
+with unmeasured hops can also leave the comparison unknown. Use the nearer
+file as a place to try an assertion, and verify that it catches the behaviour.
+
 The candidates no case handed are:
 - the rest of each handed class's family;
 - the literals the function compares a parameter with, and the number just
