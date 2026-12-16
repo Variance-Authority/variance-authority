@@ -161,7 +161,7 @@ the test files that entered it; a region opens the test files that entered it.
   every current Chrome, Edge, Firefox and Safari has.
 - With no record on disk, the page holds the Map alone, and the command names on
   stderr where it looked. It writes no page when `--suite` names the suite with
-  no record, or when there is no source index to draw the Map from either.
+  no record, or when the Map has nothing to draw either: no source index, or no package in it.
 - The History tab reads every kept record in the window whole, once: the first
   open of a wide window fetches each one and says on stderr how far it has
   got. What it learnt from each commit and each record is kept in the cache,

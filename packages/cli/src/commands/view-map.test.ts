@@ -1,6 +1,6 @@
 // compass: variance-authority.reach.crossings
 import { describe, expect, it } from 'vitest';
-import { placed } from './view-map-colour.js';
+import { colourings, placed } from './view-map-colour.js';
 import { MOST, pictureOf, type DrawnMap, type MapPackage } from './view-map.js';
 
 const packageAt = (name: string, layer: number, area: string, takes: readonly string[] = []): MapPackage => ({ package: name, directory: `packages/${name}`, layer, takes, area });
@@ -16,6 +16,20 @@ describe('what one picture holds', () => {
 
   it('is every package up to the limit, and areas past it', () => {
     expect([count(MOST), count(MOST + 1)]).toEqual([MOST, 1]);
+  });
+});
+
+describe('colour by area', () => {
+  it('names each area with its own colour, and what is in none', () => {
+    const map: DrawnMap = {
+      ...drawn([packageAt('a', 1, '1'), packageAt('b', 2, '2.1'), { ...packageAt('loose', 1, ''), area: undefined }]),
+      areas: ['1', '2', '2.1'].map((id) => ({ id, name: `n${id}`, packages: 1, low: 1, high: 1, median: 1 })),
+    };
+    const picture = pictureOf(map, undefined);
+    const { buckets, of } = colourings(picture, map, false).find(({ id }) => id === 'area')!;
+    expect(buckets.map(({ name }) => name)).toEqual(['1 n1', '2 n2', 'no area']);
+    expect(new Set(buckets.map(({ colour }) => colour)).size).toBe(3);
+    expect(picture.boxes.map((box) => [box.name, buckets[of(box)[0]!.bucket]!.name])).toEqual([['a', '1 n1'], ['b', '2 n2'], ['loose', 'no area']]);
   });
 });
 
