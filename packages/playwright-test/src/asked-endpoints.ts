@@ -4,8 +4,8 @@
  * `fetch` or XHR, and who answered each.
  *
  * The browser knows who answered, and Playwright has it in hand: an answer with
- * no server address never reached a server, so the test or its driver gave it,
- * and an answer with one that moved no byte over the network came from the
+ * no server address was handed to the page by the test or its driver, which may
+ * have asked a server itself first, and an answer with one that moved no byte over the network came from the
  * browser's cache. Nothing is patched or routed, since a route turns the cache off.
  *
  * Where an answer does not say, the endpoint is kept without one. A service
@@ -43,6 +43,7 @@ export function askedEndpoints(): AskedEndpoints {
       const held = cases.get(key) ?? [];
       cases.set(key, held);
       const out = new WeakMap<Request, Asked>();
+      let following = true;
       const onRequest = (request: Request): void => {
         const asked = ownEndpoint(request);
         if (asked === undefined) return;
@@ -52,12 +53,13 @@ export function askedEndpoints(): AskedEndpoints {
       const onResponse = (response: Response): void => {
         const asked = out.get(response.request());
         if (asked === undefined) return;
-        // A context closed before it said who answered leaves that not known.
-        answerOf(response, context).then((answer) => { if (answer !== undefined) asked.answer = answer; }, () => {});
+        // A case that ended, or a context closed, before it was said who answered leaves that not known.
+        answerOf(response, context).then((answer) => { if (following && answer !== undefined) asked.answer = answer; }, () => {});
       };
       context.on('request', onRequest);
       context.on('response', onResponse);
       return () => {
+        following = false;
         context.off('request', onRequest);
         context.off('response', onResponse);
       };

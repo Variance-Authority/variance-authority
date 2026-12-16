@@ -787,8 +787,8 @@ frame inside the page is not recorded.
 
 A path is what the case did, not a route: `/orders/1` and `/orders/2` are two
 paths, and no answer selects tests by them. A retried case keeps the paths of
-its last attempt, and code that only an earlier attempt ran is under `no page
-path known`. A case whose pages had no `http` address says `no page path visited`.
+the last attempt that opened a browser context, and code that only an earlier
+attempt ran is under `no page path known`. A case whose pages had no `http` address says `no page path visited`.
 
 ### Record which endpoints a case asked
 
@@ -804,13 +804,14 @@ story was recorded for the case:
     POST /api/price  answered by the server
 ```
 
-- `mocked by the test`: the answer never came from a server. A `page.route`
-  that fulfils the request gives one.
+- `mocked by the test`: the test gave the page its answer, as a `page.route`
+  that fulfils the request does. A route that asks the server itself with
+  `route.fetch()` and fulfils the request with that answer reads the same.
 - `cached by the browser`: the browser had the answer already and asked nobody.
   Playwright turns the browser's cache off in a case that sets any route.
 - `answered by the server`: the answer came over the network.
-- `not known`: the request failed, or its answer was not whole when the page
-  left or the case ended; a service worker answered it; or the answer has no
+- `not known`: the request failed, or the answer to a `GET` or `HEAD` was not
+  whole when the page left or the case ended; a service worker answered it; or the answer has no
   server address and is a redirect, or came in a browser other than Chromium.
   So a case run in WebKit or Firefox never says `mocked by the test`.
 
@@ -824,8 +825,8 @@ document, an asset, a `fetch` the page had preloaded with `<link>` in Chromium, 
 The path is kept as the page asked for it, so an id or a token in it is in the
 record. The origin, the query, the hash, the headers and the body are never
 kept. The list names no server handler, and no answer selects tests by it. A
-retried case keeps the endpoints of the last attempt that opened a page, and
-none where that attempt asked nothing.
+retried case keeps the endpoints of the last attempt that opened a browser
+context, and none where that attempt asked nothing.
 
 ### Keep what each test looked at
 

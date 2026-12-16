@@ -17,6 +17,8 @@ interface Answer {
   readonly worker?: boolean;
   /** The page left before the whole answer arrived. */
   readonly cut?: boolean;
+  /** The whole answer arrives once this is done. */
+  readonly whole?: Promise<void>;
 }
 
 /** One case over a context of `engine`, whose page stands at `at`. */
@@ -33,7 +35,7 @@ function caseIn(engine = 'chromium', at = 'http://shop.test/cart?token=secret') 
       const request = { resourceType: () => type, url: () => url, method: () => method, frame, sizes: () => sizes() };
       context.emit('request', request);
       return async (answer: Answer) => {
-        if (answer.cut !== true) sizes = async () => ({ responseHeadersSize: answer.headers, responseBodySize: answer.body });
+        if (answer.cut !== true) sizes = async () => { await answer.whole; return { responseHeadersSize: answer.headers, responseBodySize: answer.body }; };
         context.emit('response', {
           request: () => request, status: () => answer.status ?? 200, fromServiceWorker: () => answer.worker === true, serverAddr: async () => answer.address,
         });
@@ -107,6 +109,18 @@ it('hears nothing once it is stopped, and leaves what was still out not known', 
   stop();
   asks('http://shop.test/api/late');
   await out(SERVED);
+
+  expect(read()).toEqual([['GET /api/price', undefined]]);
+});
+
+it('leaves an answer that was not whole when it was stopped not known, though the rest arrived later', async () => {
+  const { asks, stop, read } = caseIn();
+  let arrived = (): void => {};
+  const answering = asks('http://shop.test/api/price')({ ...SERVED, whole: new Promise<void>((resolve) => { arrived = resolve; }) });
+  await answering;
+  stop();
+  arrived();
+  await new Promise(setImmediate);
 
   expect(read()).toEqual([['GET /api/price', undefined]]);
 });
