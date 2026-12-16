@@ -765,10 +765,15 @@ the page leaves for another origin before the next spec statement and takes its
 code with it.
 
 Code is listed under `no page path known` when the record cannot place it on
-one visit: code a server ran, and code that ran while the page went back and
+one visit: code a server or a frame inside the page ran, and code that ran while the page went back and
 forth between two paths within one spec statement. In a browser without the
-Navigation API, so is all the code of a statement during which the path
-changed.
+Navigation API, so is the code of a statement during which the path changed,
+unless it also ran on a path the record knows.
+
+A region is listed on the path it was entered on. A function that changes the
+path and goes on is under the path it started on, and what it calls afterwards
+is under the new one. A page that several cases share starts each case on the
+path the case before left it on.
 
 The path is the one in the address bar while the code ran. A router that
 renders the next page before it changes the address, as the Next.js App Router
