@@ -5,7 +5,8 @@
 //! and to none when no directory does, the root included. A `package.json`
 //! with a string `name` declares one. So does one with no name, called by its
 //! folder (`unnamed`): npm asks for a name only to publish, so an application
-//! may have none. A Maven `pom.xml` does too, named by its own `artifactId`,
+//! may have none. The root of a workspace that gives no name lists its members
+//! and is no package itself, so a file outside them belongs to none. A Maven `pom.xml` does too, named by its own `artifactId`,
 //! where no `package.json` beside it names the directory first. `ownership` in
 //! `packages/package/src/manifest.ts` reads npm's named ones alone.
 //!
@@ -87,14 +88,16 @@ impl Manifest {
 
     /// The name of a package whose manifest gives none: its folder, as
     /// `./apps/web`, and `.` at the root, which no npm name is and no bare
-    /// specifier asks for. A manifest under another directory that neither
+    /// specifier asks for. A root that lists workspaces, npm's or pnpm's, only
+    /// says where its packages are, so it is none. A manifest under another directory that neither
     /// runs a script, depends on anything nor holds workspaces only says how
     /// the files beside it load (`{"type": "module"}`), so it is no package.
     /// Read off `bytes` again: a field written twice fails a struct that names
     /// it, so `scripts` in `Manifest` would lose a named package that repeats it.
-    fn unnamed(directory: &str, bytes: &[u8]) -> Option<String> {
+    fn unnamed(root: &std::path::Path, directory: &str, bytes: &[u8]) -> Option<String> {
         if directory.is_empty() {
-            return Some(".".to_owned());
+            let listed = crate::workspace_members::declares(&crate::workspace_members::Tracked::new(root));
+            return (!listed).then(|| ".".to_owned());
         }
         let whole: serde_json::Value = serde_json::from_slice(bytes).ok()?;
         let holds = |field: &serde_json::Value| match field {
@@ -201,14 +204,14 @@ fn rank(path: &str) -> usize {
     MANIFESTS.iter().position(|name| path.rsplit('/').next() == Some(name)).unwrap_or(MANIFESTS.len())
 }
 
-/// The package the manifest at `manifest` declares, read from its `bytes`;
-/// `None` when it declares none.
-pub(crate) fn package(manifest: &str, bytes: &[u8]) -> Option<Package> {
+/// The package the manifest at `manifest`, spelled from `root`, declares, read
+/// from its `bytes`; `None` when it declares none.
+pub(crate) fn package(root: &std::path::Path, manifest: &str, bytes: &[u8]) -> Option<Package> {
     if manifest.rsplit('/').next() == Some("pom.xml") {
         return module(manifest, bytes);
     }
     let mut parsed: Manifest = serde_json::from_slice(bytes).ok()?;
-    let name = parsed.take_name().filter(|name| !name.is_empty()).or_else(|| Manifest::unnamed(parent(manifest), bytes))?;
+    let name = parsed.take_name().filter(|name| !name.is_empty()).or_else(|| Manifest::unnamed(root, parent(manifest), bytes))?;
     let offers = offered(&parsed);
     let depends = [&parsed.dependencies, &parsed.peer_dependencies, &parsed.optional_dependencies]
         .into_iter().flat_map(declared).collect();
@@ -243,7 +246,8 @@ fn module(manifest: &str, bytes: &[u8]) -> Option<Package> {
 /// is a copy or an output, not a package, and names nothing.
 pub(crate) fn owners<'a>(root: &str, paths: &'a [String]) -> Owners<'a> {
     // A manifest that does not read, or declares no package, defers to the nearest above it.
-    let named = per_directory(read_manifests(std::path::Path::new(root), paths, package));
+    let root = std::path::Path::new(root);
+    let named = per_directory(read_manifests(root, paths, |manifest, bytes| package(root, manifest, bytes)));
     let by_directory: HashMap<&str, u32> =
         named.iter().enumerate().map(|(at, package)| (package.directory.as_str(), at as u32)).collect();
 
