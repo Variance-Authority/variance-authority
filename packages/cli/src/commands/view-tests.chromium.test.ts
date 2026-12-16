@@ -97,7 +97,7 @@ describe.runIf(BROWSER_AVAILABLE)('the Tests tab in a browser', () => {
 
   it('draws a package’s own cases on its page, and opens a row of them alone', async () => {
     await open(`#package/${encodeURIComponent('@t/core')}`);
-    expect(await page.locator('.shape .legend li').allTextContents()).toEqual(['unit4']);
+    expect(await page.locator('.shape .legend li').allTextContents()).toEqual(['unit3']);
     await page.locator('.shape a.tier', { hasText: '2–3 packages' }).click();
     await page.locator('h1.title', { hasText: 'in @t/core' }).waitFor();
     expect(await listed()).toEqual(['two packages']);
@@ -105,6 +105,19 @@ describe.runIf(BROWSER_AVAILABLE)('the Tests tab in a browser', () => {
 
   it('says what it left out', async () => {
     await open('#tests');
-    expect(await page.locator('.shape .left').textContent()).toBe('Left out: 1 case that entered no recorded function.');
+    expect(await page.locator('.shape .left').textContent()).toBe('Left out: 1 case that entered no recorded function. The times do not count 1 case that carries no time.');
+    await press('time taken');
+    expect(await page.locator('.shape .left').textContent()).toBe('Left out: 1 case that carries no time.');
+  });
+
+  it('gives no time to a row whose cases carry none', async () => {
+    await open(`#package/${encodeURIComponent('@t/lone')}`);
+    expect(await page.locator('.shape a.tier .tiersaid').allTextContents()).toEqual(['1 case · 100%', 'no time']);
+  });
+
+  it('says that a package it does not hold is not there, as for any address', async () => {
+    await page.evaluate((to) => (location.hash = to), `#tier/${encodeURIComponent('size/one file/@nope/x')}`);
+    await page.locator('main', { hasText: 'nothing' }).waitFor({ timeout: 5000 });
+    expect(await page.locator('h1.title').allTextContents()).not.toContain('Cases that entered one file, in @nope/x');
   });
 });

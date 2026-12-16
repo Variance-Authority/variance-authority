@@ -57,6 +57,7 @@ export function testsPane(tests: ViewTests, suite: string, opened: Cases | undef
     detail: (key) => {
       const [by = '', name = '', ...rest] = key.split('/');
       const within = rest.length === 0 ? undefined : rest.join('/');
+      if (within !== undefined && !tests.packages.includes(within)) return undefined;
       const row = by === 'size' || by === 'time' ? shapeOf(tests, by satisfies Rows, within).find((one) => one.name === name) : undefined;
       if (row === undefined || (by === 'size' && tests.unsized !== undefined)) return undefined;
       const slowest = sorted(table(row.cases), Array.from(span(0, row.cases.length)), 4, true).map((at) => row.cases[at]!);

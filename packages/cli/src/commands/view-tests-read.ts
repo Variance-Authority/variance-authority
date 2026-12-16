@@ -22,30 +22,23 @@ export function readTests(recorded: readonly { readonly suite?: string; readonly
       suites.push({ ...named, cases: 0, unread: 'nothing is recorded' });
       continue;
     }
-    let columns: SetColumns | undefined;
+    let cases: readonly Case[];
     try {
-      const sections = sectionsOf(readFileSync(recording));
-      columns = sections.found.has('cases') ? openSetColumns(columnBytes(sections, 'cases').slice()) : undefined;
-      if (columns === undefined) throw new Error('its record has no case index');
+      cases = casesOf(recording, packageOf);
     } catch (error) {
       suites.push({ ...named, cases: 0, unread: error instanceof Error ? error.message : String(error) });
       continue;
     }
-    const { testFile, testName, testDuration } = columns;
-    const string = stringsOf(columns);
-    const { modules, reached } = enteredBy(columns, (module) => packageOf(string(columns.moduleFile[module]!)));
-    for (let row = 0; row < testName.length; row += 1) {
-      const file = string(testFile[row]!);
+    for (const { file, name, took, modules, reached } of cases) {
       if (!files.has(file)) files.set(file, files.size);
-      const took = testDuration?.[row] ?? NO_DURATION;
       held.suite.push(suites.length);
       held.file.push(files.get(file)!);
-      held.name.push(string(testName[row]!));
-      held.took.push(took === NO_DURATION ? null : took);
-      held.modules.push(modules[row]!);
-      held.reached.push(reached[row]!);
+      held.name.push(name);
+      held.took.push(took);
+      held.modules.push(modules);
+      held.reached.push(reached);
     }
-    suites.push({ ...named, cases: testName.length });
+    suites.push({ ...named, cases: cases.length, ...(cases.length === 0 ? { unread: 'its record holds no case' } : {}) });
   }
   return {
     suites,
@@ -57,20 +50,42 @@ export function readTests(recorded: readonly { readonly suite?: string; readonly
   };
 }
 
+interface Case {
+  readonly file: string;
+  readonly name: string;
+  readonly took: number | null;
+  readonly modules: number;
+  readonly reached: number;
+}
+
+/** The cases of one record, read whole before any is kept: a damaged record can open and still fail at a later column. */
+function casesOf(recording: string, packageOf: (file: string) => number): readonly Case[] {
+  const sections = sectionsOf(readFileSync(recording));
+  const columns = sections.found.has('cases') ? openSetColumns(columnBytes(sections, 'cases').slice()) : undefined;
+  if (columns === undefined) throw new Error('its record has no case index');
+  const { testFile, testName, testDuration } = columns;
+  const string = stringsOf(columns);
+  const { modules, reached } = enteredBy(columns, (module) => packageOf(string(columns.moduleFile[module]!)));
+  return Array.from(testName, (name, row) => {
+    const took = testDuration?.[row] ?? NO_DURATION;
+    return { file: string(testFile[row]!), name: string(name), took: took === NO_DURATION ? null : took, modules: modules[row]!, reached: reached[row]! };
+  });
+}
+
 function stringsOf({ strings: { blob, offsets } }: SetColumns): (id: number) => string {
   const decoder = new TextDecoder();
   return each((id) => decoder.decode(blob.subarray(offsets[id]!, offsets[id + 1]!)));
 }
 
-/** How many modules each case entered, and in how many packages; modules no package holds are counted as one. */
+/** How many modules each case entered, and in how many packages; a module no package holds adds to the first alone. */
 function enteredBy({ testId, moduleFile, moduleBlocks, blockCalled, sets }: SetColumns, packageOf: (module: number) => number): { readonly modules: Uint32Array; readonly reached: Uint32Array } {
   const count = testId.length;
-  const casesOf = each((set) => members(sets, set, count));
+  const inSet = each((set) => members(sets, set, count));
   /** Adds one to `into` for each case in any of `called`, however many of them hold it. */
   const add = (called: ReadonlySet<number>, into: Uint32Array): void => {
     const seen = new Uint8Array(count);
     for (const set of called) {
-      for (const row of casesOf(set)) {
+      for (const row of inSet(set)) {
         if (seen[row] === 1) continue;
         seen[row] = 1;
         into[row]! += 1;
@@ -83,6 +98,7 @@ function enteredBy({ testId, moduleFile, moduleBlocks, blockCalled, sets }: SetC
     const called = new Set(blockCalled.subarray(moduleBlocks[module]!, moduleBlocks[module + 1]!));
     add(called, modules);
     const at = packageOf(module);
+    if (at === -1) continue;
     const all = byPackage.get(at) ?? new Set<number>();
     byPackage.set(at, all);
     for (const set of called) all.add(set);

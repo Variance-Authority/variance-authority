@@ -74,6 +74,8 @@ export interface Row {
   /** How many cases each suite has in it, and their milliseconds. */
   readonly count: readonly number[];
   readonly took: readonly number[];
+  /** How many of its cases carry a time, which `took` is the sum of. */
+  readonly timed: number;
 }
 
 const inside = (tests: ViewTests, within: string | undefined): ((row: number) => boolean) => {
@@ -86,7 +88,7 @@ const inside = (tests: ViewTests, within: string | undefined): ((row: number) =>
 export function shapeOf(tests: ViewTests, by: Rows, within?: string): readonly Row[] {
   const tiers = TIERS[by];
   const wanted = inside(tests, within);
-  const rows = tiers.map(({ name }) => ({ name, cases: [] as number[], count: tests.suites.map(() => 0), took: tests.suites.map(() => 0) }));
+  const rows = tiers.map(({ name }) => ({ name, cases: [] as number[], count: tests.suites.map(() => 0), took: tests.suites.map(() => 0), timed: 0 }));
   tests.name.forEach((_, row) => {
     const at = wanted(row) ? tiers.findIndex(({ holds }) => holds(tests, row)) : -1;
     if (at === -1) return;
@@ -94,19 +96,26 @@ export function shapeOf(tests: ViewTests, by: Rows, within?: string): readonly R
     const suite = tests.suite[row]!;
     held.cases.push(row);
     held.count[suite]! += 1;
-    held.took[suite]! += tests.took[row] ?? 0;
+    const took = tests.took[row]!;
+    if (took === null) return;
+    held.took[suite]! += took;
+    held.timed += 1;
   });
   return rows;
 }
 
-/** The cases `by` has no row for or no time to add: those that entered nothing, and those that carry no time. */
-export function leftOut(tests: ViewTests, by: Rows, within?: string): { readonly nothing: number; readonly untimed: number } {
+/**
+ * The cases `by` has no row for or no time to add: those that entered nothing,
+ * those that ran several files and none in a package, and those that carry no time.
+ */
+export function leftOut(tests: ViewTests, by: Rows, within?: string): { readonly nothing: number; readonly unpackaged: number; readonly untimed: number } {
   const wanted = inside(tests, within);
-  let [nothing, untimed] = [0, 0];
+  let [nothing, unpackaged, untimed] = [0, 0, 0];
   tests.name.forEach((_, row) => {
     if (!wanted(row)) return;
     if (by === 'size' && tests.modules[row] === 0) nothing += 1;
+    else if (by === 'size' && tests.modules[row]! > 1 && tests.reached[row] === 0) unpackaged += 1;
     else if (tests.took[row] === null) untimed += 1;
   });
-  return { nothing, untimed };
+  return { nothing, unpackaged, untimed };
 }

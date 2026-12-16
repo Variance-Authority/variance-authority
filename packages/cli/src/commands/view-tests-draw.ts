@@ -8,6 +8,7 @@
 import { CATEGORIES, REST } from './view-map-colour.js';
 import { html } from './view-map-draw.js';
 import { address } from './view-rows.js';
+import { written } from './view-table.js';
 import { leftOut, shapeOf, type Rows, type ViewTests } from './view-tests.js';
 
 type Width = 'count' | 'took';
@@ -27,8 +28,8 @@ const HINT: Readonly<Record<Rows, string>> = {
 
 const total = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
 const cases = (count: number): string => `${count.toLocaleString('en-US')} ${count === 1 ? 'case' : 'cases'}`;
-/** Minutes past one, seconds past one, and milliseconds under it. */
-const spent = (ms: number): string => (ms >= 60_000 ? `${(ms / 60_000).toFixed(1)} min` : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`);
+/** Minutes past one, and under it as a cell of the case list writes it. */
+const spent = (ms: number): string => (ms >= 60_000 ? `${(ms / 60_000).toFixed(1)} min` : written(ms, 'ms'));
 const share = (part: number, whole: number): string => {
   const percent = whole === 0 ? 0 : (100 * part) / whole;
   return percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`;
@@ -106,17 +107,23 @@ export function shapeElement(tests: ViewTests, chosen: ChosenShape, within?: str
       });
       const track = html('span', 'tiertrack');
       track.append(filled);
-      tier.append(html('span', 'tiername', row.name), track, html('span', 'tiersaid', `${cases(count)} · ${share(count, whole.count)}`), html('span', 'tiersaid', `${spent(took)} · ${share(took, whole.took)}`));
+      tier.append(html('span', 'tiername', row.name), track, html('span', 'tiersaid', `${cases(count)} · ${share(count, whole.count)}`), html('span', 'tiersaid', count > 0 && row.timed === 0 ? 'no time' : `${spent(took)} · ${share(took, whole.took)}`));
       tiers.append(tier);
     }
-    const { nothing, untimed } = leftOut(tests, by, within);
-    const timed = by === 'time' || chosen.width === 'took';
-    const out = [...(nothing === 0 ? [] : [`${cases(nothing)} that entered no recorded function`]), ...(untimed === 0 || !timed ? [] : [`${cases(untimed)} that ${untimed === 1 ? 'carries' : 'carry'} no time`])];
+    const { nothing, unpackaged, untimed } = leftOut(tests, by, within);
+    const without = `${cases(untimed)} that ${untimed === 1 ? 'carries' : 'carry'} no time`;
+    const out = [
+      ...(nothing === 0 ? [] : [`${cases(nothing)} that entered no recorded function`]),
+      ...(unpackaged === 0 ? [] : [`${cases(unpackaged)} that ran several files, none of them in a package`]),
+      ...(untimed === 0 || by === 'size' ? [] : [without]),
+    ];
+    // Rows by code hold an untimed case and print a time it adds nothing to.
+    const left = [...(out.length === 0 ? [] : [`Left out: ${out.join(', and ')}.`]), ...(untimed === 0 || by === 'time' ? [] : [`The times do not count ${without}.`])];
     box.replaceChildren(
       bar,
       html('p', 'hint', tests.unsized === undefined ? HINT[by] : `${HINT[by]}; how much code each ran is not known, because ${tests.unsized}`),
       ...(whole.count === 0 ? [html('p', 'empty', within === undefined ? 'No recorded case can be drawn.' : 'No recorded case has its test file in this package.')] : [legend, tiers]),
-      ...(out.length === 0 ? [] : [html('p', 'left', `Left out: ${out.join(', and ')}.`)]),
+      ...(left.length === 0 ? [] : [html('p', 'left', left.join(' '))]),
     );
   };
   draw();

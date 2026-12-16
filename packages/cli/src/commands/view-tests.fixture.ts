@@ -11,6 +11,8 @@ const [CORE, DEAD, KIT, APP, LONE] = ['core/src/index.ts', 'core/src/dead.ts', '
 interface Case {
   readonly name: string;
   readonly took?: number;
+  /** Its test file, where that is not its suite's. */
+  readonly file?: string;
   /** The source files it entered a function of. */
   readonly entered: readonly string[];
 }
@@ -20,14 +22,14 @@ const UNIT: readonly Case[] = [
   { name: 'one package', took: 40, entered: [CORE, DEAD] },
   { name: 'two packages', took: 400, entered: [CORE, KIT] },
   { name: 'enters nothing', took: 3, entered: [] },
-  { name: 'carries no time', entered: [CORE] },
+  { name: 'carries no time', file: 'packages/lone/src/index.test.ts', entered: [CORE] },
 ];
 const E2E: readonly Case[] = [{ name: 'four packages', took: 4000, entered: [CORE, KIT, APP, LONE] }];
 
-function write(root: string, suite: string, file: string, cases: readonly Case[]): void {
+export function write(root: string, suite: string, file: string, cases: readonly Case[]): void {
   const at = testCoverageFile(root, { suite });
   mkdirSync(dirname(at), { recursive: true });
-  const modules = [APP, DEAD, CORE, KIT, LONE].map((module) => ({
+  const modules = [...new Set([APP, DEAD, CORE, KIT, LONE, ...cases.flatMap(({ entered }) => entered)])].map((module) => ({
     file: module,
     // Two regions to a file, so a file a case entered twice is still one file.
     blocks: ['first', 'second'].map((name, line) => ({
@@ -35,14 +37,32 @@ function write(root: string, suite: string, file: string, cases: readonly Case[]
       crossings: cases.flatMap(({ entered }, test) => (entered.includes(module) ? [{ test, distance: 0 }] : [])),
     })),
   }));
-  const tests = cases.map(({ name, took }) => ({ id: `${file} > ${name}`, file, name, ...(took === undefined ? {} : { duration: took }) }));
+  const tests = cases.map(({ name, took, file: own = file }) => ({ id: `${own} > ${name}`, file: own, name, ...(took === undefined ? {} : { duration: took }) }));
   writeFileSync(at, recordOfCases({ index: encodeAsSetExecutionIndex({ tests, modules }) }));
 }
 
-/** The Map's workspace with two recorded suites, `unit` in `core` and `e2e` in `app`, and a third that recorded nothing. */
+/** The Map's workspace with two recorded suites, `unit` in `core` but for one case in `lone`, `e2e` in `app`, and a third that recorded nothing. */
 export async function suitesWorkspace(): Promise<string> {
   const root = await mappedWorkspace({ 'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' }, e2e: { kind: 'e2e' }, unrun: { kind: 'unit' } } }) });
   write(root, 'unit', 'packages/core/src/index.test.ts', UNIT);
   write(root, 'e2e', 'packages/app/src/index.e2e.ts', E2E);
+  return root;
+}
+
+/** The Map's workspace under a root that names no package, with `unit` running scripts no package holds. */
+export async function unpackagedWorkspace(): Promise<string> {
+  const [first, second] = ['scripts/first.ts', 'scripts/second.ts'] as const;
+  const root = await mappedWorkspace({
+    'package.json': JSON.stringify({ private: true, workspaces: ['packages/*'] }),
+    'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' } } }),
+    [first]: 'export const first = 1;\n',
+    [second]: 'export const second = 2;\n',
+  });
+  write(root, 'unit', 'packages/core/src/index.test.ts', [
+    { name: 'a package and a script', took: 1, entered: [CORE, first] },
+    { name: 'two packages and a script', took: 1, entered: [CORE, KIT, first] },
+    { name: 'a script', took: 1, entered: [first] },
+    { name: 'scripts alone', took: 1, entered: [first, second] },
+  ]);
   return root;
 }

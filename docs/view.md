@@ -168,8 +168,9 @@ the cases whose test file is in that package.
 
 Rows by code entered count the files a case ran, not what its name or its suite
 calls it: a test in a suite named `unit` that runs five packages stands in the
-top row. Cases the rows cannot place are counted below the picture: those that
-entered no recorded function, and those that carry no time.
+top row. A line below the picture counts what is missing from it: cases that
+entered no recorded function, cases that ran several files and none in a
+package, and cases that carry no time.
 
 ## Limits
 
