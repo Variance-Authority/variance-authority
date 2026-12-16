@@ -33,8 +33,9 @@ const PROJECT: u8 = 7;
 /// says whether a reading used its path, so a manifest only an owner row was taken from is settled against that row
 /// alone; and an owner row holds the name the package owner reads, so the internal names are made from the rows.
 /// 11: a `node_modules` and its scope directories are held by their packages, so names beginning with `.` move nothing.
-const VERSION: u8 = 11;
-/// The version that first wrote both. An older catalogue's are not read: a refresh reuses nothing in it.
+/// 12: an owner row holds one name, since the package owner reads a manifest as the lexicon does.
+const VERSION: u8 = 12;
+/// The version that first wrote the stamps so. An older catalogue's are not read: a refresh reuses nothing in it.
 const SETTLED: u8 = 10;
 /// The version whose stems this release compares: a catalogue written before it answers no described question.
 const STEMS: u8 = 2;
@@ -89,7 +90,6 @@ impl Made {
         let mut collected = Collected::default();
         for owner in &self.owners {
             collected.extend([owner.manifest.as_str(), owner.directory.as_str(), owner.name.as_str()]);
-            collected.extend(owner.internal.as_deref());
             collected.extend(owner.kinds.keys().map(String::as_str));
         }
         collected.extend(self.manifests.iter().map(String::as_str));
@@ -101,7 +101,6 @@ impl Made {
         collected.extend(self.entries.iter().map(|entry| entry.0.as_str()));
         if finds { self.finds.collect(&mut collected); }
         let mut strings = Strings::of(collected);
-        let owner_internal: Vec<u32> = self.owners.iter().map(|owner| owner.internal.as_deref().map_or(NONE, |name| strings.id(name))).collect();
         let ids =|values: &mut dyn Iterator<Item = &str>| values.map(|value| strings.id(value)).collect::<Vec<_>>();
         let kinds: Vec<_> = self.owners.iter().flat_map(|owner| owner.kinds.iter()).collect();
         let offers: Vec<_> = self.installs.iter().flat_map(|install| install.offers.iter()).collect();
@@ -113,7 +112,6 @@ impl Made {
             u32s("owners.directory", ids(&mut self.owners.iter().map(|owner| owner.directory.as_str()))),
             u32s("owners.name", ids(&mut self.owners.iter().map(|owner| owner.name.as_str()))),
             u32s("owners.kinds", offsets(&self.owners, |owner| owner.kinds.len())),
-            u32s("owners.internal", owner_internal),
             u32s("kinds.package", ids(&mut kinds.iter().map(|(package, _)| package.as_str()))),
             u8s("kinds.kind", kinds.iter().map(|(_, kind)| KINDS.iter().position(|known| known == *kind).unwrap_or(3) as u8).collect()),
             u32s("manifests", ids(&mut self.manifests.iter().map(String::as_str))),
@@ -159,8 +157,6 @@ pub(super) struct Catalogue<'a> {
     stored: Stored<'a>,
     written: u8,
     owners: [U32s<'a>; 4],
-    /// Each owner row's name as the package owner reads it, [`NONE`] for none; absent before [`SETTLED`].
-    owner_internal: Option<U32s<'a>>,
     kinds: (U32s<'a>, &'a [u8]),
     manifests: U32s<'a>,
     pairs: [U32s<'a>; 4],
@@ -189,7 +185,6 @@ impl<'a> Catalogue<'a> {
             project: if written >= PROJECT { stored.u8s("project")? } else { &[] },
             owners: [stored.u32s("owners.manifest")?, stored.u32s("owners.directory")?, stored.u32s("owners.name")?,
                 stored.offsets("owners.kinds", owner_rows, kinds.len())?],
-            owner_internal: if written >= SETTLED { Some(stored.u32s("owners.internal")?) } else { None },
             kinds: (kinds, stored.u8s("kinds.kind")?),
             manifests: stored.u32s("manifests")?,
             pairs: [stored.u32s("pairs.owner")?, stored.u32s("pairs.package")?, stored.u32s("pairs.install")?,
@@ -207,7 +202,6 @@ impl<'a> Catalogue<'a> {
         };
         let c = &catalogue;
         same_length(owner_rows, &[("owners.directory", c.owners[1].len()), ("owners.name", c.owners[2].len())])?;
-        if let Some(internal) = c.owner_internal { same_length(owner_rows, &[("owners.internal", internal.len())])?; }
         same_length(c.kinds.0.len(), &[("kinds.kind", c.kinds.1.len())])?;
         same_length(pair_rows, &[("pairs.package", c.pairs[1].len()), ("pairs.install", c.pairs[2].len())])?;
         same_length(install_rows, &[("installs.package", c.installs[1].len())])?;
@@ -227,8 +221,7 @@ impl<'a> Catalogue<'a> {
         let kinds: BTreeMap<String, &'static str> = self.owners[3].range(row)
             .map(|at| (self.text(&self.kinds.0, at).to_owned(), KINDS[(self.kinds.1[at] as usize).min(3)])).collect();
         Owner { manifest: self.text(&self.owners[0], row).to_owned(), directory: self.text(&self.owners[1], row).to_owned(),
-            name: self.text(&self.owners[2], row).to_owned(), declared: kinds.keys().cloned().collect(), kinds,
-            internal: self.owner_internal.map(|internal| internal.at(row)).filter(|&id| id != NONE).map(|id| self.stored.text(id).to_owned()) }
+            name: self.text(&self.owners[2], row).to_owned(), declared: kinds.keys().cloned().collect(), kinds }
     }
 
     /// The owner row of `manifest`, found by the order the rows are written in; none for a manifest that did not read.

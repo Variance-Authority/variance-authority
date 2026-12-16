@@ -101,3 +101,11 @@ fn a_workspace_root_with_no_name_lists_its_packages_and_is_none_itself() {
     let (_fixture, _, index) = checkout("pnpm-settings", &[pnpm[0], ("pnpm-workspace.yaml", "nodeLinker: hoisted\n")], &["page.ts"]);
     assert_eq!(owners(&index, &["page.ts"]), ["."]);
 }
+
+#[test]
+fn a_manifest_that_writes_a_field_twice_is_still_its_package() {
+    let manifests = [("package.json", r#"{"name": "shop"}"#), ("apps/web/package.json", r#"{"name": "web", "dependencies": {}, "dependencies": {"next": "15"}}"#)];
+    let files = ["apps/web/page.tsx", "main.ts"];
+    let (_fixture, _, index) = checkout("dependencies-twice", &manifests, &files);
+    assert_eq!(owners(&index, &files), ["web", "shop"]);
+}

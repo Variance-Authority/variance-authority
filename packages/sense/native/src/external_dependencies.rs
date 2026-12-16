@@ -17,7 +17,7 @@ use crate::index_chain::{read_chain, Chain};
 use crate::order::code_unit;
 use crate::orient_declarations::{declarations_of, lines_held, AskedLine, FileDeclarations, LineHeld};
 use crate::package_graph::{current, join_parses, opened, orientation_over, Crossing, Limits, Listed, Orientation};
-use crate::package_owners::{declared, Manifest, Owners, NO_OWNER};
+use crate::package_owners::{Manifest, Owners, NO_OWNER};
 use crate::specifier::{package_of, request_of};
 
 #[napi(object)]
@@ -139,13 +139,13 @@ impl Found {
 fn root_declarations(root: &str) -> (HashSet<String>, HashSet<String>) {
     let manifest = std::fs::read(std::path::Path::new(root).join("package.json"))
         .ok()
-        .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok());
+        .and_then(|bytes| Manifest::read(&bytes));
     let Some(manifest) = manifest else { return (HashSet::new(), HashSet::new()) };
-    let runtime = [&manifest.dependencies, &manifest.peer_dependencies, &manifest.optional_dependencies]
+    let runtime = ["dependencies", "peerDependencies", "optionalDependencies"]
         .into_iter()
-        .flat_map(declared)
+        .flat_map(|field| manifest.declared(field))
         .collect();
-    let development = declared(&manifest.dev_dependencies).collect();
+    let development = manifest.declared("devDependencies").collect();
     (runtime, development)
 }
 
