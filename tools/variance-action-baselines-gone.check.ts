@@ -19,6 +19,8 @@ const STEP = 'ask whether the base branch had baselines';
 const CONFIG = 'visual/variance.config.json';
 const CARRIED = { kind: 'directory', root: '.variance/baselines', carry: 'actions-cache' };
 
+const CLI = join(ROOT, 'packages/cli/dist/bin.js');
+
 const made: string[] = [];
 
 afterEach(async () => {
@@ -36,6 +38,18 @@ const configOf = (project: string, baselines: object): string =>
     fonts: [],
   });
 
+/** A report whose one subject had no baseline, from a run whose store held others or held none. */
+const reportOf = (index: number, empty: boolean): string =>
+  JSON.stringify({
+    runVersion: 1,
+    at: '2026-08-01T10:00:00.000Z',
+    identity: { renderer: 'playwright-chromium', engine: 'chromium@131', platform: 'linux/x64', deviceScaleFactor: 1, fonts: [] },
+    retention: 'durable',
+    observations: [{ subject: `story:${index}`, verdict: 'new', because: 'no baseline', changedPixels: 0, regions: [] }],
+    notObserved: [],
+    ...(empty ? { emptyStore: true } : {}),
+  });
+
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
 
@@ -44,12 +58,12 @@ interface Asked {
   readonly base?: string;
   /** The base commit's address, when it is not the real one. */
   readonly sha?: string;
-  /** The reports a merge of shards was given. */
-  readonly reports?: readonly object[];
+  /** What each report says of the store the run opened: one is the run's own, more are a merge's shards. */
+  readonly empty?: readonly boolean[];
 }
 
 /** What the step prints to `$GITHUB_OUTPUT` as `baselines`, on a shallow clone of the pull request. */
-async function asked({ base, sha, reports = [] }: Asked): Promise<string | undefined> {
+async function asked({ base, sha, empty = [true] }: Asked): Promise<string | undefined> {
   const at = await mkdtemp(join(tmpdir(), 'variance-baselines-gone-'));
   made.push(at);
   const origin = join(at, 'origin');
@@ -68,23 +82,32 @@ async function asked({ base, sha, reports = [] }: Asked): Promise<string | undef
   const clone = join(at, 'clone');
   git(at, 'clone', '-q', '--depth=1', '--branch', 'change', `file://${origin}`, clone);
 
-  const paths = reports.map((_, index) => join(at, `run-${index}.json`));
-  await Promise.all(reports.map((report, index) => writeFile(paths[index]!, JSON.stringify(report))));
+  const own = join(clone, 'visual/.variance/report.json');
+  await mkdir(join(clone, 'visual/.variance'));
+  await writeFile(join(clone, '.git/info/exclude'), '.variance/\n');
+  const paths = empty.length === 1 ? [own] : empty.map((_, index) => join(at, `run-${index}.json`));
+  await Promise.all(empty.map((held, index) => writeFile(paths[index]!, reportOf(index, held))));
   const output = join(at, 'output');
   await writeFile(output, '');
+  const host = {
+    ...process.env,
+    GITHUB_EVENT_NAME: 'pull_request',
+    GITHUB_BASE_REF: 'main',
+    GITHUB_REF: 'refs/pull/7/merge',
+    GITHUB_SHA: 'abc',
+  };
+  // The key and the paths the `carry` step hands on, asked of the CLI as that step asks.
+  const carried = execFileSync('node', [CLI, 'carry', 'restore', '--config', CONFIG, '--format', 'github'], { cwd: clone, env: host, encoding: 'utf8', stdio: 'pipe' });
   execFileSync('/bin/bash', ['-c', await runBlock(STEP)], {
     cwd: clone,
     env: {
-      ...process.env,
-      VARIANCE_COMMAND: `node ${join(ROOT, 'packages/cli/dist/bin.js')}`,
+      ...host,
+      VARIANCE_COMMAND: `node ${CLI}`,
       VARIANCE_CONFIG: CONFIG,
       VARIANCE_BASE: sha ?? started,
-      VARIANCE_KEY: 'variance-shop-baselines:main:abc',
-      VARIANCE_REPORTS: paths.join('\n'),
-      GITHUB_EVENT_NAME: 'pull_request',
-      GITHUB_BASE_REF: 'main',
-      GITHUB_REF: 'refs/pull/7/merge',
-      GITHUB_SHA: 'abc',
+      VARIANCE_KEY: /^baselines-key=(.*)$/mu.exec(carried)![1],
+      VARIANCE_PATH: /^baselines-path<<(\S+)\n([\s\S]*?)\n\1$/mu.exec(carried)![2],
+      VARIANCE_REPORTS: empty.length === 1 ? '' : paths.join('\n'),
       GITHUB_OUTPUT: output,
     },
     encoding: 'utf8',
@@ -114,10 +137,12 @@ describe('baselines the base branch had and the cache no longer holds', () => {
     expect(await asked({ base: configOf('shop', CARRIED) })).toBe('gone');
   });
 
-  it('were never there when the pull request adds the config, the carry or the project', async () => {
+  it('were never there when the pull request adds the config, the carry or the project, or moves the store', async () => {
     expect(await asked({})).toBe('none');
     expect(await asked({ base: configOf('shop', { kind: 'directory', root: '.variance/baselines' }) })).toBe('none');
     expect(await asked({ base: configOf('till', CARRIED) })).toBe('none');
+    // The cache tells entries apart by path too, so a moved store is a miss over an entry that is still there.
+    expect(await asked({ base: configOf('shop', { ...CARRIED, root: '.variance/before' }) })).toBe('none');
   });
 
   it('are unknown when the base commit or its config cannot be read', async () => {
@@ -125,13 +150,12 @@ describe('baselines the base branch had and the cache no longer holds', () => {
     expect(await asked({ base: '{' })).toBe('unknown');
   });
 
-  it('are gone for a merge only when no shard compared or skipped a subject', async () => {
+  it('are still there when the run opened a store that held some, so a pull request may rename every subject', async () => {
     const base = configOf('shop', CARRIED);
-    const fresh = { observations: [{ subject: 'a', verdict: 'new' }], notObserved: [{ subject: 'b', kind: 'excluded' }] };
 
-    expect(await asked({ base, reports: [fresh, fresh] })).toBe('gone');
-    expect(await asked({ base, reports: [fresh, { observations: [{ subject: 'b', verdict: 'unchanged' }] }] })).toBe('none');
-    expect(await asked({ base, reports: [fresh, { observations: [], notObserved: [{ subject: 'b', kind: 'unreached' }] }] })).toBe('none');
+    expect(await asked({ base, empty: [false] })).toBe('none');
+    expect(await asked({ base, empty: [true, true] })).toBe('gone');
+    expect(await asked({ base, empty: [true, false] })).toBe('none');
   });
 
   it('are asked about only on a pull request that restored none and accepted nothing', async () => {

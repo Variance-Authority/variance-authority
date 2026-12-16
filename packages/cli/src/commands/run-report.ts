@@ -93,6 +93,15 @@ export interface CliRunReport extends RunReport {
    */
   readonly notObserved?: readonly NotObserved[];
 
+  /**
+   * The store this run opened held no baseline of any subject, planned or not.
+   * On a merged report, every shard's did.
+   *
+   * Absent when it held one, and when nobody could say: a remote store has no
+   * list to read, and ephemeral retention keeps none.
+   */
+  readonly emptyStore?: true;
+
   /** Complaints from the subject index that belong to no single subject. */
   readonly warnings?: readonly string[];
 

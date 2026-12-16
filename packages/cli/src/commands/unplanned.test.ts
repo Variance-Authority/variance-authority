@@ -80,6 +80,40 @@ it('reports a store that could not be asked, rather than ending the run', async 
 });
 
 /**
+ * Every subject is `new` when the store is empty and when the plan shares no
+ * name with it. The report says which, because only the run has the store open.
+ */
+describe('a store that held nothing', () => {
+  const holding = (found: Parameters<typeof storeAnswering>[0], ...names: readonly string[]) =>
+    runWith(configOf(), collectsBoth, {
+      ...storeAnswering(found),
+      async unplanned() {
+        return names;
+      },
+    });
+
+  it('is said of a directory nothing was ever written to', async () => {
+    const root = join(await mkdtemp(join(tmpdir(), 'va-empty-store-')), 'baselines');
+
+    expect((await runWith(configOf(), collectsBoth, createDurableStore(root))).report.emptyStore).toBe(true);
+  });
+
+  it('is not said when a subject was compared, or the store holds a baseline the plan never named', async () => {
+    const baseline = { raster: rasterFor(documentFor('fixture:a'), IDENTITY), comparable: true, storedUnder: IDENTITY };
+
+    expect((await holding(baseline as never)).report).not.toHaveProperty('emptyStore');
+    expect((await holding(null, 'renamed')).report).not.toHaveProperty('emptyStore');
+  });
+
+  it('is not said of a store that cannot answer', async () => {
+    const failing = { ...storeAnswering(null), unplanned: () => Promise.reject(new Error('EACCES')) };
+
+    expect((await runWith(configOf(), collectsBoth, storeAnswering(null))).report).not.toHaveProperty('emptyStore');
+    expect((await runWith(configOf(), collectsBoth, failing)).report).not.toHaveProperty('emptyStore');
+  });
+});
+
+/**
  * A story's widths are read at its visit, so a run that does not visit it —
  * narrowed by `--subjects`, `--since` or a shard — never learns them. Its width
  * baselines are still the story's, and the plan still holds the story.

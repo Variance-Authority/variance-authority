@@ -96,6 +96,7 @@ export function mergeReports(shards: readonly Shard[]): CliRunReport {
     ...runOf(shards),
     ...withTotals(observationsOf(shards)),
     ...coverageOf(shards),
+    ...(shards.every((shard) => shard.report.emptyStore === true) ? { emptyStore: true as const } : {}),
     ...warningsOf(shards, unmergeable(shards)),
     ...ignoresOf(shards),
     ...lexiconOf(shards),

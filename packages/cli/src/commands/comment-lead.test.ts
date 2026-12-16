@@ -31,13 +31,16 @@ describe('the heading over NEW subjects', () => {
     expect(render(onlyNew)).not.toContain('need review');
   });
 
-  it('says there is nothing to review when another subject had one, compared or not reached by the change', () => {
-    const fresh = observed('story:a', 'new');
+  it('says nothing was compared when the rest were left out, which says nothing about their baselines', () => {
     const unreached: NotObserved = { subject: 'story:b', kind: 'unreached', because: 'nothing it loads changed' };
 
-    for (const report of [reportOf([fresh, observed('story:b', 'unchanged')]), reportOf([fresh], [unreached])]) {
-      expect(render(report)).toContain('## Visual variance in project `shop` — 1 subject(s) NEW, nothing to review\n');
-    }
+    expect(render(reportOf([observed('story:a', 'new')], [unreached]))).toContain('1 subject(s) NEW, nothing was compared\n');
+  });
+
+  it('says there is nothing to review when another subject was compared', () => {
+    expect(render(reportOf([observed('story:a', 'new'), observed('story:b', 'unchanged')]))).toContain(
+      '## Visual variance in project `shop` — 1 subject(s) NEW, nothing to review\n',
+    );
   });
 
   it('counts NEW apart from what needs review', () => {

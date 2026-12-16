@@ -144,10 +144,8 @@ The first run of any subject reports `new`, and the comment lists it as NEW,
 apart from anything that needs review. `new` does not turn the check red —
 nothing moved — but an image nobody has approved is not a pass either.
 
-The exception is a pull request whose base branch already kept its baselines in
-the CI cache. If the cache has none, nothing was compared, so the check is red and
-says how to record them again. GitHub removes an entry nothing restored for seven
-days.
+The exception is baselines the base branch kept in the CI cache and
+[the cache no longer has](../../docs/placement.md#the-ci-cache): that check is red.
 
 With the CI cache, the push to `main` that lands a subject's config records its
 baseline: every push to `main` accepts what `main` renders, as [Accepting a

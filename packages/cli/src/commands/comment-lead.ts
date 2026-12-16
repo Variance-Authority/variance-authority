@@ -44,8 +44,7 @@ export function leadBlocks(
     docket.unstable.length === 0 ? '' : `${docket.unstable.length} subject(s) unstable`;
   const besides = [unstable, fresh].filter((part) => part !== '');
 
-  // A subject left out as unreached had a baseline, so only a run of NEW alone compared nothing.
-  const compared = docket.fresh < options.report.observations.length || docket.unreached > 0;
+  const compared = docket.fresh < options.report.observations.length;
 
   const title = docketTitle(options.project);
   const heading =
