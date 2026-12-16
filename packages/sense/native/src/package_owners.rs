@@ -7,8 +7,7 @@
 //! folder (`unnamed`): npm asks for a name only to publish, so an application
 //! may have none. The root of a workspace that gives no name lists its members
 //! and is no package itself, so a file outside them belongs to none. A Maven `pom.xml` does too, named by its own `artifactId`,
-//! where no `package.json` beside it names the directory first. `ownership` in
-//! `packages/package/src/manifest.ts` reads npm's named ones alone.
+//! where no `package.json` beside it names the directory first.
 //!
 //! The package graph holds every file in the repository, and git has already
 //! said where every manifest is, so the manifests are read once, in parallel,
@@ -55,35 +54,26 @@ pub(crate) struct Owners<'a> {
     pub files: HashMap<&'a str, (u32, u32)>,
 }
 
+/// An npm manifest, parsed once: every reader of one takes its name and its fields here.
+/// A field written twice holds what was written last, as `JSON.parse` reads it.
 #[derive(Deserialize)]
-pub(crate) struct Manifest {
-    name: Option<serde_json::Value>,
-    pub dependencies: Option<serde_json::Value>,
-    #[serde(rename = "peerDependencies")]
-    pub peer_dependencies: Option<serde_json::Value>,
-    #[serde(rename = "optionalDependencies")]
-    pub optional_dependencies: Option<serde_json::Value>,
-    #[serde(rename = "devDependencies")]
-    pub dev_dependencies: Option<serde_json::Value>,
-    exports: Option<serde_json::Value>,
-    main: Option<serde_json::Value>,
-    module: Option<serde_json::Value>,
-    bin: Option<serde_json::Value>,
-}
+#[serde(transparent)]
+pub(crate) struct Manifest(serde_json::Map<String, serde_json::Value>);
 
 impl Manifest {
-    /// A named package and the fields it declares, using the package owner's manifest format.
-    pub(crate) fn named(bytes: &[u8]) -> Option<(String, Self)> {
-        let mut manifest: Self = serde_json::from_slice(bytes).ok()?;
-        let name = manifest.take_name()?;
-        Some((name, manifest))
+    /// The manifest written in `bytes`; `None` when they are not a JSON object.
+    pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
+        serde_json::from_slice(bytes).ok()
     }
 
-    fn take_name(&mut self) -> Option<String> {
-        match self.name.take()? {
-            serde_json::Value::String(name) => Some(name),
-            _ => None,
-        }
+    /// The name it declares. An empty one, or one that is no string, names nothing.
+    pub(crate) fn name(&self) -> Option<&str> {
+        self.0.get("name")?.as_str().filter(|name| !name.is_empty())
+    }
+
+    /// The keys of a dependency map; anything that is not a map declares nothing.
+    pub(crate) fn declared(&self, field: &str) -> impl Iterator<Item = String> + '_ {
+        self.0.get(field).and_then(serde_json::Value::as_object).into_iter().flat_map(|map| map.keys().cloned())
     }
 
     /// The name of a package whose manifest gives none: its folder, as
@@ -92,14 +82,11 @@ impl Manifest {
     /// says where its packages are, so it is none. A manifest under another directory that neither
     /// runs a script, depends on anything nor holds workspaces only says how
     /// the files beside it load (`{"type": "module"}`), so it is no package.
-    /// Read off `bytes` again: a field written twice fails a struct that names
-    /// it, so `scripts` in `Manifest` would lose a named package that repeats it.
-    fn unnamed(root: &std::path::Path, directory: &str, bytes: &[u8]) -> Option<String> {
+    fn unnamed(&self, root: &std::path::Path, directory: &str) -> Option<String> {
         if directory.is_empty() {
             let listed = crate::workspace_members::declares(&crate::workspace_members::Tracked::new(root));
             return (!listed).then(|| ".".to_owned());
         }
-        let whole: serde_json::Value = serde_json::from_slice(bytes).ok()?;
         let holds = |field: &serde_json::Value| match field {
             serde_json::Value::Object(map) => !map.is_empty(),
             serde_json::Value::Array(values) => !values.is_empty(),
@@ -107,7 +94,7 @@ impl Manifest {
         };
         ["scripts", "workspaces", "dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]
             .iter()
-            .any(|field| whole.get(field).is_some_and(holds))
+            .any(|field| self.0.get(*field).is_some_and(holds))
             .then(|| format!("./{directory}"))
     }
 }
@@ -133,25 +120,20 @@ fn offered(manifest: &Manifest) -> Vec<String> {
         }
     }
     let mut offers = Vec::new();
-    if let Some(exports) = &manifest.exports {
+    if let Some(exports) = manifest.0.get("exports") {
         targets(exports, &mut offers);
     }
-    for field in [&manifest.main, &manifest.module] {
-        if let Some(serde_json::Value::String(target)) = field {
+    for field in ["main", "module"] {
+        if let Some(serde_json::Value::String(target)) = manifest.0.get(field) {
             offers.push(target.clone());
         }
     }
-    match &manifest.bin {
+    match manifest.0.get("bin") {
         Some(serde_json::Value::String(target)) => offers.push(target.clone()),
         Some(serde_json::Value::Object(map)) => offers.extend(map.values().filter_map(|value| value.as_str().map(str::to_owned))),
         _ => {}
     }
     offers
-}
-
-/// The keys of a dependency map; anything that is not a map declares nothing.
-pub(crate) fn declared(field: &Option<serde_json::Value>) -> impl Iterator<Item = String> + '_ {
-    field.as_ref().and_then(serde_json::Value::as_object).into_iter().flat_map(|map| map.keys().cloned())
 }
 
 /// The directory a repository-relative path sits in, `''` at the root.
@@ -210,12 +192,12 @@ pub(crate) fn package(root: &std::path::Path, manifest: &str, bytes: &[u8]) -> O
     if manifest.rsplit('/').next() == Some("pom.xml") {
         return module(manifest, bytes);
     }
-    let mut parsed: Manifest = serde_json::from_slice(bytes).ok()?;
-    let name = parsed.take_name().filter(|name| !name.is_empty()).or_else(|| Manifest::unnamed(root, parent(manifest), bytes))?;
+    let parsed = Manifest::read(bytes)?;
+    let name = parsed.name().map(str::to_owned).or_else(|| parsed.unnamed(root, parent(manifest)))?;
     let offers = offered(&parsed);
-    let depends = [&parsed.dependencies, &parsed.peer_dependencies, &parsed.optional_dependencies]
-        .into_iter().flat_map(declared).collect();
-    let develops = declared(&parsed.dev_dependencies).collect();
+    let depends = ["dependencies", "peerDependencies", "optionalDependencies"]
+        .into_iter().flat_map(|field| parsed.declared(field)).collect();
+    let develops = parsed.declared("devDependencies").collect();
     Some(Package { directory: parent(manifest).to_owned(), name, depends, develops, offers })
 }
 

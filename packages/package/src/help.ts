@@ -227,7 +227,7 @@ export type {
   Use,
   UseKind,
 } from './use.js';
-export { ownership, readImportTargets, readOfferings, readWorkspaceManifests } from './manifest.js';
+export { readImportTargets, readOfferings, readWorkspaceManifests } from './manifest.js';
 export { requested } from './exports.js';
 export { landing, type ImportTargets } from './entry.js';
 export type { Entrypoint, Offering, OfferingOptions, WorkspaceManifests } from './manifest.js';
