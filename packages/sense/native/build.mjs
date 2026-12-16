@@ -262,6 +262,15 @@ function buildScanner(cpu) {
   return false;
 }
 
+/**
+ * Stamp the binary just laid down with what it was built from. Git is asked
+ * again: an edit or a checkout during the compile may be in the binary, and
+ * another worktree takes it on the stamp's word.
+ */
+function vouch() {
+  if (plain && pinned && tree !== undefined && builtFrom() === tree) writeFileSync(stamp, `${floor === undefined ? tree : identity}\n`);
+}
+
 function installCli() {
   const installed = join(here, '..', '..', 'cli', 'dist');
   const staging = join(installed, `variance.${process.pid}`);
@@ -284,7 +293,7 @@ if (cli) {
   const staging = join(into, `${artifact}.${process.pid}`);
   copyFileSync(compiled, staging);
   renameSync(staging, join(into, artifact));
-  if (plain && pinned && tree !== undefined) writeFileSync(stamp, `${floor === undefined ? tree : identity}\n`);
+  vouch();
   if (asked === undefined) installCli();
   console.log(`variance: native CLI at ${join(into, artifact)}`);
   process.exit(0);
@@ -319,5 +328,5 @@ if (floor !== undefined) {
   const checked = spawnSync(process.execPath, [verify, into, 'scan.node'], { stdio: 'inherit' });
   if (checked.status !== 0) process.exit(checked.status ?? 1);
 }
-if (plain && full && pinned && tree !== undefined) writeFileSync(stamp, `${floor === undefined ? tree : identity}\n`);
+if (full) vouch();
 console.log(`sense: native scanner at ${join(into, 'scan.node')}`);
