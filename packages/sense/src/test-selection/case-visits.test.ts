@@ -77,6 +77,13 @@ describe('a case\'s visits in the case index', () => {
     });
     expect(openSetColumns(index({ [A]: { elsewhere: ['src/api.ts#charge'] } }))!.testVisits).toBeUndefined();
   });
+
+  it('refuses bytes that put a region on a visit, or in a set of visits, that they do not list', () => {
+    const held = visitsOf(openSetColumns(index({ [A]: BUYS }))!.testVisits, 0)!;
+
+    expect(() => decodeCaseVisits(encodeCaseVisits({ ...held, paths: held.paths.slice(0, 1) }))).toThrow();
+    expect(() => decodeCaseVisits(encodeCaseVisits({ ...held, sets: [] }))).toThrow();
+  });
 });
 
 describe('a case\'s visits carried between runs', () => {
