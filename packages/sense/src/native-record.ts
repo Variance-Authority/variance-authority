@@ -101,7 +101,7 @@ export interface NativeRecords {
    * A `previous` this build cannot read, or one under other probes, throws the reason.
    * `recut` is the modules whose text moved on disk, cut again in it: a record under `current`'s probes,
    * with no tests. `readings` says, per edit keyed by `editKey`, what it reached; an edit with no reading
-   * reaches every region whose text moved.
+   * reaches every region whose text moved. `cases` is the run's case index, where `current` carries none.
    */
   layRecords?(
     previous: Buffer,
@@ -109,6 +109,7 @@ export interface NativeRecords {
     options?: {
       readonly recut?: Buffer;
       readonly readings?: Readonly<Record<string, 'none' | 'bodies' | 'load'>>;
+      readonly cases?: Buffer;
     },
   ): Buffer | null;
   /**
