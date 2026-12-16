@@ -10,7 +10,6 @@
 // compass: variance-authority.reach
 
 import { gitRead } from '../git-plain.js';
-import { sourceTreeOf } from '../source-tree.js';
 import type { SuiteTimes } from './suite-selection.js';
 
 /** Imports between a repository-relative file and the nearest change, 0 for a changed file; `undefined` when none connect them. */
@@ -24,6 +23,8 @@ export type ChangeHops = (file: string) => number | undefined;
 export async function changeHops(root: string, times: SuiteTimes): Promise<ChangeHops | undefined> {
   if ('unread' in times || times.commit === undefined) return undefined;
   try {
+    // Loaded by the run that orders, not by every configuration that names the seam.
+    const { sourceTreeOf } = await import('../source-tree.js');
     const tree = await sourceTreeOf(root);
     if (tree === null) return undefined;
     const changed = gitRead(root, ['diff', '--name-only', '--no-ext-diff', '--no-renames', '-z', times.commit, '--']).split('\0').filter((file) => file !== '');
