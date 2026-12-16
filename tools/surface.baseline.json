@@ -3623,7 +3623,6 @@
         "StandReading": "interface",
         "StandingEntry": "interface",
         "Stop": "type",
-        "StoriesHeld": "interface",
         "StringTable": "interface",
         "StructuralLink": "type",
         "StructuralName": "interface",
