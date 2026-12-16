@@ -97,7 +97,7 @@ pub(crate) fn walk(head: &Checkout, config: &Config, before: &Before, index: &gi
         .chain(&listing.unhashed)
         .map(|path| path.as_bytes())
         .filter(|path| !moved.contains(path))
-        .chain(moved.iter().copied().filter(|path| on_disk(top, &join(prefix, path)) && !below_repository(top, prefix, path, &mut nested)))
+        .chain(moved.iter().copied().filter(|path| on_disk(top, &join(prefix, path)) && nested_above(top, prefix, path, &mut nested).is_none()))
         .filter(|path| outside(path) && !tracked(path))
         .collect();
 
@@ -126,28 +126,34 @@ fn on_disk(top: &Path, path: &[u8]) -> bool {
     gix_path::from_bstr(path.as_bstr()).is_ok_and(|path| std::fs::symlink_metadata(top.join(path)).is_ok_and(|meta| !meta.is_dir()))
 }
 
-/// Whether a directory above `path`, below the root, holds a repository of its own.
-fn below_repository(top: &Path, prefix: &[u8], path: &[u8], seen: &mut HashMap<Vec<u8>, bool>) -> bool {
+/// The outermost directory above `path`, below the root, that holds a repository of its own or is a link: git answers for no path beyond it.
+fn nested_above<'p>(top: &Path, prefix: &[u8], path: &'p [u8], seen: &mut HashMap<Vec<u8>, bool>) -> Option<&'p [u8]> {
     let mut at = 0;
     while let Some(slash) = path[at..].find_byte(b'/') {
         let dir = &path[..at + slash];
         let nested = *seen.entry(dir.to_vec()).or_insert_with(|| {
-            gix_path::from_bstr(join(prefix, dir).as_bstr()).is_ok_and(|dir| std::fs::symlink_metadata(top.join(dir).join(".git")).is_ok())
+            gix_path::from_bstr(join(prefix, dir).as_bstr()).is_ok_and(|dir| {
+                let dir = top.join(dir);
+                std::fs::symlink_metadata(dir.join(".git")).is_ok() || dir.is_symlink()
+            })
         });
         if nested {
-            return true;
+            return Some(dir);
         }
         at += slash + 1;
     }
-    false
+    None
 }
 
 /// Which of `paths`, relative to `root`, git ignores; `None` when git did not answer.
+/// A path beyond a nested repository or a link is as ignored as that directory: asked about itself, it can make git refuse them all.
 pub(crate) fn ignored(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
-    if paths.is_empty() {
+    let mut nested = HashMap::new();
+    let asked: Vec<&[u8]> = paths.iter().map(|path| nested_above(root, b"", path, &mut nested).unwrap_or(path)).collect();
+    if asked.is_empty() {
         return Some(HashSet::new());
     }
-    let asked: Vec<u8> = paths.iter().flat_map(|path| path.iter().copied().chain([0])).collect();
+    let sent: Vec<u8> = asked.iter().copied().collect::<BTreeSet<_>>().into_iter().flat_map(|path| path.iter().copied().chain([0])).collect();
     let mut child = Command::new("git")
         .args(["check-ignore", "--stdin", "-z"])
         .current_dir(root)
@@ -159,12 +165,15 @@ pub(crate) fn ignored(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> 
     let mut pipe = child.stdin.take()?;
     // On its own thread, as `git::answer` writes: a long list outgrows the pipe while git writes back.
     std::thread::spawn(move || {
-        let _ = pipe.write_all(&asked);
+        let _ = pipe.write_all(&sent);
     });
     let output = child.wait_with_output().ok()?;
     // 1 is git ignoring none of them.
     match output.status.code() {
-        Some(0 | 1) => Some(output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(<[u8]>::to_vec).collect()),
+        Some(0 | 1) => {
+            let answered: HashSet<&[u8]> = output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).collect();
+            Some(paths.iter().zip(&asked).filter(|(_, asked)| answered.contains(*asked)).map(|(path, _)| path.to_vec()).collect())
+        }
         _ => None,
     }
 }

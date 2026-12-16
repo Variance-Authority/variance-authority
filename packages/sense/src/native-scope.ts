@@ -78,5 +78,5 @@ export interface NativeScopeRead {
   stopped: string[];
   stoppedCases: number;
   /** The median and counts of what was asked, the scopes listed, how many scopes are below the `target`, and how many recorded files are in no grade because git ignores them. */
-  grades: { median?: string; counts: number[]; scopes: NativeScopeGrade[]; below: number; rolesRead?: boolean; fixHistoryComplete?: boolean; ignored?: number; provisional?: true };
+  grades: { median?: string; counts: number[]; scopes: NativeScopeGrade[]; below: number; rolesRead?: boolean; fixHistoryComplete?: boolean; ignored?: number; ignoredRead?: boolean; provisional?: true };
 }

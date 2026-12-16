@@ -2,14 +2,12 @@
 //! The role and colour of a graded slice. The code map owns roles and root reach.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 use napi_derive::napi;
 use regex::Regex;
 
 use super::scope_path;
 use crate::entrypoints::glob;
-use crate::git::worktree_moved;
 use crate::orient_map_roles::Role;
 use crate::orient_map_state::State;
 use crate::package_owners::{parent, Package};
@@ -83,12 +81,12 @@ pub(crate) struct Policy<'a> {
     history: Option<bool>,
     slices: Vec<(Regex, Colour)>,
     support: Vec<Regex>,
-    /// Recorded files git ignores: a built file a run loaded, which no map will hold and nobody edits.
-    ignored: HashSet<String>,
+    /// Recorded files git ignores: a built file a run loaded, which no map will hold and nobody edits. `None` when git did not answer.
+    ignored: Option<HashSet<String>>,
 }
 
 impl<'a> Policy<'a> {
-    pub(crate) fn of(ask: Option<&'a ScopePolicy>, map: Option<State>, manifests: Vec<Package>) -> Result<Self, String> {
+    pub(crate) fn of(ask: Option<&'a ScopePolicy>, map: Option<State>, manifests: Vec<Package>, ignored: Option<HashSet<String>>) -> Result<Self, String> {
         let (fixed, slices, support) = ask.map(|one| (one.fixed.as_slice(), one.slices.as_slice(), one.support.as_slice())).unwrap_or_default();
         let pattern = |value: &str| Regex::new(&glob(value)).map_err(|error| error.to_string());
         let packages = map.as_ref().zip(ask).map(|(map, ask)| Self::packages(map, ask))
@@ -102,25 +100,13 @@ impl<'a> Policy<'a> {
                 Ok((pattern(one.glob.trim_end_matches('/'))?, Colour::parse(&one.colour)?))
             }).collect::<Result<_, String>>()?,
             support: support.iter().map(|one| pattern(one)).collect::<Result<_, _>>()?,
-            ignored: HashSet::new(),
+            ignored,
         })
     }
 
-    /// Leaves out of every grade those of `paths`, relative to `root`, that the map gives no role and git ignores.
-    /// Where git cannot answer, none is: each is graded as a source file newer than the map.
-    pub(crate) fn leave_ignored<'p>(&mut self, root: &str, paths: impl Iterator<Item = &'p str>) {
-        let roleless: Vec<&[u8]> = paths.filter(|path| self.role(path).is_none()).map(str::as_bytes).collect();
-        self.ignored = worktree_moved::ignored(Path::new(root), &roleless).unwrap_or_default()
-            .into_iter().filter_map(|path| String::from_utf8(path).ok()).collect();
-    }
-
-    fn role(&self, path: &str) -> Option<Role> {
-        self.map.as_ref().and_then(|map| map.graph.file_index(path).map(|at| map.graph.roles.role[at]))
-    }
-
     pub(crate) fn file(&self, path: &str, recorded_test: bool) -> FilePolicy {
-        let role = self.role(path);
-        let eligible = !recorded_test && !self.ignored.contains(path) && match role {
+        let role = self.map.as_ref().and_then(|map| map.graph.file_index(path).map(|at| map.graph.roles.role[at]));
+        let eligible = !recorded_test && !self.ignored.as_ref().is_some_and(|ignored| ignored.contains(path)) && match role {
             Some(Role::Test) => false,
             Some(Role::Support) => self.support.iter().any(|glob| glob.is_match(path)),
             _ => true,
@@ -184,7 +170,12 @@ impl<'a> Policy<'a> {
 
     /// How many recorded files were left out because git ignores them; `None` when none was.
     pub(super) fn ignored(&self) -> Option<u32> {
-        (!self.ignored.is_empty()).then_some(self.ignored.len() as u32)
+        self.ignored.as_ref().filter(|ignored| !ignored.is_empty()).map(|ignored| ignored.len() as u32)
+    }
+
+    /// `false` when git did not say which files it ignores, so one of them may be graded.
+    pub(super) fn ignored_read(&self) -> Option<bool> {
+        self.ignored.is_none().then_some(false)
     }
 
     pub(super) fn history_complete(&self) -> Option<bool> {

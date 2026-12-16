@@ -360,10 +360,15 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
     let inside = || files.keys().map(String::as_str)
         .filter(|path| Path::new(path).components().all(|component| matches!(component, Component::Normal(_))));
     let manifests = root.filter(|_| map.is_none()).map(|root| packages_above(root, inside())).unwrap_or_default();
-    let mut policy = Policy::of(ask.policy.as_ref(), map, manifests)?;
-    if let Some(root) = root {
-        policy.leave_ignored(root, inside().filter(|file| !interned.contains_key(*file)));
-    }
+    // Git is asked only about files the map does not hold: a source file newer than it is told from one git ignores.
+    let ignored = root.map_or_else(|| Some(HashSet::new()), |root| {
+        let unmapped: Vec<&[u8]> = inside()
+            .filter(|file| !interned.contains_key(*file) && map.as_ref().is_none_or(|map| map.graph.file_index(file).is_none()))
+            .map(str::as_bytes).collect();
+        let found = crate::git::worktree_moved::ignored(Path::new(root), &unmapped)?;
+        Some(found.into_iter().filter_map(|path| String::from_utf8(path).ok()).collect())
+    });
+    let policy = Policy::of(ask.policy.as_ref(), map, manifests, ignored)?;
     let rules: HashMap<_, _> = files.keys().map(|file| (file.as_str(), policy.file(file, interned.contains_key(file)))).collect();
     // Role eligibility applies to grading, independently of the recorded scope.
     let mut ranked: HashMap<String, Vec<usize>> = HashMap::new();
