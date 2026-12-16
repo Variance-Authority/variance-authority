@@ -6,7 +6,8 @@
  * that varies by case, goes where the note does not say: `unknown`.
  */
 
-import type { Candidate, Operator, ParameterGuard } from './grow-values.js';
+import type { Candidate } from './grow-values-classes.js';
+import type { Operator, ParameterGuard } from './grow-values.js';
 
 /** The operators whose outcome on an object or a clipped string depends on what the note does not show of it. */
 const CONTENT: ReadonlySet<string> = new Set(['==', '!=', '<', '<=', '>', '>=']);
@@ -17,16 +18,17 @@ export const EQUALITY: ReadonlySet<string> = new Set(['===', '!==', '==', '!='])
 export function outcome(guard: ParameterGuard, { value, partly }: Candidate): string {
   // A bound no literal spells varies by case, so where it sends a value is not known.
   if (guard.test === 'bound') return 'unknown';
+  const uncertainString = partly === 'clipped' || partly === 'ambiguous';
   let subject: unknown = value;
   if (guard.subject === 'typeof') subject = typeof value;
   else if (guard.subject === 'length') {
     if (value === null || value === undefined) return 'throws';
-    if ((partly === 'ref' && !Array.isArray(value)) || (partly === 'clipped' && guard.test === 'compare')) return 'unknown';
+    if ((partly === 'ref' && !Array.isArray(value)) || (uncertainString && guard.test === 'compare')) return 'unknown';
     subject = (value as { readonly length?: unknown }).length;
   } else if (partly === 'length' && typeof value === 'string' && EQUALITY.has(guard.operator ?? '')) {
     // Most strings of a length equal no one literal, and the literal is a candidate of its own.
     return String(guard.operator!.startsWith('!'));
-  } else if (partly !== undefined && guard.test === 'compare' && !nullishEquality(guard) && (partly === 'clipped' || CONTENT.has(guard.operator ?? ''))) return 'unknown';
+  } else if (partly !== undefined && guard.test === 'compare' && !nullishEquality(guard) && (uncertainString || CONTENT.has(guard.operator ?? ''))) return 'unknown';
   const operator = guard.operator;
   if (operator == null) {
     if (guard.test === 'nullish') return subject === null || subject === undefined ? 'nullish' : 'held';

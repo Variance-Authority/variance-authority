@@ -1,10 +1,11 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decodeTestCoverage } from './format.js';
 import { statusesComplete } from './finished-files.js';
 import { runOf } from './selection-run.js';
+import storyRuns from './story-run.cjs';
 import { SELECTION_LOADER, withTestSelection, type RstestConfig, type RstestTestSelectionOptions } from './rstest.js';
 import instrumentModule from './rstest-loader.js';
 import probeAfter, { type AfterLoaderContext } from './rstest-after-loader.js';
@@ -12,6 +13,7 @@ import probeAfter, { type AfterLoaderContext } from './rstest-after-loader.js';
 const temporary: string[] = [];
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
@@ -77,6 +79,20 @@ describe('what a wrapped Rstest configuration becomes', () => {
     expect(shim).toContain("from \"@rstest/core\"");
     // Every run records cases, so the shim wraps the injected registrars.
     expect(shim).toContain('wrapCase');
+  });
+
+  it('publishes the cycle in the journal location the Rstest setup reads', async () => {
+    vi.stubEnv('VARIANCE_AUTHORITY_STORY', '1');
+    const directory = await root();
+    const coverageFile = resolve(directory, 'coverage.bin');
+    const config = withTestSelection({ root: directory }, { coverageFile });
+    const run = runOf(coverageFile)!;
+    const shim = await readFile((config.setupFiles as readonly string[])[0]!, 'utf8');
+
+    expect(run.storyRun).toEqual(expect.any(String));
+    expect(shim).toContain(`storyRunOf(${JSON.stringify(run.runDirectory)})`);
+    expect(shim).toContain(JSON.stringify(resolve(directory, 'coverage.stories')));
+    expect(storyRuns.takeStoryRun(run.runDirectory)).toBe(run.storyRun);
   });
 
   it('keeps one bucket per test file under the loads recipe, so its setup shim wraps no case', async () => {

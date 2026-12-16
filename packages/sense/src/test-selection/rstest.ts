@@ -32,13 +32,12 @@ import { carriedJournal, statusesComplete } from './finished-files.js';
 import { pageTaping, writeCarriedStories } from './carried-stories.js';
 import { reportedDuration } from './reported-time.js';
 import { foldRun } from './selection-fold.js';
-import { removeSeamModules, reopenRun, runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
+import { removeSeamModules, prepareStoryRun, reopenRun, runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
 import { browserSetupSource, setupSource } from './worker-source.js';
 import { attendingSource, caseGlobalsSource } from './rstest-case-source.js';
 import { recordFileFor } from './record-location.js';
 import { testFilesAt } from './test-files.js';
 import { repositoryRoot } from './repository-root.js';
-import { askedForStories } from '../story/directory.js';
 import { finishedCase } from './case-durations.js';
 import { rstestAttempts, type RstestAttempts } from './rstest-attempts.js';
 import { refuseUnreadable } from './precondition-entries.js';
@@ -272,7 +271,7 @@ export function withTestSelection(
   declareEntries(run, own, entries);
 
   const settle = foldRun(run, { coverageFile, shims: [setupId] });
-  const story = askedForStories(coverageFile);
+  const { story } = run;
   let ended: number | undefined;
   // What each case was held to. Rstest resolves it before the case starts and
   // says it here alone: neither the case's context nor its result carries it.
@@ -345,6 +344,7 @@ export function withTestSelection(
   // a mixed suite, and wrapping an absent one is skipped.
   const scope = caseGlobalsSource(`globalThis, globalThis[${JSON.stringify(RSTEST_API)}]`) +
     attendingSource(`globalThis[${JSON.stringify(RSTEST_API)}]`);
+  prepareStoryRun(run);
   const seam = writeSeamModule(
     run,
     setupId,
