@@ -90,13 +90,17 @@ it('names no path in a frame inside the page, or in a document of no site', () =
   }
 });
 
-it('names the path the page is on at the drain where the browser has no Navigation API', () => {
+it('gives code to no path where the browser has no Navigation API, and names the path at each drain', () => {
   const page = documentAt({ pathname: '/' }, { navigation: false });
   page.enter(0);
   page.move({ pathname: '/a' });
   page.enter(1);
 
-  expect(visited(page.drain())).toEqual([['/a', [0, 1]]]);
+  expect(visited(page.drain())).toEqual([['/', []], [undefined, [0, 1]], ['/a', []]]);
+  // The path is the one it was, and the page may have left it and come back.
+  page.enter(2);
+  expect(visited(page.drain())).toEqual([['/a', []], [undefined, [2]], ['/a', []]]);
+  expect(visited(page.drain())).toEqual([['/a', []]]);
 });
 
 it('hands the visits of a document a navigation replaced to the next one, ahead of its own', () => {

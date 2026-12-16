@@ -737,8 +737,8 @@ test, as you would record any story.
 Under `withTestSelection` every case also records the paths its pages were on,
 in the order it visited them, and the regions that ran while the page was on
 each. A document load is a visit, and so is a `pushState` or a `replaceState`
-that changes the path. `variance story --name <case>` lists them when no story
-was recorded for the case:
+that changes the path. A reload is not a second visit. `variance story --name
+<case>` lists them when no story was recorded for the case:
 
 ```text
   page paths in the order visited, with the regions that ran on each
@@ -750,11 +750,25 @@ was recorded for the case:
         list  src/shop.js:5-7
 ```
 
-The page itself notes when its path changes, so code after a `pushState` is on
-the new path even when one spec statement spans both, and code that ran before
-a load finished is on the path the document had then. That needs the browser's
-Navigation API. In a browser without it, everything since the last spec
-statement goes to the path the page is on by the next one.
+The paths come from Playwright, which reports every page the browser opens, so
+a page that sends the browser on before your spec does anything is listed. Two
+kinds of address are not:
+
+- An address the server answers with a redirect. The browser never opens it.
+- An address a new window leaves before Playwright reports the window. The list
+  starts at the address the window has then.
+
+The code comes from the page, which notes when its path changes, so code after
+a `pushState` is on the new path even when one spec statement spans both. A
+path is listed with no code under it when its page has no collector, or when
+the page leaves for another origin before the next spec statement and takes its
+code with it.
+
+Code is listed under `no page path known` when the record cannot place it on
+one visit: code a server ran, and code that ran while the page went back and
+forth between two paths within one spec statement. In a browser without the
+Navigation API, so is all the code of a statement during which the path
+changed.
 
 The path is the one in the address bar while the code ran. A router that
 renders the next page before it changes the address, as the Next.js App Router
@@ -767,9 +781,9 @@ the hash are never kept, and a change of only those is no visit. The path of a
 frame inside the page is not recorded.
 
 A path is what the case did, not a route: `/orders/1` and `/orders/2` are two
-paths, and no answer selects tests by them. A record written before paths were
-kept, and a case whose pages had no `http` address, read as `no page paths kept
-for this case`.
+paths, and no answer selects tests by them. A retried case keeps the paths of
+its last attempt, and code that only an earlier attempt ran is under `no page
+path known`. A case whose pages had no `http` address lists no paths.
 
 ### Keep what each test looked at
 

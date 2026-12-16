@@ -93,10 +93,11 @@ describe('the page paths of a case', () => {
     const regions = [crossed(WIRE, null), crossed(HANDLE, null), crossed(SETUP, null)];
     const explained = statementsOf(CASE, regions, {
       paths: ['/', '/b', '/'],
-      regions: [{ region: regions[0]!, on: [0, 1] }, { region: regions[1]!, on: [1] }, { region: regions[2]!, on: [] }],
+      // In an order of its own: a region is the one the reading names, not the one at its place among the others.
+      regions: [{ region: regions[2]!, on: [] }, { region: regions[1]!, on: [1] }, { region: regions[0]!, on: [0, 1] }],
     });
 
-    expect(explained.paths?.map(({ path, regions: ran }) => [path, ran])).toEqual([['/', [WIRE]], ['/b', [WIRE, HANDLE]], ['/', []]]);
+    expect(explained.paths?.map(({ path, regions: ran }) => [path, ran])).toEqual([['/', [WIRE]], ['/b', [HANDLE, WIRE]], ['/', []]]);
     expect(explained.pathless).toEqual({ regions: [SETUP], declarations: [{ region: SETUP, arms: 0 }] });
   });
 

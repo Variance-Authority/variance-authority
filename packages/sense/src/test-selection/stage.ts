@@ -171,7 +171,7 @@ function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase
     return {
       ...unpackCase(subject.owner),
       ...settled.get(subject.owner),
-      // In the order the attempts ran, as the paths are in the order they were visited.
+      // In the order the attempts ran: the last one's are kept.
       ...sources.reduce<{ visits?: ObservedCase['visits'] }>((held, { visits }) => visitsAcross(held.visits, visits), {}),
       journal: subject.journal,
       ...(tries.length < 2 ? {} : { tries: tries.map(({ attempt }) => attempt) }),

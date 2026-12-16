@@ -99,11 +99,6 @@ export function statementsOf(
     const held = at.get(line) ?? [];
     return { regions: held, declarations: fold(held) };
   };
-  const on = (held: (visits: readonly number[]) => boolean) => {
-    // Both readings list the case's regions in module and region order.
-    const ran = visited!.regions.flatMap(({ on: visits }, at) => held(visits) ? [crossed[at]!] : []);
-    return { regions: ran, declarations: fold(ran) };
-  };
   const statements: Statement[] = [
     ...before.map((line) => ({ line, ...lined(line, body) })),
     ...times.map(({ line, time, ...around }) => {
@@ -122,10 +117,21 @@ export function statementsOf(
     hooks: [...hooks.keys()].sort((left, right) => left - right).map((line) => ({ line, ...lined(line, hooks) })),
     unlined,
     unlinedDeclarations: fold(unlined),
-    ...(visited === undefined ? {} : {
-      paths: visited.paths.map((path, visit) => ({ path, ...on((visits) => visits.includes(visit)) })),
-      pathless: on((visits) => visits.length === 0),
-    }),
+    ...(visited === undefined ? {} : pathsOf(visited)),
+  };
+}
+
+/** The paths of a case, and what ran on none that is known, from the regions {@link VisitedRegions} names. */
+function pathsOf(visited: VisitedRegions): Required<Pick<ExplainedCase, 'paths' | 'pathless'>> {
+  const ran = visited.regions.map(({ region: [file, name, path, startLine, endLine], on }) => ({ region: { file, name, path, startLine, endLine }, on }));
+  const fold = declarationsIn(ran.map(({ region }) => region));
+  const on = (held: (visits: readonly number[]) => boolean) => {
+    const regions = ran.flatMap(({ region, on: visits }) => (held(visits) ? [region] : []));
+    return { regions, declarations: fold(regions) };
+  };
+  return {
+    paths: visited.paths.map((path, visit) => ({ path, ...on((visits) => visits.includes(visit)) })),
+    pathless: on((visits) => visits.length === 0),
   };
 }
 

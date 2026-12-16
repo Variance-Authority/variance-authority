@@ -218,7 +218,7 @@ export interface CaseJournal {
    * driver cut the test file (spec 0100); absent where it did not.
    */
   readonly lines?: readonly ReachedLines[];
-  /** The paths the case's pages visited, in order; absent where its driver kept none. */
+  /** The paths the case's pages visited, in order: Playwright's is the driver that keeps them, and a case of any other has none. */
   readonly visits?: readonly ReachedVisit[];
 }
 

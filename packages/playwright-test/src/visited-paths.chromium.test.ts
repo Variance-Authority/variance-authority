@@ -49,12 +49,15 @@ describe.runIf(BROWSER_AVAILABLE)('the page paths a case visited', () => {
 
   afterAll(() => rm(directory, { recursive: true, force: true }));
 
-  /** Each path the case visited, in order, with the functions of `src/shop.js` that ran there. */
-  const pathsOf = (name: string): unknown => {
-    const [explained] = recordedStatements(directory, name);
-    if (explained === undefined) throw new Error(`the run recorded no case named ${name}`);
-    return explained.paths?.map(({ path, regions }) => [path, regions.map((region) => region.name).filter((held) => ['home', 'list', 'leave', 'pay'].includes(held))]);
+  const explained = (name: string) => {
+    const [found] = recordedStatements(directory, name);
+    if (found === undefined) throw new Error(`the run recorded no case named ${name}`);
+    return found;
   };
+  /** The functions of `src/shop.js` that ran. */
+  const ran = (regions: readonly { readonly name: string }[]) => regions.map(({ name }) => name).filter((name) => ['home', 'list', 'leave', 'pay'].includes(name));
+  /** Each path the case visited, in order, with what ran there. */
+  const pathsOf = (name: string): unknown => explained(name).paths?.map(({ path, regions }) => [path, ran(regions)]);
 
   it('names the paths in order, with the code that ran while the page was on each, on both sides of a change inside one statement', () => {
     expect(pathsOf('moves inside one document')).toEqual([
@@ -71,6 +74,34 @@ describe.runIf(BROWSER_AVAILABLE)('the page paths a case visited', () => {
       ['/b', ['pay']],
       ['/', []],
     ]);
+  });
+
+  it('names a path once when a link leaves it for a page whose scripts are still loading', () => {
+    expect(pathsOf('follows a link to a page whose scripts are still loading')).toEqual([
+      ['/', ['home']],
+      // The click pushes `/b` while on `/b`: one visit.
+      ['/b', ['leave', 'pay']],
+    ]);
+  });
+
+  it('names every path of a chain of pages that each send the browser on, and no code where it was not handed over', () => {
+    expect(pathsOf('is sent through pages that send it on')).toEqual([
+      ['/', []],
+      ['/login', []],
+      ['/authorize', []],
+      ['/callback', ['home']],
+    ]);
+    expect(pathsOf('moves twice in a page with no collector')).toEqual([['/', []], ['/a', []], ['/b', []]]);
+  });
+
+  it('gives no path the code it cannot place, where the browser does not tell the page that its path changed', () => {
+    const name = 'moves in a browser without the Navigation API';
+    expect(pathsOf(name)).toEqual([['/', ['home']], ['/b', []]]);
+    expect(ran(explained(name).pathless!.regions)).toEqual(['leave', 'pay']);
+  });
+
+  it('keeps the paths of a retried case\'s last attempt alone', () => {
+    expect(pathsOf('retried > passes the second time')).toEqual([['/', ['home']]]);
   });
 
   it('keeps no paths for a case whose page was at none', () => {

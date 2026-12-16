@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.crossings
 import { describe, expect, it } from 'vitest';
 import { layerCaseIndex } from './case-layer.js';
-import { decodeCaseVisits, encodeCaseVisits, visitsAt, visitsOf, visitsOverIndex, type ReachedVisit } from './case-visits.js';
+import { decodeCaseVisits, encodeCaseVisits, visitsOf, visitsOverIndex, type ReachedVisit } from './case-visits.js';
 import { visitedRegions } from './case-readings.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex, openSetColumns } from './execution-set-format.js';
@@ -67,7 +67,6 @@ describe('a case\'s visits in the case index', () => {
     // The two sides read one spelling.
     const held = visitsOf(openSetColumns(bytes)!.testVisits, 0)!;
     expect(held.paths).toEqual(['/', '/b', '/']);
-    expect([visitsAt(held, 0, 0), visitsAt(held, 1, 0), visitsAt(held, 2, 0)]).toEqual([[], [1], [0, 1]]);
     expect(encodeCaseVisits(decodeCaseVisits(encodeCaseVisits(held)))).toEqual(encodeCaseVisits(held));
   });
 

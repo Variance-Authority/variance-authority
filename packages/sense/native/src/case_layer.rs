@@ -25,7 +25,6 @@ use std::path::PathBuf;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::case_shard::{read_held, Inventory, Shard};
-use crate::case_visits::{CaseRows, LaidCases};
 use crate::journey_format::{self, CaseExtras, EncodedModule};
 use crate::journey_journal::Test;
 use crate::journey_record::{Block, NO_OWNER};
@@ -33,6 +32,7 @@ use crate::order::code_unit;
 
 use super::case_layer_before::before_run;
 use super::case_layer_landing::{cut_alike, landed_through, Edit};
+use super::case_layer_lines::{CaseRows, LaidCases};
 use super::case_layer_modules::{Laid, Layer, Over, Recorded};
 use super::case_layer_sets::{Pool, Translation, EMPTY};
 

@@ -17,7 +17,7 @@
  * before this column holds for every case. It is never a case that visited none.
  */
 
-import { caseBytes, decodeCaseLines, encodeCaseLines, invalid, rowsColumn, valueAt, type CaseLines, type RowsTable } from './case-lines.js';
+import { caseBytes, decodeCaseLines, encodeCaseLines, invalid, rowsColumn, type CaseLines, type RowsTable } from './case-lines.js';
 import type { Stored } from './format-layout.js';
 import type { ModuleId } from '../instrument/index.js';
 import { valuesOverIndex, type IndexedModule } from './reached-lines.js';
@@ -41,13 +41,17 @@ export interface CaseVisits {
   readonly on: CaseLines;
 }
 
-/** The visits of one case across two sources, the first one's first. */
+/**
+ * The visits of one case from two sources, the earlier first: the later one's
+ * alone where it kept any. Two attempts laid end to end read as one page that
+ * went back.
+ */
 export function visitsAcross(
   first: readonly ReachedVisit[] | undefined,
   second: readonly ReachedVisit[] | undefined,
 ): { readonly visits?: readonly ReachedVisit[] } {
-  if (first === undefined && second === undefined) return {};
-  return { visits: [...(first ?? []), ...(second ?? [])] };
+  const visits = second ?? first;
+  return visits === undefined ? {} : { visits };
 }
 
 /** Each case's visits over the index's modules, `undefined` for a case that kept none. */
@@ -117,11 +121,6 @@ export function decodeCaseVisits(bytes: Uint8Array): CaseVisits | undefined {
   const on = decodeCaseLines(read.bytes(read.left));
   if (on === undefined || (on.table.at(-1) ?? 0) > sets.length) throw invalid();
   return { paths, sets, on };
-}
-
-/** The visits a region of `module` ran on, for a region the case crossed; none where no visit holds it. */
-export function visitsAt(visits: CaseVisits, module: number, block: number): readonly number[] {
-  return visits.sets[(valueAt(visits.on, module, block) ?? 0) - 1] ?? [];
 }
 
 /** Each case's visits as the column pair a case index stores, or no column where no case kept any. */

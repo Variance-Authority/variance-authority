@@ -6,10 +6,10 @@
 //! distinct set once however many regions name it.
 
 use crate::case_shard::{Inventory, ShardModule};
-use crate::case_visits::LaidCases;
 use crate::journey_record::{Block, Module};
 
 use super::case_layer_landing::Pairing;
+use super::case_layer_lines::LaidCases;
 use super::case_layer_sets::{Source, Translation, EMPTY};
 
 /// One module of a layer's output, its sets named in the output pool.

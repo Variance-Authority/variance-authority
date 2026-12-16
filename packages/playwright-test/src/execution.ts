@@ -133,9 +133,11 @@ export function createExecutionRecorder(
       const key = caseKey(owner, subject.id);
       tried.set(key, [...(tried.get(key) ?? []), attempt]);
     },
+    follow: (context, owner, subject) => visited.follow(caseKey(owner, subject.id), context),
     note: async (page, owner, subject, line, hook, opens) => {
+      const answered = subject === undefined ? undefined : visited.draining(caseKey(owner, subject.id), page);
       const journal = await quietly(page, () => drainExecution(page, opens));
-      if (subject !== undefined) visited.note(caseKey(owner, subject.id), page, journal);
+      answered?.(journal);
       if (journal === undefined) {
         if (subject !== undefined) unheard.add(caseKey(owner, subject.id));
         return 0;

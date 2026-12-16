@@ -353,8 +353,8 @@ describe('a run recorded by more than one process', () => {
         ['case a', [[true, run.premium], [false, run.plain]]],
         ['case b', undefined],
       ]);
-      // The paths of both, as they were visited; a case that handed none over holds none.
-      expect(staged.cases!.map(({ visits }) => visits?.map(({ path }) => path))).toEqual([['/attempt/1', '/attempt/2'], undefined]);
+      // The last attempt's paths, never both in one list; a case that handed none over holds none.
+      expect(staged.cases!.map(({ visits }) => visits?.map(({ path }) => path))).toEqual([['/attempt/2'], undefined]);
     });
   });
 

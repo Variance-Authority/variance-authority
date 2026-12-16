@@ -9,12 +9,12 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::case_shard::{Inventory, Shard};
-use crate::case_visits::{CaseRows, LaidCases};
 use crate::journey_record::{kept_owners, Block};
 use crate::order::code_unit;
 
 use super::case_layer::{placed, pool_of, write, Case};
 use super::case_layer_landing::{relined, strayed, Relined};
+use super::case_layer_lines::{CaseRows, LaidCases};
 use super::case_layer_modules::{carry, module_of, Laid, Layer};
 use super::case_layer_sets::{Translation, EMPTY};
 

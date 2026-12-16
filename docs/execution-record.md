@@ -630,8 +630,9 @@ is in, or `0` where its path is not known. A path is
 with no path, as under every other runner, holds an empty row, and an index
 written before the section has none: either way the case reads as having no
 paths kept, never as having visited none. Where shards or projects hold one
-case twice, one row is kept whole and the two are never joined, and the
-attempts of a retried case follow one another in one row. A region an edit
+case twice, one row is kept whole and the two are never joined. A retried case
+keeps the paths of its last attempt, and a region only an earlier attempt ran
+has no known path. A region an edit
 added, held to its case by the region around it, has no known path until the
 case runs again. No selection, key or digest reads the section.
 

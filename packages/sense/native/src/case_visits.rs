@@ -3,21 +3,16 @@
 //! visits, then the case's lines bytes, whose value for a region is 0 where no
 //! visit holds it, else one past its set's index.
 //!
-//! Two runs of one case saw two orders of pages, so their visits are never
-//! joined into one: one run's are kept whole, and a region only the other run
-//! crossed is written as one no visit holds.
+//! Two runs of one case, and two attempts of one run, saw two orders of pages,
+//! so their visits are never joined into one: one run's last attempt is kept
+//! whole, and a region only another crossed is written as one no visit holds.
 
 use std::collections::BTreeMap;
 
 use rustc_hash::FxHashMap;
 
 use crate::case_lines::{self, Lines};
-use crate::case_shard::{self, Shard, Varints};
-use crate::journey::case_layer_lines::LaidLines;
-use crate::journey::case_layer_sets::Translation;
-
-/// A case's lines bytes that name every region as one no visit holds.
-const NO_VISIT: [u8; 2] = [1, 0];
+use crate::case_shard::{self, Varints};
 
 /// One case's visits off its bytes.
 pub(crate) struct Visits {
@@ -118,91 +113,6 @@ impl FoldedVisits {
         }
         Ok(self.kept)
     }
-}
-
-/// What a layer keeps of each case beside its sets: its lines, and its visits,
-/// whose set for a region is laid as the region's line is.
-#[derive(Default)]
-pub(crate) struct LaidCases {
-    lines: Option<LaidLines>,
-    /// Each case's paths and sets, beside the values that name them.
-    visits: Option<(Vec<Vec<u8>>, LaidLines)>,
-}
-
-/// Each case's lines and visits, no row where no case holds any.
-#[derive(Default)]
-pub(crate) struct CaseRows {
-    pub(crate) lines: Vec<Vec<u8>>,
-    pub(crate) visits: Vec<Vec<u8>>,
-}
-
-impl LaidCases {
-    /// As [`LaidLines::open`] reads `held_at` and `run_at`.
-    pub(crate) fn open(held: &Shard, run: Option<&Shard>, held_at: &[i64], run_at: &[usize], count: usize) -> Result<Self, String> {
-        let (run_lines, run_visits) = run.map_or((&[][..], &[][..]), |run| (&run.lines[..], &run.visits[..]));
-        let lines = LaidLines::open(&held.lines, run_lines, held_at, run_at, count)?;
-        Ok(LaidCases { lines, visits: laid_visits(&held.visits, run_visits, held_at, run_at, count)? })
-    }
-
-    /// As [`LaidLines::carried`].
-    pub(crate) fn carried(&mut self, module: u32, row: u32) {
-        for laid in self.lines.iter_mut().chain(self.visits.as_mut().map(|(_, on)| on)) {
-            laid.carried(module, row);
-        }
-    }
-
-    /// As [`LaidLines::recorded`]. A region that `inherits` the held cases of
-    /// the region around it holds them as a superset: nothing says any of them
-    /// ran it, so it is on no visit of theirs.
-    pub(crate) fn recorded(&mut self, module: u32, block: u32, run_module: u32, mine: u32, held: Option<(u32, u32, u32)>, inherits: bool) {
-        let named = |inherits: bool| held.map(|(row, from, members)| (row, (!inherits).then_some(from), members));
-        if let Some(lines) = &mut self.lines {
-            lines.recorded(module, block, run_module, mine, named(false));
-        }
-        if let Some((_, on)) = &mut self.visits {
-            on.recorded(module, block, run_module, mine, named(inherits));
-        }
-    }
-
-    pub(crate) fn finish(self, sets: &Translation) -> Result<CaseRows, String> {
-        let visits = match self.visits {
-            // A case whose newest run kept no paths has no values either.
-            Some((heads, on)) => heads.into_iter().zip(on.finish(sets)?).map(|(head, on)| if on.is_empty() { on } else { [head, on].concat() }).collect(),
-            None => Vec::new(),
-        };
-        Ok(CaseRows { lines: self.lines.map(|lines| lines.finish(sets)).transpose()?.unwrap_or_default(), visits })
-    }
-}
-
-/// The paths and sets of each output case, and the values that name them. A
-/// case that ran again has its new run's, and what only its held run crossed
-/// is on no visit of it.
-fn laid_visits(held_rows: &[Vec<u8>], run_rows: &[Vec<u8>], held_at: &[i64], run_at: &[usize], count: usize) -> Result<Option<(Vec<Vec<u8>>, LaidLines)>, String> {
-    if held_rows.iter().chain(run_rows).all(Vec::is_empty) {
-        return Ok(None);
-    }
-    let mut heads = vec![Vec::new(); count];
-    let mut ran = vec![false; count];
-    let mut split = |at: usize, bytes: &[u8]| -> Result<Vec<u8>, String> {
-        let Some(visits) = read(bytes)? else { return Ok(Vec::new()) };
-        let (head, tail) = bytes.split_at(visits.tail);
-        heads[at] = head.to_vec();
-        Ok(tail.to_vec())
-    };
-    let mut run = Vec::with_capacity(run_rows.len());
-    for (bytes, at) in run_rows.iter().zip(run_at) {
-        ran[*at] = true;
-        run.push(split(*at, bytes)?);
-    }
-    let mut held = Vec::with_capacity(held_rows.len());
-    for (bytes, at) in held_rows.iter().zip(held_at) {
-        held.push(match usize::try_from(*at) {
-            Err(_) => Vec::new(),
-            Ok(at) if ran[at] => NO_VISIT.to_vec(),
-            Ok(at) => split(at, bytes)?,
-        });
-    }
-    Ok(LaidLines::open(&held, &run, held_at, run_at, count)?.map(|on| (heads, on)))
 }
 
 #[cfg(test)]

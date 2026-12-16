@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.crossings
 /** What a worker's recorder offers the fixtures that drive it; `execution.ts` makes one. */
 
-import type { Page, TestInfo } from '@playwright/test';
+import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import type { CasePrecondition, EvaluatingPage, ObservedAttempt } from '@variance-authority/sense/journal';
 import type { ObservedTest } from './test-coordinate.js';
 
@@ -18,6 +18,12 @@ export interface ExecutionRecorder {
    * to how many documents the frame replaced whose journals the drain carried.
    */
   readonly note: (page: EvaluatingPage, owner: string, subject?: ObservedTest, line?: number, hook?: boolean, opens?: boolean) => Promise<number>;
+  /**
+   * Hear where the pages of `context` go, for the paths the case visited, until
+   * the function returned is called. Called before the context's first page, and
+   * stopped after its last drain.
+   */
+  readonly follow: (context: BrowserContext, owner: string, subject: ObservedTest) => () => void;
   /**
    * The script that makes a page tape the case's story, where the run asked
    * for stories under `VARIANCE_AUTHORITY_STORY`: put on a context before its

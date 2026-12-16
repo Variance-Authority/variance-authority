@@ -18,11 +18,14 @@ order, and the functions that ran on each; use it to learn which page a piece
 of code belongs to. Where the router renders the next page before it changes
 the address, as Next.js does, that page's components are listed under the path
 being left as well. A path is as the page had it, with no query or hash, and
-is not a route pattern. `no page paths kept for this case` means nothing was
-recorded, not that the case opened no page: run the spec once and ask again. A
-function listed under `no page path known` ran in the case on a path the
-record cannot name. Once a story of the case is recorded, the answer is the
-story, which has no paths.
+is not a route pattern. A path with nothing under it was visited, and the
+record has no code for it: the page has no collector, or left for another
+origin before its code was read. A function listed under `no page path known` ran in the case, and
+the record cannot say on which path. A retried case lists the paths of its last
+attempt, so what only an earlier attempt ran is there too. If a Playwright
+answer lists no paths, its record has none: run the spec once and ask again. A
+case of any other runner never has them. Once a story of the case is recorded,
+the answer is the story, which has no paths.
 
 It is for a close look at a few tests, never at a suite. Record one only when
 you can write the question in one line about named tests: which path does this
