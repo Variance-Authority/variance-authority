@@ -145,11 +145,13 @@ describe('a step that writes a module holding none of the file, and returns an e
     expect(await ran(root, code)).toEqual(MODULE_ALONE);
   });
 
-  it('enters the module region alone where it left a reference to a server action', async () => {
-    const action = 'import * as $$ReactClient from "./react.js";\nexport const flag = $$ReactClient.createServerReference("9a16#flag");\n';
-    const { root, code } = await built(false, [replaces(action)], LOADS);
+  it.each([
+    ['a reference to a server action', 'import * as $$ReactClient from "./react.js";\nexport const flag = $$ReactClient.createServerReference("9a16#flag");\n'],
+    ['text that only names the call', 'export const flag = "registerClientReference(x)";\n'],
+  ])('is marked as loaded where it left %s', async (_what, text) => {
+    const { code } = await built(false, [replaces(text)], LOADS);
 
-    expect(await ran(root, code)).toEqual(MODULE_ALONE);
+    expect(code).toMatch(/\.m\("src\/flag\.js@~[0-9a-f]{32}"\)/);
   });
 
   it('keeps what the module itself entered when the reference loads beside it', async () => {

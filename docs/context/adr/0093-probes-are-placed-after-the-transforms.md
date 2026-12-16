@@ -85,7 +85,7 @@ source map. A map that would place a probe on the wrong code is never used.**
    on, which also catches a `map: null` that lied on such a line before a step
    that wrote a map, and a map with no mappings handed on with rewritten code
    is refused, unless that code holds none of the file's: React's references to
-   a module that runs in another build enter the module's region alone, and
+   a client module, which runs in another build, enter its region alone, and
    text with no region but the module's is marked as the whole file loaded.
    `@vitejs/plugin-rsc` writes both, with an empty map each time. A text that differs on any other line is believed, because a
    position there names no region there: a column past the line's end stays on

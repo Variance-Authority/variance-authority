@@ -93,12 +93,15 @@ export function captureAfter(
   const rewrote = unmapped.filter((step) => step.loaded === undefined || !texts.includes(step.loaded));
   const source = mapsBack(path, code, composed);
   const lost = source !== undefined && source >= 0 && !carriesTheFile(composed!.sourcesContent?.[source], texts, file, mode);
+  const loaded = (): CapturedAfter => {
+    const marked = markedId(named, disk);
+    return { module: { ...unread, id: marked }, code: markLoaded(code, marked), ...(carry && composed ? { carried: composed.mappings } : {}) };
+  };
   // A module built from the file whose code no map leads back from, such as
   // the file's text as a string, holds none of the file's code to place a
   // region in, and depends on all of it: marked, as `unprobed` marks a module.
   if (variant && (rewrote.length > 0 || source === undefined || source < 0 || lost)) {
-    const marked = markedId(projectPath(root, path), disk);
-    return { module: { ...unread, id: marked }, code: markLoaded(code, marked), ...(carry && composed ? { carried: composed.mappings } : {}) };
+    return loaded();
   }
   if (rewrote.length > 0) {
     const plugins = rewrote.map((step) => `\`${step.plugin}\``).join(', ');
@@ -144,14 +147,10 @@ export function captureAfter(
   // its map lost on the way, unless what was written holds none of its code.
   if (source === -1 && /\S/.test(code) && done.blocks.length > 1) {
     const left = leftOf(code, file, id);
-    if (left !== undefined) {
-      const carried = carry ? { carried: composed!.mappings } : {};
-      if (left === 'reference') {
-        const blocks = recordedBlocks(done.blocks, frame, disk, mode ?? 'presence');
-        return { module: { ...unread, instrumented: true, blocks }, code: markLoaded(code, id, done.blocks.length), ...carried };
-      }
-      const marked = markedId(named, disk);
-      return { module: { ...unread, id: marked }, code: markLoaded(code, marked), ...carried };
+    if (left === 'load') return loaded();
+    if (left === 'reference') {
+      const blocks = recordedBlocks(done.blocks, frame, disk, mode ?? 'presence');
+      return { module: { ...unread, instrumented: true, blocks }, code: markLoaded(code, id, done.blocks.length), ...(carry ? { carried: composed!.mappings } : {}) };
     }
     throw new MapRefusal(
       `\`${named}\`: the transforms ahead of the probes rewrote the file and handed on a map with no mappings, ` +
@@ -167,9 +166,7 @@ export function captureAfter(
   };
 }
 
-/** React's calls for an export of a `"use client"` or `"use server"` module whose code runs in another build. */
-const REFERENCE = /\b(?:registerClientReference|createServerReference)\(/;
-/** The server's stand-in for a client export, as the instrumenter names it, whose whole body refuses the call. */
+/** The server's stand-in for an export of a `"use client"` module, as the instrumenter names it, whose whole body refuses the call. */
 const STAND_IN = 'registerClientReference.arg0';
 const REFUSES = /^[^{]*\{\s*throw\b/;
 
@@ -177,17 +174,18 @@ const REFUSES = /^[^{]*\{\s*throw\b/;
  * What a step that returned an empty map left of `file` in `code`, where that
  * is none of the code in the file's regions; `undefined` where it may be some.
  *
- * - `reference`: React's references to the module's exports. Its code runs in
- *   another build, whose probes report it, so here the module region alone ran.
+ * - `reference`: React's references to a client module's exports, read off the
+ *   stand-in each is written with. The module's code runs in another build,
+ *   whose probes report it, so here the module region alone ran.
  * - `load`: no function and no branch, such as the bare imports that
  *   `@vitejs/plugin-rsc` scans. Loading it is all there is to record, and
  *   which code of the file that ran is not known, so it depends on all of it.
  */
 function leftOf(code: string, file: string, id: string): 'reference' | 'load' | undefined {
   const inside = instrument(code, file, id)?.blocks.slice(1);
-  const none = inside?.every(({ name, start, end }) => name === STAND_IN && REFUSES.test(code.slice(start, end)));
-  if (none !== true) return undefined;
-  return REFERENCE.test(code) ? 'reference' : 'load';
+  if (inside?.length === 0) return 'load';
+  const standIns = inside?.every(({ name, start, end }) => name === STAND_IN && REFUSES.test(code.slice(start, end)));
+  return standIns ? 'reference' : undefined;
 }
 
 /**

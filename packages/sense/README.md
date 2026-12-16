@@ -1237,12 +1237,12 @@ returned rewritten text with no map is named the same way, under a build and a
 dev server alike. A map that names the file but carries a text for it that is
 not the file on disk, on a line a region other than the module's sits on, is
 refused, and so is an empty map returned with rewritten code where the file has
-more than one region. A React Server Components build returns an empty map for
-two texts that hold none of the file's code, and those are recorded. The
-references left in place of a `"use client"` or `"use server"` module enter the
-module's region alone, and its functions are recorded by the build that runs
-them. Text with no function or branch in it, such as the imports read ahead of
-the build, is recorded as the file loaded. Text the transforms
+more than one region. Two texts returned with an empty map are recorded instead,
+because they hold none of the file's functions. The references a React Server
+Components build leaves in place of a `"use client"` module enter the module's
+region alone, and its functions are recorded by the build that runs them. Text
+with no function or branch in it, such as the imports that build reads first or
+a reference to a server action, is recorded as the file loaded. Text the transforms
 wrote from a file the instrumenter can parse, that it cannot, stops the build
 too. An import of a variant of a file, such as `?raw` or a single-file
 component's `?vue&type=script`, is placed where its map leads back to the file;
