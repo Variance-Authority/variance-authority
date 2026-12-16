@@ -184,6 +184,7 @@ describe('a case explained from the record', () => {
     }, 'text');
 
     expect(text).toMatch(/page paths in the order visited.*\n {4}\/\n {4}\/b\n {6}@acme\/page\n {8}handle .*\n {4}no page path known\n {6}@acme\/page\n {8}late /u);
+    expect(formatExplained({ ...EXPLAINED, paths: [] }, 'text')).toContain('\n  no page path visited\n');
     expect(formatExplained(EXPLAINED, 'text')).not.toContain('page path');
   });
 

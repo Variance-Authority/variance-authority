@@ -102,10 +102,11 @@ describe.runIf(BROWSER_AVAILABLE)('the page paths a case visited', () => {
 
   it('keeps the paths of a retried case\'s last attempt alone', () => {
     expect(pathsOf('retried > passes the second time')).toEqual([['/', ['home']]]);
+    expect(pathsOf('retried > passes the second time with no page opened')).toEqual([]);
   });
 
-  it('keeps no paths for a case whose page was at none', () => {
-    expect(pathsOf('opens no page of an origin')).toBeUndefined();
+  it('says a case whose page was at no path visited none', () => {
+    expect(pathsOf('opens no page of an origin')).toEqual([]);
   });
 
   it('holds no origin, query or hash', async () => {

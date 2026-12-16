@@ -143,5 +143,6 @@ it('names no path for a frame inside a page, a page of no site, or a page it no 
   stop();
   page.goes('http://shop.test/');
 
-  expect(read()).toBeUndefined();
+  expect(read()).toEqual([]);
+  expect(visitedPaths().of('a case never followed')).toBeUndefined();
 });

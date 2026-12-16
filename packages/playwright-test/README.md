@@ -788,7 +788,7 @@ frame inside the page is not recorded.
 A path is what the case did, not a route: `/orders/1` and `/orders/2` are two
 paths, and no answer selects tests by them. A retried case keeps the paths of
 its last attempt, and code that only an earlier attempt ran is under `no page
-path known`. A case whose pages had no `http` address lists no paths.
+path known`. A case whose pages had no `http` address says `no page path visited`.
 
 ### Keep what each test looked at
 
