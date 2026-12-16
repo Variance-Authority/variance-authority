@@ -25,7 +25,12 @@ import { snapshotHops } from '../snapshot-hops.js';
 import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
 
-const VALUE_READERS = { listStories, readRoute, snapshotHops };
+function growStories(root: string, listed?: ReturnType<typeof listStories>) {
+  return {
+    entries: () => listed ?? listStories(root),
+    route: (path: string, drawing: Parameters<typeof readRoute>[2]) => readRoute(root, path, drawing),
+  };
+}
 
 /** The record a file's rows are said in, as `regionEffects` takes it. */
 type RecordOfRows = NonNullable<Parameters<typeof regionEffects>[1] extends ReadonlyMap<string, infer Record> ? Record : never>;
@@ -56,7 +61,7 @@ export interface ScopedGrow {
 export interface AreaRead extends GrowReadings {
   readonly ask: GrowAsk;
   readonly said: GrowArea;
-  /** Every region `said` holds, by id, folded parts apart, and the rows they were joined from: what `--closes` reads the change's standing from, and `valuesRead` each function's cases. */
+  /** Every region `said` holds, by id, folded parts apart, and the rows they were joined from: what `--closes` reads the change's standing from, and `readGrowValues` each function's cases. */
   readonly now: GrowAreaOf;
   /** The record that frames each file whose source detail is read. */
   readonly cuts: ReadonlyMap<string, RecordOfRows | undefined>;
@@ -92,7 +97,12 @@ export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
   const area = await readArea(request);
   const { read, refused, said, now } = area;
   const { unnamed: _, tests, ...rest } = said;
-  const values = await readGrowValues(request, area, VALUE_READERS);
+  const values = await readGrowValues(request, area, growStories(request.root), {
+    readings: area.readings,
+    records: area.records,
+    refused,
+    snapshotHops: async (snapshot, point) => snapshotHops(snapshot, point, await area.graph()),
+  });
   return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
 }
 
@@ -121,7 +131,7 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
   if ('refusal' in plan) throw new OperatorError(plan.refusal);
   const shown = new Set(plan.listed.rows.map(({ file }) => file));
   const area = plan.files.length === 0 ? undefined : await readArea({ ...request, scopes: [], files: plan.files }, shown);
-  const values = area === undefined ? [] : await readGrowValues(request, area, VALUE_READERS, stories) ?? [];
+  const values = area === undefined ? [] : await readGrowValues(request, area, growStories(request.root, stories)) ?? [];
   const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength, (folder) => existsSync(join(request.root, folder, 'package.json')), {
     breaks,
     readings: area?.readings ?? [],

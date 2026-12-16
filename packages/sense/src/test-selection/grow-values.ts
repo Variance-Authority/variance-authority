@@ -485,8 +485,9 @@ function classPlaces(
         noNearer ??= guard.line;
         continue;
       }
-      if (tellsApart(guard, samples, nearer.flatMap(seen))) {
-        places.set(kind, { nearest, farther: { ...nearestFor(nearer)!, line: guard.line } });
+      const closest = nearestFor(nearer)!;
+      if (tellsApart(guard, samples, nearer.filter(({ file }) => file === closest.file).flatMap(seen))) {
+        places.set(kind, { nearest, farther: { ...closest, line: guard.line } });
         break;
       }
     }

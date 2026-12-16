@@ -3,10 +3,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { storyDirectory } from '../story/directory.js';
 import type { Route, StoryEntry } from '../story/read.js';
 import type { CoveringRegion } from './covering-change.js';
 import { areaOf, type GrowReading } from './grow-area.js';
-import { valuesRead } from './grow-values-read.js';
+import { readGrowValues } from './grow-values-read.js';
 
 const NAMES = ['one', 'two', 'three'];
 const charges = { id: 'c', file: 'pay.test.ts', name: 'charges' };
@@ -20,7 +21,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 /** The values of `functions`, and how many times the record's cases and the story's steps were read to say them. */
-function asked(functions: readonly string[], said = (at: number) => [`handed fee: ${at + 1}`], lost: Pick<Route, 'documents' | 'unnoted'> = {}) {
+async function asked(functions: readonly string[], said = (at: number) => [`handed fee: ${at + 1}`], lost: Pick<Route, 'documents' | 'unnoted'> = {}) {
   const reads = { record: 0, story: 0 };
   const regions = NAMES.map((name, at): CoveringRegion => ({
     kind: 'function', name, startLine: at + 1, endLine: at + 1, stopped: [], address: `${name}\0entry\0${1}`,
@@ -40,38 +41,42 @@ function asked(functions: readonly string[], said = (at: number) => [`handed fee
       }));
     },
   };
-  const values = valuesRead(root, now, new Map([['pay.ts', undefined]]), 3, { entries: [entry], route: () => route });
+  const values = await readGrowValues({ root, functions, limit: 3 }, { now, cuts: new Map([['pay.ts', undefined]]) }, {
+    entries: () => [entry],
+    route: () => route,
+  }) ?? [];
   return { values, reads };
 }
 
 describe('the values of many functions, read together', () => {
-  it('says of each function what it says when that function is asked alone', () => {
-    const together = asked(NAMES).values;
+  it('says of each function what it says when that function is asked alone', async () => {
+    const { values: together } = await asked(NAMES);
+    const alone = await Promise.all(NAMES.map((name) => asked([name])));
 
     expect(together.map((one) => [one.name, one.stories])).toEqual([['one', 1], ['two', 1], ['three', 1]]);
-    expect(together).toEqual(NAMES.flatMap((name) => asked([name]).values));
+    expect(together).toEqual(alone.flatMap(({ values }) => values));
   });
 
-  it('reads the record as often for three functions as for one', () => {
-    expect(asked(NAMES).reads.record).toBe(asked(['one']).reads.record);
+  it('reads the record as often for three functions as for one', async () => {
+    expect((await asked(NAMES)).reads.record).toBe((await asked(['one'])).reads.record);
   });
 
-  it('reads a story\'s steps once, however many functions it reached', () => {
-    expect(asked(NAMES).reads.story).toBe(1);
+  it('reads a story\'s steps once, however many functions it reached', async () => {
+    expect((await asked(NAMES)).reads.story).toBe(1);
   });
 
-  it('reads a component\'s moves in a case that ran in one page document, and none where two each number their instances', () => {
+  it('reads a component\'s moves in a case that ran in one page document, and none where two each number their instances', async () => {
     const said = () => ['handed #1.1 fee=1', 'handed #1.2 fee=0'];
 
-    expect(asked(['one'], said).values[0]!.states?.moves).toMatchObject({ made: [{ from: ['truthy'], to: ['falsy'], cases: [{ file: charges.file, name: charges.name }] }], unread: 0 });
-    expect(asked(['one'], said, { documents: 2 }).values[0]!.states?.moves).toEqual({ unread: 2 });
+    expect((await asked(['one'], said)).values[0]!.states?.moves).toMatchObject({ made: [{ from: ['truthy'], to: ['falsy'], cases: [{ file: charges.file, name: charges.name }] }], unread: 0 });
+    expect((await asked(['one'], said, { documents: 2 })).values[0]!.states?.moves).toEqual({ unread: 2 });
   });
 
-  it('says no move is unmade where the case\'s story dropped notes', () => {
+  it('says no move is unmade where the case\'s story dropped notes', async () => {
     const said = () => ['handed #1.1 fee=1', 'handed #1.2 fee=0'];
 
-    expect(asked(['one'], said).values[0]!.states?.moves).toMatchObject({ unmade: 1, undecided: 0 });
-    expect(asked(['one'], said, { unnoted: 1 }).values[0]!.states?.moves).toMatchObject({ missing: [], unmade: 0, undecided: 1 });
+    expect((await asked(['one'], said)).values[0]!.states?.moves).toMatchObject({ unmade: 1, undecided: 0 });
+    expect((await asked(['one'], said, { unnoted: 1 })).values[0]!.states?.moves).toMatchObject({ missing: [], unmade: 0, undecided: 1 });
   });
 });
 
@@ -106,7 +111,7 @@ describe('locality when the case or guard line cannot be placed', () => {
     { why: 'two cases in the same recorded test file share a title', readings: [
       reading([{ ...fn, tests: [...callers, { ...local, id: 'second' }] }, guard]),
     ] },
-  ])('leaves locality unknown when $why', ({ readings, refused, skips }) => {
+  ])('leaves locality unknown when $why', async ({ readings, refused, skips }) => {
     writeFileSync(join(root, 'pay.ts'), [
       'export function one(fee: number, skip: boolean) {',
       '  if (skip) return 3;',
@@ -115,14 +120,29 @@ describe('locality when the case or guard line cannot be placed', () => {
       '}',
       ...(skips ? ['one(7, false);'] : []),
     ].join('\n'));
-    const now = areaOf(readings, { packages: new Map(), functions: ['one'], limit: 3 });
-    const tapes = 'unit.stories';
+    const request = { root, functions: ['one'], limit: 3 };
+    const now = areaOf(readings, { packages: new Map(), ...request });
     const storyRun = 'recorded-cycle';
+    const digest = 'recorded-snapshot';
+    const records = readings.map((_, at) => {
+      const snapshot = join(root, `suite-${at}.bin`);
+      return {
+        snapshot,
+        storySnapshot: {
+          path: snapshot,
+          digest,
+          readRuns: async () => ({
+            latest: '2026-01-01T00:00:00Z', runs: 1, storySnapshot: digest,
+            landings: [{ files: callers.map(({ file }) => file), storyRun }],
+          }),
+          readDigest: () => digest,
+        },
+      };
+    });
+    const tapes = storyDirectory(records[0]!.snapshot);
     const entries = callers.map((test) => ({ file: test.file, name: test.name, path: join(tapes, test.id), visits: 1, storyRun }));
-    const byFile = new Map([['pay.ts', new Map([[local.file, 1], [remote.file, 2]])]]);
-    const places = new Map(callers.map((test) => [test.file, { storyRun }]));
-    const values = valuesRead(root, now, new Map([['pay.ts', undefined]]), 3, {
-      entries,
+    const values = await readGrowValues(request, { now, cuts: new Map([['pay.ts', undefined]]) }, {
+      entries: () => entries,
       route: (path): Route => {
         const test = entries.find((candidate) => candidate.path === path)!;
         return {
@@ -133,13 +153,14 @@ describe('locality when the case or guard line cannot be placed', () => {
           } }],
         };
       },
-      hops: {
-        refused: refused === true,
-        readings: readings.map((one, at) => ({ ...one, stories: at === 0 ? tapes : 'other.stories', byFile, places })),
-      },
+    }, {
+      readings,
+      records,
+      refused: refused ? [{ suite: 'unread' }] : [],
+      snapshotHops: async () => new Map([[local.file, 1], [remote.file, 2]]),
     });
 
-    const zero = values[0]?.params.find(({ name }) => name === 'fee')?.handed.find(({ class: kind }) => kind === '0');
+    const zero = values?.[0]?.params.find(({ name }) => name === 'fee')?.handed.find(({ class: kind }) => kind === '0');
     expect(zero).toMatchObject({ cases: 1, nearest: { file: remote.file, hops: 2 }, reachUnknown: true });
     expect(zero).not.toHaveProperty('farther');
     expect(zero).not.toHaveProperty('noNearer');

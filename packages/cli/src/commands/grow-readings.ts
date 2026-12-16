@@ -45,8 +45,8 @@ export interface GrowRecord {
   readonly at?: string;
   /** The snapshot beside the record, whose digests name the text each file's rows were cut from; absent where none is. */
   readonly snapshot?: string;
-  /** The snapshot the function reading opened, used to join its runs record. */
-  readonly storySnapshot?: string;
+  /** The captured snapshot the function reading uses to join its runs record. */
+  readonly storySnapshot?: NonNullable<ReturnType<typeof captureGrowSnapshot>>;
   readonly changed?: readonly { readonly file: string; readonly absentAt?: string }[];
   /** Whose record it is, as `recordedOrMainline` found it; absent for one `--execution` named. */
   readonly origin?: RecordOrigin;

@@ -99,7 +99,7 @@ export function scopePlan(
 
 /**
  * The answer over the rows `read` shows, and under a test, its step counts: `now` is the area of their files;
- * `values` what `valuesRead` said of those files, and `strength` what `keptStrength` read of them.
+ * `values` what `readGrowValues` said of those files, and `strength` what `keptStrength` read of them.
  */
 export function scopeAnswer(
   read: NativeScopeRead,

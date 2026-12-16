@@ -12,13 +12,12 @@
  */
 
 import { dirname, resolve } from 'node:path';
-import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { storyDirectory } from '../story/directory.js';
-import type { Route, StoryEntry, listStories, readRoute } from '../story/read.js';
+import type { Route, StoryEntry, readRoute } from '../story/read.js';
 import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
-import { readStoryRuns } from './commit-runs.js';
+import { readStoryRuns, type CommitRuns } from './commit-runs.js';
 import { storyRunsOver } from './commit-runs-text.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
@@ -77,27 +76,28 @@ export interface FunctionStates {
   readonly moves?: StateMoves<CaseName>;
 }
 
-/** The checkout's stories, as `listStories` lists them, and how to read one's route, as `readRoute` does. */
-export interface StoriesHeld {
-  readonly entries: readonly StoryEntry[];
-  readonly route: (path: string) => Route;
-  /** The per-suite import hops for the functions explicitly asked. */
-  readonly hops?: ValuesHops | undefined;
-}
-
 interface ValuesArea {
   readonly now: Pick<GrowAreaOf, 'regions' | 'rows' | 'changed'>;
   readonly cuts: ReadonlyMap<string, RecordOfRows | undefined>;
-  readonly readings: readonly GrowReading[];
-  readonly records: readonly { readonly at?: string; readonly snapshot?: string; readonly storySnapshot?: string }[];
-  readonly graph: () => Promise<Relations>;
-  readonly refused: readonly { readonly suite: string }[];
 }
 
-interface ValuesReaders {
-  readonly listStories: typeof listStories;
-  readonly readRoute: typeof readRoute;
-  readonly snapshotHops: (snapshot: string, point: { readonly file: string }, relations: Relations) =>
+interface ValuesStories {
+  readonly entries: () => readonly StoryEntry[];
+  readonly route: (path: string, drawing: Parameters<typeof readRoute>[2]) => Route;
+}
+
+interface CapturedGrowSnapshot {
+  readonly path: string;
+  readonly digest: string;
+  readonly readRuns: () => Promise<CommitRuns | undefined>;
+  readonly readDigest: () => string | undefined;
+}
+
+interface ValuesLocality {
+  readonly readings: readonly GrowReading[];
+  readonly records: readonly { readonly at?: string; readonly snapshot?: string; readonly storySnapshot?: CapturedGrowSnapshot }[];
+  readonly refused: readonly { readonly suite: string }[];
+  readonly snapshotHops: (snapshot: string, point: { readonly file: string }) =>
     Promise<ReadonlyMap<string, number | undefined> | undefined>;
 }
 
@@ -105,8 +105,15 @@ interface ValuesReaders {
  * Capture the coverage snapshot's digest before reading the matching case index.
  * Only named-function Values can use the digest.
  */
-export function captureGrowSnapshot(functions: readonly string[], snapshot: string | undefined): string | undefined {
-  return functions.length === 0 || snapshot === undefined ? undefined : storySnapshotDigest(snapshot);
+export function captureGrowSnapshot(functions: readonly string[], snapshot: string | undefined): CapturedGrowSnapshot | undefined {
+  if (functions.length === 0 || snapshot === undefined) return undefined;
+  const digest = storySnapshotDigest(snapshot);
+  return digest === undefined ? undefined : {
+    path: snapshot,
+    digest,
+    readRuns: () => readStoryRuns(snapshot),
+    readDigest: () => storySnapshotDigest(snapshot),
+  };
 }
 
 /** Digest of a snapshot for story provenance, absent when its bytes cannot be read. */
@@ -120,52 +127,51 @@ function storySnapshotDigest(snapshot: string): string | undefined {
 
 /**
  * Read Values for Grow's named functions or for an area without a change.
- * A scope can pass the stories it already listed. Locality uses only the
- * snapshots still paired with the named functions' case readings.
+ * The story reader may read the checkout or supply already listed stories
+ * and prepared routes. Locality uses the captured snapshots still paired with
+ * the named functions' case readings.
  */
 export async function readGrowValues(
   { root, functions, limit }: { readonly root: string; readonly functions: readonly string[]; readonly limit: number },
   area: ValuesArea,
-  { listStories, readRoute, snapshotHops }: ValuesReaders,
-  listed?: readonly StoryEntry[],
+  stories: ValuesStories,
+  locality?: ValuesLocality,
 ): Promise<readonly FunctionValues[] | undefined> {
-  const { now, cuts, records } = area;
+  const { now, cuts } = area;
   if (now.changed && functions.length === 0) return undefined;
-  const entries = listed ?? listStories(root);
+  const entries = stories.entries();
   // Guards and story routes both open snapshots. Read them before a hop walk can lose its snapshot.
   const plan = planValues(root, now, cuts, {
     entries,
     // An area needs only what each place said. Drawing the whole route costs minutes over thousands of functions.
-    route: (path) => readRoute(root, path, now.changed ? {} : { said: true }),
+    route: (path) => stories.route(path, now.changed ? {} : { said: true }),
   });
-  const hops = entries.length === 0 || !records.some(({ storySnapshot }) => storySnapshot !== undefined)
-    ? undefined : await valueHops(area, plan.files, snapshotHops);
+  const hops = entries.length === 0 || !locality?.records.some(({ storySnapshot }) => storySnapshot !== undefined)
+    ? undefined : await valueHops(locality, plan.files);
   return valuesFrom(plan, limit, hops);
 }
 
 async function valueHops(
-  { readings, records, graph, refused }: ValuesArea,
+  { readings, records, refused, snapshotHops }: ValuesLocality,
   files: ReadonlySet<string>,
-  snapshotHops: ValuesReaders['snapshotHops'],
 ): Promise<ValuesHops> {
   const measured = [];
   for (const [at, reading] of readings.entries()) {
     const { snapshot, storySnapshot, at: commit } = records[at]!;
     const byFile = new Map<string, ReadonlyMap<string, number | undefined>>();
     let places;
-    if (snapshot !== undefined && storySnapshot !== undefined) {
-      const runs = storyRunsOver(await readStoryRuns(snapshot), storySnapshot);
+    if (snapshot !== undefined && storySnapshot?.path === snapshot) {
+      const runs = storyRunsOver(await storySnapshot.readRuns(), storySnapshot.digest);
       if (runs?.storySnapshot !== undefined) {
         const tests = new Set(reading.changes.flatMap(({ regions }) => regions.flatMap(({ tests }) => tests.map(({ file }) => file))));
         places = testPlaces({ commit, runs, tests: [...tests] }).places;
-        const relations = await graph();
         for (const { file, regions } of reading.changes) {
           if (!files.has(file) || regions.length === 0) continue;
-          const hops = await snapshotHops(snapshot, { file }, relations).catch(() => undefined);
+          const hops = await snapshotHops(snapshot, { file }).catch(() => undefined);
           if (hops !== undefined) byFile.set(file, hops);
         }
         // Placements and hops must still describe the snapshot that supplied the case record.
-        if (storySnapshotDigest(snapshot) !== storySnapshot) {
+        if (storySnapshot.readDigest() !== storySnapshot.digest) {
           places = undefined;
           byFile.clear();
         }
@@ -179,26 +185,11 @@ async function valueHops(
   return { readings: measured, refused: refused.length > 0 };
 }
 
-/**
- * Each touched function of `now`, `areaOf`'s answer, or with no change named each function of the area, with what its cases'
- * stories say it was handed, in file and line order, and no more than `limit` of the states its guards allow that
- * no call reached. Only the routes of a function's cases are read, each once.
- */
-export function valuesRead(
-  root: string,
-  now: Pick<GrowAreaOf, 'regions' | 'rows' | 'changed'>,
-  cuts: ReadonlyMap<string, RecordOfRows | undefined>,
-  limit: number,
-  held: StoriesHeld,
-): readonly FunctionValues[] {
-  return valuesFrom(planValues(root, now, cuts, held), limit, held.hops);
-}
-
 function planValues(
   root: string,
   now: ValuesArea['now'],
   cuts: ValuesArea['cuts'],
-  held: Pick<StoriesHeld, 'entries' | 'route'>,
+  held: { readonly entries: readonly StoryEntry[]; readonly route: (path: string) => Route },
 ) {
   // Every row by its id, guarded or not: a region to read says no id of its own.
   const functions = [...now.regions]
@@ -247,7 +238,7 @@ function planValues(
   return { files, readFunctions };
 }
 
-function valuesFrom({ readFunctions }: ReturnType<typeof planValues>, limit: number, hops: StoriesHeld['hops']): readonly FunctionValues[] {
+function valuesFrom({ readFunctions }: ReturnType<typeof planValues>, limit: number, hops: ValuesHops | undefined): readonly FunctionValues[] {
   return readFunctions.flatMap(({ at, cases, joined, own, ran, unread }): FunctionValues[] => {
     if (own?.generator === true) return [{ ...at, stories: 0, params: [], generator: true }];
     const stopping = ran.filter((one): one is typeof one & { notes: readonly string[] } => one.notes !== undefined);

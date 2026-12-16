@@ -19,6 +19,8 @@ const CHECKOUT = 'packages/a/src/checkout.ts';
 const NEAR = 'packages/a/src/total.test.ts';
 const FAR = 'packages/b/src/checkout.test.ts';
 const ALSO_FAR = 'packages/b/src/z-checkout.test.ts';
+const ORDER = 'packages/b/src/order.ts';
+const OUTER = 'packages/b/src/order.test.ts';
 const CYCLE = 'first-cycle';
 const total = [
   'export function total(cart: { fee: number }): number {',
@@ -58,13 +60,16 @@ vi.mock('@variance-authority/sense/test-selection', async (importActual) => {
 const { checkout, grow } = growFixture();
 const tests = [{ id: 'near', file: NEAR, name: 'adds a fee' }, { id: 'far', file: FAR, name: 'checks out without a fee' }];
 const another = { id: 'also-far', file: ALSO_FAR, name: 'also checks out without a fee' };
+const outer = { id: 'outer', file: OUTER, name: 'places an order with a credit' };
 
 async function recorded({
   tie = false, skipGuard = false, loaded = false,
-  guard = 'cart.fee === 0', fees = [5, 0] as readonly [number | string, number | string], branchTaken = true,
+  guard = 'cart.fee === 0',
+  fees = [5, 0] as readonly [number | string, number | string, number?],
+  branchTaken = true,
 } = {}) {
-  const cases = tie ? [another, ...tests] : tests;
-  const [nearFee, farFee] = fees;
+  const [nearFee, farFee, outerFee] = fees;
+  const cases = [...(tie ? [another, ...tests] : tests), ...(outerFee === undefined ? [] : [outer])];
   const feeType = typeof nearFee;
   const body = feeType === 'string'
     ? total.replace('cart: { fee: number }): number', '{ fee }: { fee: string }): number | string').replace('return cart.fee;', 'return fee;')
@@ -78,7 +83,13 @@ async function recorded({
     ? [entry, block('total', 3, 6, remote, 'branch', 'if#0/then'), block('total', 5, 5, remote, 'branch', 'if#0/then/if#0/then')]
     : [entry, block('total', 3, 3, branchTaken ? remote : [], 'branch', 'if#0/then')];
   const flow = block('checkout', 2, 4, remote);
-  const index = { tests: cases, modules: [{ file: TOTAL, blocks: totalBlocks }, { file: CHECKOUT, blocks: [flow] }] };
+  const orderSource = 'import { checkout } from "../../a/src/checkout";\nexport const order = (fee: number) => checkout(fee);\n';
+  const modules = [
+    { file: TOTAL, text: source, blocks: totalBlocks },
+    { file: CHECKOUT, text: checkoutSource, blocks: [flow] },
+    ...(outerFee === undefined ? [] : [{ file: ORDER, text: orderSource, blocks: [block('order', 2, 2, [cases.length - 1])] }]),
+  ];
+  const index = { tests: cases, modules: modules.map(({ file, blocks }) => ({ file, blocks })) };
   const flowTest = `import { checkout } from "../../a/src/checkout";\nvoid checkout(${JSON.stringify(farFee)});\n`;
   const root = await checkout({
     later: {
@@ -89,6 +100,10 @@ async function recorded({
         [NEAR]: `import { total } from "./total";\nvoid total({ fee: ${JSON.stringify(nearFee)}${skipGuard ? ', skip: true' : ''} });\n`,
         [FAR]: flowTest,
         ...(tie ? { [ALSO_FAR]: flowTest } : {}),
+        ...(outerFee === undefined ? {} : {
+          [ORDER]: orderSource,
+          [OUTER]: `import { order } from "./order";\nvoid order(${outerFee});\n`,
+        }),
       },
       suites: { unit: index },
     },
@@ -105,7 +120,7 @@ async function recorded({
   const finished = cases.map(({ file }) => ({ file, complete: true, preconditions: [] }));
   await landRun(coverageFile, {
     version: 3, instrumentation: 'fixture-instrumentation', commit, storyRun: CYCLE,
-    tests: finished, modules: [coverageModule(TOTAL, source, totalBlocks), coverageModule(CHECKOUT, checkoutSource, [flow])],
+    tests: finished, modules: modules.map(({ file, text, blocks }) => coverageModule(file, text, blocks)),
   }, root, undefined, { fresh: encodeAsSetExecutionIndex(index), run: { tests: finished, commit } });
   await updateSourceIndex(root);
   const rerunNearWithoutStory = async (complete: boolean, keepCases = true) => {
@@ -145,7 +160,7 @@ function recordStories(
         entered: 1, arms: [], said,
       } }],
     });
-    const fee = fees[test.id === 'near' ? 0 : 1];
+    const fee = fees[test.id === 'near' ? 0 : test.id === 'outer' ? 2 : 1];
     const withFee = typeof fee === 'string' ? `handed fee='${fee}'` : `handed cart=ref1 Object, cart.fee=${fee}`;
     const withoutFee = 'handed cart=ref1 Object';
     told.routes.set(path, route(test.id === 'near' && omitted === 'current' ? [withFee, withoutFee] : [withFee]));
@@ -185,6 +200,21 @@ describe('variance grow --function, where each class was handed', () => {
     const { out } = await grow(root, '--file', TOTAL, '--function', 'total');
     expect(out).toContain(`0 was handed only farther away by ${FAR}`);
     expect(out).toContain(`${NEAR} covers guard line 2`);
+  });
+
+  it('compares a handed class with the nearest file that enters the guard line', async () => {
+    const fixture = await recorded({ guard: 'cart.fee < 1', fees: [1, 0, -1] });
+    recordStories(fixture);
+
+    const values = await handed(fixture.root);
+    expect(values).toMatchObject([
+      { class: '0', cases: 1, nearest: { file: FAR, hops: 2 } },
+      { class: 'neg', cases: 1, nearest: { file: OUTER, hops: 3 } },
+      { class: 'num', cases: 1, nearest: { file: NEAR, hops: 1 } },
+    ]);
+    expect(values?.find(({ class: kind }) => kind === 'neg')).toMatchObject({
+      farther: { file: NEAR, hops: 1, line: 2 },
+    });
   });
 
   it('walks distances only for files with functions named in the question', async () => {
