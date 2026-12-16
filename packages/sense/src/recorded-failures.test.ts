@@ -26,7 +26,8 @@ async function recorded(landed: readonly string[]): Promise<string> {
   const files = Object.keys(ENDS);
   const sound = (file: string) => ENDS[file]?.at(-1) === 'passed';
   await writeTestCoverage(at, {
-    version: 3, instrumentation: 'fixture-instrumentation', commit: COMMIT, modules: [],
+    version: 3, instrumentation: 'fixture-instrumentation', commit: COMMIT,
+    modules: [{ file: 'src/limits.ts', sourceDigest: 'v1:0', instrumented: true, blocks: [{ ordinal: 0, kind: 'module', name: '<module>', path: '', digest: 'v1:0', startLine: 1, endLine: 1, source: true, testFiles: ['test/broken.test.ts', 'test/sound.test.ts'] }] }],
     tests: [...files, 'test/crashed.test.ts'].map((file) => ({ file, complete: sound(file), preconditions: [{ name: 'vitest.config.ts', digest: 'v1:0' }] })),
   });
   const rows = files.flatMap((file) => ENDS[file]!.map((ended, at) => ({ case: file, attempt: at + 1, ended })));
@@ -42,12 +43,12 @@ async function recorded(landed: readonly string[]): Promise<string> {
   return at;
 }
 
-it('names the files the run failed, a file that crashed included, and neither a retried pass nor a carried failure', async () => {
+it('names the files the run failed and what each loaded, a file that crashed included, and neither a retried pass nor a carried failure', async () => {
   const at = await recorded(['test/broken.test.ts', 'test/crashed.test.ts', 'test/retried.test.ts', 'test/sound.test.ts']);
   const beside = ['test/retried.test.ts', 'test/sound.test.ts'];
 
   expect(await recordedFailures(at)).toEqual([
-    { file: 'test/broken.test.ts', cases: ['holds'], read: ['src/total.ts', 'test/broken.test.ts', 'vitest.config.ts'], beside },
+    { file: 'test/broken.test.ts', cases: ['holds'], read: ['src/limits.ts', 'test/broken.test.ts', 'vitest.config.ts'], beside },
     { file: 'test/crashed.test.ts', cases: [], beside },
   ]);
 });
@@ -85,13 +86,13 @@ async function recordedOver(ends: Readonly<Record<string, string>>): Promise<str
 }
 
 it('names a file that failed in a run recorded over an earlier record', async () => {
-  expect(await recordedFailures(await recordedOver({ a: 'failed', b: 'passed' }))).toMatchObject([{ file: 'one.test.ts', cases: ['a'] }]);
+  expect(await recordedFailures(await recordedOver({ a: 'failed', b: 'passed' }))).toEqual([{ file: 'one.test.ts', cases: ['a'], read: ['one.test.ts', 'one.ts'], beside: [] }]);
 });
 
 it('says the record names no failed case of a file that did not finish', async () => {
-  expect(await recordedFailures(await recordedOver({ a: 'passed', b: 'passed' }))).toEqual([{ file: 'one.test.ts', cases: [], unsure: true, beside: [] }]);
+  expect(await recordedFailures(await recordedOver({ a: 'passed', b: 'passed' }))).toEqual([{ file: 'one.test.ts', cases: [], unsure: true, read: ['one.test.ts', 'one.ts'], beside: [] }]);
 });
 
 it('reads no case of the earlier record as one a file that crashed ran', async () => {
-  expect(await recordedFailures(await recordedOver({}))).toEqual([{ file: 'one.test.ts', cases: [], beside: [] }]);
+  expect(await recordedFailures(await recordedOver({}))).toEqual([{ file: 'one.test.ts', cases: [], read: ['one.test.ts', 'one.ts'], beside: [] }]);
 });

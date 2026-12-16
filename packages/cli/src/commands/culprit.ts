@@ -139,9 +139,11 @@ async function broke(asked: Asked, files: readonly string[]): Promise<readonly V
   const left = [...(await search(files))];
   for (let one = left.shift(); one !== undefined; one = left.shift()) {
     const again: string[] = [];
-    if (one.kind === 'first' && one.first < run.merges.length) {
-      for (const file of one.files) if ((await trees.runsTests(commits[one.first]!, failures.get(file)!.beside)) === false) again.push(file);
-      if (again.length > 0) unfit.add(one.first);
+    // The tree whose failure closed the window; the last one is the red tree, checked already.
+    const closed = one.kind === 'first' ? one.first : one.kind === 'between' ? one.until : run.merges.length;
+    if (closed < run.merges.length) {
+      for (const file of one.files) if ((await trees.runsTests(commits[closed]!, failures.get(file)!.beside)) === false) again.push(file);
+      if (again.length > 0) unfit.add(closed);
     }
     const files = one.files.filter((file) => !again.includes(file));
     if (again.length > 0) left.push(...(await search(again)));

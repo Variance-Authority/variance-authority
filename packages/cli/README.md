@@ -2960,9 +2960,14 @@ variance culprit --run 1234567890 -- cargo test --locked parser
 
 The suspects are the commits that landed on the branch after the last green run
 of the same workflow. The record puts the commits that changed a file the failed
-cases read first and removes none, so a commit it did not reach is still found;
-that one is printed with an `escape:` line, since a selection by the same record
-would have skipped the test. A settled outcome is three runs that agree.
+files read first and removes none, so a commit it did not reach is still found;
+that one is printed with an `escape:` line, which says that the commit changed no
+file the record holds the test file as having read. A settled outcome is three
+runs that agree; that the other files of an order failure pass without it is seen
+once.
+
+Run it on the platform the run failed on: a failure only Linux shows passes on a
+Mac, and reads as a flake there.
 
 A verdict is of a file, not of a case: where two commits broke two cases of one
 file, the first is named. The cost is `--setup` once for each tree, a little over

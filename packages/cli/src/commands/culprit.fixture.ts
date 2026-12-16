@@ -82,12 +82,16 @@ export function culpritFixture() {
     await mkdir(dirname(at), { recursive: true });
     const files = [...new Set([...cases.map(({ file }) => file), ...crashed])];
     const passed = (file: string) => !crashed.includes(file) && cases.every((one) => one.file !== file || one.ended === 'passed');
+    const sources = [...new Set(cases.flatMap(({ entered = [] }) => entered))].sort();
     await writeTestCoverage(at, {
-      version: 3, instrumentation: 'fixture-instrumentation', commit, modules: [],
+      version: 3, instrumentation: 'fixture-instrumentation', commit,
+      modules: sources.map((file) => ({
+        file, sourceDigest: 'v1:0', instrumented: true,
+        blocks: [{ ordinal: 0, kind: 'module', name: '<module>', path: '', owner: undefined, digest: 'v1:0', startLine: 1, endLine: 1, source: true, testFiles: [...new Set(cases.filter(({ entered = [] }) => entered.includes(file)).map((one) => one.file))] }],
+      })),
       tests: files.map((file) => ({ file, complete: passed(file), preconditions: [{ name: 'package.json', digest: 'v1:0' }] })),
     });
     const ids = cases.map((_, at) => `c${at}`);
-    const sources = [...new Set(cases.flatMap(({ entered = [] }) => entered))].sort();
     await writeFile(at, withCaseSections(await readFile(at), {
       index: encodeAsSetExecutionIndex({
         tests: cases.map(({ file, name }, at) => ({ id: ids[at]!, file, name, stopped: false })),

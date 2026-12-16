@@ -121,6 +121,16 @@ describe('variance culprit', () => {
     expect(code).toBe(EXIT_REVIEW);
   });
 
+  it('keeps the merge that broke it among the suspects when no test passes on two trees before it', async () => {
+    const down = { [OTHER]: 'process.exit(1);\n', [TOTAL]: 'process.exit(1);\n' };
+    const made = await history(FILES, [note(1), note(2), down, note(4), { [OTHER]: '', [TOTAL]: FILES[TOTAL], 'src/total.mjs': sum('a - b') }, note(6)]);
+    const { code, out } = await ask(made, [failed, passed]);
+
+    expect(out).toContain(`undecided: ${TOTAL} started failing in one of 3 merges`);
+    expect(out).toContain(`${made.commits[5]!.slice(0, 12)} change 5`);
+    expect(code).toBe(EXIT_REVIEW);
+  });
+
   it('gives no verdict on a file that passes now and whose record names no failed case', async () => {
     const { code, out } = await ask(await history(FILES, [note(1)]), [{ ...failed, ended: 'passed' }], { crashed: [TOTAL] });
 

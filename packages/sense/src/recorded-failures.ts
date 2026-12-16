@@ -11,7 +11,6 @@ import { readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { failedCase } from './recorded-attempts.js';
 import { keptAttemptsOf } from './test-selection/attempts-kept.js';
-import { newestRegions } from './test-selection/case-readings.js';
 import { caseSectionsOf } from './test-selection/case-record.js';
 import { readCommitRuns } from './test-selection/commit-runs.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
@@ -25,7 +24,7 @@ export interface RecordedFailure {
   readonly cases: readonly string[];
   /** Present when the file reported cases and did not finish, and the record names no case that failed: a hook threw, or the run stopped early. */
   readonly unsure?: true;
-  /** The files the failed cases entered and the file's preconditions; absent where the record does not say what a failed case entered. */
+  /** The file, its preconditions and every file it loaded or called into; absent where the record holds none that it loaded. */
   readonly read?: readonly string[];
   /** The other files of the same run that passed, in code-unit order. */
   readonly beside: readonly string[];
@@ -37,22 +36,22 @@ export async function recordedFailures(recording: string): Promise<readonly Reco
   // A failed file the earlier record held is one the run ran in part.
   const landed = runs === undefined ? undefined : new Set(runs.landings.flatMap(({ files, partly = [] }) => [...files, ...partly]));
   const ran = filesOf(recording).filter(({ file }) => landed === undefined || landed.has(file));
-  const unfinished = new Map(ran.filter(({ complete }) => !complete).map(({ file, preconditions }) => [file, preconditions]));
-  if (unfinished.size === 0) return [];
+  const unfinished = ran.filter(({ complete }) => !complete).map(({ file }) => file);
+  if (unfinished.length === 0) return [];
   const record = readFileSync(recording);
   const { attempts, index } = caseSectionsOf(record);
-  const cases = index === undefined ? [] : decodeExecutionTests(record).filter(({ file }) => unfinished.has(file));
+  const cases = index === undefined ? [] : decodeExecutionTests(record).filter(({ file }) => unfinished.includes(file));
   // Rows come in attempt order, so the last of a case is its outcome.
   const kept = keptAttemptsOf(attempts, index, cases.map(({ id }) => id));
   const last = new Map((kept ?? []).map((row) => [row.case, row]));
-  const failures = [...unfinished].map(([file, preconditions]) => {
+  const reads = readsOf(recording, unfinished);
+  const failures = unfinished.map((file) => {
     // The cases of an earlier run stay in the record beside the ones this run laid.
     const laid = laidOf(runs?.landings ?? [], file);
     const own = cases.filter((one) => one.file === file && laid?.includes(one.id) !== false);
     const failed = own.filter(({ id, stopped }) => failedCase(last.get(id), kept !== undefined, stopped) === true);
-    const entered = failed.map(({ id }) => (newestRegions(index!, id) ?? []).map(([module]) => module));
-    const known = entered.length > 0 && entered.every((files) => files.length > 0);
-    return { file, cases: failed.map(({ name }) => name).sort(codeUnitOrder), ...(failed.length === 0 && own.length > 0 ? { unsure: true as const } : {}), ...(known ? { read: [...new Set([file, ...preconditions, ...entered.flat()])].sort(codeUnitOrder) } : {}) };
+    const read = reads.get(file);
+    return { file, cases: failed.map(({ name }) => name).sort(codeUnitOrder), ...(failed.length === 0 && own.length > 0 ? { unsure: true as const } : {}), ...(read === undefined ? {} : { read }) };
   });
   const beside = ran.filter(({ complete }) => complete).map(({ file }) => file).sort(codeUnitOrder);
   return failures.sort((left, right) => codeUnitOrder(left.file, right.file)).map((failure) => ({ ...failure, beside }));
@@ -64,16 +63,32 @@ function laidOf(landings: readonly Landing[], file: string): readonly string[] |
   return parts.includes(undefined) ? undefined : parts.flatMap((ids) => ids ?? []);
 }
 
-/** Each test file of the record, whether its run finished with every case passed, and the names of its preconditions. */
-function filesOf(recording: string): readonly { readonly file: string; readonly complete: boolean; readonly preconditions: readonly string[] }[] {
-  return askCoverageFile(recording, (view) =>
-    Array.from({ length: view.testPath.length }, (_, row) => {
-      const complete = view.testComplete.at(row) === 1;
+/** Each test file of the record, and whether its run finished with every case passed. */
+function filesOf(recording: string): readonly { readonly file: string; readonly complete: boolean }[] {
+  return askCoverageFile(recording, (view) => Array.from({ length: view.testPath.length }, (_, row) => ({ file: view.string(view.testPath.at(row)), complete: view.testComplete.at(row) === 1 })));
+}
+
+/** What each of `files` read, by the file and not by the case: no case is credited with a module its file only loaded, such as one of constants. */
+function readsOf(recording: string, files: readonly string[]): ReadonlyMap<string, readonly string[]> {
+  return askCoverageFile(recording, (view) => {
+    const loaded = new Map<number, Set<string>>();
+    for (let row = 0; row < view.testPath.length; row += 1) if (files.includes(view.string(view.testPath.at(row)))) loaded.set(row, new Set());
+    const bounds = view.moduleBlocks.all();
+    const entered = view.blockSet.all();
+    // A set's rows among `files`, decoded once however many regions name it.
+    const rowsOf = new Map<number, readonly number[]>();
+    view.modulePath.all().forEach((path, module) => {
+      for (let block = bounds[module]!; block < bounds[module + 1]!; block += 1) {
+        const set = entered[block]!;
+        if (!rowsOf.has(set)) rowsOf.set(set, view.crossings.count(set) === 0 ? [] : [...view.crossings.members(set)].filter((row) => loaded.has(row)));
+        for (const row of rowsOf.get(set)!) loaded.get(row)!.add(view.string(path));
+      }
+    });
+    return new Map([...loaded].filter(([, modules]) => modules.size > 0).map(([row, modules]) => {
+      const file = view.string(view.testPath.at(row));
       const [from, to] = [view.testPreconditions.at(row), view.testPreconditions.at(row + 1)];
-      return {
-        file: view.string(view.testPath.at(row)),
-        complete,
-        preconditions: complete ? [] : Array.from({ length: to - from }, (_, at) => view.string(view.preconditionName.at(from + at))),
-      };
+      const preconditions = Array.from({ length: to - from }, (_, at) => view.string(view.preconditionName.at(from + at)));
+      return [file, [...new Set([file, ...preconditions, ...modules])].sort(codeUnitOrder)];
     }));
+  });
 }

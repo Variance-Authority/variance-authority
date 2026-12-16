@@ -455,7 +455,7 @@ verdict for each reason:
 
 | Verdict | Do |
 |---|---|
-| `commit` | read the commit it names: fix the code, or the test if the change was right. An `escape:` line also says the record did not place the test among those the commit reaches |
+| `commit` | read the commit it names: fix the code, or the test if the change was right. An `escape:` line also says the commit changed no file the record holds that test file as having read |
 | `flake` | do not look for a commit in this run: compare a passing and a failing run with `story --compare outcome` |
 | `order` | find what the files it ran with leave behind: `story --compare alone,file` |
 | `environment` | look outside the repository: a service, a clock, an unpinned install |
