@@ -223,6 +223,7 @@ export { editsBetween, regionTouched, type Edit, type TextNames } from './region
 export { caseIndexOf, caseSectionsAt, caseSectionsOf, keepsCases, keepsEyes, recordOfCases, recordStorageAt, recordedAttemptsAt, recordedCases, recordedEyesAt, recordedEyesOf, sharedRecord, withCaseSections, withoutCoverage, type CaseSections, type RecordStorage } from './case-record.js';
 export { collectedRecord } from './collected-record.js';
 export { type EyesSection, type ObservedEyes, type RecordedEyes } from './eyes-record.js';
+export { attemptsKept } from './attempts-kept.js';
 export { type ObservedAttempt, type RecordedAttempt } from './attempts-record.js';
 export { rawRecord } from './raw-record.js';
 export { RecordWithoutCoverage } from './format-validation.js';

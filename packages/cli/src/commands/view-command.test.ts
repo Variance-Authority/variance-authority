@@ -5,12 +5,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cacheRootFor, commitRunsFile, decodeTestCoverage, encodeTestCoverage, recordOfCases, testCoverageFile } from '@variance-authority/sense/test-selection';
-// Sense publishes the case index's readers and not its writer, which only a
-// recording run calls, so this writes a record the way that run does.
+import { cacheRootFor, commitRunsFile, decodeTestCoverage, encodeTestCoverage, recordOfCases, testCoverageFile, withCaseSections } from '@variance-authority/sense/test-selection';
+// Sense publishes the readers of the case index and of attempts and not their
+// writers, which only a recording run calls, so this writes a record the way that run does.
+import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
+import { compress, TEXT } from '../../../sense/src/test-selection/column-codec.js';
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { OperatorError } from '../exit.js';
 import { viewOutput } from './view-command.js';
+import { mappedWorkspace, noPackage, recordWorkspace } from './view-map.fixture.js';
+import { listedDirectories, type DrawnMap } from './view-map.js';
 
 /** What `variance view` writes and prints: one file at a fixed place, carrying the record whole. */
 
@@ -63,7 +67,35 @@ describe('variance view', () => {
 
   it('refuses, naming where it looked, when nothing is recorded', async () => {
     await expect(viewOutput({ command: 'view' }, root)).rejects.toThrow(OperatorError);
-    await expect(viewOutput({ command: 'view' }, root)).rejects.toThrow(/^view: nothing is recorded at /u);
+    await expect(viewOutput({ command: 'view' }, root)).rejects.toThrow(/^view: nothing is recorded at .*, and no code map is kept for this checkout; `variance index` makes one$/u);
+  });
+
+  it('refuses, saying there are no packages to draw, when nothing is recorded and no manifest names one', async () => {
+    await expect(viewOutput({ command: 'view' }, await noPackage())).rejects.toThrow(/^view: nothing is recorded at .*, and there are no packages to draw: /u);
+  });
+
+  it('writes the Map alone when a checkout has a source index and no record, and refuses a suite asked for by name', async () => {
+    const indexed = await mappedWorkspace({ 'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' } } }) });
+
+    const { out, err } = await viewOutput({ command: 'view' }, indexed);
+
+    const html = readFileSync(out.trim(), 'utf8');
+    const map = JSON.parse(/<script id="map" type="application\/json">([^<]*)<\/script>/u.exec(html)![1]!) as { packages: { package: string }[] };
+    expect(map.packages.map((held) => held.package)).toContain('@t/kit');
+    expect(html).not.toContain('<script id="recording"');
+    expect(err).toMatch(/^view: nothing is recorded at .*; the page holds the Map alone\n$/u);
+    await expect(viewOutput({ command: 'view', suite: 'unit' }, indexed)).rejects.toThrow(/^view: nothing is recorded at /u);
+  });
+
+  it('carries the listed folder each recorded source file is under, as the addon says', async () => {
+    const indexed = await mappedWorkspace();
+    recordWorkspace(indexed);
+
+    const html = readFileSync((await viewOutput({ command: 'view' }, indexed)).out.trim(), 'utf8');
+
+    const carries = (id: string): unknown => JSON.parse(new RegExp(`<script id="${id}" type="application/json">([^<]*)</script>`, 'u').exec(html)![1]!);
+    const listed = [...listedDirectories(carries('map') as DrawnMap).keys()];
+    expect((carries('under') as number[]).map((at) => listed[at])).toEqual(['packages/app/src', 'packages/core/src', 'packages/kit/src']);
   });
 
   it('carries a history that says why it holds no series where no share is configured', async () => {
@@ -102,6 +134,20 @@ describe('variance view', () => {
     const html = readFileSync((await viewOutput({ command: 'view' }, root)).out.trim(), 'utf8');
 
     expect(JSON.parse(ran(html)!)).toEqual({ files: { 'a.test.ts': 'x64, 2 cores' } });
+  });
+
+  it.each([
+    ['kept', attemptsSection([{ case: 'one', attempt: 1, ended: 'failed' }], ['one']), true],
+    ['not kept, for a field the addon does not know', compress(Buffer.from(JSON.stringify({ version: 2, cases: [null], more: 1 })), TEXT), false],
+  ])('tells the page whether the attempts are kept, as the addon says: %s', async (_, attempts, kept) => {
+    const at = testCoverageFile(root, {});
+    mkdirSync(dirname(at), { recursive: true });
+    const index = encodeAsSetExecutionIndex({ tests: [{ id: 'one', file: 'a.test.ts', name: 'one', stopped: false }], modules: [] });
+    writeFileSync(at, withCaseSections(encodeTestCoverage(COVERAGE), { index, attempts }));
+
+    const { out } = await viewOutput({ command: 'view' }, root);
+
+    expect(readFileSync(out.trim(), 'utf8').includes('data-attempts="kept"')).toBe(kept);
   });
 
   it('writes the page of a record that holds cases and no coverage, with the runs beside it', async () => {

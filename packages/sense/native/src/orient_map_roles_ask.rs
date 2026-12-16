@@ -210,7 +210,7 @@ pub fn orient_roles(root: String, index: String, from: Option<String>, files: Op
     Ok(Some(OrientRoles {
         current,
         files: inside.len() as u32,
-        counts: Role::ALL.iter().map(|role| OrientRoleCount { role: role.word().to_owned(), files: counts[*role as usize] }).collect(),
+        counts: counted(&counts),
         roots,
         loose: loose.len() as u32,
         loose_served: loose.iter().filter(|&&at| loaded.contains(graph.paths[at].as_str())).count() as u32,
@@ -223,6 +223,10 @@ pub fn orient_roles(root: String, index: String, from: Option<String>, files: Op
         unread_routes: unread_routes.into_iter().take(limit as usize).cloned().collect(),
         asked,
     }))
+}
+
+pub(crate) fn counted(counts: &[u32; 4]) -> Vec<OrientRoleCount> {
+    Role::ALL.iter().map(|role| OrientRoleCount { role: role.word().to_owned(), files: counts[*role as usize] }).collect()
 }
 
 /// Whether a declaration under `directory` covers some of the folder `prefix`

@@ -1,0 +1,172 @@
+// compass: variance-authority.reach.crossings
+/** Where each box of a picture is placed, and what each colouring says of it. */
+
+import { codeUnitOrder } from '@variance-authority/core/segment';
+import { gathered } from './view-rows.js';
+import type { Box, DrawnMap, Picture } from './view-map.js';
+
+const GAP = 10;
+const GUTTER = 90;
+const BETWEEN = 34;
+const WIDTH = 1498;
+/** Areas are few and their names long: four to a row, each row half a box aside so a line passes between the boxes of the next. */
+const SHAPES = {
+  areas: { columns: 4, box: 250, pitch: 312, between: 56 },
+  packages: { columns: 8, box: 166, pitch: 176, between: BETWEEN },
+  folders: { columns: 8, box: 166, pitch: 176, between: BETWEEN },
+} as const;
+
+export interface Placed {
+  readonly width: number;
+  readonly height: number;
+  /** How wide every box is. */
+  readonly wide: number;
+  /** How tall every box is: taller where boxes carry a note. */
+  readonly tall: number;
+  readonly rows: readonly { readonly label: string; readonly top: number; readonly height: number }[];
+  readonly at: ReadonlyMap<string, { readonly x: number; readonly y: number }>;
+}
+
+const areaOrder = (a: string | undefined, b: string | undefined): number => {
+  const [left, right] = [a, b].map((id) => (id === undefined ? [Infinity] : id.split('.').map(Number)));
+  for (let at = 0; at < Math.max(left!.length, right!.length); at += 1) {
+    const [x, y] = [left![at] ?? 0, right![at] ?? 0];
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+};
+
+/** Every box's place: the highest row first, wrapped into as many lines as it needs, its areas side by side. */
+export function placed({ boxes, kind }: Picture): Placed {
+  const { columns, box: wide, pitch, between } = SHAPES[kind];
+  const tall = boxes.some(({ note }) => note !== undefined) ? 44 : 32;
+  const at = new Map<string, { x: number; y: number }>();
+  const rows: { label: string; top: number; height: number }[] = [];
+  let top = 0;
+  for (const row of kind === 'areas' ? chunked(boxes, columns) : layered(boxes)) {
+    const aside = kind === 'areas' && rows.length % 2 === 1 ? pitch / 2 : 0;
+    row.forEach((held, index) => at.set(held.key, { x: GUTTER + aside + (index % columns) * pitch, y: top + Math.floor(index / columns) * (tall + GAP) }));
+    const height = Math.ceil(row.length / columns) * (tall + GAP) - GAP;
+    const layers = row.map(({ layer }) => layer);
+    rows.push({ label: `${kind === 'areas' ? 'around ' : 'layer '}${spanned(Math.min(...layers), Math.max(...layers))}`, top, height });
+    top += height + between;
+  }
+  return { width: WIDTH, height: Math.max(top - between, 0), wide, tall, rows, at };
+}
+
+/** The boxes of each layer, the highest first; a layer with no box has no row. */
+function layered(boxes: readonly Box[]): Box[][] {
+  const byLayer = gathered(boxes.length, (row) => String(boxes[row]!.layer));
+  return [...byLayer.keys()].sort((a, b) => Number(b) - Number(a)).map((layer) => byLayer.get(layer)!.map((held) => boxes[held]!).sort((a, b) => areaOrder(a.area, b.area) || codeUnitOrder(a.key, b.key)));
+}
+
+/** The boxes by layer, the highest first, `size` to a row: areas rarely share a middle layer. */
+function chunked(boxes: readonly Box[], size: number): Box[][] {
+  const sorted = [...boxes].sort((a, b) => b.layer - a.layer || areaOrder(a.area, b.area) || codeUnitOrder(a.key, b.key));
+  return Array.from({ length: Math.ceil(sorted.length / size) }, (_, at) => sorted.slice(at * size, (at + 1) * size));
+}
+
+const spanned = (low: number, high: number): string => (low === high ? `${low}` : `${low}–${high}`);
+
+/** A bucket of a colouring; one without a colour is drawn hollow. */
+export interface Bucket {
+  readonly name: string;
+  readonly colour?: string;
+}
+
+/** One way to colour the boxes. */
+export interface Colouring {
+  readonly id: string;
+  /** What the control calls it. */
+  readonly label: string;
+  readonly hint: string;
+  /** Why it cannot be chosen. */
+  readonly absent?: string;
+  readonly buckets: readonly Bucket[];
+  /** The buckets a box is in, by position, with the share of it each holds. */
+  of(held: Box): readonly { readonly bucket: number; readonly share: number }[];
+}
+
+const REST = '#8f8580';
+/** Told apart in this order under the common colour deficiencies; orange is left for what is selected. */
+const AREAS = ['#338ced', '#00a888', '#d28e05', '#e24d8b', '#9887ef'] as const;
+const LAYERS = ['#7a5f24', '#9a7830', '#b7923a', '#d3b160', '#ecd08c'] as const;
+const ENTERED = ['#3f5f48', '#5f8a6d', '#8db59b', '#c4dfcd'] as const;
+const ROLES: Readonly<Record<string, string>> = { production: '#338ced', test: '#d28e05', support: REST, 'loose end': '#e24d8b' };
+const whole = (bucket: number) => [{ bucket, share: 1 }] as const;
+
+function byArea({ areas, kind }: Picture): Colouring {
+  const named = areas.slice(0, AREAS.length);
+  const smaller = areas.length > named.length;
+  const buckets: Bucket[] = [...named.map(({ id, name }, at) => ({ name: `${id} ${name}`, colour: AREAS[at]! })), ...(smaller ? [{ name: 'a smaller area', colour: REST }] : []), { name: 'no area' }];
+  return {
+    id: 'area',
+    label: 'area',
+    hint: 'packages that import each other, gathered by the code map; the number on a package is its area',
+    ...(areas.length > 0 ? {} : { absent: kind === 'folders' ? 'the folders of one package are in one area' : 'nothing here is gathered into areas' }),
+    buckets,
+    of: ({ area }) => {
+      const at = areas.findIndex(({ id }) => area === id || area?.startsWith(`${id}.`));
+      return whole(at === -1 ? buckets.length - 1 : Math.min(at, named.length));
+    },
+  };
+}
+
+function byLayer({ boxes, kind }: Picture): Colouring {
+  const layers = boxes.map(({ layer }) => layer);
+  const [lowest, highest] = [Math.min(...layers), Math.max(...layers)];
+  const all = highest - lowest + 1;
+  const steps = Math.min(all, LAYERS.length);
+  const step = (layer: number) => Math.floor(((layer - lowest) * steps) / all);
+  const range = (at: number): string => {
+    const held = Array.from({ length: all }, (_, index) => index + lowest).filter((layer) => step(layer) === at);
+    return `${held.length === 1 ? 'layer' : 'layers'} ${spanned(held[0]!, held.at(-1)!)}`;
+  };
+  // The highest layer is drawn first, so the legend names it first.
+  const buckets = Array.from({ length: steps }, (_, index) => steps - 1 - index).map((at) => ({ name: range(at), colour: LAYERS[steps === 1 ? 2 : Math.round((at * (LAYERS.length - 1)) / (steps - 1))]! }));
+  const middle = kind === 'areas' ? '; an area stands at the middle layer of its packages' : '';
+  const hint = kind === 'folders' ? 'a folder is one above the highest it takes; where folders import each other in a circle, the imports against its main direction are not counted' : `layer 1 takes no other package, and every other is one above the highest it takes; packages that import each other share a layer${middle}`;
+  return { id: 'layer', label: 'layer', hint, buckets, of: ({ layer }) => whole(steps - 1 - step(layer)) };
+}
+
+function byRole({ boxes, kind }: Picture, { roles }: DrawnMap): Colouring {
+  const kept = boxes.some(({ counts }) => counts !== undefined);
+  return {
+    id: 'role',
+    label: 'role of files',
+    hint: `what the files of each ${kind.slice(0, -1)} are for; one that holds several is counted in each`,
+    ...(kept ? {} : { absent: 'the code map keeps no roles where git does not list the checkout' }),
+    buckets: [...roles.map((name) => ({ name, colour: ROLES[name] ?? REST })), { name: 'no counted file' }],
+    of: ({ counts = [] }) => {
+      const files = counts.reduce((sum, held) => sum + held, 0);
+      return files === 0 ? whole(roles.length) : counts.flatMap((held, bucket) => (held === 0 ? [] : [{ bucket, share: held / files }]));
+    },
+  };
+}
+
+function byEntered({ kind }: Picture, recorded: boolean): Colouring {
+  const buckets = [
+    { name: 'over 75%', colour: ENTERED[3] },
+    { name: '51–75%', colour: ENTERED[2] },
+    { name: '26–50%', colour: ENTERED[1] },
+    { name: 'up to 25%', colour: ENTERED[0] },
+    { name: 'no test entered', colour: REST },
+    { name: 'nothing recorded' },
+  ];
+  return {
+    id: 'entered',
+    label: 'what tests entered',
+    hint: `the share of the recorded functions, branches and module bodies of each ${kind.slice(0, -1)} that a test entered; entered is not checked`,
+    ...(recorded ? {} : { absent: 'nothing is recorded' }),
+    buckets,
+    of: ({ recorded: { regions, entered } = { regions: 0, entered: 0 } }) => {
+      if (regions === 0) return whole(5);
+      return whole(entered === 0 ? 4 : 4 - Math.ceil((entered / regions) * 4));
+    },
+  };
+}
+
+/** Every colouring of `picture`, in the order the control lists them. */
+export function colourings(picture: Picture, map: DrawnMap, recorded: boolean): readonly Colouring[] {
+  return [byArea(picture), byLayer(picture), byRole(picture, map), byEntered(picture, recorded)];
+}

@@ -20,13 +20,13 @@ import type {
   NativeOrientMapPrepared,
   NativeOrientShipped,
 } from './native-orient.js';
-import type { NativeOrientEntrypoint, NativeOrientRoles } from './native-orient-roles.js';
+import type { NativeOrientEntrypoint, NativeOrientPackageFolders, NativeOrientRoles } from './native-orient-roles.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredEntrypoints } from './test-selection/entrypoints.js';
 import { declaredTsconfig } from './typescript.js';
 
-function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'checkDeclaredRoles'>(name: Name) {
+function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageFolders' | 'nearestDirectories' | 'checkDeclaredRoles'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -117,6 +117,25 @@ export interface RolesAsk {
  */
 export function codeRoles(root: string, ask: RolesAsk, index: string = sourceIndexPath(root)): NativeOrientRoles | undefined {
   return entry('orientRoles')(root, index, ask.from ?? null, ask.files ?? null, ask.limit, conventionsOff(root)) ?? undefined;
+}
+
+/**
+ * Every package as its folders, at most 120 to a package: how many files of
+ * each are production, test, support and loose ends, and which folders of the
+ * same package it imports from. A folder stands for the files whose nearest
+ * listed folder it is. Absent where {@link codeRoles} is.
+ */
+export function packageFolders(root: string, index: string = sourceIndexPath(root)): readonly NativeOrientPackageFolders[] | undefined {
+  return entry('orientPackageFolders')(index) ?? undefined;
+}
+
+/**
+ * Which of `directories` each path is under, by position, and `-1` where it is
+ * under none: the rule a package owns its files by. `paths` are ids of the
+ * strings `held`, as a record's dictionary and its path columns store them.
+ */
+export function nearestDirectories(directories: readonly string[], held: { readonly blob: Uint8Array; readonly offsets: Uint32Array }, paths: Uint32Array): Int32Array {
+  return entry('nearestDirectories')(directories, held.blob, held.offsets, paths);
 }
 
 /**

@@ -158,6 +158,7 @@ mod orient_map;
 mod orient_map_catalogued;
 mod orient_map_closure;
 mod orient_map_entries;
+mod orient_map_folders;
 mod orient_map_head;
 mod orient_map_inputs;
 mod orient_map_layers;

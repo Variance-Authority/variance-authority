@@ -5,7 +5,7 @@
  * was, and what each case read before. Each is shown as it is stored.
  */
 
-import { decodeCase, decodeReadings } from '@variance-authority/sense/record';
+import { decodeAttempts, decodeCase, decodeReadings } from '@variance-authority/sense/record';
 import { listed, once, type Cell, type Table } from './view-rows.js';
 import type { Cases } from './view-cases.js';
 
@@ -25,13 +25,23 @@ export interface Parts {
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 type Fields = { readonly [key: string]: Json };
 
-const JSON_PARTS = ['cases.attempts', 'cases.last', 'eyes', 'run.checks'] as const;
+const JSON_PARTS = ['cases.last', 'eyes', 'run.checks'] as const;
+const ATTEMPTS = 'cases.attempts';
 
-/** The parts `part` reads by name; a part the record lacks is left out. */
-export function openParts(part: (name: string) => Uint8Array | undefined, cases: Cases | undefined): Parts {
+/** The parts `part` reads by name; a part the record lacks is left out, and attempts are read where they are `attemptsKept`. */
+export function openParts(part: (name: string) => Uint8Array | undefined, cases: Cases | undefined, attemptsKept: boolean): Parts {
   const texts = new TextDecoder();
   const held: Part[] = [];
   const parsed = new Map<string, Json>();
+  const kept = part(ATTEMPTS);
+  if (kept !== undefined) {
+    const rows = attemptsKept && cases !== undefined ? attemptRows(kept, cases) : undefined;
+    if (rows === undefined) held.push({ name: ATTEMPTS, facts: [[ATTEMPTS, 'not kept: they do not read against the cases beside them']], tables: [] });
+    else {
+      parsed.set(ATTEMPTS, rows);
+      held.push({ name: ATTEMPTS, facts: [], tables: [arrayTable(ATTEMPTS, '', rows)] });
+    }
+  }
   for (const name of JSON_PARTS) {
     const bytes = part(name);
     if (bytes === undefined) continue;
@@ -63,10 +73,15 @@ export function openParts(part: (name: string) => Uint8Array | undefined, cases:
   return {
     parts: held,
     ofCase: (id) => [
-      ...JSON_PARTS.flatMap((name) => rowsAbout(name, parsed.get(name), id)),
+      ...[ATTEMPTS, ...JSON_PARTS].flatMap((name) => rowsAbout(name, parsed.get(name), id)),
       ...(byCase().get(id) ?? []).flatMap((reading, at) => readingTables(at, reading)),
     ],
   };
+}
+
+/** Each attempt with the case it is of. */
+function attemptRows(bytes: Uint8Array, cases: Cases): readonly Fields[] {
+  return decodeAttempts(bytes).flatMap((attempts, row) => (attempts ?? []).map((attempt) => ({ case: cases.idAt(row), ...attempt })));
 }
 
 /** A case's name where the index holds it, and its id where it does not. */
