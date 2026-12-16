@@ -1,22 +1,22 @@
 import { Box, Drawing, GREEN, IVORY, ORANGE, QUIET, WARM, Words } from "./parts";
 
-const TYPED = ["foc", "ocu", "cus", "usm", "sma", "man", "ang", "nge", "ger"];
-const WRITTEN = ["foc", "ocu", "cus", "usm", "sma", "man", "ana", "nag", "age", "ger"];
+const TYPED = ["htt", "ttp", "tpr", "pre", "ref", "efe", "fer", "err", "rre", "rer"];
+const WRITTEN = ["htt", "ttp", "tpr", "pre", "ref", "efe", "fer", "ere", "rer"];
 const LEFT = [
-  { files: 1260, step: "all files" },
-  { files: 131, step: "has one whole half" },
-  { files: 86, step: "has 5 of 9 pieces" },
-  { files: 13, step: "read, and right" },
+  { files: 2760, step: "all files" },
+  { files: 423, step: "has one whole half" },
+  { files: 354, step: "has 6 of 10 pieces" },
+  { files: 8, step: "read, and right" },
 ];
 
 /** The typed word and the written one in threes, and the files each step leaves. */
 export function Trigrams() {
   const rows = [
-    { y: 14, word: "focusmanger", pieces: TYPED, other: WRITTEN },
-    { y: 78, word: "focusmanager", pieces: WRITTEN, other: TYPED },
+    { y: 14, word: "httpreferrer", pieces: TYPED, other: WRITTEN },
+    { y: 78, word: "httpreferer", pieces: WRITTEN, other: TYPED },
   ];
   return (
-    <Drawing height={276} label="Seven of the nine pieces of the misspelled word are also in the correct one; the pieces leave 86 of 1,260 files to read, and 13 of them match">
+    <Drawing height={276} label="Eight of the ten pieces of the typed word are also in the word in the code; the pieces leave 354 of 2,760 files to read, and 8 of them match">
       {rows.map(({ y, word, pieces, other }) => (
         <g key={word}>
           <Words x={2} y={y} fill={IVORY} size={13}>{word}</Words>
@@ -34,7 +34,7 @@ export function Trigrams() {
       {LEFT.map(({ files, step }, at) => (
         <g key={step}>
           <Words x={2} y={160 + at * 30}>{step}</Words>
-          <rect x={150} y={147 + at * 30} width={Math.max(3, (200 * files) / 1260)} height={18} rx={2} fill={at === 3 ? ORANGE : IVORY} />
+          <rect x={150} y={147 + at * 30} width={Math.max(3, (200 * files) / 2760)} height={18} rx={2} fill={at === 3 ? ORANGE : IVORY} />
           <Words x={398} y={160 + at * 30} anchor="end" fill={at === 3 ? ORANGE : IVORY}>{files.toLocaleString("en-US")}</Words>
         </g>
       ))}
@@ -82,33 +82,38 @@ export function NameMatch() {
   );
 }
 
+const VIEWS = ["text", "tokens", "tree", "program"];
 const EDITS = [
-  { edit: "a comment", text: true, tree: false },
-  { edit: "extra spaces", text: true, tree: false },
-  { edit: "a docstring", text: true, tree: true },
-  { edit: "the code", text: true, tree: true },
+  { edit: "a comment", seen: 1 },
+  { edit: "parentheses", seen: 2 },
+  { edit: "a docstring", seen: 4 },
+  { edit: "same result", seen: 4 },
 ];
 
-/** Four edits, and which of two fingerprints each one changes. */
+/** Four edits, and how far down the language each one is still visible. */
 export function Fingerprints() {
   return (
-    <Drawing height={196} label="Every edit changes the fingerprint of the text; a comment and extra spaces leave the fingerprint of the tree the same">
+    <Drawing height={206} label="A comment changes only the text; extra parentheses change the text and the tokens; a docstring, and arithmetic with the same result, change the tree and the program too">
       <Words x={2} y={16} fill={IVORY} size={13}>you edit</Words>
-      <Words x={204} y={16} anchor="middle" fill={IVORY} size={13}>the text</Words>
-      <Words x={332} y={16} anchor="middle" fill={IVORY} size={13}>the tree</Words>
-      {EDITS.map(({ edit, text, tree }, row) => {
-        const y = 32 + row * 40;
+      {VIEWS.map((view, column) => (
+        <Words key={view} x={142 + column * 74} y={16} anchor="middle" fill={IVORY} size={13}>{view}</Words>
+      ))}
+      {EDITS.map(({ edit, seen }, row) => {
+        const y = 32 + row * 44;
         return (
           <g key={edit}>
-            <Words x={2} y={y + 20}>{edit}</Words>
-            {[text, tree].map((changed, column) => (
-              <g key={column}>
-                <Box x={148 + column * 128} y={y} width={112} height={30} stroke={changed ? ORANGE : WARM} />
-                <Words x={204 + column * 128} y={y + 20} anchor="middle" fill={changed ? ORANGE : QUIET}>
-                  {changed ? "different" : "the same"}
-                </Words>
-              </g>
-            ))}
+            <Words x={2} y={y + 21}>{edit}</Words>
+            {VIEWS.map((view, column) => {
+              const changed = column < seen;
+              return (
+                <g key={view}>
+                  <Box x={108 + column * 74} y={y} width={68} height={32} stroke={changed ? ORANGE : WARM} dashed={!changed} />
+                  <Words x={142 + column * 74} y={y + 21} anchor="middle" fill={changed ? ORANGE : QUIET}>
+                    {changed ? "changed" : "same"}
+                  </Words>
+                </g>
+              );
+            })}
           </g>
         );
       })}

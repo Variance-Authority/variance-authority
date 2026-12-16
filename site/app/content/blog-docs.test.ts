@@ -16,7 +16,7 @@ describe("a blog post", () => {
   it("is described by its own title and opening", async () => {
     const metadata = await generateMetadata(params("the-missing-line"));
     expect(metadata.title).toContain("How can every line be tested");
-    expect(metadata.description).toContain("TanStack Query");
+    expect(metadata.description).toContain("five lines");
   });
 
   it("is not found under a name nobody wrote", async () => {

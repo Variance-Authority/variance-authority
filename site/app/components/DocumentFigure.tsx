@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Counters, Mutants, Restart, SlowMotion } from "./blog/run-figures";
+import { Counters, Distance, Mutants, Ring, SlowMotion } from "./blog/run-figures";
 import { Fingerprints, NameMatch, Trigrams } from "./blog/word-figures";
 import Attribution from "./Attribution";
 import BetterTests from "./BetterTests";
@@ -59,19 +59,21 @@ const CAPTIONS: Record<string, string> = {
   "test-stories":
     "One test, drawn twice. File by file, with the code its journey says it ran marked, you still have to work out the order. As a test story, the same code is numbered in the order the test ran it: steps 3 to 5 run twice, and the branch at line 14 never runs.",
   "one-wrong-letter":
-    "One lost letter spoils the dashed pieces. The others are enough to rule out 1,174 files without reading them.",
+    "One letter too many spoils the dashed pieces. The others are enough to rule out 2,406 files without reading them.",
   "loaded-or-ran":
-    "The test loads both files, because both are behind index.js. The counters say that it ran one.",
+    "One edited file, and four ways to count its tests. The edit was in fileNameFor.",
   "what-counts-as-a-change":
-    "Python throws away a comment when it reads the code, and keeps a docstring.",
+    "The further right, the closer to what Python runs. The last two edits both change the program, and neither changes an answer.",
   "the-missing-line":
-    "A mutant is made from a line that exists. The bug was a condition that did not.",
+    "“Second from the end” is a different place once the last item is gone.",
   "one-more-step":
-    "The rows on the screen after each step. Two steps visit both sides of the guard, and the bug needs four.",
+    "Going around the circle, the last person sits on chair 0. The function looks for them on chair 3.",
   "who-calls-this":
     "All three variables hold the same doorbell. Only their names are different.",
+  "how-far-to-test":
+    "Each bar is one step further from the mistake. After five steps, nobody noticed anything.",
   "passes-without-the-code":
-    "The mutation writes down that it is paused, and looks again after the network is back. It never sleeps.",
+    "While the test looks, both versions are the same. The difference comes ten seconds later.",
 };
 
 function Figure({ children, caption }: { children: ReactNode; caption: string }) {
@@ -232,7 +234,7 @@ export default function DocumentFigure({ slug }: { slug: string }) {
       return (
         <Figure caption={CAPTIONS["one-more-step"]!}>
           <div>
-            <Restart />
+            <Ring />
           </div>
         </Figure>
       );
@@ -242,6 +244,12 @@ export default function DocumentFigure({ slug }: { slug: string }) {
           <div>
             <NameMatch />
           </div>
+        </Figure>
+      );
+    case "how-far-to-test":
+      return (
+        <Figure caption={CAPTIONS["how-far-to-test"]!}>
+          <Distance />
         </Figure>
       );
     case "passes-without-the-code":

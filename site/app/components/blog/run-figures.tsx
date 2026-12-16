@@ -1,121 +1,150 @@
 import { Box, Drawing, GREEN, IVORY, ORANGE, QUIET, WARM, Words } from "./parts";
 
-const MODULES = [
-  { file: "bell.js", call: "ring", ran: 0 },
-  { file: "lamp.js", call: "light", ran: 1 },
+const ANSWERS = [
+  { files: 1063, what: "loaded the file" },
+  { files: 979, what: "ran digestString" },
+  { files: 46, what: "named by imports" },
+  { files: 33, what: "ran fileNameFor" },
 ];
 
-/** One test loads both files, and one counter says which of them it ran. */
+/** Four counts of test files for one edited file, on one scale. */
 export function Counters() {
   return (
-    <Drawing height={172} label="The lamp test loads bell.js and lamp.js through index.js; the counter in ring says 0 and the counter in light says 1">
-      <Words x={2} y={16} fill={IVORY} size={13}>the test</Words>
-      <Words x={398} y={16} anchor="end" fill={IVORY} size={13}>what it ran</Words>
-      <Box x={2} y={68} width={82} height={40} stroke={IVORY} />
-      <Words x={43} y={92} anchor="middle" fill={IVORY}>lamp test</Words>
-      <line x1={84} y1={88} x2={116} y2={88} stroke={WARM} strokeWidth={2} />
-      <Box x={116} y={68} width={78} height={40} />
-      <Words x={155} y={92} anchor="middle">index.js</Words>
-      {MODULES.map(({ file, call, ran }, row) => {
-        const y = 34 + row * 68;
+    <Drawing height={176} label="1,063 test files loaded the file and 979 ran digestString; following imports named 46, and 33 ran fileNameFor">
+      <Words x={2} y={16} fill={IVORY} size={13}>test files, of 1,386</Words>
+      {ANSWERS.map(({ files, what }, row) => {
+        const y = 34 + row * 36;
+        const colour = row === 3 ? ORANGE : IVORY;
         return (
-          <g key={file}>
-            <line x1={194} y1={88} x2={226} y2={y + 20} stroke={WARM} strokeWidth={2} />
-            <Box x={226} y={y} width={78} height={40} stroke={ran === 0 ? WARM : ORANGE} />
-            <Words x={265} y={y + 24} anchor="middle" fill={ran === 0 ? QUIET : ORANGE}>{file}</Words>
-            <Words x={398} y={y + 24} anchor="end" fill={ran === 0 ? QUIET : ORANGE}>{`${call}: ${ran}`}</Words>
+          <g key={what}>
+            <Words x={2} y={y + 16} fill={row === 3 ? ORANGE : QUIET}>{what}</Words>
+            <rect x={134} y={y} width={216} height={22} rx={3} fill="none" stroke={WARM} strokeWidth={1.5} />
+            <rect x={134} y={y} width={Math.max(3, (216 * files) / 1386)} height={22} rx={3} fill={colour} />
+            <Words x={398} y={y + 16} anchor="end" fill={colour}>{files.toLocaleString("en-US")}</Words>
           </g>
         );
       })}
-      <Words x={2} y={166}>loaded: both files</Words>
-      <Words x={398} y={166} anchor="end" fill={ORANGE}>ran: one</Words>
     </Drawing>
   );
 }
 
-const MUTANTS = 16;
+const BEFORE = [10, 20, 30, 40, 50];
+const REMOVALS = [
+  { call: "remove place −1", list: BEFORE, gone: 4 },
+  { call: "remove place −2", list: BEFORE.slice(0, 4), gone: 2 },
+  { call: "what is left", list: [10, 20, 40], gone: undefined },
+];
 
-/** Sixteen changes to code that exists, and one condition that does not: the post asks the reader to find it. */
+/** The second place from the end moves once the last item is gone. */
 export function Mutants() {
   return (
-    <Drawing height={150} label="Sixteen mutants of existing code were killed; the missing condition had no mutant">
-      <Words x={2} y={18} fill={IVORY} size={13}>code somebody wrote</Words>
-      {Array.from({ length: MUTANTS }, (_, mutant) => (
-        <rect key={mutant} x={2 + (mutant % 8) * 30} y={36 + Math.floor(mutant / 8) * 30} width={22} height={22} rx={3} fill={GREEN} />
-      ))}
-      <Words x={2} y={124} fill={GREEN}>16 mutants, 16 killed</Words>
-      <Words x={398} y={18} anchor="end" fill={ORANGE} size={13}>code nobody wrote</Words>
-      <Box x={298} y={36} width={100} height={52} stroke={ORANGE} dashed />
-      <Words x={348} y={67} anchor="middle" fill={ORANGE}>?</Words>
-      <Words x={398} y={124} anchor="end">no mutant</Words>
-    </Drawing>
-  );
-}
-
-const STEPS = [
-  { step: "insert", rows: ["first"] },
-  { step: "clean up", rows: [] },
-  { step: "restart", rows: [] },
-  { step: "insert", rows: ["first", "second"] },
-];
-
-/** The four steps, and the rows on the screen after each. */
-export function Restart() {
-  return (
-    <Drawing height={176} label="The first row is gone after the cleanup and after the restart, and is back after the next insert">
-      {STEPS.map(({ step, rows }, at) => {
-        const x = 2 + at * 101;
-        const back = at === 3;
+    <Drawing height={166} label="After 50 is removed, the second place from the end holds 30 and no longer 40, so 30 is removed and 40 stays">
+      {REMOVALS.map(({ call, list, gone }, row) => {
+        const y = 4 + row * 54;
         return (
-          <g key={at}>
-            <Words x={x} y={16} fill={IVORY}>{`${at + 1}. ${step}`}</Words>
-            <Box x={x} y={28} width={92} height={92} />
-            {rows.map((row, line) => (
-              <g key={row}>
-                <rect x={x + 8} y={38 + line * 36} width={76} height={28} rx={3} fill={back && line === 0 ? ORANGE : IVORY} />
-                <Words x={x + 46} y={56 + line * 36} anchor="middle" fill="#181b1d">{row}</Words>
+          <g key={call}>
+            <Words x={2} y={y + 24} fill={IVORY}>{call}</Words>
+            {list.map((item, at) => (
+              <g key={item}>
+                <Box x={136 + at * 53} y={y} width={46} height={38} stroke={at === gone ? ORANGE : WARM} dashed={at === gone} />
+                <Words x={159 + at * 53} y={y + 24} anchor="middle" fill={at === gone ? ORANGE : IVORY}>{item}</Words>
               </g>
             ))}
-            {rows.length === 0 && <Words x={x + 46} y={78} anchor="middle">empty</Words>}
           </g>
         );
       })}
-      <path d="M 48 128 C 48 160, 351 160, 351 128" fill="none" stroke={ORANGE} strokeWidth={2} strokeDasharray="5 4" />
-      <Words x={200} y={172} anchor="middle" fill={ORANGE}>the first row is back</Words>
+      <Words x={398} y={136} anchor="end" fill={ORANGE}>40 came back</Words>
     </Drawing>
   );
 }
 
-const MOMENTS = [
-  { who: "test", at: 2, width: 62, says: "offline", colour: IVORY },
-  { who: "mutation", at: 70, width: 70, says: "“paused”", colour: ORANGE },
-  { who: "test", at: 146, width: 56, says: "check", colour: IVORY },
-  { who: "test", at: 208, width: 62, says: "online", colour: IVORY },
-  { who: "mutation", at: 300, width: 98, says: "network? yes", colour: GREEN },
+const CHAIRS = [
+  { name: "d", x: 94, y: 52 },
+  { name: "b", x: 150, y: 148 },
+  { name: "c", x: 38, y: 148 },
 ];
 
-/** The test and the mutation share one thread, in the order each has it. */
+/** Three chairs in a circle, and the fourth one the function looks at. */
+export function Ring() {
+  return (
+    <Drawing height={200} label="The line starts at chair 1 and has three people, so the last one sits on chair 0; the function looks at chair 3, which does not exist">
+      <circle cx={94} cy={112} r={66} fill="none" stroke={WARM} strokeWidth={1.5} strokeDasharray="5 4" />
+      {CHAIRS.map(({ name, x, y }, chair) => (
+        <g key={name}>
+          <circle cx={x} cy={y} r={24} fill="#181b1d" stroke={chair === 0 ? GREEN : IVORY} strokeWidth={2} />
+          <Words x={x} y={y + 5} anchor="middle" fill={chair === 0 ? GREEN : IVORY} size={15}>{name}</Words>
+        </g>
+      ))}
+      <Words x={94} y={18} anchor="middle">chair 0</Words>
+      <Words x={150} y={190} anchor="middle">chair 1</Words>
+      <Words x={38} y={190} anchor="middle">chair 2</Words>
+      <Words x={200} y={48} fill={IVORY}>starts at chair 1</Words>
+      <Words x={200} y={70} fill={IVORY}>three people</Words>
+      <Words x={200} y={92} fill={IVORY}>1 + 3 − 1 = 3</Words>
+      <Box x={258} y={112} width={48} height={48} stroke={ORANGE} dashed />
+      <Words x={282} y={141} anchor="middle" fill={ORANGE} size={15}>?</Words>
+      <Words x={282} y={182} anchor="middle" fill={ORANGE}>chair 3</Words>
+    </Drawing>
+  );
+}
+
+const LINES = [
+  { name: "line kept", rings: false, y: 52 },
+  { name: "line deleted", rings: true, y: 122 },
+];
+
+/** Both versions look the same until long after the test has ended. */
 export function SlowMotion() {
   return (
-    <Drawing height={196} label="The network is back before the mutation looks at it for the second time, so the mutation never sleeps">
-      <Words x={2} y={14} fill={IVORY} size={13}>test</Words>
-      <Words x={2} y={76} fill={IVORY} size={13}>mutation</Words>
-      <Words x={2} y={138} fill={IVORY} size={13}>network</Words>
-      {MOMENTS.map(({ who, at, width, says, colour }) => {
-        const y = who === "test" ? 22 : 84;
+    <Drawing height={188} label="The call is aborted and the caller is told at 1 millisecond in both versions, and the test ends; only without the line does the work run 10 seconds later">
+      <rect x={104} y={26} width={86} height={138} rx={5} fill="none" stroke={GREEN} strokeWidth={2} />
+      <Words x={147} y={16} anchor="middle" fill={GREEN}>the test looks</Words>
+      <Words x={398} y={16} anchor="end">nobody looks</Words>
+      {LINES.map(({ name, rings, y }) => (
+        <g key={name}>
+          <Words x={2} y={y + 5} fill={IVORY}>{name}</Words>
+          <line x1={112} y1={y} x2={398} y2={y} stroke={WARM} strokeWidth={2} />
+          <circle cx={128} cy={y} r={6} fill={IVORY} />
+          <circle cx={166} cy={y} r={6} fill={IVORY} />
+          <Words x={128} y={y + 24} anchor="middle">abort</Words>
+          <Words x={168} y={y + 24} anchor="middle">told</Words>
+          {rings && <circle cx={372} cy={y} r={9} fill={ORANGE} />}
+          <Words x={398} y={y + 28} anchor="end" fill={rings ? ORANGE : QUIET}>{rings ? "the work runs" : "nothing"}</Words>
+        </g>
+      ))}
+      <Words x={147} y={182} anchor="middle">1 ms</Words>
+      <Words x={372} y={182} anchor="middle">10 s</Words>
+    </Drawing>
+  );
+}
+
+const DISTANCES = [
+  { steps: "1", percent: 25.4 },
+  { steps: "2", percent: 10.7 },
+  { steps: "3", percent: 4.1 },
+  { steps: "4", percent: 0.7 },
+  { steps: "5", percent: 0.1 },
+  { steps: "6–10", percent: 0 },
+];
+
+/** How many of the connected test files failed, by their distance from the mistake. */
+export function Distance() {
+  return (
+    <Drawing height={206} label={`Of the connected test files, ${DISTANCES.map(({ steps, percent }) => `${percent}% failed at distance ${steps}`).join(", ")}`}>
+      <Words x={398} y={16} anchor="end" fill={IVORY} size={13}>test files that noticed</Words>
+      {DISTANCES.map(({ steps, percent }, at) => {
+        const height = percent * 5.2;
+        const x = 8 + at * 66;
         return (
-          <g key={at}>
-            <Box x={at} y={y} width={width} height={30} stroke={colour} />
-            <Words x={at + width / 2} y={y + 19} anchor="middle" fill={colour}>{says}</Words>
+          <g key={steps}>
+            {percent > 0 && <rect x={x} y={170 - height} width={50} height={Math.max(1, height)} rx={2} fill={at === 0 ? ORANGE : IVORY} />}
+            <Words x={x + 25} y={162 - height} anchor="middle" fill={at === 0 ? ORANGE : IVORY}>{percent === 0 ? "none" : `${percent}%`}</Words>
+            <Words x={x + 25} y={188} anchor="middle">{steps}</Words>
           </g>
         );
       })}
-      <line x1={285} y1={22} x2={285} y2={172} stroke={WARM} strokeWidth={2} strokeDasharray="4 4" />
-      <Words x={285} y={190} anchor="middle">the first gap</Words>
-      <rect x={2} y={148} width={236} height={14} rx={3} fill="none" stroke={WARM} strokeWidth={1.5} />
-      <rect x={238} y={148} width={160} height={14} rx={3} fill={GREEN} />
-      <Words x={120} y={176} anchor="middle">off</Words>
-      <Words x={380} y={176} anchor="middle" fill={GREEN}>on</Words>
+      <line x1={2} y1={171} x2={398} y2={171} stroke={WARM} strokeWidth={1.5} />
+      <Words x={2} y={204}>steps from the mistake</Words>
     </Drawing>
   );
 }
