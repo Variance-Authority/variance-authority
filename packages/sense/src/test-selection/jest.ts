@@ -360,8 +360,9 @@ export function withTestSelection(
   // made with before anything asks for the selection.
   let alone = false;
   const request = { root, from: rootDir, ...(options.suite === undefined ? {} : { suite: options.suite }) };
-  const own = askedSelection(options.selection, () => coverageFile, request);
-  const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
+  const measured = { ...request, ...(config.testSequencer === undefined ? { hops: true } : {}) };
+  const own = askedSelection(options.selection, () => coverageFile, measured);
+  const handed = askedSelection(options.selection, () => coverageFile, { ...measured, beneath: true });
   const selection = own && handed && (() => (alone ? handed : own)());
   const asked = { ...request, byFile: options.coverageFile !== undefined };
   const times = () => landingTimes(coverageFile, { ...asked, ...(alone ? { beneath: true } : {}) })();

@@ -5,7 +5,7 @@ const timed = (entries: Record<string, number>) => ({ recording: '/r/coverage.va
 
 /** The files by name, in the order the rule starts them. */
 const ordered = (files: readonly string[], asked: OrderAsked): readonly string[] | undefined =>
-  runOrder(files, asked)?.map((at) => files[at]!);
+  runOrder(files, asked).order?.map((at) => files[at]!);
 
 /** When each file ends, and the run, when every free worker takes the next file. */
 function played(order: readonly string[], cost: ReadonlyMap<string, number>, workers: number) {
@@ -25,8 +25,18 @@ describe('the order a run starts its test files in', () => {
   });
 
   it('leaves the order to the runner when the record times none of the files, or was not read', () => {
-    expect(runOrder(['a', 'b'], { times: timed({ other: 5 }), workers: 2 })).toBeUndefined();
-    expect(runOrder(['a', 'b'], { times: { unread: 'nothing is recorded there' }, workers: 2 })).toBeUndefined();
+    expect(runOrder(['a', 'b'], { times: timed({ other: 5 }), workers: 2 }))
+      .toEqual({ line: "variance-authority: files start in the runner's own order; /r/coverage.va holds no time for any of them" });
+    expect(runOrder(['a', 'b'], { times: { unread: 'nothing is recorded there' }, workers: 2 }))
+      .toEqual({ line: "variance-authority: files start in the runner's own order; no times at the record: nothing is recorded there" });
+  });
+
+  it('says which order it gave and the record it read', () => {
+    const times = { ...timed({ a: 10, b: 40 }), commit: '0123456789abcdef' };
+
+    expect(runOrder(['a', 'b'], { times, workers: 2 }).line).toBe('variance-authority: files start longest first, by the times recorded at 0123456789ab');
+    expect(runOrder(['a', 'b'], { times, workers: 2, hops: new Map([['a', 0]]) }).line)
+      .toBe('variance-authority: files start nearest the change first, by the times recorded at 0123456789ab');
   });
 
   it('starts the nearest first, the quickest of them before the others, when one worker runs them all', () => {
@@ -58,7 +68,7 @@ describe('the order a run starts its test files in', () => {
   it('hands back every position once, two copies of one file included', () => {
     const times = timed({ a: 10, b: 40 });
 
-    expect([...runOrder(['a', 'b', 'a'], { times, hops: new Map([['a', 0]]), workers: 2 })!].sort()).toEqual([0, 1, 2]);
+    expect([...runOrder(['a', 'b', 'a'], { times, hops: new Map([['a', 0]]), workers: 2 }).order!].sort()).toEqual([0, 1, 2]);
   });
 
   it('answers the same whatever order the files were found in', () => {

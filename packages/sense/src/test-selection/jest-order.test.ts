@@ -72,6 +72,16 @@ describe('the order Jest is handed the files it runs', () => {
     expect(await sorted()).toEqual(['c.test.ts', 'b.test.ts', 'a.test.ts']);
   });
 
+  it('is Jest\'s own when the record holds no times, and the run says so', async () => {
+    const said: string[] = [];
+    configured({ ordering: async () => ({ unread: 'nothing is recorded there' }), say: (line) => said.push(line) });
+    const ordered = await sorted();
+    configured({});
+
+    expect(ordered).toEqual(await sorted());
+    expect(said).toEqual(["variance-authority: files start in the runner's own order; no times at the record: nothing is recorded there"]);
+  });
+
   it('is Jest\'s own in watch mode, and reads no times for it', async () => {
     configured({ ordering: unread });
 

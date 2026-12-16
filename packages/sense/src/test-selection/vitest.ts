@@ -184,7 +184,10 @@ export function withTestSelection(
   // A shard handed a read reads it, beneath what it or its earlier wave ran.
   // Whether the run is one is Vitest's resolved `shard`, which the sequencer is
   // made with before anything asks for the selection.
-  const request = { root, from: configRoot, ...(options.suite === undefined ? {} : { suite: options.suite }) };
+  const request = {
+    root, from: configRoot, ...(options.suite === undefined ? {} : { suite: options.suite }),
+    ...(config.test?.sequence?.sequencer === undefined ? { hops: true } : {}),
+  };
   const own = askedSelection(options.selection, () => coverageFile, request);
   const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
   const selection = own && handed && (() => (run.alone ? handed : own)());

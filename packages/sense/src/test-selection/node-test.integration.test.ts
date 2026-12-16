@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { decodeExecutionIndex } from './execution-format.js';
-import { coveringTests, narrowByExecution, selectTestFiles } from './index.js';
+import { INSTRUMENTATION_ID } from '../instrument/identity.js';
+import { coveringTests, narrowByExecution, selectTestFiles, writeTestCoverage } from './index.js';
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -20,10 +21,14 @@ afterEach(async () => {
 });
 
 /** Runs the fixture's own `run.mjs`, which is the whole wiring a `node:test` project writes. */
-async function record(asked: Readonly<Record<string, string>> = {}): Promise<{ coverageFile: string; stderr: string; passed: boolean }> {
+async function record(
+  asked: Readonly<Record<string, string>> = {},
+  before: (coverageFile: string) => Promise<void> = async () => {},
+): Promise<{ coverageFile: string; stderr: string; passed: boolean }> {
   const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-node-test-'));
   temporary.push(directory);
   const coverageFile = resolve(directory, 'coverage.bin');
+  await before(coverageFile);
   const { VARIANCE_AUTHORITY_RECORDING: _open, ...environment } = process.env;
   // A run with a failing case exits non-zero; what it recorded is still the answer.
   const { stderr, passed } = await execute(process.execPath, [resolve(fixture, 'run.mjs')], {
@@ -146,6 +151,33 @@ describe('node:test, through @variance-authority/sense/node-test', () => {
     expect(names).toEqual(expect.arrayContaining([`${at('test/alpha.test.mjs')} > label > takes the alpha path`]));
     expect(names.some((name) => name.includes('beta.test.cjs'))).toBe(false);
     expect(stderr).toContain('variance-authority: selected 2 of 3');
+  });
+
+  it.each([
+    ['one', { 'alpha.test.mjs': 10, 'beta.test.cjs': 400, 'gamma.test.mjs': 90 }],
+    ['other', { 'alpha.test.mjs': 400, 'beta.test.cjs': 10, 'gamma.test.mjs': 90 }],
+  ])('starts the longest recorded file first: record %s', async (_, recorded) => {
+    const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-node-order-'));
+    temporary.push(directory);
+    // One file at a time, each process writing down the file it was started for.
+    const preload = resolve(directory, 'one-at-a-time.cjs');
+    const started = resolve(directory, 'started');
+    await writeFile(preload, [
+      "const os = require('node:os'); os.availableParallelism = () => 1; require('node:module').syncBuiltinESMExports();",
+      `if (/\\.test\\./.test(process.argv[1] ?? '')) require('node:fs').appendFileSync(${JSON.stringify(started)}, require('node:path').basename(process.argv[1]) + '\\n');`,
+    ].join('\n'));
+
+    const { stderr } = await record({ NODE_OPTIONS: `--require ${preload}` }, (coverageFile) => writeTestCoverage(coverageFile, {
+      version: 3,
+      instrumentation: INSTRUMENTATION_ID,
+      commit: 'a'.repeat(40),
+      tests: Object.entries(recorded).map(([file, duration]) => ({ file: at(`test/${file}`), complete: true, preconditions: [], duration })),
+      modules: [],
+    }));
+
+    expect((await readFile(started, 'utf8')).trim().split('\n'))
+      .toEqual(Object.entries(recorded).sort(([, one], [, other]) => other - one).map(([file]) => file));
+    expect(stderr).toContain('variance-authority: files start longest first, by the times recorded at aaaaaaaaaaaa');
   });
 
   it('keeps `skip` and `only` on what the module exports', async () => {

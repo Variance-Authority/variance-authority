@@ -110,7 +110,7 @@ export { runsAsBefore, type RunsAsBefore } from './runs-as-before.js';
 export { kept, placed, selectedLines, type SuiteSelection, type SuiteTimes } from './suite-selection.js';
 export { askedSelection, landingTimes, orderingTimes } from './selection-environment.js';
 export { jestCacheDirectory } from './jest-cache-directory.js';
-export { runOrder, type OrderAsked } from './run-order.js';
+export { lineOf, runOrder, type OrderAsked, type RunOrder } from './run-order.js';
 export { shardArgument, shardOf, type ShardAsked, type ShardPart } from './shard-placement.js';
 export { eitherFace, indexFaces, type Face, type Faces, type ReachThrough } from './faces.js';
 export type { JourneyDivergence, JourneyDivergenceOptions, JourneyRegion };

@@ -1,6 +1,7 @@
 /**
- * The order a run starts its test files in, when its runner lets a seam say:
- * one rule for every runner, applied after the files are chosen and sharded.
+ * The order a run starts its test files in, applied after the files are chosen
+ * and sharded: one rule for Vitest, Jest, Playwright and `node:test`. It waits
+ * for Rstest, whose `sequence` takes hooks and setup files and no sequencer.
  *
  * A worker that frees up takes the next file, so two orders pull apart. The
  * longest first finishes soonest, because the short files fill the gaps at the
@@ -23,6 +24,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { longestFirst, priced } from '@variance-authority/core/shard';
+import { recordedAt, untimedWhy } from './shard-placement.js';
 import type { SuiteTimes } from './suite-selection.js';
 
 /** How much later than longest first a run may finish for a nearer file to go sooner. */
@@ -38,16 +40,26 @@ export interface OrderAsked {
   readonly failed?: (at: number) => boolean;
 }
 
+export interface RunOrder {
+  /** Positions in the order to start them; absent when the runner's own order stands. */
+  readonly order?: readonly number[];
+  /** What was decided and from what, for the run to say once. */
+  readonly line: string;
+}
+
 /**
- * The positions of `files` in the order to start them, or `undefined` when the
- * record times none of them: there is nothing to order by, and the runner's own
- * order stands. The answer never depends on the order the files were handed in.
+ * The positions of `files` in the order to start them, or none when the record
+ * times none of them: there is nothing to order by, and the runner's own order
+ * stands. The order never depends on the one the files were handed in.
  */
-export function runOrder(files: readonly string[], asked: OrderAsked): readonly number[] | undefined {
-  if ('unread' in asked.times) return undefined;
-  const { times } = asked.times;
-  const cost = priced(files.map((key) => ({ key, costs: [times.get(key)] })));
-  if (cost === undefined) return undefined;
+export function runOrder(files: readonly string[], asked: OrderAsked): RunOrder {
+  const recorded = asked.times;
+  const cost = 'unread' in recorded ? undefined : priced(files.map((key) => ({ key, costs: [recorded.times.get(key)] })));
+  if (cost === undefined || 'unread' in recorded) {
+    return { line: `variance-authority: files start in the runner's own order; ${untimedWhy(recorded)}` };
+  }
+  const { times } = recorded;
+  const line = (first: string) => `variance-authority: files start ${first} first, by the times recorded at ${recordedAt(recorded)}`;
 
   const longest = longestFirst(files, cost);
   const failed = longest.filter((at) => asked.failed?.(at) === true);
@@ -57,7 +69,7 @@ export function runOrder(files: readonly string[], asked: OrderAsked): readonly 
   const rest = longest.filter((at) => !leading.has(at));
   const { hops } = asked;
   const near = hops === undefined ? [] : rest.filter((at) => hops.has(files[at]!));
-  if (near.length === 0) return [...order, ...rest];
+  if (near.length === 0) return { order: [...order, ...rest], line: line('longest') };
   near.sort((one, other) =>
     hops!.get(files[one]!)! - hops!.get(files[other]!)! || cost[one]! - cost[other]! || codeUnitOrder(files[one]!, files[other]!));
 
@@ -69,7 +81,13 @@ export function runOrder(files: readonly string[], asked: OrderAsked): readonly 
     queue.take(at);
     order.push(at);
   }
-  return [...order, ...rest.filter((at) => !queue.taken.has(at))];
+  return { order: [...order, ...rest.filter((at) => !queue.taken.has(at))], line: line('nearest the change') };
+}
+
+/** The one line a run of several projects says: the first that was ordered, else why none was. */
+export function lineOf(given: readonly RunOrder[]): { readonly line?: string } {
+  const said = given.find(({ order }) => order !== undefined) ?? given[0];
+  return said === undefined ? {} : { line: said.line };
 }
 
 /** The files still to start, longest first, and when each worker is next free. */

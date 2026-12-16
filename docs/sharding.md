@@ -401,10 +401,11 @@ this repository's 782 files.
 A shard runs several files at once, and its last file to start can leave one
 worker busy while the others sit idle. So under Vitest, Jest and Playwright 1.62
 or newer, `withTestSelection` also orders the files, from the same recorded
-times, and a run with no `--shard` is ordered too:
+times. A run with no `--shard` is ordered too, and so is a `node:test` run
+started by [`runNodeTest`](node-test.md):
 
 1. A file that failed on the last run goes first, under Vitest and Jest, which
-   remember it. Playwright tells a reporter nothing about the last run.
+   remember it. Playwright and `node:test` report nothing about the last run.
 2. A file the record has no time for goes next.
 3. When [the run selects by a change](#start-only-what-the-change-needs), the
    files fewest imports away from the change go next, so a test the change
@@ -412,10 +413,17 @@ times, and a run with no `--shard` is ordered too:
    for later would finish the run over 2% later.
 4. The rest go longest first, and so does a run that selects nothing.
 
-With no recorded times, the runner's own order stands. It also stands when
+The run prints the order it took once, on stderr, with the record the times came
+from: `files start nearest the change first, by the times recorded at <commit>`.
+
+With no recorded times, the runner's own order stands, and the line says why. It also stands when
 your configuration names its own sequencer, under `--shuffle`, and in watch mode.
-Playwright orders the files inside each project: the projects themselves, the
-tests in a file, and setup and teardown projects stay where Playwright puts them.
+Vitest and Playwright order the files inside each project, and run the projects
+in the order they already did, so a long file in a later project still waits for
+the earlier ones. The tests in a file, and Playwright's setup and teardown
+projects, stay where they were. Inside a project, Playwright starts together the
+files that share worker options, so the order holds within each such set.
+Rstest has no setting that orders files, so it keeps its own order.
 An unsharded run reads only a record already on the machine, and downloads none
 to order its files.
 

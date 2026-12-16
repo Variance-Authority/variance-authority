@@ -29,7 +29,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import type { FullConfig, Suite, TestRun } from '@playwright/test/reporter';
 import { shardOf, type SuiteTimes } from '@variance-authority/sense/test-selection';
-import { fileOf } from './file-order.js';
+import { fileOf } from './test-coordinate.js';
 
 /** What `Reporter.preprocess` is handed. */
 export interface Preprocess {

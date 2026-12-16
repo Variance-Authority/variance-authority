@@ -104,6 +104,7 @@ export function placingSequencer(
   let own: SequencerClass | undefined;
   let read: Promise<SuiteTimes> | undefined;
   let told = false;
+  let toldOrder = false;
   const handed = {
     made: (globalConfig: object) => options.sharded?.((globalConfig as { shard?: unknown }).shard != null),
     sorting: refuseUnfound,
@@ -130,12 +131,15 @@ export function placingSequencer(
       const run = globalConfig as { readonly maxWorkers?: number; readonly watch?: boolean; readonly watchAll?: boolean };
       if (path !== undefined || run.watch === true || run.watchAll === true || sorted.length < 2) return sorted;
       // Warming reads the same record and carries on without one it cannot read; so does this.
-      const times = await (read?.catch(() => undefined) ?? options.ordering?.());
+      const times = await (read?.catch((error: unknown) => ({ unread: String(error) })) ?? options.ordering?.());
+      if (times === undefined) return sorted;
       const hops = await options.hops?.();
-      const order = times && runOrder(sorted.map((test) => projectPath(options.root, test.path)), {
+      const { order, line } = runOrder(sorted.map((test) => projectPath(options.root, test.path)), {
         times, ...(hops === undefined ? {} : { hops }), workers: run.maxWorkers ?? availableParallelism(), failed: (at) => failed(sorted[at]),
       });
-      return order === undefined ? sorted : order.map((at) => sorted[at]);
+      if (!toldOrder) say(line);
+      toldOrder = true;
+      return order?.map((at) => sorted[at]) ?? sorted;
     },
   };
   (globalThis as { [HANDED]?: typeof handed })[HANDED] = handed;

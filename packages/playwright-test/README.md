@@ -677,7 +677,8 @@ On Playwright 1.62 or newer the reporter also orders each project's spec files,
 with or without `--shard`: nearest to the change first when the run selects by
 one, for as long as that does not make the run finish over 2% later, and longest
 recorded first otherwise. [What order a shard starts its files in](https://variance-authority.dev/docs/sharding#what-order-a-shard-starts-its-files-in)
-gives the whole rule. The order of projects, of the tests in a file and of setup
+gives the whole rule, and the run prints which order it took. Files that share
+worker options start together, so the rule holds within each such set. The order of projects, of the tests in a file and of setup
 and teardown projects is Playwright's. With no recorded times, or under
 `--shuffle`, so is the order of the files. A test that failed last time does not
 go first: Playwright tells a reporter nothing about the last run, and

@@ -122,6 +122,7 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
   let timed: Promise<SuiteTimes> | undefined;
   let said = false;
   let told = false;
+  let toldOrder = false;
   let seeded = false;
   let reading: Promise<void> | undefined;
   let commandLine: CommandLine | undefined;
@@ -200,9 +201,12 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
       timed ??= options.ordering?.();
       if (timed === undefined) return files;
       const hops = (await asked)?.hops;
-      return projectsOrdered(files, (file) => projectPath(options.root, moduleOf(file)), this.#ctx, {
+      const ordered = projectsOrdered(files, (file) => projectPath(options.root, moduleOf(file)), this.#ctx, {
         times: await timed, ...(hops === undefined ? {} : { hops }),
       });
+      if (!toldOrder && ordered.line !== undefined) say(ordered.line);
+      toldOrder = true;
+      return ordered.files;
     }
 
     #sequencer(): Promise<Sequencer> {

@@ -158,12 +158,13 @@ export default class implements Reporter {
       ...(this.#options.suite === undefined ? {} : { suite: this.#options.suite }),
       byFile: this.#coverageFile !== undefined,
     };
+    const say = (line: string) => void process.stderr.write(`${line}\n`);
     let read: Promise<SuiteTimes> | undefined;
     const placing = () => (read ??= landingTimes(this.#snapshot, asked)());
-    const running = await placeWholeFiles(params, this.#root, placing, (line) => process.stderr.write(`${line}\n`));
+    const running = await placeWholeFiles(params, this.#root, placing, say);
     const hops = fileSelection()?.selection?.hops;
     await orderFiles(running, this.#root, {
-      times: () => read ?? orderingTimes(this.#snapshot, asked)(), workers: params.config.workers, ...(hops === undefined ? {} : { hops }),
+      times: () => read ?? orderingTimes(this.#snapshot, asked)(), workers: params.config.workers, say, ...(hops === undefined ? {} : { hops }),
     });
   }
 

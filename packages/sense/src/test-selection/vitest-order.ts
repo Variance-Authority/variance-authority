@@ -13,7 +13,7 @@
 
 import { availableParallelism } from 'node:os';
 import { relative } from 'node:path';
-import { runOrder, type OrderAsked } from './run-order.js';
+import { lineOf, runOrder, type OrderAsked, type RunOrder } from './run-order.js';
 
 /** The part of a Vitest project that places its files among the others'. */
 interface Project {
@@ -41,28 +41,33 @@ export interface OrderContext {
   readonly cache?: ResultCache;
 }
 
-/** `files`, as Vitest sorted them, with each project's own in the order {@link runOrder} starts them. */
+/**
+ * `files`, as Vitest sorted them, with each project's own in the order
+ * {@link runOrder} starts them, and the line of the first project it ordered.
+ */
 export function projectsOrdered<T extends OrderedSpec>(
   files: readonly T[],
   name: (file: T) => string,
   ctx: OrderContext,
   asked: Pick<OrderAsked, 'times' | 'hops'>,
-): T[] {
+): { readonly files: T[]; readonly line?: string } {
   const ordered: T[] = [];
+  const said: RunOrder[] = [];
   for (let from = 0; from < files.length;) {
     const { project } = files[from]!;
     let to = from + 1;
     while (to < files.length && files[to]!.project === project) to++;
     const stretch = files.slice(from, to);
-    const order = runOrder(stretch.map(name), {
+    const given = runOrder(stretch.map(name), {
       ...asked,
       workers: project?.config?.maxWorkers ?? ctx.config.maxWorkers ?? availableParallelism(),
       failed: (at) => failedLast(stretch[at]!, ctx),
     });
-    ordered.push(...(order === undefined ? stretch : order.map((at) => stretch[at]!)));
+    said.push(given);
+    ordered.push(...(given.order?.map((at) => stretch[at]!) ?? stretch));
     from = to;
   }
-  return ordered;
+  return { files: ordered, ...lineOf(said) };
 }
 
 function failedLast(file: OrderedSpec, { cache, config }: OrderContext): boolean {

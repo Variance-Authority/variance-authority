@@ -211,9 +211,9 @@ describe('the times a run orders its files by', () => {
       const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
       await mkdir(cli, { recursive: true });
       await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
-      await writeFile(resolve(cli, 'index.js'), 'export async function suiteTimes({ suite, held }) { return { unread: JSON.stringify({ suite, held }) }; }');
+      await writeFile(resolve(cli, 'index.js'), 'export async function suiteTimes({ suite, fetch }) { return { unread: JSON.stringify({ suite, fetch }) }; }');
 
-      expect(await orderingTimes(resolve(root, 'coverage.va'), { root, suite: 'unit', byFile: false })()).toEqual({ unread: '{"suite":"unit","held":true}' });
+      expect(await orderingTimes(resolve(root, 'coverage.va'), { root, suite: 'unit', byFile: false })()).toEqual({ unread: '{"suite":"unit","fetch":"never"}' });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

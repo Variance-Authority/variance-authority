@@ -43,6 +43,8 @@ export interface SelectionRequest {
    * every shard and wave select and place from the same record.
    */
   readonly beneath?: boolean;
+  /** Measure the hops from the change to each file that runs, for a seam that orders them (`run-order.ts`). */
+  readonly hops?: boolean;
 }
 
 /** What `@variance-authority/cli` is asked for; its own types stay on its side of the cycle. */
@@ -65,7 +67,7 @@ interface Selector {
     readonly budget?: number;
   }): Promise<SuiteSelection>;
   /** Absent from a cli older than placement by time. */
-  suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean; readonly held?: boolean }): Promise<SuiteTimes>;
+  suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean; readonly fetch?: 'never' }): Promise<SuiteTimes>;
 }
 
 const CLI = '@variance-authority/cli';
@@ -129,7 +131,7 @@ export function selectionFrom(
     const { selectSuite } = await selector(request.from ?? request.root);
     return selectSuite({
       root: request.root,
-      hops: true,
+      ...(request.hops === true ? { hops: true } : {}),
       ...(since === '' ? {} : { since }),
       ...(request.suite === undefined ? {} : { suite: request.suite }),
       ...(leg === undefined ? {} : { atDistance: { ...leg, by: 'environment' } }),
@@ -171,7 +173,7 @@ export function askedSelection(
  * that failed throws: another shard's may have answered, and the two would
  * place different files.
  */
-export function timesFrom(request: SelectionRequest & { readonly recording?: string; readonly held?: boolean }): () => Promise<SuiteTimes> {
+export function timesFrom(request: SelectionRequest & { readonly recording?: string; readonly fetch?: 'never' }): () => Promise<SuiteTimes> {
   return async () => {
     const from = request.from ?? request.root;
     try {
@@ -185,7 +187,7 @@ export function timesFrom(request: SelectionRequest & { readonly recording?: str
         root: request.root,
         ...(request.suite === undefined ? {} : { suite: request.suite }),
         ...(request.beneath === true ? { beneath: true } : {}),
-        ...(request.held === true ? { held: true } : {}),
+        ...(request.fetch === undefined ? {} : { fetch: request.fetch }),
       });
     } catch (error) {
       throw new Error(
@@ -243,6 +245,6 @@ export function orderingTimes(
   request: SelectionRequest & { readonly byFile: boolean },
 ): () => Promise<SuiteTimes> {
   const { byFile, ...asked } = request;
-  const times = timesFrom({ ...asked, held: true, ...(byFile ? { recording: landing } : {}) });
+  const times = timesFrom({ ...asked, fetch: 'never', ...(byFile ? { recording: landing } : {}) });
   return () => times().catch((error: unknown) => ({ unread: error instanceof Error ? error.message : String(error) }));
 }

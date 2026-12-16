@@ -49,6 +49,18 @@ describe('the order Vitest is handed the files it runs', () => {
       .toEqual(['a.test.ts', 'b.test.ts', 'c.test.ts']);
   });
 
+  it('is said once, with the record it came from', async () => {
+    const said: string[] = [];
+    const Sequencer = selectingSequencer(undefined, {
+      root, configRoot: process.cwd(), say: (line) => said.push(line), ordering: async () => held({ 'a.test.ts': 10, 'b.test.ts': 300 }),
+    });
+    const one = new Sequencer(context());
+    await one.sort([spec('a.test.ts'), spec('b.test.ts')]);
+    await one.sort([spec('a.test.ts'), spec('b.test.ts')]);
+
+    expect(said).toEqual(['variance-authority: files start longest first, by the times recorded at coverage.bin']);
+  });
+
   it('keeps the projects in the order Vitest runs them', async () => {
     const other = project('browser');
     const files = [spec('a.test.ts'), spec('b.test.ts'), spec('c.test.ts', other), spec('d.test.ts', other)];
