@@ -155,6 +155,20 @@ fn keeps_one_shards_endpoints_whole_in_either_order_over_a_shard_that_asked_none
 }
 
 #[test]
+fn keeps_the_paths_and_the_endpoints_of_one_shards_run_in_either_order() {
+    let one = |visits: &[u8], endpoints: &[u8]| shard(&[case("a.test.ts", "adds", "1", FINISHED)], &CaseExtras { visits: vec![visits.to_vec()], endpoints: vec![endpoints.to_vec()], ..CaseExtras::default() }, &[]);
+    let lines = crate::case_lines::encode(&std::collections::BTreeMap::new());
+    let at = |path: &[u8]| [b"\x01\x02".as_slice(), path, b"\x00", &lines].concat();
+    let [first, second] = [(at(b"/a"), b"\x01\x01\x06GET /c".as_slice()), (at(b"/b"), b"\x01\x03\x06GET /p".as_slice())];
+    let shards = [one(&first.0, first.1), one(&second.0, second.1)];
+    for order in [[0, 1], [1, 0]] {
+        let joined = read(&folded(&order.map(|at| shards[at].as_slice())).unwrap().bytes);
+        assert!(joined.visits[0].starts_with(b"\x01\x02/a"));
+        assert_eq!(joined.endpoints, [first.1.to_vec()]);
+    }
+}
+
+#[test]
 fn joins_a_case_two_shards_ran_at_its_longest_duration_and_how_it_settled() {
     let one = |duration, settled| shard(&[case("a.test.ts", "adds", "1", settled)], &CaseExtras { durations: vec![Some(duration)], lines: Vec::new(), ..CaseExtras::default() }, &[]);
     let joined = read(&folded(&[&one(3, STOPPED), &one(8, FINISHED)]).unwrap().bytes);

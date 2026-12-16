@@ -15,6 +15,8 @@ interface Answer {
   readonly body: number;
   readonly status?: number;
   readonly worker?: boolean;
+  /** The page left before the whole answer arrived. */
+  readonly cut?: boolean;
 }
 
 /** One case over a context of `engine`, whose page stands at `at`. */
@@ -31,7 +33,7 @@ function caseIn(engine = 'chromium', at = 'http://shop.test/cart?token=secret') 
       const request = { resourceType: () => type, url: () => url, method: () => method, frame, sizes: () => sizes() };
       context.emit('request', request);
       return async (answer: Answer) => {
-        sizes = async () => ({ responseHeadersSize: answer.headers, responseBodySize: answer.body });
+        if (answer.cut !== true) sizes = async () => ({ responseHeadersSize: answer.headers, responseBodySize: answer.body });
         context.emit('response', {
           request: () => request, status: () => answer.status ?? 200, fromServiceWorker: () => answer.worker === true, serverAddr: async () => answer.address,
         });
@@ -65,8 +67,17 @@ it('keeps an endpoint nobody is known to have answered, and drops the doubt once
   expect(read()).toEqual([['GET /api/out', undefined], ['GET /api/offline', undefined], ['GET /api/moved', undefined], ['GET /api/price', 'server']]);
 });
 
-it('does not call an answer with no address mocked in an engine that may give none for a cached one', async () => {
-  const { asks, read } = caseIn('firefox');
+it('says the server answered a request no cache answers, though the page left before the whole answer arrived', async () => {
+  const { asks, read } = caseIn();
+  await asks('http://shop.test/api/login', { method: 'POST' })({ ...SERVED, cut: true });
+  await asks('http://shop.test/api/price')({ ...SERVED, cut: true });
+
+  expect(read()).toEqual([['POST /api/login', 'server'], ['GET /api/price', undefined]]);
+});
+
+// WebKit gives no address for an answer its cache held.
+it.each(['firefox', 'webkit'])('does not call an answer with no address mocked in %s, which may give none for a cached one', async (engine) => {
+  const { asks, read } = caseIn(engine);
   await asks('http://shop.test/api/cart')(MOCKED);
   await asks('http://shop.test/api/price')(SERVED);
 

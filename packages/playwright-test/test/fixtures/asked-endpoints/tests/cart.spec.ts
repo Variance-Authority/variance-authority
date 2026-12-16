@@ -76,6 +76,12 @@ test('asks an endpoint that sends it on', async ({ page }) => {
   await shows(page, ['/api/moved']);
 });
 
+test('logs in and leaves', async ({ page }) => {
+  await page.goto(`${originOf(application)}/`);
+  await page.evaluate(() => void fetch('/api/login', { method: 'POST' }).then(({ ok }) => { if (ok) location.assign('/?in'); }));
+  await page.waitForURL('**/?in');
+});
+
 test('asks another origin', async ({ page }) => {
   await shows(page, [`${originOf(elsewhere)}/api/track`]);
 });

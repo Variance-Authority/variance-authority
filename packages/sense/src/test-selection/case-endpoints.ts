@@ -87,5 +87,6 @@ export function endpointsColumn(of: readonly (readonly AskedEndpoint[] | undefin
 /** One case's endpoints off the column pair, as {@link ExecutionTest} carries them. */
 export function endpointsFrom(table: RowsTable | undefined, test: number): Pick<ExecutionTest, 'endpoints'> {
   if (table === undefined) return {};
-  return endpointsAcross(decodeCaseEndpoints(caseBytes(table, test)), undefined);
+  const endpoints = decodeCaseEndpoints(caseBytes(table, test));
+  return endpoints === undefined ? {} : { endpoints };
 }

@@ -646,8 +646,9 @@ the one they were first asked in, and an endpoint two parties answered is there
 once for each. A case that asked none holds a count of `0`; a case whose
 endpoints were not kept, as under every other runner, holds an empty row, and an
 index written before the section has none. Where shards or projects hold one case
-twice, one row is kept whole and the two are never joined. A retried case keeps
-the endpoints of its last attempt. The row names no region, so an edit leaves it
+twice, one row is kept whole, from the run whose visits are kept, and the two
+are never joined. A retried case keeps the endpoints of the last attempt that
+opened a page. The row names no region, so an edit leaves it
 as it was until the case runs again. No selection, key or digest reads the
 section.
 

@@ -81,6 +81,10 @@ describe.runIf(BROWSER_AVAILABLE)('the endpoints a case asked', () => {
     expect(endpointsOf('asks an endpoint a service worker answers')).toEqual([['GET /api/offline', undefined]]);
   });
 
+  it('says the server answered what a page posted before it left', () => {
+    expect(endpointsOf('logs in and leaves')).toEqual([['POST /api/login', 'server']]);
+  });
+
   it('holds an empty list for a case that asked nothing of its own origin', () => {
     expect(endpointsOf('asks another origin')).toEqual([]);
   });

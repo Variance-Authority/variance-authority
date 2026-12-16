@@ -32,7 +32,8 @@ own origin by `fetch` or XHR, each with who answered. Use them to see what a
 test really exercises: one `mocked by the test` never reached the server, so the
 test says nothing of the handler behind it, and one `answered by the server` did.
 `cached by the browser` asked nobody that time. `not known` is a request that
-failed or had not finished, or whose browser does not say. An API on an origin
+failed, whose answer was not whole when the page left, or whose browser does not
+say: outside Chromium a mock is always `not known`. An API on an origin
 of its own is not listed. The list names no handler: ask `variance covering`
 which tests ran one. `asked no endpoint of its own origin` is an answer; no
 word of endpoints at all means the record kept none.
