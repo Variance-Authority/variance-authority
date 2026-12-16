@@ -56,7 +56,7 @@ Now put the test beside it. The test has no `await` until after it goes online, 
 | Part 2: is there a network? Yes. Send the request | mutation | on |
 | Check that it succeeded | test | on |
 
-The mutation never slept. It had written down "paused", and by the time it was ready to sleep the network was back. So nothing had to wake it. With our line in place, the line does run, looks for sleeping mutations, and finds none.
+The mutation never slept. It had written down "paused", and by the time it was ready to sleep the network was back. So nothing had to wake it. With our line in place, the line does run. It finds the mutation, because it is marked as paused, and calls it. But the mutation isn't asleep yet, so the call changes nothing.
 
 To repair the test, give the mutation its gap *before* the network returns:
 

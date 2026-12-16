@@ -1,6 +1,6 @@
 # How can a search find a word you spelled wrong?
 
-In August 2023, [Vue Query](https://tanstack.com/query) began to warn people who called it in the wrong place: *composables like "uesQuery()" should only be used inside a "setup()" function*. There is no `uesQuery`. Two letters had changed places, the message was copied into five files, and it stayed that way for five weeks. Copy the warning from your console, spell the name correctly, and search the code for it: you get nothing. A search that forgives one slip finds it. It can do that quickly by cutting words into pieces of three letters, and this post cuts one up to show why it works.
+In August 2023, [Vue Query](https://tanstack.com/query) began to warn people who called it in the wrong place: *composables like "uesQuery()" should only be used inside a "setup()" function*. There is no `uesQuery`. Two letters had changed places, the message was copied into five files, and it stayed that way for five weeks. Retype that whole sentence with the name spelled correctly, search the code for it, and you get nothing. A search that forgives one slip finds it. It can do that quickly by cutting words into pieces of three letters, and this post cuts one up to show why it works.
 
 ## Wrong letters are normal
 
@@ -66,7 +66,7 @@ That one-sided answer also makes the lists cheap. A list that sometimes says "ma
 
 ## Try it
 
-[ugrep](https://github.com/Genivia/ugrep#fuzzy) has this built in: `ug -Z focusManger` allows one letter to be missing, extra or different. It counts a swap as two, so `uesQuery` needs `-Z2`. Our own tool, [Variance Authority](../README.md), does it by itself when the exact word is nowhere. If you have neither, search for the two halves, one after the other. `rg -i focusm` finds the file and `rg -i anger` doesn't, and now you know why.
+[ugrep](https://github.com/Genivia/ugrep#fuzzy) has this built in: `ug -Z focusManger` allows one letter to be missing, extra or different. It counts a swap of two letters as two changes, so for a swap you need `-Z2`. Our own tool, [Variance Authority](../README.md), does it by itself when the exact word is nowhere. If you have neither, search for the two halves, one after the other. `rg -i focus` finds the file, among many others, and `rg -i anger` doesn't. Now you know why.
 
 The same pieces work for more than typos. [Google Code Search](https://swtch.com/~rsc/regexp/regexp4.html) used a list of trigrams to run regular expressions over a very large collection of public code, and its author explains how.
 

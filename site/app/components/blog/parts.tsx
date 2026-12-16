@@ -68,34 +68,3 @@ export function Box({ x, y, width, height, stroke = WARM, dashed = false }: BoxP
     />
   );
 }
-
-interface CellsProps {
-  readonly count: number;
-  readonly lit: number;
-  readonly columns: number;
-  readonly y: number;
-  readonly colour?: string;
-}
-
-/** A square for each item, the first `lit` of them filled. */
-export function Cells({ count, lit, columns, y, colour = IVORY }: CellsProps) {
-  const pitch = 400 / columns;
-  const side = pitch - 4;
-  return (
-    <>
-      {Array.from({ length: count }, (_, item) => (
-        <rect
-          key={item}
-          x={(item % columns) * pitch + 2}
-          y={y + Math.floor(item / columns) * pitch}
-          width={side}
-          height={side}
-          rx={2}
-          fill={item < lit ? colour : "none"}
-          stroke={item < lit ? colour : WARM}
-          strokeWidth={1}
-        />
-      ))}
-    </>
-  );
-}

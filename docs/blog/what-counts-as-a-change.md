@@ -50,7 +50,7 @@ Now the disagreement has an explanation. We edited a comment and asked four tool
 
 testmon also behaves as the table of fingerprints predicts for a docstring. We reworded one, and it ran the nine tests that use that function. And our tool does worse than testmon on the Python comment. A comment inside a function is a changed line of that function, and we don't look at it more closely than that.
 
-Is Turborepo wrong to build 40 packages again? Every one of them depends on the package we edited, so each could contain the result. Look at what it promises. It stores the *result* of a build and gives it back without building. If the comment would appear in the output, or in a source map, or if a tool reads it, the stored result would be wrong. It does not know which tools you run, so it compares everything.
+Is Turborepo wrong to build 40 packages again? They are the package we edited and the ones that depend on it, so each could contain the result. Look at what it promises. It stores the *result* of a build and gives it back without building. If the comment would appear in the output, or in a source map, or if a tool reads it, the stored result would be wrong. It does not know which tools you run, so it compares everything.
 
 ## Comments that are code
 

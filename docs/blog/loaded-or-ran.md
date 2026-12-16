@@ -84,10 +84,11 @@ The import graph has its own place to fail: it can't see a program that a test s
 
 ## Try it
 
-Make a small edit in the middle of your code, and run:
+Make a small edit in the middle of your code, and ask for the list in Vitest or in [Jest](https://jestjs.io/docs/cli):
 
 ```bash
 vitest list --filesOnly --changed HEAD
+jest --listTests --onlyChanged
 ```
 
 If the list is nearly every test file, look for the barrel. In your own package's tests you can walk around it: import from `./bell.js`, not from `./index.js`. We tried that with one small test, and edits to four unrelated modules stopped selecting it.
@@ -100,3 +101,4 @@ Run on 16 December 2026.
 - "Ran it" means in one recorded run of the whole suite. We counted the files, and did not check here that no failing test is left out. [Selection safety](../selection-safety.md) lists what can make that go wrong.
 - [Our repository](https://github.com/Variance-Authority/variance-authority) at `63d957bb4`, for the 33, the 1,057, the 28 and the 90.
 - The laptop is an Apple M4 Max.
+- We did not run the Jest command. It is from its documentation.

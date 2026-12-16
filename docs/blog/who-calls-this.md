@@ -68,7 +68,7 @@ So there are three positions, and each costs something:
 | | Needs | Its mistakes |
 | --- | --- | --- |
 | Types | A compiler, and a project that compiles | Few, as long as the types are true |
-| Names | Only the text | Confident links to the wrong method |
+| Names | Only the text | Links to the wrong method, and some missing links |
 | Only what is written down | Only the text | Missing links |
 
 ## From a call to a chain of calls

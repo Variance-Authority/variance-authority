@@ -30,7 +30,7 @@ If the server did save the first row, it will come back one day, from the server
 
 ## Both sides of the `if` are fine
 
-Look at the guard alone. It has two sides. Insert a row, and the list is built without skipping. Clean up, let the server answer, and the list is built again, this time skipping. Both sides have run, each did the right thing, and the guard is green in the coverage report. None of that includes a restart.
+Look at the guard alone. It has two sides. Suppose a test visits both. Insert a row, and the list is built without skipping. Clean up, let the server answer, and the list is built again, this time skipping. Both sides have run, each did the right thing, and the guard would be green in the coverage report. None of that includes a restart.
 
 Coverage marks the places you have been. This bug is in the order you go through them.
 

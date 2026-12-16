@@ -149,6 +149,9 @@ It **must not**:
   used to be, now does. The reader is meeting this for the first time; there is
   no *before* in their world.
 
+It **may**: state what the thing is, how it is measured, what a number is, what
+the product refuses to conclude, and what it cannot reach — all in the present.
+
 A post in `docs/blog/` is a lesson: one puzzle an engineer meets, the mechanism
 that explains it taken step by step on a small example, where that mechanism
 stops working, and something to try without our product. A tool is there to show
@@ -156,10 +159,8 @@ the mechanism and is never the subject, ours included. The post reports runs its
 author made, so it names the date and the versions, and the machine when it
 gives a time, and it may say what was tried and what came out wrong. It links
 each tool where it is first named, and says nothing of how a tool behaved that
-nobody ran. The rest of this list applies to it too.
-
-It **may**: state what the thing is, how it is measured, what a number is, what
-the product refuses to conclude, and what it cannot reach — all in the present.
+nobody ran. It explains the foundations it stands on, where a docs page does
+not. The rest of this section applies to it too.
 
 The journal is where "we tried X, it cost Y, we changed to Z" goes. It is
 written for us, and it is the only place that shape is welcome.
