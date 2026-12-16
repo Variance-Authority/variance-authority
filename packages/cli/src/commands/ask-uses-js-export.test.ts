@@ -39,6 +39,13 @@ const ADDON = {
     '', //                                                 11
     '#[napi]', //                                          12
     'pub fn called_twice() {}', //                         13
+    '', //                                                 14
+    '#[napi]', //                                          15
+    'fn kept_here() {}', //                                16
+    'mod inner {', //                                      17
+    '    #[napi]', //                                      18
+    '    pub fn held_inside() {}', //                      19
+    '}', //                                                20
     '',
   ].join('\n'),
   'packages/addon/src/calls.rs': 'use crate::guards::called_twice;\n\nfn walk() {\n    called_twice();\n}\n',
@@ -95,6 +102,32 @@ describe('variance ask over a Rust item exported to JavaScript', () => {
     const after = await ask('uses', 'watch_dir');
     expect(after).toContain('through napi as `watchMac`');
     expect(after).toContain('through napi as `watchTree`');
+  });
+
+  it('names every export of an item a `cfg` writes twice, and of one folded under a published namesake', async () => {
+    checkout({
+      ...ADDON,
+      'packages/addon/src/guards.rs': '#[cfg(not(feature = "node"))]\npub fn start_it() {}\n#[cfg(feature = "node")]\n#[napi]\npub fn start_it() {}\n#[cfg(unix)]\n#[napi(js_name = "openUnix")]\npub fn open_it() {}\n#[cfg(windows)]\n#[napi(js_name = "openWindows")]\npub fn open_it() {}\n#[napi]\npub fn greet() {}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const start = await ask('uses', 'start_it');
+    expect(start).toContain('`start_it` is exported to JavaScript through napi as `startIt`');
+    expect(start).not.toContain('nothing in this workspace imports it');
+    expect(await ask('uses', 'open_it')).toContain('is exported to JavaScript through napi as `openUnix` and through napi as `openWindows`');
+    expect(await ask('uses', 'greet')).toMatch(/src\/guards\.rs:13, exported without being published, imported nowhere, and exported to JavaScript through napi as `greet`$/m);
+  });
+
+  it('says it of an item Rust does not export, and limits who can name it to Rust', async () => {
+    checkout(ADDON);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(await ask('uses', 'kept_here')).toContain('so in Rust only its module and the modules inside it can name it; it is exported to JavaScript through napi as `keptHere`, and its JavaScript callers are not counted.');
+    const kept = await ask('symbol', 'kept_here');
+    expect(kept).toContain('`kept_here` is exported to JavaScript through napi as `keptHere`, and its JavaScript callers are not counted.');
+    expect(kept).toContain('In Rust, only the module it is declared in');
+    expect(await ask('uses', 'held_inside')).toContain('who can reach it in Rust is not recorded; it is exported to JavaScript through napi as `heldInside`');
+    expect(await ask('symbol', 'held_inside')).toContain('is exported to JavaScript through napi as `heldInside`');
   });
 
   it('keeps the answer of an item no binding exports', async () => {

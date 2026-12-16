@@ -286,11 +286,13 @@ describe('what a Rust file declares', () => {
         ['#[napi_derive::napi]\n// Why.\n#[allow(dead_code)]', 'napi', 'regionGuards'],
         ['#[wasm_bindgen]', 'wasm-bindgen', 'region_guards'],
         ['#[wasm_bindgen(js_name = guards)]', 'wasm-bindgen', 'guards'],
+        ['#[napi(namespace = "guards", js_name = "memory")]', 'napi', 'guards.memory'],
         ['#[napi(no_export)]'],
         ['#[napi(module_exports)]'],
         ['#[inline]'],
       ],
       'pub fn read_v8_at() {}': [['#[napi]', 'napi', 'readV8At']],
+      'pub fn r#move() {}': [['#[wasm_bindgen]', 'wasm-bindgen', 'move']],
       'pub fn f32x4() {}': [['#[napi]', 'napi', 'f32X4']],
       'pub struct HTMLPage;': [['#[napi(object)]', 'napi', 'HtmlPage']],
       'pub enum HTMLKind {}': [['#[napi]', 'napi', 'HTMLKind']],
@@ -301,6 +303,8 @@ describe('what a Rust file declares', () => {
         expect(symbol?.jsExport, `${attribute} ${item}`).toEqual(through === undefined ? undefined : { through, name });
       }
     }
+    const inModule = readRust('#[napi(js_name = "Forms")]\nmod forms {\n    #[napi]\n    pub fn size_of() {}\n}\nmod plain {\n    #[napi]\n    pub fn size_of() {}\n}\n').symbols;
+    expect(inModule?.flatMap(({ jsExport }) => jsExport?.name ?? [])).toEqual(['Forms.sizeOf', 'sizeOf']);
     expect(readRust('#[napi]\npub fn one() {}\npub fn two() {}\n').symbols?.[1]?.jsExport).toBeUndefined();
   });
 

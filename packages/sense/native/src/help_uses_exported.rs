@@ -93,9 +93,9 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     };
     let kinds: BTreeSet<_> = primary.iter().filter_map(|held| held.declaration).collect();
     let kinds = kinds.into_iter().collect::<Vec<_>>().join(", ");
-    let to_javascript = ToJavaScript::of(layers, primary[0]);
+    let to_javascript = ToJavaScript::of(layers, primary);
     // Imports by path are listed apart below, so an export no site is credited to is still imported.
-    let none = if strays.dead.is_empty() && strays.unresolved.is_empty() { no_importer(to_javascript.as_ref()) } else { "no import read here is credited with it" };
+    let none = if strays.dead.is_empty() && strays.unresolved.is_empty() { no_importer(to_javascript.as_ref(), false) } else { "no import read here is credited with it" };
     let mut lines = vec![headline(asking, &kinds, None, Some((&format!("{}{passed}", exported_at(primary)), member.as_deref())), home, &sites, none)];
     lines.extend(to_javascript.map(|export| export.note(name)));
     // Nothing imports it: a supertype it names may reach it by dispatch.
@@ -104,10 +104,9 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     let folded = file.is_none();
     let namesakes = others.iter().enumerate().map(|(at, (_, held))| {
         let count = if folded { imported(asking, &namesake_sites(held, paths, &landed, &read.groups[at + 1])) } else { String::new() };
-        let to_javascript = ToJavaScript::of(layers, held[0]).filter(|_| folded).map_or_else(String::new, |export| format!(", and {}", export.words()));
-        exported_line(held, &format!("{count}{to_javascript}"))
+        exported_line(held, &count, folded.then(|| ToJavaScript::of(layers, held)).flatten().as_ref())
     }).collect();
-    lines.extend(others_lines(name, namesakes, &beside.kept, &beside.members, !folded || others.is_empty()));
+    lines.extend(others_lines(name, namesakes, &beside.kept, &beside.members, !folded || others.is_empty(), layers));
     primary_sites(&mut lines, asking, home, &in_file_of(&read.in_file, &own), sites, strays, &read.in_file);
     if !folded {
         for ((_, held), group) in others.iter().zip(&read.groups[1..]) { namesake(&mut lines, asking, held, paths, &landed, group, &read.in_file) }
@@ -118,9 +117,10 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     Ok(lines.join("\n"))
 }
 
-/// The line naming a declaration exported without being published beside the one answered first, with its `count` of imports.
-pub(super) fn exported_line(held: &[&Unpublished<'_>], count: &str) -> String {
-    format!("{}, exported without being published{count}", exported_at(held))
+/// The line naming a declaration exported without being published beside the one answered first, with its `count` of imports and its export to JavaScript.
+pub(super) fn exported_line(held: &[&Unpublished<'_>], count: &str, to_javascript: Option<&ToJavaScript<'_>>) -> String {
+    let to_javascript = to_javascript.map_or_else(String::new, |export| format!(", and {}", export.words()));
+    format!("{}, exported without being published{count}{to_javascript}", exported_at(held))
 }
 
 /// The section of a declaration exported without being published, beside the one answered first: its imports and the lines of its files that use it.
@@ -128,10 +128,10 @@ pub(super) fn namesake(lines: &mut Vec<String>, asking: &Asking<'_>, held: &[&Un
     let name = asking.name;
     lines.push(format!("\n`{name}` is exported, without being published, at {} as well, which is another declaration.", exported_at(held)));
     let sites = namesake_sites(held, paths, landed, group);
-    let to_javascript = ToJavaScript::of(asking.layers, held[0]);
+    let to_javascript = ToJavaScript::of(asking.layers, held);
     lines.extend(to_javascript.as_ref().map(|export| export.note(name)));
     if sites.is_empty() {
-        lines.push(if to_javascript.is_some() { "No Rust file in this workspace imports it." } else { "Nothing in this workspace imports it." }.into());
+        lines.push(format!("{}.", no_importer(to_javascript.as_ref(), true)));
     } else {
         let home = Some(held[0].export.by).filter(|by| !by.is_empty());
         let count = Counts::of(&sites, home.unwrap_or_default());

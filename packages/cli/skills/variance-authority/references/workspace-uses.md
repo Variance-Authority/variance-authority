@@ -35,7 +35,8 @@ name JavaScript reads it by, and counts Rust files alone:
 `region_guards` is exported to JavaScript through napi as `regionGuards`, and its JavaScript callers are not counted.
 ```
 
-The name is the one `js_name` writes, or the one the macro gives without it. An
+The name is the one `js_name` writes, or the one the macro gives without it, and
+may be only a type there, as the one `#[napi(object)]` gives a struct is. An
 attribute inside `cfg_attr` adds no line, and neither does a method of an
 exported `impl`.
 

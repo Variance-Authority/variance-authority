@@ -6,26 +6,38 @@
 // compass: variance-authority.reach.relations
 
 use crate::compact::Layer;
+use crate::help_declared::DeclaredName;
 use crate::help_origin::Parsed;
 use crate::help_unpublished::Unpublished;
 
-/// How the declaration `held` exports is exported to JavaScript, as `through`
-/// what and under which `name`; none when no binding exports it.
+/// The exports to JavaScript of what one name declares, each `through` what
+/// and under which name: one per declaration, and two where a `cfg` writes the
+/// item twice under two names.
 pub(crate) struct ToJavaScript<'a> {
-    through: &'a str,
-    name: &'a str,
+    exports: Vec<(&'a str, &'a str)>,
 }
 
 impl<'a> ToJavaScript<'a> {
-    pub(crate) fn of(layers: &'a [Layer<'a>], held: &Unpublished<'_>) -> Option<Self> {
-        let parsed = Parsed::of(layers, &held.key.at)?;
-        let (through, name) = parsed.js_export(parsed.declares(&held.key.named, Some(held.line))?)?;
-        Some(Self { through, name })
+    pub(crate) fn of(layers: &'a [Layer<'a>], held: &[&Unpublished<'_>]) -> Option<Self> {
+        let mut exports = Vec::new();
+        for held in held {
+            let Some(export) = exported(layers, &held.key.at, &held.key.named, held.line) else { continue };
+            if !exports.contains(&export) { exports.push(export) }
+        }
+        (!exports.is_empty()).then_some(Self { exports })
+    }
+
+    /// The same for a declaration Rust does not export, which a binding may
+    /// still export; none for one inside a function or of a member.
+    pub(crate) fn of_kept(layers: &'a [Layer<'a>], held: &DeclaredName) -> Option<Self> {
+        if held.holder_line.is_some() || held.on.is_some() { return None }
+        Some(Self { exports: vec![exported(layers, &held.at, &held.name, held.line)?] })
     }
 
     /// The words that follow the item's name: `exported to JavaScript through napi as …`.
     pub(crate) fn words(&self) -> String {
-        format!("exported to JavaScript through {} as `{}`", self.through, self.name)
+        let named: Vec<_> = self.exports.iter().map(|(through, name)| format!("through {through} as `{name}`")).collect();
+        format!("exported to JavaScript {}", named.join(" and "))
     }
 
     /// The line an answer about `item` adds.
@@ -34,8 +46,18 @@ impl<'a> ToJavaScript<'a> {
     }
 }
 
+fn exported<'a>(layers: &'a [Layer<'a>], at: &str, named: &str, line: u32) -> Option<(&'a str, &'a str)> {
+    let parsed = Parsed::of(layers, at)?;
+    parsed.js_export(parsed.declares(named, Some(line))?)
+}
+
 /// Who imports an item nothing read here imports: no Rust file, for one
-/// JavaScript may call.
-pub(crate) fn no_importer(to_javascript: Option<&ToJavaScript<'_>>) -> &'static str {
-    if to_javascript.is_some() { "no Rust file in this workspace imports it" } else { "nothing in this workspace imports it" }
+/// JavaScript may call. `opens`: the words open a sentence.
+pub(crate) fn no_importer(to_javascript: Option<&ToJavaScript<'_>>, opens: bool) -> &'static str {
+    match (to_javascript.is_some(), opens) {
+        (true, true) => "No Rust file in this workspace imports it",
+        (true, false) => "no Rust file in this workspace imports it",
+        (false, true) => "Nothing in this workspace imports it",
+        (false, false) => "nothing in this workspace imports it",
+    }
 }
