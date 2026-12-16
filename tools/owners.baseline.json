@@ -430,6 +430,11 @@
     "count": 1
   },
   {
+    "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/capture-after.ts",
+    "count": 1
+  },
+  {
     "idiom": "timer",
     "at": "packages/sense/src/test-selection/case-breaks.cts",
     "count": 1
