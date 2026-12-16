@@ -36,12 +36,7 @@ This is what `oracle-gaps` reported, reduced to three of its mutants:
 
 Eight oracle files are responsible for testing this source file, and none of their histories took the branch where cleanup has started. In `cleanup()` itself it reported eleven comparison gaps. For example, you could delete the line that rejects the promise a caller is waiting on, and no law would object.
 
-`variance grow`, asked about the function, put the same guard first. Its record held the 29 tests of one of those eight oracle files:
-
-```text
-state.ts:713 unwalked branch CollectionStateManager/overlayActiveTransactions
-  no case runs it
-```
+`variance grow`, asked about the function, put the same guard first. Its record held the 29 tests of one of those eight oracle files. For line 713 it printed `unwalked branch` and "no case runs it".
 
 In `cleanup()`, `variance proves` found 16 calls that could be removed without any of the same 29 tests failing. Those are fewer tests than `oracle-gaps` used, so eleven and sixteen can't be compared.
 
