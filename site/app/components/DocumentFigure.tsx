@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { Codegraph, CodeSearch, Oracles, Stryker, TraceDecay } from "./blog/code-figures";
-import { Affected, Barrel, Testmon, Trace } from "./blog/run-figures";
+import { Counters, Mutants, Restart, SlowMotion } from "./blog/run-figures";
+import { Fingerprints, NameMatch, Trigrams } from "./blog/word-figures";
 import Attribution from "./Attribution";
 import BetterTests from "./BetterTests";
 import DiffReport from "./DiffReport";
@@ -58,24 +58,20 @@ const CAPTIONS: Record<string, string> = {
     "One decision is one mark, however many regions the run records for it. An arm that entered is lit, and the line that fell through is dashed.",
   "test-stories":
     "One test, drawn twice. File by file, with the code its journey says it ran marked, you still have to work out the order. As a test story, the same code is numbered in the order the test ran it: steps 3 to 5 run twice, and the branch at line 14 never runs.",
-  codegraph:
-    "The graph connects 160 test files to the method. In the recorded run, 68 of them ran it.",
-  tracedecay:
-    "Deleting the line changes what the record answers. The fact stays as it was until somebody rates or edits it.",
-  "code-search":
-    "A search that ranks words has little to rank when the question and the file share almost none.",
-  "tanstack-oracles":
-    "The reported branch is the dashed one. Taking it was not enough: the bug needed one more step, a restart.",
-  "affected-tests":
-    "Two functions in one file. An edit to either affects the same projects, and very different numbers of unit test files.",
-  stryker:
-    "A mutation score describes the code that exists. The bug was a condition that did not.",
-  "pytest-testmon":
-    "testmon selects tests one by one. Variance Authority named two whole test files, with 118 tests, for the same edit.",
-  "vitest-changed":
-    "Through a barrel, a test that needs one module is connected to all of them.",
-  "playwright-trace":
-    "The card, the markup and the URL are the same. The response is not.",
+  "one-wrong-letter":
+    "One lost letter spoils the dashed pieces. The others are enough to rule out 1,174 files without reading them.",
+  "loaded-or-ran":
+    "The test loads both files, because both are behind index.js. The counters say that it ran one.",
+  "what-counts-as-a-change":
+    "Python throws away a comment when it reads the code, and keeps a docstring.",
+  "the-missing-line":
+    "A mutant is made from a line that exists. The bug was a condition that did not.",
+  "one-more-step":
+    "The rows on the screen after each step. Two steps visit both sides of the guard, and the bug needs four.",
+  "who-calls-this":
+    "All three variables hold the same doorbell. Only their names are different.",
+  "passes-without-the-code":
+    "The mutation writes down that it is paused, and looks again after the network is back. It never sleeps.",
 };
 
 function Figure({ children, caption }: { children: ReactNode; caption: string }) {
@@ -200,75 +196,59 @@ export default function DocumentFigure({ slug }: { slug: string }) {
           <EverywhereAtOnce />
         </Figure>
       );
-    case "codegraph":
+    case "one-wrong-letter":
       return (
-        <Figure caption={CAPTIONS.codegraph!}>
+        <Figure caption={CAPTIONS["one-wrong-letter"]!}>
           <div>
-            <Codegraph />
+            <Trigrams />
           </div>
         </Figure>
       );
-    case "tracedecay":
+    case "loaded-or-ran":
       return (
-        <Figure caption={CAPTIONS.tracedecay!}>
+        <Figure caption={CAPTIONS["loaded-or-ran"]!}>
           <div>
-            <TraceDecay />
+            <Counters />
           </div>
         </Figure>
       );
-    case "code-search":
+    case "what-counts-as-a-change":
       return (
-        <Figure caption={CAPTIONS["code-search"]!}>
+        <Figure caption={CAPTIONS["what-counts-as-a-change"]!}>
           <div>
-            <CodeSearch />
+            <Fingerprints />
           </div>
         </Figure>
       );
-    case "tanstack-oracles":
+    case "the-missing-line":
       return (
-        <Figure caption={CAPTIONS["tanstack-oracles"]!}>
+        <Figure caption={CAPTIONS["the-missing-line"]!}>
           <div>
-            <Oracles />
+            <Mutants />
           </div>
         </Figure>
       );
-    case "affected-tests":
+    case "one-more-step":
       return (
-        <Figure caption={CAPTIONS["affected-tests"]!}>
+        <Figure caption={CAPTIONS["one-more-step"]!}>
           <div>
-            <Affected />
+            <Restart />
           </div>
         </Figure>
       );
-    case "stryker":
+    case "who-calls-this":
       return (
-        <Figure caption={CAPTIONS.stryker!}>
+        <Figure caption={CAPTIONS["who-calls-this"]!}>
           <div>
-            <Stryker />
+            <NameMatch />
           </div>
         </Figure>
       );
-    case "pytest-testmon":
+    case "passes-without-the-code":
       return (
-        <Figure caption={CAPTIONS["pytest-testmon"]!}>
+        <Figure caption={CAPTIONS["passes-without-the-code"]!}>
           <div>
-            <Testmon />
-          </div>
-        </Figure>
-      );
-    case "vitest-changed":
-      return (
-        <Figure caption={CAPTIONS["vitest-changed"]!}>
-          <div>
-            <Barrel />
-          </div>
-        </Figure>
-      );
-    case "playwright-trace":
-      return (
-        <Figure caption={CAPTIONS["playwright-trace"]!}>
-          <div>
-            <Trace />
+            <SlowMotion />
           </div>
         </Figure>
       );

@@ -149,12 +149,14 @@ It **must not**:
   used to be, now does. The reader is meeting this for the first time; there is
   no *before* in their world.
 
-A post in `docs/blog/` reports runs its author made, so it names the date and
-the versions, and the machine when it gives a time, and it may say what was
-tried and what came out wrong. It compares Variance Authority with other tools
-on one target and is fair to them: it runs every tool it compares, links each
-one where it is first named, and says what that tool does better. A tool nobody
-ran is not compared. The rest of this list applies to it too.
+A post in `docs/blog/` is a lesson: one puzzle an engineer meets, the mechanism
+that explains it taken step by step on a small example, where that mechanism
+stops working, and something to try without our product. A tool is there to show
+the mechanism and is never the subject, ours included. The post reports runs its
+author made, so it names the date and the versions, and the machine when it
+gives a time, and it may say what was tried and what came out wrong. It links
+each tool where it is first named, and says nothing of how a tool behaved that
+nobody ran. The rest of this list applies to it too.
 
 It **may**: state what the thing is, how it is measured, what a number is, what
 the product refuses to conclude, and what it cannot reach — all in the present.

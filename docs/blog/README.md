@@ -1,26 +1,19 @@
 # Blog
 
-Comparisons with tools that answer a neighbouring question. Each post runs our tool, [Variance Authority](../README.md), and at least one other on the same target, and explains why the answers differ. Variance Authority records which tests ran which code.
+Small puzzles from everyday programming, each taken apart to see how it works inside. Every post starts with something that looks wrong, goes through the mechanism one step at a time, and ends with where that mechanism fails and something to try in your own code.
 
-We are not neutral, so we hold ourselves to four rules:
+We build [Variance Authority](../README.md), which records what each test runs, and we meet these puzzles there. You don't need it to read the posts or to try what they suggest. To open a mechanism we run the tools that use it, ours among them, and say what each one did, including the times when ours did worse.
 
-- **We run every tool we compare**, at a version we name. The code is public, and a post says when part of its setup is not.
-- **One target is an example, not a benchmark.** A number explains what happened on that target. It does not rank two tools.
-- **Every post names something the other tool does better.**
-- **Every post ends with how it was run** and what we did not check.
+| The puzzle | What is inside |
+| --- | --- |
+| [How can a search find a word you spelled wrong?](one-wrong-letter.md) | Pieces of three letters, and a list that can only say no |
+| [Why does one edit run 145 test files?](loaded-or-ran.md) | Imports, and a counter in every function |
+| [You edited a comment. Did the code change?](what-counts-as-a-change.md) | Fingerprints of text, and of what the text means |
+| [How can every line be tested, and the bug still be there?](the-missing-line.md) | Breaking code on purpose, and inputs that nobody chose |
+| [The tests visit every branch. Where can a bug hide?](one-more-step.md) | The order of steps, and random walks |
+| [How does a tool know which `ring` you meant?](who-calls-this.md) | Following types, and guessing by names |
+| [Why does this test pass with the code deleted?](passes-without-the-code.md) | The gap at an `await`, in slow motion |
 
-One target, the changing image, is a small example we wrote, and another is our own repository. The rest is code by other people. We made most of the edits that the posts test.
+Every post says when it was run, on which version, and what we did not check. A number in a post explains what happened on one project. It does not rank tools.
 
-| Post | Compared with | The target |
-| --- | --- | --- |
-| [A call graph and a test record give different answers](codegraph.md) | [codegraph](https://github.com/colbymchenry/codegraph) | One method in TanStack Query that is called through a list |
-| [What an agent remembers after the code changes](tracedecay.md) | [TraceDecay](https://github.com/ScriptedAlchemy/tracedecay) | A stored fact about how a paused mutation resumes |
-| [Five searches for code you cannot name](code-search.md) | [ripgrep](https://github.com/BurntSushi/ripgrep), [ast-grep](https://ast-grep.github.io), [codegraph](https://github.com/colbymchenry/codegraph), [TraceDecay](https://github.com/ScriptedAlchemy/tracedecay) | The file that notices when you come back to a tab |
-| [The branch that no generated history took](tanstack-oracles.md) | [TanStack Oracles](https://github.com/TanStack/oracles) | A condition in TanStack DB that did not cover one case |
-| [Two edits in one file: 33 test files or 1,057](affected-tests.md) | [Nx](https://nx.dev), [Turborepo](https://turborepo.dev) | Two functions in one file that nearly all of our repository depends on |
-| [A perfect mutation score, and the bug it missed](stryker.md) | [StrykerJS](https://stryker-mutator.io) | A 13-line object comparison |
-| [Two ways to keep a test record in Python](pytest-testmon.md) | [pytest-testmon](https://testmon.org) | Seven small edits to itsdangerous |
-| [What `vitest --changed` does at a barrel file](vitest-changed.md) | [Vitest](https://vitest.dev) | Edits to files that `index.ts` exports |
-| [Why did this image change when nobody changed it?](playwright-trace.md) | [Playwright trace viewer](https://playwright.dev/docs/trace-viewer) | An image URL that returns different bytes on each read |
-
-For a feature-by-feature view instead of a story, read the [comparison page](../comparison.md).
+For a feature-by-feature view, read the [comparison page](../comparison.md).
