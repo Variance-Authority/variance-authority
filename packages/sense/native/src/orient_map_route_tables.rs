@@ -12,23 +12,24 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use napi_derive::napi;
 use rayon::prelude::*;
 
 use crate::compact::Layer;
-use crate::orient_map_read::ByPath;
+use crate::help_origin::Parsed;
+use crate::orient_map_read::{ByPath, Request};
 use crate::orient_map_roles::Role;
 use crate::orient_map_routes::{applied, Convention, OrientRoute};
 use crate::orient_map_state::State;
+use crate::orient_map_tables::{package_of, Context};
 use crate::package_owners::Package;
-use crate::route_declarations::{declared, string_at, Declared, Page, Routers, Source, Written, REACT, TANSTACK};
+use crate::route_declarations::{declared, lazy_at, string_at, Declared, FileRoute, Page, Rendered, Router, Source, Written, REACT, TANSTACK};
 
-const CONVENTIONS: &[Convention] = &[
-    Convention { name: "react-router", title: "React Router", when: &REACT },
-    Convention { name: "tanstack-router", title: "TanStack Router", when: &TANSTACK },
-];
+const REACT_ROUTER: Convention = Convention { name: "react-router", title: "React Router", when: REACT.packages };
+const TANSTACK_ROUTER: Convention = Convention { name: "tanstack-router", title: "TanStack Router", when: TANSTACK.packages };
+const CONVENTIONS: &[Convention] = &[REACT_ROUTER, TANSTACK_ROUTER];
 
 /// A route a module declares whose address or page did not read.
 #[napi(object)]
@@ -58,17 +59,18 @@ pub(crate) fn tables(root: &str, index: &str, state: &State, off: &[String]) -> 
     let segments: Vec<&[u8]> = chain.segments.iter().map(|segment| &segment[..]).collect();
     let layers = crate::compact::opened(&segments, "segment")?;
     let (graph, by_path) = (&state.graph, ByPath::new());
+    let context = crate::orient_map_read::context(&graph.paths, &[], &[], &state.manifests);
     let read: Vec<Tables> = (0..graph.paths.len())
         .into_par_iter()
         .filter_map(|at| {
             let read = applied.get(graph.owner[at] as usize).filter(|read| !read.is_empty())?;
-            let on = |title: &Convention| read.iter().any(|one| one.name == title.name);
+            let routers: Vec<&Router> = [(&REACT_ROUTER, &REACT), (&TANSTACK_ROUTER, &TANSTACK)].into_iter().filter(|(one, _)| read.iter().any(|on| on.name == one.name)).map(|(_, router)| router).collect();
             let path = graph.paths[at].as_str();
             // A router a test builds serves no page of the application.
             if by_path.surely(path) || matches!(graph.roles.role[at], Role::Test | Role::Support) {
                 return None;
             }
-            module(root, &layers, path, (graph.owner[at], &state.manifests[graph.owner[at] as usize]), Routers { react: on(&CONVENTIONS[0]), tanstack: on(&CONVENTIONS[1]) })
+            module(root, &layers, path, graph.owner[at], &context, &state.manifests, &routers)
         })
         .collect();
     let mut into = Tables::default();
@@ -82,18 +84,27 @@ pub(crate) fn tables(root: &str, index: &str, state: &State, off: &[String]) -> 
     Ok(into)
 }
 
-/// What `path` declares; `None` when it imports no router of `routers`.
-fn module(root: &str, layers: &[Layer], path: &str, (owner, package): (u32, &Package), routers: Routers) -> Option<Tables> {
+/// What `path` declares; `None` when it imports no name of `routers` that makes routes.
+fn module(root: &str, layers: &[Layer], path: &str, owner: u32, context: &Context, manifests: &[Package], routers: &[&Router]) -> Option<Tables> {
     let file = crate::orient_map_read::file(layers, path, owner)?;
-    let router = |name: &str| (routers.react && REACT.contains(&name)) || (routers.tanstack && TANSTACK.contains(&name));
-    if !file.requests.iter().any(|request| request.value.is_some_and(router)) {
+    let declares = |request: &Request| request.kind != "type" && request.value.is_some_and(|value| routers.iter().any(|router| router.declares(value, &request.names)));
+    if !file.requests.iter().any(declares) {
         return None;
     }
     let mut into = Tables::default();
     match text(root, layers, path).and_then(|source| declared(path, &source, routers)) {
         Ok(found) => {
-            let targets = file.requests.iter().filter_map(|request| Some((request.value?, request.to))).collect();
-            Join { root, layers, path, package, targets }.join(found, &mut into);
+            // A type and a value taken by one specifier are two requests: one
+            // that resolved answers for both, the value's first.
+            let mut targets: HashMap<&str, &str> = HashMap::new();
+            for types in [false, true] {
+                for request in file.requests.iter().filter(|request| (request.kind == "type") == types) {
+                    if let (Some(value), Some(to)) = (request.value, request.to) {
+                        targets.entry(value).or_insert(to);
+                    }
+                }
+            }
+            Join { root, layers, path, package: &manifests[owner as usize], context, targets }.join(found, &mut into);
         }
         Err(why) => into.unread.push(OrientUnreadRoute { path: path.to_owned(), line: 1, address: None, why }),
     }
@@ -103,7 +114,15 @@ fn module(root: &str, layers: &[Layer], path: &str, (owner, package): (u32, &Pac
 /// The text of `file`, when it is the one the index read.
 fn text(root: &str, layers: &[Layer], file: &str) -> Result<String, String> {
     let digest = crate::chain_lookup::record(layers, file).and_then(|(_, (layer, row))| layers[layer].stored.optional(layers[layer].records.digest.at(row)));
-    crate::help::help_uses_answer::consumer::checked_source(root, file, digest).map_err(|_| format!("{file} is not the text the index read: run `variance index`"))
+    crate::parse_origin::checked_source(root, file, digest).map_err(|_| format!("{file} is not the text the index read: run `variance index`"))
+}
+
+/// Where a component comes from.
+enum Came {
+    /// A file of the checkout.
+    File(String),
+    /// A package that is installed, not written here.
+    Installed(String),
 }
 
 struct Join<'a> {
@@ -112,8 +131,9 @@ struct Join<'a> {
     path: &'a str,
     /// The package the module is in.
     package: &'a Package,
-    /// Each specifier the module writes, and the file it resolved to.
-    targets: HashMap<&'a str, Option<&'a str>>,
+    context: &'a Context<'a>,
+    /// Each specifier the module writes that resolved, and the file it did to.
+    targets: HashMap<&'a str, &'a str>,
 }
 
 impl Join<'_> {
@@ -143,7 +163,7 @@ impl Join<'_> {
                 (Ok(_), Page::Unread(why)) => unread(shown, why.clone()),
                 (Ok(_), Page::Renders(components)) => match self.page(components) {
                     Ok(page) => {
-                        let route = self.route(shown.unwrap_or_default(), page, &CONVENTIONS[0], entry.line);
+                        let route = self.route(shown.unwrap_or_default(), page, &REACT_ROUTER, entry.line);
                         if !into.routes.contains(&route) {
                             into.routes.push(route);
                         }
@@ -153,11 +173,13 @@ impl Join<'_> {
             }
             addresses.push(address);
         }
-        for (line, id) in found.files {
-            match id.and_then(|id| file_route(&id)) {
-                Ok(Some(address)) => into.routes.push(self.route(address, self.path.to_owned(), &CONVENTIONS[1], line)),
-                Ok(None) => {}
-                Err(why) => into.unread.push(OrientUnreadRoute { path: self.path.to_owned(), line, address: None, why }),
+        for FileRoute { line, id, page } in found.files {
+            let mut unread = |address, why| into.unread.push(OrientUnreadRoute { path: self.path.to_owned(), line, address, why });
+            match (id.and_then(|id| file_route(&id)), page) {
+                (Ok(Some(address)), Ok(())) => into.routes.push(self.route(address, self.path.to_owned(), &TANSTACK_ROUTER, line)),
+                (Ok(Some(address)), Err(why)) => unread(Some(address), why),
+                (Ok(None), _) => {}
+                (Err(why), _) => unread(None, why),
             }
         }
     }
@@ -183,7 +205,7 @@ impl Join<'_> {
             _ => (name, members),
         };
         let said = std::iter::once(name).chain(members.iter().map(String::as_str)).collect::<Vec<_>>().join(".");
-        let Some(target) = self.targets.get(specifier).copied().flatten() else {
+        let Some(target) = self.targets.get(specifier).copied() else {
             return Err(format!("`{said}` is imported from `{specifier}`, which resolved to no file"));
         };
         let Some(declaration) = crate::help_origin::declaration_exported(self.layers, target, name) else {
@@ -193,37 +215,85 @@ impl Join<'_> {
             return Err(format!("`{said}` is declared in {}, more than one import away", declaration.at));
         }
         let source = text(self.root, self.layers, target)?;
-        string_at(target, &source, &declaration.name, members).ok_or_else(|| format!("`{said}` is not written as a string in {target}"))
+        string_at(target, &source, &declaration.name, members).ok_or_else(|| format!("`{said}` is not followed to a string in {target}"))
     }
 
+    /// Whether `specifier`, which resolved to no file, names a package the
+    /// manifest declares and this checkout does not hold: one it holds is its
+    /// own code, left unresolved.
     fn installed(&self, specifier: &str) -> bool {
-        let name = crate::specifier::package_of(specifier, &HashSet::new());
-        self.package.depends.iter().chain(&self.package.develops).any(|one| Some(one.as_str()) == name)
+        let name = package_of(specifier);
+        !self.context.named.contains_key(name) && self.package.depends.iter().chain(&self.package.develops).any(|one| one == name)
     }
 
-    /// The one file of the checkout among those `components` come from: a
-    /// component of a package the manifest declares, such as `Suspense`, is
-    /// around the page, and any other import that did not resolve may be it.
-    fn page(&self, components: &[(String, Source)]) -> Result<String, String> {
-        let (mut here, mut away): (Vec<(&str, String)>, Vec<String>) = (Vec::new(), Vec::new());
-        for (called, source) in components {
-            match source {
-                Source::Here => here.push((called, self.path.to_owned())),
-                Source::Import { specifier, name } => match self.targets.get(specifier.as_str()).copied().flatten() {
-                    Some(target) => {
-                        let declared = Some(name).filter(|name| *name != "*").and_then(|name| crate::help_origin::declaration_exported(self.layers, target, name));
-                        here.push((called, declared.map_or_else(|| target.to_owned(), |one| one.at)));
-                    }
-                    None if self.installed(specifier) => away.push(format!("`{called}` of `{specifier}`")),
-                    None => return Err(format!("`{specifier}`, which it renders, resolved to no file")),
-                },
+    /// Where the component `source` is written.
+    fn came(&self, source: &Source) -> Result<Came, String> {
+        let (specifier, name) = match source {
+            Source::Here => return Ok(Came::File(self.path.to_owned())),
+            Source::Import { specifier, name } => (specifier, Some(name)),
+            Source::Module { specifier } => (specifier, None),
+        };
+        match self.targets.get(specifier.as_str()).copied() {
+            Some(target) if target.starts_with("node_modules/") || target.contains("/node_modules/") => Ok(Came::Installed(specifier.clone())),
+            Some(target) => name.map_or_else(|| self.handed(target), |name| self.declaring(target, name)).map(Came::File),
+            None if self.installed(specifier) => Ok(Came::Installed(specifier.clone())),
+            None => Err(format!("`{specifier}`, which it renders, resolved to no file")),
+        }
+    }
+
+    /// The file that declares the component `target` exports as `name`.
+    fn declaring(&self, target: &str, name: &str) -> Result<String, String> {
+        // An export that is an expression, `export default memo(Page)`, has no
+        // declaration to lead to, and is written in the file that exports it.
+        let own = || Parsed::of(self.layers, target).is_some_and(|parsed| parsed.exports().any(|one| one.exported == Some(name) && one.from.is_none() && one.local.is_none()));
+        let (at, declared) = match crate::help_origin::declaration_exported(self.layers, target, name) {
+            Some(one) => (one.at, one.name),
+            None if own() => (target.to_owned(), name.to_owned()),
+            None => return Err(format!("`{name}` is not followed to a component in {target}")),
+        };
+        let loads = crate::orient_map_read::file(self.layers, &at, 0).is_some_and(|file| file.requests.iter().any(|request| request.kind == "dynamic"));
+        if loads && lazy_at(&at, &text(self.root, self.layers, &at)?, &declared)? {
+            return Err(format!("`{declared}` is loaded lazily in {at}, which is not followed"));
+        }
+        Ok(at)
+    }
+
+    /// `target`, loaded and handed to a function: the page, unless it passes on
+    /// what other files declare, which leaves open whose component is taken.
+    fn handed(&self, target: &str) -> Result<String, String> {
+        let passes = crate::orient_map_read::file(self.layers, target, 0).is_none_or(|file| file.requests.iter().any(|request| request.republishes))
+            || ["default", "Component"].iter().any(|name| crate::help_origin::declaration_exported(self.layers, target, name).is_some_and(|one| one.at != target));
+        if passes { Err(format!("which component it takes from {target} is not followed")) } else { Ok(target.to_owned()) }
+    }
+
+    /// The file of the one component of the checkout an entry renders. One of an
+    /// installed package, such as `Suspense`, may stand around it; anywhere else
+    /// it may be the page itself.
+    fn page(&self, renders: &[Rendered]) -> Result<String, String> {
+        let (mut here, mut away): (Vec<(usize, String)>, Vec<(usize, String)>) = (Vec::new(), Vec::new());
+        for (at, one) in renders.iter().enumerate() {
+            match self.came(&one.source)? {
+                Came::File(path) => here.push((at, path)),
+                Came::Installed(specifier) => away.push((at, format!("`{}` of `{specifier}`", one.called))),
             }
         }
-        match &here[..] {
-            [(_, page)] => Ok(page.clone()),
-            [] if away.is_empty() => Err("its `element` renders no component".to_owned()),
-            [] => Err(format!("it renders only {}", away.join(" and "))),
-            several => Err(format!("it renders {}, and which of them is the page is not written", several.iter().map(|(called, _)| format!("`{called}`")).collect::<Vec<_>>().join(" and "))),
+        // One component written twice is one page.
+        here.dedup_by(|b, a| renders[a.0].source == renders[b.0].source);
+        let open = "and which of them is the page is not written";
+        let [(at, page)] = &here[..] else {
+            let said = |list: Vec<String>| list.join(" and ");
+            return Err(match (&here[..], &away[..]) {
+                ([], []) => "its `element` renders no component".to_owned(),
+                ([], _) => format!("it renders only {}", said(away.into_iter().map(|(_, one)| one).collect())),
+                _ => format!("it renders {}, {open}", said(here.iter().map(|(at, _)| format!("`{}`", renders[*at].called)).collect())),
+            });
+        };
+        match away.iter().find(|(around, _)| !renders[*at].within.contains(around)) {
+            None => Ok(page.clone()),
+            Some((other, said)) => {
+                let place = if renders[*other].within.contains(at) { "inside" } else { "beside" };
+                Err(format!("it renders {said} {place} `{}`, {open}", renders[*at].called))
+            }
         }
     }
 }

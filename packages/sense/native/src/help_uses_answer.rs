@@ -25,7 +25,7 @@ use crate::order::code_unit;
 use crate::package_owners::Ownership;
 
 #[path = "help_uses_consumer.rs"]
-pub(crate) mod consumer;
+mod consumer;
 #[path = "help_uses_exported.rs"]
 mod exported;
 #[path = "help_uses_kept.rs"]

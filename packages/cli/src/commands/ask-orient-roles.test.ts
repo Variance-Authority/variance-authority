@@ -231,7 +231,7 @@ Routes, read from the React Router route table (\`conventions\` in the root conf
 
 Not read from a route table:
 - src/router.tsx:13: its path is built by a call
-- src/router.tsx:16: \`paths.built.path\` is not written as a string in src/paths.ts
+- src/router.tsx:16: \`paths.built.path\` is not followed to a string in src/paths.ts
 `);
 
     repository({ ...admin, 'variance.config.json': JSON.stringify({ conventions: { 'react-router': false } }) });
@@ -280,8 +280,8 @@ Not read from a route table:
   it('names the file of each TanStack Router route with the address its route id gives', async () => {
     repository({
       'package.json': JSON.stringify({ name: '@t/desk', private: true, dependencies: { '@tanstack/react-router': '1.0.0' } }),
-      'src/routes/_signed/route.tsx': "import { createFileRoute } from '@tanstack/react-router';\nexport const Route = createFileRoute('/_signed')({});\n",
-      'src/routes/_signed/tickets.$id.tsx': "import { createFileRoute } from '@tanstack/react-router';\n\nexport const Route = createFileRoute('/_signed/tickets/$id')({});\n",
+      'src/routes/_signed/route.tsx': "import { createFileRoute } from '@tanstack/react-router';\nexport const Route = createFileRoute('/_signed')({ component: () => null });\n",
+      'src/routes/_signed/tickets.$id.tsx': "import { createFileRoute } from '@tanstack/react-router';\n\nexport const Route = createFileRoute('/_signed/tickets/$id')({ component: () => null });\n",
       'src/extra.tsx': "import { createRoute } from '@tanstack/react-router';\nexport const extra = createRoute({ path: '/extra' });\n",
     });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
@@ -292,5 +292,73 @@ Routes, read from the TanStack Router route table (\`conventions\` in the root c
 Not read from a route table:
 - src/extra.tsx:2: \`createRoute\` takes its parent from code
 `);
+  });
+
+  it('names a file as a page only where what is written says so, and lists every other entry with why', async () => {
+    const routes = (head: string, entries: readonly string[]): string =>
+      `import { createBrowserRouter } from 'react-router';\n${head}\ncreateBrowserRouter([\n${entries.map((entry) => `{ ${entry} },\n`).join('')}]);\n`;
+    repository({
+      'package.json': JSON.stringify({ name: '@t/web', private: true, dependencies: { react: '19.0.0', 'react-router': '7.0.0', '@tanstack/react-router': '1.0.0', charts: '1.0.0', '@t/ui': '1.0.0' } }),
+      'ui/package.json': JSON.stringify({ name: '@t/ui', main: './dist/index.js' }),
+      'ui/src/index.ts': 'export const Dash = () => null;\n',
+      'src/home.tsx': 'export const Home = () => null;\n',
+      'src/made.tsx': "import { memo } from 'react';\nimport { Home } from './home.js';\nexport default memo(Home);\n",
+      'src/guard.tsx': 'export const Guard = () => null;\nexport type Kind = string;\n',
+      'src/people.tsx': 'export const Team = () => null;\nexport const Users = () => null;\n',
+      'src/people/index.ts': "export { Team, Users } from '../people.js';\n",
+      'src/later.ts': "import { lazy } from 'react';\nexport const Later = lazy(() => import('./home.js'));\n",
+      'src/a-elements.tsx': routes("import { Suspense } from 'react'; import { Chart } from 'charts'; import { Dash } from '@t/ui'; import { Guard } from './guard.js'; import type { Kind } from './guard.js'; import { Home } from './home.js'; import Made from './made.js';", [
+        "path: 'workspace', element: <Guard><Dash /></Guard>",
+        "path: 'inside', element: <Guard><Chart /></Guard>",
+        "path: 'prop', element: <Guard page={<Home />} />",
+        "path: 'around', element: <Suspense fallback={<Guard />}><Home /></Suspense>",
+        "path: 'made', element: <Made />",
+      ]),
+      'src/b-made.tsx': routes("import { lazy, memo } from 'react'; import * as People from './people/index.js'; import { Home } from './home.js'; import { Later } from './later.js'; const Safe = memo(Home); const { Team } = People; const Own = () => { void import('./home.js'); return null; }; const Lazy = lazy(() => import('./people/index.js').then((m) => ({ default: m.Team })));", [
+        "path: 'wrapped', Component: Safe",
+        "path: 'taken', element: <Team />",
+        "path: 'own', element: <Own />",
+        "path: 'member', element: <People.Users />",
+        "path: 'lazy', element: <Lazy />",
+        "path: 'elsewhere', element: <Later />",
+      ]),
+      'src/c-lazy.tsx': routes("import { convert } from './convert.js';", [
+        "path: 'awaited', lazy: async () => { const { Users } = await import('./people/index.js'); return { Component: Users }; }",
+        "path: 'handed', lazy: () => import('./people/index.js').then(convert)",
+      ]),
+      'src/d-reasons.tsx': routes("const more = [{ path: 'x' }]; enum Paths { Home = '/' }", ['path: Paths.Home', 'path: `/a${more.length}`']).replace('[\n{', '[\n...more,\n{'),
+      'src/e-passed.tsx': "import { createBrowserRouter } from 'react-router';\nimport { make } from './convert.js';\nmake(createBrowserRouter);\n",
+      'src/f-jsx.tsx': "import { Route, Routes } from 'react-router';\nexport const App = () => <Routes><Route path=\"/\" /></Routes>;\n",
+      'src/g-namespace.tsx': "import * as RR from 'react-router';\n\nRR.createBrowserRouter([]);\n",
+      'src/h-hook.tsx': "import { useNavigate } from 'react-router';\nexport const go = useNavigate;\n",
+      'src/convert.ts': 'export const convert = (m: unknown) => m;\nexport const make = convert;\n',
+      'src/routes/api.ts': "import { createFileRoute } from '@tanstack/react-router';\nexport const Route = createFileRoute('/api')({ server: { handlers: {} } });\n",
+      'src/routes/posts.lazy.tsx': "import { createLazyRoute } from '@tanstack/react-router';\nexport const Route = createLazyRoute('/posts')({ component: () => null });\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const { out } = await run(['ask', 'orient', '--roles', '.']);
+    expect(out.slice(out.indexOf('\nRoutes, read from'), out.indexOf('\nLoose ends')).split('\n').filter((line) => line.startsWith('- '))).toEqual([
+      '- /around (page): src/home.tsx, declared at src/a-elements.tsx:7',
+      '- /awaited (page): src/people.tsx, declared at src/c-lazy.tsx:4',
+      '- /lazy (page): src/people.tsx, declared at src/b-made.tsx:8',
+      '- /made (page): src/made.tsx, declared at src/a-elements.tsx:8',
+      '- /member (page): src/people.tsx, declared at src/b-made.tsx:7',
+      '- /own (page): src/b-made.tsx, declared at src/b-made.tsx:6',
+      '- src/a-elements.tsx:4: /workspace, `@t/ui`, which it renders, resolved to no file',
+      '- src/a-elements.tsx:5: /inside, it renders `Chart` of `charts` inside `Guard`, and which of them is the page is not written',
+      '- src/a-elements.tsx:6: /prop, it gives `Guard` a component in `page`, and which of them is the page is not written',
+      '- src/b-made.tsx:4: /wrapped, `Safe`, which it renders, is not followed to a component',
+      '- src/b-made.tsx:5: /taken, `Team`, which it renders, is not followed to a component',
+      '- src/b-made.tsx:9: /elsewhere, `Later` is loaded lazily in src/later.ts, which is not followed',
+      '- src/c-lazy.tsx:5: /handed, which component it takes from src/people/index.ts is not followed',
+      '- src/d-reasons.tsx:4: it is a spread, which is not followed',
+      '- src/d-reasons.tsx:5: `Paths.Home` is neither imported nor a `const` of this file',
+      '- src/d-reasons.tsx:6: its path is a template with an expression in it',
+      '- src/e-passed.tsx:3: `createBrowserRouter` is passed on, not called',
+      '- src/f-jsx.tsx:2: its routes are written as `<Route>` elements, which are not read',
+      '- src/g-namespace.tsx:3: `RR.createBrowserRouter` is called off the whole package, which is not followed',
+      '- src/routes/api.ts:2: /api, it has no `component`, so this file is not its page',
+      '- src/routes/posts.lazy.tsx:2: `createLazyRoute` completes a route declared elsewhere, which is not followed',
+    ]);
   });
 });
