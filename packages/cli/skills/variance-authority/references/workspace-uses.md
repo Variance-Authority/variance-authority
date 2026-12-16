@@ -28,12 +28,60 @@ the workspace, add no line.
 
 A Rust item that `#[napi]` or `#[wasm_bindgen]` exports to JavaScript is called
 through the built addon or module, which no import shows. The answer gives the
-name JavaScript reads it by, and counts Rust files alone:
+name JavaScript reads it by. For a napi function it lists the lines of the function's
+own package that use that name, after the Rust uses and apart from them:
 
 ```
-`region_guards` [function] is exported, without being published, at packages/sense/native/src/region_guards.rs:110, and no Rust file in this workspace imports it; a namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
-`region_guards` is exported to JavaScript through napi as `regionGuards`, and its JavaScript callers are not counted.
+`orient_packages` [function] is exported, without being published, at packages/sense/native/src/package_graph.rs:96, and no Rust file in this workspace imports it; a namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
+`orient_packages` is exported to JavaScript through napi as `orientPackages`.
+
+JavaScript uses in @variance-authority/sense, matched by the name `orientPackages`, which `NativeScanner` declares at packages/sense/src/native.ts:359:
+
+packages/sense/src/orient.ts:55 — passed as a string
+packages/sense/src/source-index-writers.integration.test.ts:105 — read
 ```
+
+The name has to be declared by an interface or a type of the package, as the
+type of the addon may be. A line is listed, with how it uses the name, when it
+
+- reads it off a value, `addon.orientPackages` or `addon['orientPackages']`;
+- destructures it where the source writes the type that declares it,
+  `({ orientPackages }: NativeScanner) => …`;
+- passes it as a string, `entry('orientPackages')`.
+
+Where the source writes no type, the line is matched by name alone. When
+several types of the package declare the name, the heading counts them and the
+uses of all of them are listed. Check a line before you change it.
+
+Not listed, because it is another thing's: a function that only shares the
+name, and a read the index ties to a class, to a type of another package or to
+a module that exports the name. Not listed either: a write,
+`addon.orientPackages = fake`; a test's title; a string that is no argument
+itself, as one in an array or a conditional is; and a destructure with no
+written type, `const { orientPackages } = addon`.
+
+A named import of the addon's function, `import { orientPackages } from
+'./index.js'`, is not seen, and neither is an `index.d.ts` that declares
+functions and no interface. That is the layout napi-rs generates, so there the
+answer says that no JavaScript caller was found although there are some. Search
+for the JavaScript name instead:
+`variance ask grep --query orientPackages --from <package folder>`.
+
+A file that changed since the index is named in place of its lines, with the
+command that indexes it again.
+
+Where the package has no such type or no such line, the answer says that no
+JavaScript caller was found. That does not prove the item has none: a caller
+may be in another package, or use the name in a way not listed above.
+
+When another declaration of the name is answered first, the Rust item is one
+line, which leaves its JavaScript callers uncounted. `--file` with the Rust file
+lists them.
+
+For a `#[wasm_bindgen]` item, a napi struct or enum, a napi function inside a
+namespace, and one that no named `package.json` holds, the answer says instead
+that its JavaScript callers are not counted. `--consumer` reads the imports of one
+file and lists none of these lines.
 
 The name is the one `js_name` writes, or the one the macro gives without it, and
 may be only a type there, as the one `#[napi(object)]` gives a struct is. An
@@ -111,6 +159,30 @@ Used in src/shapes/area.ts — @acme/shapes, which declares it:
 
   14
 ```
+
+An exported name that no source file imports may still be live: its own file
+may put it in a registry, and the code that reads the registry imports nothing.
+So for an export of a JavaScript or TypeScript file that no source file imports
+by name, or that only tests and stories import, a sentence under that list names
+the lines that hand it on:
+
+```
+Line 14 hands `areaOf` on as a value; calls made through that value are not counted.
+```
+
+A line hands a name on when it passes it as an argument, assigns it to a
+property, or puts it in an array or an object; a class field and a JSX attribute
+count as properties. A call, a tag `<Name />`, a comparison, `typeof`, a spread
+and an export do not. A name copied to a variable, used as a default, returned,
+placed between JSX tags or chosen by `?:`, `??`, `&&` or `||` is not followed, so an answer
+without the sentence does not prove the name unused.
+Nothing is said of an enum or of a constant written as a number, a string or
+another primitive. To find who calls the value, search for the registry's key
+with `variance ask grep`.
+
+The lines are read from the file when you ask, so an index made by an earlier
+version gives them too. When the file changed since the index, the answer says
+so in place of the sentence.
 
 The imports within the name's own package come from the source index: every
 import that resolved to the file declaring it, or to a file that passes it on

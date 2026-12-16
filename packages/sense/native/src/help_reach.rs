@@ -25,7 +25,7 @@ pub(crate) struct Reach<'a> {
 }
 
 impl<'a> Reach<'a> {
-    pub(crate) fn of(layers: &'a [crate::compact::Layer<'a>], held: &DeclaredName) -> Self {
+    pub(crate) fn of(held: &DeclaredName, to_javascript: Option<ToJavaScript<'a>>) -> Self {
         let who = match (held.holder_line, held.reach.as_deref()) {
             (Some(line), _) => match &held.holder {
                 Some(name) => Who::Holder { named: format!("`{name}`"), again: format!("`{name}`") },
@@ -38,7 +38,7 @@ impl<'a> Reach<'a> {
             (None, Some("all")) => Who::ByName("`__all__`"),
             (None, _) => Who::Unrecorded,
         };
-        Self { who, to_javascript: ToJavaScript::of_kept(layers, held) }
+        Self { who, to_javascript }
     }
 
     /// What bounds a rule of Rust's, after its verb, where JavaScript reaches the item past it.
