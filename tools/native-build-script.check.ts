@@ -118,6 +118,15 @@ describe.each(ARTIFACTS)('a worktree takes %s only when a build of its own would
     expect(build(main, {}, args)).not.toContain('not rebuilt');
   });
 
+  it('leaves a binary whose inputs were edited and committed while it compiled', () => {
+    const { main, branch, build } = fixture();
+    const crate = join(main, NATIVE);
+    const edit = `cd "${crate}" && echo edited > lib.rs && git add . && git -c user.email=test@example.invalid -c user.name=Test commit -qm edit`;
+    build(main, { DURING: edit }, args);
+    expect(existsSync(join(main, 'packages/sense/npm/linux-x64-gnu', `${artifact}.tree`))).toBe(false);
+    expect(build(branch, {}, args)).not.toContain('taken from');
+  });
+
   it('lays down its own compile when a custom build ends before the copy', () => {
     const { main, branch, command, build, holds } = fixture();
     build(main, { AFTER: `RUSTFLAGS="-C custom" ${[command(main), ...args].join(' ')}` }, args);
