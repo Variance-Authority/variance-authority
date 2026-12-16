@@ -188,7 +188,10 @@ names its own route and a layout names the pages under it. A page or handler
 whose path does not follow the convention is listed as not read. A page in a
 folder called `test` or `e2e` is named, and a file whose own name says it is a
 test (`page.test.tsx`) is not. Where
-`entrypoints` covers a page, only one it makes production is a route.
+`entrypoints` covers a page, only one it makes production is a route. A page the
+package's manifest does not start from, as beside a `"main": "server.js"`, can
+be a loose end and a route at once: the answer marks it `loaded for a route` and
+asks for it in `entrypoints` before anything is deleted.
 
 The address is what the folders say, so a rewrite or middleware that changes it
 is not seen. `pageExtensions` is not read: under it a page may be missing, or a

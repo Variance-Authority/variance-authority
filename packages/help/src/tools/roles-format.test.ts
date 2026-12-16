@@ -23,8 +23,9 @@ const ANSWER: CodeRoles = {
     { name: 'apps/web: app/**/page.jsx', from: 'config', starts: 0, files: 0 },
   ],
   loose: 2,
+  looseServed: 0,
   looseEnds: [
-    { path: 'apps/web/scripts/old.ts', folder: 'apps/web/scripts', importers: ['apps/web/scripts/a.ts', 'apps/web/scripts/b.ts', 'apps/web/scripts/c.ts', 'apps/web/scripts/d.ts'] },
+    { path: 'apps/web/scripts/old.ts', folder: 'apps/web/scripts', served: false, importers: ['apps/web/scripts/a.ts', 'apps/web/scripts/b.ts', 'apps/web/scripts/c.ts', 'apps/web/scripts/d.ts'] },
   ],
   routed: 0,
   routes: [],
@@ -67,6 +68,15 @@ describe('formatRoles', () => {
     expect(said.at(-1)).toMatch(/earlier source index/u);
   });
 
+  it('tells a page the framework loads from a file to delete', () => {
+    const looseEnds = [{ path: 'app/cart/page.tsx', folder: 'app/cart', served: true, importers: [] }];
+    const said = formatRoles({ ...ANSWER, loose: 2, looseServed: 1, looseEnds }, '').split('\n');
+    expect(said.slice(-3, -1)).toEqual([
+      'Loose ends — no root or test reaches them, but the framework loads 1 of them for a route, with all they import. Declare those in `entrypoints` of the root config, then ask again before deleting any:',
+      '- app/cart/page.tsx (in app/cart; nothing imports it; loaded for a route)',
+    ]);
+  });
+
   it('names each route with its layouts and the convention it was read from, and what did not read', () => {
     const page: CodeRoute = { address: '/search/[collection]', path: 'app/search/[collection]/page.tsx', kind: 'page', intercepts: false, layouts: ['app/layout.tsx', 'app/search/layout.tsx'], convention: 'Next.js' };
     const photo: CodeRoute = { address: '/photo', path: 'app/@modal/(.)photo/page.tsx', kind: 'page', slot: 'modal', intercepts: true, layouts: [], convention: 'Next.js' };
@@ -79,7 +89,7 @@ describe('formatRoles', () => {
       'app/search/[collection]/page.tsx: production, reached from .',
       '  route /search/[collection] (page); read from the Next.js file convention',
       'app/search/layout.tsx: production, reached from .',
-      '  layout of 3 pages: /search/[collection], /photo in slot @modal, intercepting and 1 more',
+      '  layout of 3 pages: /search/[collection]; /photo in slot @modal, intercepting and 1 more',
       '',
       'Routes, read from the Next.js file convention (`conventions` in the root config turns one off):',
       '- /search/[collection] (page): app/search/[collection]/page.tsx, in app/layout.tsx, app/search/layout.tsx',

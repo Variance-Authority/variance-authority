@@ -67,7 +67,7 @@ fn a_page_is_named_by_its_address_and_the_layouts_that_wrap_it() {
 
 #[test]
 fn the_pages_router_names_a_file_by_its_path_under_the_layout_every_page_has() {
-    let files = ["src/pages/_app.tsx", "src/pages/_document.tsx", "src/pages/index.tsx", "src/pages/blog/[...slug].tsx", "src/pages/blog/index.tsx", "src/pages/api/hello.ts", "src/pages/404.tsx"];
+    let files = ["src/pages/_app.tsx", "src/pages/_document.tsx", "src/pages/index.tsx", "src/pages/blog/[...slug].tsx", "src/pages/blog/index.tsx", "src/pages/api/hello.ts", "src/pages/404.tsx", "src/pages/500/index.tsx"];
     let (_fixture, _, index) = super::unnamed::checkout("pages", &[("package.json", r#"{"devDependencies": {"vinext": "1"}}"#)], &files);
     let answer = asked(&index, &["src/pages/_app.tsx"], &[]);
     assert_eq!(said(&answer.routes), ["/ src/pages/index.tsx", "/api/hello src/pages/api/hello.ts", "/blog src/pages/blog/index.tsx", "/blog/[...slug] src/pages/blog/[...slug].tsx"]);
@@ -101,6 +101,28 @@ fn where_entrypoints_covers_a_page_it_says_whether_the_page_starts_anything() {
     let declared = [Entrypoint { directory: String::new(), patterns: vec!["app/shown/*.tsx".to_owned()] }];
     prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &declared).unwrap().expect("an index");
     assert_eq!(said(&asked(&index, &[], &[]).routes), ["/shown app/shown/page.tsx"]);
+}
+
+#[test]
+fn a_page_its_manifest_does_not_start_from_is_a_loose_end_said_to_be_served() {
+    let manifest = r#"{"name": "shop", "main": "server.js", "dependencies": {"next": "15"}}"#;
+    let files = ["server.js", "app/layout.tsx", "app/cart/page.tsx", "lib/old.ts"];
+    let (_fixture, _, index) = super::unnamed::checkout("served", &[("package.json", manifest)], &files);
+    let ends = |answer: &OrientRoles| answer.loose_ends.iter().map(|end| (end.path.clone(), end.served)).collect::<Vec<_>>();
+    let answer = asked(&index, &[], &[]);
+    assert_eq!(ends(&answer), [("app/cart/page.tsx".to_owned(), true), ("app/layout.tsx".to_owned(), true), ("lib/old.ts".to_owned(), false)]);
+    assert_eq!((answer.loose, answer.loose_served), (3, 2));
+    assert_eq!(asked(&index, &[], &["next"]).loose_served, 0);
+}
+
+#[test]
+fn both_routers_are_read_from_one_folder_the_one_that_holds_app() {
+    let files = ["app/home/page.tsx", "src/pages/home/ui/HomePage.tsx"];
+    let (_fixture, _, index) = super::unnamed::checkout("sliced", &[("package.json", NEXT)], &files);
+    assert_eq!(said(&asked(&index, &[], &[]).routes), ["/home app/home/page.tsx"]);
+    let files = ["src/app/home/page.tsx", "src/pages/old.tsx", "pages/stub.tsx"];
+    let (_fixture, _, index) = super::unnamed::checkout("together", &[("package.json", NEXT)], &files);
+    assert_eq!(said(&asked(&index, &[], &[]).routes), ["/home src/app/home/page.tsx", "/old src/pages/old.tsx"]);
 }
 
 #[test]

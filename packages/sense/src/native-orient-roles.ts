@@ -34,8 +34,10 @@ export interface NativeOrientRoles {
   readonly roots: readonly NativeOrientRoot[];
   /** Every loose end under the directory asked. */
   readonly loose: number;
+  /** Those of them a file convention loads for a route: a page, a handler, or a layout around one. */
+  readonly looseServed: number;
   /** The loose ends of the page asked, in code-unit order of path. */
-  readonly looseEnds: readonly { readonly path: string; readonly folder: string; readonly importers: readonly string[] }[];
+  readonly looseEnds: readonly { readonly path: string; readonly folder: string; readonly served: boolean; readonly importers: readonly string[] }[];
   /** Every route under the directory asked. */
   readonly routed: number;
   /** The routes of the page asked, by address, then path. */

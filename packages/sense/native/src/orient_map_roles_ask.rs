@@ -52,6 +52,8 @@ pub struct OrientLooseEnd {
     pub path: String,
     /// Its directory, `''` at the root.
     pub folder: String,
+    /// Whether a file convention loads it: a page, a handler, or a layout around one.
+    pub served: bool,
     /// The counted files that import it, in code-unit order.
     pub importers: Vec<String>,
 }
@@ -82,6 +84,8 @@ pub struct OrientRoles {
     pub roots: Vec<OrientRoot>,
     /// Every loose end under `from`.
     pub loose: u32,
+    /// Those of them a file convention loads for a route.
+    pub loose_served: u32,
     /// The loose ends of the page asked, in code-unit order of path.
     pub loose_ends: Vec<OrientLooseEnd>,
     /// Every route under `from`.
@@ -155,6 +159,8 @@ pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<Strin
         .collect();
     roots.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| crate::order::code_unit(&a.name, &b.name)));
     let loose: Vec<usize> = inside.iter().copied().filter(|&at| roles.role[at] == Role::Loose).collect();
+    let served = routes(&state, &off.unwrap_or_default());
+    let loaded = served.served();
     let shown: Vec<usize> = loose.iter().copied().take(limit as usize).collect();
     let importing = if shown.is_empty() { Vec::new() } else { importers(&index, &graph.paths, &shown)? };
     let loose_ends = shown
@@ -162,10 +168,9 @@ pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<Strin
         .zip(importing)
         .map(|(&at, by)| {
             let path = &graph.paths[at];
-            OrientLooseEnd { path: path.clone(), folder: path.rsplit_once('/').map_or_else(String::new, |(folder, _)| folder.to_owned()), importers: by }
+            OrientLooseEnd { path: path.clone(), folder: path.rsplit_once('/').map_or_else(String::new, |(folder, _)| folder.to_owned()), served: loaded.contains(path.as_str()), importers: by }
         })
         .collect();
-    let served = routes(&state, &off.unwrap_or_default());
     let asked = files
         .unwrap_or_default()
         .into_iter()
@@ -192,6 +197,7 @@ pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<Strin
         counts: Role::ALL.iter().map(|role| OrientRoleCount { role: role.word().to_owned(), files: counts[*role as usize] }).collect(),
         roots,
         loose: loose.len() as u32,
+        loose_served: loose.iter().filter(|&&at| loaded.contains(graph.paths[at].as_str())).count() as u32,
         loose_ends,
         routed: routed.len() as u32,
         routes: routed.into_iter().take(limit as usize).cloned().collect(),

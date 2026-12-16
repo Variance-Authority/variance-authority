@@ -30,7 +30,7 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
     if (asked.route != null) lines.push(`  route ${routeOf(asked.route)}; read from the ${asked.route.convention} file convention`);
     if (asked.wraps > 0) {
       const more = asked.wraps - asked.wrapped.length;
-      lines.push(`  layout of ${plural(asked.wraps, 'page')}: ${asked.wrapped.map((page) => addressOf(page)).join(', ')}${more > 0 ? ` and ${more} more` : ''}`);
+      lines.push(`  layout of ${plural(asked.wraps, 'page')}: ${asked.wrapped.map((page) => addressOf(page)).join('; ')}${more > 0 ? ` and ${more} more` : ''}`);
     }
   }
   if (answer.roots.length > 0) {
@@ -55,8 +55,10 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
   if (answer.loose > 0) {
     lines.push(
       '',
-      `Loose ends — no root or test reaches them; declare a root in \`entrypoints\` of the root config, or delete the file:`,
-      ...answer.looseEnds.map((end) => `- ${end.path} (in ${end.folder === '' ? 'the root' : end.folder}${importedBy(end.importers)})`),
+      answer.looseServed === 0
+        ? 'Loose ends — no root or test reaches them; declare a root in `entrypoints` of the root config, or delete the file:'
+        : `Loose ends — no root or test reaches them, but the framework loads ${answer.looseServed} of them for a route, with all they import. Declare those in \`entrypoints\` of the root config, then ask again before deleting any:`,
+      ...answer.looseEnds.map((end) => `- ${end.path} (in ${end.folder === '' ? 'the root' : end.folder}${importedBy(end.importers)}${end.served ? '; loaded for a route' : ''})`),
     );
     const rest = answer.loose - answer.looseEnds.length;
     if (rest > 0) lines.push(`${rest} more not shown; ask a folder inside this one to narrow.`);

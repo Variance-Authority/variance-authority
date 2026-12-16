@@ -4,8 +4,7 @@
 //! A framework that loads a file by its path leaves no import to walk, so the
 //! graph answers one thing for a page, a layout and a script. The path says
 //! more. A convention is a row of [`CONVENTIONS`]: the dependency that turns it
-//! on, read from the package's own manifest, and the folders it reads, so
-//! `src/pages/Login.tsx` in an application without such a framework is no
+//! on, read from the package's own manifest, so `src/pages/Login.tsx` in an application without such a framework is no
 //! route. It is read when asked, over the counted files the code map keeps, and
 //! kept nowhere. A path the rules do not cover is unread and named, never
 //! guessed at.
@@ -15,7 +14,7 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use napi_derive::napi;
 
@@ -24,18 +23,15 @@ use crate::orient_map_roles::Role;
 use crate::orient_map_state::State;
 
 /// One framework's rule: the name the root config turns it off by, what a
-/// reader calls it, the packages that bring it, and the folders it reads, the
-/// first that holds a file winning.
+/// reader calls it, and the packages that bring it.
 struct Convention {
     name: &'static str,
     title: &'static str,
     when: &'static [&'static str],
-    app: [&'static str; 2],
-    pages: [&'static str; 2],
 }
 
 /// `vinext` serves the files Next.js reads, by the same rules.
-const CONVENTIONS: &[Convention] = &[Convention { name: "next", title: "Next.js", when: &["next", "vinext"], app: ["app", "src/app"], pages: ["pages", "src/pages"] }];
+const CONVENTIONS: &[Convention] = &[Convention { name: "next", title: "Next.js", when: &["next", "vinext"] }];
 
 const COMPONENT: [&str; 4] = [".js", ".jsx", ".ts", ".tsx"];
 
@@ -63,6 +59,13 @@ pub struct OrientRoute {
 pub(crate) struct Routes {
     pub(crate) routes: Vec<OrientRoute>,
     pub(crate) unread: Vec<String>,
+}
+
+impl Routes {
+    /// Every file the framework loads for a route: the page or handler, and its layouts.
+    pub(crate) fn served(&self) -> HashSet<&str> {
+        self.routes.iter().flat_map(|route| std::iter::once(&route.path).chain(&route.layouts)).map(String::as_str).collect()
+    }
 }
 
 /// What a folder's path adds to an address.
@@ -157,14 +160,13 @@ struct Reading<'a> {
     title: &'a str,
     /// The folder the convention reads, from the checkout's root, with its `/`.
     folder: String,
-    /// The position of a counted file by its path.
-    counted: &'a dyn Fn(&str) -> bool,
+    state: &'a State,
 }
 
 impl Reading<'_> {
     /// The file called `name` in `folder`, whichever extension it has.
     fn called(&self, folder: &str, name: &str) -> Option<String> {
-        COMPONENT.iter().map(|extension| format!("{folder}{name}{extension}")).find(|path| (self.counted)(path))
+        COMPONENT.iter().map(|extension| format!("{folder}{name}{extension}")).find(|path| self.state.graph.file_index(path).is_some())
     }
 
     fn route(&self, path: &str, segments: &[String], kind: &str, layouts: Vec<String>) -> OrientRoute {
@@ -200,12 +202,12 @@ impl Reading<'_> {
 
     fn pages(&self, path: &str, into: &mut Routes) {
         let Some(inside) = stem(&path[self.folder.len()..]) else { return };
-        if ["_app", "_document", "_error", "404", "500"].contains(&inside) {
-            return;
-        }
         let mut segments: Vec<String> = inside.split('/').map(str::to_owned).collect();
         if segments.last().is_some_and(|last| last == "index") {
             segments.pop();
+        }
+        if ["_app", "_document", "_error", "404", "500"].contains(&segments.join("/").as_str()) {
+            return;
         }
         if !reads(&segments) {
             into.unread.push(path.to_owned());
@@ -225,7 +227,6 @@ impl Reading<'_> {
 /// what starts, so a page it does not make production is none either.
 pub(crate) fn routes(state: &State, off: &[String]) -> Routes {
     let graph = &state.graph;
-    let counted = |path: &str| graph.file_index(path).is_some();
     let by_path = ByPath::new();
     let mut applied: Vec<Vec<&Convention>> = Vec::new();
     for package in &state.manifests {
@@ -241,12 +242,14 @@ pub(crate) fn routes(state: &State, off: &[String]) -> Routes {
         let package = &state.manifests[*owner as usize];
         for convention in &applied[*owner as usize] {
             let base = if package.directory.is_empty() { String::new() } else { format!("{}/", package.directory) };
-            let first = |folders: &[&str; 2]| {
-                folders.iter().map(|folder| format!("{base}{folder}/")).find(|folder| files.iter().any(|&at| graph.paths[at].starts_with(folder.as_str())))
-            };
-            for (folder, app) in [(first(&convention.app), true), (first(&convention.pages), false)] {
-                let Some(folder) = folder else { continue };
-                let reading = Reading { title: convention.title, folder, counted: &counted };
+            // Both routers lie in one folder, the package's or its `src`: the
+            // framework refuses an `app` and a `pages` that lie apart, and where
+            // only one is its own, the other is the application's own code.
+            let holds = |folder: &str| files.iter().any(|&at| graph.paths[at].starts_with(folder));
+            let parent = ["app/", "pages/"].iter().find_map(|router| [base.clone(), format!("{base}src/")].into_iter().find(|parent| holds(&format!("{parent}{router}"))));
+            let Some(parent) = parent else { continue };
+            for (router, app) in [("app/", true), ("pages/", false)] {
+                let reading = Reading { title: convention.title, folder: format!("{parent}{router}"), state };
                 for &at in files.iter().filter(|&&at| graph.paths[at].starts_with(reading.folder.as_str())) {
                     let path = graph.paths[at].as_str();
                     let starts = graph.roles.role[at] == Role::Production || !graph.entrypoints.iter().any(|one| one.covers(path));
