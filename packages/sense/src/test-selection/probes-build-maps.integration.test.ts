@@ -163,8 +163,11 @@ describe('a step that writes a module holding none of the file, and returns an e
     expect(await ran(own.root, reference.code, own.code)).toEqual(entered);
   });
 
-  it('is refused where a function it wrote does more than refuse the call', async () => {
-    const kept = REFERENCED.replace('() => { throw', '() => { if (on) return 1; throw');
+  it.each([
+    ['returns first', '() => { if (on) return 1; throw'],
+    ['calls code of its own for what it throws', '() => { throw refusal() ||'],
+  ])('is refused where a function it wrote %s', async (_what, written) => {
+    const kept = REFERENCED.replace('() => { throw', written);
 
     await expect(built(false, [replaces(kept)], LOADS)).rejects.toThrow(/`src\/flag\.js`: the transforms ahead of the probes rewrote the file and handed on a map with no mappings/);
   });

@@ -166,9 +166,10 @@ export function captureAfter(
   };
 }
 
-/** The server's stand-in for an export of a `"use client"` module, as the instrumenter names it, whose whole body refuses the call. */
+/** The server's stand-in for an export of a `"use client"` module, as the instrumenter names it. */
 const STAND_IN = 'registerClientReference.arg0';
-const REFUSES = /^[^{]*\{\s*throw\b/;
+/** A function that takes nothing and only throws an error worded in string literals, so none of it is the author's code. */
+const REFUSES = /^\(\)\s*=>\s*\{\s*throw new Error\((?:\s*(?:\+\s*)?(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'))+\s*\);?\s*\}$/;
 
 /**
  * What a step that returned an empty map left of `file` in `code`, where that
