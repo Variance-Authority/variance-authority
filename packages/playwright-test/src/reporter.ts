@@ -162,6 +162,8 @@ export default class implements Reporter {
     let read: Promise<SuiteTimes> | undefined;
     const placing = () => (read ??= landingTimes(this.#snapshot, asked)());
     const running = await placeWholeFiles(params, this.#root, placing, say);
+    // Playwright shuffles after this, whatever the order here, and puts the seed in `config` later still.
+    if (process.argv.some((argument) => argument === '--shuffle' || argument.startsWith('--shuffle='))) return;
     const hops = fileSelection()?.selection?.hops;
     await orderFiles(running, this.#root, {
       times: () => read ?? orderingTimes(this.#snapshot, asked)(), workers: params.config.workers, say, ...(hops === undefined ? {} : { hops }),

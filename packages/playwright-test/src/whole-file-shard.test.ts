@@ -90,6 +90,14 @@ describe('the reporter that places a Playwright shard by whole files', () => {
     expect(said).toEqual([expect.stringContaining("files start in the runner's own order; no times at ")]);
   });
 
+  it.each(['--shuffle', '--shuffle=7'])('says no order under `%s`, which Playwright applies after this one', async (flag) => {
+    vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'cli.js', 'test', flag]);
+
+    await shard([{ name: 'chromium', files }], undefined);
+
+    expect(said).toEqual([]);
+  });
+
   it('turns Playwright\'s own split off and keeps each file, in every project, on one shard', async () => {
     const projects = [{ name: 'chromium', files }, { name: 'firefox', files }];
 

@@ -154,9 +154,9 @@ describe('node:test, through @variance-authority/sense/node-test', () => {
   });
 
   it.each([
-    ['one', { 'alpha.test.mjs': 10, 'beta.test.cjs': 400, 'gamma.test.mjs': 90 }],
-    ['other', { 'alpha.test.mjs': 400, 'beta.test.cjs': 10, 'gamma.test.mjs': 90 }],
-  ])('starts the longest recorded file first: record %s', async (_, recorded) => {
+    ['longest', {}, ['beta.test.cjs', 'gamma.test.mjs', 'alpha.test.mjs']],
+    ['nearest the change', { 'alpha.test.mjs': 0, 'beta.test.cjs': 3, 'gamma.test.mjs': 1 }, ['alpha.test.mjs', 'gamma.test.mjs', 'beta.test.cjs']],
+  ])('starts the %s file first, and says so', async (first, hops, expected) => {
     const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-node-order-'));
     temporary.push(directory);
     // One file at a time, each process writing down the file it was started for.
@@ -166,8 +166,12 @@ describe('node:test, through @variance-authority/sense/node-test', () => {
       "const os = require('node:os'); os.availableParallelism = () => 1; require('node:module').syncBuiltinESMExports();",
       `if (/\\.test\\./.test(process.argv[1] ?? '')) require('node:fs').appendFileSync(${JSON.stringify(started)}, require('node:path').basename(process.argv[1]) + '\\n');`,
     ].join('\n'));
+    const recorded = { 'alpha.test.mjs': 10, 'beta.test.cjs': 400, 'gamma.test.mjs': 90 };
+    const distances = Object.entries(hops).map(([file, hop]) => [at(`test/${file}`), hop]);
 
-    const { stderr } = await record({ NODE_OPTIONS: `--require ${preload}` }, (coverageFile) => writeTestCoverage(coverageFile, {
+    const { stderr } = await record({
+      NODE_OPTIONS: `--require ${preload}`, ...(distances.length === 0 ? {} : { FIXTURE_HOPS: JSON.stringify(distances) }),
+    }, (coverageFile) => writeTestCoverage(coverageFile, {
       version: 3,
       instrumentation: INSTRUMENTATION_ID,
       commit: 'a'.repeat(40),
@@ -175,9 +179,8 @@ describe('node:test, through @variance-authority/sense/node-test', () => {
       modules: [],
     }));
 
-    expect((await readFile(started, 'utf8')).trim().split('\n'))
-      .toEqual(Object.entries(recorded).sort(([, one], [, other]) => other - one).map(([file]) => file));
-    expect(stderr).toContain('variance-authority: files start longest first, by the times recorded at aaaaaaaaaaaa');
+    expect((await readFile(started, 'utf8')).trim().split('\n')).toEqual(expected);
+    expect(stderr).toContain(`variance-authority: files start ${first} first, by the times recorded at aaaaaaaaaaaa`);
   });
 
   it('keeps `skip` and `only` on what the module exports', async () => {

@@ -60,6 +60,7 @@ export function runOrder(files: readonly string[], asked: OrderAsked): RunOrder 
   const { hops } = asked;
   const near = hops === undefined ? [] : rest.filter((at) => hops.has(files[at]!));
   if (near.length === 0) return { order: [...order, ...rest], line: line('longest') };
+  // Hops alone, and no tier for the change's own package as a budget has: a budget decides what is left out, this only what waits.
   near.sort((one, other) =>
     hops!.get(files[one]!)! - hops!.get(files[other]!)! || cost[one]! - cost[other]! || codeUnitOrder(files[one]!, files[other]!));
 
