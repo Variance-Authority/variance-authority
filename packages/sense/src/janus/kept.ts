@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import { instrumentationId } from '../instrument/identity.js';
-import type { Block } from '../instrument/spliced.js';
+import type { Block, WalkMode } from '../instrument/spliced.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
 import { sourceCut } from '../test-selection/coverage-rows.js';
 import { regionKey } from '../test-selection/region-key.js';
@@ -51,6 +51,8 @@ interface Store {
   /** Whether the last ask ran one run at a time: its runs at once collided, and one alone did not. */
   readonly alone?: true;
   readonly tests: Readonly<Record<string, KeptTest>>;
+  /** Break key and test, with the mode used to cut the broken region. */
+  readonly asked?: Readonly<Record<string, Readonly<Record<string, WalkMode>>>>;
   readonly verdicts: Readonly<Record<string, Readonly<Record<string, KeptVerdict & { readonly of: string }>>>>;
 }
 
@@ -118,6 +120,9 @@ export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> 
     const of = digestString(JSON.stringify([read.preconditions, read.modules.map(({ digests, ...read }) => (read.regions === undefined ? { ...read, digests } : read)), ...(asked === undefined ? [] : [asked, precise])]));
     tests[test] = { reads: { ...read, ...(precise === undefined ? {} : { case: precise }) }, ...(asked === undefined ? {} : { asked }), cases, ...(left === undefined ? {} : { left }), of };
   }
+  const asked: Record<string, Record<string, WalkMode>> = {};
+  for (const [key, byTest] of Object.entries(store?.asked ?? {})) asked[key] = { ...byTest };
+  for (const { key, test, mode } of learnt.asked ?? []) (asked[key] ??= {})[test] = mode;
   const verdicts: Record<string, Record<string, KeptVerdict & { of: string }>> = {};
   for (const [key, byTest] of Object.entries(store?.verdicts ?? {})) {
     for (const [test, kept] of Object.entries(byTest)) if (verdictOwner(tests, test, kept.of) !== undefined) (verdicts[key] ??= {})[test] = kept;
@@ -126,7 +131,7 @@ export async function keepVerdicts(ask: KeptAsk, learnt: Learnt): Promise<void> 
     const of = tests[test]?.of;
     if (of !== undefined) (verdicts[key] ??= {})[test] = { verdict, ...(stop === undefined ? {} : { stop }), of };
   }
-  const next: Store = { version: VERSION, file: ask.file, deadline: learnt.deadline, ...(learnt.canary === undefined ? {} : { canary: learnt.canary }), ...(learnt.seamless === true ? { seamless: true as const } : {}), ...(learnt.alone === true ? { alone: true as const } : {}), tests, verdicts };
+  const next: Store = { version: VERSION, file: ask.file, deadline: learnt.deadline, ...(learnt.canary === undefined ? {} : { canary: learnt.canary }), ...(learnt.seamless === true ? { seamless: true as const } : {}), ...(learnt.alone === true ? { alone: true as const } : {}), tests, asked, verdicts };
   await writeCoverageBytes(storePath(ask), new TextEncoder().encode(JSON.stringify(next)));
 }
 
@@ -161,7 +166,7 @@ export interface KeptStrength {
   readonly survived: number;
 }
 
-/** One kept judgment and the break it belongs to. No verdict is given when its reads changed. */
+/** An asked break and any kept judgment for it. No verdict is given when its reads changed. */
 export interface KeptBreak {
   readonly file: string;
   readonly region: string;
@@ -174,11 +179,15 @@ export interface KeptBreak {
   /** Absent when the replay could not be tied to the case the original recording named. */
   readonly test?: NonNullable<TestRead['case']> & { readonly file: string; readonly name: string };
   readonly verdict?: Verdict;
+  /** This identity was asked and no judgment was kept. */
+  readonly askedOnly?: true;
+  /** The judgment predates the inventory of asked breaks. */
+  readonly inventoryMissing?: true;
 }
 
 /**
  * Every verdict any ask of `proves` kept for a region, while what its test read holds, by file and by the
- * region's key (`regionKey` of `region-key`): the reader `grow` asks of strength, running nothing.
+ * region's key (`regionKey` of `region-key`). `onBreak` also reads asked breaks without a verdict. Runs nothing.
  */
 export async function keptStrength(root: string, onBreak?: (one: KeptBreak) => void): Promise<ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>> {
   const directory = join(cacheRootFor(root), 'proves');
@@ -192,27 +201,42 @@ export async function keptStrength(root: string, onBreak?: (one: KeptBreak) => v
     if (store === undefined) continue;
     const holding = new Set<string>();
     for (const [test, kept] of Object.entries(store.tests)) if (await readsHold(root, kept.reads, texts)) holding.add(test);
-    for (const [key, byTest] of Object.entries(store.verdicts)) {
+    const asked = onBreak === undefined ? {} : store.asked ?? {};
+    for (const key of new Set([...Object.keys(store.verdicts), ...Object.keys(asked)])) {
       const [file, region, digest, whole, operator, start, end, text] = JSON.parse(key) as [string, string, string, string, string, number?, number?, string?];
-      for (const [test, kept] of Object.entries(byTest)) {
-        const owner = verdictOwner(store.tests, test, kept.of);
-        if (owner === undefined || kept.verdict === 'unjudged') continue;
+      const byTest = store.verdicts[key] ?? {};
+      const askedBy = asked[key] ?? {};
+      for (const test of new Set([...Object.keys(byTest), ...Object.keys(askedBy)])) {
+        const owner = store.tests[test];
+        const kept = byTest[test];
+        const mode = askedBy[test];
+        const recorded = kept !== undefined && kept.of === owner?.of && kept.verdict !== 'unjudged' ? kept.verdict : undefined;
+        if (recorded === undefined && mode === undefined) continue;
         const held = holding.has(test);
-        const counts = held && (noticedBy(kept.verdict) || kept.verdict === 'survived');
-        if (!counts && onBreak === undefined) continue;
-        const read = owner.reads.modules.find((one) => one.module === file);
-        const standing = read === undefined ? undefined : await regionStands(root, read, { region, digest, whole }, cuts, texts);
+        if (onBreak === undefined && (!held || recorded === undefined || (!noticedBy(recorded) && recorded !== 'survived'))) continue;
+        const read = recorded === undefined ? undefined : owner?.reads.modules.find((one) => one.module === file);
+        const fromVerdict = read === undefined ? undefined : await regionStands(root, read, { region, digest, whole }, cuts, texts);
+        const verdict = fromVerdict === undefined ? undefined : recorded;
+        const standing = fromVerdict ?? (mode === undefined ? undefined : await regionInCut(root, file, mode, { region, digest, whole }, cuts));
         if (standing === undefined) continue;
         const condition: KeptBreak['condition'] = operator === 'alwaysTaken' && standing !== true
           ? (read) => recordedConditionOwner(standing.cut, standing.block, ({ key }) => read(key))
           : undefined;
         const change = start === undefined || end === undefined || text === undefined ? undefined : { start, end, text };
-        const located = owner.reads.case === undefined || store.file === undefined ? undefined : { ...owner.reads.case, file: store.file, name: test };
-        onBreak?.({ file, region, key, operator, ...(condition === undefined ? {} : { condition }), ...(change === undefined ? {} : { change }), ...(located === undefined ? {} : { test: located }), ...(held ? { verdict: kept.verdict } : {}) });
-        if (!counts) continue;
+        const located = owner?.reads.case === undefined || store.file === undefined ? undefined : { ...owner.reads.case, file: store.file, name: test };
+        onBreak?.({
+          file, region, key, operator,
+          ...(condition === undefined ? {} : { condition }),
+          ...(change === undefined ? {} : { change }),
+          ...(located === undefined ? {} : { test: located }),
+          ...(held && verdict !== undefined ? { verdict } : {}),
+          ...(verdict === undefined ? { askedOnly: true } : {}),
+          ...(mode === undefined ? { inventoryMissing: true } : {}),
+        });
+        if (!held || verdict === undefined || (!noticedBy(verdict) && verdict !== 'survived')) continue;
         const regions = breaks.get(file) ?? breaks.set(file, new Map()).get(file)!;
         const each = regions.get(region) ?? regions.set(region, new Map()).get(region)!;
-        each.set(key, each.get(key) === true || noticedBy(kept.verdict));
+        each.set(key, each.get(key) === true || noticedBy(verdict));
       }
     }
   }
@@ -235,8 +259,19 @@ async function regionStands(
     const text = await readText(root, read.module, texts);
     return text !== undefined && read.digests.every((each) => each === digestString(text)) ? true : undefined;
   }
-  const at = `${read.module}\0${read.mode}`;
-  if (!cuts.has(at)) cuts.set(at, cutOf(root, read.module, read.mode));
+  return regionInCut(root, read.module, read.mode, kept, cuts);
+}
+
+/** Find the current cut for a break, even when its ask kept no unbroken reads. */
+async function regionInCut(
+  root: string,
+  file: string,
+  mode: WalkMode,
+  kept: { region: string; digest: string; whole: string },
+  cuts: Map<string, Promise<Cut | undefined>>,
+): Promise<true | { readonly cut: Cut; readonly block: Block } | undefined> {
+  const at = `${file}\0${mode}`;
+  if (!cuts.has(at)) cuts.set(at, cutOf(root, file, mode));
   const cut = await cuts.get(at)!;
   if (cut === undefined) return undefined;
   const { exact } = matchingCutRows(cut, kept.region, kept.digest);

@@ -1,3 +1,4 @@
+import { EXTREME, keptStrength, protectionOf, type KeptBreak } from '@variance-authority/sense/test-selection';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -95,11 +96,32 @@ describe('variance proves, asked again', () => {
     expect(lines(second.out)).toEqual(lines(first.out));
   });
 
+  it('keeps a witnessed shared-run stall when its retry falls past the standalone cap', async () => {
+    const root = await recorded();
+    const file = 'test/many.check.mjs';
+    const source = 'src/many.mjs';
+    const answer = await protectionOf({
+      root, cwd: root, file, source, name: 'calls', function: 'f00',
+      command: records('calls', file, { stallsShared: true }), policy: EXTREME, limit: 1,
+    });
+    expect(answer).toMatchObject({ pastCap: 1, runs: 1, regions: [{ operator: 'returnsNothing' }] });
+    const kept: KeptBreak[] = [];
+    await keptStrength(root, (one) => { if (one.file === source) kept.push(one); });
+    expect(kept).toEqual([
+      expect.objectContaining({ operator: 'returnsNothing', verdict: 'survived' }),
+      expect.objectContaining({ operator: 'bumped', askedOnly: true }),
+    ]);
+  });
+
   it('asked until every break past the cap has a verdict, answers from them all and leaves none untried', async () => {
-    await recorded();
+    const root = await recorded();
     const count = counter();
     const ask = ['proves', '--file', 'test/many.check.mjs', '--name', 'calls', '--', ...counted(count.file, records('calls', 'test/many.check.mjs'))];
-    const asked = [await run(ask), await run(ask)];
+    const first = await run(ask);
+    const kept: KeptBreak[] = [];
+    await keptStrength(root, (one) => kept.push(one));
+    expect(kept.filter((one) => one.file === 'src/many.mjs')).toHaveLength(20);
+    const asked = [first, await run(ask)];
     const ran = count.runs();
 
     const last = await run(ask);
