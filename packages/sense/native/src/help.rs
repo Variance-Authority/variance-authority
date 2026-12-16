@@ -49,6 +49,8 @@ pub(crate) mod help_name_answer;
 pub(crate) mod help_name_scope;
 #[path = "help_mention.rs"]
 pub(crate) mod help_mention;
+#[path = "help_reach.rs"]
+pub(crate) mod help_reach;
 #[path = "help_readme.rs"]
 pub(crate) mod help_readme;
 #[path = "help_names.rs"]

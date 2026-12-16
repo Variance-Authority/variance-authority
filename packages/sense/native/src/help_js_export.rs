@@ -56,18 +56,12 @@ fn exported<'a>(layers: &'a [Layer<'a>], at: &str, named: &str, line: u32) -> Op
     parsed.js_export(parsed.declares(named, Some(line))?)
 }
 
-/// Who imports an item nothing read here imports: no Rust file, for one
-/// JavaScript may call. `opens`: the words open a sentence.
-pub(crate) fn no_importer(to_javascript: Option<&ToJavaScript<'_>>, opens: bool) -> &'static str {
-    match (to_javascript.is_some(), opens) {
-        (true, true) => "No Rust file in this workspace imports it",
-        (true, false) => "no Rust file in this workspace imports it",
-        (false, true) => "Nothing in this workspace imports it",
-        (false, false) => "nothing in this workspace imports it",
-    }
+/// Who imports an item nothing read here imports: no Rust file, for one JavaScript may call.
+pub(crate) fn no_importer(to_javascript: Option<&ToJavaScript<'_>>) -> &'static str {
+    if to_javascript.is_some() { "no Rust file in this workspace imports it" } else { "nothing in this workspace imports it" }
 }
 
-/// The same after `imported`, on the one line of a declaration beside the one answered first.
-pub(crate) fn imported_nowhere(to_javascript: Option<&ToJavaScript<'_>>) -> &'static str {
-    if to_javascript.is_some() { "by no Rust file" } else { "nowhere" }
+/// Words that follow a name, opening a line of their own.
+pub(crate) fn opening(words: &str) -> String {
+    words[..1].to_uppercase() + &words[1..]
 }

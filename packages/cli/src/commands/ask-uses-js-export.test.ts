@@ -122,10 +122,10 @@ describe('variance ask over a Rust item exported to JavaScript', () => {
     checkout(ADDON);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
-    expect(await ask('uses', 'kept_here')).toContain('so in Rust only its module and the modules inside it can name it; it is exported to JavaScript through napi as `keptHere`, and its JavaScript callers are not counted.');
+    expect(await ask('uses', 'kept_here')).toContain('so only its module and the modules inside it can name it in Rust; it is exported to JavaScript through napi as `keptHere`, and its JavaScript callers are not counted.');
     const kept = await ask('symbol', 'kept_here');
     expect(kept).toContain('`kept_here` is exported to JavaScript through napi as `keptHere`, and its JavaScript callers are not counted.');
-    expect(kept).toContain('In Rust, only the module it is declared in');
+    expect(kept).toContain('Only the module it is declared in, and the modules inside that one, can name it in Rust: it is not `pub`.');
     expect(await ask('uses', 'held_inside')).toContain('who can reach it in Rust is not recorded; it is exported to JavaScript through napi as `heldInside`');
     expect(await ask('symbol', 'held_inside')).toContain('is exported to JavaScript through napi as `heldInside`');
   });

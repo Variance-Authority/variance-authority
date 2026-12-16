@@ -9,7 +9,7 @@ use crate::harvest::is_bound;
 use crate::help_aliases::aliases;
 use crate::help_declared::{declared, DeclaredName, Matching};
 use crate::help_in_file::InFile;
-use crate::help_js_export::{imported_nowhere, ToJavaScript};
+use crate::help_js_export::ToJavaScript;
 use crate::help_key::{can_keep, nearest, Keys, SLOT};
 use crate::help_members::{member_declarations, Member};
 use crate::help_name_scope::{owner_of, PackageScope};
@@ -367,7 +367,8 @@ fn imported(asking: &Asking<'_>, sites: &[Site<'_>], to_javascript: Option<&ToJa
     let count = Counts::of(sites, "");
     let may = count.off + count.whole;
     match (count.certain, may) {
-        (0, 0) => format!(", imported {}", imported_nowhere(to_javascript)),
+        (0, 0) if to_javascript.is_some() => ", imported by no Rust file".into(),
+        (0, 0) => ", imported nowhere".into(),
         (0, may) => format!(", imported by name nowhere, and {} may read it", places(may)),
         (certain, 0) => format!(", imported in {}", places(certain)),
         (certain, may) => format!(", imported in {}, and {may} more may read it", places(certain)),
