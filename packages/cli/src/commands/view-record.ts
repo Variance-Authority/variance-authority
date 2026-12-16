@@ -46,8 +46,8 @@ export interface ViewRecord {
   readonly machinesUnread?: string;
 }
 
-/** The record at `bytes`, and the machines the runs beside it name. */
-export function openRecord(bytes: Uint8Array, ran?: MachinesBeside): ViewRecord {
+/** The record at `bytes`, the machines the runs beside it name, and whether the addon says its attempts are kept. */
+export function openRecord(bytes: Uint8Array, ran?: MachinesBeside, attemptsKept = false): ViewRecord {
   const sections = sectionsOf(bytes);
   const part = (name: string) => (sections.found.has(name) ? columnBytes(sections, name).slice() : undefined);
   const index = (name: string, prefix: string, label: string) => {
@@ -56,7 +56,7 @@ export function openRecord(bytes: Uint8Array, ran?: MachinesBeside): ViewRecord 
   };
   const cases = index('cases', '', 'Cases');
   const before = index('cases.before', 'before-', 'Cases before the last run');
-  const parts = openParts(part, cases);
+  const parts = openParts(part, cases, attemptsKept);
   let view: TestCoverageView | undefined;
   try {
     view = openTestCoverage(bytes);

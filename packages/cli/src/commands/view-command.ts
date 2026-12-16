@@ -11,7 +11,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { machinesBeside } from '@variance-authority/sense';
-import { cacheRootFor, declaredSuites, nearestRecord, rawRecord, recordedCommit } from '@variance-authority/sense/test-selection';
+import { attemptsKept, cacheRootFor, caseSectionsOf, declaredSuites, nearestRecord, rawRecord, recordedCommit } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { keptInOrder, lineCellOf, READ_REUSE_MS } from '../share-lines.js';
 import { VIEW_SINCE_DEFAULT, type ParsedView } from '../view-args.js';
@@ -49,7 +49,8 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const record = readFileSync(recording);
   const history = await historyFor(cwd, parsed.since ?? VIEW_SINCE_DEFAULT, here);
   const ran = machinesBeside(recording, await recordedCommit(recording));
-  return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)) }, history, ...(ran === undefined ? {} : { ran }) });
+  const { attempts, index } = caseSectionsOf(record);
+  return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, history, ...(ran === undefined ? {} : { ran }) });
 }
 
 const NO_SHARE: History = { unread: 'no share is configured, so no mainline record is kept' };

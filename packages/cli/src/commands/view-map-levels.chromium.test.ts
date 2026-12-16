@@ -60,7 +60,7 @@ describe.runIf(BROWSER_AVAILABLE)('a checkout of more packages than one picture 
     expect((await page.locator('svg.map path.takes').evaluateAll((paths) => paths.map((path) => path.getAttribute('d')!).join(''))).match(/M/gu)).toHaveLength(1);
   });
 
-  it('opens an area on its packages, and says how many imports stand behind a line', async () => {
+  it('opens an area on its packages, and says how many pairs of packages stand behind a line', async () => {
     await open('#map');
     await page.locator('svg.map a.area', { hasText: 'sea' }).click();
     await title('sea');

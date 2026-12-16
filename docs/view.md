@@ -41,8 +41,9 @@ levels, and each opens on the next:
 
 - **Areas**: above 120 packages, the Map draws areas, the groups whose packages
   import each other more than the rest. An area stands by the middle layer of
-  its packages, and a thicker line is more imports. An area above 120 packages
-  opens on its own areas, where the imports divide it further.
+  its packages, and a thicker line joins more pairs of packages, one importing
+  the other. An area above 120 packages opens on its own areas, where the
+  imports divide it further.
 - **Packages**: the whole repository where it has 120 or fewer, or one area.
   Packages that no imports gather into an area are drawn one by one, however
   many there are.

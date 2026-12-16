@@ -3668,6 +3668,7 @@
         "askedSelection": "function",
         "assumedOf": "function",
         "atDistance": "function",
+        "attemptsKept": "function",
         "baseEdgesOf": "function",
         "beforeIn": "function",
         "beforeOf": "function",

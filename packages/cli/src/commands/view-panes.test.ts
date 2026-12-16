@@ -1,5 +1,5 @@
 // compass: variance-authority.reach.crossings
-import { encodeTestCoverage, rawRecord, withCaseSections } from '@variance-authority/sense/test-selection';
+import { attemptsKept, encodeTestCoverage, rawRecord, withCaseSections } from '@variance-authority/sense/test-selection';
 import { describe, expect, it } from 'vitest';
 // Sense publishes the readers of attempts and of the case index and not their writers.
 import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
@@ -94,7 +94,7 @@ describe('the panes of a record', () => {
 describe('the attempts of a record whose run retried a case', () => {
   const CASES = ['one', 'two'];
   const index = encodeAsSetExecutionIndex({ tests: CASES.map((id) => ({ id, file: 'src/a.test.ts', name: `case ${id}`, stopped: false })), modules: [] });
-  const opened = (attempts: Uint8Array) => panesOf(openRecord(rawRecord(withCaseSections(encodeTestCoverage(COVERAGE), { index, attempts }))), 'unit');
+  const opened = (attempts: Uint8Array) => panesOf(openRecord(rawRecord(withCaseSections(encodeTestCoverage(COVERAGE), { index, attempts })), undefined, attemptsKept(attempts, index)), 'unit');
 
   it('shows every attempt by its case, as the addon writes them', () => {
     const retried = opened(attemptsSection([
@@ -106,9 +106,9 @@ describe('the attempts of a record whose run retried a case', () => {
     expect(retried.detail('case', 'two')!.tables.find(({ id }) => id === 'cases.attempts-about')!.count).toBe(2);
   });
 
-  it('opens the rest of a record whose attempts this page does not read, and says so', () => {
+  it('opens the rest of a record whose attempts the addon says are not kept, and says so', () => {
     const older = opened(Buffer.from('{"version":1,"attempts":[]}'));
-    expect(new Map(older.tabs[0]!.facts()).get('cases.attempts')).toBe('not laid as this page reads them');
+    expect(new Map(older.tabs[0]!.facts()).get('cases.attempts')).toBe('not kept: they do not read against the cases beside them');
     expect(older.tabs.some(({ id }) => id === 'files')).toBe(true);
   });
 });

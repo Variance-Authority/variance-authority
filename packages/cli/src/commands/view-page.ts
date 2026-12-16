@@ -25,6 +25,8 @@ export interface Carried {
     readonly size: number;
     /** The record with its runs raw, gzipped. */
     readonly packed: Buffer;
+    /** Whether its attempts are kept, as the addon says: the page cannot ask it. */
+    readonly attempts: boolean;
   };
   /** The checkout's packages, or why there is no map of them. */
   readonly map: ViewMap;
@@ -49,7 +51,7 @@ export function viewPage(carried: Carried): string {
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     '<title>variance view</title>',
     `<style>${PAGE}${STYLE}${MAP_STYLE}</style>`,
-    `</head><body data-suite="${text(carried.suite ?? '')}">`,
+    `</head><body data-suite="${text(carried.suite ?? '')}"${record?.attempts === true ? ' data-attempts="kept"' : ''}>`,
     `<header><div class="brand">${MARK}<span>variance</span></div>` +
       `<h1>view<span class="more">${record === undefined ? 'the checkout’s packages' : 'the recording, as it was written'}</span></h1><div class="chips">${chips.join('')}</div></header>`,
     '<nav class="tabs" aria-label="views"></nav>',

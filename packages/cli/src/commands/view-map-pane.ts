@@ -24,14 +24,15 @@ function linked(id: string, label: string, hint: string, names: readonly string[
 const packageRows = (held: readonly MapPackage[]): Row[] => held.map((one) => [address('package', one.package), one.package, one.layer, one.area, one.directory]);
 const PACKAGE = ['package', 'layer', 'area', 'directory'] as const;
 
-/** The boxes `key` takes and those that take it, most imports first. */
+/** The boxes `key` takes and those that take it; areas joined by most pairs of packages first. */
 function around({ boxes }: Picture, key: string, what: string): readonly Table[] {
-  const rows = (pairs: readonly (readonly [Box, number])[]): Row[] => [...pairs].sort((a, b) => b[1] - a[1] || codeUnitOrder(a[0].key, b[0].key)).map(([box, count]) => (what === 'area' ? [box.address, box.name, count] : [box.address, box.name, box.layer, box.note]));
-  const names = what === 'area' ? [what, 'imports between packages'] : [what, 'layer', 'holds'];
+  const rows = (joined: readonly (readonly [Box, number])[]): Row[] => [...joined].sort((a, b) => b[1] - a[1] || codeUnitOrder(a[0].key, b[0].key)).map(([box, count]) => (what === 'area' ? [box.address, box.name, count] : [box.address, box.name, box.layer, box.note]));
+  const names = what === 'area' ? [what, 'package pairs'] : [what, 'layer', 'holds'];
+  const pairs = what === 'area' ? ', by how many pairs of packages, one importing the other' : '';
   const own = boxes.find((box) => box.key === key)!;
   return [
-    linked('takes', 'Takes', `every ${what} here it imports from`, names, rows(boxes.flatMap((box) => (own.takes.has(box.key) ? [[box, own.takes.get(box.key)!] as const] : [])))),
-    linked('taken-by', 'Taken by', `every ${what} here that imports from it`, names, rows(boxes.flatMap((box) => (box.takes.has(key) ? [[box, box.takes.get(key)!] as const] : [])))),
+    linked('takes', 'Takes', `every ${what} here it imports from${pairs}`, names, rows(boxes.flatMap((box) => (own.takes.has(box.key) ? [[box, own.takes.get(box.key)!] as const] : [])))),
+    linked('taken-by', 'Taken by', `every ${what} here that imports from it${pairs}`, names, rows(boxes.flatMap((box) => (box.takes.has(key) ? [[box, box.takes.get(key)!] as const] : [])))),
   ];
 }
 
