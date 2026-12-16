@@ -119,3 +119,26 @@ fn a_test_a_declared_pattern_matches_stays_a_test_and_its_walk_stops_at_tests() 
     let (roles, _) = super::roles(&paths, &[0, 0, 0], &out, &[false, true, false], &[Vec::new()], &declared);
     assert_eq!(roles.role, [Role::Production, Role::Test, Role::Support]);
 }
+
+/// The roles of `paths`, one package whose manifest offers nothing, under
+/// `patterns` declared at the root; nothing imports anything.
+fn by_path(paths: &[&str], patterns: &[&str]) -> Vec<Role> {
+    let paths: Vec<String> = paths.iter().map(|path| (*path).to_owned()).collect();
+    let by_path = crate::orient_map_read::ByPath::new();
+    let named: Vec<bool> = paths.iter().map(|path| by_path.named(path, "")).collect();
+    let declared: Vec<Entrypoint> = (!patterns.is_empty()).then(|| Entrypoint { directory: String::new(), patterns: patterns.iter().map(|p| (*p).to_owned()).collect() }).into_iter().collect();
+    roles(&paths, &vec![0; paths.len()], &vec![Vec::new(); paths.len()], &named, &[Vec::new()], &declared).0.role
+}
+
+#[test]
+fn a_declared_page_in_a_folder_named_like_a_test_folder_is_production() {
+    let paths = ["app/api/test/route.ts", "app/e2e/page.tsx", "app/page.tsx"];
+    assert_eq!(by_path(&paths, &["app/**/page.tsx", "app/**/route.ts"]), [Role::Production; 3]);
+    assert_eq!(by_path(&paths, &[]), [Role::Test, Role::Test, Role::Production], "undeclared, the folder still says test");
+}
+
+#[test]
+fn a_declared_file_whose_own_name_or_test_tools_folder_says_test_stays_a_test() {
+    let paths = ["app/.storybook/preview.tsx", "app/__mocks__/api.ts", "app/__tests__/render.tsx", "app/e2e/page.test.tsx", "app/page.test.tsx", "app/vitest.config.ts"];
+    assert_eq!(by_path(&paths, &["app/**"]), [Role::Test; 6]);
+}
