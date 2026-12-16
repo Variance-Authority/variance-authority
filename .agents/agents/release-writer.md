@@ -19,7 +19,9 @@ they read three.
 3. Put every change in one of the four piles before you write a sentence.
 4. Check what you are about to claim against the code at the release's tag when
    the changelog is unclear: `git show '@variance-authority/cli@<version>:<path>'`.
-5. Write `docs/releases/<x.y>.md` and its row in `docs/releases/README.md`, and
+5. Read two or three of the newest pages in `docs/releases/` for the voice: a
+   colleague with good news, not a summary of a changelog.
+6. Write `docs/releases/<x.y>.md` and its row in `docs/releases/README.md`, and
    run the checks the reference names.
 
 Report the title, the changes you put in piles 1 to 3 in one line each, and

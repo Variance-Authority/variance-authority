@@ -57,21 +57,23 @@ sentences what it was for. Never inflate it.
 ```markdown
 # 0.36: Open a whole test run in your browser
 
-One paragraph, two or three sentences: what the reader can do now, in their
-words. It is also the page's search description.
+One paragraph: the situation the reader knows, then what they can do about it
+now. It is also the page's search description.
 
-## Read the run as a page
+The command, what it prints, and one sentence on how to read that.
 
-What they can do, why they would want to, the command, and a link to the page
-that explains it.
+## Run only the tests a Python change needs
+
+The same again, shorter: the situation, the command, a link to the page that
+explains it.
 
 ## Also new
 
-- One line each, for what deserves a line and not a section.
+- What is new, first; then who it helps, in a line or two.
 
 ## Before you upgrade
 
-- What breaks or must be done, with the old name and the new one.
+- **Who this is for:** what to do, with the old name and the new one, and why.
 
 ---
 
@@ -85,7 +87,8 @@ that explains it.
   release. Three to five sections at most, the biggest first.
 - **Start from the reader's situation**, then the capability, then the command.
   "A test fails on CI and not on your machine" comes before the flag.
-- **150 to 450 words.** The concept's own page has the detail; link to it.
+- **150 to 450 words**, and up to 600 when the release is a large one. The
+  concept's own page has the detail; link to it.
 - **One command or short output per section**, when it shows more than a
   sentence does. Copy output from the change or from a run, never invent it.
 - **Every number comes from the changes**, with what it was measured on. No
@@ -93,6 +96,36 @@ that explains it.
 - **Leave out *Also new* and *Before you upgrade* when they are empty.**
 - **The last line lists each published version of the line with its date**, and
   links the GitHub release of each. The tool prints both.
+
+## The voice
+
+Somebody who built this is telling a colleague good news. A first version of
+these pages had the facts right and read like a summary of a changelog: a cold
+reader said "nobody is telling me good news". What changed it:
+
+- **Open with a moment the reader has had.** "It failed on CI, you ran it again,
+  and it passed. You still do not know why." A first sentence that lists
+  features is the changelog again.
+- **Show the output, then say where to look.** "Look at `consumers only`. That
+  is code in your package that only somebody else's tests run." One biggest
+  thing gets this room; the others stay short.
+- **"We" may speak**, where a person would: a recommendation ("we suggest you
+  start with the comment alone"), a decision, a mistake of ours. Once or twice a
+  page, never to announce that we are pleased.
+- **Say who each upgrade line is for**, first and in bold: "You host Tribunal",
+  "Everyone". A reader skips the lines that are not theirs. When there are more
+  than six, group them by reader.
+- **Say what a thing is for before its name.** A flag, an option or a product
+  name nobody introduced stops the reader; give it half a sentence or leave it
+  out.
+- **The story and the output are the same story.** A page that promises a click
+  and prints a server request, or says three seconds above `3.1 ms`, loses the
+  reader at the part that should convince them.
+- **Say it when there is nothing to change**, in one sentence at the end.
+- **Vary the openings.** Three sections that start "You can now" read as a
+  form that somebody filled in.
+
+Warm is not loud: no "excited", no "powerful", no exclamation mark.
 
 ## True of that release
 
