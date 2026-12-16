@@ -61,6 +61,9 @@ an execution inside a service process.
 - `packages/sense/src/janus/extreme.ts` and `packages/cli/src/commands/proves.ts`
   — a recorded test's regions, each broken in the extreme and served under the
   command that runs it
+- `packages/cli/src/commands/culprit.ts` and `packages/sense/src/recorded-failures.ts`
+  — the files a red run failed, run again on other trees until one commit, or
+  none, explains them; what the record reached orders the commits and removes none
 
 ## Communicates with
 

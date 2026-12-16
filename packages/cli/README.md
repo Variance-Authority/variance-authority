@@ -201,6 +201,7 @@ variance job     --suite <name> [--complete-on <exit>] -- <command>...
 variance cargo   [--suite <name>] [-- <cargo test argument>...]
 variance python  [--suite <name>] [-- <pytest argument>...]
 variance janus   --since <ref> --file <path>... -- <command>...
+variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] -- <command>...
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
@@ -233,6 +234,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `doctor` | prints what this machine can observe, before a run, not after one, and whether each declared suite has recorded; `--baselines` asks only what the baseline store holds, with no browser opened, and exits 2 on a checkout of git-LFS pointers git-lfs cannot fetch here |
 | `prune` | removes the cache entries whose checkout, worktree, process or commit is gone, now |
 | `janus` | runs a command with the files it names rolled back to their text at a ref, so the old tests run on the new code, with nothing checked out |
+| `culprit` | says why a run on a branch went red: a flake, the order of the tests, the environment, or the one commit that broke them |
 | `job` | runs a command and records, as one suite, the files it and its children read and wrote ([below](#job-record-what-a-build-read)) |
 | `cargo` | runs `cargo test` and records the Rust suite ([below](#cargo-record-a-cargo-suite)) |
 | `python` | runs pytest and records the Python suite ([below](#python-record-a-pytest-suite)) |
@@ -2913,6 +2915,58 @@ from the head's cache entry: run it with its cache off.
 A failure is a test the change broke or a test the change was right to rewrite;
 the run does not tell them apart.
 
+### `culprit`: why a run on a branch went red
+
+`variance culprit` runs the tests a red GitHub Actions run failed again, until
+it can say why they failed:
+
+```bash
+variance culprit --run <run id or URL> --records 'variance-shard-*' \
+  --setup 'npm ci && npm run build' -- npx vitest run {files}
+```
+
+| Verdict | What was seen |
+| --- | --- |
+| `flake` | the file passed on the tree it failed on, or passed and failed on one tree |
+| `order` | it passes alone, fails beside the files its run held, and they pass without it |
+| `environment` | it also fails today on the last tree the same workflow passed on |
+| `commit` | it fails with one commit of the branch and passes on the tree before it |
+
+Each verdict comes with the failing cases and how many runs it stands on. Where
+none can be given, such as when `--setup` fails on the trees that would tell two
+commits apart, the answer is `undecided` and says what is left. Files that failed
+for different reasons get a verdict each, and the last line says how many files
+ran, how many times, and on how many trees. Nothing is reverted and nothing is
+written to GitHub.
+
+`--records` names the artifacts in which the run uploaded its records, as `gh run
+download --pattern` reads them, and the failing files go where the command says
+`{files}`: a file with a failed case, or one that ended before it reported any.
+A run with no record of its tests, such as a Rust one, takes the command whole,
+with neither:
+
+```bash
+variance culprit --run <run id or URL> -- cargo test --locked parser
+```
+
+The suspects are the commits that landed on the branch after the last green run
+of the same workflow. The record puts the commits that changed a file the failed
+cases read first and removes none, so a commit it did not reach is still found;
+that one is printed with an `escape:` line, since a selection by the same record
+would have skipped the test. A settled outcome is three runs that agree.
+
+Each tree is checked out by itself in the temporary directory, made ready by
+`--setup` in a shell, and removed after; the checkout you run it from is not
+touched. The command runs from the tree's root, with every `VARIANCE_AUTHORITY_*`
+setting removed, so it cannot select nothing and pass. What it prints goes to
+stderr, and the verdict to stdout.
+
+It needs the [GitHub CLI](https://cli.github.com), signed in, and a clone with
+history back to the last green run. It reads the runs of a branch; a pull
+request's run tests a merge that no branch holds, and is refused. The search
+takes the tests to have broken once: where they broke, were fixed and broke
+again since the last green run, it names one of the breaks.
+
 ### `shards`: how many CI jobs a suite is worth
 
 A runner config wrapped by `withTestSelection`, under [the runners that
@@ -3287,7 +3341,8 @@ asks for one with [`--fail-on-uncovered` or `--fail-on-lost`](#review-what-a-cha
 restrictions` when a rule is broken. `job` and `janus` exit with the command they
 run, and `janus` with `1` when that command passed without reading a file it was
 served; `cargo` exits `101` when a test or the build failed, and `python` `1`
-when pytest did not pass. Each command's
+when pytest did not pass. `culprit` exits `1` when a failure is left undecided.
+Each command's
 `--help` gives its own codes.
 
 **A verdict and a crash never share a code.** A red build that could mean either

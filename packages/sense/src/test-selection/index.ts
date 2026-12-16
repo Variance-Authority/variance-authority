@@ -230,7 +230,7 @@ export { commitRunsAfter, commitRunsFile, heldCommitRuns, landRun, namedCommits,
 export { commitRunsIn } from './commit-runs-text.js';
 export { restateRecord } from './record-restate.js';
 export { readJobWrites, type JobWrites } from './job-record.js';
-export { recordJob, type JobRun } from './job-recording.js';
+export { recordJob, started, type JobRun } from './job-recording.js';
 export { recordCargo, type CargoRun } from './cargo-recording.js';
 export { recordPython, type PythonRun } from './python-recording.js';
 export { serveBase } from '../janus/serve-base.js';

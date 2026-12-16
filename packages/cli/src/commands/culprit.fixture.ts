@@ -1,0 +1,123 @@
+// compass: variance-authority.reach
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { commitRunsFile, encodeAsSetExecutionIndex, withCaseSections, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { afterEach } from 'vitest';
+// Sense publishes the readers of these two and not their writers, which only a recording run calls.
+import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
+import { commitRunsText } from '../../../sense/src/test-selection/commit-runs-text.js';
+import type { ParsedCulprit } from '../culprit-args.js';
+import { committedCheckout } from './committed-checkout.fixture.js';
+import { runCulprit } from './culprit.js';
+import { git } from './review-fixture.js';
+
+/** A history whose runs `gh` would name, a red run's record, and a command that runs the test files it is given. */
+
+/** Runs each named file in one process, in the order given, and logs the run: the stand-in for a runner without isolation. */
+const RUNNER = `import { appendFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const [log, ...files] = process.argv.slice(2);
+appendFileSync(log, files.join(' ') + '\\n');
+for (const file of files) await import(pathToFileURL(file).href);
+`;
+
+/** A case of the red run: its file, its name, how it ended, and the source files it entered. */
+export interface RanCase {
+  readonly file: string;
+  readonly name: string;
+  readonly ended: string;
+  readonly entered?: readonly string[];
+}
+
+export interface Asked {
+  readonly code: number;
+  readonly out: string;
+  readonly err: string;
+  /** What the command was given, one entry a run. */
+  readonly ran: readonly string[];
+  /** The `gh` calls made. */
+  readonly calls: readonly (readonly string[])[];
+}
+
+export function culpritFixture() {
+  const made: string[] = [];
+  afterEach(async () => {
+    await Promise.all(made.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  });
+  const temporary = async (): Promise<string> => {
+    const dir = await mkdtemp(join(tmpdir(), 'va-culprit-test-'));
+    made.push(dir);
+    return dir;
+  };
+
+  /** A checkout whose first commit holds `files`, and one commit after it for each of `merges`, a file given `null` removed. */
+  const history = async (files: Readonly<Record<string, string>>, merges: readonly Readonly<Record<string, string | null>>[]): Promise<{ root: string; commits: string[] }> => {
+    const root = await committedCheckout('va-culprit-', { 'run.mjs': RUNNER, ...files });
+    made.push(root);
+    const commits = [git(root, ['rev-parse', 'HEAD']).trim()];
+    for (const [at, merge] of merges.entries()) {
+      for (const [path, text] of Object.entries(merge)) {
+        await mkdir(dirname(join(root, path)), { recursive: true });
+        await (text === null ? rm(join(root, path)) : writeFile(join(root, path), text));
+      }
+      git(root, ['add', '-A']);
+      git(root, ['commit', '--quiet', '-m', `change ${at + 1}`]);
+      commits.push(git(root, ['rev-parse', 'HEAD']).trim());
+    }
+    return { root, commits };
+  };
+
+  /** Writes the record a red shard uploads under `dir`; a file of `crashed` ran and reported no case. */
+  const recorded = async (dir: string, commit: string, cases: readonly RanCase[], crashed: readonly string[] = []): Promise<void> => {
+    const at = join(dir, 'variance-shard-unit-0', 'key', 'suites', 'unit', 'coverage.bin');
+    await mkdir(dirname(at), { recursive: true });
+    const files = [...new Set([...cases.map(({ file }) => file), ...crashed])];
+    const passed = (file: string) => !crashed.includes(file) && cases.every((one) => one.file !== file || one.ended === 'passed');
+    await writeTestCoverage(at, {
+      version: 3, instrumentation: 'fixture-instrumentation', commit, modules: [],
+      tests: files.map((file) => ({ file, complete: passed(file), preconditions: [{ name: 'package.json', digest: 'v1:0' }] })),
+    });
+    const ids = cases.map((_, at) => `c${at}`);
+    const sources = [...new Set(cases.flatMap(({ entered = [] }) => entered))].sort();
+    await writeFile(at, withCaseSections(await readFile(at), {
+      index: encodeAsSetExecutionIndex({
+        tests: cases.map(({ file, name }, at) => ({ id: ids[at]!, file, name, stopped: false })),
+        modules: sources.map((file) => ({
+          file,
+          blocks: [{ kind: 'function', name: 'f', path: 'f', startLine: 1, endLine: 1, source: true, crossings: cases.flatMap(({ entered = [] }, test) => (entered.includes(file) ? [{ test, distance: 0 }] : [])) }],
+        })),
+      }),
+      attempts: attemptsSection(cases.map(({ ended }, at) => ({ case: ids[at]!, attempt: 1, ended })), ids),
+    }));
+    const latest = new Date(0).toISOString();
+    await writeFile(commitRunsFile(at), commitRunsText({ commit, latest, runs: 1, landings: [{ files, first: latest, latest, runs: 1 }] }));
+  };
+
+  /** Asks culprit of the red run 9 at the last of `commits`, the green run before it at the first. */
+  const ask = async (
+    { root, commits }: { root: string; commits: readonly string[] },
+    cases: readonly RanCase[],
+    { crashed, run, ...over }: Partial<ParsedCulprit> & { crashed?: readonly string[] } = {},
+  ): Promise<Asked> => {
+    const log = join(await temporary(), 'runs');
+    await writeFile(log, '');
+    const calls: (readonly string[])[] = [];
+    const gh = async (args: readonly string[]) => {
+      calls.push(args);
+      if (args[0] === 'run') {
+        await recorded(args[args.indexOf('--dir') + 1]!, commits.at(-1)!, cases, crashed);
+        return { stdout: '' };
+      }
+      const red = { id: 9, head_sha: commits.at(-1), head_branch: 'main', event: 'push', workflow_id: 5, conclusion: 'failure' };
+      return { stdout: JSON.stringify(args[1]!.includes('/workflows/') ? { workflow_runs: [{ id: 3, head_sha: commits[0] }] } : red) };
+    };
+    let out = '';
+    let err = '';
+    const parsed: ParsedCulprit = { command: 'culprit', id: '9', records: 'variance-shard-*', run: run ?? [process.execPath, 'run.mjs', log, '{files}'], ...over };
+    const code = await runCulprit(parsed, { out: (text) => { out += text; }, err: (text) => { err += text; } }, { cwd: root, exec: gh });
+    return { code, out, err, calls, ran: (await readFile(log, 'utf8')).split('\n').filter((line) => line !== '') };
+  };
+
+  return { history, ask, temporary };
+}

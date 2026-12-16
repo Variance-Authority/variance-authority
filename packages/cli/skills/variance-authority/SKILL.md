@@ -92,6 +92,7 @@ Without it, the command prints a short diagnostic and exits `2`. Explicit
 | `grow` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording and the source; `--closes` also reads the mainline record the checkout's record was laid on ([covering](references/covering.md#before-a-change-what-to-read-and-what-is-unguarded)) |
 | `proves` | optional; refused when it names a `cacheRoot` | the test-selection recording and, after `--`, a command that runs the test file; not on Windows ([the `variance-testing` skill](../variance-testing/references/proves.md)) |
 | `janus` | none | a ref the checkout holds and a command that runs the tests ([story](references/story.md)) |
+| `culprit` | none | a red GitHub Actions run of a branch, `gh` signed in, history back to the last green run, and a command that runs the tests ([the `variance-testing` skill](../variance-testing/SKILL.md#find-why-a-branch-went-red)) |
 | `journeys inspect` | none | the record whose storage directory is read |
 
 The config is `variance.config.json` in the working directory, or the file
@@ -102,7 +103,8 @@ variance.config.json`.
 Exit codes: `ask` exits `0` for every answer, including one that describes
 changes. `run`, `report` and `adjudicate` own the verdict and exit `1` when
 something needs review, `restrictions` exits `1` when a rule is broken,
-`grow --closes` exits `1` when it rejects the test, `job` and `janus` exit with
+`grow --closes` exits `1` when it rejects the test, `culprit` exits `1` when it
+leaves a failure undecided, `job` and `janus` exit with
 the command they run, `cargo` exits `101` and `python` `1` when the suite did
 not pass, and
 `review --fail-on-uncovered` exits `1` when a changed function holds code no
