@@ -1,10 +1,10 @@
 # Why did this image change when nobody changed it?
 
-A screenshot test fails. The image on a product card is blue, and in the approved screenshot it was red. Nobody touched it. We built a small page that fails like this every time. We gave it to [Variance Authority](../README.md) (`variance` from here on), and recorded [Playwright traces](https://playwright.dev/docs/trace-viewer) of a plain HTML copy of it. variance said where two captures of the same code differed. The traces held the reason, which variance could not see.
+A screenshot test fails. The image on a product card is red, and in the approved screenshot it was blue. Nobody touched it. We built a small page that fails like this every time. We gave it to [Variance Authority](../README.md) (`variance` from here on), and recorded [Playwright traces](https://playwright.dev/docs/trace-viewer) of a plain HTML copy of it. variance said where two captures of the same code differed. The traces held the reason, which variance could not see.
 
 ## The target: a URL that is not stable
 
-Our [example](https://github.com/Variance-Authority/variance-authority/tree/main/examples/dynamic-route-flake) has a product card with a price and an image. The pull request changes the price. The image comes from `/dynamic-image.svg`, and the response alternates: one read gives a red picture, the next gives a blue one.
+Our [example](https://github.com/Variance-Authority/variance-authority/tree/main/examples/dynamic-route-flake) has a product card with a price and an image. The pull request changes the colour of the price. The image comes from `/dynamic-image.svg`, and the response alternates: one read gives a red picture, the next gives a blue one.
 
 Real pages do this with an avatar service, a map tile, an advert, or a chart drawn from live data. Two things changed in the screenshot. One is the work under review, and one is noise. A picture alone does not say which is which.
 
@@ -12,7 +12,7 @@ Real pages do this with an avatar service, a map tile, an advert, or a chart dra
 
 variance [connects changed pixels to components](../attribution.md), and compares repeated captures of the same version with each other. It reported two things:
 
-- The price changed, and the component is `PriceTag`, at line 1 of `price-tag.tsx`. That is the edit.
+- The price looks different, and the component is `PriceTag`, at line 1 of `price-tag.tsx`. That is the edit.
 - Two captures of the *same* version differ, inside `DynamicImage`. As the cause it says that "no component is responsible".
 
 The second tells a reviewer that this difference appears without any edit between the captures. It does not settle who is to blame. In our example the version captured twice was the pull request's own, and a pull request can introduce a flake. To clear it, capture the base version twice as well, and see whether the base also differs from itself.
@@ -87,5 +87,5 @@ variance is meant for the question before that: which of the differences come fr
 Run on 16 December 2026.
 
 - The example in our repository, with variance 0.39.0, built from source. Its four tests pass, and they assert the report described here.
-- The traces came from a separate Playwright 1.64.1 script. It loads a plain HTML copy of the card twice, and answers the image request itself, first with red and then with blue.
+- The traces came from a separate Playwright 1.64.1 script. It is not in the repository. It loads a plain HTML copy of the card twice, and answers the image request itself, first with red and then with blue.
 - We read the trace files directly and did not time anybody using the viewer. We did not capture the base version twice, and did not run the `--repeat-each` command on this example.

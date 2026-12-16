@@ -38,21 +38,22 @@ export function Shift() {
       <Page x={2} shift={0} title="before" />
       <Page x={228} shift={30} title="after" />
       <path d="M 180 46 L 220 76 M 180 84 L 220 114 M 180 122 L 220 152" stroke={QUIET} strokeWidth={1.5} strokeDasharray="4 4" />
-      <Words x={200} y={206} anchor="middle">the dashed lines join rows that only moved</Words>
+      <Words x={200} y={206} anchor="middle">the dashed lines join rows that moved</Words>
     </Drawing>
   );
 }
 
 const UNITS = [
-  { x: 2, y: 2, width: 396, height: 232, unit: "project", who: "Nx, Turborepo" },
-  { x: 22, y: 50, width: 356, height: 168, unit: "test file, by source file", who: "CircleCI" },
-  { x: 42, y: 98, width: 316, height: 104, unit: "test file, by region of code", who: "variance" },
+  { x: 2, y: 2, width: 396, height: 268, unit: "project", who: "Nx" },
+  { x: 16, y: 42, width: 368, height: 216, unit: "a package's task", who: "Turborepo" },
+  { x: 30, y: 82, width: 340, height: 164, unit: "test file, by source file", who: "CircleCI" },
+  { x: 44, y: 122, width: 312, height: 112, unit: "test file, by region of code", who: "variance" },
 ];
 
 /** One edit, inside the unit each tool calls affected. */
 export function Affected() {
   return (
-    <Drawing height={236} label="One edited line inside three nested units: a project, a source file, and a region of code">
+    <Drawing height={272} label="One edited line inside four nested units: a project, a package's task, a source file, and a region of code">
       {UNITS.map(({ x, y, width, height, unit, who }) => (
         <g key={unit}>
           <Box x={x} y={y} width={width} height={height} />
@@ -60,8 +61,8 @@ export function Affected() {
           <Words x={x + width - 12} y={y + 24} anchor="end">{who}</Words>
         </g>
       ))}
-      <rect x={62} y={146} width={276} height={36} rx={5} fill="none" stroke={ORANGE} strokeWidth={2} />
-      <Words x={200} y={168} anchor="middle" fill={ORANGE}>one edited line</Words>
+      <rect x={58} y={166} width={284} height={52} rx={5} fill="none" stroke={ORANGE} strokeWidth={2} />
+      <Words x={200} y={197} anchor="middle" fill={ORANGE}>one edited line</Words>
     </Drawing>
   );
 }
@@ -85,7 +86,7 @@ const MODULES = ["queryObserver", "streamedQuery", "mutationObserver"];
 /** Every import passes one file, so every test is connected to every module. */
 export function Barrel() {
   return (
-    <Drawing height={200} label="Four tests import index.ts, which imports every module, so an edit to one module is connected to all four tests">
+    <Drawing height={200} label="Four tests import index.ts, which exports every module shown, so an edit to one module is connected to all four tests">
       <Words x={2} y={18} fill={IVORY} size={13}>tests</Words>
       <Words x={398} y={18} anchor="end" fill={IVORY} size={13}>modules</Words>
       {TESTS.map((y) => (

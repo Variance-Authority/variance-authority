@@ -21,7 +21,7 @@ const FIGURES: Readonly<Record<string, { readonly drawing: ReactNode; readonly c
   },
   "argos-chromatic": {
     drawing: <Shift />,
-    caption: "The two edits a person sees, and three rows that only moved. The sizes are schematic.",
+    caption: "The two edits a person sees, and three rows that moved. The sizes are schematic.",
   },
   "affected-tests": {
     drawing: <Affected />,

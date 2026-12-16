@@ -155,8 +155,8 @@ A page in `docs/releases/` is about one version, so it has a date, names the
 version and says what is different from before. The rest of this list applies to
 it.
 
-A post in `docs/blog/` reports runs its author made, so it names the date, the
-versions and the machine, and it may say what was tried and what came out
+A post in `docs/blog/` reports runs its author made, so it names the date and
+the versions, and the machine when it gives a time, and it may say what was tried and what came out
 wrong. It compares variance with another tool on one target and is fair to
 both: it runs the other tool, or links the page that states the behaviour, and
 it names something the other tool does better. The rest of this list applies to

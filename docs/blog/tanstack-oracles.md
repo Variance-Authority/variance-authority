@@ -34,7 +34,7 @@ This is what `oracle-gaps` reported, reduced to three of its mutants:
 | in `cleanup()` | `M835`, `applied.reject(…)` removed | comparison gap |
 | in `cleanup()` | `M837`, `syncedMetadata.clear()` removed | comparison gap |
 
-Eight oracle files are responsible for testing this source file, and none of their histories took the branch where cleanup has started. In `cleanup()` itself it reported eleven comparison gaps. For example, you could delete the line that rejects the promise a caller is waiting on, and no law would object.
+Eight oracle files are responsible for testing this source file, and none of their histories took the branch where cleanup has started. In `cleanup()` itself, the 18 mutants we limited it to gave eleven comparison gaps. For example, you could delete the line that rejects the promise a caller is waiting on, and no law would object.
 
 `variance grow`, asked about the function, put the same guard first. Its record held the 29 tests of one of those eight oracle files. For line 713 it printed `unwalked branch` and "no case runs it".
 
@@ -82,7 +82,7 @@ We removed the shortcut, and the results and times above are from after that. Co
 
 Run in November and December 2026, on an M4 Max with 14 cores and 64 GB, shared with other work, with a load average above the number of cores.
 
-- [TanStack DB](https://github.com/TanStack/db) at `873a560805`, before the fix, with the version of `@tanstack/oracles` that its lockfile pins, and Vitest 5.1.0.
+- [TanStack DB](https://github.com/TanStack/db) at `873a560805`, before the fix, with `@tanstack/oracles` at `fe532f4`, the build its lockfile pins, and Vitest 5.1.0.
 - `oracle-gaps` was run on `src/collection/state.ts` with four contexts, judged by the eight oracle files that own it. `proves` was judged by one of the eight.
 - The `grow` answer was checked again on 16 December with variance 0.39.0, built from source. The timings of `oracle-gaps` and `proves` are from the earlier run, which used a development build of variance.
 - We did not write a history for the reported branch, so we don't know whether doing that would have found the bug. That would have been the better experiment.

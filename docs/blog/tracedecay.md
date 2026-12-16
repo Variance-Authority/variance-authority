@@ -1,6 +1,6 @@
 # What an agent remembers after the code changes
 
-[TraceDecay](https://github.com/ScriptedAlchemy/tracedecay) gives a coding agent a memory: facts it learned in one session, returned in the next. [Variance Authority](../README.md) (`variance` from here on) keeps a record of what each test ran. We stored a true fact in TraceDecay, made it false with a one-line edit, and asked again. The fact came back unchanged: in TraceDecay, trust changes when somebody rates or edits the fact, and an edit to the code does neither. The record pointed at the tests that failed, and could not say what the code had been for. On the way we met a third kind of memory that was also wrong: the name of a test.
+[TraceDecay](https://github.com/ScriptedAlchemy/tracedecay) gives a coding agent a memory: facts it learned in one session, returned in the next. [Variance Authority](../README.md) (`variance` from here on) keeps a record of what each test ran. We stored a true fact in TraceDecay, made it false with a one-line edit, and asked again. The fact came back unchanged: in TraceDecay, trust changes when somebody rates or edits the fact, and an edit to the code does neither. The record pointed at four test files, which held every test that failed, and could not say what the code had been for. On the way we met a third kind of memory that was also wrong: the name of a test.
 
 ## The target: how does a paused mutation resume?
 

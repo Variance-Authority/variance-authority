@@ -23,7 +23,7 @@ vitest run --changed HEAD
 
 A test that imports `useMutation` through the barrel loads `queryObserver.ts` as well. It may never call anything in it. The import is still real: if `queryObserver.ts` threw an error while loading, that test would fail. The import graph has no way to know that this test never creates an observer.
 
-Every file behind the barrel gets the same treatment. For an edit to `streamedQuery.ts`, a small helper, Vitest lists the same 145 files. Jest's `--changedSince` follows imports too.
+Every file behind the barrel gets the same treatment. For an edit to `streamedQuery.ts`, a small helper, Vitest lists the same 145 files. According to its documentation, Jest's [`--changedSince`](https://jestjs.io/docs/cli#--changedsince) also runs the tests related to the changed files. We did not run it.
 
 ## What a record adds
 

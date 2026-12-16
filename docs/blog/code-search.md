@@ -1,6 +1,6 @@
 # Five searches for code you cannot name
 
-Search tools are good at finding a word you already have. In an unfamiliar codebase you often know what the program does, and not what anybody called it. We took one behaviour of TanStack Query and looked for it with ripgrep, ast-grep, codegraph, TraceDecay and [Variance Authority](../README.md) (`variance` from here on). None of the three tools that accept a plain question returned the right file, though TraceDecay returned a test of it. ripgrep and ast-grep found the file once we had worked out what to ask for. This post is about why, and about what to try first.
+Search tools are good at finding a word you already have. In an unfamiliar codebase you often know what the program does, and not what anybody called it. We took one behaviour of TanStack Query and looked for it with ripgrep, ast-grep, codegraph, TraceDecay and [Variance Authority](../README.md) (`variance` from here on). None of the three tools that accept a plain question returned the right file, though TraceDecay returned a test of it. ripgrep and ast-grep found the file once we had worked out what to ask for. This post is about why, and about what to try first. It also describes Zoekt and Cursor, which we read about and did not run.
 
 ## The target: coming back to the tab
 

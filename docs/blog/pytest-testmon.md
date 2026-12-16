@@ -1,6 +1,6 @@
 # Two ways to keep a test record in Python
 
-[pytest-testmon](https://testmon.org) has been choosing which Python tests to run since long before we started. It records which code each test executes, and after an edit it runs the tests that executed the changed code. [Variance Authority](../README.md) (`variance` from here on) is built on the same idea. We gave both the same seven edits. On Python, testmon selected fewer tests in five of them and never more. For a Python project, use testmon. variance makes sense when Python is one language of several in a repository.
+[pytest-testmon](https://testmon.org) has been choosing which Python tests to run since long before we started. It records which code each test executes, and after an edit it runs the tests that executed the changed code. [Variance Authority](../README.md) (`variance` from here on) is built on the same idea. We gave both the same seven edits. On Python, testmon selected fewer tests in five of them and never more. If your project is only Python, we would start with testmon. variance makes sense when Python is one language of several in a repository.
 
 ## The target: a small library with one busy file
 

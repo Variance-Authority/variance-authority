@@ -41,7 +41,7 @@ shallowEqualObjects({ id: 1, error: undefined }, { id: 1, data: undefined })
 
 Both objects have two keys, and `id` matches. Then the loop reads `error` from both. In the first object its value is `undefined`. In the second there is no such key, which also reads as `undefined`. The function calls two different objects equal, and code that relies on it does not report the change.
 
-It was [fixed](https://github.com/TanStack/query/pull/10777) in November 2026 with one more condition, which checks that `b` has the key at all.
+It was [fixed](https://github.com/TanStack/query/pull/10777) in November 2026 with one more condition, which checks that `b` has the key at all. The same fix made the loop ignore inherited keys.
 
 ## Why both can be true
 
@@ -69,7 +69,7 @@ What finds such a bug is something that supplies inputs nobody chose. A property
 
 **What gets changed.** Stryker has a long catalogue of mutations, refined over years. variance has fewer kinds of break, and applies them to regions that its [execution record](../execution-record.md) says a test ran.
 
-**How long it takes.** Stryker took three seconds for this function. variance took nine seconds for the whole file, 228 breaks, so the two times can't be compared. In the earlier work we saw one clear difference: on a file full of retries and timers, Stryker finished in a minute and a half, and variance had no answer after five minutes.
+**How long it takes.** Stryker took three seconds for this function. variance took nine seconds for the whole file, 228 breaks, so the two times can't be compared. We saw one clear difference in our November runs of other files: on one full of retries and timers, Stryker finished in a minute and a half, and variance had no answer after five minutes.
 
 ## What Stryker does better
 
