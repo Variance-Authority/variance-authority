@@ -317,7 +317,16 @@ pub(super) fn answer(
         }
         files.retain(|file| text.contains_key(*file));
     }
-    Some(Ok(render::answer(&kept, &headers, &notes, &files, &text, request.page)))
+    // On the first page alone: the routes are those of the whole answer.
+    let routes_shown = (request.page.offset == 0 && request.sets.contains_key(&(false, Set::To))).then_some(request.page.limit);
+    let mut answer = render::answer(&kept, &headers, &notes, &files, &text, request.page);
+    if let Some(limit) = routes_shown {
+        for line in crate::routes_reached::lines(Path::new(root), index.to_str()?, owners(), &files, limit) {
+            answer.push('\n');
+            answer.push_str(&line);
+        }
+    }
+    Some(Ok(answer))
 }
 
 fn split_name(written: &str) -> (&str, Option<&str>) {

@@ -321,7 +321,7 @@ export {
   type StoreUse,
 } from './help-reading.js';
 export { memberDeclarationsOf, membersOn, type ContainerMember, type MemberDeclarations, type MemberSite } from './help-members.js';
-export { answerGaps, answerSymbol, answerUses, dispatchNotes, type NameAnswer, type NameAsked } from './native-names.js';
+export { answerGaps, answerSymbol, answerUses, dispatchNotes, routesReached, type NameAnswer, type NameAsked } from './native-names.js';
 export {
   openSourceTree,
   sourceTreeOf,

@@ -281,6 +281,12 @@ impl Ownership {
     pub(crate) fn package_of(&self, path: &str) -> &str {
         nearest(&self.directories, path).map_or("", |owner| self.packages[owner as usize].name.as_str())
     }
+
+    /// The packages that hold one of `paths`, each once.
+    pub(crate) fn holding<'a>(&self, paths: impl Iterator<Item = &'a str>) -> Vec<&Package> {
+        let held: std::collections::BTreeSet<u32> = paths.filter_map(|path| nearest(&self.directories, path)).collect();
+        held.into_iter().map(|at| &self.packages[at as usize]).collect()
+    }
 }
 
 /// Under test, how many manifests each checkout has had read or looked for

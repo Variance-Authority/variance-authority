@@ -2,10 +2,8 @@
 
 // compass: variance-authority.reach.relations
 
+import { nativePaths } from './package-owner.js';
 import { rootConfig } from './test-selection/cache-layers.js';
-
-/** Each convention the addon reads, by the name the config turns it off by. */
-export const CONVENTIONS = ['next', 'react-router', 'tanstack-router'] as const;
 
 /** A `conventions` value its rules refuse. */
 export class ConventionsError extends Error {
@@ -19,16 +17,15 @@ export class ConventionsError extends Error {
   }
 }
 
-/** Check a `conventions` value, and answer the names it turns off. Pure, so the CLI parses the same value with the same rules. */
+/**
+ * Check a `conventions` value, and answer the names it turns off. The rules are
+ * the addon's one reader's, so the CLI, `orient --roles` and `discover` refuse
+ * one value alike; this words its refusal with the file it is in.
+ */
 export function parseConventions(value: unknown, where: string): readonly string[] {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new ConventionsError(where, 'conventions', `must be an object, not ${JSON.stringify(value)}`);
-  }
-  for (const [name, read] of Object.entries(value)) {
-    if (!CONVENTIONS.some((known) => known === name)) throw new ConventionsError(where, `conventions.${name}`, `is not a convention read here; the ones read are ${CONVENTIONS.map((known) => `\`${known}\``).join(', ')}`);
-    if (typeof read !== 'boolean') throw new ConventionsError(where, `conventions.${name}`, `must be true or false, not ${JSON.stringify(read)}`);
-  }
-  return Object.entries(value).filter(([, read]) => read === false).map(([name]) => name);
+  const read = nativePaths().readConventions(JSON.stringify(value) ?? 'null');
+  if (read.off === undefined || read.off === null) throw new ConventionsError(where, read.field ?? 'conventions', read.said ?? 'is refused');
+  return read.off;
 }
 
 /** The conventions the root config of `root`'s repository turns off. */

@@ -177,4 +177,4 @@ pub(crate) fn recorded(root: &Path) -> Result<Vec<Recorded>, String> {
 }
 
 /// Why [`recordings`] found none to read.
-const UNFOLLOWED: &str = "the suites variance.config.json declares are not ones this reading finds the recordings of: a suite holds a value this reading does not know";
+pub(crate) const UNFOLLOWED: &str = "the suites variance.config.json declares are not ones this reading finds the recordings of: a suite holds a value this reading does not know";

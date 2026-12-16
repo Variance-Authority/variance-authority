@@ -37,6 +37,8 @@ export interface NativePaths {
   entrypointGlob(pattern: string): string;
   /** The root config's `entrypoints`, given as JSON, read by the addon's one reader: the declaration in the order written, or the field it refuses and why. */
   readEntrypoints(json: string): { readonly entrypoints?: readonly { readonly directory: string; readonly patterns: string[] }[]; readonly field?: string; readonly said?: string };
+  /** The root config's `conventions`, given as JSON, read by the addon's one reader: the names it turns off, or the field it refuses and why. */
+  readConventions(json: string): { readonly off?: readonly string[]; readonly field?: string; readonly said?: string };
   /** A path as `entrypoints` names a directory: repository-relative, `''` for the root; absent when it climbs out. */
   entrypointDirectory(path: string): string | null | undefined;
   /** Per pattern, the positions among `files` it starts at under `directory`, tests included. */

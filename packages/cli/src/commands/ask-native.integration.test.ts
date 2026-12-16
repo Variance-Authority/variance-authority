@@ -58,6 +58,8 @@ it.each([
   { question: ['discover', '--to', 'packages/lib/src/greet.ts', '--limit', '1', '--offset', '1'], contains: 'Rows 2–2' },
   { question: ['discover', '--to', 'packages/lib/src/greet.ts#greet'], contains: 'imports greet from @acme/lib' },
   { question: ['discover', '--to', 'packages/lib/src/greet.ts,packages/lib/src/index.ts'], contains: 'chains reaching `packages/lib/src/greet.ts` end:' },
+  { question: ['discover', '--to', 'apps/web/Price.tsx'], contains: '1 case has a page path that fits it: e2e/web.spec.ts > opens café' },
+  { question: ['discover', '--to', 'apps/web/Price.tsx', '--limit=1'], contains: '1 more route not shown, 0 of them with a page path of a recorded case' },
   { question: ['discover', '--imports', 'packages/lib/src/greet.ts#greet'], contains: 'imports greet from @acme/lib' },
   { question: ['discover', '--imports', '@acme/lib#greet', '--except-path', '^packages/'], contains: 'importing `greet` from `@acme/lib`' },
   { question: ['discover', '--path', '^packages/lib/src/', '--text', 'export function greet'], contains: 'matches a line in 1 of the' },
@@ -75,6 +77,13 @@ it.each([
       const name = 'records a quartz attestation';
       mkdirSync(dirname(recording), { recursive: true });
       writeFileSync(recording, recordOfCases({ index: encodeAsSetExecutionIndex({ tests: [{ id: name, file, name }], modules: [] }) }));
+    }
+    if (question[2] === 'apps/web/Price.tsx') {
+      const recording = testCoverageFile(root);
+      const name = 'opens café';
+      mkdirSync(dirname(recording), { recursive: true });
+      const visits = [{ paths: ['/caf%C3%A9', '/elsewhere/é'], sets: [], on: { table: [], fallback: undefined, segments: new Map() } }];
+      writeFileSync(recording, recordOfCases({ index: encodeAsSetExecutionIndex({ tests: [{ id: `e2e/web.spec.ts > ${name}`, file: 'e2e/web.spec.ts', name }], modules: [] }, [], { visits }) }));
     }
     const empty = join(root, 'empty-path');
     mkdirSync(empty);

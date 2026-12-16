@@ -402,6 +402,12 @@ pub(crate) fn put(out: &mut Vec<u8>, mut value: u64) {
     out.push(value as u8);
 }
 
+/// A case as a reader is shown it beside its file: its name, and its id too
+/// where that says more, as it does for one test run in two projects.
+pub(crate) fn label(id: &str, file: &str, name: &str) -> String {
+    if id == format!("{file} > {name}") { name.to_owned() } else { format!("{name} [{id}]") }
+}
+
 #[cfg(test)]
 #[path = "case_shard_tests.rs"]
 mod tests;
