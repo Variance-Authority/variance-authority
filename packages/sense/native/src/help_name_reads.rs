@@ -85,11 +85,10 @@ impl<'a> Visit<'a> for Passed<'_, '_> {
 }
 
 /// Whether a call names a test: `it('…')`, `describe.only('…')`, whose string
-/// is a title. Journeys keeps a list of its own (`journeys_roots.rs`): a name
-/// added there changes which functions it records as registered.
+/// is a title.
 fn titles(callee: &Expression<'_>) -> bool {
     match callee {
-        Expression::Identifier(name) => matches!(name.name.as_str(), "describe" | "it" | "test" | "suite" | "bench"),
+        Expression::Identifier(name) => crate::journeys_roots::titled(name.name.as_str()),
         Expression::StaticMemberExpression(member) => titles(&member.object),
         Expression::CallExpression(call) => titles(&call.callee),
         _ => false,

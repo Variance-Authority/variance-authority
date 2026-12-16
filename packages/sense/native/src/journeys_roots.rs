@@ -54,13 +54,20 @@ pub(crate) fn body_hint(hint: Option<&str>) -> bool {
     hint_is(hint, &["it", "test", "each", "only", "skip", "concurrent"], b"12")
 }
 
+/// The calls that name a test or a group of them by their first argument.
+const TITLED: [&str; 3] = ["it", "test", "describe"];
+
+/// Whether the function `name` is called with a title. `suite` and `bench` are
+/// read here alone: no journey starts at a function registered by either.
+pub(crate) fn titled(name: &str) -> bool {
+    TITLED.contains(&name) || matches!(name, "suite" | "bench")
+}
+
 /// A function the runner registers rather than calls in place.
 pub(crate) fn registered(hint: Option<&str>) -> bool {
-    hint_is(
-        hint,
-        &["it", "test", "describe", "each", "only", "skip", "concurrent", "todo", "beforeEach", "beforeAll", "afterEach", "afterAll"],
-        b"0123456789",
-    )
+    const ARGS: &[u8] = b"0123456789";
+    hint_is(hint, &TITLED, ARGS)
+        || hint_is(hint, &["each", "only", "skip", "concurrent", "todo", "beforeEach", "beforeAll", "afterEach", "afterAll"], ARGS)
 }
 
 fn describe(hint: Option<&str>) -> bool {
