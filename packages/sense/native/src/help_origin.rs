@@ -245,6 +245,12 @@ impl<'a> Parsed<'a> {
         })
     }
 
+    /// How its declaration `symbol` is exported to JavaScript: through what, and its name there.
+    pub(crate) fn js_export(&self, symbol: usize) -> Option<(&'static str, &'a str)> {
+        let (through, name) = self.layer.parses.js_export_of(self.row, symbol)?;
+        Some((through, self.layer.stored.text(name)))
+    }
+
     /// The file each of its requests resolved to, where one did.
     pub(crate) fn targets(&self) -> impl Iterator<Item = &'a str> + '_ {
         self.resolved.iter().flatten().copied()

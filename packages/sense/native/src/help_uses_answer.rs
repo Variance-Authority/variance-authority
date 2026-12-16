@@ -9,6 +9,7 @@ use crate::harvest::is_bound;
 use crate::help_aliases::aliases;
 use crate::help_declared::{declared, DeclaredName, Matching};
 use crate::help_in_file::InFile;
+use crate::help_js_export::ToJavaScript;
 use crate::help_key::{can_keep, nearest, Keys, SLOT};
 use crate::help_members::{member_declarations, Member};
 use crate::help_name_scope::{owner_of, PackageScope};
@@ -325,18 +326,17 @@ fn path_uses(asking: &Asking<'_>, paths: &[crate::help_symbol_rows::PathSite<'_>
     lines.join("\n")
 }
 
-/// `strayed`: imports by path are listed apart below, so an export no site is credited to is still imported.
-fn headline(asking: &Asking<'_>, kinds: &str, published: Option<&str>, exported: Option<(&str, Option<&str>)>, home: &str, sites: &[Site<'_>], strayed: bool) -> String {
+/// `none` says who imports a name no site is credited to.
+fn headline(asking: &Asking<'_>, kinds: &str, published: Option<&str>, exported: Option<(&str, Option<&str>)>, home: &str, sites: &[Site<'_>], none: &str) -> String {
     let name = asking.name;
     let named = if kinds.is_empty() { format!("`{name}`") } else { format!("`{name}` [{kinds}]") };
     if sites.is_empty() {
         if let Some((at, member)) = exported {
             let how = member.map_or_else(|| format!("exported, without being published, at {at}"), |member| format!("{member}, and exported at {at}"));
-            let taken = if strayed { "no import read here is credited with it" } else { "nothing in this workspace imports it" };
-            return format!("{named} is {how}, and {taken}; {UNCOUNTED}.");
+            return format!("{named} is {how}, and {none}; {UNCOUNTED}.");
         }
         let published = published.map_or_else(|| "published".into(), |at| format!("{at},"));
-        return format!("{named} is {published} and nothing in this workspace imports it; {UNCOUNTED}. `{}` has its signature and what is written above it.", asking.surface.tool("symbol"));
+        return format!("{named} is {published} and {none}; {UNCOUNTED}. `{}` has its signature and what is written above it.", asking.surface.tool("symbol"));
     }
     let which = match (published, exported) {
         (Some(at), _) => format!(", {at}"),
@@ -362,11 +362,12 @@ fn places(count: usize) -> String {
 /// How many places import a declaration named on one line beside the one answered first.
 /// A place that reads the name off `default` or passes the module on whole is counted apart, as one that may read it.
 /// Each place counted is listed with the answer, so what reads its files, and when they change, sees every one.
-fn imported(asking: &Asking<'_>, sites: &[Site<'_>]) -> String {
+fn imported(asking: &Asking<'_>, sites: &[Site<'_>], to_javascript: Option<&ToJavaScript<'_>>) -> String {
     asking.listed.borrow_mut().sites.extend(sites.iter().map(|site| (site.at.to_owned(), site.line)));
     let count = Counts::of(sites, "");
     let may = count.off + count.whole;
     match (count.certain, may) {
+        (0, 0) if to_javascript.is_some() => ", imported by no Rust file".into(),
         (0, 0) => ", imported nowhere".into(),
         (0, may) => format!(", imported by name nowhere, and {} may read it", places(may)),
         (certain, 0) => format!(", imported in {}", places(certain)),

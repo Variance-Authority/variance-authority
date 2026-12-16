@@ -490,8 +490,9 @@ Your specs do not have to ask for `variance` to be recorded. A spec that
 destructures only `page` is recorded the same way, because recording reads the
 test's browser context rather than a fixture. It reads after every `afterEach`
 and before the context closes, from every frame of every page the test opened.
-That covers a story running inside Storybook's `#storybook-preview-iframe` and a
-second tab opened with `context.newPage()`. A document the test replaced by a
+That covers a story running inside Storybook's `#storybook-preview-iframe`, a
+second tab opened with `context.newPage()`, and a window the application opened
+itself, by a link or by `window.open`. A document the test replaced by a
 second `goto`, a `reload()` or a link hands what it executed to the next
 document of the same origin in its frame, through that frame's session storage,
 and the next read takes it. A document no later one took over is lost: one
@@ -505,7 +506,8 @@ during the statement that replaced it.
 the spec creates for itself with `browser.newContext()` is not read: open pages
 from the test's own `context`, or hand one to `createVariance`.
 [`cases/playwright-storybook-case`](https://github.com/Variance-Authority/variance-authority/blob/main/cases/playwright-storybook-case/README.md)
-runs each of these shapes against a built Storybook.
+runs a frame, a second tab, a second `goto` and a reload against a built
+Storybook.
 
 ### Fold what the workers recorded
 

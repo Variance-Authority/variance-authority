@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::{Node, Range, Tree};
 
+use super::rust_js_export::{js_export, napi_module};
 use super::rust_paths::{anchored, binding, qualified, used, Named, Scope};
 use super::shape::{Binding, Export, Kind, Read, Request, NAMESPACE_NAME};
 use super::{declaration, kind_of, line_of, named_children, text_of, visibility, RustKind};
@@ -55,12 +56,13 @@ pub fn read(source: &str, tree: &Tree) -> Read {
 /// exports the outermost module, and the item is named through it.
 pub fn declarations(tree: &Tree, source: &str) -> Vec<SourceSymbol> {
     let mut held = Vec::new();
-    declared_in(tree.root_node(), source, &[], true, &mut held);
+    declared_in(tree.root_node(), source, &[], true, None, &mut held);
     held
 }
 
-/// `open` is whether every inline module of `prefix` is `pub`.
-fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, held: &mut Vec<SourceSymbol>) {
+/// `open` is whether every inline module of `prefix` is `pub`, and `namespace`
+/// what the one `node` is the body of gives its items in JavaScript.
+fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, namespace: Option<&str>, held: &mut Vec<SourceSymbol>) {
     let children = named_children(node);
     let written = written_among(&children, source);
     let children = spliced(&children, &written);
@@ -87,10 +89,12 @@ fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, held: &m
             if node.rust_kind() != "macro_definition" && (prefix.is_empty() || !shared) {
                 symbol.reach = Some("module");
             }
+            symbol.js_export = js_export(&attributes(&children[..at]), &path[path.len() - 1], kind, namespace, source);
             held.push(symbol);
         }
         if let Some(body) = (node.rust_kind() == "mod_item").then(|| node.child_by_field_name("body")).flatten() {
-            declared_in(body, source, &path, open && shared, held);
+            let namespace = napi_module(&attributes(&children[..at]), &path[path.len() - 1], source);
+            declared_in(body, source, &path, open && shared, namespace.as_deref(), held);
         }
     }
 }

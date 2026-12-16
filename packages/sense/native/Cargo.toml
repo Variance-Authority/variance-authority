@@ -60,6 +60,8 @@ llvm_profparser = { version = "0.16", default-features = false }
 # symbols nothing supplies, and would need a compile of their own.
 napi = { version = "3", default-features = false, features = ["napi8", "dyn-symbols"] }
 napi-derive = "3"
+# What napi-derive names an export with, called to answer with the same name.
+convert_case = "0.12"
 # The sharded map and the hasher `oxc_resolver` caches paths with, so the
 # layouts `Emitted` keeps beside that cache cost what it costs.
 dashmap = { version = "6", features = ["rayon"] }
