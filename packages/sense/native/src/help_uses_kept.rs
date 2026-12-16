@@ -13,6 +13,7 @@ use crate::help_js_export::ToJavaScript;
 use crate::help_members::{Member, A_CLASS, A_TYPE_LITERAL};
 use crate::help_surface::Value;
 use crate::help_member_words::{member_stop, USES_READ_FROM};
+use crate::help_reach::{Reach, Who};
 use crate::help_symbol_answer::{declaration_kind_order, kept_as, unread_line};
 use crate::help_symbol_published::joined_sites;
 use crate::help_usage::{importers, Asked};
@@ -312,26 +313,20 @@ fn listing<'a>(layers: &'a [Layer<'a>], held: &'a DeclaredName) -> Option<ToJava
 
 /// Who can name a kept declaration, and its export to JavaScript, where Rust's rule does not hold.
 fn private_reach(asking: &Asking<'_>, held: &DeclaredName, to_javascript: Option<ToJavaScript<'_>>) -> String {
-    if let Some(line) = held.holder_line {
-        let holder = held.holder.as_ref().map(|name| format!("`{name}`"));
-        let who = holder.clone().unwrap_or_else(|| format!("the function written at {}:{line}", held.at));
-        let inside = holder.as_deref().unwrap_or("that function");
-        return format!(", so only {who} can name it: it is declared inside {inside}");
-    }
-    let exported = to_javascript.is_some();
-    let reach = match held.reach.as_deref() {
-        Some("file") => ", so nothing outside that file can import it".into(),
-        Some("module") if exported => ", so in Rust only its module and the modules inside it can name it".into(),
-        Some("module") => ", so only its module and the modules inside it can name it".into(),
-        Some("package") => ", so only its package can name it".into(),
-        Some("underscore" | "all") => {
+    let reach = Reach::of(held, to_javascript);
+    let within = reach.within();
+    let said = match &reach.who {
+        Who::Holder { named, again } => format!(", so only {named} can name it: it is declared inside {again}"),
+        Who::File => ", so nothing outside that file can import it".into(),
+        Who::Module => format!(", so only its module and the modules inside it can name it{within}"),
+        Who::Package => ", so only its package can name it".into(),
+        Who::ByName(_) => {
             let file = &held.at;
             let query = format!(r"\b{}\b", held.name);
             let ask = asking.surface.question("grep", &[("query", Value::Text(&query)), ("to", Value::Text(file))]);
             format!("; another module can still import it by name, which {ask} finds")
         }
-        _ if exported => "; who can reach it in Rust is not recorded".into(),
-        _ => "; who can reach it is not recorded".into(),
+        Who::Unrecorded => format!("; who can reach it{within} is not recorded"),
     };
-    reach + &ToJavaScript::clause(to_javascript.as_ref())
+    said + &ToJavaScript::clause(reach.to_javascript.as_ref())
 }
