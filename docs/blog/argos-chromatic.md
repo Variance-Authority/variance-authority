@@ -1,6 +1,6 @@
 # Forty-four inserted rows, two image diffs
 
-Somebody adds a notice at the top of a pricing page, and everything below moves down by 44 pixels. How many things changed? We gave the two screenshots to two open-source image diffs, pixelmatch and odiff. We gave the page itself, not only its picture, to [Variance Authority](../README.md) (`variance` from here on). We did not run [Argos](https://argos-ci.com) or [Chromatic](https://www.chromatic.com), and describe them from their documentation. All of them can compare two pixels. They differ in which two pixels they compare, and in what they say about the ones that only moved.
+Somebody adds a notice at the top of a pricing page, and everything below moves down by 44 pixels. How many things changed? We gave the two screenshots to two open-source image diffs, pixelmatch and odiff. We gave the page itself, not only its picture, to [Variance Authority](../README.md) (`variance` from here on). We did not run [Argos](https://argos-ci.com) or [Chromatic](https://www.chromatic.com), and describe them from their documentation. Compared by position, the pictures differ in 27,100 pixels. With the 44 new rows taken out, they differ in 3,658. The rest of this post is about who takes the rows out, and what each tool says about content that only moved.
 
 ## The target: one notice, one button, three borders
 
@@ -38,7 +38,7 @@ xychart-beta horizontal
   bar [0, 0]
 ```
 
-In the first diff, the button is one red patch among many, and about seven in ten of the red pixels are text that nobody edited. The border colour is in neither count: it is below pixelmatch's default threshold.
+In the first diff, the button is one red patch among many, and about seven in ten of the red pixels are content that nobody edited. The border colour is in neither count: it is below pixelmatch's default threshold.
 
 ## What the services do about a shift
 
@@ -69,9 +69,9 @@ cause      3670px at 360,156 104×40 — ChooseButton
     examples/visual-review-case/src/plans.js:64
 ```
 
-A *cause* is a component that was edited. *Collateral* is one that changed because something else did: `PlanName` and `Price` only moved. *Geometry* means its position or size is different, and *token* means a style value is.
+A *cause* is where the report puts the start of a change. *Collateral* is a component that changed because something else did: `PlanName` and `Price` only moved. *Geometry* means its position or size is different, and *token* means a style value is.
 
-All three edits are there, and the two texts that moved are separate from them. Whether you want to be told about a grey that became 10 units darker depends on your project. Here you can decide by reading the property and both values.
+All three edits are there, and the two texts that moved are separate from them. One line is wrong for a reader: `Plans` is listed as a cause, and nobody edited its style. It is the container, and it grew by 44 pixels because the notice was added inside it. Whether you want to be told about a grey that became 10 units darker depends on your project. Here you can decide by reading the property and both values.
 
 Aligning the rows needs only the two images. The component names, the styles and the source line do not come from the images. They come from [observing the page while it renders](../attribution.md), in your own test run. Without that, with two files on disk, variance has no components to name.
 
@@ -89,5 +89,5 @@ If your question is "who approves this, and where do they look", start with a se
 Run on 16 December 2026.
 
 - pixelmatch 8.0.0 at its default threshold of 0.1, and odiff 4.5.1 at its defaults.
-- variance's report is the one committed with the example, in `artifacts/report.txt`, shortened here.
+- variance 0.39.0, built from source. We ran the example again, and its report was identical to the one committed as `artifacts/report.txt`. It is shortened here.
 - Both vendors' pages were read on that date. We did not create an account with either, so we did not check how they treat these two screenshots. Page shift detection is marked as beta and can change. If we describe either service incorrectly, [tell us](https://github.com/Variance-Authority/variance-authority/issues) and we will correct the post.

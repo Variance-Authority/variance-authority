@@ -4,7 +4,7 @@
 
 ## The target: a small library with one busy file
 
-[itsdangerous](https://github.com/pallets/itsdangerous) signs data so that you can give it to somebody you don't trust and check it when it returns. It has 297 tests in 5 test files, and four of the five use `signer.py`. Can a tool tell two edits in that one file apart?
+[itsdangerous](https://github.com/pallets/itsdangerous) signs data so that you can give it to somebody you don't trust and check it when it returns. It has 297 tests in 5 test files, and four of the five use `signer.py`. Can a tool tell two edits in that one file apart? Six of our seven edits are there.
 
 ## Seven edits
 
@@ -17,10 +17,10 @@ testmon lives inside pytest and picks individual tests. variance names test file
 | A class attribute, `default_key_derivation` | 289 tests | 4 of 5 files | 289 |
 | The return value of `validate` | 9 tests | 2 of 5 files | 118 |
 | The docstring of `validate` | 9 tests | 2 of 5 files | 118 |
-| The timestamp function | 94 tests | 2 of 5 files | 231 |
+| `get_timestamp`, in `timed.py` | 94 tests | 2 of 5 files | 231 |
 | The docstring of a property that no test runs | none | none | 0 |
 
-The `validate` rows show the unit. Nine tests run that function, and the two files that contain them hold 118. With five test files there is little room to be precise by file. On a suite of thousands of files it matters less, and it never becomes as exact as choosing tests.
+The `validate` rows show the unit. Nine tests run that function, and the two files that contain them hold 118. A file is the smallest thing variance selects, so the more tests a file holds, the more of them run for nothing.
 
 ## The comment and the docstring
 
@@ -39,7 +39,7 @@ class Signer:
 
 Nobody calls this line. It runs once, when the module is imported, before any test starts. A tool that looks only at functions called by tests could conclude that nothing depends on it.
 
-Both tools handled it. testmon has a block for the code outside functions, and every test that uses the module depends on that block. It ran 289 tests, and one of them caught the changed default. variance named the four files that load the module, which hold the same 289 tests. If you evaluate any tool of this kind, try this edit first.
+Both tools handled it. testmon has a block for the code outside functions, and every test that uses the module depends on that block. It ran 289 tests, and one of them caught the changed default. variance charges the lines a module runs on import to every test that ran a function of that module, and named the four files that hold the same 289 tests. If you evaluate any tool of this kind, try this edit first.
 
 ## Compared with what?
 
@@ -56,7 +56,7 @@ flowchart TD
   V --> B["test files that ran<br/>a changed line"]
 ```
 
-Neither is limited to that. testmon's database can be copied to CI, and variance's record can be used on your machine.
+Neither is limited to that. testmon's database is a file that CI could keep, and variance's record can be used on your machine. We tried neither in CI.
 
 ## What testmon does better
 

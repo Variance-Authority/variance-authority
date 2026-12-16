@@ -1,12 +1,12 @@
 # What `vitest --changed` does at a barrel file
 
-Vitest can run only the tests related to your uncommitted changes. The flag is built in, needs no setup, and answers one question exactly: which test files import what you changed? We edited a comment in TanStack Query, and that answer was 145 of 188 test files. [Variance Authority](../README.md) (`variance` from here on) answers a different question, which test files *ran* what you changed, and said none. We start with why the two differ so much here. For many projects the conclusion is still to use `--changed`, or to run everything.
+Vitest can run only the tests related to your uncommitted changes. The flag is built in, needs no setup, and answers one question exactly: which test files import what you changed? In TanStack Query the answer for a change to one method was 145 of 188 test files. [Variance Authority](../README.md) (`variance` from here on) answers a different question, which test files *ran* what you changed, and named 68. For a smaller helper it named 4, and `--changed` again 145. This post is about why the two differ so much here. For many projects the conclusion is still to use `--changed`, or to run everything.
 
-## The target: a comment behind `index.ts`
+## The target: the files behind `index.ts`
 
 `query-core` has 23 source files. One of them, `index.ts`, exports most of the others. A file like that is called a barrel. The adapters for React, Vue, Solid and the rest import from the barrel, and so do many of the core's own tests.
 
-We added a comment to `queryObserver.ts` and ran:
+`--changed` works by file, so any edit to a file gives the same answer. We edited `queryObserver.ts` and ran:
 
 ```bash
 vitest run --changed HEAD
@@ -15,13 +15,13 @@ vitest run --changed HEAD
 | What ran | Test files | Time |
 | --- | --- | --- |
 | Everything | 188 | 14.4 s |
-| `--changed`, after the comment | 145 | 11.9 s |
+| `--changed`, after the edit | 145 | 11.9 s |
 
 ## Why 145 is the right answer
 
 [`--changed`](https://vitest.dev/config/changed) asks git for the changed files, then follows imports to the test files, directly or through other files. With a barrel, that connects nearly everybody.
 
-A test that imports `useMutation` through the barrel loads `queryObserver.ts` as well. It may never call anything in it. The import is still real: if `queryObserver.ts` threw an error while loading, that test would fail. The import graph has no way to know that this edit is only a comment, or that this test never creates an observer.
+A test that imports `useMutation` through the barrel loads `queryObserver.ts` as well. It may never call anything in it. The import is still real: if `queryObserver.ts` threw an error while loading, that test would fail. The import graph has no way to know that this test never creates an observer.
 
 Every file behind the barrel gets the same treatment. For an edit to `streamedQuery.ts`, a small helper, Vitest lists the same 145 files. Jest's `--changedSince` follows imports too.
 
@@ -31,25 +31,27 @@ variance keeps an [execution record](../execution-record.md): while the suite ru
 
 ```mermaid
 xychart-beta horizontal
-  accTitle: Test files selected for three edits behind the barrel
-  x-axis ["comment, by the record", "onQueryUpdate, by the record", "streamedQuery, by the record", "any of the three, by --changed", "every test file"]
+  accTitle: Test files selected for two edits behind the barrel
+  x-axis ["onQueryUpdate, by the record", "streamedQuery, by the record", "either one, by --changed", "every test file"]
   y-axis "test files" 0 --> 190
-  bar [0, 68, 4, 0, 0]
-  bar [0, 0, 0, 145, 0]
-  bar [0, 0, 0, 0, 188]
-  bar [0, 0, 0, 0, 0]
+  bar [68, 4, 0, 0]
+  bar [0, 0, 145, 0]
+  bar [0, 0, 0, 188]
+  bar [0, 0, 0, 0]
 ```
 
-For the comment, the record selects nothing, since the code is unchanged. For a change in the body of `onQueryUpdate`, in the same file, it selects 68 test files. That method is central, and many tests do run it. Only 4 test files run anything in `streamedQuery.ts`.
+For a change in the body of `onQueryUpdate`, the record selects 68 test files. That method is central, and many tests do run it. Only 4 test files run anything in `streamedQuery.ts`.
 
-Running the 68 files took 6.7 seconds. So for this suite, the record saves about eight seconds over running everything, when the edit is in the core. That is not worth maintaining a record for. The picture changes when the suite takes many minutes.
+A comment is a separate case. `--changed` selects the same 145 files for it, and variance selects none. The record has nothing to do with that: variance compares the code without its comments and finds no change.
+
+Running the 68 files took 6.7 seconds. For this edit the record saves about five seconds over `--changed`, and eight over running everything. That is not worth maintaining a record for. We expect it to be worth it when a suite takes many minutes, and did not measure one here.
 
 ## Four ways to live with a barrel
 
 In the order we would try them:
 
-1. **Do nothing.** If your suite takes 15 seconds, run it.
-2. **Import from the module in your own tests.** A test inside the package can import `../queryObserver` instead of `..`. We tried that with a small test. Edits to four unrelated modules stopped selecting it. Edits to `query.ts` and `utils.ts` still did, because the observer itself imports them. Tests in other packages can't do this if they should use the public interface.
+1. **Do nothing.** If your suite takes 15 seconds, run it. If most of your edits are in files that few tests import, `--changed` is already a short list.
+2. **Import from the module in your own tests.** A test inside the package can import `../queryObserver` instead of `..`. We tried that with a small test. Edits to four other modules (`streamedQuery`, `mutationObserver`, `infiniteQueryObserver` and `queryClient`) stopped selecting it. Edits to `query.ts` and `utils.ts` still did, because the observer itself imports them. Tests in other packages can't do this if they should use the public interface.
 3. **Split the barrel**, if it contains things that are used separately. This changes your public interface, so test selection alone is not a good enough reason.
 4. **Keep a record**, when the suite is slow enough that people wait for it and the barrel has to stay.
 
@@ -69,5 +71,6 @@ To decide, run `vitest list --filesOnly --changed HEAD` after a typical edit in 
 Run on 16 December 2026, on an M4 Max with 14 cores and 64 GB that was busy with other work, so the times are rough. Each is one run.
 
 - [TanStack Query fork](https://github.com/Variance-Authority/tanstack-query-example) at `9cacdddf8`, Vitest 4.1.2. variance 0.39.0, built from source.
-- `--changed` ran from the repository root on the comment edit. For `streamedQuery.ts` we listed the files and did not run them. For the method body we did neither: the flag works by file, and the file is the same.
+- The edit for the timed `--changed` run was a comment in `queryObserver.ts`. For `streamedQuery.ts` we listed the files and did not run them.
+- The direct import was tried with one small test, written for this post, and six edits.
 - All times are for Vitest without variance's plugin. With the plugin recording, the whole suite took 14.8 seconds. We did not measure what the record costs on a larger suite.

@@ -22,7 +22,7 @@ codegraph built its graph of the repository in about four seconds: 1,274 files, 
 
 variance did not find it. `variance ask uses --name QueryObserver.onQueryUpdate` returned no uses, and suggested TypeScript's own find-references. The [source index](../source-index.md) resolves names through declarations and imports, and it does not infer the type of `observer`. When a link needs a type, it reports nothing.
 
-codegraph joins calls to methods with rules of its own. That is why it can answer here, and such a rule can also join two things that never meet. variance avoids that error by leaving you without an answer, and you need a second tool to get one.
+codegraph joins calls to methods with rules of its own. That is why it can answer here. We did not look for links that its rules get wrong. variance leaves you without an answer, and you need a second tool to get one.
 
 ## Which tests would an edit affect?
 
@@ -49,7 +49,7 @@ xychart-beta horizontal
   bar [0, 0, 0, 0, 0]
 ```
 
-No depth gives the 68. At five steps the walk misses 16 files that ran the method, and has already collected 46 that did not. At six it has all of them, along with 85 more. We could pick six only because we had the record to compare with.
+The 68 are variance's own record, so this table can't show variance to be wrong. It shows how far the graph's answer is from what ran. No depth gives the 68. At five steps the walk misses 16 files that ran the method, and has already collected 46 that did not. At six it has all of them, along with 85 more. We could pick six only because we had the record to compare with.
 
 This is not a flaw in codegraph's graph. An edge means "this could call that". Each step adds everything that could happen, and a test suite does only some of it, so the estimate grows with each step.
 
@@ -67,9 +67,9 @@ The format differs more than the ranking does. codegraph puts the source in the 
 - **It follows calls that go through types.** For "who calls this method", use it, or your editor.
 - **It sees code that tests do not.** A caller that no test runs is often the one you most need to know about.
 
-variance needs a recorded run, and a suite worth recording. With those, its list is the tests that did run this code, which is what you want when the next step is to run them.
+variance needs a recorded run, and a suite worth recording. Recording this one took about 15 seconds, the time of one full run. With those, its list is the tests that did run this code, which is what you want when the next step is to run them.
 
-You can also compare the two answers. The 85 extra files at depth six are connected to the method, and did not run it. Some of them may be places where a test is missing, and most are probably connected through code that has nothing to do with your edit. We did not go through them.
+You can also compare the two answers. The 85 extra files at depth six are connected to the method, and did not run it. We did not go through them, so we can't say how many are places where a test is missing.
 
 ## How this was run
 

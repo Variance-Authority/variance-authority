@@ -1,6 +1,6 @@
 # Why did this image change when nobody changed it?
 
-A screenshot test fails. The image on a product card is blue, and in the approved screenshot it was red. Nobody touched it. We looked at the same failure with [Variance Authority](../README.md) (`variance` from here on) and with the files that [Playwright's trace viewer](https://playwright.dev/docs/trace-viewer) opens. variance said where two captures of the same code differed. The trace held the reason, which variance could not see. The failure is one we built for the purpose, so that it happens every time.
+A screenshot test fails. The image on a product card is blue, and in the approved screenshot it was red. Nobody touched it. We built a small page that fails like this every time. We gave it to [Variance Authority](../README.md) (`variance` from here on), and recorded [Playwright traces](https://playwright.dev/docs/trace-viewer) of a plain HTML copy of it. variance said where two captures of the same code differed. The traces held the reason, which variance could not see.
 
 ## The target: a URL that is not stable
 
@@ -13,7 +13,7 @@ Real pages do this with an avatar service, a map tile, an advert, or a chart dra
 variance [connects changed pixels to components](../attribution.md), and compares repeated captures of the same version with each other. It reported two things:
 
 - The price changed, and the component is `PriceTag`, at line 1 of `price-tag.tsx`. That is the edit.
-- Two captures of the *same* version differ, inside `DynamicImage`.
+- Two captures of the *same* version differ, inside `DynamicImage`. As the cause it says that "no component is responsible".
 
 The second tells a reviewer that this difference appears without any edit between the captures. It does not settle who is to blame. In our example the version captured twice was the pull request's own, and a pull request can introduce a flake. To clear it, capture the base version twice as well, and see whether the base also differs from itself.
 
@@ -23,7 +23,7 @@ For the person who has to fix it, variance had no more to say. It looked for a c
 
 A Playwright trace records a test as it runs: each action, a snapshot of the page before and after it, the console, the network and the source. You open it afterwards and go through the test on a timeline.
 
-We recorded one trace for each of two loads:
+We recorded one trace for each of two loads. These are loads of the HTML copy, with the same image URL and the same two colours, not of the React page that variance captured:
 
 ```js
 await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
@@ -38,7 +38,7 @@ first load    /dynamic-image.svg    fill="#cf222e"
 second load   /dynamic-image.svg    fill="#0969da"
 ```
 
-In the viewer, the same comparison is the *Network* tab of each trace, side by side. Once you know that the response varies, the test can stop asking for it:
+In the viewer, the same comparison is the *Network* tab of each trace, side by side. Once you know that the response varies, the test can answer the request itself. We did not run this fix:
 
 ```js
 await page.route('**/dynamic-image.svg', (route) =>
@@ -69,7 +69,7 @@ Two practical points come out of this.
 npx playwright test product-card --trace on --repeat-each 5
 ```
 
-**You need to know where to look.** Our page makes one request, so there was nothing to search. A real page makes many, and the trace lists them all without an opinion. "The captures differ inside `DynamicImage`" reduces that to the requests that this component makes. This is the part of the work where variance helped, and it is a small part.
+**You need to know where to look.** Our page makes one request, so there was nothing to search. A real page makes many, and the trace lists them all without an opinion. There, "the captures differ inside `DynamicImage`" should help: open the component, read the URL it puts in `src`, and filter the Network tab by it. On our page it saved nothing.
 
 ## What the trace viewer does better
 
@@ -80,7 +80,7 @@ npx playwright test product-card --trace on --repeat-each 5
 
 If you can have only one of them, take the trace.
 
-variance is useful earlier, when the question is whether a difference belongs to the pull request at all. [Our page on flakiness](../flakiness.md) describes how it separates a version that differs from itself from one that really changed. Reading the responses is something it can't do today.
+variance is meant for the question before that: which of the differences come from the edit, and which appear without one. Here it answered half, as described above. [Our page on flakiness](../flakiness.md) describes how it separates a version that differs from itself from one that really changed. Reading the responses is something it can't do today.
 
 ## How this was run
 

@@ -1,6 +1,6 @@
 # The branch that no generated history took
 
-TanStack DB tests itself with [TanStack Oracles](https://github.com/TanStack/oracles). Somebody states a law, the framework generates histories (sequences of operations) by the thousand, and each one is checked against the law. In November 2026 a bug was fixed next to a guard that those tests already executed. We went back to the commit before the fix and asked two tools what the suite does not check: `oracle-gaps`, which is part of Oracles, and [Variance Authority](../README.md) (`variance` from here on). Both said that no test had ever taken the branch behind the guard. Neither named the bug, and we did not write the missing history to see whether it would have.
+TanStack DB tests itself with [TanStack Oracles](https://github.com/TanStack/oracles). Somebody states a law, the framework generates histories (sequences of operations) by the thousand, and each one is checked against the law. In November 2026 a bug was fixed next to a guard that those tests already executed. We went back to the commit before the fix and asked two tools what the suite does not check: `oracle-gaps`, which is part of Oracles, and [Variance Authority](../README.md) (`variance` from here on). Both pointed at the branch behind the guard: none of the tests each tool looked at had taken it. Neither named the bug, and we did not write the missing history to see whether it would have.
 
 ## The target: a transaction that outlives its collection
 
@@ -26,9 +26,24 @@ The two have different repairs. For the first you write a generator that produce
 
 ## What each one said about the guard
 
-`oracle-gaps` reported a generator gap at the guard. Eight oracle files are responsible for testing this source file, and none of their histories took the branch where cleanup has started. In `cleanup()` itself it reported eleven comparison gaps. For example, you could delete the line that rejects the promise a caller is waiting on, and no law would object.
+This is what `oracle-gaps` reported, reduced to three of its mutants:
 
-`variance grow`, asked about the function, put the same guard first: a branch that no case runs. In `cleanup()`, `variance proves` found 16 calls that could be removed without any of 29 tests failing. Those 29 tests are one of the eight oracle files, so eleven and sixteen can't be compared.
+| Line | The change | Verdict |
+| --- | --- | --- |
+| 713, the guard | `M240` | generator gap |
+| in `cleanup()` | `M835`, `applied.reject(…)` removed | comparison gap |
+| in `cleanup()` | `M837`, `syncedMetadata.clear()` removed | comparison gap |
+
+Eight oracle files are responsible for testing this source file, and none of their histories took the branch where cleanup has started. In `cleanup()` itself it reported eleven comparison gaps. For example, you could delete the line that rejects the promise a caller is waiting on, and no law would object.
+
+`variance grow`, asked about the function, put the same guard first. Its record held the 29 tests of one of those eight oracle files:
+
+```text
+state.ts:713 unwalked branch CollectionStateManager/overlayActiveTransactions
+  no case runs it
+```
+
+In `cleanup()`, `variance proves` found 16 calls that could be removed without any of the same 29 tests failing. Those are fewer tests than `oracle-gaps` used, so eleven and sixteen can't be compared.
 
 How close is that to the bug? Close, and not on it. The branch nobody took is "cleanup has started". The bug needs a collection that was cleaned up *and started again*, where the guard no longer applies. A person who wrote a history for the reported branch would be working on the right line with the right objects, and might have thought of the restart. The tools did not.
 
@@ -48,7 +63,7 @@ flowchart TD
 | `oracle-gaps` | 18 mutants around the fix | a little under 5 minutes |
 | `oracle-gaps` | the whole file: 108 of 853 mutants, then we stopped it | 10 minutes |
 | `variance proves` | the whole file with one oracle file of eight, some breaks untried | 4.5 minutes |
-| `variance grow` | one function, from a run recorded earlier | about a second |
+| `variance grow` | one function, from a recorded run of one oracle file | about a second, after about 2 seconds to record |
 
 The machine was busy, so read these as orders of magnitude. They also measure different work. Each `oracle-gaps` mutant is judged by thousands of generated histories, and that is why you can believe its answer. `grow` is quick because the tests have already run and because its question is easier: was this branch taken or not? It can't tell you that a branch was taken and the result was ignored.
 
@@ -66,7 +81,7 @@ The work is in the laws. Somebody has to state them, build a model and tune the 
 
 The first time we ran it, `variance proves` was wrong. It had a shortcut: a test that makes no `expect` calls proves nothing, so don't bother to run it. Oracles does not use `expect`. Its laws compare values and throw. So variance declared that nothing in the file was proven, including lines that `oracle-gaps` had just shown to be well defended.
 
-We removed the shortcut. Counting assertions is a guess about how people write tests, and that guess fails on tests that state laws.
+We removed the shortcut, and the results and times above are from after that. Counting assertions is a guess about how people write tests, and that guess fails on tests that state laws.
 
 ## How this was run
 
