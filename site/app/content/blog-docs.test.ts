@@ -20,6 +20,7 @@ describe("a blog post", () => {
   });
 
   it("is not found under a name nobody wrote", async () => {
+    expect(await generateMetadata(params("no-such-post"))).toEqual({});
     await expect(BlogPost(params("no-such-post"))).rejects.toThrow("not found");
   });
 });
