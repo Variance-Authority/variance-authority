@@ -71,22 +71,17 @@ pub(crate) fn places(root: &str, head: bool) -> Option<Places> {
         let (key, file) = entry.split_once('\n')?;
         Some((key.to_ascii_lowercase(), Path::new(root).join(file)))
     }).collect();
-    let home = home();
+    let home = std::env::var_os("HOME").map(PathBuf::from);
     let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|home| home.join(".config")));
     Some(Places { dir, common, head, configs, named, home, config, settings })
 }
 
-/// The directory git reads as home. Git for Windows looks for one where `HOME` is not set, which it seldom is:
-/// the home drive's when it is there, else the profile's.
-fn home() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    #[cfg(windows)]
-    let home = home.or_else(|| {
-        let mut drive = std::env::var_os("HOMEDRIVE")?;
-        drive.push(std::env::var_os("HOMEPATH")?);
-        Some(PathBuf::from(drive)).filter(|drive| drive.is_dir())
-    }).or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from));
-    home
+/// The system and the global attributes file git says it reads, as it spells them, empty for one it reads none of;
+/// `None` where git could not say, as git before 2.42 names neither to `git var`.
+pub(crate) fn attribute_files(root: &str) -> Option<[String; 2]> {
+    let listed = String::from_utf8(git::git(root, &["var", "-l"], None)?).ok()?;
+    let named = |key: &str| listed.lines().find_map(|line| line.strip_prefix(key)?.strip_prefix('=')).map(str::to_owned);
+    Some([named("GIT_ATTR_SYSTEM")?, named("GIT_ATTR_GLOBAL")?])
 }
 
 /// Whether git reads attributes under the setting `key`: the `attr` section, such as the tree it reads them from,
@@ -114,9 +109,10 @@ pub(crate) fn attribute_inputs(root: &str) -> Option<AttributeInputs> {
     let mut files = vec![common.join("info/attributes")];
     files.extend(named.into_iter().filter(|(key, _)| key == "core.attributesfile").map(|(_, file)| file));
     files.extend(config.map(|config| config.join("git/attributes")));
-    // Git for Windows reads the one beside its application data instead, where that one exists.
-    #[cfg(windows)]
-    files.extend(std::env::var_os("APPDATA").map(|data| PathBuf::from(data).join("Git/attributes")));
+    // Which file beside home Git for Windows reads turns on more than `HOME`, so git is asked.
+    if cfg!(windows) {
+        files.extend(attribute_files(root)?.into_iter().filter(|file| !file.is_empty()).map(|file| Path::new(root).join(file)));
+    }
     files.sort();
     files.dedup();
     Some(AttributeInputs { files, settings })
