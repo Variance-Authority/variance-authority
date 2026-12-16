@@ -1,16 +1,16 @@
 //! The page of a declared route: the components its entry renders, each with
 //! where this module takes it from and what it stands inside.
 //!
-//! A component is a name: an import, a member of a package imported whole, or a
-//! function or class of this module. What a call makes of one (`memo(Page)`) is
-//! not followed, except `lazy(() => import(…))`, whose argument says which
-//! export of which module it is.
+//! A component is a name: an import, a member of a package imported whole, one
+//! written in this module (`route_declarations_targets.rs`), or a constant that
+//! is `lazy(() => import(…))`, whose argument says which export of which module
+//! it is. An element counts only when it holds nothing but such names: what is
+//! written in it beside them, or given to them, may be the page itself.
 
 // compass: variance-authority.reach.source-scan
 
 use oxc_ast::ast::*;
 use oxc_ast::AstKind;
-use oxc_ast_visit::{walk, Visit};
 use oxc_span::GetSpan;
 
 use super::{closed, property, reference, Bound, Module};
@@ -57,15 +57,12 @@ enum Loaded {
 /// What each name in such a function holds.
 type Held = Vec<(String, Loaded)>;
 
-/// Whether an expression names or renders a component.
+/// What an `element` renders.
 #[derive(Default)]
-struct Components(bool);
-
-impl<'a> Visit<'a> for Components {
-    fn visit_jsx_opening_element(&mut self, it: &JSXOpeningElement<'a>) {
-        self.0 |= matches!(it.name, JSXElementName::IdentifierReference(_) | JSXElementName::MemberExpression(_));
-        walk::walk_jsx_opening_element(self, it);
-    }
+struct Drawn {
+    components: Vec<Rendered>,
+    /// Whether some of it is text, or an element with no component in it.
+    inline: bool,
 }
 
 impl<'e, 'a> Module<'e, 'a> {
@@ -104,17 +101,23 @@ impl<'e, 'a> Module<'e, 'a> {
             return self.component(root, &members).map_or_else(Page::Unread, |source| alone(&called, source));
         }
         let Some(element) = property(entry, "element") else { return Page::Absent };
-        let mut renders = Vec::new();
+        let mut into = Drawn::default();
         let read = match self.literal(element) {
-            Expression::JSXElement(it) => self.renders(it, &[], &mut renders),
-            Expression::JSXFragment(it) => self.inside(&it.children, &[], &mut renders),
+            Expression::JSXElement(it) => self.renders(it, &[], &mut into),
+            Expression::JSXFragment(it) => self.inside(&it.children, &[], &mut into),
             _ => Err("its `element` is not followed to JSX".to_owned()),
         };
-        read.map_or_else(Page::Unread, |()| Page::Renders(renders))
+        match (read, into.components.first()) {
+            (Err(why), _) => Page::Unread(why),
+            (Ok(()), Some(one)) if into.inline => {
+                Page::Unread(format!("part of it is written in its `element`, beside or inside `{}`, and which of them is the page is not written", one.called))
+            }
+            _ => Page::Renders(into.components),
+        }
     }
 
     /// The components `element` and what it wraps render, into `into`.
-    fn renders(&self, element: &'e JSXElement<'a>, within: &[usize], into: &mut Vec<Rendered>) -> Result<(), String> {
+    fn renders(&self, element: &'e JSXElement<'a>, within: &[usize], into: &mut Drawn) -> Result<(), String> {
         let mut within = within.to_vec();
         let named = match &element.opening_element.name {
             JSXElementName::IdentifierReference(it) => Some((&**it, Vec::new())),
@@ -122,32 +125,37 @@ impl<'e, 'a> Module<'e, 'a> {
             _ => None,
         };
         let called = named.as_ref().map(|(root, members)| said(root, members));
+        let to = || called.as_deref().map_or_else(|| "an element".to_owned(), |called| format!("`{called}`"));
         for attribute in &element.opening_element.attributes {
-            let JSXAttributeItem::Attribute(it) = attribute else { continue };
+            let JSXAttributeItem::Attribute(it) = attribute else {
+                return Err(format!("it gives {} properties from elsewhere, and a component may be one", to()));
+            };
             // A `fallback` stands in for the children until they are there.
             let name = it.name.get_identifier().name.as_str();
-            if name != "fallback" && it.value.as_ref().is_some_and(gives_component) {
-                let to = called.as_deref().map_or_else(|| "an element".to_owned(), |called| format!("`{called}`"));
-                return Err(format!("it gives {to} a component in `{name}`, and which of them is the page is not written"));
+            if name != "fallback" && !it.value.as_ref().is_none_or(plain) {
+                return Err(format!("it gives {} a `{name}` that may be a component, and which of them is the page is not written", to()));
             }
         }
         if let Some((root, members)) = named {
-            let one = Rendered { called: called.unwrap_or_default(), source: self.component(root, &members)?, within: within.clone() };
-            within.push(into.len());
-            into.push(one);
+            let one = Rendered { called: said(root, &members), source: self.component(root, &members)?, within: within.clone() };
+            within.push(into.components.len());
+            into.components.push(one);
+            return self.inside(&element.children, &within, into);
         }
-        self.inside(&element.children, &within, into)
+        let before = into.components.len();
+        self.inside(&element.children, &within, into)?;
+        into.inline |= into.components.len() == before;
+        Ok(())
     }
 
-    fn inside(&self, children: &'e [JSXChild<'a>], within: &[usize], into: &mut Vec<Rendered>) -> Result<(), String> {
+    fn inside(&self, children: &'e [JSXChild<'a>], within: &[usize], into: &mut Drawn) -> Result<(), String> {
         for child in children {
             match child {
                 JSXChild::Element(it) => self.renders(it, within, into)?,
                 JSXChild::Fragment(it) => self.inside(&it.children, within, into)?,
-                JSXChild::ExpressionContainer(it) if !matches!(it.expression, JSXExpression::EmptyExpression(_)) => {
-                    return Err("what its `element` renders is computed".to_owned());
-                }
-                _ => {}
+                JSXChild::ExpressionContainer(it) if matches!(it.expression, JSXExpression::EmptyExpression(_)) => {}
+                JSXChild::ExpressionContainer(_) | JSXChild::Spread(_) => return Err("what its `element` renders is computed".to_owned()),
+                JSXChild::Text(it) => into.inline |= !it.value.trim().is_empty(),
             }
         }
         Ok(())
@@ -159,11 +167,9 @@ impl<'e, 'a> Module<'e, 'a> {
         let source = match (self.bound(root), members) {
             (Some(Bound::Import { specifier, name: "*" }), [name]) => Some(from(specifier, name)),
             (Some(Bound::Import { specifier, name }), []) if name != "*" => Some(from(specifier, name)),
-            (Some(Bound::Constant(init)), []) => match init.get_inner_expression() {
-                Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_) | Expression::ClassExpression(_) => Some(Source::Here),
-                init => self.lazy(init).flatten(),
-            },
-            (Some(Bound::Declared), []) => Some(Source::Here),
+            (Some(Bound::Constant(init)), []) if self.written(init, false, 0) => Some(Source::Here),
+            (Some(Bound::Constant(init)), []) => self.lazy(init).flatten(),
+            (Some(Bound::Declared(_)), []) => Some(Source::Here),
             _ => None,
         };
         source.ok_or_else(|| format!("`{}`, which it renders, is not followed to a component", said(root, members)))
@@ -196,20 +202,22 @@ fn member<'e, 'a>(it: &'e JSXMemberExpression<'a>) -> Option<(&'e IdentifierRefe
     Some((root, members))
 }
 
-/// Whether a prop's value is a component by its name, or renders one.
-fn gives_component(value: &JSXAttributeValue) -> bool {
-    let JSXAttributeValue::ExpressionContainer(it) = value else {
-        return matches!(value, JSXAttributeValue::Element(_) | JSXAttributeValue::Fragment(_));
-    };
-    let Some(value) = it.expression.as_expression() else { return false };
-    // `page={Admin}` is a component, `size={LARGE}` a value.
-    let named = reference(value).is_some_and(|(root, members)| {
-        let last = members.last().map_or(root.name.as_str(), String::as_str);
-        last.starts_with(char::is_uppercase) && last.contains(char::is_lowercase)
-    });
-    let mut renders = Components(named);
-    renders.visit_expression(value);
-    renders.0
+/// Whether a prop's value is written out, and is no component.
+fn plain(value: &JSXAttributeValue) -> bool {
+    match value {
+        JSXAttributeValue::StringLiteral(_) => true,
+        JSXAttributeValue::ExpressionContainer(it) => it.expression.as_expression().is_none_or(plain_value),
+        JSXAttributeValue::Element(_) | JSXAttributeValue::Fragment(_) => false,
+    }
+}
+
+fn plain_value(value: &Expression) -> bool {
+    match value.get_inner_expression() {
+        Expression::StringLiteral(_) | Expression::NumericLiteral(_) | Expression::BooleanLiteral(_) | Expression::NullLiteral(_) | Expression::TemplateLiteral(_) => true,
+        Expression::ArrayExpression(it) => it.elements.iter().all(|one| one.is_elision() || one.as_expression().is_some_and(plain_value)),
+        Expression::ObjectExpression(it) => it.properties.iter().all(|one| matches!(one, ObjectPropertyKind::ObjectProperty(it) if plain_value(&it.value))),
+        _ => false,
+    }
 }
 
 /// The component the function `load` loads a module for, whose reader takes the export `takes`.

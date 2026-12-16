@@ -4,17 +4,21 @@
 //!
 //! What is read is what is written. A path is a string, or a reference to a
 //! constant, which `orient_map_route_tables.rs` follows where an import holds
-//! it; a page is the component the entry renders (`route_declarations_pages.rs`). Anything else keeps its line
-//! and why it did not read. A name is bound by the module's own scopes, and a
+//! it; a page is the component the entry renders (`route_declarations_pages.rs`),
+//! written here or in a module it is taken from (`route_declarations_targets.rs`).
+//! Anything else keeps its line and why it did not read. A name is bound by the module's own scopes, and a
 //! list or an object behind a `const` of this module is read as if it stood in
 //! its place.
 
 // compass: variance-authority.reach.source-scan
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use oxc_allocator::Allocator;
 use oxc_ast::{ast::*, AstKind};
 use oxc_parser::Parser;
-use oxc_semantic::{NodeId, Semantic, SemanticBuilder};
+use oxc_semantic::{NodeId, Semantic, SemanticBuilder, SymbolId};
 use oxc_span::GetSpan;
 
 use crate::loads::constant;
@@ -23,6 +27,10 @@ use crate::read::{dialect, Lines};
 #[path = "route_declarations_pages.rs"]
 mod pages;
 pub(crate) use pages::{Page, Rendered, Source};
+#[path = "route_declarations_targets.rs"]
+mod targets;
+pub(crate) use targets::{target, Target};
+use targets::Value;
 
 /// How many lists, or constants standing for them, are followed into one another; a constant can hold itself.
 const DEEPEST: u32 = 32;
@@ -42,6 +50,8 @@ enum Makes {
     Child,
     /// Gives a component to a route declared elsewhere.
     Completes,
+    /// The class of a route, as older code makes one.
+    Class,
 }
 
 /// A router whose declarations are read: the packages it is imported from, and
@@ -68,7 +78,7 @@ pub(crate) const REACT: Router = Router {
 };
 pub(crate) const TANSTACK: Router = Router {
     packages: &["@tanstack/react-router"],
-    names: &[("createFileRoute", Makes::File), ("createLazyFileRoute", Makes::File), ("createRoute", Makes::Child), ("createLazyRoute", Makes::Completes)],
+    names: &[("createFileRoute", Makes::File), ("createLazyFileRoute", Makes::File), ("createRoute", Makes::Child), ("createLazyRoute", Makes::Completes), ("Route", Makes::Class), ("FileRoute", Makes::Class)],
 };
 
 impl Router {
@@ -124,13 +134,13 @@ pub(crate) struct Declared {
     pub files: Vec<FileRoute>,
 }
 
-/// The routes `source`, the text of `file`, declares with `routers`; where it
-/// uses one and nothing is read, one unread entry says why.
+/// The routes `source`, the text of `file`, declares with `routers`; each way it
+/// uses one that is not read is one unread entry, at the first line that does.
 pub(crate) fn declared(file: &str, source: &str, routers: &[&Router]) -> Result<Declared, String> {
-    with_semantic(file, source, |semantic| {
-        let module = Module { semantic, lines: Lines::new(source), routers };
+    with_semantic(file, source, routers, |module| {
+        let semantic = module.semantic;
         let mut into = Declared::default();
-        let (mut called, mut silent) = (false, None);
+        let mut unused: Vec<(u32, String)> = Vec::new();
         for node in semantic.nodes().iter() {
             let AstKind::IdentifierReference(it) = node.kind() else { continue };
             let Some((name, makes, whole)) = module.made(it, node.id()) else { continue };
@@ -144,10 +154,10 @@ pub(crate) fn declared(file: &str, source: &str, routers: &[&Router]) -> Result<
             let why = match (makes, call) {
                 (Makes::Elements, _) => ELEMENTS.to_owned(),
                 (Makes::Completes, _) => format!("`{name}` completes a route declared elsewhere, which is not followed"),
+                (Makes::Class, _) => format!("`{name}` is a class whose routes are not followed"),
                 (_, None) => format!("`{name}` is passed on, not called"),
                 (_, Some(_)) if whole => format!("`{}.{name}` is called off the whole package, which is not followed", it.name),
                 (_, Some(call)) => {
-                    called = true;
                     let first = call.arguments.first().and_then(Argument::as_expression);
                     match makes {
                         Makes::Table => module.list(first, line, None, 0, &mut into.entries),
@@ -162,71 +172,28 @@ pub(crate) fn declared(file: &str, source: &str, routers: &[&Router]) -> Result<
                     continue;
                 }
             };
-            silent.get_or_insert((line, why));
+            if !unused.iter().any(|(_, said)| *said == why) {
+                unused.push((line, why));
+            }
         }
-        if let Some((line, why)) = silent.filter(|_| !called) {
-            into.entries.push(unread(line, None, why));
-        }
+        into.entries.extend(unused.into_iter().map(|(line, why)| unread(line, None, why)));
         into
     })
 }
 
-/// Whether the export `name` of `source` is written there as `lazy(…)`, whose
-/// component another module holds.
-pub(crate) fn lazy_at(file: &str, source: &str, name: &str) -> Result<bool, String> {
-    with_semantic(file, source, |semantic| {
-        let module = Module { semantic, lines: Lines::new(source), routers: &[] };
-        let scoping = semantic.scoping();
-        let init = match scoping.get_binding(scoping.root_scope_id(), name.into()).map(|symbol| semantic.symbol_declaration(symbol).kind()) {
-            Some(AstKind::VariableDeclarator(it)) => it.init.as_ref(),
-            _ => semantic.nodes().program().body.iter().find_map(|statement| match statement {
-                Statement::ExportDefaultDeclaration(it) if name == "default" => it.declaration.as_expression(),
-                _ => None,
-            }),
-        };
-        init.is_some_and(|init| module.lazy(init).is_some())
-    })
-}
-
-/// The string `members` lead to in the top-level constant `name` of `source`;
-/// `None` when it is not written as one there.
-pub(crate) fn string_at(file: &str, source: &str, name: &str, members: &[String]) -> Option<String> {
-    with_semantic(file, source, |semantic| {
-        let scoping = semantic.scoping();
-        let symbol = scoping.get_binding(scoping.root_scope_id(), name.into())?;
-        let AstKind::VariableDeclarator(it) = semantic.symbol_declaration(symbol).kind() else { return None };
-        let plain = scoping.symbol_flags(symbol).is_const_variable() && matches!(it.id, BindingPattern::BindingIdentifier(_));
-        it.init.as_ref().filter(|_| plain).and_then(|init| string_in(init, members))
-    })
-    .ok()
-    .flatten()
-}
-
-fn with_semantic<T>(file: &str, source: &str, read: impl FnOnce(&Semantic) -> T) -> Result<T, String> {
+fn with_semantic<T>(file: &str, source: &str, routers: &[&Router], read: impl for<'e, 'a> FnOnce(&Module<'e, 'a>) -> T) -> Result<T, String> {
     let kind = dialect(file).ok_or("it is not JavaScript or TypeScript")?;
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, kind).parse();
     if parsed.fatal_error {
         return Err("it does not parse".to_owned());
     }
-    Ok(read(&SemanticBuilder::new().with_build_nodes(true).build(&parsed.program).semantic))
+    let semantic = SemanticBuilder::new().with_build_nodes(true).build(&parsed.program).semantic;
+    Ok(read(&Module { semantic: &semantic, lines: Lines::new(source), routers, values: RefCell::default() }))
 }
 
 fn unread(line: u32, parent: Option<usize>, why: String) -> Entry {
     Entry { line, parent, index: false, children: false, path: Written::Unread(why), page: Page::Absent }
-}
-
-/// The string `members` lead to from `value`, through objects that name each once and take nothing in from elsewhere.
-fn string_in(value: &Expression, members: &[String]) -> Option<String> {
-    let mut value = value.get_inner_expression();
-    for name in members {
-        let Expression::ObjectExpression(object) = value else { return None };
-        if !closed(object) {
-            return None;
-        }
-        value = property(object, name)?.get_inner_expression();
-    }
-    constant(value).map(str::to_owned)
 }
 
 /// Whether every property of `object` is written in it by name.
@@ -260,7 +227,7 @@ enum Bound<'e, 'a> {
     Import { specifier: &'a str, name: &'e str },
     Constant(&'e Expression<'a>),
     /// A function or a class.
-    Declared,
+    Declared(AstKind<'a>),
     /// A `let`, or a part of a value.
     Variable,
 }
@@ -269,6 +236,8 @@ struct Module<'e, 'a> {
     semantic: &'e Semantic<'a>,
     lines: Lines,
     routers: &'e [&'e Router],
+    /// What each constant a path was taken from holds, by where it is written.
+    values: RefCell<HashMap<u32, Value>>,
 }
 
 impl<'e, 'a> Module<'e, 'a> {
@@ -291,7 +260,12 @@ impl<'e, 'a> Module<'e, 'a> {
 
     fn bound(&self, it: &IdentifierReference<'a>) -> Option<Bound<'e, 'a>> {
         let scoping = self.semantic.scoping();
-        let symbol = scoping.get_reference(it.reference_id.get()?).symbol_id()?;
+        self.declared_at(scoping.get_reference(it.reference_id.get()?).symbol_id()?)
+    }
+
+    /// What the declaration of `symbol` makes it.
+    fn declared_at(&self, symbol: SymbolId) -> Option<Bound<'e, 'a>> {
+        let scoping = self.semantic.scoping();
         let declaration = self.semantic.symbol_declaration(symbol);
         let name = match declaration.kind() {
             AstKind::ImportSpecifier(it) => match &it.imported {
@@ -308,7 +282,7 @@ impl<'e, 'a> Module<'e, 'a> {
                     _ => Bound::Variable,
                 });
             }
-            AstKind::Function(_) | AstKind::Class(_) => return Some(Bound::Declared),
+            kind @ (AstKind::Function(_) | AstKind::Class(_)) => return Some(Bound::Declared(kind)),
             _ => return None,
         };
         let AstKind::ImportDeclaration(import) = self.semantic.nodes().parent_kind(declaration.id()) else { return None };
@@ -333,7 +307,8 @@ impl<'e, 'a> Module<'e, 'a> {
         let Some(Expression::ArrayExpression(list)) = value else {
             let elements = matches!(value, Some(Expression::CallExpression(call)) if matches!(&call.callee, Expression::Identifier(it)
                 if matches!(self.bound(it), Some(Bound::Import { name, .. }) if REACT.makes(name) == Some(Makes::Elements))));
-            return into.push(unread(line, parent, if elements { ELEMENTS } else { "its routes are not followed to a list" }.to_owned()));
+            // The name that writes them as elements is told by `declared`.
+            return if !elements { into.push(unread(line, parent, "its routes are not followed to a list".to_owned())) };
         };
         for element in &list.elements {
             let at = self.lines.at(element.span().start);
@@ -349,15 +324,19 @@ impl<'e, 'a> Module<'e, 'a> {
     fn entry(&self, entry: &'e ObjectExpression<'a>, parent: Option<usize>, depth: u32, into: &mut Vec<Entry>) {
         let path = property(entry, "path");
         let children = property(entry, "children");
+        let index = property(entry, "index").map(Expression::get_inner_expression);
+        // Where a path is written, an index has no say in the address.
+        let open = index.filter(|index| path.is_none() && !matches!(index, Expression::BooleanLiteral(_)));
         let at = into.len();
         into.push(Entry {
-            line: self.lines.at(path.map_or(entry.span.start, |path| path.span().start)),
+            line: self.lines.at(path.or(open).map_or(entry.span.start, |at| at.span().start)),
             parent,
-            index: matches!(property(entry, "index"), Some(Expression::BooleanLiteral(it)) if it.value),
+            index: matches!(index, Some(Expression::BooleanLiteral(it)) if it.value),
             children: children.is_some(),
             path: match path {
                 _ if !closed(entry) => Written::Unread("it takes in properties from elsewhere, and its path may be one".to_owned()),
                 Some(path) => self.path(path),
+                None if open.is_some() => Written::Unread("its `index` is not written as `true` or `false`".to_owned()),
                 None => Written::Absent,
             },
             page: self.page(entry),
@@ -381,7 +360,7 @@ impl<'e, 'a> Module<'e, 'a> {
         let said = std::iter::once(root.name.as_str()).chain(members.iter().map(String::as_str)).collect::<Vec<_>>().join(".");
         match self.bound(root) {
             Some(Bound::Import { specifier, name }) => Written::Imported { specifier: specifier.to_owned(), name: name.to_owned(), members },
-            Some(Bound::Constant(init)) => match string_in(init, &members) {
+            Some(Bound::Constant(init)) => match self.values.borrow_mut().entry(init.span().start).or_insert_with(|| Value::of(init)).at(&members) {
                 Some(text) => Written::Text(text),
                 None => Written::Unread(format!("`{said}` is not followed to a string in this file")),
             },

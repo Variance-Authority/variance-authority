@@ -72,7 +72,8 @@ fn a_page_is_the_component_an_entry_renders() {
     let unread = |why: &str| Page::Unread(why.to_owned());
     let lazy = || unread("its `lazy` is not followed to one component");
     let import = |specifier: &str, name: &str| Source::Import { specifier: specifier.to_owned(), name: name.to_owned() };
-    let given = |prop: &str| unread(&format!("it gives `Guard` a component in `{prop}`, and which of them is the page is not written"));
+    let given = |prop: &str| unread(&format!("it gives `Guard` a `{prop}` that may be a component, and which of them is the page is not written"));
+    let inline = || unread("part of it is written in its `element`, beside or inside `Guard`, and which of them is the page is not written");
     let lost = |name: &str| unread(&format!("`{name}`, which it renders, is not followed to a component"));
     for (entry, read) in [
         ("lazy: () => import('./page')", page("lazy", "./page", "Component")),
@@ -99,7 +100,16 @@ fn a_page_is_the_component_an_entry_renders() {
         ("element: <Page />", page("Page", "./page", "Page")),
         ("element: <All.Page />", page("All.Page", "./all", "Page")),
         ("element: <All.Deep.Page />", lost("All.Deep.Page")),
-        ("element: <Guard><div><Page title=\"a\" size={LARGE} /></div></Guard>", Page::Renders(vec![from("Guard", "./guard", "default"), within(&[0], "Page", import("./page", "Page"))])),
+        ("element: <Guard><div><Page title=\"a\" size={2} /></div></Guard>", Page::Renders(vec![from("Guard", "./guard", "default"), within(&[0], "Page", import("./page", "Page"))])),
+        ("element: <div className=\"page\">\n <Page />\n </div>", page("Page", "./page", "Page")),
+        ("element: <Page size={LARGE} />", unread("it gives `Page` a `size` that may be a component, and which of them is the page is not written")),
+        ("element: <div {...more}><Page /></div>", unread("it gives an element properties from elsewhere, and a component may be one")),
+        ("element: <Guard><h1>None</h1></Guard>", inline()),
+        ("element: <><Guard />none</>", inline()),
+        ("element: <div><h1>None</h1></div>", Page::Renders(vec![])),
+        ("element: <Guard>{...pages}</Guard>", unread("what its `element` renders is computed")),
+        ("Component: Drawn", Page::Renders(vec![within(&[], "Drawn", Source::Here)])),
+        ("Component: Loader", lost("Loader")),
         ("element: <>{/* none */}<Page /></>", page("Page", "./page", "Page")),
         ("element: <Guard fallback={<Page />} />", page("Guard", "./guard", "default")),
         ("element: <Guard page={<Page />} />", given("page")),
@@ -112,7 +122,7 @@ fn a_page_is_the_component_an_entry_renders() {
         let entries = table(&format!(
             "import React, {{ lazy }} from 'react'; import {{ Page }} from './page'; import Guard from './guard'; import * as All from './all';
              const Later = lazy(() => import('./later')); const Team = React.lazy(() => import('./later').then((m) => ({{ default: m.Team }}))); function Own() {{ return null; }}
-             const Loads = () => {{ void import('./later'); return null; }}; const Safe = guarded(Page); const {{ Taken }} = All;
+             const Loads = () => {{ void import('./later'); return <p />; }}; const Loader = async () => {{ await import('./later'); }}; const Drawn = guarded(Loads2); const Loads2 = () => <p />; const Safe = guarded(Page); const {{ Taken }} = All;
              createBrowserRouter([{{ path: '/', {entry} }}]);"
         ));
         assert_eq!(entries[0].page, read, "{entry}");
@@ -148,6 +158,42 @@ fn what_is_not_written_as_an_entry_is_unread_at_its_line() {
 }
 
 #[test]
+fn an_index_is_read_only_where_it_is_written_and_matters() {
+    let entries = table("createBrowserRouter([{ index: home },\n{ path: 'a', index: home },\n{ index: false }]);");
+    let why = Written::Unread("its `index` is not written as `true` or `false`".to_owned());
+    assert_eq!(entries.into_iter().map(|entry| (entry.line, entry.index, entry.path)).collect::<Vec<_>>(), [(1, false, why), (2, false, text("a")), (3, false, Written::Absent)]);
+}
+
+#[test]
+fn a_module_holds_a_component_only_in_a_shape_that_is_one() {
+    for (source, holds) in [
+        ("export const Page = () => null;", true),
+        ("export function Page() { return null; }", true),
+        ("export class Page {}", true),
+        ("const Own = () => <p />; export const Page = memo(Own);", true),
+        ("export const Page = connect(state)(forwardRef((props, ref) => <p ref={ref} />));", true),
+        ("const Own = () => null; export const Page = Own;", true),
+        ("export const Page = () => <a onClick={() => import('./sheet')} />;", true),
+        ("import { Own } from './own'; export const Page = Own;", false),
+        ("import { Own } from './own'; export const Page = memo(Own);", false),
+        ("export const Page = loadable(() => import('./page'));", false),
+        ("const load = () => import('./page'); export const Page = loadable(load);", false),
+        ("function load() { return import('./page'); } export const Page = loadable(load);", false),
+        ("export const Page = loadable(() => import('./page'), () => <p />);", false),
+        ("export const Page = loadable(() => fetched('./page'));", false),
+        ("export const Page = () => import('./page');", false),
+        ("export const { Page } = load(() => <p />);", false),
+        ("export let Page = () => null;", false),
+        ("export const Page = other;  const other = Page;", false),
+    ] {
+        assert_eq!(target("src/page.tsx", source).expect("a module that parses").holds_component("Page"), holds, "{source}");
+    }
+    for (source, holds) in [("export default () => null;", true), ("export default function () { return null; }", true), ("export default memo(() => <p />);", true), ("export default loadable(() => import('./page'));", false)] {
+        assert_eq!(target("src/page.tsx", source).expect("a module that parses").holds_component("default"), holds, "{source}");
+    }
+}
+
+#[test]
 fn a_function_of_the_same_name_from_elsewhere_declares_nothing() {
     let found = read("import { createBrowserRouter } from './mine'; createBrowserRouter([{ path: '/' }]); { const createFileRoute = (id) => id; createFileRoute('/a'); }");
     assert!(found.entries.is_empty() && found.files.is_empty());
@@ -163,6 +209,7 @@ fn a_module_that_uses_a_router_and_declares_nothing_read_says_why_once() {
         ("import * as RR from 'react-router';\nconst a = <RR.Route />;", Some((2, elements))),
         ("import * as RR from 'react-router';\n\nRR.createBrowserRouter([]);", Some((3, "`RR.createBrowserRouter` is called off the whole package, which is not followed"))),
         ("import { createLazyRoute } from '@tanstack/react-router';\ncreateLazyRoute('/a')({});", Some((2, "`createLazyRoute` completes a route declared elsewhere, which is not followed"))),
+        ("import { Route } from '@tanstack/react-router';\nnew Route({});", Some((2, "`Route` is a class whose routes are not followed"))),
         ("import { createBrowserRouter } from 'react-router';\ncreateBrowserRouter([]);", None),
         ("import { createBrowserRouter } from 'react-router';\ntype Router = ReturnType<typeof createBrowserRouter>;", None),
         ("import * as RR from 'react-router';\nRR.useNavigate();", None),

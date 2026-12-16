@@ -217,22 +217,31 @@ A path may be a string or a constant, such as `paths.user.path`, declared in the
 same file or in the one file it is imported from. A component is followed
 through the files that pass it on to the one that declares it.
 
-A file is named as a page only where the code says which component is the page.
+A file is named as a page only where the code is in one of these shapes:
+
+- the component is a function or a class, or a call around one that draws in the
+  same file, such as `export default memo(Page)`;
+- an element renders one component of yours, alone or inside components of
+  installed packages, as in `<Suspense><Page /></Suspense>`. Every prop in it but
+  `fallback` is a string, a number, a boolean, or a list or an object of those;
+- a `createFileRoute` is given a `component`. Its own file is named, also where
+  the component is imported.
+
 Everything else is listed under `Not read from a route table` with its line and
-the reason:
+the reason. These are the common ones:
 
 - a path built by a call, a spread, `useRoutes`, a TanStack `createRoute`, and
   each child of a path that did not read;
-- a component made by a call, such as `memo(Page)` or `withAuth(Page)` in the
-  router's file;
-- an element with two candidates: a guard of your own around a page, a component
-  given in a prop other than `fallback`, or a component of an installed package
-  anywhere but around yours, as `Suspense` is;
-- a `createFileRoute` without a `component`, such as one with only a loader or
-  server handlers;
-- a module where nothing was read: routes written as `<Route>` elements, a
-  `createBrowserRouter` passed to another function, or a router called through
-  `import * as`. It has one row.
+- a guard of your own around a page, a prop such as `component={Page}` or
+  `store={store}`, and text or plain elements beside or inside a component;
+- a component that loads another file, such as `loadable(() => import('./page'))`,
+  or that only renames or wraps an imported one;
+- a use of the router that declares routes another way: `<Route>` elements, a
+  `createBrowserRouter` passed to another function, or one called through
+  `import * as`. Each way has one row for the module, at its first line.
+
+React Router's framework mode, which declares routes in `app/routes.ts`, is not
+read, and no row says so.
 
 Where the reason is that an import such as `@/paths` resolved to no file, name
 the `tsconfig` that maps it in `typescript.tsconfig` of the root config, then run
