@@ -6,14 +6,16 @@
 //! directory (`config`), or, for a package whose manifest offers nothing and
 //! outside every directory `entrypoints` names, the files of it its own code
 //! never imports (`graph`, computed). Production is what a root
-//! reaches. Test is a test by its path that no root reaches. Support is what
-//! tests reach and no root does. A loose end is what neither reaches: it is
-//! settled by declaring its root in `entrypoints`, or by deleting it.
+//! reaches. Test is a test by its path that no root reaches; a declared file is
+//! one only by its own name or a test tool's folder, not by a folder called
+//! `e2e`. Support is what tests reach and no root does. A loose end is what
+//! neither reaches: it is settled by declaring its root in `entrypoints`, or by
+//! deleting it.
 
 // compass: variance-authority.reach.relations
 
 use crate::entrypoints::{starts, Entrypoint};
-use crate::orient_map_read::Named;
+use crate::orient_map_read::{ByPath, Named};
 use crate::orient_map_walk::{walk, BLOCK};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,9 +90,23 @@ pub(crate) struct Roles {
     pub(crate) reach: Vec<Vec<u32>>,
 }
 
+/// `named`, less the files a declaration matches that only a folder's name
+/// calls tests; `None` when nothing is declared.
+fn declared_over(paths: &[String], named: &[bool], matched: &[Vec<Vec<usize>>]) -> Option<Vec<bool>> {
+    if matched.is_empty() {
+        return None;
+    }
+    let by_path = ByPath::new();
+    let mut named = named.to_vec();
+    for &at in matched.iter().flatten().flatten() {
+        named[at] = named[at] && by_path.surely(&paths[at]);
+    }
+    Some(named)
+}
+
 /// The roots, each with the files it starts at and whether its walk stops at a
-/// test, and the files `entrypoints` declares in each package.
-fn rooted(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: &[bool], entries: &[Vec<usize>], entrypoints: &[Entrypoint]) -> (Vec<(Root, Vec<usize>, bool)>, Vec<Vec<usize>>) {
+/// test, and the files `entrypoints` declares in each package; `matched` is what each pattern of each matches.
+fn rooted(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: &[bool], entries: &[Vec<usize>], entrypoints: &[Entrypoint], matched: Vec<Vec<Vec<usize>>>) -> (Vec<(Root, Vec<usize>, bool)>, Vec<Vec<usize>>) {
     let mut roots: Vec<(Root, Vec<usize>, bool)> = Vec::new();
     let packages = entries.len();
     for (package, entry) in entries.iter().enumerate().filter(|(_, entry)| !entry.is_empty()) {
@@ -99,13 +115,13 @@ fn rooted(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: &[bool], e
     let mut declared: Vec<Vec<usize>> = vec![Vec::new(); packages];
     // A directory `entrypoints` names starts only where its patterns say, as `coverage --from` reads it.
     let mut covered = vec![false; paths.len()];
-    for entrypoint in entrypoints {
+    for (entrypoint, matched) in entrypoints.iter().zip(matched) {
         let prefix = if entrypoint.directory.is_empty() { String::new() } else { format!("{}/", entrypoint.directory) };
         for (at, path) in paths.iter().enumerate() {
             covered[at] |= path.starts_with(&prefix);
         }
-        for (pattern, matched) in entrypoint.patterns.iter().zip(starts(&entrypoint.directory, &entrypoint.patterns, paths)) {
-            // A test it matches stays a test: a declaration names where code starts, not what tests it.
+        for (pattern, matched) in entrypoint.patterns.iter().zip(matched) {
+            // What is still a test here says so itself (`declared_over`): a declaration names where code starts, not what tests it.
             let starts: Vec<usize> = matched.into_iter().filter(|&at| !named[at]).collect();
             for &at in &starts {
                 declared[owner[at] as usize].push(at);
@@ -147,12 +163,15 @@ fn rooted(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: &[bool], e
 /// starts at: the manifest's entries, else what `entrypoints` declares in it
 /// and the computed ones outside the directories it names. `entries` is each
 /// package's manifest entries, by position among `paths`; `named` says which
-/// files are tests by their path. The roots are walked together by
+/// files are tests by their path, before what is declared. The roots are walked together by
 /// [`walk`](crate::orient_map_walk::walk), and a declared or computed root
 /// stops at a test.
 pub(crate) fn roles(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: &[bool], entries: &[Vec<usize>], entrypoints: &[Entrypoint]) -> (Roles, Vec<Vec<usize>>) {
     let files = paths.len();
-    let (mut roots, closure_roots) = rooted(paths, owner, out, named, entries, entrypoints);
+    let matched: Vec<Vec<Vec<usize>>> = entrypoints.iter().map(|one| starts(&one.directory, &one.patterns, paths)).collect();
+    let declared = declared_over(paths, named, &matched);
+    let named = declared.as_deref().unwrap_or(named);
+    let (mut roots, closure_roots) = rooted(paths, owner, out, named, entries, entrypoints, matched);
     let seeds: Vec<Vec<u32>> = roots
         .iter_mut()
         .map(|(root, starts, _)| {
