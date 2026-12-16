@@ -8,7 +8,7 @@ Every `@variance-authority/*` package is published at the same version. Keep the
 
 Before 1.0, the number tells you what an upgrade can cost:
 
-- **A patch**, such as 0.8.0 to 0.8.1, only adds or fixes. Nothing you use is removed.
+- **A patch**, such as 0.8.0 to 0.8.1, only adds or fixes. Nothing you use is removed. One patch broke this rule: 0.5.5 renamed two commands.
 - **A minor**, such as 0.8 to 0.9, may rename or remove anything. Read *Before you upgrade* on each page between your version and the new one.
 
 A range such as `^0.36.0` takes the patches of 0.36 and never installs 0.37 by itself.

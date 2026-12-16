@@ -12,7 +12,7 @@ The two have different readers:
 | | Page: `docs/releases/<x.y>.md` | GitHub release |
 |---|---|---|
 | Reader | Somebody busy, deciding in a minute whether this release is for them | Somebody upgrading, or looking for the change that affected them |
-| Says | What they can do now that they could not do before | Every change, its packages, its commit, the diff |
+| Says | What they can do now that they could not do before | Every change, its packages, its commit, the diff, and a link to the page |
 | Written by | The agent | `tools/release-notes.mjs` |
 
 ## One page per minor line
@@ -58,7 +58,7 @@ sentences what it was for. Never inflate it.
 # 0.36: Open a whole test run in your browser
 
 One paragraph, two or three sentences: what the reader can do now, in their
-words. It is also the page's search description and the GitHub release's opening.
+words. It is also the page's search description.
 
 ## Read the run as a page
 
@@ -103,8 +103,9 @@ and compares with before, as
 Everything else there applies: the register, plain words, concepts linked at
 first mention, no link to an ADR, a spec or the journal.
 
-- Name the command the reader can run today. When it had another name in that
-  version, say so without code marks: *it was called sweep then*.
+- Name each command as that version has it. Check it against the CLI's help at
+  the release's tag; the docs checks leave these pages out, because a later
+  rename does not make an old page wrong.
 - A changelog entry is a claim by whoever wrote the change. Where a sentence
   depends on a detail that entry leaves unclear, read the change:
   `git show <commit>`, or the file at the release's tag.

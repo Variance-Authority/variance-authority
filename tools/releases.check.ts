@@ -6,7 +6,7 @@ import { siteHref } from '../site/app/content/markdown-links';
 import { RELEASE_DOCUMENTS, RELEASE_INDEX } from '../site/app/content/release-docs';
 import { routedDocument } from '../site/app/content/routed-docs';
 import { ROOT } from './markdown.js';
-import { absoluteLinks, changesBetween, entriesIn, fromPage, headline, span } from './release-notes.mjs';
+import { changesBetween, entriesIn, headline, span } from './release-notes.mjs';
 
 /**
  * The release pages, and the tool their facts come from.
@@ -76,14 +76,5 @@ describe('what a release is written from', () => {
   it('names a change by its first sentence, and not by a dot inside a name', () => {
     expect(headline('`variance.config.json` is read. Then more.')).toBe('`variance.config.json` is read');
     expect(headline('A headline\nthat wraps\n\nA body.')).toBe('A headline that wraps');
-  });
-
-  it('takes the lead and the upgrade section of a page, with links GitHub can open', () => {
-    const page = '# 0.2: T\n\nThe lead.\n\n## A\n\nText.\n\n## Before you upgrade\n\n- See [view](../view.md).\n\n---\n\n0.2.0\n';
-    const { lead, upgrade } = fromPage(page);
-    expect(lead).toBe('The lead.');
-    expect(absoluteLinks(upgrade!)).toBe(
-      '- See [view](https://github.com/Variance-Authority/variance-authority/blob/main/docs/view.md).',
-    );
   });
 });

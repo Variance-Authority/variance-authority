@@ -29,12 +29,13 @@ import { FENCES, MARKDOWN, ROOT, fencesIn, type Fence } from './markdown.js';
  * what makes it a spec.
  *
  * Published documentation is not covered by this. A reader retypes what `docs/`
- * shows them; nobody retypes a proposal.
+ * shows them; nobody retypes a proposal. A release page is about one version, and
+ * a command renamed later is still the one that version had.
  */
-const PROPOSALS = ['docs/specs/', 'docs/context/adr/'];
+const NOT_OF_TODAY = ['docs/specs/', 'docs/context/adr/', 'docs/releases/'];
 
 /** The documentation a reader is meant to type out of. */
-const DOCUMENTED = MARKDOWN.filter((file) => !PROPOSALS.some((dir) => file.startsWith(dir)));
+const DOCUMENTED = MARKDOWN.filter((file) => !NOT_OF_TODAY.some((dir) => file.startsWith(dir)));
 
 
 /**

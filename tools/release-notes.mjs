@@ -87,19 +87,6 @@ export function headline(text) {
   return (/^.+?[.:](?= [A-Z`*]|$)/.exec(opening)?.[0] ?? opening).replace(/[.:]$/, '');
 }
 
-/** The lead and the upgrade section of a release page. */
-export function fromPage(page) {
-  const [, lead = ''] = page.split(/\n\s*\n/);
-  const upgrade = /^## Before you upgrade\n([\s\S]*?)(?=^## |^---$|(?![\s\S]))/m.exec(page)?.[1];
-  return { lead: lead.trim(), upgrade: upgrade?.trim() };
-}
-
-/** A release page's relative links, as a reader on GitHub's releases page can open them. */
-export function absoluteLinks(markdown) {
-  return markdown.replace(/\]\((?!https?:|#)([^)\s]+)\)/g, (_, target) =>
-    `](${new URL(target, `${REPOSITORY}/blob/main/docs/releases/`)})`);
-}
-
 const tag = (version) => encodeURIComponent(`${CLI}@${version}`);
 const day = (time) => new Date(time).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 
@@ -123,9 +110,8 @@ function forTheWriter({ covered, after, times, changes }) {
 
 function forGitHub({ version, after, times, changes }) {
   const line = version.split('.').slice(0, 2).join('.');
-  const path = join(ROOT, 'docs/releases', `${line}.md`);
-  const opens = !after || !after.startsWith(`${line}.`);
-  const { lead, upgrade } = opens && existsSync(path) ? fromPage(readFileSync(path, 'utf8')) : {};
+  const page = `docs/releases/${line}.md`;
+  const title = existsSync(join(ROOT, page)) && /^# (.+)/.exec(readFileSync(join(ROOT, page), 'utf8'))?.[1];
   const listed = (kind, title) => {
     const rows = changes.filter((change) => change.kind === kind);
     return rows.length === 0 ? [] : [
@@ -135,9 +121,10 @@ function forGitHub({ version, after, times, changes }) {
     ];
   };
   return [
-    ...(lead ? [absoluteLinks(lead), ''] : []),
+    ...(title
+      ? [`**[${title}](${REPOSITORY}/blob/main/${page})** is the short version: what you can do with ${line}, and what to change when you upgrade.`, '']
+      : []),
     `Published to npm on ${day(times[version])}.`,
-    ...(upgrade ? ['', '## Before you upgrade', '', absoluteLinks(upgrade)] : []),
     ...listed('major', 'Major changes'),
     ...listed('minor', 'Minor changes'),
     ...listed('patch', 'Patch changes'),
@@ -156,8 +143,9 @@ function forGitHub({ version, after, times, changes }) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [asked, format] = process.argv.slice(2);
-  if (!/^\d+\.\d+(?:\.\d+)?$/.test(asked ?? '') || (format && format !== '--github')) {
-    console.error('usage: node tools/release-notes.mjs <0.36 | 0.36.0> [--github]');
+  if (!/^\d+\.\d+(?:\.\d+)?$/.test(asked ?? '') || (format && format !== '--github')
+    || (format && asked.split('.').length < 3)) {
+    console.error('usage: node tools/release-notes.mjs <0.36 | 0.36.0>, or <0.36.0> --github');
     process.exit(2);
   }
   const times = npmTimes();
