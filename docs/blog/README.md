@@ -1,25 +1,27 @@
 # Blog
 
-Comparisons with tools that answer a neighbouring question. Each post takes one real piece of code or one real change, gives it to [Variance Authority](../README.md) and to another tool, and describes what came back and why.
+Comparisons with tools that answer a neighbouring question. Each post takes a piece of public code, gives it to [Variance Authority](../README.md), the test tool we make, and to one or more others, and describes what came back and why. In the posts we call our tool by the name of its command, `variance`.
 
-We make variance, so read us with that in mind. To keep the posts useful anyway, we hold ourselves to four rules:
+We are not neutral, so we hold ourselves to four rules:
 
-- **We run the other tool**, at a version we name, on public code you can check out. Where we could not run it, the post says so and links the vendor's documentation.
+- **We run the other tool**, at a version we name, on code you can check out. Where we only read about it, the post says so near the top and links the vendor's documentation.
 - **One target is an example, not a benchmark.** A number explains what happened on that target. It does not rank two tools.
 - **Every post names something the other tool does better.**
-- **Every post ends with how it was run**, including what we did not check.
+- **Every post ends with how it was run** and what we did not check.
 
-| Post | The target |
-| --- | --- |
-| [A call graph and a test record give different answers](codegraph.md) | One method in TanStack Query that is called through a list |
-| [What an agent remembers after the code changes](tracedecay.md) | A stored fact about how a paused mutation resumes |
-| [Five searches for code you cannot name](code-search.md) | The file that refetches when you come back to a tab |
-| [The branch that no generated history took](tanstack-oracles.md) | A guard in TanStack DB, just before its bug was fixed |
-| [Forty-four inserted rows, four image diffs](argos-chromatic.md) | A notice that pushes a pricing page down |
-| [Four meanings of "affected"](affected-tests.md) | A one-line edit in a monorepo of 26 projects |
-| [A perfect mutation score, and the bug it missed](stryker.md) | A 17-line object comparison |
-| [Two ways to keep a test record in Python](pytest-testmon.md) | Six small edits to itsdangerous |
-| [What `vitest --changed` does at a barrel file](vitest-changed.md) | A comment, edited behind `index.ts` |
-| [Why did this image change when nobody changed it?](playwright-trace.md) | An image URL that returns different bytes on each read |
+Two targets, the pricing page and the product card, are small examples we wrote ourselves. The rest is code by other people. Most of the edits to it are ours.
+
+| Post | Compared with | The target |
+| --- | --- | --- |
+| [A call graph and a test record give different answers](codegraph.md) | codegraph | One method in TanStack Query that is called through a list |
+| [What an agent remembers after the code changes](tracedecay.md) | TraceDecay | A stored fact about how a paused mutation resumes |
+| [Five searches for code you cannot name](code-search.md) | ripgrep, ast-grep, codegraph, TraceDecay | The file that refetches when you come back to a tab |
+| [The branch that no generated history took](tanstack-oracles.md) | TanStack Oracles | A guard in TanStack DB, just before a bug next to it was fixed |
+| [Forty-four inserted rows, two image diffs](argos-chromatic.md) | pixelmatch, odiff, Argos, Chromatic | A notice that pushes a pricing page down |
+| [Four meanings of "affected"](affected-tests.md) | Nx, Turborepo, CircleCI | Three small edits in the TanStack Query monorepo |
+| [A perfect mutation score, and the bug it missed](stryker.md) | StrykerJS | A 13-line object comparison |
+| [Two ways to keep a test record in Python](pytest-testmon.md) | pytest-testmon | Seven small edits to itsdangerous |
+| [What `vitest --changed` does at a barrel file](vitest-changed.md) | Vitest | A comment, edited behind `index.ts` |
+| [Why did this image change when nobody changed it?](playwright-trace.md) | Playwright trace viewer | An image URL that returns different bytes on each read |
 
 For a feature-by-feature view instead of a story, read the [comparison page](../comparison.md).

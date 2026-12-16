@@ -36,10 +36,10 @@ export function TraceDecay() {
 const ASKED = ["tab", "come back", "refetch"];
 const WRITTEN = ["visibilitychange", "focused", "onFocus"];
 
-/** The newcomer's words and the file's words, with no word in both. */
+/** The newcomer's words and the file's words, with none of these in both. */
 export function CodeSearch() {
   return (
-    <Drawing height={204} label="The words in the question and the words in focusManager.ts do not overlap">
+    <Drawing height={204} label="The important words in the question do not appear in focusManager.ts">
       <Words x={2} y={18} fill={IVORY} size={13}>the question</Words>
       <Words x={398} y={18} anchor="end" fill={IVORY} size={13}>focusManager.ts</Words>
       {ASKED.map((word, row) => (
@@ -55,7 +55,7 @@ export function CodeSearch() {
         </g>
       ))}
       <line x1={190} y1={36} x2={190} y2={166} stroke={ORANGE} strokeWidth={2} strokeDasharray="5 4" />
-      <Words x={190} y={194} anchor="middle" fill={ORANGE}>no word in common</Words>
+      <Words x={190} y={194} anchor="middle" fill={ORANGE}>none in common</Words>
     </Drawing>
   );
 }

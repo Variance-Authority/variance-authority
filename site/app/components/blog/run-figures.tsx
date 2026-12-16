@@ -46,7 +46,7 @@ export function Shift() {
 const UNITS = [
   { x: 2, y: 2, width: 396, height: 232, unit: "project", who: "Nx, Turborepo" },
   { x: 22, y: 50, width: 356, height: 168, unit: "test file, by source file", who: "CircleCI" },
-  { x: 42, y: 98, width: 316, height: 104, unit: "test, by region of code", who: "variance" },
+  { x: 42, y: 98, width: 316, height: 104, unit: "test file, by region of code", who: "variance" },
 ];
 
 /** One edit, inside the unit each tool calls affected. */

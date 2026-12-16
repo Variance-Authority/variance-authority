@@ -13,7 +13,7 @@ const FIGURES: Readonly<Record<string, { readonly drawing: ReactNode; readonly c
   },
   "code-search": {
     drawing: <CodeSearch />,
-    caption: "A search that ranks words has nothing to rank when the question and the file share none.",
+    caption: "A search that ranks words has little to rank when the question and the file share almost none.",
   },
   "tanstack-oracles": {
     drawing: <Oracles />,
@@ -21,7 +21,7 @@ const FIGURES: Readonly<Record<string, { readonly drawing: ReactNode; readonly c
   },
   "argos-chromatic": {
     drawing: <Shift />,
-    caption: "Two edits, and three rows that only moved. The sizes are schematic.",
+    caption: "The two edits a person sees, and three rows that only moved. The sizes are schematic.",
   },
   "affected-tests": {
     drawing: <Affected />,
@@ -33,7 +33,7 @@ const FIGURES: Readonly<Record<string, { readonly drawing: ReactNode; readonly c
   },
   "pytest-testmon": {
     drawing: <Testmon />,
-    caption: "testmon selects tests one by one. variance named two whole test files for the same edit.",
+    caption: "testmon selects tests one by one. variance named two whole test files, with 118 tests, for the same edit.",
   },
   "vitest-changed": {
     drawing: <Barrel />,
