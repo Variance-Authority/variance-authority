@@ -5,7 +5,7 @@
  * was, and what each case read before. Each is shown as it is stored.
  */
 
-import { decodeCase, decodeReadings, decompress } from '@variance-authority/sense/record';
+import { decodeAttempts, decodeCase, decodeReadings } from '@variance-authority/sense/record';
 import { listed, once, type Cell, type Table } from './view-rows.js';
 import type { Cases } from './view-cases.js';
 
@@ -79,19 +79,10 @@ export function openParts(part: (name: string) => Uint8Array | undefined, cases:
   };
 }
 
-/**
- * Each attempt with the case it is of. The section is one run of text holding
- * an entry for each row of the case index, so without that index, or laid
- * another way, it says nothing: undefined, and the rest of the record is read.
- */
+/** Each attempt with the case it is of; undefined where the section does not read against the case index, or there is none. */
 function attemptRows(bytes: Uint8Array, cases: Cases | undefined): readonly Fields[] | undefined {
-  try {
-    const { version, cases: rows } = JSON.parse(new TextDecoder().decode(decompress(bytes))) as { readonly version: number; readonly cases: readonly (readonly Fields[] | null)[] };
-    if (version !== 2 || rows.length !== cases?.count) return undefined;
-    return rows.flatMap((attempts, row) => (attempts ?? []).map((attempt) => ({ case: cases.idAt(row), ...attempt })));
-  } catch {
-    return undefined;
-  }
+  if (cases === undefined) return undefined;
+  return decodeAttempts(bytes, cases.count)?.flatMap((attempts, row) => (attempts ?? []).map((attempt) => ({ case: cases.idAt(row), ...attempt })));
 }
 
 /** A case's name where the index holds it, and its id where it does not. */

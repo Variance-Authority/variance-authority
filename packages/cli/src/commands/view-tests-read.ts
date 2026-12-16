@@ -2,15 +2,15 @@
 /** The cases of every recorded suite as `variance view` puts them in its page: who they are, how long they took, and how much code each entered. */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { columnBytes, members, NO_DURATION, openSetColumns, sectionsOf, type SetColumns } from '@variance-authority/sense/record';
-import { nearestAbove, type ViewMap } from './view-map.js';
+import { columnBytes, members, nearestDirectory, NO_DURATION, openSetColumns, sectionsOf, type SetColumns } from '@variance-authority/sense/record';
+import type { ViewMap } from './view-map.js';
 import { each } from './view-rows.js';
 import type { TestSuite, ViewTests } from './view-tests.js';
 
 /** Every case of `recorded`, its code counted by the packages of `map`. */
 export function readTests(recorded: readonly { readonly suite?: string; readonly recording: string }[], map: ViewMap): ViewTests {
   const packages = 'unread' in map ? [] : map.packages;
-  const ownerOf = nearestAbove(packages.map(({ directory }) => directory));
+  const ownerOf = nearestDirectory(packages.map(({ directory }) => directory));
   const place = new Map(packages.map(({ directory }, at) => [directory, at]));
   const packageOf = (file: string): number => place.get(ownerOf(file) ?? '\0') ?? -1;
   const files = new Map<string, number>();

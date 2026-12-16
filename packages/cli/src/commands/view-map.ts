@@ -10,6 +10,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { nearestDirectory } from '@variance-authority/sense/record';
 import { address, gathered, type Table } from './view-rows.js';
 
 /** The most packages one picture holds as packages. */
@@ -74,22 +75,9 @@ export interface Recorded {
   readonly entered: number;
 }
 
-/** The directory of `directories` nearest above a file, the rule `package_owners.rs` owns files by. */
-export function nearestAbove(directories: readonly string[]): (file: string) => string | undefined {
-  const owners = new Map(directories.map((directory) => [directory === '.' ? '' : directory, directory]));
-  const above = new Map<string, string | undefined>();
-  const ownerOf = (directory: string): string | undefined => {
-    if (above.has(directory)) return above.get(directory);
-    const found = owners.get(directory) ?? (directory === '' ? undefined : ownerOf(parentOf(directory)));
-    above.set(directory, found);
-    return found;
-  };
-  return (file) => ownerOf(parentOf(file));
-}
-
 /** `modules`' rows, all or those in `among`, gathered by the directory of `directories` nearest above each file. */
 export function recordedBy(directories: readonly string[], modules: Table, among?: readonly number[]): ReadonlyMap<string, Recorded> {
-  const ownerOf = nearestAbove(directories);
+  const ownerOf = nearestDirectory(directories);
   const column = (name: string) => modules.columns.find((held) => held.name === name)!;
   const [file, regions, missed] = [column('module'), column('regions'), column('regions no test entered')];
   const held = new Map<string, { rows: number[]; regions: number; entered: number }>();
@@ -107,8 +95,6 @@ export function recordedBy(directories: readonly string[], modules: Table, among
   else among.forEach(add);
   return held;
 }
-
-const parentOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
 
 /** One box of a picture. */
 export interface Box {
