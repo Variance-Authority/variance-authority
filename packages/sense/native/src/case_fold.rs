@@ -139,7 +139,7 @@ pub(crate) fn fold(mut shards: Vec<Shard>, inventories: HashMap<String, Vec<Inve
         landings.push(lands);
     }
     let rows: HashMap<&str, usize> = modules.iter().enumerate().map(|(at, module)| (module.file.as_str(), at)).collect();
-    let mut extras = CaseExtras { durations: vec![None; tests.len()], limits: vec![None; tests.len()], times: vec![Vec::new(); tests.len()], lines: vec![Vec::new(); tests.len()], visits: Vec::new(), always_timed };
+    let mut extras = CaseExtras { durations: vec![None; tests.len()], limits: vec![None; tests.len()], times: vec![Vec::new(); tests.len()], lines: vec![Vec::new(); tests.len()], visits: Vec::new(), endpoints: vec![Vec::new(); tests.len()], always_timed };
     let mut visits = FoldedVisits::new(tests.len());
     // The parts of one case each hold the lines of the regions they crossed, so
     // a case two shards hold at different lines is joined over its crossings
@@ -171,6 +171,10 @@ pub(crate) fn fold(mut shards: Vec<Shard>, inventories: HashMap<String, Vec<Inve
             }
             let times = case_times::across(&extras.times[global], &shard.times[local])?.to_vec();
             extras.times[global] = times;
+            // One shard's row whole, never a union, and the greater so that no order of the shards decides.
+            if extras.endpoints[global] < shard.endpoints[local] {
+                extras.endpoints[global].clone_from(&shard.endpoints[local]);
+            }
             let moved = |error: String| {
                 format!(
                     "{}: case {:?}: {error}, so they name regions the combined record does not hold, and the shards are not combined. Shards combine when one build recorded every one, so each cuts the file the same way.",

@@ -142,6 +142,19 @@ fn joins_a_case_two_shards_ran_at_the_frame_that_ran_longest_and_writes_no_colum
 }
 
 #[test]
+fn keeps_one_shards_endpoints_whole_in_either_order_over_a_shard_that_asked_none_or_kept_none() {
+    let one = |row: &[u8]| shard(&[case("a.test.ts", "adds", "1", FINISHED), case("a.test.ts", "drops", "2", FINISHED)], &CaseExtras { endpoints: vec![row.to_vec(), Vec::new()], ..CaseExtras::default() }, &[]);
+    let [price, cart] = [b"\x01\x03\x06GET /p".as_slice(), b"\x01\x01\x06GET /c".as_slice()];
+    let shards = [one(price), one(cart), one(&[0]), one(&[])];
+    for order in [[0, 1, 2, 3], [3, 2, 1, 0]] {
+        let joined = read(&folded(&order.map(|at| shards[at].as_slice())).unwrap().bytes);
+        assert_eq!(joined.endpoints, [price.to_vec(), Vec::new()]);
+    }
+    let unheard = folded(&[&one(&[])]).unwrap().bytes;
+    assert!(!crate::journey_columns::decode_any(&unheard).unwrap().1.has(&crate::record_layout::LAYOUT.cases.endpoints));
+}
+
+#[test]
 fn joins_a_case_two_shards_ran_at_its_longest_duration_and_how_it_settled() {
     let one = |duration, settled| shard(&[case("a.test.ts", "adds", "1", settled)], &CaseExtras { durations: vec![Some(duration)], lines: Vec::new(), ..CaseExtras::default() }, &[]);
     let joined = read(&folded(&[&one(3, STOPPED), &one(8, FINISHED)]).unwrap().bytes);

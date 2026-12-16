@@ -92,6 +92,9 @@ production markup with no runtime, read only inside the photographed roots.
   on, noted by the page; `packages/playwright-test/src/visited-paths.ts` lays it
   on the paths the browser reports; `case-visits.ts` and `native/src/case_visits.rs` keep them
   per case
+- `packages/playwright-test/src/asked-endpoints.ts` — which endpoints of its own
+  origin a case's pages asked and who answered, as the browser says;
+  `case-endpoints.ts` keeps them per case, and no selection reads them
 - `packages/sense/native/src/record_coverage_layer.rs` — how one run is laid
   over the record, and where evidence is retired
 - `packages/sense/native/src/record_combine.rs` — `combineRecords`, the one fold

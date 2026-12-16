@@ -19,8 +19,8 @@ export interface ExecutionRecorder {
    */
   readonly note: (page: EvaluatingPage, owner: string, subject?: ObservedTest, line?: number, hook?: boolean, opens?: boolean) => Promise<number>;
   /**
-   * Hear where the pages of `context` go, for the paths the case visited, until
-   * the function returned is called. Called before the context's first page, and
+   * Hear where the pages of `context` go and what they ask, for the paths the
+   * case visited and the endpoints it asked, until the function returned is called. Called before the context's first page, and
    * stopped after its last drain.
    */
   readonly follow: (context: BrowserContext, owner: string, subject: ObservedTest) => () => void;

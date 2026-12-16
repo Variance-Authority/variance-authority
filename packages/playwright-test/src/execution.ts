@@ -46,6 +46,7 @@ import { quietly } from './quiet.js';
 import { reachedLines } from './reached-lines.js';
 import { caseKey, ownerOf, type ObservedTest } from './test-coordinate.js';
 import { visitedPaths } from './visited-paths.js';
+import { askedEndpoints } from './asked-endpoints.js';
 
 /**
  * Collect one worker's crossings.
@@ -79,6 +80,7 @@ export function createExecutionRecorder(
   // The line that first reached each region of a case, by the key `cases` uses.
   const reached = reachedLines();
   const visited = visitedPaths();
+  const asked = askedEndpoints();
   const heads = recording.heads ?? [];
   const minted = new Map<string, string>();
   // The case each journey was minted for, where the run records cases: a head
@@ -133,7 +135,11 @@ export function createExecutionRecorder(
       const key = caseKey(owner, subject.id);
       tried.set(key, [...(tried.get(key) ?? []), attempt]);
     },
-    follow: (context, owner, subject) => visited.follow(caseKey(owner, subject.id), context),
+    follow: (context, owner, subject) => {
+      const key = caseKey(owner, subject.id);
+      const stops = [visited.follow(key, context), asked.follow(key, context)];
+      return () => { for (const stop of stops) stop(); };
+    },
     note: async (page, owner, subject, line, hook, opens) => {
       const answered = subject === undefined ? undefined : visited.draining(caseKey(owner, subject.id), page);
       const journal = await quietly(page, () => drainExecution(page, opens));
@@ -256,6 +262,7 @@ export function createExecutionRecorder(
       const said = listened !== undefined && unheard.has(key) ? withoutEmptyReads(listened) : listened;
       const lines = reached.of(key);
       const visits = visited.of(key);
+      const endpoints = asked.of(key);
       return {
         ...held.of,
         ...(said === undefined ? {} : { said }),
@@ -266,6 +273,7 @@ export function createExecutionRecorder(
         ...(attempts === undefined ? {} : { attempts }),
         ...(lines === undefined ? {} : { lines }),
         ...(visits === undefined ? {} : { visits }),
+        ...(endpoints === undefined ? {} : { endpoints }),
         journal: journalOf(held.hits),
       };
     });

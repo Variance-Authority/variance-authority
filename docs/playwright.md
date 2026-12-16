@@ -79,6 +79,12 @@ test visited, in order, with the code that ran while the page was on each.
 visited](../packages/playwright-test/README.md#record-which-page-paths-a-case-visited)
 says what a path keeps.
 
+The same answer lists the endpoints of your application the test's pages asked,
+and says whether the test mocked each, the browser had it cached or the server
+answered. [Record which endpoints a case
+asked](../packages/playwright-test/README.md#record-which-endpoints-a-case-asked)
+says which requests are listed.
+
 ### Ask which tests cover a line
 
 `variance covering --file src/cart.ts --line 40` names the Playwright tests
