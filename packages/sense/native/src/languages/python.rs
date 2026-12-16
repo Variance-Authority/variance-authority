@@ -79,6 +79,7 @@ pub fn declarations(tree: &tree_sitter::Tree, source: &str) -> Vec<SourceSymbol>
                     doc: docstring(node),
                     reach: None,
                     supertypes: Vec::new(),
+                    js_export: None,
                 });
             }
             "expression_statement" => {
@@ -101,6 +102,7 @@ pub fn declarations(tree: &tree_sitter::Tree, source: &str) -> Vec<SourceSymbol>
                         doc: None,
                         reach: None,
                         supertypes: Vec::new(),
+                        js_export: None,
                     });
                 }
             }

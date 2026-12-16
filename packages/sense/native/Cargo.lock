@@ -2198,6 +2198,7 @@ name = "sense-native"
 version = "0.0.0"
 dependencies = [
  "bstr",
+ "convert_case",
  "dashmap",
  "fast-glob",
  "gix-command",

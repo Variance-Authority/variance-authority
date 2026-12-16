@@ -84,8 +84,8 @@ pub(crate) fn read<'a>(pairs: Option<impl IntoIterator<Item = (&'a str, &'a Valu
     Ok(declared)
 }
 
-/// An object's members in the order the text writes them, which `Value`'s map
-/// keeps only where the crate is built with `preserve_order`.
+/// An object's members as the text writes them, a name written twice included:
+/// `Value`'s map keeps one of the two, and the second has to be refused.
 pub(crate) struct Members(pub(crate) Vec<(String, Value)>);
 
 impl<'de> Deserialize<'de> for Members {

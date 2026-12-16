@@ -92,13 +92,13 @@ mkdirSync(into, { recursive: true });
 const built = new Map();
 for (const cpu of wanted) {
   process.stderr.write(`building ${cpu}\n`);
-  const run = spawnSync(cargo(), ['build', '--release'], {
+  const run = spawnSync(cargo(), ['build', '--release', '--lib'], {
     cwd: join(here, '..', 'native'),
     stdio: ['ignore', 'ignore', 'inherit'],
     env: {
       ...process.env,
       // Compiled as the published binary is, so a generation is weighed
-      // against what ships rather than against a thin-LTO build.
+      // against what ships rather than against a checkout's own build.
       ...PUBLISHED,
       CARGO_TARGET_DIR: join(into, `target-${cpu}`),
       ...(cpu === 'default' ? {} : { RUSTFLAGS: `${process.env.RUSTFLAGS ?? ''} -C target-cpu=${cpu}`.trim() }),

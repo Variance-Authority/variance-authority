@@ -149,6 +149,23 @@ describe('the `context` fixture', () => {
     expect({ carried: carried.lost, lost: lost.lost }).toEqual({ carried: [], lost: ['t1'] });
   });
 
+  it('lets the test go on when a window asks for its document, and does not believe it whole where no window was reported', async () => {
+    const recorder = recorderCarrying(0);
+    const request = {
+      isNavigationRequest: () => true,
+      redirectedFrom: () => null,
+      frame: () => {
+        throw new Error('Frame for this navigation request is not available');
+      },
+    };
+
+    await contextFixture(recorder, async () => {
+      for (const listener of hearing) listener(request);
+    });
+
+    expect({ marked: recorder.marked, lost: recorder.lost }).toEqual({ marked: [false], lost: ['t1'] });
+  });
+
   it('says on a line what it sent and what was still out at its end, and on the last what the test ended with out', async () => {
     const said: string[] = [];
     const recorder = {

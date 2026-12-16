@@ -216,7 +216,6 @@ impl Journey {
         self.columns.test_settled.map(|column| self.lazy.byte(column, test)).transpose()
     }
 
-    #[cfg(feature = "standalone-cli")]
     pub(crate) fn test_words(&self, name: &str) -> Result<Option<Vec<u32>>, String> {
         if !self.lazy.has(name) { return Ok(None) }
         let column = self.lazy.column(name, 4)?;

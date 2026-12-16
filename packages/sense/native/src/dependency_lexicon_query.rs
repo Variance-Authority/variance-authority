@@ -141,7 +141,6 @@ pub(crate) fn exact_dependencies(directory: &std::path::Path, name: &str, files:
     query_matches(catalogue.to_str()?.to_owned(), sites.to_str()?.to_owned(), name.to_owned(), files, true, package.map(str::to_owned), limit).ok()
 }
 
-#[cfg(feature = "standalone-cli")]
 pub(crate) fn search_dependencies(directory: &std::path::Path, query: &str, files: Option<Vec<String>>, limit: u32) -> Option<Option<Matches>> {
     let (catalogue, sites) = self::files(directory);
     query_matches(catalogue.to_str()?.to_owned(), sites.to_str()?.to_owned(), query.to_owned(), files, false, None, limit).ok()

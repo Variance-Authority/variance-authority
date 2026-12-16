@@ -84,6 +84,7 @@ impl ParseRow for Read {
             values.insert(&symbol.name);
             values.insert(symbol.kind);
             values.extend(symbol.supertypes.iter().map(String::as_str));
+            values.extend(symbol.js_export.iter().map(|export| export.name.as_str()));
         }
         for nested in &self.nested {
             values.insert(&nested.name);
@@ -140,8 +141,11 @@ impl ParseRow for Read {
                 export.line_text.as_deref(),
             );
         }
-        for symbol in &self.symbols {
+        for (at, symbol) in self.symbols.iter().enumerate() {
             into.symbol(id(&symbol.name), id(symbol.kind), (symbol.line, symbol.end_line), span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach), symbol.supertypes.iter().map(|name| id(name)));
+            if let Some((export, through)) = symbol.js_export.as_ref().and_then(|export| Some((export, crate::harvest::binding_code(export.through)?))) {
+                into.js_export(at, through, id(&export.name));
+            }
         }
         for name in &self.declares {
             into.declare(id(name));

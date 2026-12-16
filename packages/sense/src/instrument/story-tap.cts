@@ -315,9 +315,9 @@ function createTap(engine: Engine, limit: number, live = false): Tap {
       inner.x();
     },
     // A module marked loaded is a visit to its own region, as the header's is.
-    m(id: ModuleId): void {
+    m(id: ModuleId, count = 1): void {
       if (inner.s !== null) inner.s();
-      const { s: flags, b: base } = root.r(id, 1);
+      const { s: flags, b: base } = root.r(id, count);
       if ((flags[0]! & 2) === 0) {
         flags[0] = flags[0]! | 2;
         rooting = true;
