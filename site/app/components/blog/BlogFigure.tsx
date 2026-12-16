@@ -9,7 +9,7 @@ const FIGURES: Readonly<Record<string, { readonly drawing: ReactNode; readonly c
   },
   tracedecay: {
     drawing: <TraceDecay />,
-    caption: "Deleting the line changes what the record answers. The fact stays as it was until a reader rates it.",
+    caption: "Deleting the line changes what the record answers. The fact stays as it was until somebody rates or edits it.",
   },
   "code-search": {
     drawing: <CodeSearch />,
