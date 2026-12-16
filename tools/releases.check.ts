@@ -84,7 +84,7 @@ describe('what a release is written from', () => {
 
   it('is the body of a GitHub release: its page, its changes by kind, and the diff', () => {
     const change = { version: '0.36.0', packages: ['cli', 'sense'] };
-    const text = body({
+    const released = {
       version: '0.36.0',
       after: '0.35.0',
       published: '2026-11-28T10:00:00.000Z',
@@ -92,9 +92,11 @@ describe('what a release is written from', () => {
         { ...change, kind: 'patch', commit: undefined, text: 'A fix. Its reason.' },
         { ...change, kind: 'minor', commit: 'abc1234', text: 'A headline\n\nA body.' },
       ],
-    });
+    };
+    const text = body({ ...released, page: '# 0.36: A title\n\nAn opening.\n' });
 
-    expect(text).toContain('/blob/main/docs/releases/0.36.md)** is the short version');
+    expect(text).toMatch(/^\*\*\[0\.36: A title\]\(\S+\/blob\/main\/docs\/releases\/0\.36\.md\)\*\* is the short version/);
+    expect(body({ ...released, page: undefined })).toMatch(/^Published to npm on 28 November 2026\./);
     expect(text).toContain('Published to npm on 28 November 2026.');
     expect(text).toContain('## Minor changes\n\n- A headline (`cli`, `sense`) abc1234\n\n## Patch changes\n\n- A fix (`cli`, `sense`)\n');
     expect(text).not.toContain('## Major changes');

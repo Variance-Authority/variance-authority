@@ -12,10 +12,12 @@ import { CLI, REPOSITORY, day, headline, npmTimes, release, tag } from './releas
  * It lists every change of the version and links the page of its minor line. A
  * GitHub release stands on a tag, and only a published version has one.
  */
-export function body({ version, after, published, changes }) {
+const pageOf = (version) => `docs/releases/${version.split('.').slice(0, 2).join('.')}.md`;
+
+/** `page` is the text of the release page, and absent when the version has none. */
+export function body({ version, after, published, changes, page }) {
   const line = version.split('.').slice(0, 2).join('.');
-  const page = `docs/releases/${line}.md`;
-  const title = existsSync(join(ROOT, page)) && /^# (.+)/.exec(readFileSync(join(ROOT, page), 'utf8'))?.[1];
+  const title = /^# (.+)/.exec(page ?? '')?.[1];
   const listed = (kind, title) => {
     const rows = changes.filter((change) => change.kind === kind);
     return rows.length === 0 ? [] : [
@@ -26,7 +28,7 @@ export function body({ version, after, published, changes }) {
   };
   return [
     ...(title
-      ? [`**[${title}](${REPOSITORY}/blob/main/${page})** is the short version: what you can do with ${line}, and what to change when you upgrade.`, '']
+      ? [`**[${title}](${REPOSITORY}/blob/main/${pageOf(version)})** is the short version: what you can do with ${line}, and what to change when you upgrade.`, '']
       : []),
     `Published to npm on ${day(published)}.`,
     ...listed('major', 'Major changes'),
@@ -53,5 +55,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   const times = npmTimes();
   const { after, changes } = release(version, Object.keys(times));
-  console.log(body({ version, after, published: times[version], changes }));
+  const at = join(ROOT, pageOf(version));
+  const page = existsSync(at) ? readFileSync(at, 'utf8') : undefined;
+  console.log(body({ version, after, published: times[version], changes, page }));
 }
