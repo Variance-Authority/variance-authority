@@ -12,7 +12,7 @@
 import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { caseBody } from '@variance-authority/sense';
-import { storyDirectory } from '@variance-authority/sense/story';
+import { listStories, readRoute, storyDirectory } from '@variance-authority/sense/story';
 import {
   framesOf,
   hunksByFile,
@@ -22,6 +22,8 @@ import {
   storyRunsOver,
   testPlaces,
   valueFunctions,
+  valuesRead,
+  type FunctionValues,
   type GrowAreaOf,
   type GrowPackage,
   type GrowReading,
@@ -75,11 +77,8 @@ export interface GrowReadings {
   readonly records: readonly GrowRecord[];
   /** Suites whose records could not be read, and why. */
   readonly refused: readonly { readonly suite: string; readonly reason: string }[];
-  /** Hops from the snapshots that supplied the named functions and their stories. */
-  readonly valueHops: (
-    now: Pick<GrowAreaOf, 'regions' | 'changed'>,
-    entries: StoriesHeld['entries'] | undefined,
-  ) => Promise<StoriesHeld['hops']>;
+  /** Values for a named function or an area, with locality where the snapshots provide it. */
+  readonly values: (now: GrowAreaOf, cuts: Parameters<typeof valuesRead>[2]) => Promise<readonly FunctionValues[] | undefined>;
   /** `--since`'s change, read once for every record asked of it; absent when none was named. */
   readonly listed?: ListedChange;
 }
@@ -104,10 +103,12 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
   const named = request.files.length > 0 ? request.files : [...listed!.lines.keys()].sort(codeUnitOrder);
   const { source, suites } = sourceOf(request);
   const graph = graphOnce(request.root);
-  const digestSnapshot = request.functions.length === 0 ? undefined : storySnapshotDigest;
+  const readFiles: typeof wholeFiles = request.functions.length === 0
+    ? wholeFiles
+    : (asked, files, shared) => wholeFiles(asked, files, shared, storySnapshotDigest);
   const answers = suites === undefined
-    ? [{ ...(await wholeFiles(source, named, graph, digestSnapshot)), suite: request.suite ?? 'execution' }]
-    : await askEach(request.root, suites, (one, shared) => wholeFiles({ ...source, suite: one.name }, named, shared, digestSnapshot), graph);
+    ? [{ ...(await readFiles(source, named, graph)), suite: request.suite ?? 'execution' }]
+    : await askEach(request.root, suites, (one, shared) => readFiles({ ...source, suite: one.name }, named, shared), graph);
 
   const readings: GrowReading[] = [];
   const read: string[] = [];
@@ -127,40 +128,56 @@ export async function growReadings(request: ParsedGrow): Promise<GrowReadings> {
   await joinCuts(readings, request.root);
   return {
     graph, area: named, readings, read, records, refused, ...(listed === undefined ? {} : { listed }),
-    valueHops: async (now, entries) => {
-      if (digestSnapshot === undefined || !entries?.length) return undefined;
-      const files = new Set(valueFunctions(now).map(([, row]) => row.file));
-      const measured = [];
-      for (const [at, reading] of readings.entries()) {
-        const { snapshot, storySnapshot, at: commit } = records[at]!;
-        const byFile = new Map<string, ReadonlyMap<string, number | undefined>>();
-        let places;
-        if (snapshot !== undefined && storySnapshot !== undefined) {
-          const runs = storyRunsOver(await readStoryRuns(snapshot), storySnapshot);
-          if (runs?.storySnapshot !== undefined) {
-            const tests = new Set(reading.changes.flatMap(({ regions }) => regions.flatMap(({ tests }) => tests.map(({ file }) => file))));
-            places = testPlaces({ commit, runs, tests: [...tests] }).places;
-            const relations = await graph();
-            for (const { file, regions } of reading.changes) {
-              if (!files.has(file) || regions.length === 0) continue;
-              const hops = await snapshotHops(snapshot, { file }, relations).catch(() => undefined);
-              if (hops !== undefined) byFile.set(file, hops);
-            }
-            // Placements and hops must still describe the snapshot that supplied the case record.
-            if (storySnapshotDigest(snapshot) !== storySnapshot) {
-              places = undefined;
-              byFile.clear();
-            }
-          }
-        }
-        measured.push({
-          ...reading, byFile, ...(snapshot === undefined ? {} : { stories: resolve(storyDirectory(snapshot)) }),
-          ...(places === undefined ? {} : { places }),
-        });
-      }
-      return { readings: measured, refused: refused.length > 0 };
+    values: async (now, cuts) => {
+      // A function named reads it, and an area alone every function of it; a change alone reads no values.
+      if (now.changed && request.functions.length === 0) return undefined;
+      const entries = listStories(request.root);
+      const hops = entries.length === 0 || !records.some(({ storySnapshot }) => storySnapshot !== undefined)
+        ? undefined : await valueHops({ readings, records, graph, refused }, now);
+      return valuesRead(request.root, now, cuts, request.limit, {
+        entries,
+        // An area reads only what each place said: a whole route per story costs minutes over thousands of functions.
+        route: (path) => readRoute(request.root, path, now.changed ? {} : { said: true }),
+        hops,
+      });
     },
   };
+}
+
+async function valueHops(
+  { readings, records, graph, refused }: Pick<GrowReadings, 'readings' | 'records' | 'graph' | 'refused'>,
+  now: GrowAreaOf,
+): Promise<NonNullable<StoriesHeld['hops']>> {
+  const files = new Set(valueFunctions(now).map(([, row]) => row.file));
+  const measured = [];
+  for (const [at, reading] of readings.entries()) {
+    const { snapshot, storySnapshot, at: commit } = records[at]!;
+    const byFile = new Map<string, ReadonlyMap<string, number | undefined>>();
+    let places;
+    if (snapshot !== undefined && storySnapshot !== undefined) {
+      const runs = storyRunsOver(await readStoryRuns(snapshot), storySnapshot);
+      if (runs?.storySnapshot !== undefined) {
+        const tests = new Set(reading.changes.flatMap(({ regions }) => regions.flatMap(({ tests }) => tests.map(({ file }) => file))));
+        places = testPlaces({ commit, runs, tests: [...tests] }).places;
+        const relations = await graph();
+        for (const { file, regions } of reading.changes) {
+          if (!files.has(file) || regions.length === 0) continue;
+          const hops = await snapshotHops(snapshot, { file }, relations).catch(() => undefined);
+          if (hops !== undefined) byFile.set(file, hops);
+        }
+        // Placements and hops must still describe the snapshot that supplied the case record.
+        if (storySnapshotDigest(snapshot) !== storySnapshot) {
+          places = undefined;
+          byFile.clear();
+        }
+      }
+    }
+    measured.push({
+      ...reading, byFile, ...(snapshot === undefined ? {} : { stories: resolve(storyDirectory(snapshot)) }),
+      ...(places === undefined ? {} : { places }),
+    });
+  }
+  return { readings: measured, refused: refused.length > 0 };
 }
 
 /** A snapshot that was replaced or could not be opened licenses no story match. */
@@ -264,12 +281,12 @@ async function wholeFiles(
   source: { readonly command: 'covering'; readonly root: string; readonly format: 'json'; readonly suite?: string; readonly execution?: string },
   named: readonly string[],
   graph: Graph,
-  digestSnapshot?: (snapshot: string) => string | undefined,
+  digestSnapshot: (snapshot: string) => string | undefined = () => undefined,
 ): Promise<WholeFiles> {
   const found = source.execution === undefined ? await recordedOrMainline(source) : undefined;
   try {
     const { from, record } = await recordAt(source, found);
-    const storySnapshot = record === undefined ? undefined : digestSnapshot?.(record.snapshot);
+    const storySnapshot = record === undefined ? undefined : digestSnapshot(record.snapshot);
     const changed = new Map(named.map((file) => [file, WHOLE]));
     const { index } = await readIndex(from, changed);
     const at = record?.at;

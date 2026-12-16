@@ -4,10 +4,11 @@
  * names: what the stories of the cases the record says ran the function note
  * it was handed, as the caller reads them, and the guards it tests its
  * parameters with, read by `regionGuards` in the text its rows were cut from.
- * Which classes no case handed a guard tells apart is `valuesOf`'s, their order
- * is `ranked`'s, and which states of its guards the calls reached is
- * `statesOf`'s. Nothing runs: a function no story reached says which test
- * files to record one with.
+ * The reader also matches story cycles and projects the recorded hops and
+ * guard-line reach. `valuesOf` decides class placement and which classes
+ * guards tell apart, `ranked` orders the classes, and `statesOf` finds the
+ * guard states the calls reached. A function no story reached says which
+ * test files to record one with.
  */
 
 import { dirname } from 'node:path';
@@ -17,9 +18,8 @@ import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
-import { outcome } from './grow-values-outcome.js';
 import { BINDING } from './grow-values-notes.js';
-import { valuesOf, type ClassPlace, type ClassPlaces, type HandedCandidate, type HandedNotes, type ParameterGuard, type ParameterValues } from './grow-values.js';
+import { valuesOf, type FunctionHops, type LocatedCase, type ParameterValues, type StoryNote } from './grow-values.js';
 import { ranked } from './grow-values-rank.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
 import type { GrowAreaOf, GrowJoined, GrowReading, GrowRegion } from './grow-area.js';
@@ -152,11 +152,11 @@ export function valuesRead(
     // A parameter and each path below it are axes of the states: an object handed again may hold another state there.
     // A value no parameter holds, a call's or a local's, is no axis.
     const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => guard.site == null && own!.parameters.includes(BINDING.exec(guard.name)![0])), calls, limit);
-    const places = functionHops(joined, held.hops, ran);
+    const reach = functionHops(joined, held.hops, ran);
     return [{
       ...at,
       stories: reached,
-      params: ranked(valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching, places)),
+      params: ranked(valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching, reach)),
       ...(reached === 0 ? { record: [...new Set([...cases].map((key) => key.split('\0')[0]!))].sort(codeUnitOrder) } : {}),
       ...(unread === undefined ? {} : { guardsUnread: unread }),
       ...(incomplete === 0 ? {} : { incomplete }),
@@ -232,23 +232,6 @@ interface ValuesHops {
   readonly refused: boolean;
 }
 
-type StoryNote = Omit<HandedNotes, 'notes'> & { readonly notes: readonly string[] | undefined };
-type Shown = ReadonlyMap<string, ReadonlySet<HandedNotes>>;
-
-interface LocatedCase {
-  readonly test: CoveringTest;
-  readonly key: string;
-  readonly storyRun?: string;
-  readonly hops?: number;
-}
-
-interface FunctionHops {
-  readonly callers: readonly LocatedCase[];
-  readonly ambiguous: ReadonlySet<string>;
-  readonly guard: (line: number) => readonly LocatedCase[] | undefined;
-  readonly stories: ReadonlyMap<string, readonly StoryNote[]>;
-}
-
 /** A story belongs to the record it was taped beside. Case titles can be shared across suites. */
 function readKey(from: string | undefined, name: string): string {
   return `${from ?? ''}\0${name}`;
@@ -262,7 +245,7 @@ function functionHops(
   row: GrowJoined | undefined,
   measured: ValuesHops | undefined,
   stories: readonly StoryNote[],
-): ClassPlaces | undefined {
+): FunctionHops | undefined {
   if (row === undefined || measured === undefined) return undefined;
   const { file, readings: joined, records } = row;
   const { readings, refused } = measured;
@@ -271,27 +254,37 @@ function functionHops(
     regions: reading.changes.find((change) => change.file === file)?.regions.map((region) => ({ ...region, source: true })),
     hops: reading.byFile.get(file),
   }));
-  const casesOf = (tests: readonly CoveringTest[], reading: (typeof data)[number]): readonly LocatedCase[] =>
+  const casesOf = (tests: readonly CoveringTest[], reading: (typeof data)[number]): readonly (LocatedCase & { readonly id: string })[] =>
     tests.filter((test) => test.loaded !== true).map((test) => {
       const hops = reading.hops?.get(test.file);
       const storyRun = storyRunFor(reading.places?.get(test.file), test);
-      return { test, key: readKey(reading.stories, declaredCaseKey(test)), ...(storyRun === undefined ? {} : { storyRun }), ...(hops === undefined ? {} : { hops }) };
+      const key = readKey(reading.stories, declaredCaseKey(test));
+      return {
+        file: test.file,
+        id: test.id,
+        key,
+        stopped: test.stopped === true,
+        ...(storyRun === undefined ? {} : { storyKey: byRun(key, storyRun) }),
+        ...(hops === undefined ? {} : { hops }),
+      };
     });
   const callers = records.flatMap(({ tests }, at) => casesOf(tests, data[joined[at]!]!));
   if (!callers.some(({ hops }) => hops !== undefined)) return undefined;
 
   const ids = new Map<string, string>();
   const ambiguous = new Set<string>();
-  for (const { key, test } of callers) {
-    const id = ids.get(key);
-    if (id !== undefined && id !== test.id) ambiguous.add(key);
-    ids.set(key, test.id);
+  for (const { key, id } of callers) {
+    const prior = ids.get(key);
+    if (prior !== undefined && prior !== id) ambiguous.add(key);
+    ids.set(key, id);
   }
 
   const byCase = new Map<string, StoryNote[]>();
+  const storyKeys = new Map<StoryNote, string>();
   for (const story of stories) {
     if (story.from === undefined || story.storyRun === undefined) continue;
     const key = byRun(readKey(story.from, story.case), story.storyRun);
+    storyKeys.set(story, key);
     (byCase.get(key) ?? byCase.set(key, []).get(key)!).push(story);
   }
   const lines = new Map<number, readonly LocatedCase[] | undefined>();
@@ -311,94 +304,11 @@ function functionHops(
     }
     return reached;
   };
-  const reach: FunctionHops = {
-    callers, ambiguous, stories: byCase,
+  return {
+    callers, ambiguous, storyKeys, stories: byCase,
     guard: (line) => {
       if (!lines.has(line)) lines.set(line, onLine(line));
       return lines.get(line);
     },
   };
-  return (shown, handed, guards, omitted) => classPlaces(reach, shown, handed, guards, omitted);
-}
-
-/** Compare known guard outcomes on the actual values, including several values of one class. */
-function tellsApart(guard: ParameterGuard, handed: readonly HandedCandidate[], closer: readonly HandedCandidate[]): boolean {
-  const near = new Set(closer.map((value) => outcome(guard, value)));
-  return near.size > 0 && !near.has('unknown') && handed.every((value) => {
-    const way = outcome(guard, value);
-    return way !== 'unknown' && !near.has(way);
-  });
-}
-
-function nearestFor(cases: readonly LocatedCase[]): ClassPlace['nearest'] {
-  return cases.flatMap(({ test, hops }) => hops === undefined ? [] : [{ file: test.file, hops }])
-    .sort((left, right) => left.hops - right.hops || codeUnitOrder(left.file, right.file))[0];
-}
-
-/** The nearest measured handing file per class, with farther-only reach when every nearer case can be read. */
-function classPlaces(
-  reach: FunctionHops,
-  shown: Shown,
-  handed: readonly HandedCandidate[],
-  guards: readonly ParameterGuard[],
-  omitted: ReadonlySet<StoryNote> | undefined,
-): ReadonlyMap<string, ClassPlace> {
-  const values = new Map<string, HandedCandidate[]>();
-  const notes = new Map<string, Set<StoryNote>>();
-  const classes = new Set<string>();
-  for (const candidate of handed) {
-    classes.add(candidate.class);
-    for (const note of shown.get(candidate.shown) ?? []) {
-      if (note.from === undefined || note.storyRun === undefined) continue;
-      const key = byRun(readKey(note.from, note.case), note.storyRun);
-      (values.get(key) ?? values.set(key, []).get(key)!).push(candidate);
-      (notes.get(key) ?? notes.set(key, new Set()).get(key)!).add(note);
-    }
-  }
-  const seen = ({ key, storyRun }: LocatedCase): readonly HandedCandidate[] => storyRun === undefined ? [] : values.get(byRun(key, storyRun)) ?? [];
-  const whole = ({ test, key, hops, storyRun }: LocatedCase): boolean => {
-    if (storyRun === undefined) return false;
-    const named = byRun(key, storyRun);
-    const stories = reach.stories.get(named);
-    const read = notes.get(named);
-    return hops !== undefined && test.stopped !== true && !reach.ambiguous.has(key) && stories !== undefined
-      && stories.every((story) => story.notes !== undefined && !story.partial && story.stopped !== true && story.retentionReached !== true
-        && !story.notes.some((note) => note.endsWith('…')) && read?.has(story) && !omitted?.has(story));
-  };
-  const places = new Map<string, ClassPlace>();
-  for (const kind of classes) {
-    const sources = reach.callers.filter((one) => !reach.ambiguous.has(one.key) && seen(one).some((sample) => sample.class === kind));
-    const nearest = nearestFor(sources);
-    if (nearest === undefined) {
-      places.set(kind, { reachUnknown: true });
-      continue;
-    }
-    const samples = sources.flatMap(seen).filter((sample) => sample.class === kind);
-    const possible = reach.callers.filter(({ hops }) => hops === undefined || hops < nearest.hops);
-    places.set(kind, { nearest });
-    if (guards.length === 0 || possible.length === 0) continue;
-    if (!possible.every(whole)) {
-      places.set(kind, { nearest, reachUnknown: true });
-      continue;
-    }
-    let noNearer: number | undefined;
-    for (const guard of guards) {
-      const nearer = reach.guard(guard.line)?.filter(({ hops }) => hops === undefined || hops < nearest.hops);
-      if (nearer === undefined || !nearer.every(whole)) {
-        places.set(kind, { nearest, reachUnknown: true });
-        continue;
-      }
-      if (nearer.length === 0) {
-        noNearer ??= guard.line;
-        continue;
-      }
-      if (tellsApart(guard, samples, nearer.flatMap(seen))) {
-        places.set(kind, { nearest, farther: { ...nearestFor(nearer)!, line: guard.line } });
-        break;
-      }
-    }
-    const placed = places.get(kind)!;
-    if (noNearer !== undefined && placed.farther === undefined && placed.reachUnknown === undefined) places.set(kind, { nearest, noNearer });
-  }
-  return places;
 }

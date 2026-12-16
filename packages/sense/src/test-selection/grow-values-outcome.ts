@@ -6,7 +6,8 @@
  * that varies by case, goes where the note does not say: `unknown`.
  */
 
-import type { Candidate, Operator, ParameterGuard } from './grow-values.js';
+import type { Candidate } from './grow-values-classes.js';
+import type { Operator, ParameterGuard } from './grow-values.js';
 
 /** The operators whose outcome on an object or a clipped string depends on what the note does not show of it. */
 const CONTENT: ReadonlySet<string> = new Set(['==', '!=', '<', '<=', '>', '>=']);
