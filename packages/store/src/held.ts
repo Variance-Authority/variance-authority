@@ -77,6 +77,7 @@ export async function held(root: string, query: HeldQuery): Promise<readonly str
  * one, and passes over the render cache, which a first run fills as it paints.
  */
 export async function holdsAny(root: string): Promise<boolean> {
+  // bound: the entries of the directories above the one being read; no name is kept.
   const entries = (await orAbsent(() => readdir(root, { withFileTypes: true }), root)) ?? [];
   if (entries.some((entry) => entry.isFile() && entry.name.endsWith('.json'))) return true;
   for (const entry of entries) {
