@@ -24,14 +24,15 @@ export type Found =
   | { readonly kind: 'mixed'; readonly files: readonly [string]; readonly at: number };
 
 /** Runs `files` one by one on the tree at a place of the line; undefined when that tree could not be made ready. */
-export type Probe = (at: number, files: readonly string[]) => Promise<ReadonlyMap<string, Tally> | undefined>;
+export type Probe<Question, Answer> = (at: number, files: readonly string[]) => Generator<Question, ReadonlyMap<string, Tally> | undefined, Answer>;
 
 /**
  * Finds where each of `files` started failing between `low`, where none fails,
  * and `high`, where all do. `weights` holds one weight for each place of the
- * line, that of the commit which made its tree.
+ * line, that of the commit which made its tree. What a probe asks, whoever
+ * drives the search answers.
  */
-export async function startedFailing(files: readonly string[], low: number, high: number, weights: readonly number[], probe: Probe): Promise<readonly Found[]> {
+export function* startedFailing<Question, Answer>(files: readonly string[], low: number, high: number, weights: readonly number[], probe: Probe<Question, Answer>): Generator<Question, readonly Found[], Answer> {
   const unready = new Set<number>();
   const mixed: Found[] = [];
   let [group, after, until] = [files, low, high];
@@ -40,7 +41,7 @@ export async function startedFailing(files: readonly string[], low: number, high
     if (middle === undefined) {
       return [...mixed, until - after === 1 ? { kind: 'first', files: group, first: until } : { kind: 'between', files: group, after, until }];
     }
-    const tallies = await probe(middle, group);
+    const tallies = yield* probe(middle, group);
     if (tallies === undefined) {
       unready.add(middle);
       continue;
@@ -51,7 +52,7 @@ export async function startedFailing(files: readonly string[], low: number, high
     const failing = steady.filter((file) => tallies.get(file)!.failed > 0);
     const others = steady.filter((file) => tallies.get(file)!.failed === 0);
     if (failing.length > 0 && others.length > 0) {
-      return [...mixed, ...(await startedFailing(failing, after, middle, weights, probe)), ...(await startedFailing(others, middle, until, weights, probe))];
+      return [...mixed, ...(yield* startedFailing(failing, after, middle, weights, probe)), ...(yield* startedFailing(others, middle, until, weights, probe))];
     }
     group = steady;
     if (failing.length > 0) until = middle;

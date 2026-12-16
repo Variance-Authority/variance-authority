@@ -9,6 +9,7 @@ import { gitIn, short, type Git } from '../merge-spelling.js';
 import { ghFailed, type Gh } from './gh.js';
 import { runOf } from './review-from-run.js';
 import { recordsOfRun } from './run-records.js';
+import { renamedSince } from './since.js';
 
 /** A run and where it stands among the commits before it. */
 export interface RedRun {
@@ -87,12 +88,11 @@ export async function failuresOf(root: string, { id, repo }: RedRun, pattern: st
   return [...byFile.values()].sort((left, right) => codeUnitOrder(left.file, right.file));
 }
 
-/** What `file` was called before `commit`, when the commit renamed it. */
+/** What `file` was called before `commit`, when the commit renamed it; a copy is a file of its own. */
 export async function renamedBy(root: string, commit: string, file: string): Promise<string | undefined> {
-  const { stdout } = await gitIn(root, {})(['diff', '--name-status', '--find-renames', '--diff-filter=R', '-z', `${commit}^`, commit]);
-  const fields = stdout.split('\0');
-  const at = fields.findIndex((field, index) => index % 3 === 2 && field === file);
-  return at === -1 ? undefined : fields[at - 1];
+  const renamed = await renamedSince(`${commit}^`, root, { until: commit, copies: false });
+  if ('unread' in renamed) throw new OperatorError(`git could not list the files ${short(commit)} renamed: ${renamed.unread}`);
+  return renamed.get(file);
 }
 
 /** One file that failed in two records of a run, such as in two projects of one suite. */

@@ -21,8 +21,13 @@ import { gitIn, short } from '../merge-spelling.js';
 /** Files tried before a tree is said to run no test. */
 const CHECKS = 3;
 
-/** The test of a command that names its own: every tree holds it, as every tree holds its root. */
-export const WHOLE = '';
+/** How much ran; `checks` are the runs `runsTests` made. */
+export interface Ran {
+  readonly files: number;
+  readonly runs: number;
+  readonly checks: number;
+  readonly trees: number;
+}
 
 export interface Trees {
   /**
@@ -38,8 +43,8 @@ export interface Trees {
    * the red run passed, passes there. Undefined when the tree holds none of them.
    */
   runsTests(commit: string, passed: readonly string[]): Promise<boolean | undefined>;
-  /** What ran so far; `checks` are the runs `runsTests` made. */
-  ran(): { readonly files: number; readonly runs: number; readonly checks: number; readonly trees: number };
+  /** What ran so far. */
+  ran(): Ran;
   close(): Promise<void>;
 }
 

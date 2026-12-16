@@ -155,6 +155,15 @@ describe('variance culprit', () => {
     expect(code).toBe(EXIT_REVIEW);
   });
 
+  it('names the merge that copied a test into one that never passed', async () => {
+    const test = (text: string) => `${'// the same line\n'.repeat(20)}${text}`;
+    const made = await history({ 'a.txt': '', [OTHER]: test('') }, [{ [OTHER]: test('// edited\n'), [TOTAL]: test('process.exit(1);\n') }]);
+    const { code, out } = await ask(made, [failed, passed]);
+
+    expect(out).toContain(`commit: ${made.commits[1]!.slice(0, 12)} change 1\n  ${TOTAL} fails with it (3 of 3 runs) and is not there without it`);
+    expect(code).toBe(EXIT_CLEAN);
+  });
+
   it('gives no verdict when the setup fails on a tree it made ready before', async () => {
     const dir = await temporary();
     // The setup fails the second time it runs at one commit, which `at` tells apart.
