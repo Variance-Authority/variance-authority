@@ -35,7 +35,7 @@ export function Counters() {
 
 const MUTANTS = 16;
 
-/** Sixteen changes to code that exists, and one condition that does not. */
+/** Sixteen changes to code that exists, and one condition that does not: the post asks the reader to find it. */
 export function Mutants() {
   return (
     <Drawing height={150} label="Sixteen mutants of existing code were killed; the missing condition had no mutant">
@@ -46,7 +46,7 @@ export function Mutants() {
       <Words x={2} y={124} fill={GREEN}>16 mutants, 16 killed</Words>
       <Words x={398} y={18} anchor="end" fill={ORANGE} size={13}>code nobody wrote</Words>
       <Box x={298} y={36} width={100} height={52} stroke={ORANGE} dashed />
-      <Words x={348} y={67} anchor="middle" fill={ORANGE}>key in b?</Words>
+      <Words x={348} y={67} anchor="middle" fill={ORANGE}>?</Words>
       <Words x={398} y={124} anchor="end">no mutant</Words>
     </Drawing>
   );
@@ -55,7 +55,7 @@ export function Mutants() {
 const STEPS = [
   { step: "insert", rows: ["first"] },
   { step: "clean up", rows: [] },
-  { step: "start again", rows: [] },
+  { step: "restart", rows: [] },
   { step: "insert", rows: ["first", "second"] },
 ];
 
@@ -68,7 +68,7 @@ export function Restart() {
         const back = at === 3;
         return (
           <g key={at}>
-            <Words x={x} y={16} fill={IVORY}>{`${at + 1}. ${step}`.slice(0, 14)}</Words>
+            <Words x={x} y={16} fill={IVORY}>{`${at + 1}. ${step}`}</Words>
             <Box x={x} y={28} width={92} height={92} />
             {rows.map((row, line) => (
               <g key={row}>

@@ -1,6 +1,6 @@
 # Why does one edit run 145 test files?
 
-You change one line, and ask the test runner for the tests that the change affects. It runs nearly all of them. In [TanStack Query](https://tanstack.com/query) we changed a small helper called `streamedQuery`, and [`vitest --changed`](https://vitest.dev/config/changed) named 145 of the 188 test files. Only 4 of them use the helper. Nothing is broken: the runner answered the question "which tests *load* this file?", and we wanted to know which tests *run* this code. This post looks at how a tool can find out each of the two.
+You change one line, and ask the test runner for the tests that the change affects. It runs most of them. In [TanStack Query](https://tanstack.com/query) we changed a small helper called `streamedQuery`, and [`vitest --changed`](https://vitest.dev/config/changed) named 145 of the 188 test files. Only 4 of them use the helper. Nothing is broken: the runner answered the question "which tests *load* this file?", and we wanted to know which tests *run* this code. This post looks at how a tool can find out each of the two.
 
 ## A file that everybody imports
 
@@ -32,20 +32,21 @@ Does this test depend on `bell.js`? Follow the imports: the test imports `index.
 
 But nobody called `ring`. Change `'ding'` to `'dong'`, and this test can't notice.
 
-A file like `index.js` is called a barrel. Every test that imports anything through it is connected to everything behind it. TanStack Query's core has 23 source files, with one barrel in front of most of them. That is where the 145 comes from.
+A file like `index.js` is called a barrel. Every test that imports anything through it is connected to everything behind it. TanStack Query's core has 23 source files, with one barrel in front of most of them. 145 test files import something through it, directly or through another file. The other 43 don't.
 
 ## Put a counter in the door
 
-How could a tool know that nobody called `ring`? Reading the code doesn't settle it, because a call can depend on a value, a click or the weather. So let the program say it. Before the test runs, rewrite the file a little:
+How could a tool know that nobody called `ring`? Reading the code doesn't always settle it, because a call can depend on a value or on a click. So let the program say it. Before the tests run, put a counter into each function:
 
 ```js
-const count = [0, 0]
+// bell.js
+export function ring() { count.ring++; return 'ding' }
 
-export function ring() { count[0]++; return 'ding' }
-export function light() { count[1]++; return 'on' }
+// lamp.js
+export function light() { count.light++; return 'on' }
 ```
 
-Run one test, read the counters, write them down, and set them to zero for the next test:
+Add a second test that calls `ring()`. Run one test, read the counters, write them down, and set them to zero for the next test:
 
 ```text
                       ring   light
@@ -68,18 +69,18 @@ We recorded TanStack Query's tests that way with our own tool, [Variance Authori
 
 The first column can't tell the two edits apart. Behind a barrel everything looks equally important. The second column can, and it also tells you something you didn't ask: how central the code is.
 
-It is not always a small number. In our own repository, one file holds two functions. One of them makes file names, and 33 of the 1,384 unit test files run it. The other turns text into a short hash, and 1,057 run it. No tool can make the second edit cheap, because most of the suite really uses that function.
+It is not always a small number. In our own repository, one file holds two functions. `fileNameFor` makes file names, and 33 of the 1,384 unit test files run it. `digestString` turns text into a short hash, and 1,057 run it. An edit to the second one is expensive with either question, because most of the suite really uses that function.
 
 ## Where it stops working
 
-A counter only knows about code that ran, where it could see it. Four situations fool it:
+A counter only knows about code that ran, where it could see it. And running is not checking: one of the 4 tests may run `streamedQuery` and never look at the part you changed. The 4 are the tests that *could* notice. Apart from that, four situations fool a counter:
 
 - **Code that runs while loading.** `const limit = 10` at the top of a file runs once, when the first test imports it, before any test has begun. No row of the table shows it, and every test may depend on it. A tool must treat such lines separately.
 - **Another process.** If a test starts your program as a command, the counters are in the other process. In our repository, 28 integration test files have to say in a comment which program they start.
-- **A shared script.** Our 90 browser test files all load one script before the first test. An edit to anything in that script selects all 90, and the counters are no help.
+- **A shared script.** Our 90 browser test files all load one script into the page before they start, and it contains code from many files. We told our tool that a change in any of them reruns everything, so an edit there selects all 90.
 - **Yesterday's record.** The table describes a run in the past. New code has no row in it, and a tool needs rules for what changed since.
 
-The import graph has none of these problems. It needs no earlier run, and it is never out of date, because it is read from the code in front of it. It names too many tests, and that is the safe mistake. Our whole suite for TanStack Query takes 15 seconds, so the practical answer there is to run everything. Counting pays when the suite takes many minutes.
+The import graph has its own place to fail: it can't see a program that a test starts as a command either, because nothing imports it. But it needs no earlier run, it is never out of date, and it includes the code that runs while loading. Where there is an import, its mistake is to name too many tests, which is the safe one. The whole suite of TanStack Query took about 15 seconds on our laptop, so the practical answer there is to run everything. Counting pays when the suite takes many minutes.
 
 ## Try it
 
@@ -89,7 +90,7 @@ Make a small edit in the middle of your code, and run:
 vitest list --filesOnly --changed HEAD
 ```
 
-If the list is nearly every test file, look for the barrel. In your own package's tests you can walk around it: import from `../bell.js`, not from `..`. We tried that with one small test, and edits to four unrelated modules stopped selecting it.
+If the list is nearly every test file, look for the barrel. In your own package's tests you can walk around it: import from `./bell.js`, not from `./index.js`. We tried that with one small test, and edits to four unrelated modules stopped selecting it.
 
 ## How this was run
 
@@ -98,3 +99,4 @@ Run on 16 December 2026.
 - [TanStack Query fork](https://github.com/Variance-Authority/tanstack-query-example) at `9cacdddf8`, with [Vitest](https://vitest.dev) 4.1.2. Variance Authority 0.39.0, built from source.
 - "Ran it" means in one recorded run of the whole suite. We counted the files, and did not check here that no failing test is left out. [Selection safety](../selection-safety.md) lists what can make that go wrong.
 - [Our repository](https://github.com/Variance-Authority/variance-authority) at `63d957bb4`, for the 33, the 1,057, the 28 and the 90.
+- The laptop is an Apple M4 Max.

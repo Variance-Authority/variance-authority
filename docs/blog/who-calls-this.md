@@ -1,6 +1,6 @@
 # How does a tool know which `ring` you meant?
 
-You put the cursor on `bell.ring()` and the editor jumps to the right method, out of twenty methods called `ring`. How did it know? Nothing in those eleven characters says which one. There are two ways to find out. One of them reasons about types, and the other looks at names and makes a good guess. We changed the name of one variable, and watched the second way connect a doorbell to a wedding ring.
+You put the cursor on `bell.ring()` and the editor jumps to the right method, out of twenty methods called `ring`. How did it know? Nothing in those eleven characters says which one. There are two ways to find out, and a third that refuses to answer. The first reasons about types. The second looks at names and makes a good guess. We changed the name of one variable, and watched the second way connect a doorbell to the wrong class.
 
 ## The call that says nothing
 
@@ -57,11 +57,11 @@ People do name variables after their types, so this works surprisingly often. Bu
 
 The program is the same in all three rows. The compiler would say `DoorBell` every time.
 
-codegraph does not hide this. It stores a confidence beside each link, and for both of these it wrote 0.65. The third row is a good sign as well: with no shared word, it made no link and did not choose at random.
+codegraph says in its own data that such a link is a guess: it stores a confidence beside each one. For the right link and for the wrong one it wrote 0.65, so the number tells you how the link was made, and not whether this one is true. In the third row it found no shared word, and made no link.
 
 ## The third way: say nothing
 
-Our own tool, [Variance Authority](../README.md), follows imports and declarations, and doesn't work out types. For the TanStack Query line it found no caller. It doesn't guess, so it isn't wrong, and you don't have your answer either.
+A tool can also keep to what is written down. `import { ring } from './bell.js'` names the file and the function, so a call to that `ring` needs no types and no guess. `bell.ring()` names neither. Our own tool, [Variance Authority](../README.md), works this way, and for the TanStack Query line it found no caller, although there is one. You have to know that "none found" means "none that is written down".
 
 So there are three positions, and each costs something:
 
@@ -71,23 +71,24 @@ So there are three positions, and each costs something:
 | Names | Only the text | Confident links to the wrong method |
 | Only what is written down | Only the text | Missing links |
 
-## One step is a fact, six steps are a rumour
+## From a call to a chain of calls
 
-A link means "this could call that". Put links together, and the uncertainty grows with each step. We asked codegraph which test files are connected to `onQueryUpdate`, and compared its answer with the 68 test files that ran the method when we recorded the whole suite:
+Even a correct link says only "this *can* call that". People use links in chains: which tests reach this method? We asked codegraph which test files are connected to `onQueryUpdate`, and compared its answer with the 68 test files that ran the method when we recorded the whole suite:
 
-| Steps from the method | Test files connected | Of those, ran it |
-| --- | --- | --- |
-| 4 | 43 | 33 |
-| 5 | 98 | 52 |
-| 6 | 153 | 68 |
+| Steps from the method | Test files connected | Of those, ran it | Share |
+| --- | --- | --- | --- |
+| 4 | 43 | 33 | 77% |
+| 5 | 98 | 52 | 53% |
+| 6 | 153 | 68 | 44% |
 
-At six steps it has found all 68, along with 85 that did not run it. No number of steps gives exactly 68. The map shows every road, and a test drives along one of them.
+Go four steps, and 35 of the 68 are missing. Go six, and all are there, with 85 that did not run the method. A wrong guess adds files, and so does a correct link: if a function calls the method inside an `if`, every test that uses the function is connected, whichever side it takes. We did not count how many files came from each.
 
 ## Where it stops working
 
 - **Types** stop where the types stop: at `any`, at data from outside, at a method whose name is put together while the program runs, such as `commands[name]()`.
 - **Names** stop at `it`, `x`, `item` and `data`, and at a variable named after something else.
-- **Both** show what *could* be called. Whether it was called is a question for a running program, and [another post](loaded-or-ran.md) puts a counter in the door to find out.
+- **Types** also stop at an interface. If `bells` is a list of `Bell`, and both classes are a `Bell`, the type leads to the interface and not to one method.
+- **No way here** tells you that a call happened. For that the program has to run, and [another post](loaded-or-ran.md) puts a counter inside each function to find out.
 
 ## Try it
 
