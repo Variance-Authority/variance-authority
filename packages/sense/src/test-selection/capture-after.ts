@@ -1,5 +1,5 @@
+import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
-import { parseSync } from 'oxc-parser';
 import { instrument, type InstrumentMode } from '../instrument/index.js';
 import { instrumentTransformed } from '../instrument/transformed.js';
 import { carriesTheFile } from './carried-text.js';
@@ -194,8 +194,9 @@ interface Node {
   readonly [field: string]: unknown;
 }
 
-/** Whether `text` is a function that takes nothing and only throws an error worded in string literals, so none of it is the author's code. */
+/** Whether `text` is a function that takes nothing and only throws an error worded in string literals, so none of it is the author's code. The parser is loaded here, when a stand-in is read: a Vitest config imports this file on every run. */
 function refuses(text: string): boolean {
+  const { parseSync } = createRequire(import.meta.url)('oxc-parser') as typeof import('oxc-parser');
   const parsed = parseSync('stand-in.js', `(${text})`, { preserveParens: false });
   const [statement, ...after] = parsed.program.body as unknown as readonly Node[];
   const written = statement?.expression as Node | undefined;
