@@ -21,7 +21,8 @@ use crate::order::code_unit;
 
 use super::javascript::javascript_uses;
 use super::kept::others_lines;
-use super::{headline, imported, importers_of_every, list_kinds, list_own, narrow, places, primary_sites, Asking, Beside, Counts, Strays};
+use super::own::{list_exported, Exported};
+use super::{headline, imported, importers_of_every, list_kinds, narrow, places, primary_sites, Asking, Beside, Counts, Strays};
 
 /// The exports of one declaration: the file declaring it, and every export of it, the declaring ones first.
 pub(super) type Declaration<'e, 'a> = (&'e str, Vec<&'e Unpublished<'a>>);
@@ -107,7 +108,7 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
         exported_line(asking, held, folded.then(|| namesake_sites(held, paths, &landed, &read.groups[at + 1])))
     }).collect();
     lines.extend(others_lines(name, namesakes, &beside.kept, &beside.members, !folded || others.is_empty(), layers));
-    primary_sites(&mut lines, asking, home, &in_file_of(&read.in_file, &own), sites, strays, &read.in_file);
+    primary_sites(&mut lines, asking, home, (&in_file_of(&read.in_file, &own), &primary[0].key.spellings), sites, strays, &read.in_file);
     lines.extend(javascript_uses(asking, to_javascript));
     if !folded {
         for ((_, held), group) in others.iter().zip(&read.groups[1..]) { namesake(&mut lines, asking, held, paths, &landed, group, &read.in_file) }
@@ -132,6 +133,7 @@ pub(super) fn namesake(lines: &mut Vec<String>, asking: &Asking<'_>, held: &[&Un
     let name = asking.name;
     lines.push(format!("\n`{name}` is exported, without being published, at {} as well, which is another declaration.", exported_at(held)));
     let sites = namesake_sites(held, paths, landed, group);
+    let exported = Exported::of(&held[0].key.spellings, &sites);
     let to_javascript = ToJavaScript::of(asking.layers, held).map(|export| export.listing(asking.owners.package_of(&held[0].declared_at)));
     lines.extend(to_javascript.as_ref().map(|export| export.note(name)));
     if sites.is_empty() {
@@ -143,7 +145,7 @@ pub(super) fn namesake(lines: &mut Vec<String>, asking: &Asking<'_>, held: &[&Un
         lines.push(format!("Imported in {}{split}.{}", places(count.certain), count.may_read(name)));
         list_kinds(lines, asking, home, sites);
     }
-    for at in in_file_of(in_file, &files(held)) { list_own(lines, asking, at, "declares", in_file); }
+    for at in in_file_of(in_file, &files(held)) { list_exported(lines, asking, at, &exported, in_file); }
     lines.extend(javascript_uses(asking, to_javascript));
 }
 

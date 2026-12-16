@@ -133,6 +133,13 @@ pub(crate) struct Site<'a> {
     pub path: Option<(PathKind, &'a str)>,
 }
 
+impl Site<'_> {
+    /// Whether it imports the name, rather than may read it.
+    pub fn certain(&self) -> bool {
+        !self.off && !self.whole
+    }
+}
+
 impl Export<'_> {
     /// The row of the export list this export is on.
     pub(crate) fn row(&self) -> usize {

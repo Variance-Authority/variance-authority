@@ -83,7 +83,7 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     let which = (!others.is_empty() || renamed).then(|| published_at(lead, name));
     let mut lines = vec![headline(asking, &kinds, which.as_deref(), None, owner, &sites, no_importer(None))];
     lines.extend(others);
-    primary_sites(&mut lines, asking, owner, &[lead.at], sites, Strays::default(), &read.in_file);
+    primary_sites(&mut lines, asking, owner, (&[lead.at], &lead.spellings), sites, Strays::default(), &read.in_file);
     // A file named answers each declaration it holds that no entry publishes after the published one.
     if file.is_some() {
         for ((_, held), group) in groups.iter().zip(apart) { namesake(&mut lines, asking, held, paths, &landed, group, &read.in_file) }
