@@ -1,12 +1,12 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
-import { rm, writeFile } from 'node:fs/promises';
+import { rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
 import { updateSourceIndex } from '@variance-authority/sense';
 import { recordChecks } from '@variance-authority/sense/journal';
-import { storyDirectory, type Route, type StoryEntry } from '@variance-authority/sense/story';
-import { distanceToSource, encodeAsSetExecutionIndex, landRun, recordDigestAt, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { readRoute, storyDirectory, type Route, type StoryEntry } from '@variance-authority/sense/story';
+import { distanceToSource, encodeAsSetExecutionIndex, landRun, testCoverageFile } from '@variance-authority/sense/test-selection';
 import { describe, expect, it, vi } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
@@ -47,12 +47,12 @@ const told = vi.hoisted(() => ({ entries: [] as StoryEntry[], routes: new Map<st
 vi.mock('@variance-authority/sense/story', async (importActual) => ({
   ...(await importActual<typeof import('@variance-authority/sense/story')>()),
   listStories: () => told.entries,
-  readRoute: (_root: string, path: string) => told.routes.get(path)!,
+  readRoute: vi.fn((_root: string, path: string) => told.routes.get(path)!),
 }));
 
 vi.mock('@variance-authority/sense/test-selection', async (importActual) => {
   const actual = await importActual<typeof import('@variance-authority/sense/test-selection')>();
-  return { ...actual, distanceToSource: vi.fn(actual.distanceToSource), recordDigestAt: vi.fn(actual.recordDigestAt) };
+  return { ...actual, distanceToSource: vi.fn(actual.distanceToSource) };
 });
 
 const { checkout, grow } = growFixture();
@@ -212,18 +212,25 @@ describe('variance grow --function, where each class was handed', () => {
     const fixture = await recorded();
     recordStories(fixture);
     const actualHops = vi.mocked(distanceToSource).getMockImplementation()!;
+    vi.mocked(readRoute).mockClear();
+    let routesBeforeChange: readonly string[] = [];
     vi.mocked(distanceToSource).mockImplementationOnce(async (...args) => {
       const answer = await actualHops(...args);
-      vi.mocked(recordDigestAt).mockImplementationOnce(() => {
-        if (state === 'missing') throw new Error('the snapshot disappeared after distance was read');
-        return 'a different snapshot';
-      });
+      routesBeforeChange = vi.mocked(readRoute).mock.calls.map(([, path]) => path);
+      const [snapshot] = args;
+      if (state === 'missing') await rm(snapshot);
+      else {
+        const replacement = `${snapshot}.replacement`;
+        await writeFile(replacement, 'a different snapshot');
+        await rename(replacement, snapshot);
+      }
       return answer;
     });
 
     const zero = (await handed(fixture.root))?.find((kind) => kind.class === '0');
     expect(zero).toMatchObject({ cases: 1 });
     expect(zero).not.toHaveProperty('nearest');
+    expect([...routesBeforeChange].sort()).toEqual(told.entries.map(({ path }) => path).sort());
   });
 
   it.each([

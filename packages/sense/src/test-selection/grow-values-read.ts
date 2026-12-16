@@ -4,18 +4,22 @@
  * names: what the stories of the cases the record says ran the function note
  * it was handed, as the caller reads them, and the guards it tests its
  * parameters with, read by `regionGuards` in the text its rows were cut from.
- * The reader also matches story cycles and projects the recorded hops and
- * guard-line reach. `valuesOf` decides class placement and which classes
+ * The reader pairs each story cycle with the snapshot that supplied its cases
+ * and projects the recorded hops and guard-line reach. `valuesOf` decides class placement and which classes
  * guards tell apart, `ranked` orders the classes, and `statesOf` finds the
  * guard states the calls reached. A function no story reached says which
  * test files to record one with.
  */
 
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { Route, StoryEntry } from '../story/read.js';
+import { storyDirectory } from '../story/directory.js';
+import type { Route, StoryEntry, listStories, readRoute } from '../story/read.js';
 import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
+import { readStoryRuns } from './commit-runs.js';
+import { storyRunsOver } from './commit-runs-text.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
 import { BINDING } from './grow-values-notes.js';
@@ -25,9 +29,10 @@ import { regionGuards, type RecordOfRows } from './region-effects.js';
 import type { GrowAreaOf, GrowJoined, GrowReading, GrowRegion } from './grow-area.js';
 import { backThrough } from './placed.js';
 import { declaredCaseKey } from './range-state.js';
+import { recordDigestAt } from './record-base.js';
 import type { CoveringTest } from './reverse.js';
 import { blocksOfTarget, lineGrain } from './source-target.js';
-import { storyRunFor, type TestPlace as RecordedPlace } from './test-places.js';
+import { storyRunFor, testPlaces, type TestPlace as RecordedPlace } from './test-places.js';
 
 /** What one function was handed, by the stories of the cases that ran it. */
 export interface FunctionValues {
@@ -80,8 +85,102 @@ export interface StoriesHeld {
   readonly hops?: ValuesHops | undefined;
 }
 
+interface ValuesArea {
+  readonly now: Pick<GrowAreaOf, 'regions' | 'rows' | 'changed'>;
+  readonly cuts: ReadonlyMap<string, RecordOfRows | undefined>;
+  readonly readings: readonly GrowReading[];
+  readonly records: readonly { readonly at?: string; readonly snapshot?: string; readonly storySnapshot?: string }[];
+  readonly graph: () => Promise<Relations>;
+  readonly refused: readonly { readonly suite: string }[];
+}
+
+interface ValuesReaders {
+  readonly listStories: typeof listStories;
+  readonly readRoute: typeof readRoute;
+  readonly snapshotHops: (snapshot: string, point: { readonly file: string }, relations: Relations) =>
+    Promise<ReadonlyMap<string, number | undefined> | undefined>;
+}
+
+/**
+ * Capture the coverage snapshot's digest before reading the matching case index.
+ * Only named-function Values can use the digest.
+ */
+export function captureGrowSnapshot(functions: readonly string[], snapshot: string | undefined): string | undefined {
+  return functions.length === 0 || snapshot === undefined ? undefined : storySnapshotDigest(snapshot);
+}
+
+/** Digest of a snapshot for story provenance, absent when its bytes cannot be read. */
+function storySnapshotDigest(snapshot: string): string | undefined {
+  try {
+    return recordDigestAt(snapshot);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Read Values for Grow's named functions or for an area without a change.
+ * A scope can pass the stories it already listed. Locality uses only the
+ * snapshots still paired with the named functions' case readings.
+ */
+export async function readGrowValues(
+  { root, functions, limit }: { readonly root: string; readonly functions: readonly string[]; readonly limit: number },
+  area: ValuesArea,
+  { listStories, readRoute, snapshotHops }: ValuesReaders,
+  listed?: readonly StoryEntry[],
+): Promise<readonly FunctionValues[] | undefined> {
+  const { now, cuts, records } = area;
+  if (now.changed && functions.length === 0) return undefined;
+  const entries = listed ?? listStories(root);
+  // Guards and story routes both open snapshots. Read them before a hop walk can lose its snapshot.
+  const plan = planValues(root, now, cuts, {
+    entries,
+    // An area needs only what each place said. Drawing the whole route costs minutes over thousands of functions.
+    route: (path) => readRoute(root, path, now.changed ? {} : { said: true }),
+  });
+  const hops = entries.length === 0 || !records.some(({ storySnapshot }) => storySnapshot !== undefined)
+    ? undefined : await valueHops(area, plan.files, snapshotHops);
+  return valuesFrom(plan, limit, hops);
+}
+
+async function valueHops(
+  { readings, records, graph, refused }: ValuesArea,
+  files: ReadonlySet<string>,
+  snapshotHops: ValuesReaders['snapshotHops'],
+): Promise<ValuesHops> {
+  const measured = [];
+  for (const [at, reading] of readings.entries()) {
+    const { snapshot, storySnapshot, at: commit } = records[at]!;
+    const byFile = new Map<string, ReadonlyMap<string, number | undefined>>();
+    let places;
+    if (snapshot !== undefined && storySnapshot !== undefined) {
+      const runs = storyRunsOver(await readStoryRuns(snapshot), storySnapshot);
+      if (runs?.storySnapshot !== undefined) {
+        const tests = new Set(reading.changes.flatMap(({ regions }) => regions.flatMap(({ tests }) => tests.map(({ file }) => file))));
+        places = testPlaces({ commit, runs, tests: [...tests] }).places;
+        const relations = await graph();
+        for (const { file, regions } of reading.changes) {
+          if (!files.has(file) || regions.length === 0) continue;
+          const hops = await snapshotHops(snapshot, { file }, relations).catch(() => undefined);
+          if (hops !== undefined) byFile.set(file, hops);
+        }
+        // Placements and hops must still describe the snapshot that supplied the case record.
+        if (storySnapshotDigest(snapshot) !== storySnapshot) {
+          places = undefined;
+          byFile.clear();
+        }
+      }
+    }
+    measured.push({
+      ...reading, byFile, ...(snapshot === undefined ? {} : { stories: resolve(storyDirectory(snapshot)) }),
+      ...(places === undefined ? {} : { places }),
+    });
+  }
+  return { readings: measured, refused: refused.length > 0 };
+}
+
 /** Select function rows for Values, with their IDs from the area. A named change narrows the rows to touched functions. */
-export function valueFunctions(now: Pick<GrowAreaOf, 'regions' | 'changed'>): [string, GrowRegion][] {
+function valueFunctions(now: Pick<GrowAreaOf, 'regions' | 'changed'>): [string, GrowRegion][] {
   return [...now.regions].filter(([, row]) => (!now.changed || row.role === 'touched') && row.region === 'function');
 }
 
@@ -97,6 +196,15 @@ export function valuesRead(
   limit: number,
   held: StoriesHeld,
 ): readonly FunctionValues[] {
+  return valuesFrom(planValues(root, now, cuts, held), limit, held.hops);
+}
+
+function planValues(
+  root: string,
+  now: ValuesArea['now'],
+  cuts: ValuesArea['cuts'],
+  held: Pick<StoriesHeld, 'entries' | 'route'>,
+) {
   // Every row by its id, guarded or not: a region to read says no id of its own.
   const functions = valueFunctions(now)
     .sort(([, a], [, b]) => codeUnitOrder(a.file, b.file) || a.startLine - b.startLine);
@@ -117,15 +225,14 @@ export function valuesRead(
     if (story === undefined) told.set(path, story = toldOf(held.route(path)));
     return story;
   };
-  return modular.flatMap(([id, row]): FunctionValues[] => {
+  const readFunctions = modular.map(([id, row]) => {
     const joined = now.rows.get(id);
     const cases = new Set((joined?.callers ?? []).map((test) => `${test.file}\0${test.name}`));
     const read = guards.get(row.file);
     const unread = read !== undefined && 'unread' in read ? read.unread : undefined;
     const own = read === undefined || 'unread' in read ? undefined : read.find((fn) => fn.address === joined?.region.address);
     const at = { file: row.file, name: row.name, startLine: row.startLine };
-    if (own?.generator === true) return [{ ...at, stories: 0, params: [], generator: true }];
-    const ran = [...cases].flatMap((key) => stories.get(key) ?? []).sort((a, b) => a.at - b.at)
+    const ran = own?.generator === true ? [] : [...cases].flatMap((key) => stories.get(key) ?? []).sort((a, b) => a.at - b.at)
       .map(({ entry }) => {
         const { partial, pages, unordered, handed } = toldBy(entry.path);
         const key = placeKey(row);
@@ -139,6 +246,14 @@ export function valuesRead(
           notes: handed.get(key),
         };
       });
+    return { at, cases, joined, own, ran, unread };
+  });
+  return { files, readFunctions };
+}
+
+function valuesFrom({ readFunctions }: ReturnType<typeof planValues>, limit: number, hops: StoriesHeld['hops']): readonly FunctionValues[] {
+  return readFunctions.flatMap(({ at, cases, joined, own, ran, unread }): FunctionValues[] => {
+    if (own?.generator === true) return [{ ...at, stories: 0, params: [], generator: true }];
     const stopping = ran.filter((one): one is typeof one & { notes: readonly string[] } => one.notes !== undefined);
     // A story that stopped at the function and lost what it was handed there, or kept a note cut at the tap's length,
     // kept only part of it.
@@ -152,7 +267,7 @@ export function valuesRead(
     // A parameter and each path below it are axes of the states: an object handed again may hold another state there.
     // A value no parameter holds, a call's or a local's, is no axis.
     const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => guard.site == null && own!.parameters.includes(BINDING.exec(guard.name)![0])), calls, limit);
-    const reach = functionHops(joined, held.hops, ran);
+    const reach = functionHops(joined, hops, ran);
     return [{
       ...at,
       stories: reached,
