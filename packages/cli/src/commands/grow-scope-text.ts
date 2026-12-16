@@ -21,8 +21,12 @@ export function formatScope(answer: Scoped, format: 'text' | 'json'): string {
 }
 
 function scopeText({ root, read, refused, scope }: Scoped): readonly string[] {
-  const { functions, total, unstoried, unproved, cases, grades } = scope;
+  const { functions, total, unstoried, unproved, cases, grades, steps } = scope;
   const lines = [`Read the record${read.length === 1 ? '' : 's'} of ${read.join(', ')}. Lines are as recorded.`, ''];
+  if (steps !== undefined) {
+    lines.push(`Recorded steps by current asked breaks — ${steps.held} held, ${steps.gap} with a gap, ${steps.unknown} unknown.`,
+      'A call or its order needs its own break to be judged.', '');
+  }
   const where = 'under' in scope ? `under ${scope.under.join(', ')}` : `${plural(cases?.read ?? 0, 'case')} of ${scope.enteredBy} entered`;
   lines.push(grades.median !== undefined ? `Grade ${where}: ${gradeOf(grades.median, grades.provisional)}, by the median of the level below. ${countsOf(grades.counts)}, a file's own top-level code counting as one function.` : `Grade ${where}: no function to grade.`);
   for (const one of grades.scopes) {
@@ -39,10 +43,16 @@ function scopeText({ root, read, refused, scope }: Scoped): readonly string[] {
     const grade = gradeOf(one.grade ?? 'ungraded', one.provisional);
     const next = one.next === undefined ? '' : `, ${nextOf(one)}`;
     const flexible = one.flexible ? ' (flexible)' : '';
-    lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${grade}${next}${flexible}; ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}`);
+    const step = one.step === undefined ? '' : `; step ${one.step.state === 'gap' ? 'has a gap' : one.step.state}`;
+    lines.push(`  ${one.file}:${one.startLine}-${one.endLine} ${one.name}, ${plural(one.lines, 'line')}: ${grade}${next}${flexible}; ${reachOf(one)}; ${inputsOf(one)}; ${strengthOf(one)}${step}`);
+    if (one.step?.state === 'gap') {
+      lines.push('    Recorded candidates for the gap');
+      for (const { suite, file } of one.step.candidates) lines.push(`      ${suite ?? 'suite unknown'} · ${file}`);
+      if (one.step.moreCandidates !== undefined) lines.push(`      and ${plural(one.step.moreCandidates, 'more suite and file pair')}; --limit widens it.`);
+    }
     lines.push(...breaksOf(one, root));
   }
-  if (total > functions.length) lines.push(`${plural(total - functions.length, 'more function')}; a narrower folder lists them.`);
+  if (total > functions.length) lines.push(steps === undefined ? `${plural(total - functions.length, 'more function')}; a narrower folder lists them.` : `${plural(total - functions.length, 'more step')} counted above.`);
   const stories: string[] = [];
   if (unstoried.functions > 0) {
     const more = unstoried.files > unstoried.record.length ? ` and ${plural(unstoried.files - unstoried.record.length, 'more test file')}` : '';

@@ -146,8 +146,8 @@ export async function projectJourneyFile(
 }
 
 /**
- * The folders' functions as `scopeFunctions` read them where the record is, longest first and cut: what crosses is
- * the rows shown and the counts. Says why not when no addon with the reader loaded, or a record is not in the
+ * The scope's functions as `scopeFunctions` read them, longest first: the rows shown, counts and a test's off-page
+ * steps in files with judged breaks. Says why not when no addon with the reader loaded, or a record is not in the
  * journey spelling it opens: the area is never listed in JavaScript instead.
  */
 export async function readScope(

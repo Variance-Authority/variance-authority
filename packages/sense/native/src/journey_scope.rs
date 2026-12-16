@@ -3,8 +3,8 @@
 //! `variance grow` over a folder, a package or the project lists the functions
 //! under it and counts what it has not read; over a test file, one of its cases
 //! or a journey, the functions those cases entered. Every recorded function of the
-//! area is walked here, and only the rows an answer shows, plus the counts,
-//! cross into JavaScript: a list as long as the repository never does.
+//! area is walked here. Only the displayed rows, counts and the identities of
+//! a test's off-page functions in files with judged breaks cross into JavaScript.
 //!
 //! The records are read nearest first. A file's functions are those of the
 //! first record that holds it, as `framesOf` frames a file; a later record adds
@@ -22,7 +22,8 @@ use crate::journey_read::Journey;
 use crate::order::code_unit;
 
 #[path = "journey_scope_rows.rs"]
-mod rows;
+mod scope_rows;
+use scope_rows::{rows_of, ScopeRow, ScopeStep};
 
 /// What a folder is asked for.
 #[napi(object)]
@@ -50,31 +51,6 @@ pub struct ScopeAsk {
 }
 
 #[napi(object)]
-pub struct ScopeRow {
-    pub file: String,
-    pub name: String,
-    /// The path the record reads the function by, as `regionKey` keys it.
-    pub path: String,
-    pub start_line: u32,
-    pub end_line: u32,
-    /// The grade the record alone gives the function.
-    pub grade: Option<String>,
-    /// The requirement it still misses: `enter`, `half`, `every` or `breaks`.
-    pub next: Option<String>,
-    /// The regions no case entered, for a function that has some, the first `limit`.
-    /// bound: the `limit` the caller asked for
-    pub missing: Option<Vec<ScopeMissing>>,
-    pub flexible: Option<bool>,
-    pub provisional: Option<bool>,
-}
-
-#[napi(object)]
-pub struct ScopeMissing {
-    pub start_line: u32,
-    pub end_line: u32,
-}
-
-#[napi(object)]
 pub struct ScopeJudge {
     pub file: String,
     /// The test file whose cases ran the file most.
@@ -86,6 +62,9 @@ pub struct ScopeRead {
     /// The first `rows` functions, longest first, then by file and line.
     /// bound: the `rows` the caller asked for
     pub rows: Vec<ScopeRow>,
+    /// Under a test, off-page functions in files with judged breaks, for the step counts.
+    /// bound: functions entered by the asked cases in files the caller lists as judged
+    pub judged_steps: Option<Vec<ScopeStep>>,
     /// Every function of the area.
     pub total: u32,
     /// The folders asked that hold no recorded source file, as asked.
@@ -439,12 +418,13 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
         })
         .collect();
 
-    let rows = rows::listed(functions, &rules, ask.rows, ask.limit);
+    let (rows, judged_steps) = rows_of(ask, functions, &judged, &rules);
     let target = ask.target.as_deref().map(rank_of).transpose()?;
     let everything = [".".to_owned()];
     let grades = grade_scopes(&ranked, if ask.scopes.is_empty() { &everything } else { &ask.scopes }, &Levels { target, limit: ask.limit as usize }, &policy, &rules);
     Ok(ScopeRead {
         rows,
+        judged_steps,
         total,
         empty,
         unstoried,
@@ -471,7 +451,7 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
 }
 
 /// The functions under `ask.scopes` in the records `ask.records`, longest first, and what was not read of them.
-/// bound: takes the suites' records, the stories and the kept `proves` files; returns the `rows` and `limit` asked
+/// bound: takes the suites' records, the stories and kept `proves` files; returns the requested rows and details, and a test's functions in judged files
 #[napi(catch_unwind)]
 pub fn scope_functions(ask: ScopeAsk) -> napi::Result<ScopeRead> {
     read(&ask).map_err(napi::Error::from_reason)

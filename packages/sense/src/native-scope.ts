@@ -37,22 +37,28 @@ export interface NativeScopeGrade {
   provisional?: true;
 }
 
-/** `scopeFunctions`' answer: the rows shown and the counts, never a list as long as the area. */
+/** Identity of a function in the frame that owns its file. */
+export interface NativeScopeStep {
+  file: string;
+  name: string;
+  /** The path the record reads it by, as `regionKey` keys it. */
+  path: string;
+  startLine: number;
+  endLine: number;
+}
+
+/** `scopeFunctions`' answer: the rows shown, counts and a test's off-page functions in files with judged breaks. */
 export interface NativeScopeRead {
-  /** `path` is the path the record reads each by, as `regionKey` keys it. */
-  rows: {
-    file: string;
-    name: string;
-    path: string;
-    startLine: number;
-    endLine: number;
+  rows: (NativeScopeStep & {
     /** The grade the record alone gives it, the one requirement it still misses, and the regions no case entered. */
     grade?: string;
     next?: 'enter' | 'half' | 'every' | 'breaks';
     missing?: { startLine: number; endLine: number }[];
     flexible?: true;
     provisional?: true;
-  }[];
+  })[];
+  /** The off-page identities, absent under a folder. */
+  judgedSteps?: NativeScopeStep[] | null;
   total: number;
   empty: string[];
   unstoried: number;

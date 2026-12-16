@@ -56,17 +56,18 @@ export interface AreaRead extends GrowReadings {
   readonly said: GrowArea;
   /** Every region `said` holds, by id, folded parts apart, and the rows they were joined from: what `--closes` reads the change's standing from, and `valuesRead` each function's cases. */
   readonly now: GrowAreaOf;
-  /** The record each asked file's rows are said in: the text its functions are read in. */
+  /** The record that frames each file whose source detail is read. */
   readonly cuts: ReadonlyMap<string, RecordOfRows | undefined>;
 }
 
-/** Every suite's reading of the area, and what `areaOf` says of it, refused as `grow` refuses it. */
-export async function readArea(request: ParsedGrow): Promise<AreaRead> {
+/** Join the area's suite readings, and read source detail for `detailFiles` if the caller asks for a subset. */
+export async function readArea(request: ParsedGrow, detailFiles?: ReadonlySet<string>): Promise<AreaRead> {
   const read = await growReadings(request);
   const { area, readings, records, refused } = read;
   // A file's rows are said in the reading that frames it, so what its functions do is read in the text that reading was cut from.
   const frames = framesOf(readings);
-  const cuts = new Map(area.map((file): [string, RecordOfRows | undefined] => {
+  const detailed = detailFiles === undefined ? area : area.filter((file) => detailFiles.has(file));
+  const cuts = new Map(detailed.map((file): [string, RecordOfRows | undefined] => {
     const framing = frames.get(file);
     if (framing === undefined) return [file, undefined];
     const { cut } = readings[framing]!;
@@ -98,9 +99,8 @@ export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
 }
 
 /**
- * A folder's functions, or those a test's cases entered: `readScope` walks every record where it lies and returns the
- * rows shown and the counts, and only the files of those rows are read as an area, for each row's reach, values and
- * strength.
+ * A folder's functions, or those a test's cases entered. The reader returns the visible rows and counts, plus the
+ * identities of off-page test steps with judged breaks. Values read only the files of the visible rows.
  */
 async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
   const { records, read, refused } = await scopeRecords(request);
@@ -121,7 +121,8 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
   }, { root: request.root, ...growPolicy(request.root) });
   const plan = scopePlan(request.scopes, read, listed, request.enteredBy);
   if ('refusal' in plan) throw new OperatorError(plan.refusal);
-  const area = plan.files.length === 0 ? undefined : await readArea({ ...request, scopes: [], files: plan.files });
+  const shown = new Set(plan.listed.rows.map(({ file }) => file));
+  const area = plan.files.length === 0 ? undefined : await readArea({ ...request, scopes: [], files: plan.files }, shown);
   const values = area === undefined ? [] : valuesRead(request.root, area.now, area.cuts, request.limit, {
     entries: stories,
     route: (path) => readRoute(request.root, path, { said: true }),
