@@ -7,7 +7,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use crate::help_in_file::InFile;
-use crate::help_js_export::{no_importer, ToJavaScript};
+use crate::help_js_export::{no_importer, opening, ToJavaScript};
 use crate::help_name_scope::PackageScope;
 use crate::help_origin::declaration_exported;
 use crate::help_symbol_published::joined_sites;
@@ -97,7 +97,7 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     let kinds = kinds.into_iter().collect::<Vec<_>>().join(", ");
     let to_javascript = ToJavaScript::of(layers, primary).map(|export| export.listing(owners.package_of(&primary[0].declared_at)));
     // Imports by path are listed apart below, so an export no site is credited to is still imported.
-    let none = if strays.dead.is_empty() && strays.unresolved.is_empty() { no_importer(to_javascript.as_ref(), false) } else { "no import read here is credited with it" };
+    let none = if strays.dead.is_empty() && strays.unresolved.is_empty() { no_importer(to_javascript.as_ref()) } else { "no import read here is credited with it" };
     let mut lines = vec![headline(asking, &kinds, None, Some((&format!("{}{passed}", exported_at(primary)), member.as_deref())), home, &sites, none)];
     lines.extend(to_javascript.as_ref().map(|export| export.note(name)));
     // Nothing imports it: a supertype it names may reach it by dispatch.
@@ -137,7 +137,7 @@ pub(super) fn namesake(lines: &mut Vec<String>, asking: &Asking<'_>, held: &[&Un
     let to_javascript = ToJavaScript::of(asking.layers, held).map(|export| export.listing(asking.owners.package_of(&held[0].declared_at)));
     lines.extend(to_javascript.as_ref().map(|export| export.note(name)));
     if sites.is_empty() {
-        lines.push(format!("{}.", no_importer(to_javascript.as_ref(), true)));
+        lines.push(format!("{}.", opening(no_importer(to_javascript.as_ref()))));
     } else {
         let home = Some(held[0].export.by).filter(|by| !by.is_empty());
         let count = Counts::of(&sites, home.unwrap_or_default());

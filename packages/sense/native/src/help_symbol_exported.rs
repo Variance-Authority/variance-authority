@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use crate::compact::Layer;
 use crate::help_origin::{declaration_exported, export_line};
 use crate::help_symbol_published::{member_rows, renamed_line};
-use crate::help_js_export::{no_importer, ToJavaScript};
+use crate::help_js_export::{no_importer, opening, ToJavaScript};
 use crate::help_key::{Keys, SLOT};
 use crate::help_symbol_rows::Export;
 use crate::help_unpublished::{Unpublished, UNCOUNTED};
@@ -35,7 +35,7 @@ pub(crate) fn exported_only(keys: &Keys<'_>, layers: &[Layer], name: &str, expor
         lines.push(if count == 0 && strayed {
             format!("No import read here is credited with it; {UNCOUNTED}.")
         } else if count == 0 {
-            format!("{}; {UNCOUNTED}.", no_importer(to_javascript.as_ref(), true))
+            format!("{}; {UNCOUNTED}.", opening(no_importer(to_javascript.as_ref())))
         } else {
             format!("Imported in {count} {}; `{}` lists them, nearest to a file you name first.", if count == 1 { "place" } else { "places" }, surface.tool("uses"))
         });

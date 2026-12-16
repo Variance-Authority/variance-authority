@@ -11,8 +11,8 @@ use crate::help_aliases::{aliases, Alias};
 use crate::help_key::{can_keep, Keys, SLOT};
 use crate::help_local_names::local_names;
 use crate::help_declared::{declared, DeclaredName, Matching};
-use crate::help_js_export::ToJavaScript;
 use crate::help_member_words::{member_stop, said, READ_FROM};
+use crate::help_js_export::ToJavaScript;
 use crate::help_members::member_sites;
 use crate::help_name_scope::{owner_of, PackageScope};
 use crate::help_origin::declaration_exported;
@@ -20,6 +20,7 @@ use crate::help_surface::{Surface, Value};
 use crate::help_symbol_published::{published_declarations, published_symbols};
 use crate::help_declared_in::{heads, joined, publishing, rows_of, Readings};
 use crate::help_path_landing::landing;
+use crate::help_reach::{Reach, Who};
 use crate::help_unread::{Said, STORE};
 use crate::help_symbol_exported::{declaring, exported_only, imports_of};
 use crate::help_uses_answer::{stray_heading, DEAD, UNRESOLVED};
@@ -465,26 +466,16 @@ fn block(layers: &[Layer], held: &DeclaredName) -> String {
     let by = if held.by.is_empty() { String::new() } else { format!(" by {}", held.by) };
     let mut lines = vec![format!("{} [{}]", held.name, held.kind), format!("{}, at {}:{}{by}", kept_as(held), held.at, held.line)];
     lines.extend(held.signature.iter().chain(&held.doc).cloned());
-    let to_javascript = ToJavaScript::of_kept(layers, held);
-    lines.extend(to_javascript.as_ref().map(|export| export.note(&held.name)));
-    let reach = if let Some(line) = held.holder_line {
-        let who = held.holder.as_ref().map_or_else(|| format!("the function written at {}:{line}", held.at), |name| format!("`{name}`"));
-        let inside = if held.holder.is_some() { who.as_str() } else { "that function" };
-        format!("Only {who} can name it: it is declared inside {inside}.")
-    } else {
-        match held.reach.as_deref() {
-            Some("file") => format!("Nothing outside {} can import it: no export of that file names it.", held.at),
-            Some("module") if to_javascript.is_some() => "In Rust, only the module it is declared in, and the modules inside that one, can name it: it is not `pub`.".into(),
-            Some("module") => "Only the module it is declared in, and the modules inside that one, can name it: it is not `pub`.".into(),
-            Some("package") => "Only the files of its package can name it: it is not `public`.".into(),
-            Some("underscore" | "all") => {
-                let by = if held.reach.as_deref() == Some("underscore") { "a leading underscore" } else { "`__all__`" };
-                format!("Another module can still import it by name: {by} keeps it out of `from … import *` only.")
-            }
-            _ if to_javascript.is_some() => "Who can reach it in Rust is not recorded: its reader cannot tell how this file hands it out.".into(),
-            _ => "Who can reach it is not recorded: its reader cannot tell how this file hands it out.".into(),
-        }
-    };
-    lines.push(reach);
+    let reach = Reach::of(held, ToJavaScript::of_kept(layers, held));
+    lines.extend(reach.to_javascript.as_ref().map(|export| export.note(&held.name)));
+    let within = reach.within();
+    lines.push(match &reach.who {
+        Who::Holder { named, again } => format!("Only {named} can name it: it is declared inside {again}."),
+        Who::File => format!("Nothing outside {} can import it: no export of that file names it.", held.at),
+        Who::Module => format!("Only the module it is declared in, and the modules inside that one, can name it{within}: it is not `pub`."),
+        Who::Package => "Only the files of its package can name it: it is not `public`.".into(),
+        Who::ByName(kept) => format!("Another module can still import it by name: {kept} keeps it out of `from … import *` only."),
+        Who::Unrecorded => format!("Who can reach it{within} is not recorded: its reader cannot tell how this file hands it out."),
+    });
     lines.join("\n")
 }
