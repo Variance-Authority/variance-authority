@@ -96,6 +96,14 @@ pub struct HeldSymbol {
     reach: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     supertypes: Vec<String>,
+    #[serde(default, rename = "jsExport", skip_serializing_if = "Option::is_none")]
+    js_export: Option<HeldJsExport>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct HeldJsExport {
+    through: String,
+    name: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -255,6 +263,7 @@ impl ParseRow for HeldParse {
             values.insert(&symbol.name);
             values.insert(&symbol.kind);
             values.extend(symbol.supertypes.iter().map(String::as_str));
+            values.extend(symbol.js_export.iter().map(|export| export.name.as_str()));
         }
         values.extend(self.mocks.minus.iter().map(String::as_str));
         values.extend(self.mocks.plus.iter().map(String::as_str));
@@ -311,8 +320,11 @@ impl ParseRow for HeldParse {
                 export.line_text.as_deref(),
             );
         }
-        for symbol in &self.symbols {
+        for (at, symbol) in self.symbols.iter().enumerate() {
             into.symbol(id(&symbol.name), id(&symbol.kind), (symbol.line, symbol.end_line), span(&symbol.signature), span(&symbol.doc), crate::harvest::reach_code(symbol.reach.as_deref()), symbol.supertypes.iter().map(|name| id(name)));
+            if let Some((export, through)) = symbol.js_export.as_ref().and_then(|export| Some((export, crate::harvest::binding_code(&export.through)?))) {
+                into.js_export(at, through, id(&export.name));
+            }
         }
         for name in self.declares.iter().flatten() {
             into.declare(id(name));
