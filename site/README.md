@@ -97,6 +97,9 @@ field outside the framework's.
 
 ## To add or change a page
 
+A blog post needs two things: its file in `docs/blog/`, and a row in
+`docs/blog/README.md` under the post's own title. For a docs page, read on.
+
 Three files decide what is published and in what order, and a page needs a line
 in each:
 

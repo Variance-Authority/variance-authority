@@ -1,3 +1,4 @@
+import { BLOG_DOCUMENTS } from "../content/blog-docs";
 import { PACKAGE_DOCUMENTS } from "../content/package-docs";
 import { SITE } from "../metadata";
 import { NAVIGATION_ITEMS } from "../navigation";
@@ -41,9 +42,14 @@ function urlset(): string {
     changeFrequency: "monthly",
     priority: 0.6,
   }));
+  const posts: readonly Entry[] = BLOG_DOCUMENTS.map(({ slug }) => ({
+    url: new URL(`/blog/${slug}`, SITE).toString(),
+    changeFrequency: "monthly",
+    priority: 0.6,
+  }));
   const entries = [
     ...new Map(
-      [landing, ...documented, ...packages].map((entry) => [entry.url, entry]),
+      [landing, ...documented, ...packages, ...posts].map((entry) => [entry.url, entry]),
     ).values(),
   ];
 

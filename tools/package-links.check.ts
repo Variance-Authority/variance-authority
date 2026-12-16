@@ -60,6 +60,7 @@ function siteMiss(url: string): string | null {
     navigationItem(page) !== undefined ||
     DOCUMENTATION_INDEXES.some((index) => index.href === page) ||
     (/^\/reference\/packages\/[^/]+$/.test(page) && packageDocument(page.split('/')[3]!) !== undefined) ||
+    (page.startsWith('/blog/') && routedDocument(page) !== undefined) ||
     existsSync(join(ROOT, 'site/app', path, 'route.ts'));
 
   if (!published) return existsSync(join(ROOT, 'site/public', path)) && anchor === undefined ? null : 'no such page';

@@ -277,16 +277,15 @@ impl Rewrites {
 /// git before 2.42 names no system or global file to `git var`.
 fn outside(root: &Path) -> Option<(PathBuf, bool)> {
     let (located, listed) = std::thread::scope(|scope| {
-        let listed = scope.spawn(|| git(root, &["var", "-l"]));
+        let listed = scope.spawn(|| crate::git_inputs::attribute_files(&root.to_string_lossy()));
         (git(root, &["rev-parse", "--show-prefix", "--git-path", "info/attributes"]), listed.join().ok().flatten())
     });
     let (located, listed) = (located?, listed?);
     let mut lines = located.lines();
     let (prefix, info) = (lines.next()?, root.join(lines.next()?));
     let top = root.ancestors().nth(prefix.matches('/').count())?.to_owned();
-    let named = |key: &str| listed.lines().find_map(|line| line.strip_prefix(key)?.strip_prefix('=')).map(str::to_owned);
     // Git resolves a relative `core.attributesFile` from the top of the worktree.
-    let files = [named("GIT_ATTR_SYSTEM")?, named("GIT_ATTR_GLOBAL")?].map(|path| (!path.is_empty()).then(|| top.join(path)));
+    let files = listed.map(|path| (!path.is_empty()).then(|| top.join(path)));
     let outside = files.into_iter().flatten().chain([info]).any(|path| names_a_rewrite(&path));
     Some((top, outside))
 }

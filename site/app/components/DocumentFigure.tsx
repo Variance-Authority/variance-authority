@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { Counters, Distance, Mutants, Ring, SlowMotion } from "./blog/run-figures";
+import { Fingerprints, NameMatch, Trigrams } from "./blog/word-figures";
 import Attribution from "./Attribution";
 import BetterTests from "./BetterTests";
 import DiffReport from "./DiffReport";
@@ -56,6 +58,22 @@ const CAPTIONS: Record<string, string> = {
     "One decision is one mark, however many regions the run records for it. An arm that entered is lit, and the line that fell through is dashed.",
   "test-stories":
     "One test, drawn twice. File by file, with the code its journey says it ran marked, you still have to work out the order. As a test story, the same code is numbered in the order the test ran it: steps 3 to 5 run twice, and the branch at line 14 never runs.",
+  "one-wrong-letter":
+    "One letter too many spoils the dashed pieces. The others are enough to rule out 2,406 files without reading them.",
+  "loaded-or-ran":
+    "One edited file, and four ways to count its tests. The edit was in fileNameFor.",
+  "what-counts-as-a-change":
+    "The further right, the closer to what Python runs. The last two edits both change the program, and neither changes an answer.",
+  "the-missing-line":
+    "“Second from the end” is a different place once the last item is gone.",
+  "one-more-step":
+    "Going around the circle, the last person sits on chair 0. The function looks for them on chair 3.",
+  "who-calls-this":
+    "All three variables hold the same doorbell. Only their names are different.",
+  "how-far-to-test":
+    "Each bar is one step further from the mistake. After five steps, nobody noticed anything.",
+  "passes-without-the-code":
+    "While the test looks, both versions are the same. The difference comes ten seconds later.",
 };
 
 function Figure({ children, caption }: { children: ReactNode; caption: string }) {
@@ -178,6 +196,54 @@ export default function DocumentFigure({ slug }: { slug: string }) {
       return (
         <Figure caption={CAPTIONS["adjacent-possible"]!}>
           <EverywhereAtOnce />
+        </Figure>
+      );
+    case "one-wrong-letter":
+      return (
+        <Figure caption={CAPTIONS["one-wrong-letter"]!}>
+          <Trigrams />
+        </Figure>
+      );
+    case "loaded-or-ran":
+      return (
+        <Figure caption={CAPTIONS["loaded-or-ran"]!}>
+          <Counters />
+        </Figure>
+      );
+    case "what-counts-as-a-change":
+      return (
+        <Figure caption={CAPTIONS["what-counts-as-a-change"]!}>
+          <Fingerprints />
+        </Figure>
+      );
+    case "the-missing-line":
+      return (
+        <Figure caption={CAPTIONS["the-missing-line"]!}>
+          <Mutants />
+        </Figure>
+      );
+    case "one-more-step":
+      return (
+        <Figure caption={CAPTIONS["one-more-step"]!}>
+          <Ring />
+        </Figure>
+      );
+    case "who-calls-this":
+      return (
+        <Figure caption={CAPTIONS["who-calls-this"]!}>
+          <NameMatch />
+        </Figure>
+      );
+    case "how-far-to-test":
+      return (
+        <Figure caption={CAPTIONS["how-far-to-test"]!}>
+          <Distance />
+        </Figure>
+      );
+    case "passes-without-the-code":
+      return (
+        <Figure caption={CAPTIONS["passes-without-the-code"]!}>
+          <SlowMotion />
         </Figure>
       );
     default:

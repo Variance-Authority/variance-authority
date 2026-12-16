@@ -1,4 +1,5 @@
 import { NAVIGATION_ITEMS, navigationItem } from "../navigation";
+import { BLOG_INDEX, blogDocument } from "./blog-docs";
 import { packageDocument } from "./package-docs";
 import { productDocument } from "./product-docs";
 
@@ -18,6 +19,10 @@ export interface RoutedDocument {
 export function routedDocument(path: string): RoutedDocument | undefined {
   const packageName = /^\/reference\/packages\/([^/]+)$/.exec(path)?.[1];
   if (packageName) return packageDocument(packageName);
+
+  if (path === "/blog") return BLOG_INDEX;
+  const post = /^\/blog\/([^/]+)$/.exec(path)?.[1];
+  if (post) return blogDocument(post);
 
   const slug = productSlug(path);
   return slug ? productDocument(slug) : undefined;
