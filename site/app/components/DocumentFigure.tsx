@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { Codegraph, CodeSearch, Oracles, Stryker, TraceDecay } from "./blog/code-figures";
+import { Affected, Barrel, Testmon, Trace } from "./blog/run-figures";
 import Attribution from "./Attribution";
 import BetterTests from "./BetterTests";
 import DiffReport from "./DiffReport";
@@ -56,6 +58,24 @@ const CAPTIONS: Record<string, string> = {
     "One decision is one mark, however many regions the run records for it. An arm that entered is lit, and the line that fell through is dashed.",
   "test-stories":
     "One test, drawn twice. File by file, with the code its journey says it ran marked, you still have to work out the order. As a test story, the same code is numbered in the order the test ran it: steps 3 to 5 run twice, and the branch at line 14 never runs.",
+  codegraph:
+    "The graph connects 160 test files to the method. In the recorded run, 68 of them ran it.",
+  tracedecay:
+    "Deleting the line changes what the record answers. The fact stays as it was until somebody rates or edits it.",
+  "code-search":
+    "A search that ranks words has little to rank when the question and the file share almost none.",
+  "tanstack-oracles":
+    "The reported branch is the dashed one. Taking it was not enough: the bug needed one more step, a restart.",
+  "affected-tests":
+    "Two functions in one file. An edit to either affects the same projects, and very different numbers of unit test files.",
+  stryker:
+    "A mutation score describes the code that exists. The bug was a condition that did not.",
+  "pytest-testmon":
+    "testmon selects tests one by one. Variance Authority named two whole test files, with 118 tests, for the same edit.",
+  "vitest-changed":
+    "Through a barrel, a test that needs one module is connected to all of them.",
+  "playwright-trace":
+    "The card, the markup and the URL are the same. The response is not.",
 };
 
 function Figure({ children, caption }: { children: ReactNode; caption: string }) {
@@ -178,6 +198,78 @@ export default function DocumentFigure({ slug }: { slug: string }) {
       return (
         <Figure caption={CAPTIONS["adjacent-possible"]!}>
           <EverywhereAtOnce />
+        </Figure>
+      );
+    case "codegraph":
+      return (
+        <Figure caption={CAPTIONS.codegraph!}>
+          <div>
+            <Codegraph />
+          </div>
+        </Figure>
+      );
+    case "tracedecay":
+      return (
+        <Figure caption={CAPTIONS.tracedecay!}>
+          <div>
+            <TraceDecay />
+          </div>
+        </Figure>
+      );
+    case "code-search":
+      return (
+        <Figure caption={CAPTIONS["code-search"]!}>
+          <div>
+            <CodeSearch />
+          </div>
+        </Figure>
+      );
+    case "tanstack-oracles":
+      return (
+        <Figure caption={CAPTIONS["tanstack-oracles"]!}>
+          <div>
+            <Oracles />
+          </div>
+        </Figure>
+      );
+    case "affected-tests":
+      return (
+        <Figure caption={CAPTIONS["affected-tests"]!}>
+          <div>
+            <Affected />
+          </div>
+        </Figure>
+      );
+    case "stryker":
+      return (
+        <Figure caption={CAPTIONS.stryker!}>
+          <div>
+            <Stryker />
+          </div>
+        </Figure>
+      );
+    case "pytest-testmon":
+      return (
+        <Figure caption={CAPTIONS["pytest-testmon"]!}>
+          <div>
+            <Testmon />
+          </div>
+        </Figure>
+      );
+    case "vitest-changed":
+      return (
+        <Figure caption={CAPTIONS["vitest-changed"]!}>
+          <div>
+            <Barrel />
+          </div>
+        </Figure>
+      );
+    case "playwright-trace":
+      return (
+        <Figure caption={CAPTIONS["playwright-trace"]!}>
+          <div>
+            <Trace />
+          </div>
         </Figure>
       );
     default:

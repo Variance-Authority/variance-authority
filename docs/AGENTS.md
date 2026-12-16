@@ -11,7 +11,8 @@ sentence.
 Public pages are the top-level `docs/*.md`, excluding this file and
 `docs/visual-guidelines.md`. Publication is decided by explicit import in
 `site/app/content/product-docs.ts`: every other top-level `docs/*.md` is
-imported there, those two are not. Everything in a subdirectory of `docs/` is
+imported there, those two are not. `docs/blog/` is public too, and its
+`README.md` lists every post. Everything in any other subdirectory of `docs/` is
 internal — repository history and specification notes — and is never published
 and never linked from a public page. Package `README.md` files are public and
 may be linked.
@@ -147,6 +148,13 @@ It **must not**:
 - **Compare itself to a previous version of itself.** Eleven→zero, first cut,
   used to be, now does. The reader is meeting this for the first time; there is
   no *before* in their world.
+
+A post in `docs/blog/` reports runs its author made, so it names the date and
+the versions, and the machine when it gives a time, and it may say what was
+tried and what came out wrong. It compares Variance Authority with other tools
+on one target and is fair to them: it runs every tool it compares, links each
+one where it is first named, and says what that tool does better. A tool nobody
+ran is not compared. The rest of this list applies to it too.
 
 It **may**: state what the thing is, how it is measured, what a number is, what
 the product refuses to conclude, and what it cannot reach — all in the present.
