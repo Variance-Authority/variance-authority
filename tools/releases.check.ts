@@ -5,6 +5,8 @@ import { documentTitle } from '../site/app/content/markdown-text';
 import { siteHref } from '../site/app/content/markdown-links';
 import { RELEASE_DOCUMENTS, RELEASE_INDEX } from '../site/app/content/release-docs';
 import { routedDocument } from '../site/app/content/routed-docs';
+import { compareVersions } from '../packages/sense/scripts/glibc.mjs';
+import { body } from './github-release.mjs';
 import { ROOT } from './markdown.js';
 import { changesBetween, entriesIn, headline, span } from './release-notes.mjs';
 
@@ -22,6 +24,8 @@ describe('the release pages', () => {
     expect(rows.map(([, version, target, gives]) => [version, target, `${version}: ${gives}`])).toEqual(
       RELEASE_DOCUMENTS.map(({ version, title }) => [version, `${version}.md`, title]),
     );
+    const listed = rows.map(([, version]) => version!);
+    expect(listed).toEqual([...listed].sort((a, b) => compareVersions(b, a)));
   });
 
   it('are served where the list links to', () => {
@@ -76,5 +80,24 @@ describe('what a release is written from', () => {
   it('names a change by its first sentence, and not by a dot inside a name', () => {
     expect(headline('`variance.config.json` is read. Then more.')).toBe('`variance.config.json` is read');
     expect(headline('A headline\nthat wraps\n\nA body.')).toBe('A headline that wraps');
+  });
+
+  it('is the body of a GitHub release: its page, its changes by kind, and the diff', () => {
+    const change = { version: '0.36.0', packages: ['cli', 'sense'] };
+    const text = body({
+      version: '0.36.0',
+      after: '0.35.0',
+      published: '2026-11-28T10:00:00.000Z',
+      changes: [
+        { ...change, kind: 'patch', commit: undefined, text: 'A fix. Its reason.' },
+        { ...change, kind: 'minor', commit: 'abc1234', text: 'A headline\n\nA body.' },
+      ],
+    });
+
+    expect(text).toContain('/blob/main/docs/releases/0.36.md)** is the short version');
+    expect(text).toContain('Published to npm on 28 November 2026.');
+    expect(text).toContain('## Minor changes\n\n- A headline (`cli`, `sense`) abc1234\n\n## Patch changes\n\n- A fix (`cli`, `sense`)\n');
+    expect(text).not.toContain('## Major changes');
+    expect(text).toContain('[0.35.0...0.36.0]');
   });
 });

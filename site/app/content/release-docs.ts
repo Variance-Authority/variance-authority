@@ -27,7 +27,7 @@ export const RELEASE_INDEX = {
   sourcePath: "docs/releases/README.md",
 } as const;
 
-/** Newest first. */
+/** In the order the index lists them, which is newest first. */
 export const RELEASE_DOCUMENTS: readonly ReleaseDocument[] = Object.entries(sources)
   .flatMap(([path, source]) => {
     const version = /\/(\d+\.\d+)\.md$/.exec(path)?.[1];
@@ -35,11 +35,10 @@ export const RELEASE_DOCUMENTS: readonly ReleaseDocument[] = Object.entries(sour
       ? [{ version, title: documentTitle(source), source, sourcePath: `docs/releases/${version}.md` }]
       : [];
   })
-  .sort((a, b) => later(b.version, a.version));
+  .sort((a, b) => row(a.version) - row(b.version));
 
-function later(a: string, b: string): number {
-  const [left, right] = [a, b].map((version) => version.split(".").map(Number));
-  return left![0]! - right![0]! || left![1]! - right![1]!;
+function row(version: string): number {
+  return index.indexOf(`](${version}.md)`);
 }
 
 export function releaseDocument(version: string): ReleaseDocument | undefined {

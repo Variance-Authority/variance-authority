@@ -13,7 +13,7 @@ The two have different readers:
 |---|---|---|
 | Reader | Somebody busy, deciding in a minute whether this release is for them | Somebody upgrading, or looking for the change that affected them |
 | Says | What they can do now that they could not do before | Every change, its packages, its commit, the diff, and a link to the page |
-| Written by | The agent | `tools/release-notes.mjs` |
+| Written by | The agent | `tools/github-release.mjs` |
 
 ## One page per minor line
 
@@ -27,8 +27,8 @@ its date, on the page and in the index, and write the day once it is published.
 If `main` moves to another version first, the page moves to that number.
 
 ```bash
-node tools/release-notes.mjs 0.36             # every change the page is chosen from
-node tools/release-notes.mjs 0.36.0 --github  # the body of the GitHub release
+node tools/release-notes.mjs 0.36     # every change the page is chosen from
+node tools/github-release.mjs 0.36.0  # the body of the GitHub release
 ```
 
 ## Choose before you write
@@ -161,7 +161,7 @@ first mention, no link to an ADR, a spec or the journal.
    create the GitHub release on the tag that exists, one for each published version:
 
    ```bash
-   node tools/release-notes.mjs 0.36.0 --github > notes.md
+   node tools/github-release.mjs 0.36.0 > notes.md
    gh release create '@variance-authority/cli@0.36.0' --verify-tag --title 0.36.0 --notes-file notes.md
    ```
 
