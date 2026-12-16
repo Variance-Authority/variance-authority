@@ -41,7 +41,7 @@ fn refuses_a_set_of_a_visit_the_case_does_not_hold() {
 fn folded(shards: &[(&[u8], &[(u32, u32)])]) -> Vec<u8> {
     let mut fold = FoldedVisits::new(1);
     for (at, (bytes, _)) in shards.iter().enumerate() {
-        fold.hold(0, (at, 0), bytes, &[Ok(0), Ok(1)]).unwrap();
+        fold.hold(0, (at, 0), bytes, &[], &[Ok(0), Ok(1)]).unwrap();
     }
     fold.share().unwrap();
     for (at, (_, crossed)) in shards.iter().enumerate() {
@@ -49,7 +49,7 @@ fn folded(shards: &[(&[u8], &[(u32, u32)])]) -> Vec<u8> {
             fold.crossed(0, (at, 0), *row, *block);
         }
     }
-    fold.finish().unwrap().remove(0)
+    fold.finish().unwrap().0.remove(0)
 }
 
 #[test]

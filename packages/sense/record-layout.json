@@ -147,6 +147,8 @@
     "times": "times.blob",
     "timesOffsets": "times.off",
     "visits": "visits.blob",
-    "visitsOffsets": "visits.off"
+    "visitsOffsets": "visits.off",
+    "endpoints": "endpoints.blob",
+    "endpointsOffsets": "endpoints.off"
   }
 }

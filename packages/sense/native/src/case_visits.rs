@@ -7,6 +7,7 @@
 //! so their visits are never joined into one: one run's last attempt is kept
 //! whole, and a region only another crossed is written as one no visit holds.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use rustc_hash::FxHashMap;
@@ -57,10 +58,11 @@ fn remapped(bytes: &[u8], rows: &[Result<u32, &str>]) -> Result<Vec<u8>, String>
     Ok([head, &case_shard::remap_lines(tail, rows)?].concat())
 }
 
-/// The visits of a fold's cases, over the shards that hold each.
+/// The visits of a fold's cases and the endpoints they asked, over the shards that hold each.
 pub(crate) struct FoldedVisits {
     kept: Vec<Vec<u8>>,
-    /// The shard and the row in it each case's visits were kept from.
+    endpoints: Vec<Vec<u8>>,
+    /// The shard and the row in it each case's visits and endpoints were kept from.
     from: Vec<Option<(usize, u32)>>,
     holdings: Vec<u32>,
     /// What a case more than one shard holds crossed, by its value.
@@ -69,16 +71,19 @@ pub(crate) struct FoldedVisits {
 
 impl FoldedVisits {
     pub(crate) fn new(cases: usize) -> Self {
-        FoldedVisits { kept: vec![Vec::new(); cases], from: vec![None; cases], holdings: vec![0; cases], shared: FxHashMap::default() }
+        FoldedVisits { kept: vec![Vec::new(); cases], endpoints: vec![Vec::new(); cases], from: vec![None; cases], holdings: vec![0; cases], shared: FxHashMap::default() }
     }
 
-    /// Case `global`'s visits as shard `at` holds them at its row `local`. Of
-    /// two that differ the lesser bytes are kept, whichever shard came first.
-    pub(crate) fn hold(&mut self, global: usize, at: (usize, u32), bytes: &[u8], rows: &[Result<u32, &str>]) -> Result<(), String> {
+    /// Case `global`'s visits and endpoints as shard `at` holds them at its row
+    /// `local`. Both are one run's, so one shard's pair is kept: the one with
+    /// the lesser visits, then the greater endpoints, whichever came first.
+    pub(crate) fn hold(&mut self, global: usize, at: (usize, u32), bytes: &[u8], endpoints: &[u8], rows: &[Result<u32, &str>]) -> Result<(), String> {
         self.holdings[global] += 1;
         let bytes = remapped(bytes, rows)?;
-        if !bytes.is_empty() && (self.kept[global].is_empty() || bytes < self.kept[global]) {
+        let held = (self.kept[global].is_empty(), &self.kept[global], Reverse(self.endpoints[global].as_slice()));
+        if (bytes.is_empty(), &bytes, Reverse(endpoints)) < held {
             self.kept[global] = bytes;
+            self.endpoints[global] = endpoints.to_vec();
             self.from[global] = Some(at);
         }
         Ok(())
@@ -104,14 +109,15 @@ impl FoldedVisits {
         *held = (*held).max(value);
     }
 
-    pub(crate) fn finish(mut self) -> Result<Vec<Vec<u8>>, String> {
+    /// Each case's visits, and its endpoints.
+    pub(crate) fn finish(mut self) -> Result<(Vec<Vec<u8>>, Vec<Vec<u8>>), String> {
         for (global, (_, crossed)) in self.shared {
             let bytes = &mut self.kept[global as usize];
             let tail = read(bytes)?.expect("a shared case keeps visits").tail;
             bytes.truncate(tail);
             bytes.extend(case_lines::encode(&crossed));
         }
-        Ok(self.kept)
+        Ok((self.kept, self.endpoints))
     }
 }
 

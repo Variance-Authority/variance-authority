@@ -40,6 +40,7 @@ import { encodeSetExecutionIndex } from '../execution-set-format.js';
 import { NO_OWNER } from '../format-layout.js';
 import { readTestCoverage, testCoverageFile, type CoverageBlock, type TestCoverage } from '../index.js';
 import { readJourneyChange } from '../journey-reading.js';
+import { endpointsIn, type Answered } from './carry-endpoints.js';
 import { visitsIn } from './carry-visits.js';
 
 const run = promisify(execFile);
@@ -215,6 +216,8 @@ export interface RunOptions {
   readonly over?: string;
   /** The cycle recorded with the cases of this run. */
   readonly storyRun?: string;
+  /** Who answered the endpoints the run's cases asked; a run given none kept no endpoints. */
+  readonly answered?: Answered;
 }
 
 /** A run of `tests` over the subject at HEAD, landed into the walk's record. */
@@ -262,7 +265,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   const sets = new CrossingSets(tests.length);
   sets.intern([]);
   const fresh = encodeSetExecutionIndex({
-    tests: tests.map((file) => ({ id: caseOf(file), file, name: 'runs' })),
+    tests: tests.map((file) => ({ id: caseOf(file), file, name: 'runs', ...endpointsIn(walk, file, options.answered) })),
     modules: [{
       file: SUBJECT,
       blocks: kept.map(({ block }) => ({

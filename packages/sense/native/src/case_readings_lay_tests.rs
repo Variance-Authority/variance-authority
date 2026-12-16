@@ -5,6 +5,12 @@ use crate::journey_columns::Column;
 /// A case index of one case and one module holding one region the case crossed,
 /// its module bounds as `bounds` spells them.
 fn index(bounds: Vec<u32>) -> Vec<u8> {
+    index_visiting(bounds, Vec::new())
+}
+
+/// As [`index`], its case's visits stored as `visits`.
+fn index_visiting(bounds: Vec<u32>, visits: Vec<u8>) -> Vec<u8> {
+    let visits_offsets = vec![0, visits.len() as u32];
     let strings = ["a.test.ts > one", "a.test.ts", "src/a.ts", "run"];
     let (mut blob, mut offsets) = (Vec::new(), vec![0]);
     for text in strings {
@@ -28,6 +34,8 @@ fn index(bounds: Vec<u32>) -> Vec<u8> {
             Column::Words("blocks.end", vec![2]),
             Column::Blob("sets.blob", sets.bytes().to_vec(), sets.offsets().to_vec()),
             Column::Words("sets.off", sets.offsets().to_vec()),
+            Column::Blob(&LAYOUT.cases.visits, visits, visits_offsets.clone()),
+            Column::Words(&LAYOUT.cases.visits_offsets, visits_offsets),
         ],
         LAYOUT.cases.format,
     )
@@ -45,6 +53,25 @@ fn reads_the_region_a_module_holds() {
 #[test]
 fn refuses_an_index_whose_modules_leave_a_region_out() {
     assert_eq!(open(&index(vec![0, 0])).err(), Some("module columns disagree".to_owned()));
+}
+
+/// The visits of the case's one region, whose value is `value`, on the one path `/`, with `sets` sets of it.
+fn visited_on(sets: u64, value: u64) -> Result<Vec<Vec<u32>>, String> {
+    let mut bytes = vec![1, 1, b'/', sets as u8];
+    for _ in 0..sets {
+        bytes.extend([1, 0]);
+    }
+    bytes.extend(crate::case_lines::encode(&[((0, 0), value)].into_iter().collect()));
+    let visited = visited::Visited::of(open(&index_visiting(vec![0, 1], bytes))?.unwrap(), "a.test.ts > one")?.unwrap();
+    let regions = visited.regions()?;
+    Ok(regions.into_iter().map(|(_, on)| on).collect())
+}
+
+#[test]
+fn refuses_a_region_on_a_set_of_visits_the_case_does_not_hold() {
+    assert_eq!(visited_on(1, 1), Ok(vec![vec![0]]));
+    assert_eq!(visited_on(1, 0), Ok(vec![vec![]]));
+    assert_eq!(visited_on(0, 1), Err("a case names a set of visits it does not hold".to_owned()));
 }
 
 /// A readings section holding each case's runs as `(count, stopped)`.

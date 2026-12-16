@@ -32,12 +32,13 @@ impl Visited {
     /// Each region the case crossed, with the visits it ran on by their place in `paths`; none where no visit holds it.
     pub(super) fn regions(&self) -> Result<Vec<(Region<'_>, Vec<u32>)>, String> {
         let regions = regions_of(&self.index, &[self.row])?.swap_remove(0);
-        Ok(regions
+        regions
             .into_iter()
             .map(|region| {
-                let on = region.value.and_then(|value| value.checked_sub(1)).and_then(|set| self.sets.get(set as usize)).cloned();
-                (region, on.unwrap_or_default())
+                let Some(set) = region.value.and_then(|value| value.checked_sub(1)) else { return Ok((region, Vec::new())) };
+                let on = self.sets.get(set as usize).ok_or("a case names a set of visits it does not hold")?.clone();
+                Ok((region, on))
             })
-            .collect())
+            .collect()
     }
 }

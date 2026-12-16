@@ -106,6 +106,15 @@ describe('the page paths of a case', () => {
   });
 });
 
+describe('the endpoints of a case', () => {
+  it('lists what the case asked, an empty list where it asked nothing, and no list where the record keeps none', () => {
+    const endpoints = [{ method: 'GET', path: '/api/cart', answer: 'mocked' as const }];
+    expect(statementsOf({ ...CASE, endpoints }, []).endpoints).toEqual(endpoints);
+    expect(statementsOf({ ...CASE, endpoints: [] }, []).endpoints).toEqual([]);
+    expect(statementsOf(CASE, [])).not.toHaveProperty('endpoints');
+  });
+});
+
 describe('declarations', () => {
   it('folds a declaration\'s branches and loops into it, counted, and keeps two declarations of one name in one file two', () => {
     const second = { ...HANDLE, startLine: 20, endLine: 24 };

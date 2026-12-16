@@ -56,7 +56,7 @@ export const branches = (options: { readonly one?: boolean; readonly top?: strin
 ].join('\n');
 
 /** Asserts `actual` equals `expected`, noting both in the walk's artifacts. */
-function check<T>(walk: Walk, name: string, actual: T, expected: T): void {
+export function check<T>(walk: Walk, name: string, actual: T, expected: T): void {
   expect(noted(walk, name, actual, expected), name).toEqual(expected);
 }
 
@@ -90,7 +90,7 @@ export async function commentThenRunElsewhere(ask: Ask): Promise<void> {
  * lines it stands at now; one a test holds only by inheritance ran on no path
  * that is known, as {@link lackedCallbackThenComment} says which are.
  */
-export async function pathsThenRunElsewhere(paths: (walk: Walk, test: string) => Promise<Paths | null>): Promise<void> {
+export async function pathsThenRunElsewhere(paths: (walk: Walk, test: string) => Promise<Paths>): Promise<void> {
   await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
     await runTests(walk, [A, B]);
     await commit(walk, effects({ note: true }), 'a comment');

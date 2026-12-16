@@ -22,10 +22,22 @@ not a route pattern. A path with nothing under it was visited, and the record
 has no code for it: the page has no collector, or left for another origin
 before its code was read. A function listed under `no page path known` ran in
 the case, and the record cannot say on which path. A retried case lists the
-paths of its last attempt, so what only an earlier attempt ran is there too. If
+paths and endpoints of the last attempt that opened a browser context, so what only an earlier attempt ran is there too. If
 a Playwright answer lists no paths, its record has none: run the spec once and
 ask again. A case of any other runner never has them. Once a story of the case
 is recorded, the answer is the story, which has no paths.
+
+After the paths come the endpoints the case's pages asked of the application's
+own origin by `fetch` or XHR, each with who answered. Use them to see what a
+test really exercises: the page got one `mocked by the test` from the test, so it
+says nothing of the handler behind it unless the test's route asked the server
+itself with `route.fetch()`, and one `answered by the server` reached it.
+`cached by the browser` asked nobody that time. `not known` is a request that
+failed, a read whose answer was not whole when the page left, or whose browser does not
+say: outside Chromium a mock is always `not known`. An API on an origin
+of its own is not listed. The list names no handler: ask `variance covering`
+which tests ran one. `asked no endpoint of its own origin` is an answer; no
+word of endpoints at all means the record kept none.
 
 It is for a close look at a few tests, never at a suite. Record one only when
 you can write the question in one line about named tests: which path does this
