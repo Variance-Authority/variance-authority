@@ -36,6 +36,11 @@ is judged, and a survivor is named with what it cannot tell apart. Each answer
 is kept under the record's cache root by what its run's record says the test
 read, and a later ask runs only the breaks whose reads changed.
 
+It starts `culprit`'s runs on other trees: the files a red run failed, under the
+caller's command, until one commit or none explains them. It reads which runs
+were green from the code forge and writes nothing there. It is not a **verdict**
+either: it says which tree a test fails on, and leaves the commit in place.
+
 ## Technology
 
 TypeScript on Node. `oxc-parser` and `oxc-resolver` for reading and resolving
@@ -61,6 +66,9 @@ an execution inside a service process.
 - `packages/sense/src/janus/extreme.ts` and `packages/cli/src/commands/proves.ts`
   — a recorded test's regions, each broken in the extreme and served under the
   command that runs it
+- `packages/cli/src/commands/culprit.ts` and `packages/sense/src/recorded-failures.ts`
+  — the files a red run failed, run again on other trees until one commit, or
+  none, explains them; what the record reached orders the commits and removes none
 
 ## Communicates with
 
@@ -69,6 +77,7 @@ an execution inside a service process.
   baseline recorded, read from its sidecar without touching an image
 - → [`report`](../report/README.md) — which subjects were not observed, and the sentence saying why
 - ← [`normalization`](../normalization/README.md) — which component a source file declares
+- ← the code forge — which runs of a branch were red and green, and the records they uploaded
 - ← [`runtime`](../runtime/README.md) — witnessed crossings, and the journeys
   that connect an execution in one process to a subject in another
 

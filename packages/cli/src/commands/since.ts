@@ -388,9 +388,9 @@ export async function movedSince(point: DiffPoint | undefined, changed: readonly
   return new Map([...read.moved].map(([file, exports]) => [named.get(file)!, exports]));
 }
 
-/** Each file the checkout renamed or copied since `commit`, by its path now, with the path `commit` held; `{ unread }` carries git's reason. */
-export async function renamedSince(commit: string, root: string): Promise<ReadonlyMap<string, string> | { readonly unread: string }> {
-  const args = [...GIT_PLAIN, 'diff', '--name-status', '-z', '-M', '-C', '--diff-filter=RC', commit];
+/** Each file the checkout, or `until`, renamed since `commit`, or copied unless `copies` is false, by its path there, with the path `commit` held; `{ unread }` carries git's reason. */
+export async function renamedSince(commit: string, root: string, { until, copies = true }: { readonly until?: string; readonly copies?: boolean } = {}): Promise<ReadonlyMap<string, string> | { readonly unread: string }> {
+  const args = [...GIT_PLAIN, 'diff', '--name-status', '-z', '-M', ...(copies ? ['-C'] : []), '--diff-filter=RC', commit, ...(until === undefined ? [] : [until])];
   const fields = await promisify(execFile)('git', args, { cwd: root, maxBuffer: 32 * 1024 * 1024 }).then(({ stdout }) => stdout.split('\0'), messageOf);
   if (typeof fields === 'string') return { unread: fields };
   const renamed = new Map<string, string>();

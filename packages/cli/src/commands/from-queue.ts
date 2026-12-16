@@ -14,13 +14,12 @@
  * tree to read.
  */
 
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { OperatorError } from '../exit.js';
 import type { Env } from '../share-lines.js';
 import { gitIn, short, spelling } from '../merge-spelling.js';
 import { gh, ghFailed, type Gh } from './gh.js';
+import { recordsOfRun } from './run-records.js';
 
 export interface QueueRequest {
   readonly root: string;
@@ -130,16 +129,11 @@ async function witnessed(asked: Asked, witness: Witness, exec: Gh): Promise<{ re
   if (id === undefined) return { none: witness.missing };
   const proof = witness.prove === undefined ? undefined : await witness.prove(id);
   if (proof !== undefined && 'none' in proof) return proof;
-  const got = await downloaded(asked, id, exec);
+  const got = await recordsOfRun({ root: asked.root, id, repo: asked.repo, pattern: asked.pattern, flag: '--from-queue' }, exec);
   if ('none' in got) return got;
   try {
-    const { cachedSuite } = await import('@variance-authority/sense/test-selection');
-    // bound: the files of the artifacts one run uploaded, downloaded into this directory alone.
-    const files = (await readdir(got.dir, { recursive: true })).map((path) => join(got.dir, path)).filter((path) => cachedSuite(path) !== undefined);
-    const refused = files.length === 0
-      ? `run ${id} kept no record in its artifacts named ${asked.pattern}`
-      : proof === undefined ? undefined : await restated(got.dir, files, id, proof, asked.commit);
-    if (refused === undefined) return proof === undefined ? got : { dir: got.dir, from: proof.from };
+    const refused = proof === undefined ? undefined : await restated(got.dir, got.files, id, proof, asked.commit);
+    if (refused === undefined) return { dir: got.dir, ...(proof === undefined ? {} : { from: proof.from }) };
     await rm(got.dir, { recursive: true, force: true });
     return { none: refused };
   } catch (error) {
@@ -171,16 +165,4 @@ async function greenRun(asked: Asked, commit: string, event: string, exec: Gh): 
   const green = runs.filter((each) => each.path === asked.path && each.status === 'completed' && each.conclusion === 'success');
   // A commit run again keeps its latest run's word.
   return green.length === 0 ? undefined : String(Math.max(...green.map((each) => each.id)));
-}
-
-/** A directory of the artifacts run `id` kept by the pattern, which the caller removes, or why there is none. */
-async function downloaded(asked: Asked, id: string, exec: Gh): Promise<{ readonly dir: string } | { readonly none: string }> {
-  const dir = await mkdtemp(join(tmpdir(), 'variance-from-queue-'));
-  try {
-    await exec(['run', 'download', id, '--repo', asked.repo, '--pattern', asked.pattern, '--dir', dir], { cwd: asked.root });
-    return { dir };
-  } catch (error) {
-    await rm(dir, { recursive: true, force: true });
-    return { none: `run ${id} kept no artifact named ${asked.pattern}: ${ghFailed(error, `gh run download ${id}`, '--from-queue')}` };
-  }
 }

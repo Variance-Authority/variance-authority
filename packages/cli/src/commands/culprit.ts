@@ -1,0 +1,49 @@
+// compass: variance-authority.reach
+/**
+ * `variance culprit`: why a run on a branch went red, as one of four verdicts.
+ *
+ * A failing file is run again on the red tree, where a pass makes it a **flake**,
+ * or an **order** failure if it fails only beside the files it ran with. It is
+ * then run on the last green tree, where a failure makes it the **environment**'s.
+ * What is left was broken by a **commit** between the two, and a bisect names it.
+ *
+ * The record orders the suspects and removes none, so a merge it did not reach
+ * is still named, and said to have escaped. Nothing is reverted.
+ */
+
+import { repositoryRoot } from '@variance-authority/sense/test-selection';
+import type { ParsedCulprit } from '../culprit-args.js';
+import { WHOLE, ranText, verdictsOf, type Answers, type Question } from '../culprit-verdict.js';
+import { EXIT_CLEAN, EXIT_REVIEW, type ExitCode } from '../exit.js';
+import type { Streams } from './configless.js';
+import { failuresOf, redRun, renamedBy } from './culprit-runs.js';
+import { openTrees, type Trees } from './culprit-trees.js';
+import { gh, type Gh } from './gh.js';
+
+/** Prints one verdict for each reason the run failed, and what it took; 1 when a failure has none. */
+export async function runCulprit(parsed: ParsedCulprit, streams: Pick<Streams, 'out' | 'err'>, { cwd = process.cwd(), exec = gh }: { readonly cwd?: string; readonly exec?: Gh } = {}): Promise<ExitCode> {
+  const root = repositoryRoot(cwd);
+  const run = await redRun(root, parsed.id, exec);
+  const failed = parsed.records === undefined ? [{ file: WHOLE, cases: [], beside: [] }] : await failuresOf(root, run, parsed.records, exec);
+  const asked = { run, failures: new Map(failed.map((failure) => [failure.file, failure])) };
+  const trees = await openTrees(root, parsed, streams.err);
+  try {
+    const rules = verdictsOf(asked);
+    let step = rules.next();
+    while (step.done !== true) step = rules.next(await answer(root, trees, step.value));
+    for (const { text } of step.value) streams.out(`${text}\n`);
+    streams.out(ranText(asked, trees.ran()));
+    return step.value.every(({ decided }) => decided) ? EXIT_CLEAN : EXIT_REVIEW;
+  } finally {
+    await trees.close();
+  }
+}
+
+function answer(root: string, trees: Trees, question: Question): Promise<Answers[keyof Answers]> {
+  switch (question.ask) {
+    case 'tally': return trees.tally(question.commit, question.file, question.runs);
+    case 'together': return trees.together(question.commit, question.files);
+    case 'runsTests': return trees.runsTests(question.commit, question.passed);
+    case 'renamed': return renamedBy(root, question.commit, question.file);
+  }
+}
