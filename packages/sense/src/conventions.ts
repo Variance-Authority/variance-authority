@@ -4,7 +4,7 @@
 
 import { rootConfig } from './test-selection/cache-layers.js';
 
-/** Each convention the addon reads, by the name a route says it was read by. */
+/** Each convention the addon reads, by the name the config turns it off by. */
 export const CONVENTIONS = ['next'] as const;
 
 /** A `conventions` value its rules refuse. */

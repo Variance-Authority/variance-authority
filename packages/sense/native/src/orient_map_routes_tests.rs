@@ -33,6 +33,7 @@ fn a_page_is_named_by_its_address_and_the_layouts_that_wrap_it() {
         "app/feed/(..)photo/page.tsx",
         "app/api/cart/route.ts",
         "app/%5Finternal/page.tsx",
+        "app/a%5Fb/page.tsx",
         "app/_lib/page.tsx",
         "app/product/card.tsx",
         "app/page.test.tsx",
@@ -47,6 +48,7 @@ fn a_page_is_named_by_its_address_and_the_layouts_that_wrap_it() {
         [
             ("/", "page", None, false, root()),
             ("/_internal", "page", None, false, root()),
+            ("/a_b", "page", None, false, root()),
             ("/about", "page", None, false, root()),
             ("/api/cart", "handler", None, false, vec![]),
             ("/docs/[[...slug]]", "page", None, false, root()),
@@ -55,10 +57,10 @@ fn a_page_is_named_by_its_address_and_the_layouts_that_wrap_it() {
             ("/product/[handle]", "page", None, false, vec!["app/layout.tsx", "app/(shop)/layout.tsx"]),
         ]
     );
-    assert_eq!((answer.routed, answer.unrouted), (8, 0));
+    assert_eq!((answer.routed, answer.unrouted), (9, 0));
     let [layout, page, card] = &answer.asked[..] else { panic!("three answers") };
     assert_eq!((layout.route.is_none(), layout.wraps, said(&layout.wrapped)), (true, 1, vec!["/product/[handle] app/(shop)/product/[handle]/page.tsx".to_owned()]));
-    assert_eq!(page.route.as_ref().map(|route| (route.address.as_str(), route.convention.as_str())), Some(("/", "next")));
+    assert_eq!(page.route.as_ref().map(|route| (route.address.as_str(), route.convention.as_str())), Some(("/", "Next.js")));
     assert_eq!((card.route.is_none(), card.wraps), (true, 0));
     assert_eq!(asked(&index, &[], &["next"]).routed, 0, "turned off by its name");
 }
@@ -84,11 +86,11 @@ fn a_page_in_a_package_without_the_framework_is_no_route_and_two_applications_ke
 
 #[test]
 fn a_path_the_convention_does_not_explain_is_listed_as_unread() {
-    let files = ["app/[...all]/more/page.tsx", "app/(..)up/page.tsx", "app/[id/page.tsx", "pages/[a]b.tsx", "app/ok/page.tsx"];
+    let files = ["app/[...all]/more/page.tsx", "app/(..)up/page.tsx", "app/[id/page.tsx", "app/a/b/c/(..)(..)(..)z/page.tsx", "pages/[a]b.tsx", "app/ok/page.tsx"];
     let (_fixture, _, index) = super::unnamed::checkout("unread", &[("package.json", NEXT)], &files);
     let answer = asked(&index, &[], &[]);
     assert_eq!(said(&answer.routes), ["/ok app/ok/page.tsx"]);
-    assert_eq!((answer.unrouted, answer.unread), (4, vec!["app/(..)up/page.tsx".to_owned(), "app/[...all]/more/page.tsx".to_owned(), "app/[id/page.tsx".to_owned(), "pages/[a]b.tsx".to_owned()]));
+    assert_eq!((answer.unrouted, answer.unread), (5, vec!["app/(..)up/page.tsx".to_owned(), "app/[...all]/more/page.tsx".to_owned(), "app/[id/page.tsx".to_owned(), "app/a/b/c/(..)(..)(..)z/page.tsx".to_owned(), "pages/[a]b.tsx".to_owned()]));
 }
 
 #[test]
@@ -99,4 +101,13 @@ fn where_entrypoints_covers_a_page_it_says_whether_the_page_starts_anything() {
     let declared = [Entrypoint { directory: String::new(), patterns: vec!["app/shown/*.tsx".to_owned()] }];
     prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &declared).unwrap().expect("an index");
     assert_eq!(said(&asked(&index, &[], &[]).routes), ["/shown app/shown/page.tsx"]);
+}
+
+#[test]
+fn a_page_in_a_folder_called_as_tests_are_is_served_and_a_file_that_says_it_is_a_test_is_not() {
+    let files = ["app/e2e/page.tsx", "app/fixtures/page.tsx", "app/api/test/route.ts", "pages/tests/q.tsx", "pages/q.test.tsx", "pages/__tests__/q.tsx"];
+    let (_fixture, _, index) = super::unnamed::checkout("folders", &[("package.json", NEXT)], &files);
+    let answer = asked(&index, &["app/e2e/page.tsx"], &[]);
+    assert_eq!(said(&answer.routes), ["/api/test app/api/test/route.ts", "/e2e app/e2e/page.tsx", "/fixtures app/fixtures/page.tsx", "/tests/q pages/tests/q.tsx"]);
+    assert_eq!(answer.asked[0].role.as_deref(), Some("test"), "the role is still the folder's");
 }

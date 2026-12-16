@@ -3159,7 +3159,6 @@
         "codeRoles": "function",
         "commonDirectory": "function",
         "conditionDefinitions": "function",
-        "conventionsOff": "function",
         "decidesResolution": "function",
         "declarationExported": "function",
         "declarationsOf": "function",

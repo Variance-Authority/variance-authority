@@ -27,7 +27,7 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
   for (const asked of answer.asked) {
     const role = asked.role ?? 'not counted by the code map';
     lines.push(`${asked.path}: ${role}${asked.roots.length === 0 ? '' : `, reached from ${asked.roots.join(', ')}`}`);
-    if (asked.route != null) lines.push(`  route ${routeOf(asked.route)}; read from the ${named(asked.route.convention)} file convention`);
+    if (asked.route != null) lines.push(`  route ${routeOf(asked.route)}; read from the ${asked.route.convention} file convention`);
     if (asked.wraps > 0) {
       const more = asked.wraps - asked.wrapped.length;
       lines.push(`  layout of ${plural(asked.wraps, 'page')}: ${asked.wrapped.map((page) => addressOf(page)).join(', ')}${more > 0 ? ` and ${more} more` : ''}`);
@@ -42,7 +42,7 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
     lines.push(...answer.roots.filter((root) => root.starts === 0).map((root) => `- ${root.name} (${root.from}): starts at no file: it matches none, or only tests`));
   }
   if (answer.routed > 0) {
-    const conventions = [...new Set(answer.routes.map((route) => named(route.convention)))].join(', ');
+    const conventions = [...new Set(answer.routes.map((route) => route.convention))].join(', ');
     lines.push('', `Routes, read from the ${conventions} file convention (\`conventions\` in the root config turns one off):`);
     lines.push(...answer.routes.map((route) => `- ${routeOf(route)}: ${route.path}${route.layouts.length === 0 ? '' : `, in ${route.layouts.join(', ')}`}`));
     const rest = answer.routed - answer.routes.length;
@@ -63,11 +63,6 @@ export function formatRoles(answer: CodeRoles, directory: string): string {
   }
   if (!answer.current) lines.push('', STALE_MAP);
   return lines.join('\n');
-}
-
-/** What a reader calls the convention the config names. */
-function named(convention: string): string {
-  return convention === 'next' ? 'Next.js' : convention;
 }
 
 function addressOf(route: CodeRoute): string {

@@ -19,20 +19,23 @@ use std::collections::BTreeMap;
 
 use napi_derive::napi;
 
+use crate::orient_map_read::ByPath;
 use crate::orient_map_roles::Role;
 use crate::orient_map_state::State;
 
-/// One framework's rule: what it is called, the packages that bring it, and
-/// the folders it reads, the first that holds a file winning.
+/// One framework's rule: the name the root config turns it off by, what a
+/// reader calls it, the packages that bring it, and the folders it reads, the
+/// first that holds a file winning.
 struct Convention {
     name: &'static str,
+    title: &'static str,
     when: &'static [&'static str],
     app: [&'static str; 2],
     pages: [&'static str; 2],
 }
 
 /// `vinext` serves the files Next.js reads, by the same rules.
-const CONVENTIONS: &[Convention] = &[Convention { name: "next", when: &["next", "vinext"], app: ["app", "src/app"], pages: ["pages", "src/pages"] }];
+const CONVENTIONS: &[Convention] = &[Convention { name: "next", title: "Next.js", when: &["next", "vinext"], app: ["app", "src/app"], pages: ["pages", "src/pages"] }];
 
 const COMPONENT: [&str; 4] = [".js", ".jsx", ".ts", ".tsx"];
 
@@ -51,7 +54,7 @@ pub struct OrientRoute {
     pub intercepts: bool,
     /// The layouts that wrap it, outermost first.
     pub layouts: Vec<String>,
-    /// The convention it was read by, as the root config turns it off.
+    /// The convention it was read by, as a reader calls it: `Next.js`.
     pub convention: String,
 }
 
@@ -98,11 +101,12 @@ fn intercepting(folder: &str) -> Option<(Option<usize>, &str)> {
     if let Some(rest) = folder.strip_prefix("(.)") {
         return Some((Some(0), rest));
     }
-    let (mut levels, mut rest) = (0, folder);
-    while let Some(next) = rest.strip_prefix("(..)") {
-        (levels, rest) = (levels + 1, next);
+    // Two levels are the most the framework has a marker for; a third stays in
+    // the segment, which then does not read.
+    if let Some(rest) = folder.strip_prefix("(..)(..)") {
+        return Some((Some(2), rest));
     }
-    (levels > 0).then_some((Some(levels), rest))
+    folder.strip_prefix("(..)").map(|rest| (Some(1), rest))
 }
 
 /// Where the App Router serves what lies in `folders`, read outermost first.
@@ -132,8 +136,8 @@ fn placed(folders: &[&str]) -> Placed {
         } else if folder.starts_with('(') {
             return Placed::Unread;
         } else {
-            // `%5F` is how a folder spells an address that starts with `_`.
-            segments.push(folder.strip_prefix("%5F").map_or_else(|| (*folder).to_owned(), |rest| format!("_{rest}")));
+            // `%5F` is how a folder spells the `_` that would make it private.
+            segments.push(folder.replace("%5F", "_"));
         }
     }
     if reads(&segments) { Placed::At { segments, slot, intercepts } } else { Placed::Unread }
@@ -150,7 +154,7 @@ fn address(segments: &[String]) -> String {
 
 /// The counted files of one package, and the convention they are read by.
 struct Reading<'a> {
-    convention: &'a str,
+    title: &'a str,
     /// The folder the convention reads, from the checkout's root, with its `/`.
     folder: String,
     /// The position of a counted file by its path.
@@ -164,7 +168,7 @@ impl Reading<'_> {
     }
 
     fn route(&self, path: &str, segments: &[String], kind: &str, layouts: Vec<String>) -> OrientRoute {
-        OrientRoute { address: address(segments), path: path.to_owned(), kind: kind.to_owned(), slot: None, intercepts: false, layouts, convention: self.convention.to_owned() }
+        OrientRoute { address: address(segments), path: path.to_owned(), kind: kind.to_owned(), slot: None, intercepts: false, layouts, convention: self.title.to_owned() }
     }
 
     fn app(&self, path: &str, into: &mut Routes) {
@@ -216,35 +220,37 @@ impl Reading<'_> {
 /// The routes of every package a convention reads, by address, then path;
 /// `off` names the conventions the root config turns off.
 ///
-/// A file read as a test is no route. Where `entrypoints` covers the file, it
-/// says what starts, so a page it does not make production is none either.
+/// A file that is surely a test is no route; a folder merely called `test` or
+/// `e2e` is part of an address. Where `entrypoints` covers the file, it says
+/// what starts, so a page it does not make production is none either.
 pub(crate) fn routes(state: &State, off: &[String]) -> Routes {
     let graph = &state.graph;
     let counted = |path: &str| graph.file_index(path).is_some();
-    let declares = |directory: &str, path: &str| directory.is_empty() || directory == "." || path.strip_prefix(directory).is_some_and(|rest| rest.starts_with('/'));
+    let by_path = ByPath::new();
+    let mut applied: Vec<Vec<&Convention>> = Vec::new();
+    for package in &state.manifests {
+        let brings = |one: &&Convention| package.depends.iter().chain(&package.develops).any(|name| one.when.contains(&name.as_str()));
+        applied.push(CONVENTIONS.iter().filter(|one| !off.iter().any(|name| name == one.name)).filter(brings).collect());
+    }
     let mut by_package: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
-    for (at, &owner) in graph.owner.iter().enumerate() {
+    for (at, &owner) in graph.owner.iter().enumerate().filter(|(_, &owner)| applied.get(owner as usize).is_some_and(|read| !read.is_empty())) {
         by_package.entry(owner).or_default().push(at);
     }
     let mut into = Routes::default();
     for (owner, files) in &by_package {
-        let Some(package) = state.manifests.get(*owner as usize) else { continue };
-        for convention in CONVENTIONS.iter().filter(|one| !off.iter().any(|name| name == one.name)) {
-            if !package.depends.iter().chain(&package.develops).any(|name| convention.when.contains(&name.as_str())) {
-                continue;
-            }
+        let package = &state.manifests[*owner as usize];
+        for convention in &applied[*owner as usize] {
             let base = if package.directory.is_empty() { String::new() } else { format!("{}/", package.directory) };
             let first = |folders: &[&str; 2]| {
                 folders.iter().map(|folder| format!("{base}{folder}/")).find(|folder| files.iter().any(|&at| graph.paths[at].starts_with(folder.as_str())))
             };
             for (folder, app) in [(first(&convention.app), true), (first(&convention.pages), false)] {
                 let Some(folder) = folder else { continue };
-                let reading = Reading { convention: convention.name, folder, counted: &counted };
+                let reading = Reading { title: convention.title, folder, counted: &counted };
                 for &at in files.iter().filter(|&&at| graph.paths[at].starts_with(reading.folder.as_str())) {
                     let path = graph.paths[at].as_str();
-                    let production = graph.roles.role[at] == Role::Production;
-                    let declared = graph.entrypoints.iter().any(|one| declares(&one.directory, path));
-                    if !production && (graph.named[at] || declared) {
+                    let starts = graph.roles.role[at] == Role::Production || !graph.entrypoints.iter().any(|one| one.covers(path));
+                    if by_path.surely(path) || !starts {
                         continue;
                     }
                     if app { reading.app(path, &mut into) } else { reading.pages(path, &mut into) }

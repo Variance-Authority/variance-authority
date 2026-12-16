@@ -166,7 +166,7 @@ export { layerMoves, type LayerCause, type LayerHeld, type LayerMoves, type Laye
 export { tierMoves, type TierCause, type TierMoves } from './tier-moves.js';
 export { declaredTiers, parseTiers, tierLabel, tierOf, TiersError, type TierPlace, type Tiers } from './tiers.js';
 export { parseTypescript, TypescriptError } from './typescript.js';
-export { conventionsOff, ConventionsError, parseConventions } from './conventions.js';
+export { ConventionsError, parseConventions } from './conventions.js';
 export { tsconfigUse, type TsconfigUse } from './typescript-use.js';
 export {
   cappedLayers,

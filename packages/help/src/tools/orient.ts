@@ -10,7 +10,7 @@
 import type { Tool } from '@variance-authority/mcp/tools';
 import { countOf, spellingOf } from '@variance-authority/mcp/tools';
 import { basename } from 'node:path';
-import { codeMapPage, codeRoles, conventionsOff, journeysAround, orientAround, recordedCases, scopeDirectory, type JourneysAsk } from '@variance-authority/sense';
+import { codeMapPage, codeRoles, journeysAround, orientAround, recordedCases, scopeDirectory, type JourneysAsk } from '@variance-authority/sense';
 import { formatCodeMapPage, noCodeMap, unfoldedCodeMap } from './code-map-format.js';
 import { formatRoles } from './roles-format.js';
 import { packWithin } from './orient-budget.js';
@@ -159,7 +159,7 @@ function journeysOf(root: string, asks: readonly JourneysAsk[]): Pick<OrientRead
 /** What each file under `folder` is for, or why no roles are kept. */
 function rolesOf(root: string, folder: string, files: readonly string[]): string {
   const from = scopeDirectory(folder);
-  const answer = codeRoles(root, { from, files, limit: ROLES_LISTED, off: conventionsOff(root) });
+  const answer = codeRoles(root, { from, files, limit: ROLES_LISTED });
   if (answer === undefined) {
     return `No roles are kept beside the source index of ${root}: \`variance index\` derives them in a checkout git lists.`;
   }

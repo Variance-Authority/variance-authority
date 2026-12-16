@@ -184,12 +184,15 @@ Router: its address with dynamic segments as the folders spell them
 it fills, whether it intercepts, and the layouts that wrap it, outermost first.
 Up to 30 are listed and the rest counted. With `--files`, a page or a handler
 names its own route and a layout names the pages under it. A page or handler
-whose path does not follow the convention is listed as not read. Where
+whose path does not follow the convention is listed as not read. A page in a
+folder called `test` or `e2e` is named, and a file whose own name says it is a
+test (`page.test.tsx`) is not. Where
 `entrypoints` covers a page, only one it makes production is a route.
 
-The address is what the folders say. A rewrite or middleware that changes it,
-`pageExtensions`, and files such as `sitemap.ts` or an icon are not read, nor
-are routes declared in code. `"conventions": { "next": false }` in the root
+The address is what the folders say, so a rewrite or middleware that changes it
+is not seen. `pageExtensions` is not read: under it a page may be missing, or a
+helper in `pages/` named as a page. Files such as `sitemap.ts` or an icon are not
+read, nor are routes declared in code. `"conventions": { "next": false }` in the root
 `variance.config.json` turns the convention off.
 
 ## `journey-map`

@@ -73,7 +73,7 @@ export interface NativeOrientRoute {
   readonly intercepts: boolean;
   /** The layouts that wrap it, outermost first. */
   readonly layouts: readonly string[];
-  /** The file convention it was read by, as the root config's `conventions` turns it off. */
+  /** The file convention it was read by, as a reader calls it: `Next.js`. */
   readonly convention: string;
 }
 

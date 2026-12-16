@@ -68,8 +68,8 @@ describe('formatRoles', () => {
   });
 
   it('names each route with its layouts and the convention it was read from, and what did not read', () => {
-    const page: CodeRoute = { address: '/search/[collection]', path: 'app/search/[collection]/page.tsx', kind: 'page', intercepts: false, layouts: ['app/layout.tsx', 'app/search/layout.tsx'], convention: 'next' };
-    const photo: CodeRoute = { address: '/photo', path: 'app/@modal/(.)photo/page.tsx', kind: 'page', slot: 'modal', intercepts: true, layouts: [], convention: 'next' };
+    const page: CodeRoute = { address: '/search/[collection]', path: 'app/search/[collection]/page.tsx', kind: 'page', intercepts: false, layouts: ['app/layout.tsx', 'app/search/layout.tsx'], convention: 'Next.js' };
+    const photo: CodeRoute = { address: '/photo', path: 'app/@modal/(.)photo/page.tsx', kind: 'page', slot: 'modal', intercepts: true, layouts: [], convention: 'Next.js' };
     const asked: CodeRoles['asked'] = [
       { path: page.path, role: 'production', roots: ['.'], route: page, wraps: 0, wrapped: [] },
       { path: 'app/search/layout.tsx', role: 'production', roots: ['.'], wraps: 3, wrapped: [page, photo] },

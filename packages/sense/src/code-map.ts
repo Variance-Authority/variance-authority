@@ -12,6 +12,7 @@
 
 import { native, nativeRefusal } from './addon.js';
 import { openWorkspace } from './checkout-texts.js';
+import { conventionsOff } from './conventions.js';
 import type {
   NativeDeclaredRoleCheck,
   NativeOrientLayers,
@@ -106,8 +107,6 @@ export interface RolesAsk {
   readonly from?: string;
   readonly files?: readonly string[];
   readonly limit: number;
-  /** The file conventions not to read routes by, as `conventionsOff` answers them. */
-  readonly off?: readonly string[];
 }
 
 /**
@@ -117,7 +116,7 @@ export interface RolesAsk {
  * git does not list, whose map is never updated and so keeps no state.
  */
 export function codeRoles(root: string, ask: RolesAsk, index: string = sourceIndexPath(root)): NativeOrientRoles | undefined {
-  return entry('orientRoles')(index, ask.from ?? null, ask.files ?? null, ask.limit, ask.off ?? null) ?? undefined;
+  return entry('orientRoles')(index, ask.from ?? null, ask.files ?? null, ask.limit, conventionsOff(root)) ?? undefined;
 }
 
 /**
