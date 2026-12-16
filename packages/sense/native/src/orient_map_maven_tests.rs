@@ -143,24 +143,25 @@ fn an_artifact_id_edited_moves_the_map_to_the_new_name() {
 
 #[test]
 fn a_pom_is_named_by_its_own_artifact_id_alone() {
-    let named = package("app/pom.xml", pom("app").as_bytes()).expect("a named module");
+    let root = std::path::Path::new("");
+    let named = package(root, "app/pom.xml", pom("app").as_bytes()).expect("a named module");
     assert_eq!((named.directory.as_str(), named.name.as_str()), ("app", "app"));
     assert!(named.depends.is_empty() && named.develops.is_empty() && named.offers.is_empty());
     // A parent's, a dependency's or a plugin's artifactId names no package.
     let inherited = format!("<project>{PARENT}<build><plugins><plugin><artifactId>x</artifactId></plugin></plugins></build></project>");
-    assert!(package("app/pom.xml", inherited.as_bytes()).is_none());
+    assert!(package(root, "app/pom.xml", inherited.as_bytes()).is_none());
     // A name the build fills in from a property is not one the file states.
-    assert!(package("app/pom.xml", b"<project><artifactId>${name}</artifactId></project>").is_none());
-    assert!(package("app/pom.xml", b"<project><artifactId>unclosed").is_none());
+    assert!(package(root, "app/pom.xml", b"<project><artifactId>${name}</artifactId></project>").is_none());
+    assert!(package(root, "app/pom.xml", b"<project><artifactId>unclosed").is_none());
     // An aggregator or a parent builds no code, so it names no package.
-    assert!(package("pom.xml", b"<project><artifactId>shop</artifactId><packaging>pom</packaging></project>").is_none());
+    assert!(package(root, "pom.xml", b"<project><artifactId>shop</artifactId><packaging>pom</packaging></project>").is_none());
     // A document type declaration does not hide the name.
-    let typed = package("app/pom.xml", b"<?xml version=\"1.0\"?>\n<!DOCTYPE project>\n<project><artifactId>app</artifactId></project>");
+    let typed = package(root, "app/pom.xml", b"<?xml version=\"1.0\"?>\n<!DOCTYPE project>\n<project><artifactId>app</artifactId></project>");
     assert_eq!(typed.map(|module| module.name), Some("app".to_owned()));
     // A comment inside the element does not cut the name, nor hide a `pom` packaging.
-    let commented = package("app/pom.xml", b"<project><artifactId>store<!-- x -->front</artifactId></project>");
+    let commented = package(root, "app/pom.xml", b"<project><artifactId>store<!-- x -->front</artifactId></project>");
     assert_eq!(commented.map(|module| module.name), Some("storefront".to_owned()));
-    assert!(package("pom.xml", b"<project><artifactId>shop</artifactId><packaging><!-- x -->pom</packaging></project>").is_none());
+    assert!(package(root, "pom.xml", b"<project><artifactId>shop</artifactId><packaging><!-- x -->pom</packaging></project>").is_none());
 }
 
 #[test]
