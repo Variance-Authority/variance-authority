@@ -10,6 +10,7 @@
 import { chip, text } from './report-html-elements.js';
 import { MARK, PAGE } from './report-html-style.js';
 import { MAP_STYLE } from './view-map-draw.js';
+import { TESTS_STYLE } from './view-tests-draw.js';
 import type { ViewMap } from './view-map.js';
 import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
@@ -26,6 +27,8 @@ export interface Carried {
     /** The record with its runs raw, gzipped. */
     readonly packed: Buffer;
   };
+  /** The cases of every recorded suite, their JSON gzipped; absent where nothing is recorded. */
+  readonly tests?: Buffer;
   /** The checkout's packages, or why there is no map of them. */
   readonly map: ViewMap;
   /** The mainline series the History tab draws; absent where none was read. */
@@ -48,13 +51,14 @@ export function viewPage(carried: Carried): string {
     '<html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     '<title>variance view</title>',
-    `<style>${PAGE}${STYLE}${MAP_STYLE}</style>`,
+    `<style>${PAGE}${STYLE}${MAP_STYLE}${TESTS_STYLE}</style>`,
     `</head><body data-suite="${text(carried.suite ?? '')}">`,
     `<header><div class="brand">${MARK}<span>variance</span></div>` +
       `<h1>view<span class="more">${record === undefined ? 'the checkout’s packages' : 'the recording, as it was written'}</span></h1><div class="chips">${chips.join('')}</div></header>`,
     '<nav class="tabs" aria-label="views"></nav>',
     '<main><p class="empty">Opening the page…</p></main>',
-    ...(record === undefined ? [] : [`<script id="recording" type="application/octet-stream">${record.packed.toString('base64')}</script>`]),
+    ...(record === undefined ? [] : [packed('recording', record.packed)]),
+    ...(carried.tests === undefined ? [] : [packed('tests', carried.tests)]),
     `<script id="map" type="application/json">${json(carried.map)}</script>`,
     ...(carried.history === undefined ? [] : [`<script id="history" type="application/json">${json(carried.history)}</script>`]),
     ...(carried.ran === undefined ? [] : [`<script id="ran" type="application/json">${json(carried.ran)}</script>`]),
@@ -62,6 +66,9 @@ export function viewPage(carried: Carried): string {
     '</body></html>',
   ].join('\n');
 }
+
+/** Gzipped bytes, inflated in the page. */
+const packed = (id: string, bytes: Buffer): string => `<script id="${id}" type="application/octet-stream">${bytes.toString('base64')}</script>`;
 
 /** JSON that no `</script` or comment opener inside it can end early. */
 const json = (value: unknown): string => JSON.stringify(value).replaceAll('<', '\\u003c');

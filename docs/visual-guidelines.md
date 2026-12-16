@@ -95,10 +95,10 @@ standing on its own. Green indicates a positive state only; it does not compete
 with the active orange path. Blue, purple, cyan and rainbow gradients are
 outside the palette.
 
-One surface carries hues beyond the eight: the Map that `variance view` draws
-colours its boxes by category, and a category needs a hue of its own. Its
-colours are flat, stand only on a box and its legend, and are never the
-only sign of a category. Orange keeps its meaning there, as the lines of the
+One surface carries hues beyond the eight: the page `variance view` writes
+colours the boxes of its Map by category and the rows of its Tests tab by suite,
+and each needs a hue of its own. The colours are flat, stand only on a box, a
+row and their legend, and are never the only sign of a category. Orange keeps its meaning there, as the lines of the
 box that is open.
 
 These eight values are declared twice, and both declarations must keep matching

@@ -18,7 +18,8 @@ const LETTER = 6.9;
 /** The most packages a search names under the box that holds them. */
 const NAMED = 12;
 
-const html = (tag: string, className: string, text = ''): HTMLElement => {
+/** An element of `className` that says `text`. */
+export const html = (tag: string, className: string, text = ''): HTMLElement => {
   const made = document.createElement(tag);
   made.className = className;
   made.textContent = text;

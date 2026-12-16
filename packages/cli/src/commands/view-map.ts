@@ -74,8 +74,8 @@ export interface Recorded {
   readonly entered: number;
 }
 
-/** `modules`' rows, all or those in `among`, gathered by the directory of `directories` nearest above each file, the rule `package_owners.rs` owns files by. */
-export function recordedBy(directories: readonly string[], modules: Table, among?: readonly number[]): ReadonlyMap<string, Recorded> {
+/** The directory of `directories` nearest above a file, the rule `package_owners.rs` owns files by. */
+export function nearestAbove(directories: readonly string[]): (file: string) => string | undefined {
   const owners = new Map(directories.map((directory) => [directory === '.' ? '' : directory, directory]));
   const above = new Map<string, string | undefined>();
   const ownerOf = (directory: string): string | undefined => {
@@ -84,11 +84,17 @@ export function recordedBy(directories: readonly string[], modules: Table, among
     above.set(directory, found);
     return found;
   };
+  return (file) => ownerOf(parentOf(file));
+}
+
+/** `modules`' rows, all or those in `among`, gathered by the directory of `directories` nearest above each file. */
+export function recordedBy(directories: readonly string[], modules: Table, among?: readonly number[]): ReadonlyMap<string, Recorded> {
+  const ownerOf = nearestAbove(directories);
   const column = (name: string) => modules.columns.find((held) => held.name === name)!;
   const [file, regions, missed] = [column('module'), column('regions'), column('regions no test entered')];
   const held = new Map<string, { rows: number[]; regions: number; entered: number }>();
   const add = (row: number): void => {
-    const owner = ownerOf(parentOf(String(file.at(row))));
+    const owner = ownerOf(String(file.at(row)));
     if (owner === undefined) return;
     let into = held.get(owner);
     if (into === undefined) held.set(owner, (into = { rows: [], regions: 0, entered: 0 }));

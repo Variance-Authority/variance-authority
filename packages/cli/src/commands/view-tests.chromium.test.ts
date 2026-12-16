@@ -1,0 +1,103 @@
+// compass: variance-authority.reach.crossings
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, type Browser, type Page } from '@playwright/test';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { viewOutput } from './view-command.js';
+import { suitesWorkspace } from './view-tests.fixture.js';
+
+/** The Tests tab of the page `variance view` writes, read from the picture in a browser. */
+
+const BROWSER_AVAILABLE = ((): boolean => {
+  try {
+    return existsSync(chromium.executablePath());
+  } catch {
+    return false;
+  }
+})();
+
+if (!BROWSER_AVAILABLE) {
+  console.warn('\npackages/cli view tests in a browser: skipped.\n  no browser — npx playwright install chromium\n');
+}
+
+let browser: Browser;
+let page: Page;
+let written: string;
+
+beforeAll(async () => {
+  if (!BROWSER_AVAILABLE) return;
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-tests-page-')));
+  written = `file://${(await viewOutput({ command: 'view', suite: 'unit' }, await suitesWorkspace())).out.trim()}`;
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+}, 60_000);
+
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await browser?.close();
+});
+
+const open = async (hash: string): Promise<void> => {
+  // Away first, so the page loads anew and no test reads the controls another left pressed.
+  await page.goto('about:blank');
+  await page.goto(written + hash);
+  await page.locator('body[data-opened="yes"]').waitFor();
+  await page.locator('.shape').first().waitFor();
+};
+const rows = (): Promise<string[]> => page.locator('.shape a.tier .tiername').allTextContents();
+const press = (name: string) => page.locator('.shape button', { hasText: name }).click();
+const widths = (): Promise<number[]> => page.locator('.shape a.tier .tierbar').evaluateAll((bars) => bars.map((bar) => Math.round(bar.getBoundingClientRect().width)));
+const listed = (): Promise<string[]> => page.locator('section.part .body .row .cell:first-child').allTextContents();
+
+describe.runIf(BROWSER_AVAILABLE)('the Tests tab in a browser', () => {
+  it('draws the cases of every suite by size, and by time when asked', async () => {
+    await open('#tests');
+    expect(await rows()).toEqual(['4 or more packages', '2–3 packages', 'one package', 'one file']);
+    expect(await page.locator('.shape .legend li').allTextContents()).toEqual(['e2e1', 'unit4']);
+    await press('time taken');
+    expect(await rows()).toEqual(['1–10 s', '0.1–1 s', '10–100 ms', 'under 10 ms']);
+    await press('code entered');
+    expect(await page.locator('dl.facts').textContent()).toBe('cases6unrun is not drawnnothing is recorded');
+  });
+
+  it('makes a row as wide as its cases, or as their time', async () => {
+    await open('#tests');
+    await press('number of cases');
+    const [widest, , , narrow] = await widths();
+    expect(narrow).toBeGreaterThan(widest!);
+    await press('total time');
+    const [slow, , , fast] = await widths();
+    expect(slow).toBeGreaterThan(fast!);
+  });
+
+  it('opens a row on its cases, the slowest first, and a case of the open record from there', async () => {
+    await open('#tests');
+    await page.locator('.shape a.tier', { hasText: 'one file' }).click();
+    await page.locator('h1.title', { hasText: 'one file' }).waitFor();
+    expect(await listed()).toEqual(['one file', 'carries no time']);
+    await page.locator('section.part a.go', { hasText: 'one file' }).click();
+    await page.locator('section.part h2', { hasText: 'Regions entered' }).waitFor();
+  });
+
+  it('lists a case of another suite without a link this page could not follow', async () => {
+    await open('#tests');
+    await page.locator('.shape a.tier', { hasText: '4 or more packages' }).click();
+    await page.locator('h1.title', { hasText: '4 or more packages' }).waitFor();
+    expect(await listed()).toEqual(['four packages']);
+    expect(await page.locator('section.part .body a.go').allTextContents()).toEqual(['@t/app']);
+  });
+
+  it('draws a package’s own cases on its page, and opens a row of them alone', async () => {
+    await open(`#package/${encodeURIComponent('@t/core')}`);
+    expect(await page.locator('.shape .legend li').allTextContents()).toEqual(['unit4']);
+    await page.locator('.shape a.tier', { hasText: '2–3 packages' }).click();
+    await page.locator('h1.title', { hasText: 'in @t/core' }).waitFor();
+    expect(await listed()).toEqual(['two packages']);
+  });
+
+  it('says what it left out', async () => {
+    await open('#tests');
+    expect(await page.locator('.shape .left').textContent()).toBe('Left out: 1 case that entered no recorded function.');
+  });
+});
