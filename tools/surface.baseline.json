@@ -2909,7 +2909,6 @@
         "AskedLine": "interface",
         "BINDING": "const",
         "CODE_EXTENSIONS": "const",
-        "CONVENTIONS": "const",
         "CapViolation": "interface",
         "CarriedSourceIndex": "interface",
         "CasesEntered": "interface",

@@ -1,5 +1,5 @@
 import { EntrypointsError, parseEntrypoints } from '@variance-authority/sense/test-selection';
-import { CONVENTIONS, ConventionsError, declaredTiers, parseConventions, parseTiers, parseTypescript, TiersError, TypescriptError, type Tiers } from '@variance-authority/sense';
+import { ConventionsError, declaredTiers, parseConventions, parseTiers, parseTypescript, TiersError, TypescriptError, type Tiers } from '@variance-authority/sense';
 import { parseGrowPolicy } from './config-grow.js';
 import { OperatorError } from './exit.js';
 import { fail, object, type ParseOptions } from './config-values.js';
@@ -26,8 +26,8 @@ export function parseDeclaredAt(root: Record<string, unknown>, options: ParseOpt
     if (root['typescript'] !== undefined) {
       parseTypescript(object(root['typescript'], 'typescript', ['tsconfig'], options), options.source);
     }
-    // Closed for the same reason, by the one list sense reads.
-    if (root['conventions'] !== undefined) parseConventions(object(root['conventions'], 'conventions', CONVENTIONS, options), options.source);
+    // Closed for the same reason.
+    if (root['conventions'] !== undefined) parseConventions(object(root['conventions'], 'conventions', ['next', 'react-router', 'tanstack-router'], options), options.source);
   } catch (error) {
     if (error instanceof ConventionsError) fail(error.field, error.said, options);
     if (error instanceof EntrypointsError) fail(error.field, error.said, options);
