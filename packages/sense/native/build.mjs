@@ -1,68 +1,24 @@
 #!/usr/bin/env node
 
 /**
- * Build the native scanner, and put it where the loader looks.
+ * Build the addon, or with `--cli` the `variance` command, and put it where the
+ * loader looks. `--target <triple>` cross-compiles one for a release.
  *
- * `cargo` produces a `cdylib` under its own name and extension; Node loads a
- * `.node`, which is the same Mach-O, ELF or PE object under a different suffix.
- * The copy is the whole build step — there is no bundler here and no generated
- * bindings.
+ * Both are artifacts of one crate. A build that is not `--published` asks Cargo
+ * for the two at once, so the second call finds its artifact compiled; outside
+ * CI that compile is incremental.
  *
- * Where the copy lands is the one decision this script makes. A platform we
- * publish for has a package under `npm/`, and the binary goes into it: that is
- * the same directory a consumer's package manager unpacks, so this checkout and
- * an install resolve the addon by the identical path and there is no
- * development-only loading path to keep working. A platform we do not publish
- * for has nowhere like that to write, so the binary goes to `dist/native/`,
- * which is the loader's second attempt and this script's only reason to have
- * one: somebody on a musl Linux who compiles gets the addon without a package
- * existing for them.
- *
- * `--target <triple>` cross-compiles, which is how the release matrix fills one
- * package per runner.
- *
- * One binary per platform, built for the floor of it: `rustc` builds
- * `aarch64-apple-darwin` for `apple-m1`, which every Apple Silicon Mac runs.
- * Narrowing that to a later core was measured and did not pay — what a newer
- * machine wants is a different number of workers, which is a runtime decision.
- *
- * `SENSE_TARGET_CPU` appends a `-C target-cpu`, which is the knob that says so
- * again when a generation lands; `scripts/tuned-cost.mjs` is what drives it.
- *
- * A missing toolchain is not a failure of the build: the TypeScript half compiles
- * without it, and a prebuilt package under `npm/` may already hold the binary.
- * What a checkout with neither cannot do is read: seeding, reading, scanning and
- * recording all need this addon, and each fails by name, quoting the loader's
- * refusal, until a toolchain or a prebuilt package provides it. A missing
- * toolchain for a target that was *asked for* is a failure, because somebody
- * asking for one wanted it.
- *
- * The same argument, one level in: a build that fails on the tree-sitter
- * grammars is retried without them rather than given up on. They are five C
- * parsers this crate did not write, compiled by whatever `cc` is here, and
- * dropping them costs five languages while the scanner —
- * git identity, the path set, the oxc parse, resolution, the journey fold —
- * still ships. A build that fails again is a build that failed.
- *
- * A host build is skipped when the binary already in place was built from the
- * compiled inputs git holds: this directory's tree and the external
- * `record-layout.json` blob compiled by Rust's `include_str!`.
- * `nativeBuildInputs` owns that identity, and a full build writes it, with the
- * glibc floor it linked against, beside the binary as `scan.node.tree`. Git owns what the directory contains;
- * nothing here hashes it again. A directory with uncommitted changes has no
- * tree id that describes it, and neither does a build narrowed by
- * `SENSE_TARGET_CPU`, `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` (which `cargo`
- * reads first), or one that lost the grammars: each of
- * those builds, and leaves no stamp. That is what lets CI restore a binary and
- * its stamp from a cache and pay nothing for a crate nobody changed, and it
- * says so when it skips.
+ * Nothing is compiled when the binary in place was built from the inputs git
+ * holds, nor when another worktree of this repository has that binary
+ * (`borrow.mjs`).
  */
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LINKER, PUBLISHED, TARGETS, hostTarget, linkedAt } from './targets.mjs';
+import { LINKER, PUBLISHED, TARGETS, hostTarget, linkedAt, linkedHere } from './targets.mjs';
+import { borrowed, holds, stampOf } from './borrow.mjs';
 import { nativeBuildInputs } from './build-inputs.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -85,8 +41,10 @@ if (at !== -1 && (asked === undefined || !(asked in TARGETS))) {
   process.exit(1);
 }
 
-// A host build lands in its own package when we publish one for this host, and
-// in `dist/native/` when we do not.
+// A host build lands in its own package under `npm/` when we publish one for this
+// host: the directory a package manager unpacks, so a checkout and an install
+// load the addon by one path. Any other host, such as a musl Linux, gets
+// `dist/native/`, the loader's second attempt.
 const host = hostTarget();
 const published = asked === undefined ? host?.package : TARGETS[asked].package;
 const into =
@@ -99,7 +57,8 @@ const stamp = join(into, `${artifact}.tree`);
  *
  * A change git has not committed to any compiled input — edited,
  * staged or untracked — means the files on disk are not that tree, so the
- * answer is nothing rather than an id that describes something else.
+ * answer is nothing rather than an id that describes something else. A build
+ * narrowed by flags, or one that lost the grammars, leaves no stamp either.
  */
 function builtFrom() {
   const inputs = nativeBuildInputs(resolve(here, '../../..'));
@@ -109,36 +68,49 @@ function builtFrom() {
 /** The glibc a build links against when its subcommand can: the target's floor. */
 const wanted = asked === undefined ? host?.glibc : TARGETS[asked].glibc;
 const tree = builtFrom();
-const identity = tree === undefined || wanted === undefined ? tree : `${tree} ${linkedAt(wanted)}`;
+/** What a build of this tree linked at `glibc`, or against this host, is stamped with. */
+const identityAt = (glibc) => tree === undefined ? undefined : `${tree} ${glibc === undefined ? linkedHere() : linkedAt(glibc)}`;
+const identity = identityAt(wanted);
+/** Every variable Cargo or this script reads that changes what the same inputs compile to. */
+const FLAGS = /^(SENSE_TARGET_CPU|(CARGO_(ENCODED_|BUILD_|TARGET_.+_))?RUSTFLAGS|CARGO_PROFILE_RELEASE_.+)$/u;
 const plain =
   asked === undefined &&
   !asPublished &&
-  (process.env['SENSE_TARGET_CPU'] ?? '') === '' &&
-  (process.env['RUSTFLAGS'] ?? '') === '' &&
-  (process.env['CARGO_ENCODED_RUSTFLAGS'] ?? '') === '';
-const stamped = existsSync(stamp) ? readFileSync(stamp, 'utf8').trim() : undefined;
-const current = plain && tree !== undefined && existsSync(join(into, artifact));
-const fresh = current && stamped === identity;
+  !Object.entries(process.env).some(([name, value]) => FLAGS.test(name) && value !== '');
+/** Whether the binary in place is the one a stamp of `inputs` was written for. */
+const current = (inputs) => plain && inputs !== undefined && holds(join(into, artifact), inputs);
 
 /**
- * `--compiles` answers whether this build would run cargo, as `true` or
+ * `--compiles` answers whether this build would run cargo in CI, as `true` or
  * `false`, and builds nothing. CI asks it before installing the linker: the
  * stamp is this script's, and a binary left on disk by an earlier lookup is
  * not one this build keeps.
  */
 if (process.argv.includes('--compiles')) {
-  process.stdout.write(`${!fresh}\n`);
+  process.stdout.write(`${!current(identity)}\n`);
   process.exit(0);
 }
 
-if (fresh) {
+const ci = (process.env['CI'] ?? '') !== '';
+
+/**
+ * End here when a binary stamped `inputs` is in place, or in another worktree.
+ * CI lays its binaries down itself, and has no other worktree to ask.
+ */
+function keep(inputs) {
+  const held = current(inputs);
+  const from = held || ci || !plain || inputs === undefined ? undefined : borrowed(resolve(here, '../../..'), into, artifact, inputs);
+  if (!held && from === undefined) return;
   if (cli) installCli();
   console.log(
-    `sense: ${artifact} at ${join(into, artifact)} was built from inputs ${identity}, ` +
-      'which is unchanged — not rebuilt',
+    held
+      ? `sense: ${artifact} at ${join(into, artifact)} was built from inputs ${inputs}, which is unchanged — not rebuilt`
+      : `sense: ${artifact} taken from ${from}, which built it from inputs ${inputs}`,
   );
   process.exit(0);
 }
+
+keep(identity);
 
 /**
  * `cargo`, from `PATH` first and from rustup's own directory second.
@@ -147,6 +119,8 @@ if (fresh) {
  * `~/.cargo/env` needs, and the first is what a CI runner with rustup already
  * on `PATH` has — including Windows, where `HOME` is not the variable holding
  * the home directory and the constructed path is not one.
+ *
+ * Without one, a host build is skipped: a prebuilt package may hold the binary.
  */
 const cargo = [process.env['CARGO'], 'cargo', join(process.env['HOME'] ?? '', '.cargo', 'bin', 'cargo')]
   .filter((candidate) => candidate !== undefined && candidate !== '')
@@ -172,24 +146,18 @@ if (cargo === undefined) {
  * machines than the one we publish, and nothing would say so until a `dlopen`.
  * So is a host build without it in CI, which loads and tests the binary we
  * publish. Elsewhere it links against this machine's glibc, says so, and
- * stamps the bare tree, which a floored build never takes for its own.
+ * stamps this host's, which no other glibc's build takes for its own.
  */
 const linkable =
   wanted === undefined || spawnSync(cargo, ['zigbuild', '--help'], { stdio: 'ignore' }).status === 0;
-if (!linkable && (asked !== undefined || (process.env['CI'] ?? '') !== '')) {
+if (!linkable && (asked !== undefined || ci)) {
   console.error(
     `sense: ${asked ?? host.triple} links against glibc ${wanted} through \`cargo zigbuild\`, which is not installed`,
   );
   process.exit(1);
 }
-if (!linkable && current && stamped === tree) {
-  console.log(
-    `sense: native scanner at ${join(into, 'scan.node')} was built from inputs ${tree} ` +
-      "on this machine's glibc, which is unchanged — not rebuilt",
-  );
-  process.exit(0);
-}
 if (!linkable) {
+  keep(identityAt(undefined));
   console.error(
     `sense: no \`cargo zigbuild\`, so this scanner links against this machine's glibc, not the ${wanted} floor we publish`,
   );
@@ -219,7 +187,7 @@ if (!pinned) {
   console.error(
     `sense: linking with cargo-zigbuild ${installed[0]} and zig ${installed[1]}, not the pinned ${LINKER.zigbuild} and ${LINKER.zig}`,
   );
-  if ((process.env['CI'] ?? '') !== '') process.exit(1);
+  if (ci) process.exit(1);
 }
 const target = asked ?? (floor === undefined ? undefined : host.triple);
 const subcommand = floor === undefined ? 'build' : 'zigbuild';
@@ -230,12 +198,39 @@ if (target === undefined && HOST_ARTIFACT === undefined) {
   process.exit(0);
 }
 
+/** What Cargo is asked for: both artifacts, so that one compile of the crate serves both, or the published one alone. */
+const ARTIFACTS = !asPublished
+  ? ['--lib', '--bin', 'variance']
+  : cli
+    ? ['--bin', 'variance', '--features', 'published-cli']
+    : ['--lib'];
+
+/**
+ * Where Cargo writes. It names an artifact the same whatever it was compiled
+ * with, so another build in this checkout could replace ours between Cargo's
+ * exit and the copy, and it does not link again for a changed libc or zig. Only
+ * builds that would be stamped alike share a directory; CI makes one per job.
+ */
+const output = join(
+  here,
+  'target',
+  ...(!plain || !pinned
+    ? ['custom']
+    : ci || process.platform !== 'linux'
+      ? []
+      : [(floor === undefined ? linkedHere() : linkedAt(floor)).replaceAll(' ', '-')]),
+);
+
+/** CI starts with none of this crate's earlier compile, so it would only write the state an incremental build reads. */
+const profile = ci || asPublished ? {} : { CARGO_INCREMENTAL: '1' };
+
 /**
  * One `cargo build --release`, optionally narrowed to a microarchitecture.
  *
  * A `target-cpu` changes the code for every crate in the graph, so cargo treats
  * it as a different build and the two do not share artifacts. That is what a
- * measurement of one costs: a full build, not a relink.
+ * measurement of one costs: a full build, not a relink. `SENSE_TARGET_CPU`
+ * asks for one, and `scripts/tuned-cost.mjs` drives it.
  */
 function build(cpu, extra = []) {
   const flags = [process.env['RUSTFLAGS'] ?? '', cpu === undefined ? '' : `-C target-cpu=${cpu}`]
@@ -243,8 +238,8 @@ function build(cpu, extra = []) {
     .join(' ');
   const run = spawnSync(
     cargo,
-    [subcommand, '--release', ...(triple === undefined ? [] : ['--target', triple]), ...extra],
-    { cwd: here, stdio: 'inherit', env: { ...process.env, ...(asPublished ? PUBLISHED : {}), ...(flags === '' ? {} : { RUSTFLAGS: flags }) } },
+    [subcommand, '--release', '--target-dir', output, ...ARTIFACTS, ...(triple === undefined ? [] : ['--target', triple]), ...extra],
+    { cwd: here, stdio: 'inherit', env: { ...profile, ...process.env, CARGO_BUILD_TARGET: undefined, ...(asPublished ? PUBLISHED : {}), ...(flags === '' ? {} : { RUSTFLAGS: flags }) } },
   );
 
   return run.status ?? 1;
@@ -284,6 +279,29 @@ function buildScanner(cpu) {
   return false;
 }
 
+/**
+ * Lay `compiled` down, and answer how to stamp it with what it was built from.
+ *
+ * Copied beside and renamed over, never written in place: macOS keeps the code
+ * signature of a binary it has loaded by inode, and a process that loads a
+ * Mach-O rewritten under the same inode is killed at `require`.
+ *
+ * The stamp names the bytes as well as the inputs, so one left beside a binary
+ * that replaced them is no claim about it. Git is asked again: an edit or a
+ * checkout during the compile may be in the binary.
+ */
+function place(compiled) {
+  mkdirSync(into, { recursive: true });
+  const staging = join(into, `${artifact}.${process.pid}`);
+  copyFileSync(compiled, staging);
+  const claim = plain && pinned && tree !== undefined ? stampOf(staging, identityAt(floor)) : undefined;
+  rmSync(stamp, { force: true });
+  renameSync(staging, join(into, artifact));
+  return () => {
+    if (claim !== undefined && builtFrom() === tree) writeFileSync(stamp, `${claim}\n`);
+  };
+}
+
 function installCli() {
   const installed = join(here, '..', '..', 'cli', 'dist');
   const staging = join(installed, `variance.${process.pid}`);
@@ -294,44 +312,29 @@ function installCli() {
 }
 
 if (cli) {
-  rmSync(stamp, { force: true });
-  const status = build(undefined, ['--locked', '--bin', 'variance', '--features', 'standalone-cli']);
+  const status = build(undefined, ['--locked']);
   if (status !== 0) process.exit(status);
 
   const executable = (target === undefined ? process.platform === 'win32' : target.includes('-windows-'))
     ? 'variance.exe'
     : 'variance';
-  const compiled = join(here, 'target', ...(target === undefined ? [] : [target]), 'release', executable);
-  mkdirSync(into, { recursive: true });
-  const staging = join(into, `${artifact}.${process.pid}`);
-  copyFileSync(compiled, staging);
-  renameSync(staging, join(into, artifact));
-  if (plain && identity !== undefined) writeFileSync(stamp, `${identity}\n`);
+  const compiled = join(output, ...(target === undefined ? [] : [target]), 'release', executable);
+  place(compiled)();
   if (asked === undefined) installCli();
   console.log(`variance: native CLI at ${join(into, artifact)}`);
   process.exit(0);
 }
 
-// Removed before building, so a build that fails or narrows leaves no claim
-// about what the binary in place was built from.
-rmSync(stamp, { force: true });
 const full = buildScanner(process.env['SENSE_TARGET_CPU']);
 
 const from = join(
-  here,
-  'target',
+  output,
   ...(target === undefined ? [] : [target]),
   'release',
   target === undefined ? HOST_ARTIFACT : TARGETS[target].artifact,
 );
 
-mkdirSync(into, { recursive: true });
-// Copied beside and renamed over, never written in place: macOS keeps the code
-// signature of a binary it has loaded by inode, and a process that loads a
-// Mach-O rewritten under the same inode is killed at `require`.
-const staging = join(into, `scan.node.${process.pid}`);
-copyFileSync(from, staging);
-renameSync(staging, join(into, 'scan.node'));
+const vouch = place(from);
 
 if (!existsSync(join(into, 'scan.node'))) process.exit(1);
 // The refusal `prepack` makes at publish, made where the binary was built, so a
@@ -341,5 +344,5 @@ if (floor !== undefined) {
   const checked = spawnSync(process.execPath, [verify, into, 'scan.node'], { stdio: 'inherit' });
   if (checked.status !== 0) process.exit(checked.status ?? 1);
 }
-if (plain && full && pinned && tree !== undefined) writeFileSync(stamp, `${floor === undefined ? tree : identity}\n`);
+if (full) vouch();
 console.log(`sense: native scanner at ${join(into, 'scan.node')}`);

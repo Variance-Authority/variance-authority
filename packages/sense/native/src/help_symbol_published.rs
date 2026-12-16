@@ -95,7 +95,6 @@ pub(crate) fn published_declarations<'a>(keys: &Keys<'a>, name: &str, package: &
 pub(crate) type Published<'a> = (Vec<Entry<'a>>, &'a str);
 
 /// The declarations the entries `entries` publish `name` from, by file, with who imports each: `None` where one is published or bound under another name, whose imports are read under every name of its key.
-#[cfg_attr(not(feature = "standalone-cli"), allow(dead_code))]
 pub(crate) fn published_imports<'a>(owners: &crate::package_owners::Ownership, layers: &[Layer], name: &str, entries: Vec<Entry<'a>>, exports: &[Export<'a>]) -> Option<(Vec<Published<'a>>, Importers)> {
     if entries.iter().any(|entry| entry.declared != name || entry.name != name) {
         return None;

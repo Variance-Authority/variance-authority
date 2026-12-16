@@ -31,7 +31,7 @@ use std::sync::Arc;
 use crate::orient_map_signals::signals;
 use crate::orient_map_tree::tree;
 
-pub(crate) const FORMAT: u32 = 15;
+pub(crate) const FORMAT: u32 = 16;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
@@ -289,7 +289,6 @@ pub(crate) fn carried_declaring(tree: &GitTree, root: &str, index: &str, entrypo
     prepare(root, index, Some(Listed::from(tree)), false, false, Tsconfig::Auto, entrypoints)
 }
 
-#[cfg(feature = "standalone-cli")]
 pub(crate) fn prepare_listed(tree: &GitTree, root: &str, index: &str, workspaces: bool, tsconfig: Tsconfig, entrypoints: &[Entrypoint]) -> napi::Result<Option<OrientMapPrepared>> {
     prepare(root, index, Some(Listed::from(tree)), false, workspaces, tsconfig, entrypoints)
 }

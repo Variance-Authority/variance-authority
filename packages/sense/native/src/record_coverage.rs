@@ -119,7 +119,6 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Record, String> {
 }
 
 /// Decode the coverage columns from an open snapshot, leaving its case parts on disk.
-#[cfg(feature = "standalone-cli")]
 pub(crate) fn from_file(file: &mut crate::journey_columns::FileFrame) -> Result<Option<Coverage>, String> {
     let layout = &LAYOUT.coverage;
     readable(file.version)?;

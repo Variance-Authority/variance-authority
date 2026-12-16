@@ -157,8 +157,11 @@ cuts, not the scope of the source query.
 ### `orient --roles <folder>`
 
 Each counted file under the folder (`.` for all) has one role. **Production**
-is what a root reaches. **Test** is a test by its path; a pattern in
-`entrypoints` that matches one leaves it a test. **Support** is what tests reach
+is what a root reaches. **Test** is a test by its path. A file a pattern in
+`entrypoints` matches is production, even in a folder called `e2e` or `test`,
+unless its own name says test (`page.test.tsx`, `playwright-auth.ts`) or a
+folder test tools own by name holds it (`__tests__`, `__mocks__`,
+`__fixtures__`, `__jest__`, `__stories__`, `.storybook`). **Support** is what tests reach
 and no root does. A **loose end** is what neither reaches. A root is declared,
 never guessed from a framework: a package manifest's entries (`manifest`), a
 pattern in the root config's `entrypoints` (`config`), or, in a package whose
