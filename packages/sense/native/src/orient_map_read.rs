@@ -69,8 +69,17 @@ pub(crate) struct Read {
     pub undeclared: Vec<bool>,
 }
 
+/// The folders test tools own by name: what they hold is the tests' side
+/// whatever it is called, as Jest runs every script under `__tests__`.
+macro_rules! tool_folders {
+    () => {
+        r"__tests?__|__mocks__|__fixtures?__|__jest__|__stories__|\.storybook"
+    };
+}
+const TEST_TOOL_FOLDER: &str = concat!(r"(?i)(^|/)(", tool_folders!(), ")/");
+
 /// What a path says of a file: a test, its fixtures, or the harness's config.
-const TEST_BY_PATH: &str = r"(?i)\.(test|spec|stories|story|examples)\.[cm]?[jt]sx?$|(^|/)(__tests?__|__mocks__|__fixtures?__|__jest__|__stories__|\.storybook|fixtures|test|tests|test_helpers?|e2e|test-cases|[^/]*\.test)/|(^|/)[^/]*\.config\.[cm]?[jt]s$|(^|/)(vitest|jest|karma|playwright)[._-][^/]*$|(^|/)(setup[._-]?tests?|tests?[._-]?setup)\.[cm]?[jt]sx?$";
+const TEST_BY_PATH: &str = concat!(r"(?i)\.(test|spec|stories|story|examples)\.[cm]?[jt]sx?$|(^|/)(", tool_folders!(), r"|fixtures|test|tests|test_helpers?|e2e|test-cases|[^/]*\.test)/|(^|/)[^/]*\.config\.[cm]?[jt]s$|(^|/)(vitest|jest|karma|playwright)[._-][^/]*$|(^|/)(setup[._-]?tests?|tests?[._-]?setup)\.[cm]?[jt]sx?$");
 /// A `storybook/` directory inside a package holds its stories' decorators and
 /// mocks, as Kibana's plugins keep them; read against the path inside the
 /// package, so a package that is itself named `storybook` is not its own
@@ -79,9 +88,6 @@ const STORIES_INSIDE: &str = r"(?i)(^|/)storybook/";
 // TODO: a setup file is the runner's to name (`setupFiles`); the path is the
 // fallback until the runner's configuration is read here, and nothing imports
 // a setup file, so without it the file would read as a shipped entry.
-
-/// The folders test tools own by name: what they hold is the tests' side whatever it is called.
-const TEST_TOOL_FOLDER: &str = r"(?i)(^|/)(__tests?__|__mocks__|__fixtures?__|__jest__|__stories__|\.storybook)/";
 
 /// What a path alone says of a file or a package: the tests' side by its path.
 pub(crate) struct ByPath {

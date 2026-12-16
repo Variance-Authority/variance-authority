@@ -139,6 +139,6 @@ fn a_declared_page_in_a_folder_named_like_a_test_folder_is_production() {
 
 #[test]
 fn a_declared_file_whose_own_name_or_test_tools_folder_says_test_stays_a_test() {
-    let paths = ["app/.storybook/preview.tsx", "app/__mocks__/api.ts", "app/__tests__/render.tsx", "app/e2e/page.test.tsx", "app/page.test.tsx", "app/vitest.config.ts"];
-    assert_eq!(by_path(&paths, &["app/**"]), [Role::Test; 6]);
+    let paths = ["app/.storybook/preview.tsx", "app/__fixtures__/cart.ts", "app/__jest__/env.ts", "app/__mocks__/api.ts", "app/__stories__/Cart.tsx", "app/__tests__/render.tsx", "app/e2e/page.test.tsx", "app/page.test.tsx", "app/vitest.config.ts"];
+    assert_eq!(by_path(&paths, &["app/**"]), [Role::Test; 9]);
 }
