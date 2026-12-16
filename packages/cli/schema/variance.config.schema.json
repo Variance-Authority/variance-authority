@@ -189,6 +189,38 @@
       },
       "description": "Where each part of the repository starts, by its directory spelled from the repository root. Each pattern is relative to that directory: `*` matches within one path segment and `**` any number of segments. `variance coverage --from <dir>` counts the files these entry points import, followed through every import. The code map starts production from them as well as from each package's manifest, so `variance ask orient --roles` reads a file they reach as production, not a loose end. Read only from the variance.config.json at the repository root."
     },
+    "grow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "slices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["glob", "colour"],
+            "additionalProperties": false,
+            "properties": {
+              "glob": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A file or directory pattern relative to the repository root. `*` matches within one path segment, and `**` can match across segments."
+              },
+              "colour": {
+                "enum": ["critical", "standard", "flexible"],
+                "description": "How matching scopes appear in `variance grow --target`. Critical scopes come before standard scopes. Flexible scopes keep their grades and are omitted from the below-target list."
+              }
+            }
+          },
+          "description": "Ordered colours by repository-relative glob. A rule for a directory applies below it. The last matching rule wins."
+        },
+        "support": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Repository-relative globs for test support files to grade."
+        }
+      },
+      "description": "Which scopes owe a step below their grade target. Read only from the repository root."
+    },
     "tiers": {
       "type": "array",
       "minItems": 1,

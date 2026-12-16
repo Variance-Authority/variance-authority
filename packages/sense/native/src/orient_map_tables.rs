@@ -50,7 +50,7 @@ pub(crate) struct Context<'c> {
 impl Context<'_> {
     /// The counted file at `path`.
     pub(crate) fn counted(&self, path: &str) -> Option<usize> {
-        self.paths.binary_search_by(|probe| crate::order::code_unit(probe, path)).ok()
+        crate::order::index_of(self.paths, path)
     }
 
     /// Any path's package, tracked or not: its nearest named directory.

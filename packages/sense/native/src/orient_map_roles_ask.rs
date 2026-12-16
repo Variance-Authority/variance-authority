@@ -94,7 +94,7 @@ fn importers(index: &str, paths: &[String], shown: &[usize]) -> napi::Result<Vec
             let mut by: Vec<String> = crate::chain_lookup::importers(&layers, &paths[at])
                 .into_iter()
                 .map(|(file, _)| file)
-                .filter(|file| paths.binary_search_by(|probe| crate::order::code_unit(probe, file)).is_ok())
+                .filter(|file| crate::order::index_of(paths, file).is_some())
                 .map(str::to_owned)
                 .collect();
             by.sort_by(|a, b| crate::order::code_unit(a, b));
@@ -151,9 +151,9 @@ pub fn orient_roles(index: String, from: Option<String>, files: Option<Vec<Strin
     let asked = files
         .unwrap_or_default()
         .into_iter()
-        .map(|path| match graph.paths.binary_search_by(|probe| crate::order::code_unit(probe, &path)) {
-            Ok(at) => OrientFileRole { role: Some(roles.role[at].word().to_owned()), roots: roles.reach[at].iter().map(|&root| name(root as usize)).collect(), path },
-            Err(_) => OrientFileRole { path, role: None, roots: Vec::new() },
+        .map(|path| match graph.file_index(&path) {
+            Some(at) => OrientFileRole { role: Some(roles.role[at].word().to_owned()), roots: roles.reach[at].iter().map(|&root| name(root as usize)).collect(), path },
+            None => OrientFileRole { path, role: None, roots: Vec::new() },
         })
         .collect();
     Ok(Some(OrientRoles {
