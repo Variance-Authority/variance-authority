@@ -118,14 +118,14 @@ function caseStem(file: string, name: string, project?: string): string {
 }
 
 /**
- * What a reading's file name, `<stem>.<written>-<pid>-<n>[.<label>].story`,
- * says: its case, when it was written, and the label it was given.
+ * A reading's file name, `<stem>.<written>-<pid>-<n>[~<cycle>][.<label>].story`.
  */
 interface ReadingName {
   readonly stem: string;
   /** Milliseconds since the epoch; absent on a story written before readings were kept. */
   readonly written?: number;
   readonly label?: string;
+  readonly storyRun?: string;
 }
 
 /** A reading's file name read back, or `undefined` for a name no writer gives. */
@@ -133,9 +133,30 @@ function readingOf(fileName: string): ReadingName | undefined {
   const parts = fileName.split('.');
   if (parts.at(-1) !== 'story' || !/^[0-9a-f]{32}$/u.test(parts[0]!)) return undefined;
   if (parts.length === 2) return { stem: parts[0]! };
-  const written = Number(parts[1]!.split('-')[0]);
+  const [stamp, storyRun] = parts[1]!.split('~');
+  const written = Number(stamp!.split('-')[0]);
   if (!Number.isFinite(written) || parts.length > 4) return undefined;
-  return { stem: parts[0]!, written, ...(parts.length === 4 ? { label: parts[2]! } : {}) };
+  return { stem: parts[0]!, written, ...(parts.length === 4 ? { label: parts[2]! } : {}), ...(storyRun ? { storyRun } : {}) };
+}
+
+interface ReadingFile {
+  readonly name: string;
+  readonly reading: ReadingName;
+}
+
+/** Readings grouped by their exact case stem. A writer asks for its own case alone. */
+function readingGroups(names: readonly string[], stem?: string): ReadonlyMap<string, ReadingFile[]> {
+  const groups = new Map<string, ReadingFile[]>();
+  for (const name of names) {
+    if (stem !== undefined && !name.startsWith(stem)) continue;
+    const reading = readingOf(name);
+    if (reading === undefined) continue;
+    const group = groups.get(reading.stem);
+    const file = { name, reading };
+    if (group === undefined) groups.set(reading.stem, [file]);
+    else group.push(file);
+  }
+  return groups;
 }
 
 /**
@@ -246,10 +267,12 @@ function storyHeader(file: string): {
  *
  * @param label What the run called its readings, as `VARIANCE_AUTHORITY_STORY`
  * says it in the realm the case runs in.
+ * @param storyRun The cycle the collector opened in, when the recording names one.
  */
 function storyWriter(
   directory: string,
   label: string | undefined = labelOf(process.env.VARIANCE_AUTHORITY_STORY),
+  storyRun?: string,
 ): (key: string, bytes: Uint8Array) => void {
   const { fs, path } = builtins();
   let written = 0;
@@ -258,19 +281,16 @@ function storyWriter(
     const stem = caseStem(file, name, project);
     fs.mkdirSync(directory, { recursive: true });
     written += 1;
-    const reading = `${stem}.${Date.now()}-${process.pid}-${written}${label === undefined ? '' : `.${label}`}.story`;
+    const reading = `${stem}.${Date.now()}-${process.pid}-${written}${storyRun === undefined ? '' : `~${storyRun}`}${label === undefined ? '' : `.${label}`}.story`;
     fs.writeFileSync(path.join(directory, reading), bytes);
-    const kept: { name: string; written: number }[] = [];
-    for (const each of fs.readdirSync(directory)) {
-      const read = readingOf(each);
-      if (read?.stem === stem) kept.push({ name: each, written: read.written ?? 0 });
-    }
+    const kept = readingGroups(fs.readdirSync(directory), stem).get(stem);
+    if (kept === undefined || kept.length <= READINGS) return;
     // FIXME: a copy of core's `codeUnitOrder`, reversed. Jest's sandbox loads
     // this file untransformed, and core's `./segment` has no CommonJS build to
     // require; once it has one, the tie is `codeUnitOrder(right.name, left.name)`.
-    kept.sort((left, right) => right.written - left.written || (left.name < right.name ? 1 : -1));
-    for (const { name: old } of kept.slice(READINGS)) fs.rmSync(path.join(directory, old), { force: true });
+    kept.sort((left, right) => (right.reading.written ?? 0) - (left.reading.written ?? 0) || (left.name < right.name ? 1 : -1));
+    for (let at = READINGS; at < kept.length; at += 1) fs.rmSync(path.join(directory, kept[at]!.name), { force: true });
   };
 }
 
-export = { caseStem, readingOf, labelOf, storyWriter, encodeStory, decodeStory, storyHeader, rowAt, EVALUATING, READINGS };
+export = { caseStem, readingOf, readingGroups, labelOf, storyWriter, encodeStory, decodeStory, storyHeader, rowAt, EVALUATING, READINGS };

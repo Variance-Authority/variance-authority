@@ -92,7 +92,7 @@ export interface NativeJourneysRegion extends NativeJourneysBlock {
 
 export interface NativeJourneysFlow {
   readonly cases: number;
-  /** In the order the flow reached them; `null` for files no named manifest sits above. */
+  /** In the order the flow reached them; `null` for files no package holds. */
   readonly packages: readonly (string | null)[];
   readonly exampleFile: string;
   readonly exampleName: string;
@@ -100,7 +100,7 @@ export interface NativeJourneysFlow {
 
 /** The package flows through the asked file's package: each case's test file's package, then the packages its placed calls reach, in order. */
 export interface NativeJourneysFlows {
-  /** The asked file's package; absent when no named manifest sits above it. */
+  /** The asked file's package; absent when no package holds it. */
   readonly package?: string | null;
   /** Cases that entered a function of the package, as the recording has it. */
   readonly through: number;

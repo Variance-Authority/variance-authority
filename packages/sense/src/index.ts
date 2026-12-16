@@ -105,7 +105,7 @@ export {
 } from './questions-store-files.js';
 export { SOURCE_INDEX_VERSION } from './source-index-format.js';
 
-export { firstParentChanges, firstParentChangesBetween, type CommitChange, type CommitChanges } from './commit-changes.js';
+export { firstParentChanges, firstParentChangesBetween, recentFixes, type CommitChange, type CommitChanges } from './commit-changes.js';
 export { landedChanges, unheldBy, type LandedChanges, type LandedCut, type LandedRegion, type LandedRemoval, type LandedUnpaired } from './landed-changes.js';
 export { DIFF_UNDECORATED, GIT_PLAIN, gitRead } from './git-plain.js';
 export { newFileDiff, newFileShown } from './new-file-diff.js';
@@ -166,6 +166,7 @@ export { layerMoves, type LayerCause, type LayerHeld, type LayerMoves, type Laye
 export { tierMoves, type TierCause, type TierMoves } from './tier-moves.js';
 export { declaredTiers, parseTiers, tierLabel, tierOf, TiersError, type TierPlace, type Tiers } from './tiers.js';
 export { parseTypescript, TypescriptError } from './typescript.js';
+export { ConventionsError, parseConventions } from './conventions.js';
 export { tsconfigUse, type TsconfigUse } from './typescript-use.js';
 export {
   cappedLayers,
@@ -208,7 +209,7 @@ export {
   type NativeDeclaredRoleFinding as DeclaredRoleFinding,
   type NativeOrientShipped as ShippedFiles,
 } from './native-orient.js';
-export type { NativeOrientRole as CodeRole, NativeOrientRoles as CodeRoles, NativeOrientRoot as CodeRoot } from './native-orient-roles.js';
+export type { NativeOrientRole as CodeRole, NativeOrientRoles as CodeRoles, NativeOrientRoute as CodeRoute, NativeOrientRoot as CodeRoot } from './native-orient-roles.js';
 export { loadedUnprobed, modulePath } from './module-path.js';
 export { checkoutListing, checkoutPath, commonDirectory, existedAt, existingAt, filesNamed, type CheckoutListing, type CheckoutPath } from './checkout-path.js';
 export { passedAt, type PassedAt } from './passed-at.js';

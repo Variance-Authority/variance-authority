@@ -20,7 +20,7 @@ export const at = (path: string) => `packages/playwright-test/test/fixtures/stor
 // decoder; sense publishes none, so this requires the one it builds.
 export const stories = createRequire(import.meta.url)(resolve(repository, 'packages/sense/dist/story/format.cjs')) as {
   decodeStory(bytes: Uint8Array): {
-    file: string; name: string; stopped?: boolean; rows: [string, number][]; visits: Int32Array; notes: [number, string][]; lines: [number, number, number, 1?][];
+    file: string; name: string; stopped?: boolean; lost?: boolean; rows: [string, number][]; visits: Int32Array; notes: [number, string][]; lines: [number, number, number, 1?][];
   };
 };
 

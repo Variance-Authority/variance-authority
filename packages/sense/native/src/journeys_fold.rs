@@ -77,7 +77,7 @@ pub(crate) fn fold(record: &Record, walked: &[Walked], package: &[u32]) -> Folde
 
 /// How many cases entered a function of each file and of each package, as the
 /// recording has it: a case the walk placed nothing for still ran what it ran.
-/// Per package, the one no named manifest sits above last.
+/// Per package, the one no package holds last.
 pub(crate) fn entered(record: &Record, package: &[u32], packages: usize) -> (Vec<(u32, u32)>, Vec<u32>) {
     let mut files: HashMap<u32, u32> = HashMap::new();
     let mut through = vec![0u32; packages + 1];

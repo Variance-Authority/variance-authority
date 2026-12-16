@@ -393,9 +393,9 @@ function createEngine(
   };
 
   // The `loads` mark, one call: the module's own region, logged as the header's last statement logs it.
-  const loaded = (id: ModuleId): void => {
+  const loaded = (id: ModuleId, count = 1): void => {
     if (scoped) sync();
-    const { s: flags, b: base } = register(id, 1);
+    const { s: flags, b: base } = register(id, count);
     if ((flags[0]! & 2) === 0) { flags[0] = flags[0]! | 2; push(base | EVALUATING); }
   };
   // A cut test reached `line`: what the bucket logs from here on is charged to it.

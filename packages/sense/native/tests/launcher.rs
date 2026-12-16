@@ -2,7 +2,6 @@
 
 // compass: variance-authority.report.agent-surface
 
-#![cfg(feature = "standalone-cli")]
 
 use std::fs;
 use std::process::Command;

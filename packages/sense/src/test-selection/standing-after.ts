@@ -61,7 +61,10 @@ export function standingAfter(
   if (start !== undefined && !stands.has(start)) stands.set(start, { commit: held.over!, files: [], assumed: true });
   // A test a landing finished stood at `base`, with that landing's time, install
   // and texts. A seeded record's landings are its base's, as they are.
-  for (const landing of held.landings) stand({ commit: base, files: [], ...ranOn(landing), ...landedOf(landing) }, landing.files, landing);
+  for (const landing of held.landings) {
+    const { storyRun } = landing;
+    stand({ commit: base, files: [], ...ranOn(landing), ...landedOf(landing), ...(storyRun === undefined ? {} : { storyRun }) }, landing.files, landing);
+  }
   const grouped = new Map<string, string[]>();
   for (const test of unobserved) {
     const at = listed.get(test) ?? start;
@@ -85,12 +88,13 @@ export function standingAfter(
  * a stand is compared from what its tests ran on at every select, and two runs
  * at one commit are two stands: one run's time is never another's.
  */
-export function standKey(stand: Pick<StandingEntry, 'commit' | 'assumed' | 'installed' | 'texts' | 'first' | 'latest' | 'machine'>): string {
+export function standKey(stand: Pick<StandingEntry, 'commit' | 'assumed' | 'installed' | 'texts' | 'first' | 'latest' | 'machine' | 'storyRun'>): string {
   const installed = stand.installed === undefined ? '' : ` ${installKey(stand.installed)}`;
   const texts = stand.texts === undefined ? '' : ` texts ${installKey(stand.texts)}`;
   const landed = stand.first === undefined || stand.latest === undefined ? '' : ` landed ${stand.first} ${stand.latest}`;
   const machine = stand.machine === undefined ? '' : ` on ${machineClass(stand.machine)}`;
-  return `${stand.assumed === true ? 'assumed' : 'observed'} ${stand.commit}${installed}${texts}${landed}${machine}`;
+  const story = stand.storyRun === undefined ? '' : ` story ${stand.storyRun}`;
+  return `${stand.assumed === true ? 'assumed' : 'observed'} ${stand.commit}${installed}${texts}${landed}${machine}${story}`;
 }
 
 /** The install, texts and machine `of` holds, each where it holds one. */

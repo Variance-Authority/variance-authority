@@ -61,6 +61,7 @@ each one is absent — not empty — when that input was not there.
 | Key | What it contains |
 | --- | --- |
 | `notObserved` | Subjects the run planned and has no observation for, each under one of three kinds: `excluded` by configuration, `failed` where the run meant to look and could not, or `unreached` by this change. |
+| `emptyStore` | Whether the baseline store held no baseline at all, of any subject, engine or path. When `true`, nothing could be compared. A merged report says `true` when any shard does. Absent when the store cannot list what it holds, as a remote one cannot. |
 | `composition` | The suite compared to *itself* at one commit: many subjects, one revision, joined on the components they share. The one section with no baseline anywhere in it. See [composition](composition.md). |
 | `lexicon` | Every name the run recorded for each subject — component names, roles, accessible names, visible text, tokens, files — written down per field so you can ask for a subject you can only describe. See [the lexicon](lexicon.md). |
 | `variations` | Subjects that declared themselves a variant of another subject. Each is compared against that parent *in the same run*, so what the variant exists for becomes a value with an identity. See [variations](variations.md). |

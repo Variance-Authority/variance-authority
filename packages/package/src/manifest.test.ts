@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { OFFERED, ownership, readImportTargets, readOfferings } from './manifest.js';
+import { OFFERED, readImportTargets, readOfferings } from './manifest.js';
 
 const WORKSPACE = join(dirname(fileURLToPath(import.meta.url)), './__fixtures__/workspace');
 
@@ -371,7 +371,7 @@ describe('a repository that is not a monorepo', () => {
     expect(readOfferings(root)).toEqual([]);
   });
 
-  it('reads a manifest below the root only as the owner of the files under it', () => {
+  it('publishes nothing for a manifest below a root that has none', () => {
     const root = workspace({
       'landing/package.json': { name: 'landing' },
       'landing/src/index.ts': 'export const one = 1;\n',
@@ -379,7 +379,6 @@ describe('a repository that is not a monorepo', () => {
     // Not an offering: nothing at the root claims it, and inventing a workspace
     // nobody declared would publish a name its own repository never published.
     expect(readOfferings(root)).toEqual([]);
-    expect(ownership(root)('landing/src/index.ts')).toBe('landing');
   });
 });
 

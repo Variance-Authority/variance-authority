@@ -225,10 +225,10 @@ fn a_checkout_with_nothing_to_fold_says_why_and_keeps_no_map() {
     }
     std::fs::write(fixture.0.join("package.json"), r#"{"name": "@t/root"}"#).unwrap();
     let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
-    assert_eq!((prepared.map.is_none(), prepared.unmade.as_deref()), (true, Some("the root's is the only named manifest")));
+    assert_eq!((prepared.map.is_none(), prepared.unmade.as_deref()), (true, Some("the root is the only package")));
     let answer = orient_map_page(index.clone(), None).unwrap().expect("the reason, kept beside the index");
-    assert_eq!((answer.page.is_none(), answer.layers, answer.unmade.as_deref()), (true, None, Some("the root's is the only named manifest")));
-    std::fs::write(fixture.0.join("package.json"), "{}").unwrap();
+    assert_eq!((answer.page.is_none(), answer.layers, answer.unmade.as_deref()), (true, None, Some("the root is the only package")));
+    std::fs::remove_file(fixture.0.join("package.json")).unwrap();
     let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
     assert_eq!(prepared.unmade.as_deref(), Some("no manifest names a package"));
 }
@@ -240,7 +240,7 @@ fn the_roles_read_back_with_the_roots_the_config_declares_and_a_changed_declarat
     for arguments in [&["init", "-q"][..], &["add", "-A"]] {
         assert!(std::process::Command::new("git").arg("-C").arg(&root).args(arguments).status().unwrap().success());
     }
-    let read = |files: &[&str]| crate::orient_map_roles_ask::orient_roles(index.clone(), Some("packages/tools".to_owned()), Some(files.iter().map(|file| (*file).to_owned()).collect()), 10).unwrap().expect("roles, kept beside the map");
+    let read = |files: &[&str]| crate::orient_map_roles_ask::orient_roles(String::new(), index.clone(), Some("packages/tools".to_owned()), Some(files.iter().map(|file| (*file).to_owned()).collect()), 10, None).unwrap().expect("roles, kept beside the map");
     prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().expect("an index");
     let answer = read(&["packages/tools/tools2/src/index.ts"]);
     assert!(answer.current);
@@ -271,3 +271,9 @@ mod part;
 
 #[path = "orient_map_maven_tests.rs"]
 mod maven;
+
+#[path = "orient_map_unnamed_tests.rs"]
+mod unnamed;
+
+#[path = "orient_map_routes_tests.rs"]
+mod routes_tests;

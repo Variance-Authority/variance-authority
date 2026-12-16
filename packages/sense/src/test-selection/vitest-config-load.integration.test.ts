@@ -26,8 +26,8 @@ async function loadedByTheSeam(): Promise<readonly string[]> {
   return JSON.parse(stdout) as string[];
 }
 
-// Nothing the seam runs uses the parser or the resolver: it transforms with
-// the native addon. They came in with the package's index, which the fold
+// The seam transforms with the native addon, and loads the parser only to read
+// a server's stand-in for a client module. It and the resolver came in with the package's index, which the fold
 // imported for two functions of one module, and with them every reader the
 // index exports.
 it('importing the Vitest seam loads neither the parser, the resolver, nor the whole of the package', async () => {

@@ -212,6 +212,8 @@ export interface RunOptions {
    * back to HEAD's text after.
    */
   readonly over?: string;
+  /** The cycle recorded with the cases of this run. */
+  readonly storyRun?: string;
 }
 
 /** A run of `tests` over the subject at HEAD, landed into the walk's record. */
@@ -278,7 +280,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   walk.actions.push({ action: 'run', tests, ...(options.lacks === undefined ? {} : { lacks: options.lacks }), text: walk.texts.length - 1 });
   await writeFile(resolve(walk.root, SUBJECT), text, 'utf8');
   try {
-    await landRun(walk.coverageFile, coverage, walk.root, walk.cacheRoot, {
+    await landRun(walk.coverageFile, { ...coverage, ...(options.storyRun === undefined ? {} : { storyRun: options.storyRun }) }, walk.root, walk.cacheRoot, {
       fresh,
       run: { tests: tests.map((file) => ({ file, complete: true })), commit: head },
     });

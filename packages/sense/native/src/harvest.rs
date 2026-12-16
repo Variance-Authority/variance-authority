@@ -127,6 +127,14 @@ pub(crate) fn is_bound(kind: &str) -> bool {
     kind == BINDING
 }
 
+/// The Java declarations whose body holds members, at the top level and in a type's body alike.
+pub(crate) const CONTAINERS: [&str; 5] = ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"];
+
+/// Whether a member recorded as `kind` is a type declared in another's body.
+pub(crate) fn declares_type(kind: &str) -> bool {
+    KINDS.iter().any(|(named, nodes)| *named == kind && nodes.iter().any(|node| CONTAINERS.contains(node)))
+}
+
 /// The word of [`KINDS`] spelled `word`.
 pub fn kind_named(word: &str) -> Option<&'static str> {
     KINDS.iter().map(|(kind, _)| *kind).find(|kind| *kind == word)

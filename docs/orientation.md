@@ -178,12 +178,13 @@ variance ask orient
 variance ask orient --area 2
 ```
 
-The first page puts every package the manifests name into a few areas: each
-`package.json` with a `name`, and each Maven `pom.xml` that states an
+The first page puts every package into a few areas: each `package.json`,
+called by its folder where it gives no `name`, and each Maven `pom.xml` that states an
 `artifactId` of its own and builds code, so not an aggregator's or a parent's. It
 leaves out a manifest under a directory the [source index](source-index.md) skips, such
-as `node_modules` or `dist`, and a root package that has no name, holds no
-source or declares workspaces, or has no package nested in it. A package joins the packages that sit in the same
+as `node_modules` or `dist`, a nested `package.json` with no name, scripts,
+dependencies or workspaces, and a root package that holds no source, declares
+workspaces, or has no package nested in it. A package joins the packages that sit in the same
 directory, share words in their names, and import each other. An area of more
 than twelve packages is split again, into at most twelve areas of at least
 three packages, none starting larger than a third of it. A package no area

@@ -36,9 +36,7 @@ mod case_said;
 mod case_said_napi;
 mod case_shard;
 mod case_times;
-#[cfg(feature = "standalone-cli")]
 pub mod cli;
-#[cfg(feature = "standalone-cli")]
 mod covering_answer;
 mod checkout_layers;
 mod commit_text;
@@ -69,6 +67,7 @@ mod generation;
 mod git;
 #[cfg(test)]
 mod git_fixture;
+mod git_inputs;
 mod git_store;
 mod git_tree;
 pub use git_tree::{git_tree, git_tree_for, GitTree};
@@ -164,6 +163,8 @@ mod orient_map_pages;
 mod orient_map_read;
 mod orient_map_roles;
 mod orient_map_roles_ask;
+mod orient_map_route_tables;
+mod orient_map_routes;
 mod orient_map_rows;
 mod orient_map_shipped;
 mod orient_map_signals;
@@ -191,7 +192,6 @@ mod span_text;
 mod ready_index;
 mod record;
 mod recordings;
-#[cfg(feature = "standalone-cli")]
 mod record_case_names;
 mod record_combine;
 mod record_coverage;
@@ -216,6 +216,7 @@ mod resolve_jvm;
 mod resolve_python;
 mod resolve_rust;
 mod resolve_swift;
+mod route_declarations;
 mod run_crossings;
 mod run_crossings_napi;
 mod source_roots;

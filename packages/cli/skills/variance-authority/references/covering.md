@@ -598,8 +598,9 @@ each of those lines gives. Above the list, a
 it, `E` when its own region was, `D` when half its regions were and `C` when all
 were, and its row says the one requirement it misses and the lines no case
 entered. A scope's grade is the median of the level below it, the lower middle
-one between two; `--target <grade>` lists only the scopes below that grade,
-worst first. A folder takes no `--since`,
+one between two; `--target <grade>` lists scopes below that grade, critical
+before standard. See [scope colours and roles](../../variance-testing/references/judge-a-project.md)
+for how to declare a colour or grade test support. A folder takes no `--since`,
 `--function` or `--closes`, and a folder that holds no file a recorded run
 loaded is refused as a folder, not as a file the run never loaded.
 See [kept breaks across test layers](../../variance-testing/references/proves.md#read-a-break-across-test-layers)
@@ -640,6 +641,20 @@ the record says ran the function. Each value is read as a class:
 - `true`, `false`, `0n` and `bigint`;
 - `undefined` and `null`;
 - for any other object, its kind.
+
+For each handed parameter class, Values names the nearest measured test file
+that handed it, using the same import hops as `covering --hops`. A class
+handed only farther away names the nearer file that `covering --line` records
+for the guard. The nearer cases must have complete stories from their last
+recorded run. Their recorded inputs would take a different outcome at that
+guard. Line coverage measures entry into a region. A short-circuited
+expression inside the region can still go unevaluated. When a nearer test
+enters the function but no nearer test covers the guard line, the answer says
+so. Older stories still contribute to the Values counts. Playwright page
+stories and file-grain recordings from Vitest or Rstest browser mode leave
+locality unknown. A story without a matching recorded case run or a file
+with unmeasured hops can also leave the comparison unknown. Use the nearer
+file as a place to try an assertion, and verify that it catches the behaviour.
 
 The candidates no case handed are:
 - the rest of each handed class's family;

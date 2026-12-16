@@ -10,19 +10,26 @@
  * snapshot proves it,
  * `areaOf` decides what each region licenses, `growRefusal` whether the
  * area licenses nothing, `citedTests` says where each cited test is
- * declared, and `valuesRead` says what each function's cases handed it:
+ * declared, and `readGrowValues` says what each function's cases handed it:
  * those `--function` names, or with no change named every one. This file reads the arguments and calls them, and `grow --closes`
  * reads the area through `readArea`, as `grow` says it. Nothing runs.
  */
 
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { listStories, readRoute } from '@variance-authority/sense/story';
-import { areaOf, framesOf, keptStrength, type KeptBreak, readScope, regionEffects, scopeAnswer, scopePlan, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
+import { areaOf, framesOf, keptStrength, type KeptBreak, readGrowValues, readScope, regionEffects, scopeAnswer, scopePlan, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
+import { growPolicy } from '../config-grow.js';
 import { OperatorError } from '../exit.js';
 import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';
+import { snapshotHops } from '../snapshot-hops.js';
 import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
+
+function growStories(root: string, listed?: ReturnType<typeof listStories>) {
+  return {
+    entries: () => listed ?? listStories(root),
+    route: (path: string, drawing: Parameters<typeof readRoute>[2]) => readRoute(root, path, drawing),
+  };
+}
 
 /** The record a file's rows are said in, as `regionEffects` takes it. */
 type RecordOfRows = NonNullable<Parameters<typeof regionEffects>[1] extends ReadonlyMap<string, infer Record> ? Record : never>;
@@ -53,7 +60,7 @@ export interface ScopedGrow {
 export interface AreaRead extends GrowReadings {
   readonly ask: GrowAsk;
   readonly said: GrowArea;
-  /** Every region `said` holds, by id, folded parts apart, and the rows they were joined from: what `--closes` reads the change's standing from, and `valuesRead` each function's cases. */
+  /** Every region `said` holds, by id, folded parts apart, and the rows they were joined from: what `--closes` reads the change's standing from, and `readGrowValues` each function's cases. */
   readonly now: GrowAreaOf;
   /** The record that frames each file whose source detail is read. */
   readonly cuts: ReadonlyMap<string, RecordOfRows | undefined>;
@@ -86,13 +93,14 @@ export async function readArea(request: ParsedGrow, detailFiles?: ReadonlySet<st
 /** Read the area from every record the question names, and say what each region licenses. */
 export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
   if (request.scopes.length > 0 || request.enteredBy !== undefined) return scopeGrow(request);
-  const { read, refused, said, now, cuts } = await readArea(request);
+  const area = await readArea(request);
+  const { read, refused, said, now } = area;
   const { unnamed: _, tests, ...rest } = said;
-  // A function named reads it, and an area alone every function of it; a change alone reads no values.
-  const values = now.changed && request.functions.length === 0 ? undefined : valuesRead(request.root, now, cuts, request.limit, {
-    entries: listStories(request.root),
-    // An area reads only what each place said: a whole route per story costs minutes over thousands of functions.
-    route: (path) => readRoute(request.root, path, now.changed ? {} : { said: true }),
+  const values = await readGrowValues(request, area, growStories(request.root), {
+    readings: area.readings,
+    records: area.records,
+    refused,
+    snapshotHops: async (snapshot, point) => snapshotHops(snapshot, point, await area.graph()),
   });
   return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
 }
@@ -117,16 +125,14 @@ async function scopeGrow(request: ParsedGrow): Promise<ScopedGrow> {
     // bound: the files a kept `proves` verdict judged, one store per ask of `proves`.
     judged: [...strength.keys()],
     ...(request.target === undefined ? {} : { target: request.target }),
+    policy: growPolicy(request.root),
   });
   const plan = scopePlan(request.scopes, read, listed, request.enteredBy);
   if ('refusal' in plan) throw new OperatorError(plan.refusal);
   const shown = new Set(plan.listed.rows.map(({ file }) => file));
   const area = plan.files.length === 0 ? undefined : await readArea({ ...request, scopes: [], files: plan.files }, shown);
-  const values = area === undefined ? [] : valuesRead(request.root, area.now, area.cuts, request.limit, {
-    entries: stories,
-    route: (path) => readRoute(request.root, path, { said: true }),
-  });
-  const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength, (folder) => existsSync(join(request.root, folder, 'package.json')), {
+  const values = area === undefined ? [] : await readGrowValues(request, area, growStories(request.root, stories)) ?? [];
+  const scope = { ...(plan.asked === undefined ? { under: request.scopes } : { enteredBy: plan.asked }), ...scopeAnswer(plan.listed, area?.now, values, strength, {
     breaks,
     readings: area?.readings ?? [],
     unread: refused.length > 0 || (area?.refused.length ?? 0) > 0,

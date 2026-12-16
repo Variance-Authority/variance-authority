@@ -47,11 +47,11 @@ Here is the map for a repository with two packages.
   packages: cart, price
 ```
 
-If the root package is the only named package, the index has no package
+If the root is the only package, the index has no package
 map. You can still ask about a name or pass a path to `ask orient --files`.
 
 ```text
-The source index at …/source-index.bin was folded into no code map, because the root's is the only named manifest. With files in hand, `files` reads the graph around them.
+The source index at …/source-index.bin was folded into no code map, because the root is the only package. With files in hand, `files` reads the graph around them.
 ```
 
 Check the `Snapshot` time on a source answer. After an edit, run

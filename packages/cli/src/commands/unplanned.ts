@@ -121,3 +121,20 @@ export async function unplannedNotes(
   const note = unplannedNote(names);
   return note === undefined ? [] : [note];
 }
+
+/**
+ * Whether the store this run opened held nothing at all: the report's
+ * `emptyStore`. Every subject is `new` then, and every subject is `new` too
+ * when a plan renames them all over a full store, so the verdicts cannot say.
+ *
+ * `undefined` from a store that has no list, or fails at it.
+ */
+export async function heldNothing(store: RasterStore): Promise<boolean | undefined> {
+  try {
+    const any = await store.holdsAny?.();
+    return any === undefined ? undefined : !any;
+  } catch {
+    // `unplannedNotes` read the same directory and put the failure in the report.
+    return undefined;
+  }
+}

@@ -13,7 +13,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { KeptStrength } from '../janus/kept.js';
 import { regionKey } from './region-key.js';
 import { layerProves, scopeBreaks, type ScopeBreak, type ScopeLayers } from './grow-layers.js';
-import type { NativeScopeRead, NativeScopeStep } from '../native-scope.js';
+import type { NativeScopeGrade, NativeScopeRead, NativeScopeStep } from '../native-scope.js';
 import type { GrowAreaOf, GrowJoined, GrowKind, GrowReading } from './grow-area.js';
 import type { FunctionValues } from './grow-values-read.js';
 
@@ -47,9 +47,11 @@ export interface ScopeFunction {
   /** Under a test, what the current breaks asked of this step establish. */
   readonly step?: Step;
   /** The grade the record gives it, the one requirement it still misses, and the regions no case entered. */
-  readonly grade: string;
-  readonly next: 'enter' | 'half' | 'every' | 'breaks';
-  readonly missing: readonly { readonly startLine: number; readonly endLine: number }[];
+  readonly grade?: string;
+  readonly next?: 'enter' | 'half' | 'every' | 'breaks';
+  readonly missing?: readonly { readonly startLine: number; readonly endLine: number }[];
+  readonly flexible?: true;
+  readonly provisional?: true;
 }
 
 /** The area's answer: the first `rows` functions, longest first, how many there are, and what was not read, `limit` named of each. */
@@ -61,12 +63,16 @@ export interface ScopeAnswer {
   readonly unstoried: { readonly functions: number; readonly record: readonly string[]; readonly files: number; readonly unrun: number };
   /** Files no kept verdict judged, by their longest function: the first `limit`, each with a test file whose cases ran it, how many in all, and how many no case ran. */
   readonly unproved: { readonly files: number; readonly judge: readonly { readonly file: string; readonly test: string }[]; readonly unrun: number };
-  /** The median of what was asked with the functions at each grade, and the scopes listed: `level` says a folder holding a manifest is a `package`. */
+  /** The requested median, function counts by grade, and listed scopes. The code map names packages when it answers. */
   readonly grades: {
-    readonly median: string;
+    /** Absent when the requested scopes hold no eligible grade. */
+    readonly median?: string;
     readonly counts: readonly number[];
     readonly below: number;
-    readonly scopes: readonly { readonly path: string; readonly level: 'module' | 'folder' | 'package' | 'project'; readonly median: string; readonly counts: readonly number[] }[];
+    readonly scopes: readonly (Readonly<Omit<NativeScopeGrade, 'counts'>> & { readonly counts: readonly number[] })[];
+    readonly rolesRead?: boolean;
+    readonly fixHistoryComplete?: boolean;
+    readonly provisional?: true;
   };
   /** Under a test: how many of its cases the records hold, and those that stopped before they finished, the first `limit` and how many. */
   readonly cases?: { readonly read: number; readonly stopped: readonly string[]; readonly stoppedCases: number };
@@ -99,14 +105,13 @@ export function scopePlan(
 
 /**
  * The answer over the rows `read` shows, and under a test, its step counts: `now` is the area of their files;
- * `values` what `valuesRead` said of those files, and `strength` what `keptStrength` read of them.
+ * `values` what `readGrowValues` said of those files, and `strength` what `keptStrength` read of them.
  */
 export function scopeAnswer(
   read: NativeScopeRead,
   now: Pick<GrowAreaOf, 'regions' | 'rows'> | undefined,
   values: readonly FunctionValues[],
   strength: ReadonlyMap<string, ReadonlyMap<string, KeptStrength>>,
-  isPackage: (folder: string) => boolean,
   layerRead?: ScopeLayers,
 ): ScopeAnswer {
   // A function is its lines and name: `areaOf` folds callbacks of one name on the same lines into one, and so does the reader.
@@ -134,11 +139,12 @@ export function scopeAnswer(
   }
   let breakDetails = layerRead?.limit ?? 0;
   const functions = read.rows.map((fn): ScopeFunction => {
-    const { file, name, path, startLine, endLine, grade, next, missing } = fn;
+    const { file, name, path, startLine, endLine, grade, next, missing, flexible, provisional } = fn;
     const found = regions.get(at(file, startLine, endLine, name));
     const key = regionKey({ kind: 'function', name, path, source: true });
     const judged = strength.get(file)?.get(key);
-    const breaks = (steps === undefined ? compared?.byStep : compared?.framed)?.get(fn);
+    const placed = (steps === undefined ? compared?.byStep : compared?.framed)?.get(fn);
+    const breaks = grade === undefined || flexible ? placedProofs(placed) : placed;
     const detail = breaks?.slice(0, breakDetails);
     breakDetails -= detail?.length ?? 0;
     const moreBreaks = (breaks?.length ?? 0) - (detail?.length ?? 0);
@@ -156,9 +162,11 @@ export function scopeAnswer(
       ...(detail === undefined ? {} : { breaks: detail }),
       ...(moreBreaks === 0 ? {} : { moreBreaks }),
       ...(step === undefined ? {} : { step }),
-      grade,
-      next,
-      missing,
+      ...(grade === undefined ? {} : { grade }),
+      ...(next === undefined ? {} : { next }),
+      ...(missing === undefined ? {} : { missing }),
+      ...(flexible === undefined ? {} : { flexible }),
+      ...(provisional === undefined ? {} : { provisional }),
     };
   });
   return {
@@ -166,10 +174,16 @@ export function scopeAnswer(
     total: read.total,
     unstoried: { functions: read.unstoried, record: read.record, files: read.recordFiles, unrun: read.unrun },
     unproved: { files: read.unjudged, judge: read.judge, unrun: read.unrunFiles },
-    grades: { ...read.grades, scopes: read.grades.scopes.map((one) => ({ ...one, level: one.level === 'folder' && isPackage(one.path) ? ('package' as const) : one.level })) },
+    grades: read.grades,
     ...(read.cases == null ? {} : { cases: { read: read.cases, stopped: read.stopped, stoppedCases: read.stoppedCases } }),
     ...(steps === undefined ? {} : { steps }),
   };
+}
+
+function placedProofs(breaks: readonly ScopeBreak[] | undefined): readonly ScopeBreak[] | undefined {
+  const proofs = breaks?.filter(({ layers }) => layers.some(({ proven, moreProven }) => proven.length > 0 || moreProven > 0));
+  if (proofs === undefined || proofs.length === 0) return undefined;
+  return proofs.map((one) => ({ ...one, layers: one.layers.map(({ missing: _missing, moreMissing: _moreMissing, ...layer }) => layer) }));
 }
 
 /** Candidate files are those of recorded cases that entered the step, under each reading's own suite. */

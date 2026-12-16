@@ -22,7 +22,7 @@ import type { KeptTexts } from './kept-texts.js';
 import { classKey, type Machine } from './machine.js';
 
 /** One run at the record's commit, while a test file it finished has not been finished again there. */
-export interface Landing extends Pick<StandingEntry, 'installed' | 'texts' | 'partly' | 'cases' | 'machine'> {
+export interface Landing extends Pick<StandingEntry, 'installed' | 'texts' | 'partly' | 'cases' | 'machine' | 'storyRun'> {
   /** The test files it finished, in code-unit order. */
   readonly files: readonly string[];
   /**
@@ -52,10 +52,11 @@ export type RanTests = Pick<TestCoverage, 'instrumentation' | 'commit'> & {
   readonly laid: ReadonlyMap<string, readonly string[]> | 'none';
   /** The machine each test file ran on, where the run names one: a fold of shards can name two. */
   readonly machines?: (file: string) => Machine | undefined;
+  readonly storyRun?: string;
 };
 
 /** What a run observed: the files it finished, and the ones it ran in part with the cases it laid of them. */
-export interface Observed extends Pick<Landing, 'cases'>, Pick<RanTests, 'machines'> {
+export interface Observed extends Pick<Landing, 'cases'>, Pick<RanTests, 'machines' | 'storyRun'> {
   readonly observed: string[];
   readonly partly: string[];
 }
@@ -84,6 +85,7 @@ export function observedBy(prior: RecordedTests | undefined, current: RanTests):
     observed: [...observed].sort(codeUnitOrder),
     partly: part,
     ...(current.machines === undefined ? {} : { machines: current.machines }),
+    ...(current.storyRun === undefined ? {} : { storyRun: current.storyRun }),
     ...(part.length === 0 ? {} : { cases: Object.fromEntries(part.map((file) => [file, laid === 'none' ? [] : (laid.get(file) ?? [])])) }),
   };
 }
@@ -119,7 +121,7 @@ export function partlyIn(of: Pick<Landing, 'partly' | 'cases'>, keep: (file: str
  */
 export function landingsAfter(
   earlier: readonly Landing[],
-  { observed, machines, ...ranPart }: Observed,
+  { observed, machines, storyRun, ...ranPart }: Observed,
   at: string,
   installed: KeptInstall | undefined,
   texts: KeptTexts | undefined,
@@ -154,6 +156,7 @@ export function landingsAfter(
     ...(installed === undefined ? {} : { installed }),
     ...(texts === undefined ? {} : { texts }),
     ...(machine === undefined ? {} : { machine }),
+    ...(storyRun === undefined ? {} : { storyRun }),
   }))];
 }
 

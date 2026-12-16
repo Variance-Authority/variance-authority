@@ -2220,9 +2220,6 @@
   "packages/sense/native/build.mjs docblock": [
     15
   ],
-  "packages/sense/native/build.mjs overview": [
-    47
-  ],
   "packages/sense/native/targets.mjs docblock": [
     11
   ],
@@ -2440,7 +2437,7 @@
     20
   ],
   "packages/sense/src/story/read.ts overview": [
-    30
+    26
   ],
   "packages/sense/src/story/tree.ts overview": [
     19

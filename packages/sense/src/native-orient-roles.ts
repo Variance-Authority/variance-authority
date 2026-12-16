@@ -34,10 +34,67 @@ export interface NativeOrientRoles {
   readonly roots: readonly NativeOrientRoot[];
   /** Every loose end under the directory asked. */
   readonly loose: number;
+  /** Those of them a route loads: a page, a handler, or a layout around one. */
+  readonly looseServed: number;
   /** The loose ends of the page asked, in code-unit order of path. */
-  readonly looseEnds: readonly { readonly path: string; readonly folder: string; readonly importers: readonly string[] }[];
+  readonly looseEnds: readonly { readonly path: string; readonly folder: string; readonly served: boolean; readonly importers: readonly string[] }[];
+  /** Every route under the directory asked. */
+  readonly routed: number;
+  /** The routes of the page asked, by address, then path. */
+  readonly routes: readonly NativeOrientRoute[];
+  /** Every page or handler under the directory asked whose path does not read as an address. */
+  readonly unrouted: number;
+  /** The first of them. */
+  readonly unread: readonly string[];
+  /** Every route a module under the directory asked declares in code whose address or page did not read. */
+  readonly undeclared: number;
+  /** The first of them, by module, then line. */
+  readonly unreadRoutes: readonly NativeOrientUnreadRoute[];
   /** Each file asked about; `role` absent for one the map does not count. */
-  readonly asked: readonly { readonly path: string; readonly role?: NativeOrientRole | null; readonly roots: readonly string[] }[];
+  readonly asked: readonly NativeOrientAsked[];
+}
+
+/** One file asked about: `OrientFileRole` in the addon. */
+export interface NativeOrientAsked {
+  readonly path: string;
+  readonly role?: NativeOrientRole | null;
+  readonly roots: readonly string[];
+  /** Every route it serves: one by a file convention, any number by a route table. */
+  readonly serves: number;
+  /** The first of those routes, by address. */
+  readonly routes: readonly NativeOrientRoute[];
+  /** Every page it wraps as a layout. */
+  readonly wraps: number;
+  /** The first of those pages, by address. */
+  readonly wrapped: readonly NativeOrientRoute[];
+}
+
+/** A route declared in code whose address or page did not read: `OrientUnreadRoute` in the addon. */
+export interface NativeOrientUnreadRoute {
+  /** The module that declares it. */
+  readonly path: string;
+  readonly line: number;
+  /** Its address, when only its page did not read. */
+  readonly address?: string | null;
+  readonly why: string;
+}
+
+/** A page or a handler, and the address its path or a route table gives it: `OrientRoute` in the addon. */
+export interface NativeOrientRoute {
+  /** The URL pattern, its dynamic segments as the folders or the table spell them: `/search/[collection]`, `/users/:id`. */
+  readonly address: string;
+  readonly path: string;
+  readonly kind: 'page' | 'handler';
+  /** The parallel slot the page fills at its address, without `@`. */
+  readonly slot?: string | null;
+  /** Whether the page is shown over another while the address changes to this one. */
+  readonly intercepts: boolean;
+  /** The layouts that wrap it, outermost first. */
+  readonly layouts: readonly string[];
+  /** The convention it was read by, as a reader calls it: `Next.js`, `React Router`. */
+  readonly convention: string;
+  /** `file:line` of the code that declares it; absent where its path does. */
+  readonly declared?: string | null;
 }
 
 /** What a counted file is for. */
