@@ -43,7 +43,6 @@ fn an_entry_is_used_by_the_other_packages_its_sites_name_each_once_and_as_often_
     ]);
 }
 
-#[cfg(feature = "standalone-cli")]
 #[test]
 fn an_opening_lists_its_entries_by_audience_then_imports_then_name() {
     assert_eq!(rows().entries_of(1), Some(vec![3, 4, 0, 2, 1]));

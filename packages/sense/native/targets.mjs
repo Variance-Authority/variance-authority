@@ -53,12 +53,24 @@ export const LINKER = { zig: '0.16.0', zigbuild: '0.24.1' };
 /**
  * How a published binary is compiled over `Cargo.toml`'s release profile: one
  * codegen unit under fat LTO, the smallest and fastest binary this crate makes.
- * Every other optimised build keeps the manifest's thin LTO, which links on
- * every core. `build.mjs --published` and `scripts/tuned-cost.mjs` read it here.
+ * Every other optimised build keeps the manifest's profile, without link-time
+ * optimisation. `build.mjs --published` and `scripts/tuned-cost.mjs` read it here.
  */
 export const PUBLISHED = { CARGO_PROFILE_RELEASE_LTO: 'fat', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1' };
 
 /** What a binary linked at `glibc` was linked with, as one stamp and key segment. */
 export function linkedAt(glibc) {
   return `glibc ${glibc} zig ${LINKER.zig} cargo-zigbuild ${LINKER.zigbuild}`;
+}
+
+/**
+ * What a binary linked without a floor was linked against: this host. Two glibc
+ * versions are two hosts, since a binary asks for the symbols of the one it met;
+ * musl versions none of its symbols, and Node does not name it.
+ */
+export function linkedHere() {
+  const on = `${process.platform}-${process.arch}`;
+  if (process.platform !== 'linux') return on;
+  const glibc = process.report.getReport().header.glibcVersionRuntime;
+  return glibc === undefined ? `${on} musl` : `${on} glibc ${glibc}`;
 }

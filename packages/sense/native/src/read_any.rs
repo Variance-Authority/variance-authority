@@ -36,7 +36,6 @@ impl Language {
 }
 
 /// Every suffix the standalone source updater may seed.
-#[cfg(feature = "standalone-cli")]
 pub(crate) const EXTENSIONS: &[&str] = &[
     ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".css", ".scss", ".sass",
     ".less", ".py", ".pyi", ".rs", ".java", ".kt", ".kts", ".swift",

@@ -15,7 +15,6 @@ pub(crate) struct Layers {
     pub(crate) top: PathBuf,
     pub(crate) base: PathBuf,
     pub(crate) cache: PathBuf,
-    #[cfg_attr(not(feature = "standalone-cli"), allow(dead_code))]
     pub(crate) primary: PathBuf,
     pub(crate) primary_cache: PathBuf,
     /// The top of the checkout `root` is in: the directory holding its `.git`.
@@ -90,7 +89,6 @@ impl Layers {
             .collect()
     }
 
-    #[cfg(feature = "standalone-cli")]
     pub(crate) fn at(root: &Path) -> Option<Self> {
         Self::found(root).ok()
     }
@@ -199,7 +197,6 @@ pub(crate) fn config_read(checkout: &Path) -> Result<Option<Value>, String> {
     }
 }
 
-#[cfg(feature = "standalone-cli")]
 pub(crate) fn root_config(checkout: &Path) -> Option<Option<Value>> {
     config_read(checkout).ok()
 }
