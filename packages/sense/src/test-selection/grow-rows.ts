@@ -22,6 +22,8 @@ export interface Row {
   readonly key: string;
   /** The nearest suite's reading, whose lines and name the row is said in. */
   readonly region: CoveringRegion;
+  /** The diff could not place the region in the file's frame. Its lines belong to its own cut. */
+  readonly unpaired?: true;
   readonly records: ReachRecord[];
   /** The reading each of {@link records} came from, by its index in the readings. */
   readonly readings: number[];
@@ -63,9 +65,10 @@ export function joinedRows(readings: readonly GrowReading[], framing: readonly G
       const said = framing.length === 0 || frame === undefined ? undefined : new Map(frame.map((one) => [regionKey(one.address!, one.kind), one]));
       for (const region of change.regions) {
         if (region.address === undefined) throw new Error(`growArea joins regions by address: read \`${change.file}\` with \`coveringChange\`'s \`addresses\``);
-        const key = keyOf?.get(region) ?? regionKey(region.address, region.kind);
+        const placement = keyOf?.get(region);
+        const key = placement?.key ?? regionKey(region.address, region.kind);
         let row = rows.get(`${change.file}\0${key}`);
-        if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region: said?.get(key) ?? region, records: [], readings: [], touched: false }));
+        if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region: said?.get(key) ?? region, ...(placement?.unpaired ? { unpaired: true } : {}), records: [], readings: [], touched: false }));
         row.records.push(regionRecord(region));
         row.readings.push(at);
         if (lines.some((range) => changedIn(range, region, functions.filter((inner) => nestedIn(inner, region))))) row.touched = true;
@@ -84,6 +87,11 @@ export function joinedRows(readings: readonly GrowReading[], framing: readonly G
 /** A region's id: its file and the key {@link regionKey} joins it by, hashed, so it holds between runs on unchanged code. */
 export function growId(file: string, key: string): string {
   return digestString(`${file}\0${key}`).replace(/^[^:]*:/u, '').slice(0, 10);
+}
+
+interface FramedKey {
+  readonly key: string;
+  readonly unpaired?: true;
 }
 
 /**
@@ -118,7 +126,7 @@ function nearestCallers(records: readonly ReachRecord[], callers: readonly Execu
  * to one of another path no edit explains, is a region of its own text, keyed
  * by its cut so it joins only the same region of a reading cut at that commit.
  */
-function framedKeys(regions: readonly CoveringRegion[], framed: readonly CoveringRegion[], hunks: readonly Hunk[], cut: string): ReadonlyMap<CoveringRegion, string> {
+function framedKeys(regions: readonly CoveringRegion[], framed: readonly CoveringRegion[], hunks: readonly Hunk[], cut: string): ReadonlyMap<CoveringRegion, FramedKey> {
   const blockOf = (region: CoveringRegion): ExecutionBlock => ({
     kind: region.kind, name: region.name, path: region.address!.split('\0')[1]!, startLine: region.startLine, endLine: region.endLine, source: true, crossings: [],
   });
@@ -129,7 +137,7 @@ function framedKeys(regions: readonly CoveringRegion[], framed: readonly Coverin
   return new Map(regions.map((region, at) => {
     const there = to.get(base[at]!);
     const into = there === undefined ? undefined : framed[now.indexOf(there)]!;
-    return [region, into === undefined ? `${regionKey(region.address!, region.kind)}\0${cut}` : regionKey(into.address!, into.kind)];
+    return [region, into === undefined ? { key: `${regionKey(region.address!, region.kind)}\0${cut}`, unpaired: true } : { key: regionKey(into.address!, into.kind) }];
   }));
 }
 

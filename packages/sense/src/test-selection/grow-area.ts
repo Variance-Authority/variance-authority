@@ -191,6 +191,7 @@ export function growArea(readings: readonly GrowReading[], ask: GrowAsk): GrowAr
 
 /** One region as {@link areaOf} joined it from every suite's reading: the nearest suite's region, each suite's record of it with the index of the reading it came from, and the cases that called in. */
 export type GrowJoined = Readonly<Required<Pick<Row, 'file' | 'region' | 'callers'>>> & {
+  readonly unpaired?: true;
   readonly records: readonly Row['records'][number][];
   readonly readings: readonly number[];
 };
@@ -326,7 +327,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
     effectsUnread: [...[...(ask.effects ?? [])].flatMap(([file, effects]) => ('unread' in effects ? [{ file, reason: effects.unread }] : [])), ...unaddressed]
       .sort((one, other) => codeUnitOrder(one.file, other.file) || codeUnitOrder(one.reason, other.reason)),
   };
-  return { area, regions, parts, changed, rows: new Map(all.map((row) => [growId(row.file, row.key), { file: row.file, region: row.region, callers: row.callers!, records: row.records, readings: row.readings }])) };
+  return { area, regions, parts, changed, rows: new Map(all.map((row) => [growId(row.file, row.key), { file: row.file, region: row.region, callers: row.callers!, ...(row.unpaired ? { unpaired: true as const } : {}), records: row.records, readings: row.readings }])) };
 }
 
 /** The rows of `area` counted by kind, and how many of them are observability holes. */
