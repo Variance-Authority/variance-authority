@@ -1,19 +1,18 @@
 //! Which package every tracked file belongs to, from the tree git already
 //! listed.
 //!
-//! The rule is `ownership` in `packages/package/src/manifest.ts`: the nearest
-//! directory above a file whose `package.json` has a string `name`, and no
-//! package when nothing above it is named, the root included. This reader adds
-//! two things, and `ownership` stays npm's. It reads a Maven `pom.xml` as a
-//! manifest, named by its own `artifactId`, where no `package.json` beside it
-//! names the directory first. And a `package.json` with no name is a package
-//! called by its folder (`unnamed`): npm asks for a name only to publish, so
-//! an application may have none. That function
-//! asks the file system per directory, which is right for a caller holding a
-//! handful of files. The package graph holds every file in the repository, and
-//! git has already said where every manifest is, so the manifests are read
-//! once, in parallel, and every tracked directory is answered from its parent's
-//! answer — one lookup per directory, never a walk per file.
+//! A file belongs to the nearest directory above it that declares a package,
+//! and to none when no directory does, the root included. A `package.json`
+//! with a string `name` declares one. So does one with no name, called by its
+//! folder (`unnamed`): npm asks for a name only to publish, so an application
+//! may have none. A Maven `pom.xml` does too, named by its own `artifactId`,
+//! where no `package.json` beside it names the directory first. `ownership` in
+//! `packages/package/src/manifest.ts` reads npm's named ones alone.
+//!
+//! The package graph holds every file in the repository, and git has already
+//! said where every manifest is, so the manifests are read once, in parallel,
+//! and every tracked directory is answered from its parent's answer — one
+//! lookup per directory, never a walk per file.
 //!
 //! A package is identified by its directory, not its name. Two manifests
 //! declaring one name are two packages, which is what a fixture workspace
@@ -71,10 +70,6 @@ pub(crate) struct Manifest {
     main: Option<serde_json::Value>,
     module: Option<serde_json::Value>,
     bin: Option<serde_json::Value>,
-    #[serde(default)]
-    scripts: Option<serde_json::Value>,
-    #[serde(default)]
-    workspaces: Option<serde_json::Value>,
 }
 
 impl Manifest {
@@ -97,18 +92,20 @@ impl Manifest {
     /// specifier asks for. A manifest under another directory that neither
     /// runs a script, depends on anything nor holds workspaces only says how
     /// the files beside it load (`{"type": "module"}`), so it is no package.
-    fn unnamed(&self, directory: &str) -> Option<String> {
+    /// Read off `bytes` again: `Manifest` holds no field that only one without a name is asked for.
+    fn unnamed(directory: &str, bytes: &[u8]) -> Option<String> {
         if directory.is_empty() {
             return Some(".".to_owned());
         }
-        let holds = |field: &Option<serde_json::Value>| match field {
-            Some(serde_json::Value::Object(map)) => !map.is_empty(),
-            Some(serde_json::Value::Array(values)) => !values.is_empty(),
+        let whole: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let holds = |field: &serde_json::Value| match field {
+            serde_json::Value::Object(map) => !map.is_empty(),
+            serde_json::Value::Array(values) => !values.is_empty(),
             _ => false,
         };
-        [&self.scripts, &self.dependencies, &self.dev_dependencies, &self.peer_dependencies, &self.optional_dependencies, &self.workspaces]
-            .into_iter()
-            .any(holds)
+        ["scripts", "workspaces", "dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]
+            .iter()
+            .any(|field| whole.get(field).is_some_and(holds))
             .then(|| format!("./{directory}"))
     }
 }
@@ -212,7 +209,7 @@ pub(crate) fn package(manifest: &str, bytes: &[u8]) -> Option<Package> {
         return module(manifest, bytes);
     }
     let mut parsed: Manifest = serde_json::from_slice(bytes).ok()?;
-    let name = parsed.take_name().filter(|name| !name.is_empty()).or_else(|| parsed.unnamed(parent(manifest)))?;
+    let name = parsed.take_name().filter(|name| !name.is_empty()).or_else(|| Manifest::unnamed(parent(manifest), bytes))?;
     let offers = offered(&parsed);
     let depends = [&parsed.dependencies, &parsed.peer_dependencies, &parsed.optional_dependencies]
         .into_iter().flat_map(declared).collect();
@@ -370,7 +367,7 @@ pub(crate) fn shown(packages: &[Package]) -> (Vec<u32>, Vec<String>) {
 }
 
 /// Any path's package, tracked or not: the listing's answer, else its nearest
-/// named directory. `directories` maps each package's directory to it.
+/// package directory. `directories` maps each package's directory to it.
 pub(crate) fn owner_of(owners: &Owners, directories: &HashMap<&str, u32>, path: &str) -> Option<u32> {
     if let Some(&(owner, _)) = owners.files.get(path) {
         return (owner != NO_OWNER).then_some(owner);
@@ -378,7 +375,7 @@ pub(crate) fn owner_of(owners: &Owners, directories: &HashMap<&str, u32>, path: 
     nearest(directories, path)
 }
 
-/// The package of `path`'s nearest named directory, walked up from it.
+/// The package of `path`'s nearest package directory, walked up from it.
 /// `directories` maps each package's directory to it.
 pub(crate) fn nearest<K: std::borrow::Borrow<str> + std::hash::Hash + Eq>(directories: &HashMap<K, u32>, path: &str) -> Option<u32> {
     let mut directory = parent(path);

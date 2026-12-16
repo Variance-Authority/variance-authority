@@ -30,8 +30,12 @@ pub(crate) struct Signals {
     pub development: HashSet<usize>,
 }
 
-/// A package's name as words: no ` (directory)`, no scope, lower case.
+/// A package's name as words: no ` (directory)`, no scope, lower case. A name
+/// made of its folder (`package_owners.rs`) has none: where it sits is a signal of its own.
 fn raw(name: &str) -> Vec<String> {
+    if name == "." || name.starts_with("./") {
+        return Vec::new();
+    }
     let name = name.find(" (").filter(|_| name.ends_with(')')).map_or(name, |at| &name[..at]);
     let name = match name.strip_prefix('@').and_then(|rest| rest.split_once('/')) {
         Some((_, rest)) => rest,
@@ -199,6 +203,7 @@ mod tests {
     fn a_name_is_its_words() {
         assert_eq!(raw("@kbn/core-http-server (src/copy)"), ["core", "http", "server"]);
         assert_eq!(raw("docusaurus_theme.classic"), ["docusaurus", "theme", "classic"]);
+        assert!(raw("./apps/web").is_empty(), "a folder is no second signal");
     }
 
     #[test]

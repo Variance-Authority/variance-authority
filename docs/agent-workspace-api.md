@@ -47,7 +47,7 @@ Here is the map for a repository with two packages.
   packages: cart, price
 ```
 
-If the root package is the only named package, the index has no package
+If the root is the only package, the index has no package
 map. You can still ask about a name or pass a path to `ask orient --files`.
 
 ```text
