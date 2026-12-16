@@ -506,7 +506,8 @@ during the statement that replaced it.
 the spec creates for itself with `browser.newContext()` is not read: open pages
 from the test's own `context`, or hand one to `createVariance`.
 [`cases/playwright-storybook-case`](https://github.com/Variance-Authority/variance-authority/blob/main/cases/playwright-storybook-case/README.md)
-runs each of these shapes against a built Storybook.
+runs a frame, a second tab, a second `goto` and a reload against a built
+Storybook.
 
 ### Fold what the workers recorded
 
