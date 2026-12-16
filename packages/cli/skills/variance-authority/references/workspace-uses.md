@@ -37,8 +37,8 @@ name JavaScript reads it by, and counts Rust files alone:
 
 The name is the one `js_name` writes, or the one the macro gives without it, and
 may be only a type there, as the one `#[napi(object)]` gives a struct is. An
-attribute inside `cfg_attr` adds no line, and neither does a method of an
-exported `impl`.
+attribute inside `cfg_attr` adds no line, and neither does an exported `const`,
+`type` or `mod`, or a method of an exported `impl`.
 
 The imports inside the package that declares the name are counted and listed
 apart from the ones from other packages, under `Source, inside <package>:` and

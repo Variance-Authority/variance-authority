@@ -94,7 +94,7 @@ describe('variance ask over a Rust item exported to JavaScript', () => {
 
     const before = await ask('uses', 'watch_dir');
     expect(before).toContain('`watch_dir` is exported to JavaScript through napi as `watchTree`, and its JavaScript callers are not counted.');
-    expect(before).toMatch(/src\/mac\.rs:2, exported without being published, imported [^,]+, and exported to JavaScript through napi as `watchDir`$/m);
+    expect(before).toMatch(/src\/mac\.rs:2, exported without being published, imported [^,;]+; it is exported to JavaScript through napi as `watchDir`, and its JavaScript callers are not counted$/m);
 
     // A row no edit touched is carried from the layer before, the export with it.
     writeFileSync(join(root, 'packages/addon/src/mac.rs'), '#[napi(js_name = "watchMac")]\npub fn watch_dir() {}\n');
@@ -115,7 +115,7 @@ describe('variance ask over a Rust item exported to JavaScript', () => {
     expect(start).toContain('`start_it` is exported to JavaScript through napi as `startIt`');
     expect(start).not.toContain('nothing in this workspace imports it');
     expect(await ask('uses', 'open_it')).toContain('is exported to JavaScript through napi as `openUnix` and through napi as `openWindows`');
-    expect(await ask('uses', 'greet')).toMatch(/src\/guards\.rs:13, exported without being published, imported nowhere, and exported to JavaScript through napi as `greet`$/m);
+    expect(await ask('uses', 'greet')).toMatch(/src\/guards\.rs:13, exported without being published, imported by no Rust file; it is exported to JavaScript through napi as `greet`, and its JavaScript callers are not counted$/m);
   });
 
   it('says it of an item Rust does not export, and limits who can name it to Rust', async () => {

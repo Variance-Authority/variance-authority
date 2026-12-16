@@ -78,11 +78,16 @@ fn napi_name(name: &str, kind: &str) -> String {
 fn given<'s>(attribute: Node, source: &'s str) -> Given<'s> {
     let Some(list) = attribute.child_by_field_name("arguments") else { return Vec::new() };
     let mut given: Given<'s> = Vec::new();
+    let mut valued_past_comment = false;
     for token in named_children(list) {
+        let valued = valued_past_comment || source[list.start_byte()..token.start_byte()].trim_end().ends_with('=');
+        valued_past_comment = valued && token.rust_kind().ends_with("comment");
+        if valued_past_comment { continue }
         let text = text_of(token, source);
-        if source[list.start_byte()..token.start_byte()].trim_end().ends_with('=') {
+        if valued {
             if let Some((_, value)) = given.last_mut() {
-                *value = super::rust::unquoted(text);
+                let written = named_children(token).into_iter().find(|child| child.rust_kind() == "string_content");
+                *value = written.map_or(text, |written| text_of(written, source)).to_owned();
             }
         } else if token.rust_kind() == "identifier" {
             given.push((text, String::new()));

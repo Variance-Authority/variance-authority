@@ -458,7 +458,7 @@ fn path_attribute(node: Node, source: &str) -> Option<String> {
 }
 
 /// `/^[a-z]*"|"$/g` — the opening quote with whatever prefixes it, and the closing one.
-pub(super) fn unquoted(text: &str) -> String {
+fn unquoted(text: &str) -> String {
     let lead = text
         .find(|character: char| !character.is_ascii_lowercase())
         .unwrap_or(text.len());

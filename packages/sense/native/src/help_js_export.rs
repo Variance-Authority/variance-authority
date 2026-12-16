@@ -3,7 +3,7 @@
 //! counted. JavaScript calls it through a built addon or module, which no
 //! import read here reaches.
 
-// compass: variance-authority.reach.relations
+// compass: variance-authority.report.agent-surface
 
 use crate::compact::Layer;
 use crate::help_declared::DeclaredName;
@@ -34,15 +34,20 @@ impl<'a> ToJavaScript<'a> {
         Some(Self { exports: vec![exported(layers, &held.at, &held.name, held.line)?] })
     }
 
-    /// The words that follow the item's name: `exported to JavaScript through napi as …`.
+    /// What every line about the item says of it, after `is`.
     pub(crate) fn words(&self) -> String {
         let named: Vec<_> = self.exports.iter().map(|(through, name)| format!("through {through} as `{name}`")).collect();
-        format!("exported to JavaScript {}", named.join(" and "))
+        format!("exported to JavaScript {}, and its JavaScript callers are not counted", named.join(" and "))
     }
 
     /// The line an answer about `item` adds.
     pub(crate) fn note(&self, item: &str) -> String {
-        format!("`{item}` is {}, and its JavaScript callers are not counted.", self.words())
+        format!("`{item}` is {}.", self.words())
+    }
+
+    /// The same as a clause on a line that has named the item; empty when nothing exports it.
+    pub(crate) fn clause(held: Option<&Self>) -> String {
+        held.map_or_else(String::new, |export| format!("; it is {}", export.words()))
     }
 }
 
@@ -60,4 +65,9 @@ pub(crate) fn no_importer(to_javascript: Option<&ToJavaScript<'_>>, opens: bool)
         (false, true) => "Nothing in this workspace imports it",
         (false, false) => "nothing in this workspace imports it",
     }
+}
+
+/// The same after `imported`, on the one line of a declaration beside the one answered first.
+pub(crate) fn imported_nowhere(to_javascript: Option<&ToJavaScript<'_>>) -> &'static str {
+    if to_javascript.is_some() { "by no Rust file" } else { "nowhere" }
 }

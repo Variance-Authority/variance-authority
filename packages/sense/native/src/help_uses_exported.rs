@@ -103,8 +103,7 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     // Asked for no file, each other declaration is one line; `--file` answers the ones a file declares, each in full.
     let folded = file.is_none();
     let namesakes = others.iter().enumerate().map(|(at, (_, held))| {
-        let count = if folded { imported(asking, &namesake_sites(held, paths, &landed, &read.groups[at + 1])) } else { String::new() };
-        exported_line(held, &count, folded.then(|| ToJavaScript::of(layers, held)).flatten().as_ref())
+        exported_line(asking, held, folded.then(|| namesake_sites(held, paths, &landed, &read.groups[at + 1])))
     }).collect();
     lines.extend(others_lines(name, namesakes, &beside.kept, &beside.members, !folded || others.is_empty(), layers));
     primary_sites(&mut lines, asking, home, &in_file_of(&read.in_file, &own), sites, strays, &read.in_file);
@@ -117,10 +116,13 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     Ok(lines.join("\n"))
 }
 
-/// The line naming a declaration exported without being published beside the one answered first, with its `count` of imports and its export to JavaScript.
-pub(super) fn exported_line(held: &[&Unpublished<'_>], count: &str, to_javascript: Option<&ToJavaScript<'_>>) -> String {
-    let to_javascript = to_javascript.map_or_else(String::new, |export| format!(", and {}", export.words()));
-    format!("{}, exported without being published{count}{to_javascript}", exported_at(held))
+/// The line naming a declaration exported without being published beside the one answered first, with how many of `sites` import it and its export to JavaScript; without `sites`, a section below says both.
+pub(super) fn exported_line(asking: &Asking<'_>, held: &[&Unpublished<'_>], sites: Option<Vec<Site<'_>>>) -> String {
+    let counted = sites.map_or_else(String::new, |sites| {
+        let to_javascript = ToJavaScript::of(asking.layers, held);
+        format!("{}{}", imported(asking, &sites, to_javascript.as_ref()), ToJavaScript::clause(to_javascript.as_ref()))
+    });
+    format!("{}, exported without being published{counted}", exported_at(held))
 }
 
 /// The section of a declaration exported without being published, beside the one answered first: its imports and the lines of its files that use it.

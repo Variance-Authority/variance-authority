@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::help_js_export::{no_importer, ToJavaScript};
+use crate::help_js_export::no_importer;
 use crate::help_key::Keys;
 use crate::help_name_scope::PackageScope;
 use crate::help_symbol_published::{joined_sites, Declaration};
@@ -71,9 +71,9 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     let mut namesakes = Vec::new();
     if file.is_none() {
         for (one, sites) in &answers {
-            namesakes.push(format!("{}:{}{}, published by {}{}", one.at, one.doors[0].line, spelled_as(&one.declared, name), publishers(one, name), imported(asking, sites)));
+            namesakes.push(format!("{}:{}{}, published by {}{}", one.at, one.doors[0].line, spelled_as(&one.declared, name), publishers(one, name), imported(asking, sites, None)));
         }
-        namesakes.extend(groups.iter().zip(apart).map(|((_, held), group)| exported_line(held, &imported(asking, &namesake_sites(held, paths, &landed, group)), ToJavaScript::of(asking.layers, held).as_ref())));
+        namesakes.extend(groups.iter().zip(apart).map(|((_, held), group)| exported_line(asking, held, Some(namesake_sites(held, paths, &landed, group)))));
     }
     // Only the kept and member declarations left are answered below.
     let below = namesakes.is_empty();

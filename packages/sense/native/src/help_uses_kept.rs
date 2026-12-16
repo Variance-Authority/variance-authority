@@ -86,7 +86,7 @@ pub(super) fn others_lines(name: &str, namesakes: Vec<String>, kept: &[&Declared
     let mut others = namesakes;
     let mut kept = kept.to_vec();
     kept.sort_by_key(|held| declaration_kind_order(held));
-    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, not exported{}", held.at, held.line, spelled_as(&held.name, name), to_javascript(layers, held))));
+    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, not exported{}", held.at, held.line, spelled_as(&held.name, name), ToJavaScript::clause(ToJavaScript::of_kept(layers, held).as_ref()))));
     others.extend(members.iter().map(|site| format!("{}:{}, a member of `{}`", site.at, site.line, site.on)));
     if others.is_empty() { return others }
     let count = others.len();
@@ -276,16 +276,15 @@ fn files_of<'d>(rows: &[&'d DeclaredName]) -> BTreeSet<&'d str> {
 
 /// What each row is, where it is written and who can reach it there; every row is declared, or every one is bound.
 fn kept_lines(asking: &Asking<'_>, rows: &[&DeclaredName]) -> Vec<String> {
-    let &Asking { name, layers, .. } = asking;
-    let reach = |held: &DeclaredName| format!("{}{}", private_reach(asking, held), to_javascript(layers, held));
+    let name = asking.name;
     match rows {
         [] => Vec::new(),
-        [only] => vec![format!("`{name}` [{}] is {}, at {}:{}{}{}.", only.kind, kept_as(only), only.at, only.line, spelled(only, name), reach(only))],
+        [only] => vec![format!("`{name}` [{}] is {}, at {}:{}{}{}.", only.kind, kept_as(only), only.at, only.line, spelled(only, name), private_reach(asking, only))],
         [first, ..] => {
             let files = files_of(rows).len();
             let count = if files == rows.len() { format!("{files} files") } else { places(rows.len()) };
             let mut lines = vec![format!("`{name}` is {}, in {count}:", kept_as(first))];
-            lines.extend(rows.iter().map(|held| format!("  {}:{}{} [{}]{}", held.at, held.line, spelled(held, name), held.kind, reach(held))));
+            lines.extend(rows.iter().map(|held| format!("  {}:{}{} [{}]{}", held.at, held.line, spelled(held, name), held.kind, private_reach(asking, held))));
             lines
         }
     }
@@ -304,11 +303,7 @@ pub(super) fn spelled_as(spelled: &str, asked: &str) -> String {
     }
 }
 
-/// The clause that names a kept declaration's export to JavaScript, whose callers no line here counts.
-fn to_javascript(layers: &[Layer], held: &DeclaredName) -> String {
-    ToJavaScript::of_kept(layers, held).map_or_else(String::new, |export| format!("; it is {}, and its JavaScript callers are not counted", export.words()))
-}
-
+/// Who can name a kept declaration, and its export to JavaScript, where Rust's rule does not hold.
 fn private_reach(asking: &Asking<'_>, held: &DeclaredName) -> String {
     if let Some(line) = held.holder_line {
         let holder = held.holder.as_ref().map(|name| format!("`{name}`"));
@@ -316,8 +311,9 @@ fn private_reach(asking: &Asking<'_>, held: &DeclaredName) -> String {
         let inside = holder.as_deref().unwrap_or("that function");
         return format!(", so only {who} can name it: it is declared inside {inside}");
     }
-    let exported = ToJavaScript::of_kept(asking.layers, held).is_some();
-    match held.reach.as_deref() {
+    let to_javascript = ToJavaScript::of_kept(asking.layers, held);
+    let exported = to_javascript.is_some();
+    let reach = match held.reach.as_deref() {
         Some("file") => ", so nothing outside that file can import it".into(),
         Some("module") if exported => ", so in Rust only its module and the modules inside it can name it".into(),
         Some("module") => ", so only its module and the modules inside it can name it".into(),
@@ -330,5 +326,6 @@ fn private_reach(asking: &Asking<'_>, held: &DeclaredName) -> String {
         }
         _ if exported => "; who can reach it in Rust is not recorded".into(),
         _ => "; who can reach it is not recorded".into(),
-    }
+    };
+    reach + &ToJavaScript::clause(to_javascript.as_ref())
 }

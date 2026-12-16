@@ -292,6 +292,7 @@ describe('what a Rust file declares', () => {
         ['#[inline]'],
       ],
       'pub fn read_v8_at() {}': [['#[napi]', 'napi', 'readV8At']],
+      'pub fn hashed() {}': [['#[napi(js_name = r#"hashName"#)]', 'napi', 'hashName'], ['#[napi(js_name = /* y */ "inner")]', 'napi', 'inner']],
       'pub fn r#move() {}': [['#[wasm_bindgen]', 'wasm-bindgen', 'move']],
       'pub fn f32x4() {}': [['#[napi]', 'napi', 'f32X4']],
       'pub struct HTMLPage;': [['#[napi(object)]', 'napi', 'HtmlPage']],

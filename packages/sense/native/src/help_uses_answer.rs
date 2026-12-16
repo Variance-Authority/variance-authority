@@ -9,6 +9,7 @@ use crate::harvest::is_bound;
 use crate::help_aliases::aliases;
 use crate::help_declared::{declared, DeclaredName, Matching};
 use crate::help_in_file::InFile;
+use crate::help_js_export::{imported_nowhere, ToJavaScript};
 use crate::help_key::{can_keep, nearest, Keys, SLOT};
 use crate::help_members::{member_declarations, Member};
 use crate::help_name_scope::{owner_of, PackageScope};
@@ -361,12 +362,12 @@ fn places(count: usize) -> String {
 /// How many places import a declaration named on one line beside the one answered first.
 /// A place that reads the name off `default` or passes the module on whole is counted apart, as one that may read it.
 /// Each place counted is listed with the answer, so what reads its files, and when they change, sees every one.
-fn imported(asking: &Asking<'_>, sites: &[Site<'_>]) -> String {
+fn imported(asking: &Asking<'_>, sites: &[Site<'_>], to_javascript: Option<&ToJavaScript<'_>>) -> String {
     asking.listed.borrow_mut().sites.extend(sites.iter().map(|site| (site.at.to_owned(), site.line)));
     let count = Counts::of(sites, "");
     let may = count.off + count.whole;
     match (count.certain, may) {
-        (0, 0) => ", imported nowhere".into(),
+        (0, 0) => format!(", imported {}", imported_nowhere(to_javascript)),
         (0, may) => format!(", imported by name nowhere, and {} may read it", places(may)),
         (certain, 0) => format!(", imported in {}", places(certain)),
         (certain, may) => format!(", imported in {}, and {may} more may read it", places(certain)),
