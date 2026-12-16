@@ -57,7 +57,7 @@ pub(super) fn redeclare(state: &mut State, root: &str, layers: &[Layer], snapsho
     for directory in changed.iter().map(|(path, _)| parent(path)).filter(|directory| asked.insert(*directory)) {
         let mut named = Vec::new();
         for manifest in crate::package_owners::manifests_in(directory).filter(|manifest| snapshot.lists(manifest)) {
-            named.extend(crate::package_owners::package(&manifest, &std::fs::read(Path::new(root).join(&manifest)).map_err(|_| Refused::Unread)?));
+            named.extend(crate::package_owners::package(Path::new(root), &manifest, &std::fs::read(Path::new(root).join(&manifest)).map_err(|_| Refused::Unread)?));
         }
         let read = crate::package_owners::per_directory(named).into_iter().next();
         match (position.get(directory), read) {

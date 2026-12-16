@@ -1768,7 +1768,6 @@
         "mayBeRead": "function",
         "opening": "function",
         "ownBinding": "function",
-        "ownership": "function",
         "readImportTargets": "function",
         "readOfferings": "function",
         "readUsage": "function",

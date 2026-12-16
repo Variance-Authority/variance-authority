@@ -53,7 +53,7 @@ impl Context<'_> {
         crate::order::index_of(self.paths, path)
     }
 
-    /// Any path's package, tracked or not: its nearest named directory.
+    /// Any path's package, tracked or not: its nearest package directory.
     pub(crate) fn owner_of(&self, path: &str) -> Option<u32> {
         crate::package_owners::nearest(&self.directories, path)
     }

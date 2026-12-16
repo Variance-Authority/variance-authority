@@ -80,7 +80,7 @@ export interface NativeTestFileEntered {
   readonly packages: readonly string[];
   /** Packages past those listed. */
   readonly more: number;
-  /** Modules no named manifest sits above. */
+  /** Modules no package holds. */
   readonly unpackaged: number;
   /** Cases that entered exactly one module. */
   readonly oneModule: number;

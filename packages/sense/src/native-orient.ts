@@ -26,7 +26,7 @@ export interface NativeOrientShare {
 
 /** One other package on one side of an asked package, largest share first. */
 export interface NativeOrientFlow {
-  /** The other package; absent for files no named manifest sits above. */
+  /** The other package; absent for files no package holds. */
   readonly package?: string | null;
   readonly directory?: string | null;
   /** Of the side's uses. */
@@ -259,7 +259,7 @@ export interface NativeOrientMapMade {
 export interface NativeOrientMapPrepared {
   /** Absent when no map was folded, and `unmade` says why. */
   readonly map?: NativeOrientMapMade | null;
-  /** Why no map was folded, as a clause: `the root's is the only named manifest`, `no manifest names a package`, or `the source index holds no file records`. */
+  /** Why no map was folded, as a clause: `the root is the only package`, `no manifest names a package`, or `the source index holds no file records`. */
   readonly unmade?: string | null;
   /** Git could not list the checkout: the files are the ones the index holds, and the manifests the ones found beside them. */
   readonly walked: boolean;

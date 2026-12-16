@@ -31,7 +31,7 @@ use std::sync::Arc;
 use crate::orient_map_signals::signals;
 use crate::orient_map_tree::tree;
 
-pub(crate) const FORMAT: u32 = 14;
+pub(crate) const FORMAT: u32 = 15;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Stored {
@@ -150,8 +150,8 @@ pub(crate) fn manifests(paths: &[String], oids: &[crate::git::Oid], unhashed: &[
 pub struct OrientMapPrepared {
     /// `undefined` when no map was folded, and `unmade` says why.
     pub map: Option<OrientMapMade>,
-    /// Why no map was folded, as a clause: `the root's is the only named
-    /// manifest`, `no manifest names a package`, or `the source index holds no
+    /// Why no map was folded, as a clause: `the root is the only
+    /// package`, `no manifest names a package`, or `the source index holds no
     /// file records`.
     pub unmade: Option<String>,
     /// Git could not list the checkout, so the files are the ones the index
@@ -354,7 +354,7 @@ fn fold(read: &Read, workspaces: bool) -> Result<(Made, Vec<Page>, Vec<Placed>),
     }
     let signals = signals(read, workspaces);
     if signals.packages.is_empty() {
-        return Err("the root's is the only named manifest");
+        return Err("the root is the only package");
     }
     let root = tree(&signals);
     let mut importers = vec![0u32; read.packages.len()];

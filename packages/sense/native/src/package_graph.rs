@@ -35,7 +35,7 @@ use crate::package_owners::{owners, Owners, NO_OWNER};
 
 use crate::package_flows::{flows, OrientFlows, Uses};
 
-/// Where a file belongs: `undefined` for both when no named manifest sits above it.
+/// Where a file belongs: `undefined` for both when no package holds it.
 #[napi(object)]
 pub struct OrientOwner {
     pub package: Option<String>,

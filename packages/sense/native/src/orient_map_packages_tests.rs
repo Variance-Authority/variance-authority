@@ -125,6 +125,18 @@ fn a_root_manifest_that_starts_naming_a_package_and_stops_updates_the_map_in_par
 }
 
 #[test]
+fn a_nested_manifest_that_loses_its_name_then_all_it_holds_updates_the_map_in_part() {
+    let (fixture, root, index, _) = listed("pkg-unnamed");
+    for (text, owner) in [(r#"{"scripts": {"dev": "vite"}}"#, "./packages/ui/ui1"), (r#"{"type": "module"}"#, "."), (r#"{"workspaces": ["apps/*"]}"#, "./packages/ui/ui1"), (r#"{"name": "@t/ui-1"}"#, "@t/ui-1")] {
+        let scanned = wrote(&fixture, &root, "packages/ui/ui1/package.json", text);
+        in_part(&scanned, &root, &index);
+        let ownership = crate::package_owners::Ownership::of(crate::orient_map_state::packages(&index).expect("the packages, kept beside the map"));
+        assert_eq!(ownership.package_of("packages/ui/ui1/src/index.ts"), owner, "{text}");
+        as_fresh(&scanned, &root, &index);
+    }
+}
+
+#[test]
 fn a_package_deleted_whose_name_a_file_requests_moves_that_files_package_back() {
     let (fixture, root, index, _) = listed("pkg-named-deleted");
     let base = base(&index);

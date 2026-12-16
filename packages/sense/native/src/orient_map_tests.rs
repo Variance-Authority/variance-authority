@@ -225,10 +225,10 @@ fn a_checkout_with_nothing_to_fold_says_why_and_keeps_no_map() {
     }
     std::fs::write(fixture.0.join("package.json"), r#"{"name": "@t/root"}"#).unwrap();
     let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
-    assert_eq!((prepared.map.is_none(), prepared.unmade.as_deref()), (true, Some("the root's is the only named manifest")));
+    assert_eq!((prepared.map.is_none(), prepared.unmade.as_deref()), (true, Some("the root is the only package")));
     let answer = orient_map_page(index.clone(), None).unwrap().expect("the reason, kept beside the index");
-    assert_eq!((answer.page.is_none(), answer.layers, answer.unmade.as_deref()), (true, None, Some("the root's is the only named manifest")));
-    std::fs::write(fixture.0.join("package.json"), "{}").unwrap();
+    assert_eq!((answer.page.is_none(), answer.layers, answer.unmade.as_deref()), (true, None, Some("the root is the only package")));
+    std::fs::remove_file(fixture.0.join("package.json")).unwrap();
     let prepared = prepare_orient_map(&root, &index, None, false, crate::resolve::Tsconfig::Auto, &[]).unwrap().unwrap();
     assert_eq!(prepared.unmade.as_deref(), Some("no manifest names a package"));
 }
@@ -271,3 +271,6 @@ mod part;
 
 #[path = "orient_map_maven_tests.rs"]
 mod maven;
+
+#[path = "orient_map_unnamed_tests.rs"]
+mod unnamed;
