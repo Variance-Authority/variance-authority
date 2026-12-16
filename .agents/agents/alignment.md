@@ -55,8 +55,8 @@ next, so the design can be read apart from what the diff made of it:
    same way, and three more questions: what it misses that the rule names, what
    it flags that the rule allows, and whether another check already decides it.
 4. **Reasons.** Now read the PR body. A reason clears a finding
-   only when it carries evidence — a measurement, a failing case, a citation in
-   `docs/context/` — not when it explains why the complexity felt necessary.
+   only when it carries a measurement or a failing case, not when it explains
+   why the complexity felt necessary.
 
 Report each gap as: the rule it falls under, the hunk quoted with its file and
 line, what your design would do instead, and **blocking** or **not blocking**.

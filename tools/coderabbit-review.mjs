@@ -1,7 +1,7 @@
 /**
  * `yarn review:coderabbit <n>`: everything CodeRabbit said on a pull request,
  * as text an agent reads whole (validate and correct, "CodeRabbit"). It posts
- * nothing but, with `--status`, the Alignment verdict as a check on the head.
+ * nothing.
  *
  * Its check is no summary of what it said: a review it skipped or was rate
  * limited on still leaves a summary comment carrying the pre-merge checks
@@ -16,6 +16,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { graph } from './github.mjs';
 
 const BOT = 'coderabbitai[bot]';
 
@@ -25,23 +26,33 @@ const FURNITURE = [/<!-- tips_start -->[\s\S]*?<!-- tips_end -->/g, /<!-- autopi
 /** `body` as CodeRabbit wrote it, less the spans it marks as furniture. */
 export const unfurnished = (body) => FURNITURE.reduce((text, span) => text.replace(span, ''), body).trim();
 
-/** What it writes into its summary comment while the table below still holds the last push's verdicts; it rewrites the comment without it. */
-const IN_FLIGHT = /auto-generated comment: (?:skip review|review in progress|rate limited) by coderabbit\.ai/;
 const STATE = /pre-merge-checks-(error|passed|inconclusive)\.svg/;
 const STATES = { error: 'failed', passed: 'passed', inconclusive: 'inconclusive' };
 
+/** The Alignment row of a comment, as its state and explanation; its name stands in a cell of its own or after the state's icon. */
+const rowOf = (body) => {
+  const cells = body
+    .split('\n')
+    .find((line) => /^\|[^|]*\bAlignment\s*\|/.test(line))
+    ?.split('|')
+    .map((cell) => cell.trim());
+  const at = cells?.findIndex((cell) => STATE.test(cell)) ?? -1;
+  return at === -1 ? undefined : { state: STATES[STATE.exec(cells[at])[1]], said: cells[at + 1] };
+};
+
 /**
  * Its Alignment verdict on the head: `failed`, `passed`, `inconclusive`, or
- * `undefined` while it has judged only an older push. Its comment names no head,
- * so a verdict counts once the comment was rewritten after its check on the head
- * began and no longer says the push is in flight.
+ * `undefined` while it has judged only an older push. Its comment names no head
+ * and keeps the last push's row until the next verdict replaces it, so a row
+ * counts when its words first appeared after its check on the head began.
  */
 export const alignmentOf = ({ check, comments }) => {
-  for (const { at, body } of comments) {
-    if (!check || at < check.startedAt || IN_FLIGHT.test(body)) continue;
-    const row = body.split('\n').find((line) => /^\|[^|]*\bAlignment\s*\|/.test(line));
-    const state = row && STATE.exec(row)?.[1];
-    if (state) return STATES[state];
+  for (const { edits } of comments) {
+    const rows = edits.map((edit) => ({ at: Date.parse(edit.at), ...rowOf(edit.body) })).filter((row) => row.state);
+    const last = rows.toSorted((one, other) => one.at - other.at).at(-1);
+    if (!check || !last) continue;
+    const same = rows.filter((row) => row.state === last.state && row.said === last.said);
+    if (same.every((row) => row.at >= Date.parse(check.startedAt))) return last.state;
   }
   return undefined;
 };
@@ -69,7 +80,7 @@ const judged = (commit, head) => (commit && commit !== head ? ` — judged ${com
  * says so; the summary comment names the range it reviewed itself.
  */
 export const report = ({ number, head, check, comments, reviews, inline }) => {
-  const alignment = ALIGNMENT[alignmentOf({ check, comments })] ?? "not judged on the head yet. Any table below is an older push's: read again";
+  const alignment = ALIGNMENT[alignmentOf({ check, comments })] ?? "no verdict on the head yet. Any table below is an older push's: read again";
   const parts = [`Alignment on #${number}: ${alignment}.`, `CodeRabbit on #${number}: ${verdict(check)}.`];
   for (const comment of comments) parts.push(`== comment, last written ${comment.at}\n${unfurnished(comment.body)}`);
   for (const review of reviews) {
@@ -96,53 +107,45 @@ export const inlineOf = (one) => ({
 const gh = (args) => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 const all = (path) => gh(['api', '--paginate', '--slurp', path]).flat();
 
-/** What CodeRabbit wrote on one pull request and its check on the head, read for the report; `pr` is whatever `gh pr view` takes. */
-export const read = (...pr) => {
-  const view = gh(['pr', 'view', ...pr, '--json', 'number,url,headRefOid']);
-  const [, repo] = /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(view.url) ?? [];
-  const run = gh(['api', `repos/${repo}/commits/${view.headRefOid}/check-runs?check_name=CodeRabbit`]).check_runs[0];
-  const mine = (one) => one.user.login === BOT;
-  return {
-    repo,
-    number: view.number,
-    head: view.headRefOid,
-    check: run && { status: run.status, conclusion: run.conclusion, title: run.output?.title, startedAt: run.started_at },
-    comments: all(`repos/${repo}/issues/${view.number}/comments`)
-      .filter(mine)
-      .map((one) => ({ at: one.updated_at, url: one.html_url, body: one.body })),
-    reviews: all(`repos/${repo}/pulls/${view.number}/reviews`)
-      .filter(mine)
-      .map((one) => ({ at: one.submitted_at, state: one.state, commit: one.commit_id, body: one.body ?? '' })),
-    inline: all(`repos/${repo}/pulls/${view.number}/comments`)
-      .filter(mine)
-      .map(inlineOf),
-  };
-};
+const SAID = `query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) {
+  headRefOid comments(first: 100) { nodes { author { login } url updatedAt body
+    userContentEdits(first: 100) { nodes { editedAt diff } } } } } } }`;
 
-/**
- * `--status` posts the verdict on the head as the `alignment` commit status,
- * which is what turns a row in a comment into a check a watch, a label and a
- * person at the merge button see. It posts nothing on a head not judged yet, so
- * nothing waits for a verdict that may never come. `DRY_RUN` says it and posts nothing.
- */
-const post = (said) => {
-  const alignment = alignmentOf(said);
-  console.log(`#${said.number} ${said.head}: alignment ${alignment ?? 'not judged yet: nothing posted'}`);
-  if (!alignment || process.env.DRY_RUN) return;
-  const fields = {
-    state: alignment === 'passed' ? 'success' : 'failure',
-    context: 'alignment',
-    description: `CodeRabbit: ${alignment}. yarn review:coderabbit ${said.number}`,
-    target_url: said.comments[0].url,
+/** CodeRabbit's check on a pull request's head, begun when the first of its runs there did, and its comments with every edit of them. */
+export const read = (n) => {
+  const { headRefOid: head, comments } = graph(SAID, { n }).pullRequest;
+  const runs = gh(['api', `repos/{owner}/{repo}/commits/${head}/check-runs?check_name=CodeRabbit&filter=all`])
+    .check_runs.toSorted((one, other) => Date.parse(one.started_at) - Date.parse(other.started_at));
+  const last = runs.at(-1);
+  return {
+    number: n,
+    head,
+    check: last && { status: last.status, conclusion: last.conclusion, title: last.output?.title, startedAt: runs[0].started_at },
+    comments: comments.nodes
+      .filter((one) => `${one.author?.login}[bot]` === BOT)
+      .map((one) => ({
+        at: one.updatedAt,
+        url: one.url,
+        body: one.body,
+        edits: [{ at: one.updatedAt, body: one.body }, ...one.userContentEdits.nodes.map((edit) => ({ at: edit.editedAt, body: edit.diff ?? '' }))],
+      })),
   };
-  gh(['api', `repos/${said.repo}/statuses/${said.head}`, ...Object.entries(fields).flatMap(([key, value]) => ['-f', `${key}=${value}`])]);
 };
 
 const main = () => {
-  const args = process.argv.slice(2);
-  const pr = args.filter((arg) => arg !== '--status');
-  if (pr.length < args.length) post(read(...pr));
-  else console.log(report(read(...pr)));
+  const { number } = gh(['pr', 'view', ...process.argv.slice(2), '--json', 'number']);
+  const mine = (one) => one.user.login === BOT;
+  console.log(
+    report({
+      ...read(number),
+      reviews: all(`repos/{owner}/{repo}/pulls/${number}/reviews`)
+        .filter(mine)
+        .map((one) => ({ at: one.submitted_at, state: one.state, commit: one.commit_id, body: one.body ?? '' })),
+      inline: all(`repos/{owner}/{repo}/pulls/${number}/comments`)
+        .filter(mine)
+        .map(inlineOf),
+    }),
+  );
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

@@ -44,7 +44,6 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             tools/agent-label.mjs
-            tools/coderabbit-review.mjs
             tools/github.mjs
           sparse-checkout-cone-mode: false
       - name: take the label off what nobody is checking

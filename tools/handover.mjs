@@ -1,0 +1,17 @@
+/**
+ * `yarn handover <n>`: puts `agent:done` on a pull request in place of
+ * `agent:debugging`, or says what is in the way and exits 1.
+ *
+ * With `DRY_RUN` set it says which and changes nothing.
+ */
+
+import { ask, DONE, handover, LABEL, relabel } from './agent-label.mjs';
+import { alignmentOf, read } from './coderabbit-review.mjs';
+
+const n = Number(process.argv[2]);
+const said = read(n);
+const wrote = said.comments.map((comment) => comment.at).toSorted().at(-1);
+const { done, reason } = handover(...ask(n), { alignment: alignmentOf(said), wrote }, Date.now());
+console.log(reason);
+if (done) relabel(n, '--remove-label', LABEL, '--add-label', DONE);
+else process.exitCode = 1;

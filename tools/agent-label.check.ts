@@ -90,43 +90,41 @@ describe('whether `agent:debugging` comes off', () => {
   });
 
   describe('and whether `agent:done` goes on', () => {
-    /** What CodeRabbit said on the head, its comment last written at 05:43. */
-    const said = (alignment?: string) => ({ alignment, at: '2026-12-11T05:43:00Z' });
+    const judged = [...finished, check('alignment', NEVER, 'pass')];
+    const WROTE = '2026-12-11T05:43:00Z';
     const at = (when: string) => Date.parse(when);
 
-    it('does on a green head CodeRabbit passed', () => {
-      expect(handover(labelled, finished, said('passed'), at('2026-12-11T06:11:00Z'))).toEqual({
+    it('does on a green head with the verdict on it, however lately CodeRabbit wrote', () => {
+      expect(handover(labelled, judged, { wrote: '2026-12-11T06:10:30Z' }, at('2026-12-11T06:11:00Z'))).toEqual({
         done: true,
-        reason: '#7: every check but `site` passed.',
+        reason: "#7: every check but 'site' passed.",
       });
     });
 
     it('does not on a red one, and names what failed', () => {
       const red = [...finished, check('alignment', NEVER, 'fail')];
-      expect(handover(labelled, red, said('failed'), at('2026-12-11T06:11:00Z'))).toEqual({ done: false, reason: '#7: alignment did not pass.' });
+      expect(handover(labelled, red, { wrote: WROTE }, at('2026-12-11T06:11:00Z'))).toEqual({ done: false, reason: '#7: alignment did not pass.' });
     });
 
-    it('does not over a failed Alignment no status carries yet', () => {
-      expect(handover(labelled, finished, said('failed'), at('2026-12-11T06:11:00Z'))).toEqual({
-        done: false,
-        reason: "#7: CodeRabbit's Alignment reads failed: `yarn review:coderabbit 7`.",
-      });
+    it('does not over a failed verdict whose status was never posted', () => {
+      const { done, reason } = handover(labelled, finished, { alignment: 'failed', wrote: WROTE }, at('2026-12-11T07:00:00Z'));
+      expect({ done, reason }).toEqual({ done: false, reason: "#7: CodeRabbit's Alignment verdict is failed." });
     });
 
-    it('does not while its verdict on the head is still due, counted from what it last wrote', () => {
-      const { done, reason } = handover(labelled, finished, said(), at('2026-12-11T06:12:00Z'));
+    it('does not while the verdict is still due, counted from what CodeRabbit last wrote', () => {
+      const { done, reason } = handover(labelled, finished, { wrote: WROTE }, at('2026-12-11T06:12:00Z'));
       expect(done).toBe(false);
-      expect(reason).toContain('CodeRabbit has not judged its Alignment yet, and may until 2026-12-11T06:13:00.000Z');
+      expect(reason).toContain('run this again after 2026-12-11T06:13:00.000Z');
     });
 
-    it('does on a head CodeRabbit never judged, and says to name it', () => {
-      const { done, reason } = handover(labelled, finished, said(), at('2026-12-11T06:14:00Z'));
+    it('does on a head the verdict never came to, and says to name it', () => {
+      const { done, reason } = handover(labelled, finished, { wrote: WROTE }, at('2026-12-11T06:14:00Z'));
       expect(done).toBe(true);
-      expect(reason).toContain('never judged its Alignment: name that in the report');
+      expect(reason).toContain("'alignment' never came: name that in the report");
     });
 
     it('does not on a draft', () => {
-      expect(handover({ ...labelled, isDraft: true }, finished, said('passed'), at('2026-12-11T06:11:00Z')).done).toBe(false);
+      expect(handover({ ...labelled, isDraft: true }, judged, { wrote: WROTE }, at('2026-12-11T06:11:00Z')).done).toBe(false);
     });
   });
 

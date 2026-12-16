@@ -25,33 +25,43 @@ const iconFirst = `| ![Error](${icon('error')})&nbsp;Alignment | The diff breaks
 
 describe("CodeRabbit's Alignment verdict on the head", () => {
   const check = { status: 'completed', conclusion: 'neutral', title: 'Review skipped', startedAt: '2026-12-16T12:13:38Z' };
-  const at = (body: string, when = '2026-12-16T12:15:36Z') => alignmentOf({ check, comments: [{ at: when, body }] });
+  const wrote = (...edits: [string, string][]) => [
+    { at: edits.at(-1)![0], body: edits.at(-1)![1], edits: edits.map(([time, body]) => ({ at: `2026-12-16T${time}Z`, body })) },
+  ];
+  const of = (...edits: [string, string][]) => alignmentOf({ check, comments: wrote(...edits) });
+  const marked = (doing: string, body: string) => `<!-- This is an auto-generated comment: ${doing} by coderabbit.ai -->\n${body}`;
 
   it('is the row of the summary comment, in either shape it writes', () => {
-    expect(at(named('Error'))).toBe('failed');
-    expect(at(iconFirst)).toBe('failed');
-    expect(at(named('Passed'))).toBe('passed');
-    expect(at(named('Inconclusive'))).toBe('inconclusive');
+    expect(of(['12:15:36', named('Error')])).toBe('failed');
+    expect(of(['12:15:36', iconFirst])).toBe('failed');
+    expect(of(['12:15:36', named('Passed')])).toBe('passed');
+    expect(of(['12:15:36', named('Inconclusive')])).toBe('inconclusive');
   });
 
   it("is not another check's row that mentions Alignment", () => {
-    expect(at(`| ![Passed](${icon('passed')})&nbsp;Title check | Alignment is fine. |`)).toBeUndefined();
+    expect(of(['12:15:36', `| ![Passed](${icon('passed')})&nbsp;Title check | Alignment is fine. |`])).toBeUndefined();
   });
 
-  it.each(['skip review', 'review in progress', 'rate limited'])("is absent while the comment says '%s': the table is the last push's", (doing) => {
-    expect(at(`<!-- This is an auto-generated comment: ${doing} by coderabbit.ai -->\n${named('Passed')}`)).toBeUndefined();
+  it("is not the last push's row, kept in the comment under a marker and after the marker is gone", () => {
+    const old: [string, string] = ['11:00:00', named('Passed')];
+    expect(of(old, ['12:13:39', marked('skip review', named('Passed'))])).toBeUndefined();
+    expect(of(old, ['12:13:39', marked('review paused', named('Passed'))], ['12:15:00', named('Passed')])).toBeUndefined();
+    expect(of(old, ['12:15:00', named('Passed')], ['12:20:00', named('Error')])).toBe('failed');
   });
 
-  it('is absent when the comment was last written before its check on the head began, or the head has no check', () => {
-    expect(at(named('Passed'), '2026-12-16T12:00:00Z')).toBeUndefined();
-    expect(alignmentOf({ check: undefined, comments: [{ at: '2026-12-16T12:15:36Z', body: named('Passed') }] })).toBeUndefined();
+  it('stands when a marker is put back over a head already judged', () => {
+    expect(of(['12:15:36', named('Passed')], ['14:00:00', marked('skip review', named('Passed'))])).toBe('passed');
+  });
+
+  it('is absent while the head has no CodeRabbit check', () => {
+    expect(alignmentOf({ check: undefined, comments: wrote(['12:15:36', named('Passed')]) })).toBeUndefined();
   });
 
   it('opens the report, above a check that reads skipped', () => {
     const said = (body: string) =>
-      report({ number: 9, head: HEAD, check, comments: [{ at: '2026-12-16T12:15:36Z', body }], reviews: [], inline: [] }).split('\n')[0];
+      report({ number: 9, head: HEAD, check, comments: wrote(['12:15:36', body]), reviews: [], inline: [] }).split('\n')[0];
     expect(said(named('Error'))).toBe('Alignment on #9: failed on the head. It is a red check: fix what it names below.');
-    expect(said('nothing yet')).toBe('Alignment on #9: not judged on the head yet. Any table below is an older push\'s: read again.');
+    expect(said('nothing yet')).toBe("Alignment on #9: no verdict on the head yet. Any table below is an older push's: read again.");
   });
 });
 
@@ -61,7 +71,7 @@ describe('yarn review:coderabbit', () => {
       number: 1,
       head: HEAD,
       check: { status: 'completed', conclusion: 'neutral', title: 'Review rate limited' },
-      comments: [{ at: '2026-11-21T09:05:00Z', body: SKIPPED }],
+      comments: [{ at: '2026-11-21T09:05:00Z', body: SKIPPED, edits: [] }],
       reviews: [],
       inline: [],
     });
@@ -88,7 +98,7 @@ describe('yarn review:coderabbit', () => {
       ],
     });
     expect(text.split('\n\n')).toEqual([
-      "Alignment on #2: not judged on the head yet. Any table below is an older push's: read again.",
+      "Alignment on #2: no verdict on the head yet. Any table below is an older push's: read again.",
       'CodeRabbit on #2: its check is in_progress: what it wrote so far follows, read again once it completes.',
       '== review COMMENTED, 2026-11-21T08:00:00Z — judged 8bd85d64e, not the head 10a293940\n**Actionable comments posted: 1**',
       `== inline site/app/a.tsx, outdated, was line 7, 2026-11-21T08:00:00Z — judged 8bd85d64e, not the head 10a293940\n${suggestion}`,
@@ -98,7 +108,7 @@ describe('yarn review:coderabbit', () => {
 
   it('says so when it wrote nothing and has no check', () => {
     expect(report({ number: 3, head: HEAD, check: undefined, comments: [], reviews: [], inline: [] })).toBe(
-      "Alignment on #3: not judged on the head yet. Any table below is an older push's: read again.\n\n" +
+      "Alignment on #3: no verdict on the head yet. Any table below is an older push's: read again.\n\n" +
         'CodeRabbit on #3: no CodeRabbit check on the head.\n\nIt wrote nothing on this pull request.',
     );
   });

@@ -62,7 +62,8 @@ gh pr checks <n>
 A CodeRabbit review is an opportunity, never a blocker: its check passes when it
 skipped a push or ran out of reviews, and neither is waited for. Its
 [Alignment verdict](#6-validate) is not part of the review it skipped, and is
-waited for, by `yarn handover`.
+waited for: `yarn handover` refuses until it lands, and says when to run it
+again if it has not.
 A cycle you had to start by fixing something ends the same way, after
 the push. A cycle that stops blocked does not wait for the checks: it takes the
 label off and says why, and the next cycle watches them.
@@ -111,7 +112,7 @@ which notifies nobody, at the median 3 and at p95 22 minutes after its own check
 finished as skipped. Until then the comment still shows the last push's table,
 so the first line of `yarn review:coderabbit <n>` says whether the head has a
 verdict. The [`alignment`](../../.github/workflows/alignment.yml) workflow posts
-it as the `alignment` check on the head. A red one is
+it as the `alignment` check on the head. A red one, failed or inconclusive, is
 [a red check](#7-correct) like any other.
 
 **Codex.** The reviewers before the push and the agent that wrote the change
@@ -203,8 +204,8 @@ it.
 
 `yarn handover <n>` swaps `agent:debugging` for `agent:done` when you hand over,
 and not before. It refuses a draft, a head with a check red or running, a failed
-Alignment, and one whose verdict is still due: 30 minutes after CodeRabbit last
-wrote. A head it never judged is handed over, and the report names that.
+Alignment, and one whose verdict is still due, with the time to run it again. A
+head that never got one by then is handed over, and the report names that.
 
 **Before the swap, read the comments again on the head you hand over**, once
 its checks have finished. `yarn review:coderabbit <n>` prints only CodeRabbit's

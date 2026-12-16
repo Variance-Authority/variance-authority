@@ -2,19 +2,17 @@
  * The labels that say whether an agent works on a pull request (outer loop,
  * "Labels"), held to its head's checks.
  *
- *   node tools/agent-label.mjs <n>…        takes a label off; run by the workflows
- *   node tools/agent-label.mjs --done <n>  `yarn handover`: puts `agent:done` on, or says why not and exits 1
+ *   node tools/agent-label.mjs <n>…   takes a label off what no longer earns it; run by the workflows
  *
  * With `DRY_RUN` set it says what it would do and changes nothing.
  */
 
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { alignmentOf, read } from './coderabbit-review.mjs';
 import { graph, labelledAt } from './github.mjs';
 
-const LABEL = 'agent:debugging';
-const DONE = 'agent:done';
+export const LABEL = 'agent:debugging';
+export const DONE = 'agent:done';
 /** Reports rather than gates, and is waited for by no watch and no handover. */
 const UNWAITED = 'site';
 /** `gh pr checks`'s buckets that leave nothing to fix; `pending`, `fail` and `cancel` keep the label. */
@@ -51,8 +49,8 @@ const running = (pr, checks) => {
   return pending.length > 0 ? `${named(pending)} still running` : undefined;
 };
 
-/** Whether `agent:done` may go on at `now`, given CodeRabbit's Alignment verdict and when it last wrote, and what is in the way when it may not. */
-export const handover = (pr, all, { alignment, at }, now) => {
+/** Whether `agent:done` may go on at `now`, and what is in the way when it may not. `alignment` is the verdict CodeRabbit's comment gives, for a head whose status was not posted, and `wrote` when it last wrote. */
+export const handover = (pr, all, { alignment, wrote }, now) => {
   const checks = all.filter((check) => check.name !== UNWAITED);
   const say = (done, why) => ({ done, reason: `#${pr.number}: ${why}.` });
   if (pr.state !== 'OPEN' || pr.isDraft) return say(false, pr.isDraft ? 'it is a draft' : 'it is not open');
@@ -60,11 +58,12 @@ export const handover = (pr, all, { alignment, at }, now) => {
   if (failed.length > 0) return say(false, `${named(failed)} did not pass`);
   const unsettled = running(pr, checks);
   if (unsettled) return say(false, unsettled);
-  if (alignment === 'passed') return say(true, `every check but \`${UNWAITED}\` passed`);
-  if (alignment) return say(false, `CodeRabbit's Alignment reads ${alignment}: \`yarn review:coderabbit ${pr.number}\``);
-  const due = at ? Date.parse(at) + VERDICT_DUE : now;
-  if (now < due) return say(false, `CodeRabbit has not judged its Alignment yet, and may until ${new Date(due).toISOString()}`);
-  return say(true, `every check but \`${UNWAITED}\` passed, and CodeRabbit never judged its Alignment: name that in the report`);
+  const passed = `every check but '${UNWAITED}' passed`;
+  if (checks.some((check) => check.name === 'alignment') || alignment === 'passed') return say(true, passed);
+  if (alignment) return say(false, `CodeRabbit's Alignment verdict is ${alignment}`);
+  const due = wrote ? Date.parse(wrote) + VERDICT_DUE : now;
+  if (now < due) return say(false, `CodeRabbit's 'alignment' is not on the head yet: run this again after ${new Date(due).toISOString()}`);
+  return say(true, `${passed}, and 'alignment' never came: name that in the report`);
 };
 
 /** Whether `agent:done` comes off: a check failed after the handover, or it went on over one that had. */
@@ -117,28 +116,19 @@ const checksOf = (n) => {
   }
 };
 
-const rabbit = (n) => {
-  const said = read(String(n));
-  return { alignment: alignmentOf(said), at: [said.check?.startedAt, ...said.comments.map((comment) => comment.at)].filter(Boolean).toSorted().at(-1) };
+/** A pull request and its head's checks, as every decision here takes them. */
+export const ask = (n) => [graph(PULL, { n }).pullRequest, checksOf(n)];
+
+export const relabel = (n, ...flags) => {
+  if (!process.env.DRY_RUN) execFileSync('gh', ['pr', 'edit', String(n), ...flags], { stdio: ['ignore', 'ignore', 'inherit'] });
 };
 
-const edit = (n, ...flags) => execFileSync('gh', ['pr', 'edit', String(n), ...flags], { stdio: ['ignore', 'ignore', 'inherit'] });
-
 const main = () => {
-  const args = process.argv.slice(2);
-  for (const n of args.filter((arg) => arg !== '--done').map(Number)) {
-    const pr = graph(PULL, { n }).pullRequest;
-    const checks = checksOf(n);
-    if (args.includes('--done')) {
-      const { done, reason } = handover(pr, checks, rabbit(n), Date.now());
+  for (const n of process.argv.slice(2).map(Number)) {
+    const asked = ask(n);
+    for (const [label, { release, reason }] of [[LABEL, verdict(...asked)], [DONE, lapsed(...asked)]]) {
       console.log(reason);
-      if (!done) process.exitCode = 1;
-      else if (!process.env.DRY_RUN) edit(n, '--remove-label', LABEL, '--add-label', DONE);
-      continue;
-    }
-    for (const [label, { release, reason }] of [[LABEL, verdict(pr, checks)], [DONE, lapsed(pr, checks)]]) {
-      console.log(reason);
-      if (release && !process.env.DRY_RUN) edit(n, '--remove-label', label);
+      if (release) relabel(n, '--remove-label', label);
     }
   }
 };

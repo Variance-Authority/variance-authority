@@ -40,6 +40,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             tools/agent-label.mjs
+            tools/alignment-status.mjs
             tools/coderabbit-review.mjs
             tools/github.mjs
           sparse-checkout-cone-mode: false
@@ -49,5 +50,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          node tools/coderabbit-review.mjs --status "$NUMBER"
+          node tools/alignment-status.mjs "$NUMBER"
           node tools/agent-label.mjs "$NUMBER"
