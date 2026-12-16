@@ -24,15 +24,17 @@ pub(super) fn js_export(attributes: &[Node], name: &str, kind: &str, module: Opt
         return None;
     }
     let (through, given) = binding(attributes, source)?;
-    let written = value(&given, "js_name");
-    if through == "wasm-bindgen" {
-        return Some(JsExport { through, name: written.unwrap_or(name.trim_start_matches("r#")).to_owned() });
-    }
-    if value(&given, "no_export").is_some() || value(&given, "module_exports").is_some() {
+    // Each keeps the item from being exported under a name of its own.
+    if ["no_export", "module_exports", "private"].iter().any(|key| value(&given, key).is_some()) {
         return None;
     }
-    let own = written.map_or_else(|| napi_name(name, kind), str::to_owned);
-    let name = value(&given, "namespace").or(module).map_or_else(|| own.clone(), |namespace| format!("{namespace}.{own}"));
+    let (default, namespace) = if through == "wasm-bindgen" {
+        (name.trim_start_matches("r#").to_owned(), value(&given, "js_namespace"))
+    } else {
+        (napi_name(name, kind), value(&given, "namespace").or(module))
+    };
+    let own = value(&given, "js_name").map_or(default, str::to_owned);
+    let name = namespace.map_or_else(|| own.clone(), |namespace| format!("{namespace}.{own}"));
     Some(JsExport { through, name })
 }
 
@@ -72,6 +74,12 @@ fn napi_name(name: &str, kind: &str) -> String {
     name.trim_start_matches('_').to_case(case)
 }
 
+/// A string literal's own text, and any other token as written.
+fn unquoted<'s>(token: Node, source: &'s str) -> &'s str {
+    let written = named_children(token).into_iter().find(|child| child.rust_kind() == "string_content");
+    text_of(written.unwrap_or(token), source)
+}
+
 /// Each argument of the attribute, `key` or `key = value`, the value without
 /// its quotes and empty when none is written. An argument's own list, as in
 /// `object(from_js)`, is not read.
@@ -86,8 +94,12 @@ fn given<'s>(attribute: Node, source: &'s str) -> Given<'s> {
         let text = text_of(token, source);
         if valued {
             if let Some((_, value)) = given.last_mut() {
-                let written = named_children(token).into_iter().find(|child| child.rust_kind() == "string_content");
-                *value = written.map_or(text, |written| text_of(written, source)).to_owned();
+                // A list, as in `js_namespace = ["a", "b"]`, is the path `a.b`.
+                *value = if token.rust_kind() == "token_tree" {
+                    named_children(token).into_iter().map(|part| unquoted(part, source)).collect::<Vec<_>>().join(".")
+                } else {
+                    unquoted(token, source).to_owned()
+                };
             }
         } else if token.rust_kind() == "identifier" {
             given.push((text, String::new()));

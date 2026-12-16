@@ -293,6 +293,10 @@ describe('what a Rust file declares', () => {
       ],
       'pub fn read_v8_at() {}': [['#[napi]', 'napi', 'readV8At']],
       'pub fn hashed() {}': [['#[napi(js_name = r#"hashName"#)]', 'napi', 'hashName'], ['#[napi(js_name = /* y */ "inner")]', 'napi', 'inner']],
+      'pub fn add() {}': [
+        ['#[wasm_bindgen(js_namespace = math)]', 'wasm-bindgen', 'math.add'],
+        ['#[wasm_bindgen(js_name = plus, js_namespace = ["utils", "number"])]', 'wasm-bindgen', 'utils.number.plus'],
+      ],
       'pub fn r#move() {}': [['#[wasm_bindgen]', 'wasm-bindgen', 'move']],
       'pub fn f32x4() {}': [['#[napi]', 'napi', 'f32X4']],
       'pub struct HTMLPage;': [['#[napi(object)]', 'napi', 'HtmlPage']],
@@ -306,6 +310,7 @@ describe('what a Rust file declares', () => {
     }
     const inModule = readRust('#[napi(js_name = "Forms")]\nmod forms {\n    #[napi]\n    pub fn size_of() {}\n}\nmod plain {\n    #[napi]\n    pub fn size_of() {}\n}\n').symbols;
     expect(inModule?.flatMap(({ jsExport }) => jsExport?.name ?? [])).toEqual(['Forms.sizeOf', 'sizeOf']);
+    expect(readRust('#[wasm_bindgen(start, private)]\nfn init() {}\n').symbols?.[0]?.jsExport).toBeUndefined();
     expect(readRust('#[napi]\npub fn one() {}\npub fn two() {}\n').symbols?.[1]?.jsExport).toBeUndefined();
   });
 
