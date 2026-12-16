@@ -29,6 +29,7 @@ let page: Page;
 beforeAll(async () => {
   if (!BROWSER_AVAILABLE) return;
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-levels-cache-')));
+  // The written file is the subject, opened from disk as a person opens it, so no page is shared; all tests here read this one.
   browser = await chromium.launch();
   const root = await mappedWorkspace(crowded());
   recordWorkspace(root);
