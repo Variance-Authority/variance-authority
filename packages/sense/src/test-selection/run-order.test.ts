@@ -65,6 +65,13 @@ describe('the order a run starts its test files in', () => {
     expect(ordered(['a', 'b', 'new', 'c'], { times, workers: 2, failed: (at) => at === 0 })).toEqual(['a', 'new', 'b', 'c']);
   });
 
+  it('counts a file that failed last time against the run before it places the near ones', () => {
+    const times = timed({ failed: 100, long: 100, n1: 50, n2: 50 });
+    const asked = { times, hops: new Map([['n1', 0], ['n2', 0]]), workers: 2 };
+
+    expect(ordered(['failed', 'long', 'n1', 'n2'], { ...asked, failed: (at) => at === 0 })).toEqual(['failed', 'n1', 'long', 'n2']);
+  });
+
   it('hands back every position once, two copies of one file included', () => {
     const times = timed({ a: 10, b: 40 });
 

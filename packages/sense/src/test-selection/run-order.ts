@@ -66,11 +66,7 @@ export function runOrder(files: readonly string[], asked: OrderAsked): RunOrder 
 
   const queue = new Queue(rest, cost, asked.workers, order);
   for (const at of near) {
-    if (queue.taken.has(at)) continue;
-    while (!queue.taken.has(at) && !queue.inTime(at)) order.push(queue.takeLongest());
-    if (queue.taken.has(at)) continue;
-    queue.take(at);
-    order.push(at);
+    while (!queue.taken.has(at)) order.push(queue.inTime(at) ? queue.take(at) : queue.takeLongest());
   }
   return { order: [...order, ...rest.filter((at) => !queue.taken.has(at))], line: line('nearest the change') };
 }
@@ -103,28 +99,28 @@ class Queue {
     this.#latest = Math.max(...finish) * (1 + SLACK);
   }
 
-  take(at: number): void {
+  take(at: number): number {
     this.taken.add(at);
     run(this.#free, this.#cost[at]!);
+    return at;
   }
 
   takeLongest(): number {
     while (this.taken.has(this.#longest[this.#head]!)) this.#head++;
-    const at = this.#longest[this.#head]!;
-    this.take(at);
-    return at;
+    return this.take(this.#longest[this.#head]!);
   }
 
   /**
    * Whether the run still finishes in time when `next` starts now and the rest
-   * follow longest first. Read until it is settled: with files no longer than
+   * follow longest first. `next` itself always does: the longest left would,
+   * started now, and it is no shorter. Read until it is settled: with files no longer than
    * `cost` left, no worker ends past an even share plus `cost`, less the part
    * of it that share already holds, so the many short files are never walked.
    */
   inTime(next: number): boolean {
     const free = [...this.#free];
     const workers = free.length;
-    if (run(free, this.#cost[next]!) > this.#latest) return false;
+    run(free, this.#cost[next]!);
     for (let from = this.#head; from < this.#longest.length; from++) {
       const at = this.#longest[from]!;
       if (at === next || this.taken.has(at)) continue;

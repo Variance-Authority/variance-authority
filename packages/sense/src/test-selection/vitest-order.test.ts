@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { SuiteSelection, SuiteTimes } from './suite-selection.js';
+import { projectsOrdered } from './vitest-order.js';
 import { selectingSequencer, type SelectingOptions, type SequencerContext } from './vitest-sequencer.js';
 
 const root = resolve('/checkout');
@@ -47,6 +48,15 @@ describe('the order Vitest is handed the files it runs', () => {
 
     expect(await sorted(files, { ordering: async () => held({ 'a.test.ts': 10, 'b.test.ts': 300, 'c.test.ts': 90 }) }, context(['a.test.ts'])))
       .toEqual(['a.test.ts', 'b.test.ts', 'c.test.ts']);
+  });
+
+  it('puts it there from Vitest 4\'s cache too, which is asked by project and path', () => {
+    const cache = { getFileTestResults: (key: string) => ({ failed: key === 'unit:a.test.ts' }) };
+    const ctx = { config: { root, maxWorkers: 1 }, cache };
+    const times = held({ 'a.test.ts': 10, 'b.test.ts': 300 });
+
+    expect(names(projectsOrdered([spec('b.test.ts'), spec('a.test.ts')], (one) => names([one])[0]!, ctx, { times }).files))
+      .toEqual(['a.test.ts', 'b.test.ts']);
   });
 
   it('is said once, with the record it came from', async () => {
