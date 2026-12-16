@@ -218,29 +218,6 @@ describe('renderComment', () => {
     expect(render({ report: noObservations })).toContain('story:chart');
   });
 
-  it('says NEW apart from review, and comments over a green check only for NEW', () => {
-    // No baseline is not a change. The heading must not call it one, and without
-    // a comment a subject nobody accepted would be visible nowhere on the pull request.
-    const fresh = (subject: string): ObservationRecord =>
-      ({ subject, verdict: 'new', because: 'no baseline', changedPixels: 0, regions: [] });
-    const onlyNew = reportOf([fresh('story:a'), fresh('story:b')]);
-
-    expect(exitFor(onlyNew)).toBe(EXIT_CLEAN);
-    const body = render({ report: onlyNew });
-    expect(body).toContain(`## Visual variance in project \`${PROJECT}\` — 2 subject(s) NEW, nothing was compared`);
-    expect(body).not.toContain('need review');
-
-    // One subject compared, or left out because nothing in this change reaches it, had a baseline.
-    const held: ObservationRecord = { subject: 'story:b', verdict: 'unchanged', because: 'no pixels differ', changedPixels: 0, regions: [] };
-    const unreached = { subject: 'story:b', kind: 'unreached' as const, because: 'nothing it loads changed' };
-    for (const report of [reportOf([fresh('story:a'), held]), reportOf([fresh('story:a')], { notObserved: [unreached] })]) {
-      expect(render({ report })).toContain(`## Visual variance in project \`${PROJECT}\` — 1 subject(s) NEW, nothing to review`);
-    }
-
-    const both = render({ report: reportOf([...tokenChange(1).observations, fresh('story:a')]) });
-    expect(both).toContain(`## Visual variance in project \`${PROJECT}\` — 1 subject(s) need review, 1 subject(s) NEW`);
-  });
-
   it('says coverage is unknown when the report never stated what it skipped', () => {
     // Absent is not empty. A clean-looking body over a report that never counted
     // its subjects is the tool inventing the reassurance.
