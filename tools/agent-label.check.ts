@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { verdict } from './agent-label.mjs';
+import { handover, lapsed, verdict } from './agent-label.mjs';
 
 /**
  * `agent:debugging` says a session is working on a pull request. The session
@@ -87,5 +87,66 @@ describe('whether `agent:debugging` comes off', () => {
     expect(verdict(labelled, finished).reason).toBe(
       "#7: every check but 'site' passed by 2026-12-11T06:10:00Z, after 'agent:debugging' went on at 2026-12-11T05:35:00Z: it comes off.",
     );
+  });
+
+  describe('and whether `agent:done` goes on', () => {
+    /** What CodeRabbit said on the head, its comment last written at 05:43. */
+    const said = (alignment?: string) => ({ alignment, at: '2026-12-11T05:43:00Z' });
+    const at = (when: string) => Date.parse(when);
+
+    it('does on a green head CodeRabbit passed', () => {
+      expect(handover(labelled, finished, said('passed'), at('2026-12-11T06:11:00Z'))).toEqual({
+        done: true,
+        reason: '#7: every check but `site` passed.',
+      });
+    });
+
+    it('does not on a red one, and names what failed', () => {
+      const red = [...finished, check('alignment', NEVER, 'fail')];
+      expect(handover(labelled, red, said('failed'), at('2026-12-11T06:11:00Z'))).toEqual({ done: false, reason: '#7: alignment did not pass.' });
+    });
+
+    it('does not over a failed Alignment no status carries yet', () => {
+      expect(handover(labelled, finished, said('failed'), at('2026-12-11T06:11:00Z'))).toEqual({
+        done: false,
+        reason: "#7: CodeRabbit's Alignment reads failed: `yarn review:coderabbit 7`.",
+      });
+    });
+
+    it('does not while its verdict on the head is still due, counted from what it last wrote', () => {
+      const { done, reason } = handover(labelled, finished, said(), at('2026-12-11T06:12:00Z'));
+      expect(done).toBe(false);
+      expect(reason).toContain('CodeRabbit has not judged its Alignment yet, and may until 2026-12-11T06:13:00.000Z');
+    });
+
+    it('does on a head CodeRabbit never judged, and says to name it', () => {
+      const { done, reason } = handover(labelled, finished, said(), at('2026-12-11T06:14:00Z'));
+      expect(done).toBe(true);
+      expect(reason).toContain('never judged its Alignment: name that in the report');
+    });
+
+    it('does not on a draft', () => {
+      expect(handover({ ...labelled, isDraft: true }, finished, said('passed'), at('2026-12-11T06:11:00Z')).done).toBe(false);
+    });
+  });
+
+  describe('and whether `agent:done` comes off', () => {
+    const over = pull([], { labels: ['agent:done'] });
+
+    it('does when a check fails after the handover, CodeRabbit\'s Alignment among them', () => {
+      expect(lapsed(over, [...finished, check('alignment', NEVER, 'fail')])).toEqual({
+        release: true,
+        reason: "#7: alignment did not pass: 'agent:done' comes off.",
+      });
+    });
+
+    it('does not for `site`, nor while a check runs', () => {
+      expect(lapsed(over, [...finished, check('site', '2026-12-11T06:20:00Z', 'fail'), check('suite', null)]).release).toBe(false);
+    });
+
+    it('leaves a merged pull request alone', () => {
+      const merged = pull([], { labels: ['agent:done'], state: 'MERGED' });
+      expect(lapsed(merged, [check('alignment', NEVER, 'fail')]).release).toBe(false);
+    });
   });
 });

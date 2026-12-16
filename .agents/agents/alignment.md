@@ -27,7 +27,14 @@ next, so the design can be read apart from what the diff made of it:
    diff: which role owns the answer (engine, mechanism, decision, shell),
    which existing module should carry it, what the smallest change is, and what
    it costs per file, per case and per run. Name prior art if there is one.
-2. **Read.** The diff, then the code it touches and what already does the same.
+2. **Read.** The diff, then the code it touches. Then list every function,
+   type, option and file the diff adds, the private helpers too, and beside each
+   the nearest thing that already answers the same question: ask
+   `yarn variance ask search --query <what it does>` in the words of the
+   question it answers, not of its name, and open what comes back. Write the
+   list into the report, with `nothing` where nothing does. A second
+   implementation is seldom a copy: it is the same question asked by a helper
+   with another name, in another package, or for one more caller.
 3. **Gaps.** Compare the diff with your design, one Code rule at a time, and
    quote the rule by its name rather than restating it. The rules this reviewer
    owns are the ones about shape: **One implementation**, **Four roles, and
@@ -52,6 +59,12 @@ next, so the design can be read apart from what the diff made of it:
    `docs/context/` — not when it explains why the complexity felt necessary.
 
 Report each gap as: the rule it falls under, the hunk quoted with its file and
-line, what your design would do instead, and **blocking** or **not blocking**. A
+line, what your design would do instead, and **blocking** or **not blocking**.
+A break of a rule you own, or a flag, an unasked option or an abstraction with
+one caller, is **blocking** whenever step 4 found no evidence that clears it.
+That it is a few lines, that a follow-up will fold it, that the two copies
+answer slightly different questions, or that the body names it as set aside
+clears nothing: CodeRabbit asks the same questions of the pushed diff and fails
+it. **Not blocking** is for a gap that breaks no rule. A
 gap where the change is better than your design says so and is not a finding.
 End with the one change you would make first.

@@ -1,0 +1,53 @@
+name: alignment
+
+# CodeRabbit judges every diff against the code rules, in the Alignment check
+# `.coderabbit.yaml` declares, also on a push whose review it skips. The verdict
+# is a row in its summary comment, which it edits in place minutes after its own
+# check has finished as skipped, so no check is red and nobody is notified. This
+# posts the row as the `alignment` status of the head it judged, and takes
+# `agent:done` off if it failed: a status posted with this token starts no
+# other workflow. It posts nothing while the head has no verdict, so nothing
+# waits for one that never comes. `tools/coderabbit-review.mjs` reads the row.
+#
+# `issue_comment` runs only from the default branch, with its copy of this
+# file, so nothing a pull request changes runs here.
+
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  actions: read
+  contents: read
+  checks: read
+  statuses: write
+  pull-requests: write
+
+jobs:
+  post:
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.comment.user.login == 'coderabbitai[bot]' &&
+      contains(github.event.comment.body, 'Alignment')
+    runs-on: ubuntu-24.04
+    # The comment is read as it stands when the job runs, so the last run to
+    # finish has to be the last one started.
+    concurrency:
+      group: alignment-${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/agent-label.mjs
+            tools/coderabbit-review.mjs
+            tools/github.mjs
+          sparse-checkout-cone-mode: false
+      - name: post the verdict on the head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          node tools/coderabbit-review.mjs --status "$NUMBER"
+          node tools/agent-label.mjs "$NUMBER"
