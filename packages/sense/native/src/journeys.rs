@@ -36,7 +36,7 @@ pub(crate) const FORMAT: u8 = 2;
 pub(crate) const WALK: &str = concat!(env!("CARGO_PKG_VERSION"), "/walk.8");
 /// The caller of a case's first placed function: the test itself.
 pub(crate) const TEST: u32 = u32::MAX;
-/// The package of a file no named manifest sits above.
+/// The package of a file no package holds.
 pub(crate) const NO_PACKAGE: u32 = u32::MAX;
 /// Each walk recurses once per placed call; a deep chain needs a deep stack.
 const STACK: usize = 256 << 20;

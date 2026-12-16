@@ -63,7 +63,7 @@ pub struct JourneysRegion {
 pub struct JourneysFlow {
     pub cases: u32,
     /// Package names in the order the flow reached them; `null` for files no
-    /// named manifest sits above.
+    /// package holds.
     pub packages: Vec<Option<String>>,
     pub example_file: String,
     pub example_name: String,
