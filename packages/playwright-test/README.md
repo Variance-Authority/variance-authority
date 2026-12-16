@@ -732,6 +732,45 @@ ran, in order, each stretch opened by the spec line whose statement ran it.
 It needs nothing beyond what this section sets up. Name one spec and `-g` the
 test, as you would record any story.
 
+### Record which page paths a case visited
+
+Under `withTestSelection` every case also records the paths its pages were on,
+in the order it visited them, and the regions that ran while the page was on
+each. A document load is a visit, and so is a `pushState` or a `replaceState`
+that changes the path. `variance story --name <case>` lists them when no story
+was recorded for the case:
+
+```text
+  page paths in the order visited, with the regions that ran on each
+    /
+      (no package)
+        home  src/shop.js:1-3
+    /a
+      (no package)
+        list  src/shop.js:5-7
+```
+
+The page itself notes when its path changes, so code after a `pushState` is on
+the new path even when one spec statement spans both, and code that ran before
+a load finished is on the path the document had then. That needs the browser's
+Navigation API. In a browser without it, everything since the last spec
+statement goes to the path the page is on by the next one.
+
+The path is the one in the address bar while the code ran. A router that
+renders the next page before it changes the address, as the Next.js App Router
+does, runs that page's first render on the path it is leaving, so its
+components are listed under both.
+
+A path segment is kept as observed, so an id or a token your application puts
+in a path, as in `/reset/8f3a…`, is in the record. The origin, the query and
+the hash are never kept, and a change of only those is no visit. The path of a
+frame inside the page is not recorded.
+
+A path is what the case did, not a route: `/orders/1` and `/orders/2` are two
+paths, and no answer selects tests by them. A record written before paths were
+kept, and a case whose pages had no `http` address, read as `no page paths kept
+for this case`.
+
 ### Keep what each test looked at
 
 Extend your `test` with `varianceFixtures`, then with `eyesFixtures` from

@@ -70,6 +70,8 @@ export interface RecordLayout {
     readonly linesOffsets: string;
     readonly times: string;
     readonly timesOffsets: string;
+    readonly visits: string;
+    readonly visitsOffsets: string;
   };
 }
 

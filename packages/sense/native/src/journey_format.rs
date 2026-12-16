@@ -92,6 +92,9 @@ pub struct CaseExtras {
     /// Each case's lines as stored, empty for a case that recorded none; no
     /// rows where no case recorded any.
     pub lines: Vec<Vec<u8>>,
+    /// Each case's visits as stored, empty for a case whose paths were not
+    /// kept; no rows where no case's were.
+    pub visits: Vec<Vec<u8>>,
     /// Whether `tests.duration` and `tests.limit` are written even where no
     /// case has one. A record's case index always carries them, so `combine`
     /// sets it; a journey artifact carries them only where a case has one, so
@@ -123,7 +126,8 @@ pub fn encode(
     let limited = extras.always_timed || extras.limits.iter().any(Option::is_some);
     let lined = extras.lines.iter().any(|lines| !lines.is_empty());
     let paced = extras.times.iter().any(|times| !times.is_empty());
-    if (paced && extras.times.len() != tests.len()) || (timed && extras.durations.len() != tests.len()) || (limited && extras.limits.len() != tests.len()) || (lined && extras.lines.len() != tests.len()) {
+    let visited = extras.visits.iter().any(|visits| !visits.is_empty());
+    if (visited && extras.visits.len() != tests.len()) || (paced && extras.times.len() != tests.len()) || (timed && extras.durations.len() != tests.len()) || (limited && extras.limits.len() != tests.len()) || (lined && extras.lines.len() != tests.len()) {
         return Err("case columns disagree with the cases".to_owned());
     }
     // Every string the index names, borrowed: the dictionary is sorted and
@@ -253,6 +257,9 @@ pub fn encode(
     }
     if paced {
         rows(&mut columns, &extras.times, cases.times.as_str(), cases.times_offsets.as_str())?;
+    }
+    if visited {
+        rows(&mut columns, &extras.visits, cases.visits.as_str(), cases.visits_offsets.as_str())?;
     }
     columns.extend([
         Column::Words("modules.file", module_file),

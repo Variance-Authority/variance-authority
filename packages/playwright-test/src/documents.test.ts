@@ -1,7 +1,7 @@
 import type { BrowserContext, Frame, Page, TestInfo } from '@playwright/test';
 import { claimPageSource } from '@variance-authority/sense/journal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ExecutionRecorder } from './execution.js';
+import type { ExecutionRecorder } from './execution-recorder.js';
 import { varianceDocumentFixtures } from './documents.js';
 
 type ContextFixture = (

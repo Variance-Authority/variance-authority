@@ -53,7 +53,7 @@ export function retriedReadings(observed: readonly ObservedCase[], modules: Read
     cases.set(parent, [...(cases.get(parent) ?? []), { id: ids.get(caseKey(attempt))!, at }]);
   }
   return lay(
-    encodeAsSetExecutionIndex(owned.index, owned.owners, owned.lines),
+    encodeAsSetExecutionIndex(owned.index, owned.owners, owned),
     [...cases].map(([id, tried]) => ({ id, attempts: tried.sort((left, right) => left.at - right.at).map((attempt) => attempt.id) })),
   );
 }

@@ -25,6 +25,9 @@ pub(crate) struct Shard {
     /// Each case's lines as stored, its modules named by their row in this
     /// shard; empty where the case recorded none.
     pub lines: Vec<Vec<u8>>,
+    /// Each case's visits as stored, its modules named as its lines name them;
+    /// empty where the case's paths were not kept.
+    pub visits: Vec<Vec<u8>>,
     pub modules: Vec<ShardModule>,
     pub set_bytes: Vec<u8>,
     pub set_offsets: Vec<u32>,
@@ -95,11 +98,12 @@ fn read_decoded(decoded: &Decoded, loaded_sets: bool) -> Result<(Shard, Vec<Inve
     let blob = |name: &str, offsets: &str| if decoded.has(name) { Ok::<_, String>(Some((decoded.bytes(name)?, decoded.words(offsets)?))) } else { Ok(None) };
     let lines = blob(&cases.lines, &cases.lines_offsets)?;
     let times = blob(&cases.times, &cases.times_offsets)?;
+    let visits = blob(&cases.visits, &cases.visits_offsets)?;
     if files.len() != count
         || names.len() != count
         || settled.len() != count
         || [&runners, &projects, &durations, &limits].into_iter().flatten().any(|column| column.len() != count)
-        || [&lines, &times].into_iter().flatten().any(|(_, offsets)| offsets.len() != count + 1)
+        || [&lines, &times, &visits].into_iter().flatten().any(|(_, offsets)| offsets.len() != count + 1)
     {
         return Err("test columns disagree".to_owned());
     }
@@ -203,6 +207,7 @@ fn read_decoded(decoded: &Decoded, loaded_sets: bool) -> Result<(Shard, Vec<Inve
         limits,
         times: split_rows(times.as_ref(), count, "case times")?,
         lines,
+        visits: split_rows(visits.as_ref(), count, "case visits")?,
         modules,
         set_bytes,
         set_offsets,

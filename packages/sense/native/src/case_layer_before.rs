@@ -9,6 +9,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::case_shard::{Inventory, Shard};
+use crate::case_visits::{CaseRows, LaidCases};
 use crate::journey_record::{kept_owners, Block};
 use crate::order::code_unit;
 
@@ -38,7 +39,7 @@ pub(crate) fn before_run<'a>(
         })
         .collect();
     let place = placed(cut, &at, |row| !kept_rows[row])?;
-    let mut layer = Layer { sets: Translation::new(order.len()), from_held: Translation::from(pool_of(cut), place), lines: None, ran: EMPTY };
+    let mut layer = Layer { sets: Translation::new(order.len()), from_held: Translation::from(pool_of(cut), place), lines: LaidCases::default(), ran: EMPTY };
     let mut laid: Vec<(&str, Laid)> = Vec::new();
     for (row, module) in cut.modules.iter().enumerate() {
         let held = &cuts[row];
@@ -64,7 +65,7 @@ pub(crate) fn before_run<'a>(
     }
     laid.sort_by(|left, right| code_unit(left.0, right.0));
     let (modules, laid): (Vec<String>, Vec<Laid>) = laid.into_iter().map(|(file, laid)| (file.to_owned(), laid)).unzip();
-    Ok((write(cut, None, &order, &laid, layer.sets, None, cuts.iter().any(|cut| cut.owners.is_some()))?, modules))
+    Ok((write(cut, None, &order, &laid, layer.sets, CaseRows::default(), cuts.iter().any(|cut| cut.owners.is_some()))?, modules))
 }
 
 /// The held module at the lines `recorded` stands its regions on: each kept

@@ -176,6 +176,17 @@ describe('a case explained from the record', () => {
     expect(formatExplained({ ...EXPLAINED, lined: false, statements: [], hooks: [] }, 'text')).toContain('recorded without statement lines');
   });
 
+  it('prints each page path in the order visited with what ran on it, and says so when the record keeps none', () => {
+    const text = formatExplained({
+      ...EXPLAINED,
+      paths: [{ path: '/', regions: [], declarations: [] }, { path: '/b', regions: [handle], declarations: [{ region: handle, arms: 0 }] }],
+      pathless: { regions: [late], declarations: [{ region: late, arms: 0 }] },
+    }, 'text');
+
+    expect(text).toMatch(/page paths in the order visited.*\n {4}\/\n {4}\/b\n {6}@acme\/page\n {8}handle .*\n {4}no page path known\n {6}@acme\/page\n {8}late /u);
+    expect(formatExplained(EXPLAINED, 'text')).toContain('no page paths kept for this case');
+  });
+
   it('answers in JSON with the explanation whole', () => {
     expect(JSON.parse(formatExplained(EXPLAINED, 'json'))).toEqual({ explained: EXPLAINED });
   });

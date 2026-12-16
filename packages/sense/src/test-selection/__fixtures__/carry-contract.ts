@@ -40,6 +40,7 @@ import { encodeSetExecutionIndex } from '../execution-set-format.js';
 import { NO_OWNER } from '../format-layout.js';
 import { readTestCoverage, testCoverageFile, type CoverageBlock, type TestCoverage } from '../index.js';
 import { readJourneyChange } from '../journey-reading.js';
+import { visitsIn } from './carry-visits.js';
 
 const run = promisify(execFile);
 
@@ -275,6 +276,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
       }),
     }],
     sets: sets.pool(),
+    visits: visitsIn(walk, tests, kept.map((region) => ({ labels: region.labels, entered: entering(region) }))),
   });
   if (options.over !== undefined) walk.texts.push(options.over);
   walk.actions.push({ action: 'run', tests, ...(options.lacks === undefined ? {} : { lacks: options.lacks }), text: walk.texts.length - 1 });
@@ -481,20 +483,4 @@ function testsOf(output: unknown): readonly string[] {
 export function touching(text: string, label: string): string {
   const call = `hit('${label}');`;
   return text.replace(call, `${call} again();`);
-}
-
-/** The exact cases the record names as its last run. */
-export async function lastCases(walk: Walk): Promise<readonly string[]> {
-  // Defer the reader so the fault-injection harness installs its edit-reading mock before the landing loads.
-  const { lastCaseRunOf } = await import('../case-last-run.js');
-  return lastCaseRunOf(caseSectionsAt(walk.coverageFile))!.cases;
-}
-
-/** The same scope read by a fresh CLI process, including its before comparison. */
-export async function lastCasesByCli(walk: Walk): Promise<readonly string[]> {
-  await indexedByCli(walk);
-  const { stdout } = await run(process.execPath, [BIN, 'covering', '--file', SUBJECT, '--execution', walk.coverageFile, '--cases', 'last', '--format', 'json'], {
-    cwd: walk.root, env: cliEnv(walk), maxBuffer: 64 * 1024 * 1024,
-  });
-  return (JSON.parse(stdout) as { readonly scope: { readonly tests: readonly string[] } }).scope.tests;
 }

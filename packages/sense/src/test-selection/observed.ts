@@ -112,6 +112,11 @@ export interface ObservedCase {
    */
   readonly lines?: CaseJournal['lines'];
   /**
+   * The paths the case's pages visited and what it called on each, as
+   * {@link CaseJournal.visits}: absent where the driver kept none.
+   */
+  readonly visits?: CaseJournal['visits'];
+  /**
    * The Eyes journals the case handed over, one per attempt this source saw.
    * Absent when the case composed no Eyes, which is not the same as a journal
    * that recorded nothing.
@@ -320,6 +325,7 @@ export function caseJournals(cases: readonly ObservedCase[]): readonly CaseJourn
       ...(observed.limit === undefined ? {} : { limit: observed.limit }),
       ...(observed.said === undefined ? {} : { said: observed.said }),
       ...(observed.lines === undefined ? {} : { lines: observed.lines }),
+      ...(observed.visits === undefined ? {} : { visits: observed.visits }),
       modules: [
         ...observed.journal.modules,
         // Entered both ways: once as the module evaluated, which the ambient

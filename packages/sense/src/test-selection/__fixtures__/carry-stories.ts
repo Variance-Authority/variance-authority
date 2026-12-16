@@ -16,6 +16,7 @@ import { keepRecord, type Compare } from './carry-comparison.js';
 import { caseOf, commit, flagged, held, noted, owed, runElsewhere, runTests, selected, touching, walking, type Walk } from './carry-contract.js';
 import type { Ran, Stood } from './carry-ran.js';
 import { renamedSubject, type Since } from './carry-since.js';
+import type { Paths } from './carry-visits.js';
 
 export const A = 'test/a.test.ts';
 export const B = 'test/b.test.ts';
@@ -79,6 +80,29 @@ export async function commentThenRunElsewhere(ask: Ask): Promise<void> {
     check(walk, 'owed after the comment', await owed(walk), []);
     check(walk, 'an edit in the first effect', await ask(walk, touching(walk.text, 'first')), [A]);
     check(walk, 'an edit in the second effect', await ask(walk, touching(walk.text, 'second')), [B]);
+  });
+}
+
+/**
+ * The page paths of two tests, each on a path of its own for every label it
+ * hits, over a cut that lacks the first of two callbacks, a comment inside the
+ * second and a run of other tests. A region keeps the paths it ran on at the
+ * lines it stands at now; one a test holds only by inheritance ran on no path
+ * that is known, as {@link lackedCallbackThenComment} says which are.
+ */
+export async function pathsThenRunElsewhere(paths: (walk: Walk, test: string) => Promise<Paths | null>): Promise<void> {
+  await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
+    await runTests(walk, [A, B]);
+    await commit(walk, effects({ note: true }), 'a comment');
+    await runElsewhere(walk);
+    check(walk, 'the paths of A', await paths(walk, A), { '/top': ['top'], '/outer': ['top', 'outer'], '/first': ['top', 'outer', 'first'], '': [] });
+    check(walk, 'the paths of B', await paths(walk, B), { '/top': ['top'], '/outer': ['top', 'outer'], '/second': ['top', 'outer', 'second'], '': [] });
+  });
+  await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
+    await runTests(walk, [A, B], { lacks: ['first'] });
+    await commit(walk, effects({ note: true }), 'a comment inside the second effect');
+    await runElsewhere(walk);
+    check(walk, 'the paths of A', await paths(walk, A), { '/top': ['top'], '/outer': ['top', 'outer'], '/first': ['top', 'outer'], '': ['first', 'second'] });
   });
 }
 

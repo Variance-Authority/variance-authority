@@ -9,7 +9,7 @@
 
 import { lineOf } from '../test-selection/case-lines.js';
 import { FIGURES, shareOf, type CaseTime } from '../test-selection/case-times.js';
-import { newestRegions } from '../test-selection/case-readings.js';
+import { newestRegions, visitedRegions, type VisitedRegions } from '../test-selection/case-readings.js';
 import type { ReadRegion } from '../test-selection/readings-bytes.js';
 import type { ExecutionTest } from '../test-selection/reverse.js';
 import { namedCases, type OutcomeRegion } from './outcomes.js';
@@ -25,6 +25,15 @@ export interface Statement extends Partial<Pick<CaseTime, (typeof FIGURES)[numbe
   readonly time?: number;
   /** Whole percent of the case, as {@link shareOf} reads it; absent where either time was not reported. */
   readonly share?: number;
+  readonly regions: readonly OutcomeRegion[];
+  /** Its regions folded into their declarations, as {@link Declaration} reads them. */
+  readonly declarations: readonly Declaration[];
+}
+
+/** One stay of the page on one path, and what the case called while it was there. */
+export interface VisitedPath {
+  /** As the browser had it, without origin, query or hash: a segment that names one record is that record's. */
+  readonly path: string;
   readonly regions: readonly OutcomeRegion[];
   /** Its regions folded into their declarations, as {@link Declaration} reads them. */
   readonly declarations: readonly Declaration[];
@@ -48,6 +57,10 @@ export interface ExplainedCase {
   readonly unlined: readonly OutcomeRegion[];
   /** The unlined regions folded into their declarations. */
   readonly unlinedDeclarations: readonly Declaration[];
+  /** The page paths the case visited, in order; absent when the record keeps none of it, which is not a case that visited none. */
+  readonly paths?: readonly VisitedPath[];
+  /** Where paths are kept, what the case called on none of them that is known, such as a server's code. */
+  readonly pathless?: Omit<VisitedPath, 'path'>;
 }
 
 /** A case explained, with the record it was read from and its id there. */
@@ -60,6 +73,7 @@ export interface RecordedExplanation extends ExplainedCase {
 export function statementsOf(
   test: Pick<ExecutionTest, 'file' | 'name' | 'duration' | 'times'>,
   regions: readonly ReadRegion[],
+  visited?: VisitedRegions,
 ): ExplainedCase {
   const body = new Map<number, OutcomeRegion[]>();
   const hooks = new Map<number, OutcomeRegion[]>();
@@ -85,6 +99,11 @@ export function statementsOf(
     const held = at.get(line) ?? [];
     return { regions: held, declarations: fold(held) };
   };
+  const on = (held: (visits: readonly number[]) => boolean) => {
+    // Both readings list the case's regions in module and region order.
+    const ran = visited!.regions.flatMap(({ on: visits }, at) => held(visits) ? [crossed[at]!] : []);
+    return { regions: ran, declarations: fold(ran) };
+  };
   const statements: Statement[] = [
     ...before.map((line) => ({ line, ...lined(line, body) })),
     ...times.map(({ line, time, ...around }) => {
@@ -103,6 +122,10 @@ export function statementsOf(
     hooks: [...hooks.keys()].sort((left, right) => left - right).map((line) => ({ line, ...lined(line, hooks) })),
     unlined,
     unlinedDeclarations: fold(unlined),
+    ...(visited === undefined ? {} : {
+      paths: visited.paths.map((path, visit) => ({ path, ...on((visits) => visits.includes(visit)) })),
+      pathless: on((visits) => visits.length === 0),
+    }),
   };
 }
 
@@ -139,5 +162,5 @@ function declarationsIn(crossed: readonly OutcomeRegion[]): (regions: readonly O
 
 /** Every case {@link namedCases} finds, explained from its newest run. */
 export function recordedStatements(root: string, name: string, file?: string): RecordedExplanation[] {
-  return [...namedCases(root, name, file, ['index'])].map(({ record, sections, test }) => ({ ...statementsOf(test, newestRegions(sections.index!, test.id) ?? []), record, id: test.id }));
+  return [...namedCases(root, name, file, ['index'])].map(({ record, sections, test }) => ({ ...statementsOf(test, newestRegions(sections.index!, test.id) ?? [], visitedRegions(sections.index!, test.id)), record, id: test.id }));
 }

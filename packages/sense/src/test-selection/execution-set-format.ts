@@ -2,9 +2,10 @@ import { blob, column, NO_OWNER, sections } from './format-layout.js';
 import { type CrossingSetsView } from './crossing-sets-read.js';
 import { CrossingSets, type CrossingSetsPool } from './crossing-sets.js';
 import { codeUnitOrder, intern } from '@variance-authority/core/segment';
-import { linesColumn, type CaseLines, type RowsTable } from './case-lines.js';
+import { linesColumn, movedLines, type CaseLines, type RowsTable } from './case-lines.js';
 import { saidLaid, type Said } from './case-said.js';
 import { timesColumn, timesFrom, type CaseTime } from './case-times.js';
+import { visitsColumn, type CaseVisits } from './case-visits.js';
 import {
   columnWords,
   durationColumn,
@@ -82,6 +83,8 @@ export interface SetExecutionIndex {
    * in `modules`; absent, or a case's entry absent, where it was not recorded.
    */
   readonly lines?: readonly (CaseLines | undefined)[];
+  /** The page paths each case visited, as {@link lines} names modules and is absent. */
+  readonly visits?: readonly (CaseVisits | undefined)[];
 }
 
 /**
@@ -151,6 +154,10 @@ export function encodeSetExecutionIndex(index: SetExecutionIndex): Buffer {
   }
   moduleBlocks[modules.length] = block;
 
+  const written = new Uint32Array(order.length);
+  for (const [at, from] of order.entries()) written[from] = at;
+  const moved = (lines: CaseLines): CaseLines => movedLines(lines, (module) => written[module] ?? fail());
+
   return writeSetColumns({
     strings: { blob: Buffer.concat(encoded), offsets: stringOffsets },
     testId: Uint32Array.from(index.tests, (test) => id(test.id)),
@@ -173,22 +180,13 @@ export function encodeSetExecutionIndex(index: SetExecutionIndex): Buffer {
     blockLoaded,
     blockOwner,
     blockOverwritten,
-    testLines: index.lines === undefined ? undefined : renamed(index.lines, order),
+    testLines: index.lines?.map((held) => held && moved(held)),
+    testVisits: index.visits?.map((held) => held && { ...held, on: moved(held.on) }),
   }, index.sets);
 }
 
-/** Each case's lines with its modules named by the place they are written at. */
-function renamed(lines: readonly (CaseLines | undefined)[], order: readonly number[]): (CaseLines | undefined)[] {
-  const written = new Uint32Array(order.length);
-  for (const [at, from] of order.entries()) written[from] = at;
-  return lines.map((held) => held === undefined ? undefined : {
-    ...held,
-    segments: new Map([...held.segments].map(([module, segment]) => [written[module] ?? fail(), segment])),
-  });
-}
-
-/** The columns an index is written from: every one {@link SetColumns} reads, none optional but the owner, overwritten and lines columns. */
-export interface WrittenSetColumns extends Omit<SetColumns, 'sets' | 'testStopped' | 'testDuration' | 'testLimit' | 'testTimes' | 'testSaid' | 'testLines'> {
+/** The columns an index is written from: every one {@link SetColumns} reads, none optional but the owner, overwritten, lines and visits columns. */
+export interface WrittenSetColumns extends Omit<SetColumns, 'sets' | 'testStopped' | 'testDuration' | 'testLimit' | 'testTimes' | 'testSaid' | 'testLines' | 'testVisits'> {
   readonly testStopped: Uint8Array;
   readonly testDuration: Uint32Array;
   readonly testLimit: Uint32Array;
@@ -198,6 +196,8 @@ export interface WrittenSetColumns extends Omit<SetColumns, 'sets' | 'testStoppe
   readonly testSaid: readonly (Said | undefined)[];
   /** Each case's lines, its modules named by their row; no column where no case recorded any. */
   readonly testLines?: readonly (CaseLines | undefined)[] | undefined;
+  /** Each case's visits, as {@link testLines}; no column where no case kept any. */
+  readonly testVisits?: readonly (CaseVisits | undefined)[] | undefined;
 }
 
 /**
@@ -222,6 +222,7 @@ export function writeSetColumns(columns: WrittenSetColumns, pool: CrossingSetsPo
     ...(laid?.misused === undefined ? {} : { [MISUSED_SECTION]: column(laid.misused) }),
     ...linesColumn(columns.testLines ?? []),
     ...timesColumn(columns.testId.length, (at) => columns.testTimes?.[at]),
+    ...visitsColumn(columns.testVisits ?? []),
     'modules.file': column(columns.moduleFile),
     'modules.blocks': column(columns.moduleBlocks),
     'blocks.kind': column(columns.blockKind),
@@ -327,7 +328,7 @@ export function decodeSetExecutionIndex(bytes: Uint8Array): ExecutionIndex {
 export function encodeAsSetExecutionIndex(
   index: ExecutionIndex,
   owners: readonly (Uint32Array | undefined)[] = [],
-  lines?: SetExecutionIndex['lines'],
+  { lines, visits }: Pick<SetExecutionIndex, 'lines' | 'visits'> = {},
 ): Buffer {
   const sets = new CrossingSets(index.tests.length);
   sets.intern([]);
@@ -358,7 +359,7 @@ export function encodeAsSetExecutionIndex(
       ...(overwritten.some((set) => set !== EMPTY) ? { overwritten } : {}),
     };
   });
-  return encodeSetExecutionIndex({ tests: index.tests, modules, sets: sets.pool(), ...(lines === undefined ? {} : { lines }) });
+  return encodeSetExecutionIndex({ tests: index.tests, modules, sets: sets.pool(), ...(lines && { lines }), ...(visits && { visits }) });
 }
 
 /**

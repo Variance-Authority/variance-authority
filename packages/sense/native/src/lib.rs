@@ -36,6 +36,7 @@ mod case_said;
 mod case_said_napi;
 mod case_shard;
 mod case_times;
+mod case_visits;
 #[cfg(feature = "standalone-cli")]
 pub mod cli;
 #[cfg(feature = "standalone-cli")]

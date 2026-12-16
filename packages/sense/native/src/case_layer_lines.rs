@@ -24,7 +24,7 @@ enum Step {
     Carried { module: u32, row: u32 },
     /// Region `block` of the `module`-th written, the run's `run_module`-th,
     /// entered by the output set `mine` and by the output set of a held row's region.
-    Recorded { module: u32, block: u32, run_module: u32, mine: u32, held: Option<(u32, u32, u32)> },
+    Recorded { module: u32, block: u32, run_module: u32, mine: u32, held: Option<(u32, Option<u32>, u32)> },
 }
 
 pub(crate) struct LaidLines {
@@ -83,8 +83,9 @@ impl LaidLines {
     /// A region of the `module`-th module written, recorded by the run as
     /// region `block` of its module `run_module`, entered by the cases of the
     /// output set `mine`; and by the held cases of the output set `held` names
-    /// at a region of a held row, where the held cut has one under it.
-    pub(crate) fn recorded(&mut self, module: u32, block: u32, run_module: u32, mine: u32, held: Option<(u32, u32, u32)>) {
+    /// at a region of a held row, where the held cut has one under it. Where
+    /// that region is not named, the cases take the value 0.
+    pub(crate) fn recorded(&mut self, module: u32, block: u32, run_module: u32, mine: u32, held: Option<(u32, Option<u32>, u32)>) {
         self.steps.push(Step::Recorded { module, block, run_module, mine, held });
     }
 
@@ -133,7 +134,10 @@ impl LaidLines {
                             continue;
                         }
                         let at = *at as usize;
-                        let value = reached(value_at(self.held[at].as_ref().expect("a lined held case holds lines"), row, held_block))?;
+                        let value = match held_block {
+                            Some(from) => reached(value_at(self.held[at].as_ref().expect("a lined held case holds lines"), row, from))?,
+                            None => 0,
+                        };
                         builders[at - cases.start].get_or_insert_with(Builder::default).add(module, block, value)?;
                     }
                 }
