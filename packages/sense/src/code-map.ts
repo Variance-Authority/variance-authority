@@ -26,7 +26,7 @@ import { sourceIndexPath } from './source-index.js';
 import { declaredEntrypoints } from './test-selection/entrypoints.js';
 import { declaredTsconfig } from './typescript.js';
 
-function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageFolders' | 'checkDeclaredRoles'>(name: Name) {
+function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageFolders' | 'nearestDirectories' | 'checkDeclaredRoles'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -127,6 +127,15 @@ export function codeRoles(root: string, ask: RolesAsk, index: string = sourceInd
  */
 export function packageFolders(root: string, index: string = sourceIndexPath(root)): readonly NativeOrientPackageFolders[] | undefined {
   return entry('orientPackageFolders')(index) ?? undefined;
+}
+
+/**
+ * Which of `directories` each path is under, by position, and `-1` where it is
+ * under none: the rule a package owns its files by. `paths` are ids of the
+ * strings `held`, as a record's dictionary and its path columns store them.
+ */
+export function nearestDirectories(directories: readonly string[], held: { readonly blob: Uint8Array; readonly offsets: Uint32Array }, paths: Uint32Array): Int32Array {
+  return entry('nearestDirectories')(directories, held.blob, held.offsets, paths);
 }
 
 /**

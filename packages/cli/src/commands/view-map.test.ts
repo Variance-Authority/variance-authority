@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { colourings, placed } from './view-map-colour.js';
 import { mapPane } from './view-map-pane.js';
-import { MOST, pictureOf, type DrawnMap, type MapPackage } from './view-map.js';
+import { listedDirectories, MOST, pictureOf, recordedBy, type DrawnMap, type MapPackage } from './view-map.js';
+import { listed } from './view-rows.js';
 
 const packageAt = (name: string, layer: number, area: string, takes: readonly string[] = []): MapPackage => ({ package: name, directory: `packages/${name}`, layer, takes, area });
 const drawn = (packages: readonly MapPackage[]): DrawnMap => ({
@@ -42,6 +43,20 @@ describe('what the Map says above its picture', () => {
   it('is that the map is out of date, once the source index has moved', () => {
     const named = (current: boolean) => mapPane({ ...drawn([packageAt('a', 1, '1')]), current }, undefined).tab.facts().map(([name]) => name);
     expect([named(true), named(false)]).toEqual([['tests'], ['out of date', 'tests']]);
+  });
+});
+
+describe('what the record holds of a directory', () => {
+  it('is counted for the package that lists it and for the folder itself, and a file under neither for none', () => {
+    const folder = (name: string) => ({ folder: name, layer: 1, takes: [], counts: [], unlisted: 0 });
+    const map = drawn([{ ...packageAt('root', 1, '1'), directory: '.', folders: [folder(''), folder('lib')] }, { ...packageAt('kit', 1, '1'), folders: [folder('src')] }]);
+    expect([...listedDirectories(map).keys()]).toEqual(['', 'packages/kit', 'lib', 'packages/kit/src']);
+
+    const modules = listed({ id: 'modules', label: '', hint: '' }, ['regions', 'regions no test entered'], [[4, 1], [2, 2], [3, 0], [9, 9]]);
+    const { packages, folders } = recordedBy(map, { modules, under: [0, 2, 3, -1] });
+
+    expect([...packages]).toEqual([['.', { rows: [0, 1], regions: 6, entered: 3 }], ['packages/kit', { rows: [2], regions: 3, entered: 3 }]]);
+    expect([...folders]).toEqual([['', { rows: [0], regions: 4, entered: 3 }], ['lib', { rows: [1], regions: 2, entered: 0 }], ['packages/kit/src', { rows: [2], regions: 3, entered: 3 }]]);
   });
 });
 

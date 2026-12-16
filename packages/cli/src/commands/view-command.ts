@@ -19,7 +19,7 @@ import { selectMainline } from './mainline-selected.js';
 import { describeMiss } from './share.js';
 import { historyOf } from './view-history.js';
 import type { History } from './view-history-tables.js';
-import { viewMap } from './view-map-read.js';
+import { placedModules, viewMap } from './view-map-read.js';
 import { viewPage, type Carried } from './view-page.js';
 
 /** What the command is told while it works, and when it is. */
@@ -50,7 +50,8 @@ export async function viewOutput(parsed: ParsedView, cwd: string, here: ViewHere
   const history = await historyFor(cwd, parsed.since ?? VIEW_SINCE_DEFAULT, here);
   const ran = machinesBeside(recording, await recordedCommit(recording));
   const { attempts, index } = caseSectionsOf(record);
-  return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, history, ...(ran === undefined ? {} : { ran }) });
+  const under = placedModules(map, record);
+  return write({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, history, ...(under === undefined ? {} : { under }), ...(ran === undefined ? {} : { ran }) });
 }
 
 const NO_SHARE: History = { unread: 'no share is configured, so no mainline record is kept' };

@@ -1,8 +1,9 @@
 // compass: variance-authority.reach.relations
 /** The code map kept beside the source index, as `variance view` puts it in its page. */
 
-import { packageFolders, packageLayers } from '@variance-authority/sense';
-import type { ViewMap } from './view-map.js';
+import { nearestDirectories, packageFolders, packageLayers } from '@variance-authority/sense';
+import { openTestCoverage, RecordWithoutCoverage } from '@variance-authority/sense/test-selection';
+import { listedDirectories, type PlacedModules, type ViewMap } from './view-map.js';
 
 /** The map of the checkout at `root`, or why there is none: the record is drawn either way. */
 export function viewMap(root: string): ViewMap {
@@ -32,5 +33,17 @@ export function viewMap(root: string): ViewMap {
     };
   } catch (error) {
     return { unread: `the code map could not be read: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
+/** Where in `map` each source file of `record` is; nothing where there is no map, or the record holds no source file. */
+export function placedModules(map: ViewMap, record: Uint8Array): PlacedModules['under'] | undefined {
+  if ('unread' in map) return undefined;
+  try {
+    const view = openTestCoverage(record);
+    return [...nearestDirectories([...listedDirectories(map).keys()], view.dictionary(), view.modulePath.all())];
+  } catch (error) {
+    if (error instanceof RecordWithoutCoverage) return undefined;
+    throw error;
   }
 }

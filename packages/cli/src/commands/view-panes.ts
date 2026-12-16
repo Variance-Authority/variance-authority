@@ -5,7 +5,7 @@
  */
 
 import { mapPane } from './view-map-pane.js';
-import type { ViewMap } from './view-map.js';
+import type { PlacedModules, ViewMap } from './view-map.js';
 import { historyTab, type History } from './view-history-tables.js';
 import type { ViewRecord } from './view-record.js';
 import type { Cell, Detail, Table } from './view-rows.js';
@@ -26,9 +26,10 @@ export interface Panes {
   detail(kind: string, key: string): Detail | undefined;
 }
 
-/** The panes of `record`, recorded for `suite`, the mainline series `history` and the checkout's `map` where the page carries them. */
-export function panesOf(record: ViewRecord | undefined, suite: string, history?: History, map?: ViewMap): Panes {
-  const mapped = map === undefined ? undefined : mapPane(map, record?.coverage?.modules);
+/** The panes of `record`, recorded for `suite`, the mainline series `history`, and the checkout's `map` with where in it each recorded file is, where the page carries them. */
+export function panesOf(record: ViewRecord | undefined, suite: string, history?: History, map?: ViewMap, under?: PlacedModules['under']): Panes {
+  const modules = record?.coverage?.modules;
+  const mapped = map === undefined ? undefined : mapPane(map, modules === undefined || under === undefined ? undefined : { modules, under });
   if (record === undefined) return { tabs: mapped === undefined ? [] : [mapped.tab], detail: (kind, key) => mapped?.detail(kind, key) };
   const { coverage, cases, before, parts } = record;
   let sections: Sections | undefined;

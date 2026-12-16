@@ -3,7 +3,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { mapOf, trail, type Chosen } from './view-map-draw.js';
-import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type Recorded, type ViewMap } from './view-map.js';
+import { countsOf, directoryOf, folderKey, foldersOf, packagesIn, pictureOf, recordedBy, trailOf, type Box, type DrawnMap, type MapPackage, type Picture, type PlacedModules, type Recorded, type ViewMap } from './view-map.js';
 import type { Tab } from './view-panes.js';
 import { address, listed, once, rowsOf, type Cell, type Detail, type Table } from './view-rows.js';
 
@@ -36,15 +36,18 @@ function around({ boxes }: Picture, key: string, what: string): readonly Table[]
   ];
 }
 
-/** The pane of `map`, coloured by `modules`, the record's source files, where there are any. */
-export function mapPane(map: ViewMap, modules: Table | undefined): MapPane {
+/** The pane of `map`, coloured by `held`, the record's source files, where there are any. */
+export function mapPane(map: ViewMap, held: PlacedModules | undefined): MapPane {
   const tab = (facts: Tab['facts'], element?: () => HTMLElement): Tab => ({ id: 'map', label: 'Map', tables: () => [], facts, ...(element === undefined ? {} : { element }) });
   if ('unread' in map) return { tab: tab(() => [['map', map.unread]]), detail: () => undefined };
-  return drawnPane(map, modules, tab);
+  return drawnPane(map, held, tab);
 }
 
-function drawnPane(map: DrawnMap, modules: Table | undefined, tab: (facts: Tab['facts'], element: () => HTMLElement) => Tab): MapPane {
-  const recorded = once(() => (modules === undefined ? undefined : recordedBy(map.packages.map(({ directory }) => directory), modules)));
+function drawnPane(map: DrawnMap, placed: PlacedModules | undefined, tab: (facts: Tab['facts'], element: () => HTMLElement) => Tab): MapPane {
+  const modules = placed?.modules;
+  const found = once(() => (placed === undefined ? undefined : recordedBy(map, placed)));
+  const recorded = () => found()?.packages;
+  const recordedFolders = () => found()?.folders;
   const named = new Map(map.packages.map((held) => [held.package, held]));
   const chosen: Chosen = { colour: 'area' };
   const notes: ReturnType<Tab['facts']> = [
@@ -57,11 +60,6 @@ function drawnPane(map: DrawnMap, modules: Table | undefined, tab: (facts: Tab['
   const roleFacts = (counts: readonly number[] = []) => counts.flatMap((files, at) => (files === 0 ? [] : [[`${map.roles[at]} files`, files] as const]));
   const reach = (own: Recorded | undefined) => [['regions recorded', own?.regions], ['regions a test entered', own?.entered]] as const;
   const files = (own: Recorded | undefined, what: string): Table[] => (modules === undefined ? [] : [rowsOf(modules, own?.rows ?? [], { id: `of-${what}`, label: 'Recorded files', hint: `each of its source files the record holds` })]);
-  /** What the record holds of each folder of `held`. */
-  const recordedIn = (held: MapPackage) => {
-    const rows = recorded()?.get(held.directory)?.rows;
-    return rows === undefined ? undefined : recordedBy((held.folders ?? []).map(({ folder }) => directoryOf(held, folder)), modules!, rows);
-  };
   const box = (...parts: readonly (HTMLElement | undefined)[]): HTMLElement => {
     const made = document.createElement('div');
     made.append(...parts.filter((part) => part !== undefined));
@@ -90,7 +88,7 @@ function drawnPane(map: DrawnMap, modules: Table | undefined, tab: (facts: Tab['
     return {
       title: name,
       element: () => {
-        const folders = foldersOf(held, recordedIn(held));
+        const folders = foldersOf(held, recordedFolders());
         const way = trail(steps(above));
         const around = drawn(pictureOf(map, recorded(), above.at(-1)), name);
         if (folders === undefined) return box(way, around);
@@ -118,10 +116,9 @@ function drawnPane(map: DrawnMap, modules: Table | undefined, tab: (facts: Tab['
     const [name = '', folder = ''] = key.split(/#(.*)/su);
     const held = named.get(name);
     const one = held?.folders?.find((listedOne) => listedOne.folder === folder);
-    const within = held === undefined ? undefined : recordedIn(held);
-    const picture = held === undefined ? undefined : foldersOf(held, within);
+    const picture = held === undefined ? undefined : foldersOf(held, recordedFolders());
     if (held === undefined || one === undefined || picture === undefined) return undefined;
-    const own = within?.get(directoryOf(held, folder));
+    const own = recordedFolders()?.get(directoryOf(held, folder));
     return {
       title: directoryOf(held, folder) || '.',
       element: () => box(trail([...steps(trailOf(map, held)), [name, address('package', name)]]), drawn(picture, folderKey(held, folder))),
@@ -132,7 +129,7 @@ function drawnPane(map: DrawnMap, modules: Table | undefined, tab: (facts: Tab['
 
   return {
     // One package is one box, so a repository of one opens on what it is made of.
-    tab: tab(() => notes, () => drawn((map.packages.length === 1 ? foldersOf(map.packages[0]!, recordedIn(map.packages[0]!)) : undefined) ?? pictureOf(map, recorded()))),
+    tab: tab(() => notes, () => drawn((map.packages.length === 1 ? foldersOf(map.packages[0]!, recordedFolders()) : undefined) ?? pictureOf(map, recorded()))),
     detail: (kind, key) => (kind === 'area' ? area(key) : kind === 'package' ? ofPackage(key) : ofFolder(key)),
   };
 }

@@ -10,7 +10,7 @@
 import { chip, text } from './report-html-elements.js';
 import { MARK, PAGE } from './report-html-style.js';
 import { MAP_STYLE } from './view-map-draw.js';
-import type { ViewMap } from './view-map.js';
+import type { PlacedModules, ViewMap } from './view-map.js';
 import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense';
 
@@ -30,6 +30,8 @@ export interface Carried {
   };
   /** The checkout's packages, or why there is no map of them. */
   readonly map: ViewMap;
+  /** Where in the map each source file of the record is; absent where either holds none. */
+  readonly under?: PlacedModules['under'];
   /** The mainline series the History tab draws; absent where none was read. */
   readonly history?: History;
   /** The machine each test file ran on, from the runs beside the record; absent where none is there. */
@@ -58,6 +60,7 @@ export function viewPage(carried: Carried): string {
     '<main><p class="empty">Opening the page…</p></main>',
     ...(record === undefined ? [] : [`<script id="recording" type="application/octet-stream">${record.packed.toString('base64')}</script>`]),
     `<script id="map" type="application/json">${json(carried.map)}</script>`,
+    ...(carried.under === undefined ? [] : [`<script id="under" type="application/json">${json(carried.under)}</script>`]),
     ...(carried.history === undefined ? [] : [`<script id="history" type="application/json">${json(carried.history)}</script>`]),
     ...(carried.ran === undefined ? [] : [`<script id="ran" type="application/json">${json(carried.ran)}</script>`]),
     `<script>${carried.code.replaceAll('</script', '<\\/script')}</script>`,

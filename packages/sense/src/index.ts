@@ -190,6 +190,7 @@ export {
   codeRoles,
   declaredRoles,
   packageLayers,
+  nearestDirectories,
   packageFolders,
   prepareCodeMap,
   shippedFiles,

@@ -13,7 +13,8 @@ import { compress, TEXT } from '../../../sense/src/test-selection/column-codec.j
 import { encodeAsSetExecutionIndex } from '../../../sense/src/test-selection/execution-set-format.js';
 import { OperatorError } from '../exit.js';
 import { viewOutput } from './view-command.js';
-import { mappedWorkspace, noPackage } from './view-map.fixture.js';
+import { mappedWorkspace, noPackage, recordWorkspace } from './view-map.fixture.js';
+import { listedDirectories, type DrawnMap } from './view-map.js';
 
 /** What `variance view` writes and prints: one file at a fixed place, carrying the record whole. */
 
@@ -84,6 +85,17 @@ describe('variance view', () => {
     expect(html).not.toContain('<script id="recording"');
     expect(err).toMatch(/^view: nothing is recorded at .*; the page holds the Map alone\n$/u);
     await expect(viewOutput({ command: 'view', suite: 'unit' }, indexed)).rejects.toThrow(/^view: nothing is recorded at /u);
+  });
+
+  it('carries the listed folder each recorded source file is under, as the addon says', async () => {
+    const indexed = await mappedWorkspace();
+    recordWorkspace(indexed);
+
+    const html = readFileSync((await viewOutput({ command: 'view' }, indexed)).out.trim(), 'utf8');
+
+    const carries = (id: string): unknown => JSON.parse(new RegExp(`<script id="${id}" type="application/json">([^<]*)</script>`, 'u').exec(html)![1]!);
+    const listed = [...listedDirectories(carries('map') as DrawnMap).keys()];
+    expect((carries('under') as number[]).map((at) => listed[at])).toEqual(['packages/app/src', 'packages/core/src', 'packages/kit/src']);
   });
 
   it('carries a history that says why it holds no series where no share is configured', async () => {
