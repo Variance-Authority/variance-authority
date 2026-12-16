@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use super::{consumer::checked_source, list, nearest, Asking};
-use crate::chain_lookup::{live_records, record};
+use crate::chain_lookup::live_records;
 use crate::git_store::STORE_CROSSOVER;
 use crate::help_grep::Reader;
 use crate::help_js_export::ToJavaScript;
@@ -124,9 +124,7 @@ fn sites(asking: &Asking<'_>, home: &str, name: &str, indexed: &Indexed<'_>) -> 
     let mut sites = Vec::new();
     for at in held.file.into_iter().collect::<BTreeSet<_>>() {
         let file = &files[at as usize];
-        let Some((_, (layer, row))) = record(asking.layers, file) else { continue };
-        let layer = &asking.layers[layer];
-        let source = match checked_source(asking.root, file, layer.stored.optional(layer.records.digest.at(row))) {
+        let source = match checked_source(asking, file) {
             Ok(source) => source,
             Err(why) => { unread.push(why); continue }
         };

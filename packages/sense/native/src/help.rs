@@ -23,6 +23,8 @@ pub(crate) mod help_grep_collapse;
 pub(crate) mod help_in_file;
 #[path = "help_member_uses.rs"]
 pub(crate) mod help_member_uses;
+#[path = "help_handed.rs"]
+pub(crate) mod help_handed;
 #[path = "help_name_reads.rs"]
 pub(crate) mod help_name_reads;
 #[path = "help_join.rs"]

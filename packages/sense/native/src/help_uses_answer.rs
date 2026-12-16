@@ -33,6 +33,8 @@ mod exported;
 mod javascript;
 #[path = "help_uses_kept.rs"]
 mod kept;
+#[path = "help_uses_own.rs"]
+mod own;
 #[path = "help_uses_published.rs"]
 mod published;
 
@@ -273,7 +275,8 @@ fn order_line(asking: &Asking<'_>) -> String {
 }
 
 /// The imports of the declaration answered first, then the lines of each of `files` that use it.
-fn primary_sites(lines: &mut Vec<String>, asking: &Asking<'_>, owner: &str, files: &[&str], sites: Vec<Site<'_>>, strays: Strays<'_>, own: &[InFile]) {
+fn primary_sites(lines: &mut Vec<String>, asking: &Asking<'_>, owner: &str, (files, spellings): (&[&str], &[String]), sites: Vec<Site<'_>>, strays: Strays<'_>, own: &[InFile]) {
+    let exported = own::Exported::of(spellings, &sites);
     let imported = !sites.is_empty() || !strays.dead.is_empty() || !strays.unresolved.is_empty();
     if imported {
         lines.push(order_line(asking));
@@ -282,7 +285,7 @@ fn primary_sites(lines: &mut Vec<String>, asking: &Asking<'_>, owner: &str, file
         stray_sites(lines, asking, strays.dead, DEAD);
         stray_sites(lines, asking, strays.unresolved, UNRESOLVED);
     }
-    for at in files { list_own(lines, asking, at, "declares", own); }
+    for at in files { own::list_exported(lines, asking, at, &exported, own); }
     if imported { lines.push(format!("\nA{}.", &UNCOUNTED[1..])); }
 }
 
@@ -445,17 +448,6 @@ fn list_kinds(lines: &mut Vec<String>, asking: &Asking<'_>, home: Option<&str>, 
         list(lines, asking, &format!("{heading}, from other packages:"), outside.iter().map(|site| site_line(site, name, false, limit)));
         list(lines, asking, &format!("{heading}, inside {home}:"), inside.iter().map(|site| site_line(site, name, true, limit)));
     }
-}
-
-fn list_own(lines: &mut Vec<String>, asking: &Asking<'_>, at: &str, does: &str, uses: &[InFile]) {
-    let start = uses.partition_point(|site| code_unit(&site.at, at).is_lt());
-    let group = &uses[start..];
-    let end = group.partition_point(|site| site.at == at);
-    if end == 0 { return }
-    asking.listed.borrow_mut().sites.extend(group[..end].iter().map(|site| (site.at.clone(), site.line)));
-    let by = &group[0].by;
-    let who = if by.is_empty() { String::new() } else { format!(" — {by}") };
-    list(lines, asking, &format!("Used in {at}{who}, which {does} it:"), group[..end].iter().map(|site| format!("  {}", site.line)));
 }
 
 fn list(lines: &mut Vec<String>, asking: &Asking<'_>, heading: &str, rows: impl ExactSizeIterator<Item = String>) {

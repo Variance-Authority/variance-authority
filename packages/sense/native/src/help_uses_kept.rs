@@ -19,7 +19,8 @@ use crate::help_usage::{importers, Asked};
 use crate::read_any::{language_of, Language};
 
 use super::javascript::javascript_uses;
-use super::{list_kinds, list_own, more_line, narrow, nearest, order_line, places, Asking, Counts};
+use super::own::list_own;
+use super::{list_kinds, more_line, narrow, nearest, order_line, places, Asking, Counts};
 
 /// The lines a kept name opens with, its declaring files' block first, and the rest: the binding files, the imports and each file's own uses.
 pub(super) struct Keeping {
