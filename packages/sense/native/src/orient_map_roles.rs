@@ -116,9 +116,8 @@ fn rooted(paths: &[String], owner: &[u32], out: &[Vec<usize>], named: &[bool], e
     // A directory `entrypoints` names starts only where its patterns say, as `coverage --from` reads it.
     let mut covered = vec![false; paths.len()];
     for (entrypoint, matched) in entrypoints.iter().zip(matched) {
-        let prefix = if entrypoint.directory.is_empty() { String::new() } else { format!("{}/", entrypoint.directory) };
         for (at, path) in paths.iter().enumerate() {
-            covered[at] |= path.starts_with(&prefix);
+            covered[at] |= entrypoint.covers(path);
         }
         for (pattern, matched) in entrypoint.patterns.iter().zip(matched) {
             // What is still a test here says so itself (`declared_over`): a declaration names where code starts, not what tests it.

@@ -178,6 +178,78 @@ so a dead file under it then shows as a loose end; a pattern that starts at no
 file, matching none or only tests, is named among the roots. With `--files`, each file's role and roots follow the
 counts. Roles are kept only for a checkout git lists.
 
+In a package whose own manifest depends on `next` or `vinext`, the answer also
+names each route read from the Next.js file convention, App Router and Pages
+Router: its address with dynamic segments as the folders spell them
+(`/search/[collection]`), whether it is a page or a handler, the parallel slot
+it fills, whether it intercepts, and the layouts that wrap it, outermost first.
+Up to 30 are listed and the rest counted. With `--files`, a page or a handler
+names its own route and a layout names the pages under it. A page or handler
+whose path does not follow the convention is listed as not read. A page in a
+folder called `test` or `e2e` is named, and a file whose own name says it is a
+test (`page.test.tsx`) is not. Where
+`entrypoints` covers a page, only one it makes production is a route. A page the
+package's manifest does not start from, as beside a `"main": "server.js"`, can
+be a loose end and a route at once: the answer marks it `loaded for a route` and
+asks for it in `entrypoints` before anything is deleted.
+
+The address is what the folders say, so a rewrite or middleware that changes it
+is not seen. `pageExtensions` is not read: under it a page may be missing, or a
+helper in `pages/` named as a page. Files such as `sitemap.ts` or an icon are not
+read. `"conventions": { "next": false }` in the root
+`variance.config.json` turns the convention off.
+
+A route declared in code is read from the code, in a package whose own manifest
+depends on the router, and is said with the `file:line` that declares it.
+
+- **React Router** (`react-router`, `react-router-dom`): the list given to
+  `createBrowserRouter`, `createHashRouter` or `createMemoryRouter`, written
+  there or in a `const` of the same file. A child's path joins its parents', so
+  `users/:id` under `/app` is `/app/users/:id`, and an index has its parent's
+  address. The page is the component that `Component` or `element` renders, or
+  that `lazy` takes from the module it imports. `lazy(() => import('./page'))`
+  in the same file is followed too.
+- **TanStack Router** (`@tanstack/react-router`): each
+  `createFileRoute('/_signed/posts/$id')` given a `component`, whose file is the
+  page at `/posts/$id`. A `_layout` or `(group)` segment is not in the address.
+
+A path may be a string or a constant, such as `paths.user.path`, declared in the
+same file or in the one file it is imported from. A component is followed
+through the files that pass it on to the one that declares it.
+
+A file is named as a page only where the code is in one of these shapes:
+
+- the component is a function or a class, or a call around one that draws in the
+  same file, such as `export default memo(Page)`;
+- an element renders one component of yours, alone or inside components of
+  installed packages, as in `<Suspense><Page /></Suspense>`. Every prop in it but
+  `fallback` is a string, a number, a boolean, or a list or an object of those;
+- a `createFileRoute` is given a `component`. Its own file is named, also where
+  the component is imported.
+
+Everything else is listed under `Not read from a route table` with its line and
+the reason. These are the common ones:
+
+- a path built by a call, a spread, `useRoutes`, a TanStack `createRoute`, and
+  each child of a path that did not read;
+- a guard of your own around a page, a prop such as `component={Page}` or
+  `store={store}`, and text or plain elements beside or inside a component;
+- a component that loads another file, such as `loadable(() => import('./page'))`,
+  or that only renames or wraps an imported one;
+- a use of the router that declares routes another way: `<Route>` elements, a
+  `createBrowserRouter` passed to another function, or one called through
+  `import * as`. Each way has one row for the module, at its first line.
+
+React Router's framework mode, which declares routes in `app/routes.ts`, is not
+read, and no row says so.
+
+Where the reason is that an import such as `@/paths` resolved to no file, name
+the `tsconfig` that maps it in `typescript.tsconfig` of the root config, then run
+`variance index`.
+
+An address is the table's own, without the router's `basename`. `"conventions": {
+"react-router": false, "tanstack-router": false }` turns them off.
+
 ## `journey-map`
 
 The code around one file, from what the recorded tests ran: how many tests ran

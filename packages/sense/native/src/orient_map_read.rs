@@ -282,6 +282,11 @@ impl Leaves {
     }
 }
 
+/// Whether `path` is a file of an installed package, not of the checkout.
+pub(crate) fn installed(path: &str) -> bool {
+    path.starts_with("node_modules/") || path.contains("/node_modules/")
+}
+
 /// What `file` loads at runtime, as the closure walks it. A target that is not
 /// a counted file, a relative request the index left unresolved, and a bare
 /// one naming a package of this checkout that it left unresolved are each a
@@ -290,7 +295,6 @@ impl Leaves {
 /// neither is a file of the checkout.
 pub(crate) fn loads_of(file: &File, context: &Context, leaves: &mut Leaves) -> Vec<u32> {
     let counted = context.paths.len();
-    let installed = |path: &str| path.starts_with("node_modules/") || path.contains("/node_modules/");
     let mut to: Vec<u32> = Vec::new();
     for request in file.requests.iter().filter(|request| request.kind != "type") {
         let node = match (request.to, request.value) {

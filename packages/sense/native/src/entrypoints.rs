@@ -25,6 +25,13 @@ pub(crate) struct Entrypoint {
     pub(crate) patterns: Vec<String>,
 }
 
+impl Entrypoint {
+    /// Whether `path` lies in the directory named, so its patterns say what starts there.
+    pub(crate) fn covers(&self, path: &str) -> bool {
+        self.directory.is_empty() || path.strip_prefix(self.directory.as_str()).is_some_and(|rest| rest.starts_with('/'))
+    }
+}
+
 /// `declared` in code-unit order of directory, so two readers of one config
 /// note the same setting whatever order its keys were written in.
 pub(crate) fn sorted(mut declared: Vec<Entrypoint>) -> Vec<Entrypoint> {
