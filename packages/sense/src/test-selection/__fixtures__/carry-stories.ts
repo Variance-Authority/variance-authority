@@ -222,8 +222,9 @@ export async function lastRunAfterCarry(ask: Ask, scope: (walk: Walk) => Promise
   // Defer the reader so the fault-injection harness installs its edit-reading mock before the landing loads.
   const { lastCaseRunOf } = await import('../case-last-run.js');
   const { recordDigest } = await import('../record-base.js');
-  const { storyPlaces } = await import('../story-places.js');
-  const { storyRunFor } = await import('../test-places.js');
+  const { readStoryRuns } = await import('../commit-runs.js');
+  const { storyRunsOver } = await import('../commit-runs-text.js');
+  const { storyRunFor, testPlaces } = await import('../test-places.js');
   await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
     await runTests(walk, [B, A], { storyRun: 'original' });
     const first = caseSectionsAt(walk.coverageFile);
@@ -237,8 +238,9 @@ export async function lastRunAfterCarry(ask: Ask, scope: (walk: Walk) => Promise
     check(walk, 'the carried effect keeps its observer', await ask(walk, touching(walk.text, 'second')), [B]);
     check(walk, 'only the last run owns the scope', await scope(walk), [caseOf(A)]);
     const digest = recordDigest(await readFile(walk.coverageFile));
-    const places = await storyPlaces(walk.coverageFile, digest, walk.head, [A, B]);
-    check(walk, 'cycles of the rerun and carried case', [A, B].map((file) => storyRunFor(places?.get(file), { file, id: caseOf(file), name: 'runs' })), ['rerun', 'original']);
+    const runs = storyRunsOver(await readStoryRuns(walk.coverageFile), digest);
+    const { places } = testPlaces({ commit: walk.head, runs, tests: [A, B] });
+    check(walk, 'cycles of the rerun and carried case', [A, B].map((file) => storyRunFor(places.get(file), { file, id: caseOf(file), name: 'runs' })), ['rerun', 'original']);
   });
 }
 

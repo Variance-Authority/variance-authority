@@ -120,9 +120,8 @@ export function withoutStoryRuns({ storySnapshot: _, landings, standing, ...reco
 }
 
 /** A run may carry story provenance forward only from the snapshot it actually layered over. */
-export function storyRunsOver(record: CommitRuns | undefined, over: Uint8Array | undefined): CommitRuns | undefined {
+export function storyRunsOver(record: CommitRuns | undefined, over: Uint8Array | string | undefined): CommitRuns | undefined {
   if (record?.storySnapshot === undefined) return record;
-  return over !== undefined && record.storySnapshot === recordDigest(over)
-    ? record
-    : withoutStoryRuns(record);
+  const digest = typeof over === 'string' || over === undefined ? over : recordDigest(over);
+  return record.storySnapshot === digest ? record : withoutStoryRuns(record);
 }

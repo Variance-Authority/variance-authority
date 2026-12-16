@@ -21,7 +21,6 @@ import { listStories, readRoute } from '@variance-authority/sense/story';
 import { areaOf, framesOf, keptStrength, type KeptBreak, readScope, regionEffects, scopeAnswer, scopePlan, valuesRead, type FunctionValues, type GrowArea, type GrowAreaOf, type GrowAsk, type ScopeAnswer } from '@variance-authority/sense/test-selection';
 import { OperatorError } from '../exit.js';
 import { SCOPE_ROWS, type ParsedGrow } from '../grow-args.js';
-import { valueHops } from '../grow-value-hops.js';
 import { citedTests, growReadings, packagesOf, scopeRecords, type GrowReadings, type GrowTest } from './grow-readings.js';
 import { growRefusal } from './grow-text.js';
 
@@ -91,12 +90,12 @@ export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
   const { unnamed: _, tests, ...rest } = said;
   // A function named reads it, and an area alone every function of it; a change alone reads no values.
   const entries = now.changed && request.functions.length === 0 ? undefined : listStories(request.root);
-  const hops = await valueHops(area, entries);
+  const hops = await area.valueHops(now, entries);
   const values = entries === undefined ? undefined : valuesRead(request.root, now, cuts, request.limit, {
     entries,
     // An area reads only what each place said: a whole route per story costs minutes over thousands of functions.
     route: (path) => readRoute(request.root, path, now.changed ? {} : { said: true }),
-    ...(hops === undefined ? {} : { hops }),
+    hops,
   });
   return { read, ...rest, tests: citedTests(request.root, tests), refused, ...(values === undefined ? {} : { values }), ...(now.changed ? {} : { every: true as const }) };
 }

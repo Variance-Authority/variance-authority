@@ -11,7 +11,6 @@ import { constants } from 'node:buffer';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { arbitraryOf, classArbitrary } from './grow-arbitraries.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
-import { classPlaces, type ClassPlace, type FunctionHops } from './grow-values-hops.js';
 import { EQUALITY, compared, guardText, literalOf, outcome } from './grow-values-outcome.js';
 
 /** One function of a module's text, as the addon reads it: its parameters and the guards it makes of them. */
@@ -57,6 +56,21 @@ export interface ParameterGuard {
   readonly local?: boolean | null;
   /** For a local, where it is declared, as the resolver binds it: `base@3:7`. One local's guards share it. */
   readonly binding?: string | null;
+}
+
+interface TestPlace {
+  readonly file: string;
+  readonly hops: number;
+}
+
+export interface ClassPlace {
+  readonly nearest?: TestPlace;
+  /** A nearer file covers the guard line and its recorded inputs would take a different outcome. */
+  readonly farther?: TestPlace & { readonly line: number };
+  /** A nearer file calls the function and none covers the guard line. */
+  readonly noNearer?: number;
+  /** Missing evidence precludes a locality claim. */
+  readonly reachUnknown?: true;
 }
 
 /** A class some case handed a parameter, and how many cases did. */
@@ -111,13 +125,13 @@ export interface ParameterValues {
 /** What one case's stories say a function was handed: every `handed` note at its stops, and every `returned` note of a value a guard of it read. */
 export interface HandedNotes {
   readonly case: string;
-  /** The directory of its story, when comparing its import hops. */
+  /** The directory of its story, when available. */
   readonly from?: string;
   /** The recording cycle the story belongs to, when it is known. */
   readonly storyRun?: string;
-  /** Whether the case stopped, when comparing its import hops. */
+  /** Whether the case stopped. */
   readonly stopped?: true;
-  /** Whether retention may have dropped readings, when comparing its import hops. */
+  /** Whether retention may have dropped readings. */
   readonly retentionReached?: true;
   readonly notes: readonly string[];
   /** The story dropped visits or notes, so the function may have been handed more. */
@@ -127,6 +141,16 @@ export interface HandedNotes {
   /** A loop the story folded holds the function at two steps or more, so its notes stand by step, not in the order of its calls. */
   readonly unordered?: true;
 }
+
+/** Class locations supplied by the recording for one parameter. */
+export type ClassPlaces = (
+  shown: ReadonlyMap<string, ReadonlySet<HandedNotes>>,
+  handed: readonly HandedCandidate[],
+  guards: readonly ParameterGuard[],
+  omitted: ReadonlySet<HandedNotes> | undefined,
+) => ReadonlyMap<string, ClassPlace> | undefined;
+
+const noClassPlaces = (): undefined => undefined;
 
 const FAMILIES: readonly (readonly string[])[] = [
   ['0', 'neg', 'num', 'NaN'],
@@ -199,7 +223,12 @@ export function classOf(shown: string): string {
  * parameter, whether a note gave it a value or only a guard tests it. This is the order handed to `ranked`, which
  * gives the order the values section shows.
  */
-export function valuesOf(parameters: readonly string[], guards: readonly ParameterGuard[], handed: readonly HandedNotes[], reach?: FunctionHops): readonly ParameterValues[] {
+export function valuesOf(
+  parameters: readonly string[],
+  guards: readonly ParameterGuard[],
+  handed: readonly HandedNotes[],
+  places: ClassPlaces = noClassPlaces,
+): readonly ParameterValues[] {
   // A value no parameter holds is noted where a guard reads it, `returned base@4:9=ref1 Object`, under its site: one row
   // a site, in the order the guards read them, kept only for a site a guard of the function names.
   const sites = new Map<string, ParameterGuard>();
@@ -235,7 +264,7 @@ export function valuesOf(parameters: readonly string[], guards: readonly Paramet
   const under = (name: string): string[] => [name, ...paths.filter((path) => BINDING.exec(path)?.[0] === name)];
   const named = [...new Set([...parameters.flatMap(under), ...[...shown.keys()].filter((name) => !sites.has(name) && !isPath(name)).flatMap(under), ...paths])];
   return [
-    ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), omitted.get(name), reach)),
+    ...named.map((name) => parameter(name, shown.get(name) ?? new Map(), own.filter((guard) => guard.name === name), omitted.get(name), places)),
     // Each value no parameter holds after what was handed, in the order its guards first read it.
     ...[...sites].map(([site, { name, returned, local, binding }]) => ({
       ...parameter(name, shown.get(site) ?? new Map(), guards.filter((guard) => guard.site === site), undefined),
@@ -253,7 +282,7 @@ function parameter(
   shown: ReadonlyMap<string, ReadonlySet<HandedNotes>>,
   guards: readonly ParameterGuard[],
   omitted: ReadonlySet<HandedNotes> | undefined,
-  reach?: FunctionHops,
+  placesFor: ClassPlaces = noClassPlaces,
 ): ParameterValues {
   const byClass = new Map<string, Set<string>>();
   for (const [value, cases] of shown) {
@@ -263,7 +292,7 @@ function parameter(
   }
   const ordered = [...guards].sort((a, b) => a.line - b.line);
   const put = offered([...shown.keys()], ordered);
-  const places = reach === undefined ? undefined : classPlaces(reach, shown, put.handed, ordered, omitted);
+  const places = placesFor(shown, put.handed, ordered, omitted);
   const handed = [...byClass].map(([kind, cases]) => ({ class: kind, cases: cases.size, ...given(classArbitrary(kind)), ...places?.get(kind) }))
     .sort((a, b) => b.cases - a.cases || codeUnitOrder(a.class, b.class));
   // A case whose note could not read the path may have held any class there, so none is named as not handed.

@@ -8,7 +8,9 @@ import { afterEach, expect, it } from 'vitest';
 import { decodeTestCoverage } from './format.js';
 import { storyDirectory } from '../story/directory.js';
 import { recordDigest } from './record-base.js';
-import { storyPlaces } from './story-places.js';
+import { readStoryRuns } from './commit-runs.js';
+import { storyRunsOver } from './commit-runs-text.js';
+import { testPlaces } from './test-places.js';
 
 const { readingOf, storyHeader } = (await import('../../dist/story/format.cjs')).default as typeof import('../story/format.cjs');
 
@@ -67,8 +69,9 @@ it('records every rerun of a watching Vitest, and leaves no run directory or shi
     [ext('test/beta.case.ts'), true],
   ]);
   const files = coverage.tests.map(({ file }) => file);
-  const placed = await storyPlaces(coverageFile, recordDigest(bytes), coverage.commit, files);
-  const cycles = files.map((file) => placed?.get(file)?.storyRun);
+  const runs = storyRunsOver(await readStoryRuns(coverageFile), recordDigest(bytes));
+  const { places } = testPlaces({ commit: coverage.commit, runs, tests: files });
+  const cycles = files.map((file) => places.get(file)?.storyRun);
   expect(cycles).toEqual([expect.any(String), expect.any(String)]);
   expect(cycles[0]).not.toBe(cycles[1]);
 
