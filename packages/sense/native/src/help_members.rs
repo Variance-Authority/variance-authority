@@ -30,13 +30,19 @@ use crate::chain_lookup::{live_records, record};
 use crate::compact::Layer;
 use crate::read_any::{language_of, Language};
 use crate::harvest::{Harvest, TextSpan};
-use crate::languages::jvm_members::declares_type;
 use crate::help_origin::own_export;
 use crate::help_usage::{importers_from, kind_of};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::{Ownership, NO_OWNER};
 use crate::read::Lines;
 use crate::resolve_jvm::enclosing_types;
+
+/// Whether a member recorded as `kind` is a type declared in another's body:
+/// the kinds `languages/jvm_members.rs` records one under, which a build
+/// without the grammars still reads from an index another build wrote.
+pub(crate) fn declares_type(kind: &str) -> bool {
+    matches!(kind, "class" | "interface" | "enum" | "record" | "annotation")
+}
 
 /// One member declaration of a parse: its name, what it is to its container,
 /// the lines from its name to its end, the container it is `on`, and the doc

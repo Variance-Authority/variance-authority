@@ -155,10 +155,10 @@ pub(crate) struct Attributes {
 
 impl Attributes {
     /// What git in the checkout at `root`, whose top is `checkout`, reads the marks under, and the files it reads
-    /// them from as they lie (`held_listing::attribute_inputs`); `None` when git did not answer.
+    /// them from as they lie (`git_inputs::attribute_inputs`); `None` when git did not answer.
     pub(crate) fn of(checkout: &Path, root: &str) -> Option<(Self, Vec<std::path::PathBuf>)> {
-        let crate::held_listing::AttributeInputs { files, settings } = crate::held_listing::attribute_inputs(root)?;
-        Some((Attributes { sources: crate::held_listing::attribute_sources(checkout, &files), settings }, files))
+        let crate::git_inputs::AttributeInputs { files, settings } = crate::git_inputs::attribute_inputs(root)?;
+        Some((Attributes { sources: crate::git_inputs::attribute_sources(checkout, &files), settings }, files))
     }
 }
 
@@ -174,11 +174,11 @@ pub(crate) struct Inputs {
     pub(crate) entrypoints: Vec<crate::entrypoints::Entrypoint>,
     /// The files git read the marks from, as read off the disk.
     pub(crate) disk: Vec<crate::publication_inputs::Input>,
-    /// The files git read the marks from (`held_listing::attribute_sources`): `disk` vouches for their bytes,
+    /// The files git read the marks from (`git_inputs::attribute_sources`): `disk` vouches for their bytes,
     /// and this for which files they are, which another checkout of the repository may not read.
     #[serde(default)]
     pub(crate) attributes: Vec<String>,
-    /// The settings git read the marks under, each with its value (`held_listing::AttributeInputs`);
+    /// The settings git read the marks under, each with its value (`git_inputs::AttributeInputs`);
     /// `None` in a basis that noted the configuration files' bytes instead.
     #[serde(default)]
     pub(crate) settings: Option<Vec<(String, Option<String>)>>,

@@ -23,11 +23,6 @@ use crate::help_members::MemberDeclaration;
 /// The declarations whose body holds members, at the top level and in a type's body alike.
 const CONTAINERS: [&str; 5] = ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"];
 
-/// Whether a member recorded as `kind` is a type declared in another's body.
-pub(crate) fn declares_type(kind: &str) -> bool {
-    CONTAINERS.iter().any(|container| kind_of(container) == Some(kind))
-}
-
 /// Every member each type of the file declares, in source order.
 /// A doc is spanned in bytes, as [`doc_above`] spans one.
 pub fn members(tree: &Tree, source: &str) -> Vec<MemberDeclaration> {
@@ -107,10 +102,17 @@ fn member(name: Node, node: Node, kind: &'static str, on: &str, doc: Option<crat
 
 #[cfg(test)]
 mod tests {
-    use super::members;
+    use super::{kind_of, members, CONTAINERS};
     use crate::grammar::{self, Grammar};
 
     /// Each member as `on.name kind line-end`, with the inside of its doc comment when it has one.
+    #[test]
+    fn records_a_type_that_holds_members_under_a_kind_the_answers_know_as_a_type() {
+        for container in CONTAINERS {
+            assert!(kind_of(container).is_some_and(crate::help_members::declares_type), "{container}");
+        }
+    }
+
     fn read(source: &str) -> Vec<String> {
         let tree = grammar::parse(Grammar::Java, source).expect("parses");
         members(&tree, source)
