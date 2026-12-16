@@ -206,24 +206,39 @@ depends on the router, and is said with the `file:line` that declares it.
   `createBrowserRouter`, `createHashRouter` or `createMemoryRouter`, written
   there or in a `const` of the same file. A child's path joins its parents', so
   `users/:id` under `/app` is `/app/users/:id`, and an index has its parent's
-  address. The page is the module `lazy` imports, or the component `Component`
-  or `element` renders. A component of a package, such as `Suspense`, is taken
-  to be around the page.
+  address. The page is the component that `Component` or `element` renders, or
+  that `lazy` takes from the module it imports. `lazy(() => import('./page'))`
+  in the same file is followed too.
 - **TanStack Router** (`@tanstack/react-router`): each
-  `createFileRoute('/_signed/posts/$id')`, whose file is the page at
-  `/posts/$id`. A `_layout` or `(group)` segment is not in the address.
+  `createFileRoute('/_signed/posts/$id')` given a `component`, whose file is the
+  page at `/posts/$id`. A `_layout` or `(group)` segment is not in the address.
 
 A path may be a string or a constant, such as `paths.user.path`, declared in the
-same file or in the one file it is imported from. What is written any other way
-is listed under `Not read from a route table` with its line and the reason: a
-path built by a call, a spread, `useRoutes`, a TanStack `createRoute`, or an
-element that renders two components of the checkout, such as a guard around a
-page. A child of a path that did not read is listed too. Where the reason is
-that an import such as `@/paths` resolved to no file, name the `tsconfig` that
-maps it in `typescript.tsconfig` of the root config, then run `variance index`.
+same file or in the one file it is imported from. A component is followed
+through the files that pass it on to the one that declares it.
 
-Routes written as `<Route>` elements are neither read nor listed. An address is
-the table's own, without the router's `basename`. `"conventions": {
+A file is named as a page only where the code says which component is the page.
+Everything else is listed under `Not read from a route table` with its line and
+the reason:
+
+- a path built by a call, a spread, `useRoutes`, a TanStack `createRoute`, and
+  each child of a path that did not read;
+- a component made by a call, such as `memo(Page)` or `withAuth(Page)` in the
+  router's file;
+- an element with two candidates: a guard of your own around a page, a component
+  given in a prop other than `fallback`, or a component of an installed package
+  anywhere but around yours, as `Suspense` is;
+- a `createFileRoute` without a `component`, such as one with only a loader or
+  server handlers;
+- a module where nothing was read: routes written as `<Route>` elements, a
+  `createBrowserRouter` passed to another function, or a router called through
+  `import * as`. It has one row.
+
+Where the reason is that an import such as `@/paths` resolved to no file, name
+the `tsconfig` that maps it in `typescript.tsconfig` of the root config, then run
+`variance index`.
+
+An address is the table's own, without the router's `basename`. `"conventions": {
 "react-router": false, "tanstack-router": false }` turns them off.
 
 ## `journey-map`
