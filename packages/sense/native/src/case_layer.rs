@@ -431,7 +431,7 @@ pub(crate) fn follow_cuts(bytes: &[u8], cuts: &[RowCut], edit: &dyn Fn(&str) -> 
 /// `held_owned` says the held index names its regions' owners.
 pub(crate) fn write(held: &Shard, run: Option<&Shard>, order: &[Case], laid: &[Laid], sets: Translation, rows: CaseRows, held_owned: bool) -> Result<Vec<u8>, String> {
     let mut tests = Vec::with_capacity(order.len());
-    let mut extras = CaseExtras { durations: Vec::new(), limits: Vec::new(), times: Vec::new(), lines: rows.lines, visits: rows.visits, always_timed: true };
+    let mut extras = CaseExtras { durations: Vec::new(), limits: Vec::new(), times: Vec::new(), lines: rows.lines, visits: rows.visits, endpoints: Vec::new(), always_timed: true };
     for case in order {
         let (shard, at) = match case {
             Case::Held(row) => (held, *row),
@@ -448,6 +448,7 @@ pub(crate) fn write(held: &Shard, run: Option<&Shard>, order: &[Case], laid: &[L
             Case::Run(_) => shard.limits[at].filter(|limit| *limit != 0),
         });
         extras.times.push(shard.times[at].clone());
+        extras.endpoints.push(shard.endpoints[at].clone());
     }
     // An owner is carried where either side recorded one; a region neither did names none.
     let owned = held_owned || laid.iter().any(|module| module.module.owners.is_some());

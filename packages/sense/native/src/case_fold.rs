@@ -139,7 +139,7 @@ pub(crate) fn fold(mut shards: Vec<Shard>, inventories: HashMap<String, Vec<Inve
         landings.push(lands);
     }
     let rows: HashMap<&str, usize> = modules.iter().enumerate().map(|(at, module)| (module.file.as_str(), at)).collect();
-    let mut extras = CaseExtras { durations: vec![None; tests.len()], limits: vec![None; tests.len()], times: vec![Vec::new(); tests.len()], lines: vec![Vec::new(); tests.len()], visits: Vec::new(), always_timed };
+    let mut extras = CaseExtras { durations: vec![None; tests.len()], limits: vec![None; tests.len()], times: vec![Vec::new(); tests.len()], lines: vec![Vec::new(); tests.len()], visits: Vec::new(), endpoints: Vec::new(), always_timed };
     let mut visits = FoldedVisits::new(tests.len());
     // The parts of one case each hold the lines of the regions they crossed, so
     // a case two shards hold at different lines is joined over its crossings
@@ -177,7 +177,7 @@ pub(crate) fn fold(mut shards: Vec<Shard>, inventories: HashMap<String, Vec<Inve
                     shard.name, tests[global].id
                 )
             };
-            visits.hold(global, (at, local as u32), &shard.visits[local], &row_of).map_err(moved)?;
+            visits.hold(global, (at, local as u32), &shard.visits[local], &shard.endpoints[local], &row_of).map_err(moved)?;
             if shard.lines[local].is_empty() {
                 continue;
             }
@@ -251,7 +251,7 @@ pub(crate) fn fold(mut shards: Vec<Shard>, inventories: HashMap<String, Vec<Inve
         overwritten_by_module.push(if held { overwritten_ids.iter().map(|overwritten| sets.intern(overwritten)).collect() } else { Vec::new() });
     }
     join_lines(&tests, parts, &mut extras.lines)?;
-    extras.visits = visits.finish()?;
+    (extras.visits, extras.endpoints) = visits.finish()?;
     let encoded: Vec<EncodedModule<'_>> = modules
         .iter()
         .enumerate()

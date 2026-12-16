@@ -132,6 +132,7 @@ import type { CaseLines } from './case-lines.js';
 import type { CoverageBlock, WrittenLines } from './index.js';
 import type { SetExecutionModule } from './execution-set-format.js';
 import { linesAcross, linesOverIndex, type ReachedLines } from './reached-lines.js';
+import { endpointsAcross } from './case-endpoints.js';
 import { visitsAcross, visitsOverIndex, type CaseVisits, type ReachedVisit } from './case-visits.js';
 
 /**
@@ -188,7 +189,7 @@ export const packFrames = journalFormat.packFrames;
 export const unpackFrames = journalFormat.unpackFrames;
 
 /** One case frame as the reporter reads it back, already joined to its file. */
-export interface CaseJournal {
+export interface CaseJournal extends Pick<ExecutionTest, 'endpoints'> {
   readonly file: string;
   readonly name: string;
   readonly id: string;
@@ -353,6 +354,7 @@ export function ownedExecutionIndexFrom(
       ...saidAcross(first.said, journal.said),
       ...linesAcross(first.lines, journal.lines),
       ...visitsAcross(first.visits, journal.visits),
+      ...endpointsAcross(first.endpoints, journal.endpoints),
     });
   }
   const cases = [...byCase.values()];
@@ -372,6 +374,7 @@ export function ownedExecutionIndexFrom(
       ...(duration === undefined ? {} : { duration }),
       ...(journal.limit === undefined ? {} : { limit: journal.limit }),
       ...(journal.said === undefined ? {} : { said: journal.said }),
+      ...(journal.endpoints === undefined ? {} : { endpoints: journal.endpoints }),
     };
   });
 

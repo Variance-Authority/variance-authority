@@ -61,6 +61,8 @@ export interface ExplainedCase {
   readonly paths?: readonly VisitedPath[];
   /** Where paths are kept, what the case called on none of them that is known, such as a server's code. */
   readonly pathless?: Omit<VisitedPath, 'path'>;
+  /** The endpoints the case asked, as {@link ExecutionTest.endpoints} keeps them. */
+  readonly endpoints?: ExecutionTest['endpoints'];
 }
 
 /** A case explained, with the record it was read from and its id there. */
@@ -71,7 +73,7 @@ export interface RecordedExplanation extends ExplainedCase {
 
 /** A case's statements from its times and the regions its newest run crossed, as {@link ExplainedCase} lays them out. */
 export function statementsOf(
-  test: Pick<ExecutionTest, 'file' | 'name' | 'duration' | 'times'>,
+  test: Pick<ExecutionTest, 'file' | 'name' | 'duration' | 'times' | 'endpoints'>,
   regions: readonly ReadRegion[],
   visited?: VisitedRegions,
 ): ExplainedCase {
@@ -118,6 +120,7 @@ export function statementsOf(
     unlined,
     unlinedDeclarations: fold(unlined),
     ...(visited === undefined ? {} : pathsOf(visited)),
+    ...(test.endpoints === undefined ? {} : { endpoints: test.endpoints }),
   };
 }
 

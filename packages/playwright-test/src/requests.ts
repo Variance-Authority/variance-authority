@@ -28,11 +28,11 @@ export interface HeardRequests {
   readonly told: () => readonly string[];
 }
 
-/** `GET /api/price`, or nothing for a request that is no fetch of a path: `data:`, `blob:`. */
-function named(request: Request): string | undefined {
+/** The method, path and origin of a request, or nothing for one that is no fetch of a path: `data:`, `blob:`. */
+export function nameOf(request: Request): { readonly method: string; readonly path: string; readonly origin: string } | undefined {
   const url = new URL(request.url());
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
-  return `${request.method()} ${url.pathname}`;
+  return { method: request.method(), path: url.pathname, origin: url.origin };
 }
 
 /**
@@ -62,8 +62,9 @@ export function heardRequests(): HeardRequests {
       // A context that stops being heard can end no request it sent, so none stays out.
       const own = new Set<Request>();
       const onRequest = (request: Request): void => {
-        const name = named(request);
-        if (name === undefined || !awaitedRequest(request)) return;
+        const named = nameOf(request);
+        if (named === undefined || !awaitedRequest(request)) return;
+        const name = `${named.method} ${named.path}`;
         own.add(request);
         out.set(request, name);
         sent.push(name);

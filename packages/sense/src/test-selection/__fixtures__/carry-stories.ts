@@ -56,7 +56,7 @@ export const branches = (options: { readonly one?: boolean; readonly top?: strin
 ].join('\n');
 
 /** Asserts `actual` equals `expected`, noting both in the walk's artifacts. */
-function check<T>(walk: Walk, name: string, actual: T, expected: T): void {
+export function check<T>(walk: Walk, name: string, actual: T, expected: T): void {
   expect(noted(walk, name, actual, expected), name).toEqual(expected);
 }
 

@@ -790,6 +790,43 @@ paths, and no answer selects tests by them. A retried case keeps the paths of
 its last attempt, and code that only an earlier attempt ran is under `no page
 path known`. A case whose pages had no `http` address says `no page path visited`.
 
+### Record which endpoints a case asked
+
+Under `withTestSelection` every case also records each endpoint its pages asked
+by `fetch` or `XMLHttpRequest` at the application's own origin, the one in the
+address bar, and who answered. `variance story --name <case>` lists them when no
+story was recorded for the case:
+
+```text
+  endpoints of its own origin in the order first asked, with who answered
+    GET /api/cart    mocked by the test
+    GET /api/price   answered by the server
+    POST /api/price  answered by the server
+```
+
+- `mocked by the test`: the answer never came from a server. A `page.route`
+  that fulfils the request gives one.
+- `cached by the browser`: the browser had the answer already and asked nobody.
+  Playwright turns the browser's cache off in a case that sets any route.
+- `answered by the server`: the answer came over the network.
+- `not known`: the request failed, or its answer was not whole when the page
+  left or the case ended; a service worker answered it; or the answer has no
+  server address and is a redirect, or came in a browser other than Chromium.
+  So a case run in WebKit or Firefox never says `mocked by the test`.
+
+An endpoint asked many times is one line for each who answered it. Where one
+request sends the page on to another address, both are listed.
+
+A request to any other origin is not listed, so an application whose API is on
+an origin of its own lists none of it. Neither is a WebSocket, a beacon, a
+document, an asset, a `fetch` the page had preloaded with `<link>` in Chromium, or a request a service worker made by itself.
+
+The path is kept as the page asked for it, so an id or a token in it is in the
+record. The origin, the query, the hash, the headers and the body are never
+kept. The list names no server handler, and no answer selects tests by it. A
+retried case keeps the endpoints of the last attempt that opened a page, and
+none where that attempt asked nothing.
+
 ### Keep what each test looked at
 
 Extend your `test` with `varianceFixtures`, then with `eyesFixtures` from

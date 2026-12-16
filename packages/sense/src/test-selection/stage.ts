@@ -15,6 +15,7 @@ import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { saidAcross } from './case-said.js';
 import { timedAcross } from './case-durations.js';
+import { endpointsAcross } from './case-endpoints.js';
 import { visitsAcross } from './case-visits.js';
 import { packCase, settledAcross, unpackCase } from './cases.js';
 import { limitAcross } from './execution-set-columns.js';
@@ -144,13 +145,13 @@ function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase
     string,
     { stopped?: boolean; duration?: number; limit?: number; said?: ObservedCase['said']; eyes?: readonly ObservedEyes[]; attempts?: NonNullable<ObservedCase['attempts']>; lines?: ObservedCase['lines'] }
   >();
-  const tried = new Map<string, { readonly first: number; readonly attempt: ObservedTry; readonly visits: ObservedCase['visits'] }[]>();
+  const tried = new Map<string, { readonly first: number; readonly attempt: ObservedTry; readonly observed: ObservedCase }[]>();
   const staging = observations.map((observed) => {
     const owner = caseOwner(observed);
     // The attempt the source began with orders it among the others; written order where it names none.
     const first = Math.min(...(observed.attempts ?? []).map(({ attempt }) => attempt));
     const attempt: ObservedTry = { ...(observed.stopped === undefined ? {} : { stopped: observed.stopped }), journal: observed.journal, ...(observed.lines === undefined ? {} : { lines: observed.lines }) };
-    tried.set(owner, [...(tried.get(owner) ?? []), { first, attempt, visits: observed.visits }]);
+    tried.set(owner, [...(tried.get(owner) ?? []), { first, attempt, observed }]);
     const held = settled.get(owner) ?? {};
     const eyes = [...(held.eyes ?? []), ...(observed.eyes ?? [])];
     const attempts = [...(held.attempts ?? []), ...(observed.attempts ?? [])];
@@ -172,7 +173,10 @@ function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase
       ...unpackCase(subject.owner),
       ...settled.get(subject.owner),
       // In the order the attempts ran: the last one's are kept.
-      ...sources.reduce<{ visits?: ObservedCase['visits'] }>((held, { visits }) => visitsAcross(held.visits, visits), {}),
+      ...sources.reduce<Pick<ObservedCase, 'visits' | 'endpoints'>>((held, { observed }) => ({
+        ...visitsAcross(held.visits, observed.visits),
+        ...endpointsAcross(held.endpoints, observed.endpoints),
+      }), {}),
       journal: subject.journal,
       ...(tries.length < 2 ? {} : { tries: tries.map(({ attempt }) => attempt) }),
     };

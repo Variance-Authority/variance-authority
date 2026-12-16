@@ -344,7 +344,7 @@ describe('a run recorded by more than one process', () => {
       for (const [stopped, attempt, journal] of [[false, 2, run.plain], [true, 1, run.premium]] as const) {
         await stageExecution(directory, {
           subjects: [{ owner: 'e2e/price.spec.ts', journal, complete: true }],
-          cases: [{ file: 'e2e/price.spec.ts', name: 'case a', id: 'a', stopped, attempts: [{ attempt, ended: stopped ? 'failed' : 'passed' }], visits: [{ path: `/attempt/${attempt}`, modules: [] }], journal }],
+          cases: [{ file: 'e2e/price.spec.ts', name: 'case a', id: 'a', stopped, attempts: [{ attempt, ended: stopped ? 'failed' : 'passed' }], visits: [{ path: `/attempt/${attempt}`, modules: [] }], endpoints: [{ method: 'GET', path: `/api/${attempt}` }], journal }],
         });
       }
       await stageExecution(directory, { subjects: [], cases: [{ file: 'e2e/price.spec.ts', name: 'case b', id: 'b', stopped: false, journal: run.plain }] });
@@ -355,6 +355,7 @@ describe('a run recorded by more than one process', () => {
       ]);
       // The last attempt's paths, never both in one list; a case that handed none over holds none.
       expect(staged.cases!.map(({ visits }) => visits?.map(({ path }) => path))).toEqual([['/attempt/2'], undefined]);
+      expect(staged.cases!.map(({ endpoints }) => endpoints?.map(({ path }) => path))).toEqual([['/api/2'], undefined]);
     });
   });
 

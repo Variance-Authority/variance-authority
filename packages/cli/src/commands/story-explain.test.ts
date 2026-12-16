@@ -188,6 +188,25 @@ describe('a case explained from the record', () => {
     expect(formatExplained(EXPLAINED, 'text')).not.toContain('page path');
   });
 
+  it('prints each endpoint with who answered it, says a case asked none, and nothing where the record keeps none', () => {
+    const endpoints = [
+      { method: 'GET', path: '/api/cart', answer: 'mocked' },
+      { method: 'GET', path: '/api/price', answer: 'server' },
+      { method: 'GET', path: '/api/price', answer: 'cached' },
+      { method: 'POST', path: '/api/out' },
+    ] as const;
+
+    expect(formatExplained({ ...EXPLAINED, endpoints }, 'text')).toContain(`
+  endpoints of its own origin in the order first asked, with who answered
+    GET /api/cart   mocked by the test
+    GET /api/price  answered by the server
+    GET /api/price  cached by the browser
+    POST /api/out   not known
+`);
+    expect(formatExplained({ ...EXPLAINED, endpoints: [] }, 'text')).toContain('asked no endpoint of its own origin');
+    expect(formatExplained(EXPLAINED, 'text')).not.toContain('endpoint');
+  });
+
   it('answers in JSON with the explanation whole', () => {
     expect(JSON.parse(formatExplained(EXPLAINED, 'json'))).toEqual({ explained: EXPLAINED });
   });

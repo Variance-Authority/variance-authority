@@ -3,15 +3,14 @@ import { type CrossingSetsView } from './crossing-sets-read.js';
 import { CrossingSets, type CrossingSetsPool } from './crossing-sets.js';
 import { codeUnitOrder, intern } from '@variance-authority/core/segment';
 import { linesColumn, movedLines, type CaseLines, type RowsTable } from './case-lines.js';
+import { endpointsColumn } from './case-endpoints.js';
 import { saidLaid, type Said } from './case-said.js';
-import { timesColumn, timesFrom, type CaseTime } from './case-times.js';
+import { timesColumn, type CaseTime } from './case-times.js';
 import { visitsColumn, type CaseVisits } from './case-visits.js';
 import {
   columnWords,
   durationColumn,
-  durationFrom,
   limitColumn,
-  limitFrom,
   fail,
   LOADED_SETS_FORMAT,
   members,
@@ -22,13 +21,12 @@ import {
   sectionsOf,
   setColumns,
   stoppedColumn,
-  stoppedFrom,
   stringTable,
+  testAt,
   testColumns,
   type OpenedSections,
   type SetColumns,
   type StringTable,
-  type TestColumns,
 } from './execution-set-columns.js';
 import type { ExecutionBlock, ExecutionCrossing, ExecutionIndex, ExecutionModule, ExecutionTest } from './reverse.js';
 import { LAYOUT } from './record-layout.js';
@@ -167,6 +165,7 @@ export function encodeSetExecutionIndex(index: SetExecutionIndex): Buffer {
     testDuration: durationColumn(index.tests),
     testLimit: limitColumn(index.tests),
     testTimes: index.tests.map((test) => test.times),
+    testEndpoints: index.tests.map((test) => test.endpoints),
     testSaid: index.tests.map((test) => test.said),
     moduleFile,
     moduleBlocks,
@@ -185,8 +184,8 @@ export function encodeSetExecutionIndex(index: SetExecutionIndex): Buffer {
   }, index.sets);
 }
 
-/** The columns an index is written from: every one {@link SetColumns} reads, none optional but the owner, overwritten, lines and visits columns. */
-export interface WrittenSetColumns extends Omit<SetColumns, 'sets' | 'testStopped' | 'testDuration' | 'testLimit' | 'testTimes' | 'testSaid' | 'testLines' | 'testVisits'> {
+/** The columns an index is written from: every one {@link SetColumns} reads, none optional but the owner, overwritten, lines, visits and endpoints columns. */
+export interface WrittenSetColumns extends Omit<SetColumns, 'sets' | 'testStopped' | 'testDuration' | 'testLimit' | 'testTimes' | 'testSaid' | 'testLines' | 'testVisits' | 'testEndpoints'> {
   readonly testStopped: Uint8Array;
   readonly testDuration: Uint32Array;
   readonly testLimit: Uint32Array;
@@ -198,6 +197,8 @@ export interface WrittenSetColumns extends Omit<SetColumns, 'sets' | 'testStoppe
   readonly testLines?: readonly (CaseLines | undefined)[] | undefined;
   /** Each case's visits, as {@link testLines}; no column where no case kept any. */
   readonly testVisits?: readonly (CaseVisits | undefined)[] | undefined;
+  /** The endpoints each case asked; no column where no case kept any. */
+  readonly testEndpoints?: readonly ExecutionTest['endpoints'][] | undefined;
 }
 
 /**
@@ -223,6 +224,7 @@ export function writeSetColumns(columns: WrittenSetColumns, pool: CrossingSetsPo
     ...linesColumn(columns.testLines ?? []),
     ...timesColumn(columns.testId.length, (at) => columns.testTimes?.[at]),
     ...visitsColumn(columns.testVisits ?? []),
+    ...endpointsColumn(columns.testEndpoints ?? []),
     'modules.file': column(columns.moduleFile),
     'modules.blocks': column(columns.moduleBlocks),
     'blocks.kind': column(columns.blockKind),
@@ -429,20 +431,6 @@ function testsOf(opened: OpenedSections, strings: readonly string[]): ExecutionT
   const columns = testColumns(opened, strings.length);
   const string = (id: number): string => strings[id] ?? fail();
   return Array.from(columns.testId, (_, at) => testAt(columns, at, string));
-}
-
-/** One case off the test columns. */
-export function testAt(columns: TestColumns, at: number, string: (id: number) => string): ExecutionTest {
-  return {
-    id: string(columns.testId[at]!),
-    file: string(columns.testFile[at]!),
-    name: string(columns.testName[at]!),
-    ...stoppedFrom(columns.testStopped, at),
-    ...durationFrom(columns.testDuration, at),
-    ...limitFrom(columns.testLimit, at),
-    ...timesFrom(columns.testTimes, at),
-    ...(columns.testSaid?.[at] === undefined ? {} : { said: columns.testSaid[at] }),
-  };
 }
 
 /** One module off the module and region columns, its regions naming the sets they are stored with. */

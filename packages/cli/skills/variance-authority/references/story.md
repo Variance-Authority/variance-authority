@@ -27,6 +27,17 @@ a Playwright answer lists no paths, its record has none: run the spec once and
 ask again. A case of any other runner never has them. Once a story of the case
 is recorded, the answer is the story, which has no paths.
 
+After the paths come the endpoints the case's pages asked of the application's
+own origin by `fetch` or XHR, each with who answered. Use them to see what a
+test really exercises: one `mocked by the test` never reached the server, so the
+test says nothing of the handler behind it, and one `answered by the server` did.
+`cached by the browser` asked nobody that time. `not known` is a request that
+failed, whose answer was not whole when the page left, or whose browser does not
+say: outside Chromium a mock is always `not known`. An API on an origin
+of its own is not listed. The list names no handler: ask `variance covering`
+which tests ran one. `asked no endpoint of its own origin` is an answer; no
+word of endpoints at all means the record kept none.
+
 It is for a close look at a few tests, never at a suite. Record one only when
 you can write the question in one line about named tests: which path does this
 test take through this function, why does it pass or fail, does it reach the
