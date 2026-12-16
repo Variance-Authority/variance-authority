@@ -183,6 +183,14 @@ export function nativeFiles(question: readonly string[]): Readonly<Record<string
       'packages/kit/src/unbound.ts': 'export const unbound = 1;\n',
       'apps/app/src/relayed.ts': "import { unbound } from '@acme/kit/src/relay';\nexport const relayed = unbound;\n",
     } : {}),
+    // A Next.js application: a page that holds the component, and one that comes through its layout alone.
+    ...(question[2] === 'apps/web/Price.tsx' ? {
+      'apps/web/package.json': JSON.stringify({ name: '@acme/web', private: true, dependencies: { next: '15.0.0' } }),
+      'apps/web/Price.tsx': 'export const Price = 1;\n',
+      'apps/web/app/[page]/page.tsx': "import '../../Price';\nexport default () => null;\n",
+      'apps/web/app/shop/layout.tsx': "import '../../Price';\nexport default () => null;\n",
+      'apps/web/app/shop/sale/page.tsx': 'export default () => null;\n',
+    } : {}),
     ...(question[2] === 'packages/lib/src/greet.ts,packages/lib/src/index.ts' ? {
       'apps/app/src/bridge.ts': "export { hello } from './hello.js';\n",
       'apps/app/src/outer-a.ts': "import { hello } from './bridge.js';\nexport const a = hello;\n",

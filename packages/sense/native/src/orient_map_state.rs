@@ -180,23 +180,29 @@ fn standing(index: &str, stamp: &str) -> Option<bool> {
 
 /// The packages the state beside the index at `index` holds, when the map's
 /// head names that state and answers for the index there now: what a question
-/// takes a file's package from. They open the state, so only the bytes up to
-/// their end are read, not the graph after them.
+/// takes a file's package from.
 pub(crate) fn packages(index: &str) -> Option<Vec<Package>> {
+    kept_packages(index).and_then(|(current, packages)| current.then_some(packages))
+}
+
+/// The packages of [`kept`], and whether the state answers for the index now.
+/// They open the state, so only the bytes up to their end are read, not the
+/// graph after them.
+pub(crate) fn kept_packages(index: &str) -> Option<(bool, Vec<Package>)> {
     use std::io::Read as _;
     let mut file = std::fs::File::open(state_path(index)).ok()?;
-    let (mut bytes, mut wanted, mut checked) = (Vec::new(), 1u64 << 16, false);
+    let (mut bytes, mut wanted, mut current) = (Vec::new(), 1u64 << 16, None);
     loop {
         let asked = wanted - bytes.len() as u64;
         let ended = ((&mut file).take(asked).read_to_end(&mut bytes).ok()? as u64) < asked;
         let mut from = In::new(&bytes);
         let Some(written) = from.str() else { if ended { return None } wanted *= 4; continue };
-        if !checked {
-            standing(index, written)?.then_some(())?;
-            checked = true;
-        }
+        let current = match current {
+            Some(current) => current,
+            None => *current.insert(standing(index, written)?),
+        };
         if let Some((_, packages)) = from.u32().and_then(|_| opening(&mut from)) {
-            return Some(packages);
+            return Some((current, packages));
         }
         if ended {
             return None;

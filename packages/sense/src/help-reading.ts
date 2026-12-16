@@ -233,6 +233,7 @@ export interface NativeHelp {
   importersOf?(root: string, index: OpenedIndex, asked: NativeAsked[][]): NativeImporters | null;
   namesFilterOf?(index: OpenedIndex, imports: ImportAsked[], declares: string[], readable: string[]): NamesFound | null;
   dispatchNotesOf?(index: OpenedIndex, file: string, shell: string | null): string[] | null;
+  routesReachedOf?(root: string, index: string, files: string[], limit: number): string[];
   memberDeclarationsOf?(root: string, index: OpenedIndex, name: string): MemberDeclarations | null;
   membersOnOf?(index: OpenedIndex, file: string, on: string): ContainerMember[] | null;
   fileDeclarationsOf?(index: OpenedIndex, files: string[], budget: number): FileDeclarations[] | null;

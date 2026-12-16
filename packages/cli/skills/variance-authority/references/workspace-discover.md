@@ -69,3 +69,43 @@ manifest has none to read.
 Over MCP, `docs_discover` supports the same operands, including `declares` and
 `imports` of a module or name. Pass `imports` as an array of strings and
 `declares` as a pattern; exclusion fields use camelCase, such as `exceptImports`.
+
+## The routes a file reaches
+
+When one of those files belongs to a package that depends on Next.js, an answer
+to `--to` ends with the routes it found: every page and route handler among the
+files, and every page under a layout among them.
+
+```
+3 routes have one of these files as page, handler or layout, 1 of them through a layout only (Next.js, read from imports):
+- /blog/about — page app/blog/about/page.tsx
+  visited by 2 cases: e2e/blog.spec.ts > opens about, e2e/blog.spec.ts > shares a post
+- /blog/[slug] — page app/blog/[slug]/page.tsx, only through layout app/blog/layout.tsx
+  no recorded case visited it
+- /api/price — handler app/api/price/route.ts
+  no recorded case opened it as a page; a request a page makes is not recorded
+Visits are read from the recording, where 2 of 5 cases kept their page paths.
+```
+
+- The route line is read from imports: the file is loaded for that address, and
+  whether the page renders what you asked about is not known. *Only through
+  layout* means the page itself does not import it.
+- The line under it is read from the recording: the cases that visited an
+  address the route serves. `/blog/about` fits `/blog/[slug]` too and is given to
+  the fixed route, as Next.js serves it. Three cases are named and the rest
+  counted.
+- *No recorded case visited it* is said only where a case kept its page paths.
+  With no recording, or one whose cases kept none, one line says the visits are
+  not known. Playwright keeps them; a unit test visits no page.
+- `N visited paths fit no route read here` counts addresses the files do not
+  spell: a `basePath`, a locale prefix, a rewrite, another application. While
+  that line is there, a route with no visit may have been visited under one of
+  them.
+- Where several applications in the repository have routes, the recording does
+  not say which one served a path, and the answer says so.
+- The routes are those of all the files, not only of the page shown. `--limit`
+  cuts both lists, and a later `--offset` page leaves the routes out.
+- A `loading`, `error`, `template` or `not-found` file names no route. Routes
+  of other routers are named by [`orient --roles`](orient.md#orient---roles-folder) only.
+
+[`variance select`](test-selection.md) reads neither list: a visit chooses no test.

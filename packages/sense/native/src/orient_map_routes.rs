@@ -21,6 +21,7 @@ use napi_derive::napi;
 use crate::orient_map_read::ByPath;
 use crate::orient_map_roles::Role;
 use crate::orient_map_state::State;
+use crate::package_owners::Package;
 
 /// One framework's rule: the name the root config turns it off by, what a
 /// reader calls it, and the packages that bring it.
@@ -81,7 +82,7 @@ enum Placed {
 
 /// A `[name]`, `[...name]` or `[[...name]]` segment: whether it takes the rest
 /// of the address, or `None` for a bracket that closes otherwise.
-fn dynamic(segment: &str) -> Option<bool> {
+pub(crate) fn dynamic(segment: &str) -> Option<bool> {
     let optional = segment.strip_prefix("[[...").and_then(|rest| rest.strip_suffix("]]"));
     let inner = optional.or_else(|| segment.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')))?;
     let rest = inner.strip_prefix("...");
@@ -223,14 +224,17 @@ impl Reading<'_> {
 
 /// Those of `rows` each package's manifest brings, in the order of `State::manifests`; `off` names the ones the root config turns off.
 pub(crate) fn applied<'c>(state: &State, off: &[String], rows: &'c [Convention]) -> Vec<Vec<&'c Convention>> {
-    state
-        .manifests
-        .iter()
-        .map(|package| {
-            let brings = |one: &&Convention| package.depends.iter().chain(&package.develops).any(|name| one.when.contains(&name.as_str()));
-            rows.iter().filter(|one| !off.iter().any(|name| name == one.name)).filter(brings).collect()
-        })
-        .collect()
+    state.manifests.iter().map(|package| brought(package, off, rows)).collect()
+}
+
+fn brought<'c>(package: &Package, off: &[String], rows: &'c [Convention]) -> Vec<&'c Convention> {
+    let brings = |one: &&Convention| package.depends.iter().chain(&package.develops).any(|name| one.when.contains(&name.as_str()));
+    rows.iter().filter(|one| !off.iter().any(|name| name == one.name)).filter(brings).collect()
+}
+
+/// Whether a file convention reads `package`, so its files may be routes.
+pub(crate) fn routed(package: &Package, off: &[String]) -> bool {
+    !brought(package, off, CONVENTIONS).is_empty()
 }
 
 /// The routes of every package a convention reads, by address, then path;
