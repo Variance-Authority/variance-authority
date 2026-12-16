@@ -115,7 +115,9 @@ the map and source index with `variance index`. The code map excludes tests
 from grades. Grade a file reached only by tests by naming its
 repository-relative glob in `grow.support`. Where a file's role is unavailable,
 its execution-based grade is provisional. That marker also applies to scopes
-whose counts include one of those files.
+whose counts include one of those files. A recorded file that git ignores,
+such as built output a run loaded, is in no grade, and the answer counts
+those it left out.
 
 To judge an experience rather than a package, give `grow` the test or journey
 that walks it: `variance grow --entered-by e2e/checkout.spec.ts` lists the

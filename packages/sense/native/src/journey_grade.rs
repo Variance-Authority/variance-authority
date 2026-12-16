@@ -55,6 +55,8 @@ pub struct ScopeGrades {
     pub below: u32,
     pub roles_read: Option<bool>,
     pub fix_history_complete: Option<bool>,
+    /// How many recorded files of the area are in no grade because git ignores them; absent when none is.
+    pub ignored: Option<u32>,
     pub provisional: Option<bool>,
 }
 
@@ -224,6 +226,7 @@ pub(crate) fn grade_scopes(
         below,
         roles_read: policy.roles_read(),
         fix_history_complete: policy.history_complete(),
+        ignored: policy.ignored(),
         provisional: asked.iter().any(|path| nodes[*path].provisional).then_some(true),
     }
 }

@@ -143,7 +143,7 @@ fn below_repository(top: &Path, prefix: &[u8], path: &[u8], seen: &mut HashMap<V
 }
 
 /// Which of `paths`, relative to `root`, git ignores; `None` when git did not answer.
-fn ignored(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
+pub(crate) fn ignored(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
     if paths.is_empty() {
         return Some(HashSet::new());
     }

@@ -355,14 +355,15 @@ fn read(ask: &ScopeAsk) -> Result<ScopeRead, String> {
 
     let map = ask.policy.as_ref().and_then(|one| crate::orient_map_state::kept(&one.index))
         .and_then(|(current, state)| current.then_some(state));
-    let manifests = ask.policy.as_ref().and_then(|one| one.root.as_deref())
-        .filter(|root| map.is_none() && Path::new(root).is_absolute())
-        .map(|root| {
-            let relative = files.keys().map(String::as_str)
-                .filter(|path| Path::new(path).components().all(|component| matches!(component, Component::Normal(_))));
-            packages_above(root, relative)
-        }).unwrap_or_default();
-    let policy = Policy::of(ask.policy.as_ref(), map, manifests)?;
+    let root = ask.policy.as_ref().and_then(|one| one.root.as_deref()).filter(|root| Path::new(root).is_absolute());
+    // A path outside the checkout is neither a package's nor git's to answer for.
+    let inside = || files.keys().map(String::as_str)
+        .filter(|path| Path::new(path).components().all(|component| matches!(component, Component::Normal(_))));
+    let manifests = root.filter(|_| map.is_none()).map(|root| packages_above(root, inside())).unwrap_or_default();
+    let mut policy = Policy::of(ask.policy.as_ref(), map, manifests)?;
+    if let Some(root) = root {
+        policy.leave_ignored(root, inside().filter(|file| !interned.contains_key(*file)));
+    }
     let rules: HashMap<_, _> = files.keys().map(|file| (file.as_str(), policy.file(file, interned.contains_key(file)))).collect();
     // Role eligibility applies to grading, independently of the recorded scope.
     let mut ranked: HashMap<String, Vec<usize>> = HashMap::new();
