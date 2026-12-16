@@ -18,19 +18,23 @@ const BROWSER_AVAILABLE = ((): boolean => {
 })();
 
 if (!BROWSER_AVAILABLE) {
-  console.warn('\npackages/cli view tests in a browser: skipped.\n  no browser — npx playwright install chromium\n');
+  console.warn(
+    '\npackages/cli view tests in a browser: skipped.\n  no browser — npx playwright install chromium\n',
+  );
 }
 
 let browser: Browser;
 let page: Page;
-let written: string;
 
+// The written file is its own document, read as a person opens it from disk: the document is the subject, and every test shares the one page.
 beforeAll(async () => {
   if (!BROWSER_AVAILABLE) return;
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-view-tests-page-')));
-  written = `file://${(await viewOutput({ command: 'view', suite: 'unit' }, await suitesWorkspace())).out.trim()}`;
+  const path = (await viewOutput({ command: 'view', suite: 'unit' }, await suitesWorkspace())).out.trim();
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.goto(`file://${path}`);
+  await page.locator('body[data-opened="yes"]').waitFor();
 }, 60_000);
 
 afterAll(async () => {
@@ -39,11 +43,14 @@ afterAll(async () => {
 });
 
 const open = async (hash: string): Promise<void> => {
-  // Away first, so the page loads anew and no test reads the controls another left pressed.
-  await page.goto('about:blank');
-  await page.goto(written + hash);
-  await page.locator('body[data-opened="yes"]').waitFor();
+  // Away first: an address the page is already at draws nothing again.
+  await page.evaluate(() => (location.hash = '#overview'));
+  await page.locator('nav.tabs a[href="#overview"][aria-current="page"]').waitFor();
+  await page.evaluate((to) => (location.hash = to), hash);
   await page.locator('.shape').first().waitFor();
+  // The page keeps what was pressed, so a test starts from what it opens with.
+  await press('code entered');
+  await press('number of cases');
 };
 const rows = (): Promise<string[]> => page.locator('.shape a.tier .tiername').allTextContents();
 const press = (name: string) => page.locator('.shape button', { hasText: name }).click();

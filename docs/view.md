@@ -2,10 +2,12 @@
 
 `variance view` turns the [execution record](execution-record.md), the file a
 recorded test run leaves, into one HTML file and prints its path. The page holds
-the whole record and reads it in your browser: every test file, case, source
-file and region the run recorded, with nothing cut. Beside the record it draws a
-[Map](#the-map) of the repository's packages and what they import,
-which needs no recorded run. It is a single self-contained file, with no server,
+the whole record of one suite and reads it in your browser: every test file,
+case, source file and region the run recorded, with nothing cut. Beside the
+record it draws two pictures. The [Tests tab](#the-tests-tab) shows how large
+and how slow your tests are, across every recorded suite. The [Map](#the-map)
+shows the repository's packages and what they import, and needs no recorded run.
+The page is a single self-contained file, with no server,
 network or account behind it, so you can open it from disk, attach it to a CI run
 as an artifact, or link it from a pull request.
 
@@ -23,7 +25,8 @@ prints its path. Opening the file is yours: the command starts no browser.
 
 With no recorded run yet, the page holds [the Map](#the-map) alone.
 [Make a record](#if-you-have-no-record-yet) and run `variance view` again for
-everything about your tests.
+everything about your tests. Where the repository declares several suites,
+`--suite <name>` picks the one whose record the page holds.
 
 ## The Map
 
