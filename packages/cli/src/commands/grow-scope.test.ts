@@ -48,13 +48,28 @@ describe('variance grow over a folder, a package or the project', () => {
 
   const scopeAsk = { scopes: ['packages/a'], rows: 20, limit: 10, storied: [], judged: [] };
 
-  it('reads the recorded grades through the scope API without a policy', async () => {
+  it('reports the same provisional grades when the scope API has no role evidence', async () => {
     const root = await checkout();
-    const records = [testCoverageFile(root, { suite: 'unit' })];
-    const result = await readScope({ ...scopeAsk, records });
-    expect(result).toMatchObject({ total: 6, grades: { median: 'C' } });
-    expect(result).not.toHaveProperty('grades.rolesRead');
-    expect(result).not.toHaveProperty('grades.fixHistoryComplete');
+    const ask = { ...scopeAsk, records: [testCoverageFile(root, { suite: 'unit' })] };
+    const unavailable = await readScope({
+      ...ask,
+      policy: { index: join(root, 'missing-index.bin'), fixed: [], historyComplete: false, slices: [], support: [] },
+    });
+    const standalone = await readScope(ask);
+    if ('unread' in unavailable) throw new Error(unavailable.unread);
+    if ('unread' in standalone) throw new Error(standalone.unread);
+    expect(unavailable.grades).toMatchObject({ rolesRead: false, fixHistoryComplete: false });
+    for (const result of [unavailable, standalone]) {
+      expect(result.rows).toHaveLength(6);
+      expect(result.rows.filter((row) => row.provisional)).toHaveLength(6);
+      expect(result.grades).toMatchObject({ median: 'C', provisional: true });
+    }
+    expect(standalone.grades).toMatchObject({
+      counts: unavailable.grades.counts,
+      scopes: unavailable.grades.scopes,
+    });
+    expect(standalone).not.toHaveProperty('grades.rolesRead');
+    expect(standalone).not.toHaveProperty('grades.fixHistoryComplete');
   });
 
   it('keeps provisional grades when the scope policy cannot read Git history', async () => {

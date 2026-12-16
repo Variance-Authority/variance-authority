@@ -159,17 +159,20 @@ export async function readScope(
   for (const record of ask.records) {
     if ((await casesVersion(record)) !== SET_EXECUTION_FORMAT) return { unread: `the record at ${record} is not in the journey spelling a folder is read in; record the suite again` };
   }
-  if (policy === undefined) return read(ask);
-  const { root, ...declarations } = policy;
-  const after = new Date();
-  after.setUTCDate(after.getUTCDate() - 14);
-  let fixed: ReturnType<typeof recentFixes> | undefined;
-  try {
-    fixed = recentFixes(root, after.toISOString().slice(0, 10));
-  } catch {
-    // A Git history the checkout cannot read supplies no criticality evidence.
+  let input = ask;
+  if (policy !== undefined) {
+    const { root, ...declarations } = policy;
+    const after = new Date();
+    after.setUTCDate(after.getUTCDate() - 14);
+    let fixed: ReturnType<typeof recentFixes> | undefined;
+    try {
+      fixed = recentFixes(root, after.toISOString().slice(0, 10));
+    } catch {
+      // A Git history the checkout cannot read supplies no criticality evidence.
+    }
+    input = { ...ask, policy: { ...declarations, index: sourceIndexPath(root), fixed: fixed?.files ?? [], historyComplete: fixed?.complete ?? false } };
   }
-  return read({ ...ask, policy: { ...declarations, index: sourceIndexPath(root), fixed: fixed?.files ?? [], historyComplete: fixed?.complete ?? false } });
+  return read(input);
 }
 
 export interface JourneyProjection {

@@ -119,7 +119,7 @@ impl<'a> Policy<'a> {
         FilePolicy {
             eligible,
             flexible: colour.is_some_and(|one| one.value == Colour::Flexible),
-            provisional: eligible && role.is_none() && self.history.is_some(),
+            provisional: eligible && role.is_none(),
             colour,
         }
     }
