@@ -7,6 +7,7 @@
  * and one that was deleted is gone from both at once.
  */
 
+import { BLOG_DOCUMENTS } from "./blog-docs";
 import { documentHeadings, documentTitle } from "./markdown-text";
 import { PACKAGE_DOCUMENTS } from "./package-docs";
 import { RELEASE_DOCUMENTS } from "./release-docs";
@@ -24,6 +25,7 @@ function publishedPaths(): readonly string[] {
     ...NAVIGATION_ITEMS.map(({ href }) => href),
     ...PACKAGE_DOCUMENTS.map(({ name }) => `/reference/packages/${name}`),
     ...RELEASE_DOCUMENTS.map(({ version }) => `/releases/${version}`),
+    ...BLOG_DOCUMENTS.map(({ slug }) => `/blog/${slug}`),
   ];
 }
 

@@ -19,9 +19,10 @@ import { FENCES, MARKDOWN, ROOT, fencesIn, type Fence } from './markdown.js';
 
 /**
  * Pages whose commands need not exist today. A spec or an ADR may name one that
- * is not built yet. A release page names the ones its version had.
+ * is not built yet. A release page names the ones its version had, and a blog
+ * post the ones it ran.
  */
-const NOT_OF_TODAY = ['docs/specs/', 'docs/context/adr/', 'docs/releases/'];
+const NOT_OF_TODAY = ['docs/specs/', 'docs/context/adr/', 'docs/releases/', 'docs/blog/'];
 
 /** The documentation a reader is meant to type out of. */
 const DOCUMENTED = MARKDOWN.filter((file) => !NOT_OF_TODAY.some((dir) => file.startsWith(dir)));

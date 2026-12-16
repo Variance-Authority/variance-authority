@@ -1,0 +1,25 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/blog/stryker",
+  notFound: () => {
+    throw new Error("not found");
+  },
+}));
+vi.mock("next/link", () => ({ default: "a" }));
+
+const { generateMetadata, default: BlogPost } = await import("../(docs)/blog/[slug]/page");
+
+const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
+
+describe("a blog post", () => {
+  it("is described by its own title and opening", async () => {
+    const metadata = await generateMetadata(params("stryker"));
+    expect(metadata.title).toContain("A perfect mutation score");
+    expect(metadata.description).toContain("changes your code in small ways");
+  });
+
+  it("is not found under a name nobody wrote", async () => {
+    await expect(BlogPost(params("no-such-post"))).rejects.toThrow("not found");
+  });
+});

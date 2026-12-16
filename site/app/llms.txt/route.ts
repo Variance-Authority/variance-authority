@@ -1,3 +1,4 @@
+import { BLOG_DOCUMENTS } from "../content/blog-docs";
 import { EXAMPLES, exampleUrl } from "../content/examples";
 import { MARKDOWN_TYPE } from "../content/llms-index";
 import { documentDescription } from "../content/markdown-text";
@@ -43,6 +44,10 @@ function index(): string {
       entries: RELEASE_DOCUMENTS.map(({ version, title }) =>
         entry(`/releases/${version}`, title),
       ),
+    },
+    {
+      label: "Blog",
+      entries: BLOG_DOCUMENTS.map(({ slug, title }) => entry(`/blog/${slug}`, title)),
     },
   ];
 
