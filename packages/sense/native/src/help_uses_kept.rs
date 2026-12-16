@@ -87,7 +87,7 @@ pub(super) fn others_lines(name: &str, namesakes: Vec<String>, kept: &[&Declared
     let mut others = namesakes;
     let mut kept = kept.to_vec();
     kept.sort_by_key(|held| declaration_kind_order(held));
-    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, not exported{}", held.at, held.line, spelled_as(&held.name, name), ToJavaScript::clause_in(ToJavaScript::of_kept(layers, held).as_ref(), &held.by))));
+    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, not exported{}", held.at, held.line, spelled_as(&held.name, name), ToJavaScript::clause(listing(layers, held).as_ref()))));
     others.extend(members.iter().map(|site| format!("{}:{}, a member of `{}`", site.at, site.line, site.on)));
     if others.is_empty() { return others }
     let count = others.len();
@@ -216,7 +216,7 @@ pub(super) fn consumer_uses(asking: &Asking<'_>, consumer: &str, kept: &[&Declar
         } else { Vec::new() };
         (format!("{}:{}", held.at, held.line), joined_sites(&[], [], &group.uses, &group.through), own)
     });
-    let reaches: Vec<String> = declaring.iter().map(|held| format!("`{name}`, declared at {}:{}{}", held.at, held.line, private_reach(asking, held, |export| ToJavaScript::clause(export)))).collect();
+    let reaches: Vec<String> = declaring.iter().map(|held| format!("`{name}`, declared at {}:{}{}", held.at, held.line, private_reach(asking, held, ToJavaScript::of_kept(layers, held)))).collect();
     let nothing = format!("No indexed line of {consumer} names {}.", reaches.join(", or "));
     super::consumer::answer(asking, consumer, readings, &nothing)
 }
@@ -236,7 +236,7 @@ fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
     let verb = if first.reach.as_deref() == Some("package") { "Named" } else { "Imported" };
     let Imported { imports, own } = imported(asking, verb, name, home, &files, &files_of(&declaring))?;
     rest.extend(imports.into_iter().chain(own));
-    rest.extend(javascript_uses(asking, declaring.iter().filter_map(|held| Some((held.at.as_str(), ToJavaScript::of_kept(asking.layers, held)?)))));
+    rest.extend(javascript_uses(asking, declaring.iter().filter_map(|held| listing(asking.layers, held))));
     Some(Keeping { first: opening, rest })
 }
 
@@ -281,12 +281,12 @@ fn kept_lines(asking: &Asking<'_>, rows: &[&DeclaredName]) -> Vec<String> {
     let name = asking.name;
     match rows {
         [] => Vec::new(),
-        [only] => vec![format!("`{name}` [{}] is {}, at {}:{}{}{}.", only.kind, kept_as(only), only.at, only.line, spelled(only, name), private_reach(asking, only, |export| ToJavaScript::clause_in(export, &only.by)))],
+        [only] => vec![format!("`{name}` [{}] is {}, at {}:{}{}{}.", only.kind, kept_as(only), only.at, only.line, spelled(only, name), private_reach(asking, only, listing(asking.layers, only)))],
         [first, ..] => {
             let files = files_of(rows).len();
             let count = if files == rows.len() { format!("{files} files") } else { places(rows.len()) };
             let mut lines = vec![format!("`{name}` is {}, in {count}:", kept_as(first))];
-            lines.extend(rows.iter().map(|held| format!("  {}:{}{} [{}]{}", held.at, held.line, spelled(held, name), held.kind, private_reach(asking, held, |export| ToJavaScript::clause_in(export, &held.by)))));
+            lines.extend(rows.iter().map(|held| format!("  {}:{}{} [{}]{}", held.at, held.line, spelled(held, name), held.kind, private_reach(asking, held, listing(asking.layers, held)))));
             lines
         }
     }
@@ -305,17 +305,19 @@ pub(super) fn spelled_as(spelled: &str, asked: &str) -> String {
     }
 }
 
-/// Who can name a kept declaration, and its export to JavaScript, where Rust's
-/// rule does not hold, as `clause` words it: the answer that lists the uses
-/// there says it otherwise than the one that does not.
-fn private_reach(asking: &Asking<'_>, held: &DeclaredName, clause: impl Fn(Option<&ToJavaScript<'_>>) -> String) -> String {
+/// The export to JavaScript of a kept declaration, in an answer that lists its uses there.
+fn listing<'a>(layers: &'a [Layer<'a>], held: &'a DeclaredName) -> Option<ToJavaScript<'a>> {
+    ToJavaScript::of_kept(layers, held).map(|export| export.listing(&held.by))
+}
+
+/// Who can name a kept declaration, and its export to JavaScript, where Rust's rule does not hold.
+fn private_reach(asking: &Asking<'_>, held: &DeclaredName, to_javascript: Option<ToJavaScript<'_>>) -> String {
     if let Some(line) = held.holder_line {
         let holder = held.holder.as_ref().map(|name| format!("`{name}`"));
         let who = holder.clone().unwrap_or_else(|| format!("the function written at {}:{line}", held.at));
         let inside = holder.as_deref().unwrap_or("that function");
         return format!(", so only {who} can name it: it is declared inside {inside}");
     }
-    let to_javascript = ToJavaScript::of_kept(asking.layers, held);
     let exported = to_javascript.is_some();
     let reach = match held.reach.as_deref() {
         Some("file") => ", so nothing outside that file can import it".into(),
@@ -331,5 +333,5 @@ fn private_reach(asking: &Asking<'_>, held: &DeclaredName, clause: impl Fn(Optio
         _ if exported => "; who can reach it in Rust is not recorded".into(),
         _ => "; who can reach it is not recorded".into(),
     };
-    reach + &clause(to_javascript.as_ref())
+    reach + &ToJavaScript::clause(to_javascript.as_ref())
 }

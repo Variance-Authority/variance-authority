@@ -41,24 +41,38 @@ packages/sense/src/orient.ts:55 — passed as a string
 packages/sense/src/source-index-writers.integration.test.ts:105 — read
 ```
 
-These lines are matched by name, not by type: when several types of the package
-declare the name, the heading counts them and the reads of all of them are
-listed. Check a line before you change it.
 The name has to be declared by an interface or a type of the package, as the
-type of the addon is. A line is listed when it reads the name off a value,
-`addon.orientPackages` or `addon['orientPackages']`, or passes it as a string,
-`entry('orientPackages')`. A function that only shares the name is not listed, nor
-is a read off a module that exports one, a member the index ties to a class, a
-write, `addon.orientPackages = fake`, or a test's title. Neither is a read by
-destructuring, `const { orientPackages } = addon`, or a string that is no
-argument itself, as one in an array or a conditional is.
+type of the addon may be. A line is listed, with how it uses the name, when it
+
+- reads it off a value, `addon.orientPackages` or `addon['orientPackages']`;
+- destructures it where the source writes the type that declares it,
+  `({ orientPackages }: NativeScanner) => …`;
+- passes it as a string, `entry('orientPackages')`.
+
+Where the source writes no type, the line is matched by name alone. When
+several types of the package declare the name, the heading counts them and the
+uses of all of them are listed. Check a line before you change it.
+
+Not listed, because it is another thing's: a function that only shares the
+name, and a read the index ties to a class, to a type of another package or to
+a module that exports the name. Not listed either: a write,
+`addon.orientPackages = fake`; a test's title; a string that is no argument
+itself, as one in an array or a conditional is; and a destructure with no
+written type, `const { orientPackages } = addon`.
+
+A named import of the addon's function, `import { orientPackages } from
+'./index.js'`, is not seen, and neither is an `index.d.ts` that declares
+functions and no interface. That is the layout napi-rs generates, so there the
+answer says that no JavaScript caller was found although there are some. Search
+for the JavaScript name instead:
+`variance ask grep --query orientPackages --from <package folder>`.
 
 A file that changed since the index is named in place of its lines, with the
 command that indexes it again.
 
 Where the package has no such type or no such line, the answer says that no
-JavaScript caller was found. That does not prove the item has none: a caller may be in
-another package, or use the name in a way not listed above.
+JavaScript caller was found. That does not prove the item has none: a caller
+may be in another package, or use the name in a way not listed above.
 
 When another declaration of the name is answered first, the Rust item is one
 line, which leaves its JavaScript callers uncounted. `--file` with the Rust file

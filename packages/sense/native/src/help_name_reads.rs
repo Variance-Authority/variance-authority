@@ -2,26 +2,37 @@
 //! whatever the value is: the lines a name alone can give.
 //!
 //! [`help_member_uses`](super::help_member_uses) reads the uses whose type the
-//! source writes; this reads the rest, which belong to no declaration the
-//! source names. A write, a type, a comment and a test's title are no read.
+//! source writes; this reads every one, with that type where there is one. A write, a type, a comment and a test's title are no read.
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
 use oxc_parser::Parser;
+use oxc_semantic::SemanticBuilder;
 use oxc_span::{GetSpan, Span};
 
+use crate::help_member_uses::typed_reads;
 use crate::read::{dialect, Lines};
+
+/// What a name is read off: values of one type on a line are one, as the index
+/// keeps one use of a type per line.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Off<'s> {
+    /// The type the source writes for the value.
+    Typed(String),
+    /// The value as the source writes it, where it writes no type.
+    Value(&'s str),
+}
 
 /// What one line does with the name.
 #[derive(Default)]
 pub(crate) struct NameLine<'s> {
-    /// Each value the line reads the name off, as the source writes it.
-    pub(crate) off: BTreeSet<&'s str>,
+    /// Each thing the line reads the name off.
+    pub(crate) off: BTreeSet<Off<'s>>,
     /// Whether the line passes the name as a string.
     pub(crate) passed: bool,
 }
@@ -32,7 +43,10 @@ pub(crate) fn name_reads<'s>(file: &str, source: &'s str, name: &str) -> Option<
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, dialect(file)?).parse();
     if parsed.fatal_error { return None }
-    let mut reads = Reads { name, source, lines: Lines::new(source), found: BTreeMap::new() };
+    let lines = Lines::new(source);
+    let built = SemanticBuilder::new().build(&parsed.program);
+    let typed = typed_reads(&parsed.program, built.semantic.scoping(), &lines, name);
+    let mut reads = Reads { name, source, lines, typed, found: BTreeMap::new() };
     reads.visit_program(&parsed.program);
     Some(reads.found)
 }
@@ -41,6 +55,7 @@ struct Reads<'s, 'n> {
     name: &'n str,
     source: &'s str,
     lines: Lines,
+    typed: HashMap<u32, String>,
     found: BTreeMap<u32, NameLine<'s>>,
 }
 
@@ -52,7 +67,10 @@ impl<'s> Reads<'s, '_> {
     // `this` in a class is the class's own value, never another one.
     fn read(&mut self, at: Span, object: &Expression<'_>) {
         if matches!(object, Expression::ThisExpression(_)) { return }
-        let off = &self.source[object.span().start as usize..object.span().end as usize];
+        let off = match self.typed.remove(&at.start) {
+            Some(of) => Off::Typed(of),
+            None => Off::Value(&self.source[object.span().start as usize..object.span().end as usize]),
+        };
         self.line(at).off.insert(off);
     }
 
@@ -121,35 +139,41 @@ fn titles(callee: &Expression<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::name_reads;
+    use super::{name_reads, Off};
 
-    /// Each line, the values it reads `start` off, and whether it passes it.
-    fn found(source: &str) -> Vec<(u32, Vec<&str>, bool)> {
+    /// Each line, what it reads `start` off, a type after a colon, and whether it passes it.
+    fn found(source: &str) -> Vec<(u32, Vec<String>, bool)> {
         name_reads("a.ts", source, "start").expect("the source parses").into_iter()
-            .map(|(line, on)| (line, on.off.into_iter().collect(), on.passed)).collect()
+            .map(|(line, on)| (line, on.off.into_iter().map(|off| match off { Off::Typed(of) => format!(": {of}"), Off::Value(text) => text.to_owned() }).collect(), on.passed)).collect()
     }
 
     #[test]
     fn finds_a_read_and_a_passed_string() {
         let source = "addon.start();\nload()['start'];\nentry('start')(1);\nnew Entry('start');\nconst run = addon?.start;\n";
-        assert_eq!(found(source), [(1, vec!["addon"], false), (2, vec!["load()"], false), (3, vec![], true), (4, vec![], true), (5, vec!["addon"], false)]);
+        assert_eq!(found(source), [(1, vec!["addon".to_owned()], false), (2, vec!["load()".to_owned()], false), (3, vec![], true), (4, vec![], true), (5, vec!["addon".to_owned()], false)]);
     }
 
     #[test]
     fn finds_a_string_spelled_as_a_template_or_with_a_type() {
         let source = "entry(`start`);\nentry('start' as const);\nentry(('start' satisfies Name));\naddon[`start`]();\nentry(`start${one}`);\n";
-        assert_eq!(found(source), [(1, vec![], true), (2, vec![], true), (3, vec![], true), (4, vec!["addon"], false)]);
+        assert_eq!(found(source), [(1, vec![], true), (2, vec![], true), (3, vec![], true), (4, vec!["addon".to_owned()], false)]);
     }
 
     #[test]
     fn keeps_each_value_a_line_reads_the_name_off() {
-        assert_eq!(found("f.start(); native.start(); f.start(); entry('start');\n"), [(1, vec!["f", "native"], true)]);
+        assert_eq!(found("f.start(); native.start(); f.start(); entry('start');\n"), [(1, vec!["f".to_owned(), "native".to_owned()], true)]);
+    }
+
+    #[test]
+    fn values_of_one_written_type_are_one() {
+        let source = "const two = (a: Fence, b: Fence, c) => a.start() + b.start() + c.start();\n";
+        assert_eq!(found(source), [(1, vec![": Fence".to_owned(), "c".to_owned()], false)]);
     }
 
     #[test]
     fn leaves_out_a_write_and_reads_what_it_is_written_on() {
         let source = "addon.start = () => 1;\n(native as any)['start'] = fake;\naddon.start.calls = 0;\nown.start = addon.start;\n";
-        assert_eq!(found(source), [(3, vec!["addon"], false), (4, vec!["addon"], false)]);
+        assert_eq!(found(source), [(3, vec!["addon".to_owned()], false), (4, vec!["addon".to_owned()], false)]);
     }
 
     #[test]

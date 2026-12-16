@@ -308,6 +308,45 @@ describe('variance ask over a Rust item exported to JavaScript', () => {
     ]);
   });
 
+  it('leaves out what the index ties to a class or a type of another package', async () => {
+    checkout({
+      ...CALLED,
+      'packages/far/package.json': JSON.stringify({ name: '@acme/far', exports: './src/index.ts' }),
+      'packages/far/src/index.ts': 'export class Far {\n  regionGuards() {\n    return 1;\n  }\n}\nexport interface FarType {\n  regionGuards(): void;\n}\n',
+      'packages/addon/package.json': JSON.stringify({ name: '@acme/addon', dependencies: { '@acme/far': 'workspace:*' } }),
+      'packages/addon/src/far.ts': [
+        "import type { Far, FarType } from '../../far/src/index.js';", //              1
+        'export const one = (far: Far) => far.regionGuards();', //                     2
+        'export const two = (far: FarType) => far.regionGuards();', //                 3
+        'export const own = (addon: ReturnType<typeof load>) => addon.regionGuards();', // 4
+        '',
+      ].join('\n'),
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(javaScriptUses(await ask('uses', 'region_guards'), 'regionGuards').filter((line) => line.includes('/far.ts'))).toEqual(['packages/addon/src/far.ts:4 — read']);
+  });
+
+  it('lists a destructure the index ties to the type that declares the addon, when it is the only use', async () => {
+    checkout({
+      ...CALLED,
+      'packages/addon/src/taken.ts': "import type { Native } from './native.js';\nexport const taken = ({ calledTwice }: Native) => calledTwice();\nexport const fake: Native = { regionGuards: () => 1, calledTwice() {} };\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(javaScriptUses(await ask('uses', 'called_twice'), 'calledTwice')).toEqual(['packages/addon/src/taken.ts:2 — destructure']);
+  });
+
+  it('leaves out a line that reads the name off two values of one class', async () => {
+    checkout({
+      ...CALLED,
+      'packages/addon/src/pair.ts': "import type { Fence } from './shape.js';\nimport type { Native } from './native.js';\nexport const pair = (a: Fence, b: Fence) => a.regionGuards() + b.regionGuards();\nexport const three = (a: Fence, b: Fence, addon: Native) => a.regionGuards() + b.regionGuards() + addon.regionGuards();\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(javaScriptUses(await ask('uses', 'region_guards'), 'regionGuards').filter((line) => line.includes('pair.ts'))).toEqual(['packages/addon/src/pair.ts:4 — read']);
+  });
+
   it('keeps the answer of an item no binding exports', async () => {
     checkout(ADDON);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);

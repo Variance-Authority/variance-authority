@@ -52,9 +52,19 @@ pub struct MemberUse {
 /// Every use `program` writes of a member through a value whose type it
 /// names, once per name, line, type and kind, in source order.
 pub(crate) fn member_uses_in(program: &Program<'_>, scoping: &Scoping, lines: &Lines) -> Vec<MemberUse> {
-    let mut walker = Walker { lines, scoping, scopes: vec![HashMap::new()], written: HashSet::new(), seen: HashSet::new(), found: Vec::new() };
+    walked(program, scoping, lines, None).found
+}
+
+/// The type each read of member `name` is off, where `program` writes one, by
+/// where the name starts: the reads [`member_uses_in`] records.
+pub(crate) fn typed_reads(program: &Program<'_>, scoping: &Scoping, lines: &Lines, name: &str) -> HashMap<u32, String> {
+    walked(program, scoping, lines, Some(name)).typed
+}
+
+fn walked<'n>(program: &Program<'_>, scoping: &'n Scoping, lines: &'n Lines, asked: Option<&'n str>) -> Walker<'n> {
+    let mut walker = Walker { lines, scoping, scopes: vec![HashMap::new()], written: HashSet::new(), seen: HashSet::new(), found: Vec::new(), asked, typed: HashMap::new() };
     walker.visit_program(program);
-    walker.found
+    walker
 }
 
 struct Walker<'n> {
@@ -67,6 +77,9 @@ struct Walker<'n> {
     written: HashSet<(u32, u32)>,
     seen: HashSet<MemberUse>,
     found: Vec<MemberUse>,
+    /// The member whose reads are kept by place too, and the type of each.
+    asked: Option<&'n str>,
+    typed: HashMap<u32, String>,
 }
 
 impl Walker<'_> {
@@ -153,6 +166,7 @@ impl Walker<'_> {
         let Some(of) = self.typed(object) else { return };
         let how = if self.written.contains(&span) { WRITE } else { READ };
         self.add(name, at, &of, how);
+        if how == READ && self.asked == Some(name) { self.typed.insert(at, of); }
     }
 
     fn writes(&mut self, target: Option<&MemberExpression>) {

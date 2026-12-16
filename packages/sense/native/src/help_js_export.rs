@@ -19,6 +19,8 @@ pub(crate) struct ToJavaScript<'a> {
     /// type in JavaScript, as `napi(object)` makes it, and the index does not
     /// say which.
     callable: bool,
+    /// The package whose uses of the names the answer lists; none when it says they are not counted.
+    listed_in: Option<&'a str>,
 }
 
 impl<'a> ToJavaScript<'a> {
@@ -29,7 +31,7 @@ impl<'a> ToJavaScript<'a> {
             callable &= function;
             if !exports.contains(&export) { exports.push(export) }
         }
-        (!exports.is_empty()).then_some(Self { exports, callable })
+        (!exports.is_empty()).then_some(Self { exports, callable, listed_in: None })
     }
 
     /// The same for a declaration Rust does not export, which a binding may
@@ -37,30 +39,27 @@ impl<'a> ToJavaScript<'a> {
     pub(crate) fn of_kept(layers: &'a [Layer<'a>], held: &DeclaredName) -> Option<Self> {
         if held.holder_line.is_some() || held.on.is_some() { return None }
         let (export, callable) = exported(layers, &held.at, &held.name, held.line)?;
-        Some(Self { exports: vec![export], callable })
+        Some(Self { exports: vec![export], callable, listed_in: None })
     }
 
-    /// What a line about the item says of it, after `is`, where its callers are not looked for.
-    pub(crate) fn words(&self) -> String {
-        format!("{}, and its JavaScript callers are not counted", self.named())
-    }
-
-    fn named(&self) -> String {
-        let named: Vec<_> = self.exports.iter().map(|(through, name)| format!("through {through} as `{name}`")).collect();
-        format!("exported to JavaScript {}", named.join(" and "))
-    }
-
-    /// The names whose uses `uses` looks for in `home`, the package of the
+    /// The same in an answer that lists its uses in `home`, the package of the
     /// item: a function's that napi exports, and none for an item no named
     /// package holds or a name inside a namespace, `native.start`.
-    pub(crate) fn sought(&self, home: &str) -> Option<Vec<&'a str>> {
-        let sought = self.callable && !home.is_empty() && self.exports.iter().all(|(through, name)| *through == "napi" && !name.contains('.'));
-        sought.then(|| self.exports.iter().map(|(_, name)| *name).collect())
+    pub(crate) fn listing(self, home: &'a str) -> Self {
+        let listed = self.callable && !home.is_empty() && self.exports.iter().all(|(through, name)| *through == "napi" && !name.contains('.'));
+        Self { listed_in: listed.then_some(home), ..self }
     }
 
-    /// [`Self::words`] in an answer that lists the uses [`Self::sought`] in `home`.
-    pub(crate) fn words_in(&self, home: &str) -> String {
-        if self.sought(home).is_some() { self.named() } else { self.words() }
+    /// Each name whose uses the answer lists, after the package to look in.
+    pub(crate) fn sought(&self) -> impl Iterator<Item = (&'a str, &'a str)> + '_ {
+        self.listed_in.into_iter().flat_map(|home| self.exports.iter().map(move |(_, name)| (home, *name)))
+    }
+
+    /// What a line about the item says of it, after `is`.
+    pub(crate) fn words(&self) -> String {
+        let named: Vec<_> = self.exports.iter().map(|(through, name)| format!("through {through} as `{name}`")).collect();
+        let uncounted = if self.listed_in.is_some() { "" } else { ", and its JavaScript callers are not counted" };
+        format!("exported to JavaScript {}{uncounted}", named.join(" and "))
     }
 
     /// The line an answer about `item` adds.
@@ -68,19 +67,9 @@ impl<'a> ToJavaScript<'a> {
         format!("`{item}` is {}.", self.words())
     }
 
-    /// [`Self::note`] in an answer that lists the uses [`Self::sought`] in `home`.
-    pub(crate) fn note_in(&self, item: &str, home: &str) -> String {
-        format!("`{item}` is {}.", self.words_in(home))
-    }
-
     /// The same as a clause on a line that has named the item; empty when nothing exports it.
     pub(crate) fn clause(held: Option<&Self>) -> String {
         held.map_or_else(String::new, |export| format!("; it is {}", export.words()))
-    }
-
-    /// [`Self::clause`] in an answer that lists the uses [`Self::sought`] in `home`.
-    pub(crate) fn clause_in(held: Option<&Self>, home: &str) -> String {
-        held.map_or_else(String::new, |export| format!("; it is {}", export.words_in(home)))
     }
 }
 
