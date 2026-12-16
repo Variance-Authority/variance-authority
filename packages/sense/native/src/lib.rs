@@ -223,6 +223,7 @@ mod resolve_rust;
 mod resolve_swift;
 mod route_declarations;
 mod route_applications;
+mod route_join;
 mod route_match;
 mod route_visits;
 mod routes_reached;

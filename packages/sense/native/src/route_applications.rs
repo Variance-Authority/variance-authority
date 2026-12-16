@@ -1,76 +1,87 @@
 //! Which routes of an application a visited address is given to.
 //!
-//! Its ordinary pages and handlers compete, and the most specific has the
-//! address ([`crate::route_match`]). Two kinds of page are shown at an address
-//! beside the one that has it, so each competes apart. A page in a parallel
-//! slot is rendered by the layout whose folder holds the slot, so it is given
-//! an address only where that layout wraps the page served, or where no
-//! ordinary route has the address. An intercepting page stands over the page a
-//! reader came from, so it competes with those that intercept from its folder.
+//! Every page and handler competes, a page in a parallel slot with the rest:
+//! Next.js gives a slot page its own address. The most specific address wins
+//! ([`crate::route_match`]), and every page at it is given the visit, since the
+//! framework renders them together. A catch-all page is also rendered at the
+//! longer addresses below it, in the slots no page there fills ([`filled`]).
+//!
+//! An intercepting page stands over the page a reader came from, so it competes
+//! apart, with those that intercept from its folder.
 
 // compass: variance-authority.reach.relations
 
 use std::collections::BTreeMap;
+use std::ops::Bound;
 
-use crate::orient_map_routes::OrientRoute;
+use crate::orient_map_routes::PathRoute;
 use crate::orient_map_state::State;
 use crate::route_match::Patterns;
 
-/// Pages shown beside the ordinary ones, which compete with each other alone.
-struct Beside {
-    patterns: Patterns,
-    /// The folder that holds their slot, with its `/`; `None` for intercepting pages.
-    holder: Option<String>,
-}
-
 pub(crate) struct Application {
-    ordinary: Patterns,
-    beside: Vec<Beside>,
+    pages: Patterns,
+    /// The intercepting pages, by the folder they intercept from and their slot.
+    over: Vec<Patterns>,
 }
 
-/// The text of `path` before its last slot folder, as `orient_map_routes` reads the slot.
-fn holder(path: &str) -> &str {
-    let at = path.rfind("/@").map_or(0, |at| at + 1);
-    &path[..at]
+/// The text of `address` before its catch-all, with the `/`. `None` for an
+/// optional catch-all, which the framework does not fill in.
+fn base(address: &str) -> Option<&str> {
+    address.find("[...").filter(|&at| !address[..at].ends_with('[')).map(|at| &address[..at])
 }
 
-/// The text of `path` before the first folder with an intercepting marker.
-fn intercepted_from(path: &str) -> &str {
-    let at = ["/(.)", "/(..)", "/(...)"].iter().filter_map(|marker| path.find(marker)).min().map_or(0, |at| at + 1);
-    &path[..at]
+/// The catch-all pages of `rows` at the addresses they are filled in at, by the
+/// rule of `normalizeCatchAllRoutes` in Next.js: an address that starts with
+/// the catch-all's text takes it when no page there has the same slots, and the
+/// catch-all in the deepest folder is tried first.
+fn filled<'a>(routes: &'a [PathRoute], rows: &[usize]) -> Vec<(usize, &'a str)> {
+    let mut at: BTreeMap<&str, Vec<&[String]>> = BTreeMap::new();
+    let mut rest = Vec::new();
+    for &row in rows {
+        let one = &routes[row];
+        // Under `pages/` no slot is read, and beside a handler no page is shown.
+        let (Some(folders), "page") = (&one.folders, one.route.kind.as_str()) else { continue };
+        at.entry(&one.route.address).or_default().push(&folders.slots);
+        rest.extend(base(&one.route.address).map(|base| (row, base, folders.slots.as_slice())));
+    }
+    rest.sort_by_key(|&(row, ..)| std::cmp::Reverse(routes[row].route.path.matches('/').count()));
+    let mut filled = Vec::new();
+    for (row, base, slots) in rest {
+        // Past `base` itself: a catch-all needs a segment.
+        for (address, taken) in at.range_mut::<str, _>((Bound::Excluded(base), Bound::Unbounded)).take_while(|(address, _)| address.starts_with(base)) {
+            if !taken.contains(&slots) {
+                taken.push(slots);
+                filled.push((row, *address));
+            }
+        }
+    }
+    filled
 }
 
 /// The applications `routes` belong to, a package each.
-pub(crate) fn applications(state: &State, routes: &[OrientRoute]) -> Vec<Application> {
-    type Rows = Vec<usize>;
-    let mut owners: BTreeMap<Option<u32>, (Rows, BTreeMap<(bool, &str, Option<&str>), Rows>)> = BTreeMap::new();
-    for (row, route) in routes.iter().enumerate() {
-        let (ordinary, beside) = owners.entry(state.graph.file_index(&route.path).map(|at| state.graph.owner[at])).or_default();
-        let slot = route.slot.as_deref();
-        if route.intercepts {
-            beside.entry((true, intercepted_from(&route.path), slot)).or_default().push(row);
-        } else if slot.is_some() {
-            beside.entry((false, holder(&route.path), slot)).or_default().push(row);
-        } else {
-            ordinary.push(row);
+pub(crate) fn applications(state: &State, routes: &[PathRoute]) -> Vec<Application> {
+    type Over<'a> = BTreeMap<(&'a str, Option<&'a str>), Vec<usize>>;
+    let mut owners: BTreeMap<Option<u32>, (Vec<usize>, Over<'_>)> = BTreeMap::new();
+    for (row, one) in routes.iter().enumerate() {
+        let (pages, over) = owners.entry(state.graph.file_index(&one.route.path).map(|at| state.graph.owner[at])).or_default();
+        match one.folders.as_ref().and_then(|folders| folders.over.as_deref()) {
+            Some(folder) => over.entry((folder, one.route.slot.as_deref())).or_default().push(row),
+            None => pages.push(row),
         }
     }
-    let patterns = |rows: Rows| Patterns::of(rows.into_iter().map(|row| (row, routes[row].address.as_str())));
+    let own = |rows: Vec<usize>| rows.into_iter().map(|row| (row, routes[row].route.address.as_str()));
     owners
         .into_values()
-        .map(|(ordinary, beside)| Application {
-            ordinary: patterns(ordinary),
-            beside: beside.into_iter().map(|((intercepts, folder, _), rows)| Beside { patterns: patterns(rows), holder: (!intercepts).then(|| folder.to_owned()) }).collect(),
+        .map(|(pages, over)| {
+            let filled = filled(routes, &pages);
+            Application { pages: Patterns::of(own(pages).chain(filled)), over: over.into_values().map(|rows| Patterns::of(own(rows))).collect() }
         })
         .collect()
 }
 
 impl Application {
-    /// The rows of `routes` the visited `path` is given to; none when it fits no route.
-    pub(crate) fn serving(&self, routes: &[OrientRoute], path: &str) -> Vec<usize> {
-        let ordinary = self.ordinary.serving(path);
-        let wrapped = |holder: &str| ordinary.is_empty() || ordinary.iter().any(|&row| routes[row].kind == "page" && routes[row].path.starts_with(holder));
-        let beside = self.beside.iter().filter(|one| one.holder.as_deref().is_none_or(wrapped)).flat_map(|one| one.patterns.serving(path));
-        ordinary.iter().chain(beside).copied().collect()
+    /// The rows the visited `path` is given to; none when it fits no route.
+    pub(crate) fn serving(&self, path: &str) -> Vec<usize> {
+        std::iter::once(&self.pages).chain(&self.over).flat_map(|one| one.serving(path)).copied().collect()
     }
 }

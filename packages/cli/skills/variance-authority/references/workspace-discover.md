@@ -79,39 +79,48 @@ files, and every page under a layout among them.
 ```
 3 routes have one of these files as page, handler or layout, 1 of them through a layout only (Next.js, read from imports):
 - /api/price — handler app/api/price/route.ts
-  no case that kept its page paths opened it as a page; a request a page makes is not recorded
+  no case that kept its page paths has one that fits it; a request a page makes is not recorded
 - /blog/about — page app/blog/about/page.tsx
-  visited by 2 cases: e2e/blog.spec.ts > opens about, e2e/blog.spec.ts > shares a post
+  2 cases have a page path that fits it: e2e/blog.spec.ts > opens about, e2e/blog.spec.ts > shares a post
 - /blog/[slug] — page app/blog/[slug]/page.tsx, only through layout app/blog/layout.tsx
-  no case that kept its page paths visited it
-Visits are read from the recording, where 2 of 5 cases kept their page paths.
+  no case that kept its page paths has one that fits it
+Visits are read from the recording, where 2 of 5 cases kept their page paths; a path that fits several routes is given to the most specific.
+A recording keeps no origin, so the same path in another application or on another site counts too.
+An address the server redirects is not recorded.
 ```
 
 - The route line is read from imports: the file is loaded for that address, and
   whether the page renders what you asked about is not known. *Only through
   layout* means the page itself does not import it; those routes are listed last.
-- The line under it is read from the recording: the cases that visited an
-  address the route serves. `/blog/about` fits `/blog/[slug]` too and is given to
+- The line under it is read from the recording: the cases with a page path that
+  the route serves. `/blog/about` fits `/blog/[slug]` too and is given to
   the fixed route, as Next.js serves it. Three cases are named and the rest
   counted. A case whose recorded id says more than its file and name, such as the
   project it ran in, has the id in brackets.
-- *No recorded case visited it* is said only where every case kept its page
+- *No recorded case has a page path that fits it* is said only where every case kept its page
   paths and every recording was read. Otherwise the line names the cases it
   speaks for, *no case that kept its page paths* or *no case read here*, and
   counts the recordings that were not read. With no recording, or one whose cases
   kept no paths, one line says the visits are not known. Playwright keeps them; a
   unit test visits no page.
-- A page in a parallel slot, or one that intercepts an address, is listed with
-  the cases that visited *its address*. A recording keeps the address, so it
-  does not say whether the slot was shown, or whether the address was intercepted
-  or loaded directly. A slot is given only the addresses of pages its own layout
-  wraps, and those no other page has.
+- A route without a path is not proof that no case opened it. A recording keeps
+  the pages a browser opened, so a case that goes to `/` and is redirected to
+  `/home` by the server has `/home` alone.
+- A path is all that is compared. A test that signs in to another application at
+  `/login` is listed under this one's `/login` too.
+- A page in a parallel slot has an address of its own and competes with the other
+  pages for it: `app/@modal/login/page.tsx` has `/login`, and `/[slug]` does not.
+  Every page at one address is listed with the cases, and so is a catch-all page
+  that Next.js shows there in a slot no other page fills. A page that intercepts
+  an address is listed beside the page that has it. The recording does not say
+  which of them was shown.
 - `N visited paths fit no route read here` counts addresses the files do not
   spell, such as those under a `basePath` or a locale prefix, those a rewrite
   makes, or those of another application. Such a path can also fit a dynamic
-  route: `/en/about` fits `/[...rest]`, and is listed there instead.
-- Where several applications in the repository have routes, the recording does
-  not say which one served a path, and the answer says so.
+  route: `/en/about` fits `/[...rest]`, and is listed there instead. So can the
+  path of a file that does not read as a route, such as `page.mdx` or
+  `sitemap.ts`.
+- A suite the config declares and that has no recording yet is not named.
 - `Not read as routes` names the files whose folders the convention's rules here
   do not cover, such as `app/v/[a]-[b]/page.tsx`. Their addresses are not known.
 - The routes are those of all the files, not only of the page shown. `--limit`

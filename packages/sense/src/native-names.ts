@@ -96,9 +96,9 @@ export function dispatchNotes(root: string, file: string, shell?: string): reado
  * The lines that end `discover`'s answer when it walks to a file of the
  * checkout at `root` and found `files`: the Next.js routes whose page, handler
  * or layout is one of them, at most `limit`, and under each the recorded cases
- * that visited an address it serves. The first is a reading of imports, the
- * second of the recording, and a checkout without a recording is said to have
- * none. Routes that could not be read are said with the reason. Empty when no
+ * with a page path that fits it. The first is a reading of imports, the second
+ * of the recording, which keeps no origin and no address the server redirects;
+ * a checkout without a recording is said to have none. Routes that could not be read are said with the reason. Empty when no
  * package that holds one of `files` has such routes.
  */
 export function routesReached(root: string, files: readonly string[], limit: number): readonly string[] {

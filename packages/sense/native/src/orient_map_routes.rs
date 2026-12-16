@@ -57,24 +57,44 @@ pub struct OrientRoute {
     pub declared: Option<String>,
 }
 
-/// Every route of a checkout, and the files under a convention's folder that it would serve but whose path did not read.
-#[derive(Default)]
-pub(crate) struct Routes {
-    pub(crate) routes: Vec<OrientRoute>,
-    pub(crate) unread: Vec<String>,
+/// A route read from a path, with what its folders say and its address does not.
+pub(crate) struct PathRoute {
+    pub(crate) route: OrientRoute,
+    /// `None` under `pages/`, whose folders are the address alone.
+    pub(crate) folders: Option<Folders>,
 }
 
-impl Routes {
-    /// Every file the framework loads for a route: the page or handler, and its layouts.
-    pub(crate) fn served(&self) -> HashSet<&str> {
-        self.routes.iter().flat_map(|route| std::iter::once(&route.path).chain(&route.layouts)).map(String::as_str).collect()
-    }
+/// What the App Router reads in the folders of a page beside its address.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Folders {
+    /// Every slot on the way to the file, outermost first; `children` is none.
+    pub(crate) slots: Vec<String>,
+    /// For an intercepting page, the folders above its first marker.
+    pub(crate) over: Option<String>,
+}
+
+/// A file the convention would serve but whose path did not read, and the layouts around it.
+pub(crate) struct UnreadRoute {
+    pub(crate) path: String,
+    pub(crate) layouts: Vec<String>,
+}
+
+/// Every route of a checkout, and the files under a convention's folder whose path did not read.
+#[derive(Default)]
+pub(crate) struct Routes {
+    pub(crate) routes: Vec<PathRoute>,
+    pub(crate) unread: Vec<UnreadRoute>,
+}
+
+/// Every file a framework loads for `routes`: the page or handler, and its layouts.
+pub(crate) fn loaded(routes: &[OrientRoute]) -> HashSet<&str> {
+    routes.iter().flat_map(|route| std::iter::once(&route.path).chain(&route.layouts)).map(String::as_str).collect()
 }
 
 /// What a folder's path adds to an address.
 #[derive(Debug, PartialEq)]
 enum Placed {
-    At { segments: Vec<String>, slot: Option<String>, intercepts: bool },
+    At { segments: Vec<String>, slot: Option<String>, folders: Folders },
     /// In a folder the convention keeps out of routing.
     Private,
     Unread,
@@ -117,14 +137,15 @@ fn intercepting(folder: &str) -> Option<(Option<usize>, &str)> {
 
 /// Where the App Router serves what lies in `folders`, read outermost first.
 fn placed(folders: &[&str]) -> Placed {
-    let (mut segments, mut slot, mut intercepts): (Vec<String>, Option<String>, bool) = (Vec::new(), None, false);
+    let (mut segments, mut slot, mut read): (Vec<String>, Option<String>, Folders) = (Vec::new(), None, Folders::default());
     if folders.iter().any(|folder| folder.starts_with('_')) {
         return Placed::Private;
     }
-    for folder in folders {
+    for (at, folder) in folders.iter().enumerate() {
         if let Some(name) = folder.strip_prefix('@') {
             // `children` is the slot every layout has, so a page there fills no other.
             slot = (name != "children").then(|| name.to_owned());
+            read.slots.extend(slot.clone());
         } else if let Some((levels, segment)) = intercepting(folder) {
             let keep = match levels {
                 None => 0,
@@ -136,7 +157,7 @@ fn placed(folders: &[&str]) -> Placed {
             }
             segments.truncate(keep);
             segments.push(segment.to_owned());
-            intercepts = true;
+            read.over.get_or_insert_with(|| folders[..at].join("/"));
         } else if folder.len() > 2 && folder.starts_with('(') && folder.ends_with(')') {
             // A group: it orders files and takes no part in the address.
         } else if folder.starts_with('(') {
@@ -146,7 +167,7 @@ fn placed(folders: &[&str]) -> Placed {
             segments.push(folder.replace("%5F", "_"));
         }
     }
-    if reads(&segments) { Placed::At { segments, slot, intercepts } } else { Placed::Unread }
+    if reads(&segments) { Placed::At { segments, slot, folders: read } } else { Placed::Unread }
 }
 
 /// `file` without the extension of a module the convention loads.
@@ -184,23 +205,27 @@ impl Reading<'_> {
             Some("route") => "handler",
             _ => return,
         };
+        let layouts = if kind == "page" { self.around(folders) } else { Vec::new() };
         match placed(folders) {
             Placed::Private => {}
-            Placed::Unread => into.unread.push(path.to_owned()),
-            Placed::At { segments, slot, intercepts } => {
-                let mut layouts = Vec::new();
-                if kind == "page" {
-                    let mut folder = self.folder.clone();
-                    layouts.extend(self.called(&folder, "layout"));
-                    for next in folders {
-                        folder.push_str(next);
-                        folder.push('/');
-                        layouts.extend(self.called(&folder, "layout"));
-                    }
-                }
-                into.routes.push(OrientRoute { slot, intercepts, ..self.route(path, &segments, kind, layouts) });
+            Placed::Unread => into.unread.push(UnreadRoute { path: path.to_owned(), layouts }),
+            Placed::At { segments, slot, folders } => {
+                let route = OrientRoute { slot, intercepts: folders.over.is_some(), ..self.route(path, &segments, kind, layouts) };
+                into.routes.push(PathRoute { route, folders: Some(folders) });
             }
         }
+    }
+
+    /// The layouts of the App Router around a page in `folders`, outermost first.
+    fn around(&self, folders: &[&str]) -> Vec<String> {
+        let mut folder = self.folder.clone();
+        let mut layouts: Vec<_> = self.called(&folder, "layout").into_iter().collect();
+        for next in folders {
+            folder.push_str(next);
+            folder.push('/');
+            layouts.extend(self.called(&folder, "layout"));
+        }
+        layouts
     }
 
     fn pages(&self, path: &str, into: &mut Routes) {
@@ -212,12 +237,13 @@ impl Reading<'_> {
         if ["_app", "_document", "_error", "404", "500"].contains(&segments.join("/").as_str()) {
             return;
         }
-        if !reads(&segments) {
-            into.unread.push(path.to_owned());
-        } else if segments.first().is_some_and(|first| first == "api") {
-            into.routes.push(self.route(path, &segments, "handler", Vec::new()));
+        let handler = segments.first().is_some_and(|first| first == "api");
+        let layouts = if handler { Vec::new() } else { self.called(&self.folder, "_app").into_iter().collect() };
+        if reads(&segments) {
+            let route = self.route(path, &segments, if handler { "handler" } else { "page" }, layouts);
+            into.routes.push(PathRoute { route, folders: None });
         } else {
-            into.routes.push(self.route(path, &segments, "page", self.called(&self.folder, "_app").into_iter().collect()));
+            into.unread.push(UnreadRoute { path: path.to_owned(), layouts });
         }
     }
 }
@@ -275,6 +301,6 @@ pub(crate) fn routes(state: &State, off: &[String]) -> Routes {
             }
         }
     }
-    into.unread.sort_by(|a, b| crate::order::code_unit(a, b));
+    into.unread.sort_by(|a, b| crate::order::code_unit(&a.path, &b.path));
     into
 }

@@ -107,9 +107,10 @@ describe('ask discover --to a component of a Next.js application', () => {
 
     expect((await routes(PRICE, { limit: 1 })).split('\n').slice(1)).toEqual([
       '- / — page app/page.tsx',
-      '  no recorded case visited it',
-      '5 more routes not shown, 1 of them visited by a recorded case; a larger limit shows them.',
-      'Visits are read from the recording, where 1 of 1 case kept its page paths.',
+      '  no recorded case has a page path that fits it',
+      '5 more routes not shown, 1 of them with a page path of a recorded case; a larger limit shows them.',
+      'Visits are read from the recording, where 1 of 1 case kept its page paths; a path that fits several routes is given to the most specific.',
+      'An address the server redirects is not recorded.',
     ]);
     expect(await routes(PRICE, { limit: 1, offset: 1 })).toBe('');
   });
@@ -119,25 +120,56 @@ describe('ask discover --to a component of a Next.js application', () => {
     recorded({ 'reads about': ['/about'] });
 
     const read = await routes();
-    expect(read).toContain('- /about — page app/about/page.tsx\n  visited by 1 case: e2e/shop.spec.ts > reads about');
-    expect(read).toContain("- /about in slot @modal — page app/@modal/about/page.tsx\n  its address was visited by 1 case: e2e/shop.spec.ts > reads about; a recording does not say whether the slot was shown");
+    expect(read).toContain('- /about — page app/about/page.tsx\n  1 case has a page path that fits it: e2e/shop.spec.ts > reads about');
+    expect(read).toContain("- /about in slot @modal — page app/@modal/about/page.tsx\n  1 case has a page path that fits it: e2e/shop.spec.ts > reads about");
   });
 
-  it('gives a slot no visit to a page outside the layout that holds it', async () => {
+  it('fills a slot\'s catch-all in at the addresses of the App Router, and at none of `pages/`', async () => {
     await indexed({
       ...SHOP,
-      'app/(store)/layout.tsx': page(),
-      'app/(store)/item/[id]/page.tsx': page(),
-      'app/(store)/@side/[...rest]/page.tsx': page('../../../../components/Price'),
       'app/admin/@side/[...rest]/page.tsx': page('../../../../components/Price'),
+      'app/@side/[...rest]/page.tsx': page('../../../components/Price'),
+      'app/@opt/[[...all]]/page.tsx': page('../../../components/Price'),
+      'app/admin/page.tsx': page(),
       'app/admin/users/page.tsx': page(),
-      'pages/old.tsx': page(),
+      'pages/admin/old.tsx': page(),
     });
-    recorded({ 'reads about': ['/about'], 'reads old': ['/old'], 'opens an item': ['/item/1'], 'lists users': ['/admin/users'] });
+    recorded({ 'reads about': ['/about'], 'reads old': ['/admin/old'], 'opens the admin': ['/admin'], 'lists users': ['/admin/users'] });
 
     const read = await routes();
-    expect(read).toContain("- /[...rest] in slot @side — page app/(store)/@side/[...rest]/page.tsx\n  its address was visited by 1 case: e2e/shop.spec.ts > opens an item; a recording does not say whether the slot was shown");
-    expect(read).toContain("- /admin/[...rest] in slot @side — page app/admin/@side/[...rest]/page.tsx\n  its address was visited by 1 case: e2e/shop.spec.ts > lists users; a recording does not say whether the slot was shown");
+    expect(read).toContain('- /admin/[...rest] in slot @side — page app/admin/@side/[...rest]/page.tsx\n  1 case has a page path that fits it: e2e/shop.spec.ts > lists users\n');
+    expect(read).toContain('- /[...rest] in slot @side — page app/@side/[...rest]/page.tsx\n  2 cases have a page path that fits it: e2e/shop.spec.ts > opens the admin, e2e/shop.spec.ts > reads about\n');
+    expect(read).toContain('- /[[...all]] in slot @opt — page app/@opt/[[...all]]/page.tsx\n  no recorded case has a page path that fits it\n');
+  });
+
+  it.each([
+    [
+      'a slot has an address of its own ahead of a catch-all, which Next.js fills in there',
+      { 'app/[...slug]/page.tsx': page(`../../${PRICE}`), 'app/dashboard/layout.tsx': page(), 'app/dashboard/page.tsx': page(), 'app/dashboard/default.tsx': page(), 'app/dashboard/@analytics/default.tsx': page(), 'app/dashboard/@analytics/visitors/page.tsx': page(`../../../../${PRICE}`) },
+      '/dashboard/visitors',
+      ['- /[...slug] — page app/[...slug]/page.tsx', true, '- /dashboard/visitors in slot @analytics — page app/dashboard/@analytics/visitors/page.tsx', true],
+    ],
+    [
+      'a slot inside a slot shares the address of the ordinary page',
+      { 'app/x/page.tsx': page(`../../${PRICE}`), 'app/@a/x/@b/page.tsx': page(`../../../../${PRICE}`) },
+      '/x',
+      ['- /x — page app/x/page.tsx', true, '- /x in slot @b — page app/@a/x/@b/page.tsx', true],
+    ],
+    [
+      'the address of a slot page is not one of a dynamic route beside it',
+      { 'app/[slug]/page.tsx': page(`../../${PRICE}`), 'app/@modal/login/page.tsx': page(`../../../${PRICE}`) },
+      '/login',
+      ['- /[slug] — page app/[slug]/page.tsx', false, '- /login in slot @modal — page app/@modal/login/page.tsx', true],
+    ],
+  ] as const)('%s', async (_, files, path, [first, one, second, two]) => {
+    await indexed({ 'package.json': SHOP['package.json'], [PRICE]: SHOP[PRICE], 'app/layout.tsx': page(), ...files });
+    recorded({ 'opens it': [path] });
+
+    const read = await routes();
+    const fits = (has: boolean): string => (has ? '1 case has a page path that fits it: e2e/shop.spec.ts > opens it' : 'no recorded case has a page path that fits it');
+    expect(read).toContain(`${first}\n  ${fits(one)}\n`);
+    expect(read).toContain(`${second}\n  ${fits(two)}\n`);
+    expect(read.includes('A recording does not say which of the pages at one address was shown.')).toBe(one && two);
   });
 
   it('gives a slot the address no other page has', async () => {
@@ -145,7 +177,7 @@ describe('ask discover --to a component of a Next.js application', () => {
     recorded({ 'reads the terms': ['/legal/terms'] });
 
     const read = await routes();
-    expect(read).toContain('- /legal/terms in slot @terms — page app/legal/@terms/terms/page.tsx\n  its address was visited by 1 case: ');
+    expect(read).toContain('- /legal/terms in slot @terms — page app/legal/@terms/terms/page.tsx\n  1 case has a page path that fits it: ');
     expect(read).not.toContain('fits no route read here');
   });
 
@@ -161,13 +193,12 @@ describe('ask discover --to a component of a Next.js application', () => {
     recorded({ 'opens a photo': ['/photo/new'], 'signs in': ['/login'] });
 
     const read = await routes();
-    const photo = 'visited by 1 case: e2e/shop.spec.ts > opens a photo';
-    const untold = '; a recording does not tell an interception from a direct load';
+    const photo = '1 case has a page path that fits it: e2e/shop.spec.ts > opens a photo';
     expect(read).toContain(`- /photo/[id] — page app/photo/[id]/page.tsx\n  ${photo}\n`);
-    expect(read).toContain(`- /photo/new, intercepting — page app/feed/(..)photo/new/page.tsx\n  its address was ${photo}${untold}`);
-    expect(read).toContain(`- /photo/[id], intercepting — page app/shop/(..)photo/[id]/page.tsx\n  its address was ${photo}${untold}`);
-    expect(read).toContain(`- /login in slot @auth, intercepting — page app/@auth/(.)login/page.tsx\n  its address was visited by 1 case: e2e/shop.spec.ts > signs in${untold}`);
-    expect(read).toContain('- /[...catchAll] in slot @auth — page app/@auth/[...catchAll]/page.tsx\n  its address was visited by 2 cases: ');
+    expect(read).toContain(`- /photo/new, intercepting — page app/feed/(..)photo/new/page.tsx\n  ${photo}`);
+    expect(read).toContain(`- /photo/[id], intercepting — page app/shop/(..)photo/[id]/page.tsx\n  ${photo}`);
+    expect(read).toContain(`- /login in slot @auth, intercepting — page app/@auth/(.)login/page.tsx\n  1 case has a page path that fits it: e2e/shop.spec.ts > signs in`);
+    expect(read).toContain('- /[...catchAll] in slot @auth — page app/@auth/[...catchAll]/page.tsx\n  2 cases have a page path that fits it: ');
   });
 
   it('names a file whose path does not read as a route instead of saying no route has it', async () => {
@@ -180,6 +211,18 @@ describe('ask discover --to a component of a Next.js application', () => {
     });
 
     expect(await routes('components/Odd.tsx')).toBe('Not read as routes, because the path does not follow the file convention: app/f/[id].json/route.ts, app/v/[a]-[b]/page.tsx');
+  });
+
+  it('takes no other file of a layout\'s folder for the layout of a page that does not read', async () => {
+    await indexed({
+      ...SHOP,
+      'components/Odd.tsx': 'export const Odd = 1;\n',
+      'app/v/layout.tsx': page(),
+      'app/v/layout.test.tsx': page('../../components/Odd'),
+      'app/v/[a]-[b]/page.tsx': page(),
+    });
+
+    expect(await routes('components/Odd.tsx')).toBe('No route has one of these files as its page, handler or layout (Next.js, read from imports).');
   });
 
   it('says so when the files it found carry no route, and names none where the config turns the convention off', async () => {
@@ -220,7 +263,7 @@ describe('ask discover --to with a recorded run', () => {
     const name = 'reads about';
     recordedCases(['desktop', 'phone'].map((project) => ({ id: `${SPEC} > ${name} (${project})`, name, paths: ['/about'] })));
 
-    expect(await routes()).toContain(`visited by 2 cases: ${SPEC} > ${name} [${SPEC} > ${name} (desktop)], ${SPEC} > ${name} [${SPEC} > ${name} (phone)]\n`);
+    expect(await routes()).toContain(`2 cases have a page path that fits it: ${SPEC} > ${name} [${SPEC} > ${name} (desktop)], ${SPEC} > ${name} [${SPEC} > ${name} (phone)]\n`);
   });
 
   it('says a recording was not read beside each route none of the others visited', async () => {
@@ -231,13 +274,24 @@ describe('ask discover --to with a recorded run', () => {
     writeFileSync(broken, 'ab');
 
     const read = await routes();
-    expect(read).toContain('- /about — page app/about/page.tsx\n  visited by 1 case: ');
-    expect(read).toContain('- / — page app/page.tsx\n  no case read here visited it, and 1 recording was not read\n');
-    expect(read).toContain('  no case read here opened it as a page, and 1 recording was not read; a request a page makes is not recorded\n');
+    expect(read).toContain('- /about — page app/about/page.tsx\n  1 case has a page path that fits it: ');
+    expect(read).toContain('- / — page app/page.tsx\n  no case read here has a page path that fits it, and 1 recording was not read\n');
+    expect(read).toContain('  no case read here has a page path that fits it, and 1 recording was not read; a request a page makes is not recorded\n');
     expect(read).toMatch(/The recording at \S+smoke\S+coverage\.bin was not read: the record has a truncated header\./u);
     expect(read).not.toContain('no recorded case');
   });
 
+  it('says no case it read kept its paths where another recording was not read', async () => {
+    await indexed({ ...SHOP, 'variance.config.json': JSON.stringify({ suites: { e2e: { kind: 'e2e' }, smoke: { kind: 'e2e' } } }) });
+    recorded({ 'adds two numbers': undefined }, testCoverageFile(root, { suite: 'e2e' }));
+    const broken = testCoverageFile(root, { suite: 'smoke' });
+    mkdirSync(dirname(broken), { recursive: true });
+    writeFileSync(broken, 'ab');
+
+    const read = await routes();
+    expect(read).toContain('No case read here kept the page paths it visited, so which cases visit these routes is not known.');
+    expect(read).not.toContain('No recorded case');
+  });
 
   it('names the cases that visited each route, gives an address to the most specific one, and says which none visited', async () => {
     await indexed(SHOP);
@@ -251,18 +305,20 @@ describe('ask discover --to with a recorded run', () => {
     expect(await routes()).toBe([
       '6 routes have one of these files as page, handler or layout, 2 of them through a layout only (Next.js, read from imports):',
       '- / — page app/page.tsx',
-      '  visited by 1 case: e2e/shop.spec.ts > reads about',
+      '  1 case has a page path that fits it: e2e/shop.spec.ts > reads about',
       '- /[page] — page app/[page]/page.tsx',
-      '  visited by 1 case: e2e/shop.spec.ts > finds a shoe',
+      '  1 case has a page path that fits it: e2e/shop.spec.ts > finds a shoe',
       '- /about — page app/about/page.tsx',
-      '  visited by 1 case: e2e/shop.spec.ts > reads about',
+      '  1 case has a page path that fits it: e2e/shop.spec.ts > reads about',
       '- /api/price — handler app/api/price/route.ts',
-      '  no case that kept its page paths opened it as a page; a request a page makes is not recorded',
+      '  no case that kept its page paths has one that fits it; a request a page makes is not recorded',
       '- /shop/[...rest] — page app/shop/[...rest]/page.tsx, only through layout app/shop/layout.tsx',
-      '  visited by 1 case: e2e/shop.spec.ts > finds a shoe',
+      '  1 case has a page path that fits it: e2e/shop.spec.ts > finds a shoe',
       '- /shop/sale — page app/shop/sale/page.tsx, only through layout app/shop/layout.tsx',
-      '  visited by 1 case: e2e/shop.spec.ts > opens a sale',
-      'Visits are read from the recording, where 3 of 4 cases kept their page paths.',
+      '  1 case has a page path that fits it: e2e/shop.spec.ts > opens a sale',
+      'Visits are read from the recording, where 3 of 4 cases kept their page paths; a path that fits several routes is given to the most specific.',
+      'A recording keeps no origin, so the same path in another application or on another site counts too.',
+      'An address the server redirects is not recorded.',
       '1 visited path fits no route read here: /en/about',
     ].join('\n'));
   });
@@ -272,12 +328,12 @@ describe('ask discover --to with a recorded run', () => {
     recorded({ 'adds two numbers': undefined });
     const unkept = await routes('components/Nav.tsx');
     expect(unkept).toContain('No recorded case kept the page paths it visited, so which cases visit these routes is not known.');
-    expect(unkept).not.toContain('no recorded case visited it');
+    expect(unkept).not.toContain('that fits it');
 
     recorded({ 'opens nothing': [] });
     const kept = await routes('components/Nav.tsx');
-    expect(kept).toContain('- /legal — page app/legal/page.tsx, only through layout app/layout.tsx\n  no recorded case visited it');
-    expect(kept).toContain('Visits are read from the recording, where 1 of 1 case kept its page paths.');
+    expect(kept).toContain('- /legal — page app/legal/page.tsx, only through layout app/layout.tsx\n  no recorded case has a page path that fits it');
+    expect(kept).toContain('Visits are read from the recording, where 1 of 1 case kept its page paths; ');
   });
 });
 
