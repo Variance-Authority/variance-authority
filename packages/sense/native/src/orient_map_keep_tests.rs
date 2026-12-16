@@ -386,3 +386,46 @@ fn a_map_seeded_into_a_worktree_is_kept_only_where_the_worktree_reads_the_attrib
     assert!(!kept, "this worktree's own configuration names another attributes file");
     assert_ne!(map.0["placed"], donor.0["placed"], "its generated marks change the files the map counts");
 }
+
+/// Git before 2.42 names no attributes file to `git var`, so a keep that stood on that answer would fold every time.
+#[test]
+fn under_a_git_that_names_no_attributes_file_an_unchanged_checkout_keeps_the_map() {
+    const CHILD: &str = "VARIANCE_AUTHORITY_TEST_UNNAMED_ATTRIBUTES";
+    if std::env::var_os(CHILD).is_some() {
+        let (_fixture, root, index) = indexed("unnamed-attributes");
+        git(&root, &["init", "-q"]);
+        git(&root, &["add", "-A"]);
+        assert_eq!(crate::git_inputs::attribute_files(&root), None, "the wrapper names an attributes file");
+        let scanned = crate::git_tree(root.clone()).expect("a checkout");
+        assert!(!carried(&scanned, &root, &index).unwrap().unwrap().kept);
+        assert!(carried(&scanned, &root, &index).unwrap().unwrap().kept, "an unchanged checkout folded its map again");
+        return;
+    }
+    let bin = tempfile::tempdir().unwrap();
+    let wrapper = bin.path().join("git");
+    std::fs::write(&wrapper, r#"#!/bin/sh
+for arg in "$@"; do
+    if [ "$arg" = var ]; then
+        "$VARIANCE_AUTHORITY_TEST_REAL_GIT" "$@" | sed '/^GIT_ATTR_/d'
+        exit
+    fi
+done
+exec "$VARIANCE_AUTHORITY_TEST_REAL_GIT" "$@"
+"#).unwrap();
+    std::fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let real = std::process::Command::new("which").arg("git").output().unwrap();
+    assert!(real.status.success());
+    let mut paths = vec![bin.path().to_owned()];
+    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+    // Only this child sees the wrapper; parallel tests keep their own git.
+    let name = std::thread::current().name().unwrap().to_owned();
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([name.as_str(), "--exact", "--nocapture", "--test-threads=1"])
+        .env(CHILD, "1")
+        .env("VARIANCE_AUTHORITY_TEST_REAL_GIT", String::from_utf8(real.stdout).unwrap().trim())
+        .env("PATH", std::env::join_paths(paths).unwrap())
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success() && said.contains("1 passed"), "{said}\n{}", String::from_utf8_lossy(&output.stderr));
+}
