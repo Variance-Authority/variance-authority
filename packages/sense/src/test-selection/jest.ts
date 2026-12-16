@@ -34,11 +34,11 @@ import { mergedTransform } from './jest-preset.js';
 import { SELECTION_RUNTIME, selecting } from './jest-runtime-config.js';
 import { placingSequencer } from './jest-placing.js';
 import { projectNamed } from './jest-projects.js';
-import { placingPaths, selectingFilter } from './jest-selection.js';
+import { placingPaths, selectedHops, selectingFilter } from './jest-selection.js';
 import { handedRecord, recordFileFor } from './record-location.js';
 import { recordsAlone } from './mainline-layer.js';
 import { repositoryRoot } from './repository-root.js';
-import { askedSelection, landingTimes } from './selection-environment.js';
+import { askedSelection, landingTimes, orderingTimes } from './selection-environment.js';
 import type { SuiteSelection } from './suite-selection.js';
 
 export interface JestTestSelectionOptions {
@@ -371,8 +371,8 @@ export function withTestSelection(
     rootDir: config.rootDir ?? rootDir,
     ...(projects === undefined ? {} : { projects }),
     ...placingSequencer(config, {
-      root, rootDir, times,
-      ...(selection === undefined ? {} : { placing: placingPaths }),
+      root, rootDir, times, ordering: orderingTimes(coverageFile, asked),
+      ...(selection === undefined ? {} : { placing: placingPaths, hops: selectedHops }),
       sharded: (asked) => { alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
     }),
     ...(selection === undefined ? {} : selectingFilter(config, {

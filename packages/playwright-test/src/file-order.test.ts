@@ -1,0 +1,50 @@
+import { resolve } from 'node:path';
+import type { Suite } from '@playwright/test/reporter';
+import { describe, expect, it } from 'vitest';
+import { orderFiles } from './file-order.js';
+
+const root = resolve('/checkout');
+const held = async () => ({ recording: 'coverage.bin', times: new Map([['a.spec.ts', 10], ['b.spec.ts', 300], ['c.spec.ts', 90]]) });
+
+/** A project's suite, whose `entries` is the array Playwright makes its groups from. */
+function projectOf(files: readonly string[]): { project: Suite; files: readonly Suite[]; order: () => string[] } {
+  const entries = files.map((file) => ({ type: 'file', title: file, location: { file: resolve(root, file), line: 0, column: 0 } })) as unknown as Suite[];
+  const project = { type: 'project', title: 'chromium', entries: () => entries } as unknown as Suite;
+  return { project, files: [...entries], order: () => entries.map((file) => file.title) };
+}
+
+describe('the order Playwright starts a project\'s files in', () => {
+  it('is the recorded times, longest first, when nothing says how near a file is', async () => {
+    const one = projectOf(['a.spec.ts', 'b.spec.ts', 'c.spec.ts']);
+
+    await orderFiles(new Map([[one.project, one.files]]), root, { times: held, workers: 1 });
+
+    expect(one.order()).toEqual(['b.spec.ts', 'c.spec.ts', 'a.spec.ts']);
+  });
+
+  it('is nearest the change first on one worker, where no order finishes sooner', async () => {
+    const one = projectOf(['a.spec.ts', 'b.spec.ts', 'c.spec.ts']);
+    const hops = new Map([['a.spec.ts', 0], ['b.spec.ts', 4], ['c.spec.ts', 1]]);
+
+    await orderFiles(new Map([[one.project, one.files]]), root, { times: held, workers: 1, hops });
+
+    expect(one.order()).toEqual(['a.spec.ts', 'c.spec.ts', 'b.spec.ts']);
+  });
+
+  it('is of the files the run keeps, and loses none of the others', async () => {
+    const one = projectOf(['a.spec.ts', 'b.spec.ts', 'c.spec.ts']);
+
+    await orderFiles(new Map([[one.project, one.files.filter((file) => file.title !== 'b.spec.ts')]]), root, { times: held, workers: 1 });
+
+    expect(one.order().filter((file) => file !== 'b.spec.ts')).toEqual(['c.spec.ts', 'a.spec.ts']);
+    expect(one.order()).toContain('b.spec.ts');
+  });
+
+  it('is Playwright\'s own when no time is read', async () => {
+    const one = projectOf(['c.spec.ts', 'a.spec.ts', 'b.spec.ts']);
+
+    await orderFiles(new Map([[one.project, one.files]]), root, { times: async () => ({ unread: 'nothing is recorded there' }), workers: 1 });
+
+    expect(one.order()).toEqual(['c.spec.ts', 'a.spec.ts', 'b.spec.ts']);
+  });
+});

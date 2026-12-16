@@ -125,6 +125,8 @@ still runs whole.
 Vitest, Jest and Playwright place test files on shards by the time each took on
 the mainline's last run, and `variance run --shard` places Storybook stories by
 the same rule. [Split a test suite across CI jobs](sharding.md) sets it up.
+The three runners also [start the files in an order worked out from those
+times](sharding.md#what-order-a-shard-starts-its-files-in), sharded or not.
 
 ## Record a test story
 

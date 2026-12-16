@@ -25,12 +25,17 @@ export interface TimesRequest {
   readonly suite?: string;
   /** Read the record under this checkout's own, as a shard's selection does (`SuiteRequest.beneath`). */
   readonly beneath?: boolean;
+  /**
+   * Read only what this machine holds, and fetch and repin nothing: a run that
+   * orders its files by the times, and takes the same files without them.
+   */
+  readonly held?: boolean;
 }
 
 /** Each recorded test file's milliseconds, or why there are none to read. */
 export async function suiteTimes(request: TimesRequest): Promise<SuiteTimes> {
-  const found = await recordedOrMainline(request);
-  if (found.missed !== undefined && !ALIKE.has(found.missed.miss.kind)) throw new OperatorError(mainlineMissed(found.missed));
+  const found = await recordedOrMainline(request, request.held === true ? { fetch: 'never' } : {});
+  if (request.held !== true && found.missed !== undefined && !ALIKE.has(found.missed.miss.kind)) throw new OperatorError(mainlineMissed(found.missed));
   if (!found.held) return { recording: found.at, unread: 'nothing is recorded there' };
   return recordedTimes(found.at);
 }

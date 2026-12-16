@@ -19,6 +19,8 @@ export const named = (file: string) => `packages/playwright-test/test/fixtures/s
 export interface Run {
   /** Each file the line reporter says ran. */
   readonly ran: readonly string[];
+  /** Those files in the order each was first reported, which under one worker is the order they ran in. */
+  readonly order: readonly string[];
   readonly stderr: string;
   /** What the run said on stdout and stderr together. */
   readonly output: string;
@@ -49,8 +51,8 @@ export async function run(
     (output) => ({ ...output, code: 0 }),
     (error: { stdout: string; stderr: string; code: number }) => ({ stdout: error.stdout, stderr: error.stderr, code: error.code }),
   );
-  const ran = [...new Set([...done.stdout.matchAll(/^\[\d+\/\d+\] tests\/(\S+\.spec\.ts):/gmu)].map((line) => line[1]!))].sort();
-  return { ran, stderr: done.stderr, output: `${done.stdout}${done.stderr}`, code: done.code, coverageFile };
+  const order = [...new Set([...done.stdout.matchAll(/^\[\d+\/\d+\] tests\/(\S+\.spec\.ts):/gmu)].map((line) => line[1]!))];
+  return { ran: [...order].sort(), order, stderr: done.stderr, output: `${done.stdout}${done.stderr}`, code: done.code, coverageFile };
 }
 
 /** A run that must pass: what it said, thrown, when it did not. */

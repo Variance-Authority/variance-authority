@@ -79,7 +79,9 @@ shard that needs it. Each shard prints one stderr line before its first test:
 `shard k/n by file count` with the reason when it has none. `withTestSelection`
 refuses a sharded Playwright run, before any test starts, on Playwright older
 than 1.62, or when `--reporter` leaves out
-`@variance-authority/playwright-test/reporter`.
+`@variance-authority/playwright-test/reporter`. The same three runners, sharded
+or not, start files nearest the change first while that costs the run under 2%,
+and longest recorded first otherwise, unless the project names its own sequencer.
 
 To combine records written by `withTestSelection` into the one record an
 unsharded run would have written, name every shard and an output file:

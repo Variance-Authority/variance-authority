@@ -52,6 +52,8 @@ interface Selector {
     readonly since?: string;
     readonly suite?: string;
     readonly atDistance?: { readonly from: number; readonly to: number; readonly by?: 'environment' };
+    /** Ignored by a cli older than ordering a run, which names no hops, and the run starts its longest files first. */
+    readonly hops?: boolean;
     /** Absent from a cli older than placing a shard's waves as one. */
     readonly placeAtDistance?: { readonly from: number; readonly to: number };
     readonly grain?: 'case';
@@ -63,7 +65,7 @@ interface Selector {
     readonly budget?: number;
   }): Promise<SuiteSelection>;
   /** Absent from a cli older than placement by time. */
-  suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean }): Promise<SuiteTimes>;
+  suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean; readonly held?: boolean }): Promise<SuiteTimes>;
 }
 
 const CLI = '@variance-authority/cli';
@@ -127,6 +129,7 @@ export function selectionFrom(
     const { selectSuite } = await selector(request.from ?? request.root);
     return selectSuite({
       root: request.root,
+      hops: true,
       ...(since === '' ? {} : { since }),
       ...(request.suite === undefined ? {} : { suite: request.suite }),
       ...(leg === undefined ? {} : { atDistance: { ...leg, by: 'environment' } }),
@@ -168,7 +171,7 @@ export function askedSelection(
  * that failed throws: another shard's may have answered, and the two would
  * place different files.
  */
-export function timesFrom(request: SelectionRequest & { readonly recording?: string }): () => Promise<SuiteTimes> {
+export function timesFrom(request: SelectionRequest & { readonly recording?: string; readonly held?: boolean }): () => Promise<SuiteTimes> {
   return async () => {
     const from = request.from ?? request.root;
     try {
@@ -182,6 +185,7 @@ export function timesFrom(request: SelectionRequest & { readonly recording?: str
         root: request.root,
         ...(request.suite === undefined ? {} : { suite: request.suite }),
         ...(request.beneath === true ? { beneath: true } : {}),
+        ...(request.held === true ? { held: true } : {}),
       });
     } catch (error) {
       throw new Error(
@@ -227,4 +231,18 @@ export function landingTimes(
 ): () => Promise<SuiteTimes> {
   const { byFile, ...asked } = request;
   return notingRead(landing, timesFrom({ ...asked, ...(byFile ? { recording: landing } : {}) }));
+}
+
+/**
+ * The times a run that takes no shard orders its files by, from what this
+ * machine holds. They decide no file, so nothing is fetched for them, the run's
+ * record does not name them, and a read that fails leaves the runner's order.
+ */
+export function orderingTimes(
+  landing: string,
+  request: SelectionRequest & { readonly byFile: boolean },
+): () => Promise<SuiteTimes> {
+  const { byFile, ...asked } = request;
+  const times = timesFrom({ ...asked, held: true, ...(byFile ? { recording: landing } : {}) });
+  return () => times().catch((error: unknown) => ({ unread: error instanceof Error ? error.message : String(error) }));
 }

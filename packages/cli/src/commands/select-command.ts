@@ -334,7 +334,8 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
   // Each group is charged the install that moved since it ran. A placed test is
   // charged one change, from its stand to the tree, in the journal's lines
   // (`standChange`); the files a whole stand reads leave the hunk diff.
-  const options = { relations, at, checkout: request.root, unmeasured: selection.unmeasuredOf(declared), ignore: declared?.ignore, precision: declared?.precision, distances: request.atDistance !== undefined };
+  const measuring = request.atDistance !== undefined || request.hops === true;
+  const options = { relations, at, checkout: request.root, unmeasured: selection.unmeasuredOf(declared), ignore: declared?.ignore, precision: declared?.precision, distances: measuring };
   // The tree's diff is `-U0`, so it is also the line map from the journal's commit that a stand's change is read in.
   // What the install moved is charged whole and leaves the hunks (`withWholeFiles`), so no export reading narrows it.
   const standChange = (group: Group, installed: readonly string[]) =>
@@ -372,10 +373,10 @@ async function untested(request: SuiteRequest): Promise<SuiteReading> {
       ? { kind: 'no-journal' }
       : {
           kind: 'read',
-          ...(request.atDistance === undefined || charged?.distances === undefined ? {} : { distances: mainline === undefined ? charged.distances : [] }),
+          ...(!measuring || charged?.distances === undefined ? {} : { distances: mainline === undefined ? charged.distances : [] }),
           ...(mainline === undefined ? {} : { mainline }),
           ...(unrunAtHead.length === 0 ? {} : { unrunAtHead }),
-          ...(request.atDistance === undefined || stale === undefined ? {} : { stale }),
+          ...(!measuring || stale === undefined ? {} : { stale }),
           narrowing: selection.withEveryReading({
             ...narrowing,
             unread: [...new Set([...withoutManifests(narrowing.unread, manifests), ...unplaced])].sort(),

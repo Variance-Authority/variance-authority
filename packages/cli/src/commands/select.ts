@@ -102,7 +102,7 @@ export type SelectGround =
   | {
       readonly kind: 'read';
       readonly narrowing: ExecutionNarrowing;
-      /** How far the change travelled to each test it selected; asked only for a leg. */
+      /** How far the change travelled to each test it selected; asked only for a leg, or for a run ordered by them. */
       readonly distances?: readonly TestDistance[];
       /**
        * The tests that last ran before the journal's commit, when that commit
@@ -112,8 +112,8 @@ export type SelectGround =
       readonly unrunAtHead?: readonly string[];
       /**
        * Why the graph the distances were measured on is not the checkout's:
-       * the source index could not be brought up to it. Asked only for a leg,
-       * which then cuts nothing by hops.
+       * the source index could not be brought up to it. Asked with the distances;
+       * nothing is then cut or ordered by them.
        */
       readonly stale?: string;
       /** The test files left to the mainline, which `narrowing.entered` no longer holds (`select-markdown.ts`). */

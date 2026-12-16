@@ -1,37 +1,16 @@
 /**
  * Where a Vitest run drops the test files a selection may skip: its sequencer.
  *
- * The sequencer is the one place Vitest hands every file it found, after it
- * found them and before any runs, under `--shard` and across `projects`, in
- * the process that reads the configuration. Dropping a file there is what a
- * file filter on argv did, without the argv: a selection of ten thousand files
- * never meets a command line's length limit, and the run still discovered the
- * whole suite, so the count it prints is of the suite.
+ * It is the one place Vitest hands every file it found, before any runs, under
+ * `--shard` and across `projects`, so no selection meets a command line's
+ * length limit and the count printed is of the whole suite. A file dropped here
+ * was never collected, so the run records as any partial run does.
  *
- * The project's own sequencer is chained rather than replaced. What it is
- * handed is what is left, so a shard cuts what runs rather than what was
- * found, and its order is the project's own.
- *
- * Every file dropped here is one the run never collected, so the run that
- * records it is a partial run: what it holds is folded over the record as any
- * filtered run's is, and a skipped file keeps the rows it had.
- *
- * A run the selection leaves nothing to run passes: the change reached none of
- * its files, so none of them can fail. Vitest 2 decides "no test files" before
- * it calls a sequencer, so it never sees the files dropped here. Vitest 3 and 4
- * decide after, when the run ends, and fail a run that ran no file unless
- * `passWithNoTests` is set, so the sequencer sets it on the run's own config
- * when what it hands back is empty and the selection dropped any file. A shard
- * the selection's files all landed outside is the same answer. When nothing
- * was dropped, an empty run is the runner's, and the project's option stands.
- * The line before the run says `selected none of M, so none of them runs`.
- *
- * Under `--shard k/n` the files left are placed whole by the time the suite's
- * record holds for each, or by file count when it holds none, rather than by
- * Vitest's own cut: every shard places every file and keeps its own part
- * (`shard-placement.ts`), and stderr says which part, by what, and what it is
- * expected to take. The project's sequencer never cuts the shard. A shard the
- * placement leaves empty passes, as one the selection leaves empty does.
+ * Under `--shard k/n` the files left are placed whole (`shard-placement.ts`).
+ * The project's own sequencer is chained: it sorts what is left and never cuts
+ * the shard. Where Vitest would have ordered the files itself, sharded or not,
+ * `vitest-order.ts` does; a project's own sequencer, a shuffle and watch mode
+ * keep theirs.
  */
 
 // compass: variance-authority.reach
@@ -43,6 +22,7 @@ import { pathToFileURL } from 'node:url';
 import { cutOf, type CaseCut } from './case-cut.js';
 import { projectPath } from './instrumented-modules.js';
 import { shardOf, type ShardAsked } from './shard-placement.js';
+import { projectsOrdered, type OrderedSpec, type ResultCache } from './vitest-order.js';
 import { kept, placed, selectedLines, type SuiteSelection, type SuiteTimes } from './suite-selection.js';
 
 /** Marks a sequencer that already selects, so a second wrap is the first one. */
@@ -59,11 +39,13 @@ export interface SequencerContext {
   readonly config: {
     readonly root?: string;
     readonly watch?: boolean;
+    readonly maxWorkers?: number;
     readonly shard?: unknown;
     readonly sequence?: { readonly shuffle?: unknown; seed?: number };
     /** Read by Vitest 3 and 4 when the run ends; set here when the selection leaves the run nothing. */
     passWithNoTests?: boolean;
   };
+  readonly cache?: ResultCache;
   readonly state?: { readonly getPaths?: () => readonly string[] };
   /** Vitest's logger, which {@link seedInBanner} marks once its banner names the seed. */
   readonly logger?: object;
@@ -83,8 +65,7 @@ interface BannerLogger {
 }
 
 /** A test file as Vitest 2 hands it to a sequencer: `moduleId`, and the tuple it replaced. */
-interface Spec {
-  readonly moduleId?: string;
+interface Spec extends OrderedSpec {
   readonly 1?: string;
 }
 
@@ -102,8 +83,10 @@ export interface SelectingOptions {
   readonly configRoot: string;
   /** Read once, the first time a run asks; absent, every file runs. */
   readonly selection?: () => Promise<SuiteSelection>;
-  /** The suite's recorded times, read once, and only by a run under `--shard`. */
+  /** The suite's recorded times, read once by a run under `--shard`, to place its files and to order them. */
   readonly times?: () => Promise<SuiteTimes>;
+  /** The times a run that takes no shard orders its files by, read once; absent, Vitest's order stands. */
+  readonly ordering?: () => Promise<SuiteTimes>;
   /**
    * Told, as each sequencer is made, whether the run asked for `--shard`, as
    * the runner resolved it: the sequencer is made under any reporter, and a
@@ -202,10 +185,24 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
 
     async sort<T extends Spec>(files: T[]): Promise<T[]> {
       const kept = await this.#kept(files);
-      const sorted = await (await this.#sequencer()).sort(kept);
+      const sorted = await this.#ordered(await (await this.#sequencer()).sort(kept));
       // Vitest sorts after it shards, so this is what the run is left with.
+      // Empty because the change reached none of its files, the run cannot fail;
+      // Vitest 3 and newer would fail it for having no test. Vitest 2 decides
+      // before it sorts. Empty with nothing dropped, the project's option stands.
       if (sorted.length === 0 && this.#dropped) this.#ctx.config.passWithNoTests = true;
       return sorted;
+    }
+
+    async #ordered<T extends Spec>(files: T[]): Promise<T[]> {
+      const theirs = own !== undefined || this.#ctx.config.watch === true || filesShuffled(options.shuffle, this.#ctx, commandLine);
+      if (theirs || files.length < 2) return files;
+      timed ??= options.ordering?.();
+      if (timed === undefined) return files;
+      const hops = (await asked)?.hops;
+      return projectsOrdered(files, (file) => projectPath(options.root, moduleOf(file)), this.#ctx, {
+        times: await timed, ...(hops === undefined ? {} : { hops }),
+      });
     }
 
     #sequencer(): Promise<Sequencer> {

@@ -1,18 +1,10 @@
 /**
  * The process that folds what the workers recorded.
  *
- * Playwright runs specs in worker processes, and the execution index is one
- * file that is merged rather than appended to. The merge retires the previous
- * crossings of every file whose incoming row says it finished, which is right
- * for one process that recorded a file whole and wrong for two that each
- * recorded part of one: the later row wins and the earlier worker's regions
- * leave the index. The spec is then recorded as fully observed with half of
- * what it walked, and the next `--since` skips it over a line that ran. Nothing
- * fails; the run is green and the index quietly wrong, which is the one
- * direction selection may not go.
- *
- * So the workers stage and this folds. Install it beside the recording
- * fixtures, in the same configuration:
+ * The index is merged, and a merge retires the previous crossings of every file
+ * whose row says it finished: two workers that each recorded part of a file
+ * would leave the later one's half, and `--since` would skip it over a line
+ * that ran. So the workers stage and this folds, for a single worker too.
  *
  * ```ts
  * export default defineConfig({
@@ -20,15 +12,8 @@
  * });
  * ```
  *
- * It is worth installing for a single-worker run too: a worker that finds no
- * staging directory merges for itself and says so, and one that does contribute
- * costs a file write it would have spent on the merge anyway.
- *
- * Under `--shard k/n` it also places the shard, by whole files
- * (`whole-file-shard.ts`), and turns Playwright's own split off. Below
- * Playwright 1.62 nothing calls `preprocess`, so Playwright's split runs:
- * `withTestSelection` refuses such a run when the configuration is evaluated,
- * and a configuration that names this reporter without it is not refused.
+ * It also places a `--shard` (`whole-file-shard.ts`) and orders each project's
+ * files (`file-order.ts`), both from `preprocess`.
  */
 
 import type { FullConfig, FullProject, FullResult, Reporter, Suite, TestCase, TestError, TestResult, TestStep } from '@playwright/test/reporter';
@@ -45,10 +30,13 @@ import {
 } from '@variance-authority/sense/journal';
 import {
   landingTimes,
+  orderingTimes,
   recordFileFor,
   repositoryRoot,
   selectedLines,
+  type SuiteTimes,
 } from '@variance-authority/sense/test-selection';
+import { orderFiles } from './file-order.js';
 import { fileSelection, keptFiles } from './file-selection.js';
 import { commandLineGrep, grepOf } from './run-scope.js';
 import { fileOwner, testCaseOf } from './test-coordinate.js';
@@ -156,16 +144,27 @@ export default class implements Reporter {
     return false;
   }
 
-  /** Playwright 1.62 and newer: place a `--shard` by whole files, before Playwright would split it. */
+  /**
+   * Place a `--shard` by whole files, before Playwright would split it, and
+   * order what runs. Nothing calls this below Playwright 1.62: there
+   * `withTestSelection` refuses a sharded run, and a configuration that names
+   * this reporter without it gets Playwright's split.
+   */
   async preprocess(params: Preprocess): Promise<void> {
     this.#tellSelected(params.suite);
-    const times = landingTimes(this.#snapshot, {
+    const asked = {
       root: this.#root,
       from: this.#start,
       ...(this.#options.suite === undefined ? {} : { suite: this.#options.suite }),
       byFile: this.#coverageFile !== undefined,
+    };
+    let read: Promise<SuiteTimes> | undefined;
+    const placing = () => (read ??= landingTimes(this.#snapshot, asked)());
+    const running = await placeWholeFiles(params, this.#root, placing, (line) => process.stderr.write(`${line}\n`));
+    const hops = fileSelection()?.selection?.hops;
+    await orderFiles(running, this.#root, {
+      times: () => read ?? orderingTimes(this.#snapshot, asked)(), workers: params.config.workers, ...(hops === undefined ? {} : { hops }),
     });
-    await placeWholeFiles(params, this.#root, times, (line) => process.stderr.write(`${line}\n`));
   }
 
   onBegin(config: FullConfig, suite: Suite): void {

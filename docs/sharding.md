@@ -394,6 +394,29 @@ shards ran, naming the file and both records.
 Computing the whole split costs each shard less than a millisecond: 0.34 ms for
 this repository's 782 files.
 
+## What order a shard starts its files in
+
+A shard runs several files at once, and its last file to start can leave one
+worker busy while the others sit idle. So under Vitest, Jest and Playwright 1.62
+or newer, `withTestSelection` also orders the files, from the same recorded
+times, and a run with no `--shard` is ordered too:
+
+1. A file that failed on the last run goes first, under Vitest and Jest, which
+   remember it. Playwright tells a reporter nothing about the last run.
+2. A file the record has no time for goes next.
+3. When [the run selects by a change](#start-only-what-the-change-needs), the
+   files fewest imports away from the change go next, so a test the change
+   breaks fails early. A far, slow file goes ahead of them whenever leaving it
+   for later would finish the run over 2% later.
+4. The rest go longest first, and so does a run that selects nothing.
+
+With no recorded times, the runner's own order stands. It also stands when
+your configuration names its own sequencer, under `--shuffle`, and in watch mode.
+Playwright orders the files inside each project: the projects themselves, the
+tests in a file, and setup and teardown projects stay where Playwright puts them.
+An unsharded run reads only a record already on the machine, and downloads none
+to order its files.
+
 ## Keep Jest's transforms between runs
 
 A CI runner starts with an empty disk, so each Jest shard transforms every file

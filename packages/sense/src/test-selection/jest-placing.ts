@@ -8,7 +8,9 @@
  * sequencer and the placement on `globalThis`, as the filter is left.
  *
  * `testSequencer` is a global setting, so the project's own is chained rather
- * than replaced: it sorts, caches and answers everything else. The shard is
+ * than replaced: it sorts, caches and answers everything else. Where the project
+ * names none, what Jest's own sorted starts in the order the recorded times and
+ * the selection's distances give (`run-order.ts`), watch mode aside. The shard is
  * never its: placed by the times recorded, or by file count when none are, as
  * `shard-placement.ts` places every runner's. `sort` is its too, once
  * `refuseUnfound` has asked whether a selected run found anything to select from.
@@ -17,14 +19,16 @@
 // compass: variance-authority.reach
 
 import { createRequire } from 'node:module';
+import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectPath } from './instrumented-modules.js';
 import { jestDependency } from './jest-dependency.js';
 import { warmRecorded } from './jest-prewarm.js';
 import { refuseUnfound } from './jest-selection.js';
+import { runOrder } from './run-order.js';
 import { shardArgument, shardOf } from './shard-placement.js';
-import type { SuiteTimes } from './suite-selection.js';
+import type { SuiteSelection, SuiteTimes } from './suite-selection.js';
 
 /** The sequencer module a wrapped configuration names, by absolute path. */
 export const PLACING_SEQUENCER = fileURLToPath(new URL('./jest-sequencer.cjs', import.meta.url));
@@ -52,6 +56,10 @@ export interface PlacingOptions {
    * times, and by a selected run's `sort` for what its tests load late.
    */
   readonly times: () => Promise<SuiteTimes>;
+  /** The times a run that read no record for either orders its files by; absent, Jest's order stands. */
+  readonly ordering?: () => Promise<SuiteTimes>;
+  /** Import hops from the change to the files the filter kept; absent for a run that selects nothing, as `placing` is. */
+  readonly hops?: () => Promise<SuiteSelection['hops']>;
   /**
    * Told whether Jest's resolved configuration asks for a shard, from the
    * command line or from `runCLI`, when Jest makes the sequencer: before any
@@ -117,6 +125,17 @@ export function placingSequencer(
       const handed = new Map<string, typeof tests>();
       for (const test of tests) handed.set(test.path, [...(handed.get(test.path) ?? []), test]);
       return [...new Set(part.take.map((at) => across[at]!))].flatMap((path) => handed.get(path) ?? []);
+    },
+    ordered: async (sorted: readonly { path: string }[], globalConfig: object, failed: (test: unknown) => boolean): Promise<unknown> => {
+      const run = globalConfig as { readonly maxWorkers?: number; readonly watch?: boolean; readonly watchAll?: boolean };
+      if (path !== undefined || run.watch === true || run.watchAll === true || sorted.length < 2) return sorted;
+      // Warming reads the same record and carries on without one it cannot read; so does this.
+      const times = await (read?.catch(() => undefined) ?? options.ordering?.());
+      const hops = await options.hops?.();
+      const order = times && runOrder(sorted.map((test) => projectPath(options.root, test.path)), {
+        times, ...(hops === undefined ? {} : { hops }), workers: run.maxWorkers ?? availableParallelism(), failed: (at) => failed(sorted[at]),
+      });
+      return order === undefined ? sorted : order.map((at) => sorted[at]);
     },
   };
   (globalThis as { [HANDED]?: typeof handed })[HANDED] = handed;

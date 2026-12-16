@@ -40,6 +40,7 @@ function suiteOf(projects: readonly Project[]): Suite {
       parent: rootSuite,
       project: () => ({ name: project.name, dependencies: project.dependencies ?? [], teardown: undefined }),
       suites: [] as unknown[],
+      entries: () => projectSuite.suites,
     };
     projectSuite.suites = project.files.map((file) => ({
       type: 'file',

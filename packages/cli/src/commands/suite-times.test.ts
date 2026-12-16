@@ -50,6 +50,14 @@ describe('the times a sharded run places its files by', () => {
     expect(times).not.toHaveProperty('unread');
   });
 
+  it("leaves the mainline's record alone for a run that only orders its files by them", async () => {
+    const home = await realpath(mkdtempSync(join(tmpdir(), 'va-times-held-')));
+    const { origin } = await published(home);
+    const clone = await cloneOf(home, origin);
+
+    expect(await suiteTimes({ root: clone, suite: 'unit', held: true })).toMatchObject({ unread: 'nothing is recorded there' });
+  });
+
   it('says where it looked when nothing is recorded', async () => {
     const root = mkdtempSync(join(tmpdir(), 'va-times-bare-'));
 
