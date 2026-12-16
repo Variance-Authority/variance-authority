@@ -198,9 +198,9 @@ interface Node {
 function refuses(text: string): boolean {
   const { parseSync } = createRequire(import.meta.url)('oxc-parser') as typeof import('oxc-parser');
   const parsed = parseSync('stand-in.js', `(${text})`, { preserveParens: false });
-  const [statement, ...after] = parsed.program.body as unknown as readonly Node[];
+  const [statement] = parsed.program.body as unknown as readonly Node[];
   const written = statement?.expression as Node | undefined;
-  if (parsed.errors.length > 0 || after.length > 0 || written?.type !== 'ArrowFunctionExpression' || written.async === true) return false;
+  if (parsed.errors.length > 0 || written?.type !== 'ArrowFunctionExpression') return false;
   if ((written.params as readonly Node[]).length > 0) return false;
   const [only, ...rest] = ((written.body as Node).body ?? []) as readonly Node[];
   if (only?.type !== 'ThrowStatement' || rest.length > 0) return false;

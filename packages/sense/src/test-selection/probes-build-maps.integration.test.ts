@@ -169,6 +169,9 @@ describe('a step that writes a module holding none of the file, and returns an e
 
   it.each([
     ['returns first', '{ throw', '{ if (on) return 1; throw'],
+    ['takes an argument', '() => {', '(on) => {'],
+    ['is no arrow function', '() => {', 'function () {'],
+    ['waits for code of its own', '() => { throw', 'async () => { await on(); throw'],
     ['calls code of its own for what it throws', 'throw new', 'throw refusal() || new'],
     ['computes a part of the message', 'Error(', 'Error(+'],
     ['calls code of its own for a part of the message', '+ "flag" +', '+ named("flag") +'],
