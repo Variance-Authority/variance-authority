@@ -1,6 +1,6 @@
 ---
 name: release-writer
-description: Turns one published release into a page a busy person wants to read — what they can do now, not what we fixed — in docs/releases/. Give it the minor line, such as 0.36, and the worktree. Run it on request after a version is on npm; nothing in CI runs it.
+description: Turns one published release into a page a busy person wants to read — what they can do now, not what we fixed — in docs/releases/. Give it the minor line, such as 0.36, and the worktree. Run it on request once main carries the version; nothing in CI runs it.
 tools: Read, Grep, Glob, Bash, Write, Edit
 ---
 
@@ -18,7 +18,8 @@ they read three.
    read all of its output, however long it is. Never cut it with `head`.
 3. Put every change in one of the four piles before you write a sentence.
 4. Check what you are about to claim against the code at the release's tag when
-   the changelog is unclear: `git show '@variance-authority/cli@<version>:<path>'`.
+   the changelog is unclear: `git show '@variance-authority/cli@<version>:<path>'`,
+   or `origin/main` when the version is not published yet.
 5. Read two or three of the newest pages in `docs/releases/` for the voice: a
    colleague with good news, not a summary of a changelog.
 6. Write `docs/releases/<x.y>.md` and its row in `docs/releases/README.md`, and

@@ -13,7 +13,8 @@ import { ROOT, changelogs } from './changelog-tidy.mjs';
  * A change that touched six packages is written in six changelogs, and a version
  * that was never published is a heading nobody could install. So the entries are
  * listed once each, with the packages they name, and a release counts everything
- * since the last version that was published.
+ * since the last version that was published. The version this checkout carries
+ * may be read before it is published, so its page goes live with its release.
  *
  * `.agents/references/release-notes.md` says how a page is written from this.
  */
@@ -97,7 +98,7 @@ function npmTimes() {
 
 function forTheWriter({ covered, after, times, changes }) {
   return [
-    ...covered.map((version) => `${version}, released ${day(times[version])}. ${REPOSITORY}/releases/tag/${tag(version)}`),
+    ...covered.map((version) => `${version}, ${times[version] ? `released ${day(times[version])}` : 'not on npm yet'}. ${REPOSITORY}/releases/tag/${tag(version)}`),
     `${changes.length} changes since ${after ?? 'the start'}.`,
     ...changes.flatMap((change) => [
       '',
@@ -149,7 +150,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(2);
   }
   const times = npmTimes();
-  const { covered, after } = span(asked, Object.keys(times));
+  // A GitHub release stands on a tag, and only a published version has one.
+  const carried = JSON.parse(readFileSync(join(ROOT, 'packages/cli/package.json'), 'utf8')).version;
+  const { covered, after } = span(asked, [...new Set([...Object.keys(times), ...(format ? [] : [carried])])]);
   const logs = changelogs().filter(({ at }) => existsSync(at)).map(({ name, at }) => ({
     name,
     text: readFileSync(at, 'utf8'),

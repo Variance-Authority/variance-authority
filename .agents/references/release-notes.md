@@ -5,7 +5,7 @@ How one published release becomes a page on
 an entry on
 [GitHub releases](https://github.com/Variance-Authority/variance-authority/releases).
 The [`release-writer`](../agents/release-writer.md) agent does it on request,
-after a version is on npm. Nothing in CI runs it and no check waits for it.
+once `main` carries the version. Nothing in CI runs it and no check waits for it.
 
 The two have different readers:
 
@@ -19,8 +19,12 @@ The two have different readers:
 
 A page covers the published versions of one `x.y` line, patches included. A
 version that was never published could not be installed, so its changes belong
-to the next published one. The tool counts them that way. A version that is
-only on `main` has no page.
+to the next published one. The tool counts them that way.
+
+The version `main` carries may have its page before it is on npm: the site
+deploys from the release, so the page goes live with it. Give it the month as
+its date, on the page and in the index, and write the day once it is published.
+If `main` moves to another version first, the page moves to that number.
 
 ```bash
 node tools/release-notes.mjs 0.36             # every change the page is chosen from
@@ -153,8 +157,8 @@ first mention, no link to an ADR, a spec or the journal.
 3. `yarn check tools/releases.check.ts tools/docs-links.check.ts tools/docs-entrypoints.check.ts`.
 4. Open a `docs` pull request. The site shows the page after the next deploy,
    which a release does.
-5. When asked to publish, and after the page is approved, create the GitHub
-   release on the tag that exists, one for each published version:
+5. When asked to publish, the version is on npm and the page is approved,
+   create the GitHub release on the tag that exists, one for each published version:
 
    ```bash
    node tools/release-notes.mjs 0.36.0 --github > notes.md
