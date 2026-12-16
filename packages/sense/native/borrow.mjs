@@ -11,6 +11,8 @@ import { join, relative } from 'node:path';
  * replaces the binary, so one that is still there names the bytes taken.
  */
 export function borrowed(root, into, artifact, identity) {
+  // `worktree-list.ts` is the parser of this list; a build that runs before any
+  // `dist/` exists, and in a release before any install, cannot load it.
   const listed = spawnSync('git', ['worktree', 'list', '--porcelain', '-z'], { cwd: root, encoding: 'utf8' });
   if (listed.status !== 0) return undefined;
 

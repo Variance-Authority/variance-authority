@@ -80,7 +80,7 @@ const current = plain && tree !== undefined && existsSync(join(into, artifact));
 const fresh = current && stamped === identity;
 
 /**
- * `--compiles` answers whether this build would run cargo, as `true` or
+ * `--compiles` answers whether this build would run cargo in CI, as `true` or
  * `false`, and builds nothing. CI asks it before installing the linker: the
  * stamp is this script's, and a binary left on disk by an earlier lookup is
  * not one this build keeps.
@@ -90,24 +90,26 @@ if (process.argv.includes('--compiles')) {
   process.exit(0);
 }
 
-if (fresh) {
+const ci = (process.env['CI'] ?? '') !== '';
+
+/**
+ * End here when a binary stamped `inputs` is in place, or in another worktree.
+ * CI lays its binaries down itself, and has no other worktree to ask.
+ */
+function keep(inputs) {
+  const held = current && stamped === inputs;
+  const from = held || ci || !plain || inputs === undefined ? undefined : borrowed(resolve(here, '../../..'), into, artifact, inputs);
+  if (!held && from === undefined) return;
   if (cli) installCli();
   console.log(
-    `sense: ${artifact} at ${join(into, artifact)} was built from inputs ${identity}, ` +
-      'which is unchanged — not rebuilt',
+    held
+      ? `sense: ${artifact} at ${join(into, artifact)} was built from inputs ${inputs}, which is unchanged — not rebuilt`
+      : `sense: ${artifact} taken from ${from}, which built it from inputs ${inputs}`,
   );
   process.exit(0);
 }
 
-const ci = (process.env['CI'] ?? '') !== '';
-if (plain && !ci && identity !== undefined) {
-  const from = borrowed(resolve(here, '../../..'), into, artifact, identity);
-  if (from !== undefined) {
-    if (cli) installCli();
-    console.log(`sense: ${artifact} taken from ${from}, which built it from inputs ${identity}`);
-    process.exit(0);
-  }
-}
+keep(identity);
 
 /**
  * `cargo`, from `PATH` first and from rustup's own directory second.
@@ -153,14 +155,8 @@ if (!linkable && (asked !== undefined || ci)) {
   );
   process.exit(1);
 }
-if (!linkable && current && stamped === tree) {
-  console.log(
-    `sense: native scanner at ${join(into, 'scan.node')} was built from inputs ${tree} ` +
-      "on this machine's glibc, which is unchanged — not rebuilt",
-  );
-  process.exit(0);
-}
 if (!linkable) {
+  keep(tree);
   console.error(
     `sense: no \`cargo zigbuild\`, so this scanner links against this machine's glibc, not the ${wanted} floor we publish`,
   );
@@ -288,7 +284,7 @@ if (cli) {
   const staging = join(into, `${artifact}.${process.pid}`);
   copyFileSync(compiled, staging);
   renameSync(staging, join(into, artifact));
-  if (plain && identity !== undefined) writeFileSync(stamp, `${identity}\n`);
+  if (plain && pinned && tree !== undefined) writeFileSync(stamp, `${floor === undefined ? tree : identity}\n`);
   if (asked === undefined) installCli();
   console.log(`variance: native CLI at ${join(into, artifact)}`);
   process.exit(0);

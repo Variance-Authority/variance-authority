@@ -92,7 +92,7 @@ mkdirSync(into, { recursive: true });
 const built = new Map();
 for (const cpu of wanted) {
   process.stderr.write(`building ${cpu}\n`);
-  const run = spawnSync(cargo(), ['build', '--release'], {
+  const run = spawnSync(cargo(), ['build', '--release', '--lib'], {
     cwd: join(here, '..', 'native'),
     stdio: ['ignore', 'ignore', 'inherit'],
     env: {
