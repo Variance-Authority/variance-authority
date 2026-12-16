@@ -42,8 +42,9 @@ export interface BreakLayer {
   readonly complete: boolean;
   readonly proven: readonly Case[];
   readonly moreProven: number;
-  readonly missing: readonly MissingCase[];
-  readonly moreMissing: number;
+  /** Follow-up cases, absent for flexible or excluded functions. */
+  readonly missing?: readonly MissingCase[];
+  readonly moreMissing?: number;
 }
 
 export interface ScopeBreak {

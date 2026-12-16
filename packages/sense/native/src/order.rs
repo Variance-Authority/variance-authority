@@ -46,6 +46,11 @@ fn surrogates(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
+/// The position of a string in a slice sorted by code unit.
+pub(crate) fn index_of(sorted: &[String], value: &str) -> Option<usize> {
+    sorted.binary_search_by(|probe| code_unit(probe, value)).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

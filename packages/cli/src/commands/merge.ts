@@ -64,6 +64,13 @@ export interface Shard {
   readonly report: CliRunReport;
 }
 
+/** One shard over an empty store compared nothing, whatever the others restored. */
+function emptyStoreOf(shards: readonly Shard[]): { readonly emptyStore?: boolean } {
+  const said = shards.map(({ report }) => report.emptyStore);
+  if (said.includes(true)) return { emptyStore: true };
+  return said.includes(undefined) ? {} : { emptyStore: false };
+}
+
 export function mergeReports(shards: readonly Shard[]): CliRunReport {
   const [first, ...rest] = shards;
   if (first === undefined) throw new OperatorError('merging needs at least one report');
@@ -96,6 +103,7 @@ export function mergeReports(shards: readonly Shard[]): CliRunReport {
     ...runOf(shards),
     ...withTotals(observationsOf(shards)),
     ...coverageOf(shards),
+    ...emptyStoreOf(shards),
     ...warningsOf(shards, unmergeable(shards)),
     ...ignoresOf(shards),
     ...lexiconOf(shards),

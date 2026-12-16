@@ -105,7 +105,7 @@ export {
 } from './questions-store-files.js';
 export { SOURCE_INDEX_VERSION } from './source-index-format.js';
 
-export { firstParentChanges, firstParentChangesBetween, type CommitChange, type CommitChanges } from './commit-changes.js';
+export { firstParentChanges, firstParentChangesBetween, recentFixes, type CommitChange, type CommitChanges } from './commit-changes.js';
 export { landedChanges, unheldBy, type LandedChanges, type LandedCut, type LandedRegion, type LandedRemoval, type LandedUnpaired } from './landed-changes.js';
 export { DIFF_UNDECORATED, GIT_PLAIN, gitRead } from './git-plain.js';
 export { newFileDiff, newFileShown } from './new-file-diff.js';

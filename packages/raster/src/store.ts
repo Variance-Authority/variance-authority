@@ -309,6 +309,15 @@ export interface RasterStore {
   ): Promise<readonly string[]>;
 
   /**
+   * Whether the store holds a baseline at all, of any subject, engine, renderer
+   * or path template. {@link unplanned} with no keys does not say: it names only
+   * what this engine and this template could have written.
+   *
+   * Optional for the same reason: omitted means *unknown*, never *nothing*.
+   */
+  holdsAny?(): Promise<boolean>;
+
+  /**
    * Images this machine has already painted. See {@link RenderCache}.
    *
    * A property rather than two methods, because it is a different object with a
