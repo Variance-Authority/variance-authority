@@ -2921,7 +2921,7 @@ the run does not tell them apart.
 it can say why they failed:
 
 ```bash
-variance culprit --run <run id or URL> --records 'variance-shard-*' \
+variance culprit --run 1234567890 --records 'variance-shard-*' \
   --setup 'npm ci && npm run build' -- npx vitest run {files}
 ```
 
@@ -2946,7 +2946,7 @@ A run with no record of its tests, such as a Rust one, takes the command whole,
 with neither:
 
 ```bash
-variance culprit --run <run id or URL> -- cargo test --locked parser
+variance culprit --run 1234567890 -- cargo test --locked parser
 ```
 
 The suspects are the commits that landed on the branch after the last green run
