@@ -107,11 +107,13 @@ pub(crate) struct AttributeInputs {
 pub(crate) fn attribute_inputs(root: &str) -> Option<AttributeInputs> {
     let Places { common, named, config, settings, .. } = places(root, false)?;
     let mut files = vec![common.join("info/attributes")];
-    files.extend(named.into_iter().filter(|(key, _)| key == "core.attributesfile").map(|(_, file)| file));
-    files.extend(config.map(|config| config.join("git/attributes")));
-    // Which file beside home Git for Windows reads turns on more than `HOME`, so git is asked.
+    // Which files Git for Windows reads turns on more than `HOME`, so git is asked there. Git before 2.42 cannot say,
+    // which folds the map on every run, so elsewhere the configured file and the one beside home are taken.
     if cfg!(windows) {
         files.extend(attribute_files(root)?.into_iter().filter(|file| !file.is_empty()).map(|file| Path::new(root).join(file)));
+    } else {
+        files.extend(named.into_iter().filter(|(key, _)| key == "core.attributesfile").map(|(_, file)| file));
+        files.extend(config.map(|config| config.join("git/attributes")));
     }
     files.sort();
     files.dedup();
