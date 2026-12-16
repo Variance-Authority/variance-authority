@@ -20,13 +20,13 @@ import type {
   NativeOrientMapPrepared,
   NativeOrientShipped,
 } from './native-orient.js';
-import type { NativeOrientEntrypoint, NativeOrientPackageRoles, NativeOrientRoles } from './native-orient-roles.js';
+import type { NativeOrientEntrypoint, NativeOrientPackageFolders, NativeOrientRoles } from './native-orient-roles.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredEntrypoints } from './test-selection/entrypoints.js';
 import { declaredTsconfig } from './typescript.js';
 
-function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageRoles' | 'checkDeclaredRoles'>(name: Name) {
+function entry<Name extends 'prepareOrientMap' | 'orientMapPage' | 'orientLayers' | 'orientShipped' | 'orientRoles' | 'orientPackageFolders' | 'checkDeclaredRoles'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -120,12 +120,13 @@ export function codeRoles(root: string, ask: RolesAsk, index: string = sourceInd
 }
 
 /**
- * How many files of each package are production, test, support and loose ends,
- * in one read of what {@link codeRoles} reads a directory at a time. Absent
- * where {@link codeRoles} is.
+ * Every package as its folders, at most 120 to a package: how many files of
+ * each are production, test, support and loose ends, and which folders of the
+ * same package it imports from. A folder stands for the files whose nearest
+ * listed folder it is. Absent where {@link codeRoles} is.
  */
-export function packageRoles(root: string, index: string = sourceIndexPath(root)): readonly NativeOrientPackageRoles[] | undefined {
-  return entry('orientPackageRoles')(index) ?? undefined;
+export function packageFolders(root: string, index: string = sourceIndexPath(root)): readonly NativeOrientPackageFolders[] | undefined {
+  return entry('orientPackageFolders')(index) ?? undefined;
 }
 
 /**

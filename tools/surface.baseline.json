@@ -3229,7 +3229,7 @@
         "orientAround": "function",
         "packageLayers": "function",
         "packageOwner": "function",
-        "packageRoles": "function",
+        "packageFolders": "function",
         "packagesAround": "function",
         "parseConventions": "function",
         "parseTiers": "function",

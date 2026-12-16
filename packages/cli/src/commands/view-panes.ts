@@ -29,7 +29,7 @@ export interface Panes {
 /** The panes of `record`, recorded for `suite`, the mainline series `history` and the checkout's `map` where the page carries them. */
 export function panesOf(record: ViewRecord | undefined, suite: string, history?: History, map?: ViewMap): Panes {
   const mapped = map === undefined ? undefined : mapPane(map, record?.coverage?.modules);
-  if (record === undefined) return { tabs: mapped === undefined ? [] : [mapped.tab], detail: (kind, key) => (kind === 'package' ? mapped?.detail(key) : undefined) };
+  if (record === undefined) return { tabs: mapped === undefined ? [] : [mapped.tab], detail: (kind, key) => mapped?.detail(kind, key) };
   const { coverage, cases, before, parts } = record;
   let sections: Sections | undefined;
   const raw = (): Sections => (sections ??= openSections(record.bytes));
@@ -69,8 +69,10 @@ export function panesOf(record: ViewRecord | undefined, suite: string, history?:
     detail: (kind, key) => {
       const row = Number(key);
       switch (kind) {
+        case 'area':
         case 'package':
-          return mapped?.detail(key);
+        case 'folder':
+          return mapped?.detail(kind, key);
         case 'test':
           return coverage?.testDetail(key);
         case 'module':

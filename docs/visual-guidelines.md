@@ -96,10 +96,10 @@ with the active orange path. Blue, purple, cyan and rainbow gradients are
 outside the palette.
 
 One surface carries hues beyond the eight: the Map that `variance view` draws
-colours packages by category, and a category needs a hue of its own. Its
-colours are flat, stand only on a package and its legend, and are never the
+colours its boxes by category, and a category needs a hue of its own. Its
+colours are flat, stand only on a box and its legend, and are never the
 only sign of a category. Orange keeps its meaning there, as the lines of the
-package that is open.
+box that is open.
 
 These eight values are declared twice, and both declarations must keep matching
 this table: as `--color-*` custom properties in the `@theme` block of

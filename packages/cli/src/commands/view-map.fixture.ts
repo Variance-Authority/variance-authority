@@ -38,6 +38,30 @@ export async function mappedWorkspace(more: Readonly<Record<string, string>> = {
   return root;
 }
 
+const FAMILIES = ['ash', 'bay', 'elm', 'fig', 'fir', 'gum', 'ink', 'ivy', 'nut', 'oak', 'rye', 'sea', 'yew'];
+
+/**
+ * More packages than one picture holds: thirteen families of ten, every package
+ * taking all before it in its family, and the last of `sea` taking the last of `ink`.
+ * `@t/kit` gains folders: `view` takes `model`, and `model` takes `deep/down`.
+ */
+export function crowded(): Readonly<Record<string, string>> {
+  const files: Record<string, string> = {
+    'packages/kit/src/model/index.ts': "import { down } from '../deep/down/index.js';\nexport const model = () => down();\n",
+    'packages/kit/src/view/index.ts': "import { model } from '../model/index.js';\nexport const view = () => model();\n",
+    'packages/kit/src/deep/down/index.ts': 'export const down = () => 1;\n',
+  };
+  for (const family of FAMILIES) {
+    for (let at = 0; at < 10; at += 1) {
+      const takes = Array.from({ length: at }, (_, to) => `${family}-${to}`);
+      if (family === 'sea' && at === 9) takes.push('ink-9');
+      files[`packages/${family}-${at}/package.json`] = manifest(`@t/${family}-${at}`, takes.map((name) => `@t/${name}`));
+      files[`packages/${family}-${at}/src/index.ts`] = `${takes.map((name, index) => `import { it as i${index} } from '@t/${name}';\n`).join('')}export const it = () => [${takes.map((_, index) => `i${index}`).join(', ')}];\n`;
+    }
+  }
+  return files;
+}
+
 const region = (ordinal: number, testFiles: readonly string[]) => ({ ordinal, kind: 'function' as const, digest: `b${ordinal}`, name: `f${ordinal}`, path: `f${ordinal}`, startLine: 1, endLine: 1, source: true, testFiles: [...testFiles] });
 const TEST = 'packages/core/src/index.test.ts';
 

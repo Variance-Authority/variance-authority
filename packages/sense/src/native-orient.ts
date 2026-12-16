@@ -9,7 +9,7 @@
  * numbers are made.
  */
 
-import type { NativeOrientEntrypoint, NativeOrientPackageRoles, NativeOrientRoles } from './native-orient-roles.js';
+import type { NativeOrientEntrypoint, NativeOrientPackageFolders, NativeOrientRoles } from './native-orient-roles.js';
 
 /**
  * One name another package takes. Its share is of every use the package
@@ -369,8 +369,8 @@ export interface NativeOrientMaps {
   orientShipped?(index: string): NativeOrientShipped | null;
   /** The roles of the files under `from` kept beside the index at `index`, with the first `limit` loose ends, and the routes of the checkout at `root`; `null` when none are kept. */
   orientRoles?(root: string, index: string, from: string | null, files: readonly string[] | null, limit: number, off: readonly string[] | null): NativeOrientRoles | null;
-  /** Every package's files counted by role, from what is kept beside the index at `index`; `null` when no roles are. */
-  orientPackageRoles?(index: string): readonly NativeOrientPackageRoles[] | null;
+  /** Every package as its folders, files counted by role, from what is kept beside the index at `index`; `null` when no roles are. */
+  orientPackageFolders?(index: string): readonly NativeOrientPackageFolders[] | null;
   /** The declared roles in the index at `index`, checked against the shipped files kept beside it; `null` when either is missing. */
   checkDeclaredRoles?(index: string): Promise<NativeDeclaredRoleCheck | null>;
 }

@@ -224,34 +224,7 @@ pub fn orient_roles(root: String, index: String, from: Option<String>, files: Op
     }))
 }
 
-/// How many files of one package are for what.
-#[napi(object)]
-pub struct OrientPackageRoles {
-    pub package: String,
-    /// One count for each role, in the order `orient_roles` counts them.
-    pub counts: Vec<OrientRoleCount>,
-}
-
-/// Every package's files counted by role, from the state kept beside the index
-/// at `index`, in code-unit order of name: one pass over the kept roles, where
-/// asking `orient_roles` a directory at a time reads the state once for each.
-/// A file no package owns is counted in none.
-/// `undefined` when no map with roles is kept there.
-/// bound: one row per package
-#[napi(catch_unwind)]
-pub fn orient_package_roles(index: String) -> Option<Vec<OrientPackageRoles>> {
-    let (_, state) = crate::orient_map_state::kept(&index)?;
-    let mut counts = vec![[0u32; 4]; state.shown.len()];
-    for (role, &owner) in state.graph.roles.role.iter().zip(&state.graph.owner) {
-        // A file no package owns stands at `NO_OWNER`, past the last row.
-        if let Some(row) = counts.get_mut(owner as usize) {
-            row[*role as usize] += 1;
-        }
-    }
-    Some(state.shown.iter().zip(counts).map(|(named, counts)| OrientPackageRoles { package: named.name.clone(), counts: counted(&counts) }).collect())
-}
-
-fn counted(counts: &[u32; 4]) -> Vec<OrientRoleCount> {
+pub(crate) fn counted(counts: &[u32; 4]) -> Vec<OrientRoleCount> {
     Role::ALL.iter().map(|role| OrientRoleCount { role: role.word().to_owned(), files: counts[*role as usize] }).collect()
 }
 

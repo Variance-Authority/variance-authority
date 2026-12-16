@@ -1,15 +1,32 @@
 // compass: variance-authority.reach.crossings
 /**
- * The checkout's packages as a picture: where each one is placed, and what
- * each colouring says of it. Nothing here draws; `view-map-draw.ts` does.
+ * The checkout as pictures: which boxes each one holds, what each box takes
+ * and where it stands. Nothing here draws; `view-map-draw.ts` does.
  *
- * A package is placed by its dependency layer, never by a simulation, so the
- * same map is the same picture. A line runs down from a package to one it takes;
- * only packages that take each other share a layer, and theirs run beneath it.
+ * One rule picks the boxes: a picture of more than `MOST` packages is drawn
+ * as the areas the code map gathers them into, and each area is a picture by
+ * the same rule. A package is a picture of its folders. A box is placed by its
+ * dependency layer, never by a simulation, so the same map is the same picture.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { Table } from './view-rows.js';
+import { address, gathered, type Table } from './view-rows.js';
+
+/** The most packages one picture holds as packages. */
+export const MOST = 120;
+
+/** One folder of a package: the files whose nearest listed folder it is. */
+export interface MapFolder {
+  /** Its path below the package's directory; empty for the package's own. */
+  readonly folder: string;
+  readonly layer: number;
+  /** The folders of the same package it imports from, by position. */
+  readonly takes: readonly number[];
+  /** How many of its files are for each thing, as `DrawnMap.roles` names them. */
+  readonly counts: readonly number[];
+  /** The folders directly below it that are not listed. */
+  readonly unlisted: number;
+}
 
 /** One package of the code map, as the page carries it. */
 export interface MapPackage {
@@ -20,8 +37,8 @@ export interface MapPackage {
   readonly takes: readonly string[];
   /** The id of the innermost area that lists it, such as `4.1`. */
   readonly area?: string;
-  /** How many of its files are for each thing; absent where the map kept no roles. */
-  readonly roles?: readonly { readonly role: string; readonly files: number }[];
+  /** Absent where the map kept no roles. */
+  readonly folders?: readonly MapFolder[];
 }
 
 /** The code map a page carries, or why it carries none. */
@@ -30,14 +47,16 @@ export type ViewMap =
   | {
       /** Whether the map was made from the source index as it stands. */
       readonly current: boolean;
-      /** The areas of the map's top page, largest first. */
+      /** The areas directly inside every picture drawn, largest first in each. */
       readonly areas: readonly { readonly id: string; readonly name: string }[];
+      /** What a file can be for, in the order every count is in. */
+      readonly roles: readonly string[];
       readonly packages: readonly MapPackage[];
     };
 
 export type DrawnMap = Exclude<ViewMap, { readonly unread: string }>;
 
-/** What the record holds of one package. */
+/** What the record holds of one directory's files. */
 export interface Recorded {
   /** Rows of the Modules table. */
   readonly rows: readonly number[];
@@ -45,181 +64,196 @@ export interface Recorded {
   readonly entered: number;
 }
 
-/** The record's source files gathered by the package whose directory is nearest above each. */
-export function recordedBy(packages: readonly MapPackage[], modules: Table): ReadonlyMap<string, Recorded> {
-  const owners = new Map(packages.map((held) => [held.directory === '.' ? '' : held.directory, held.package]));
+/** `modules`' rows, all or those in `among`, gathered by the directory of `directories` nearest above each file. */
+export function recordedBy(directories: readonly string[], modules: Table, among?: readonly number[]): ReadonlyMap<string, Recorded> {
+  const owners = new Map(directories.map((directory) => [directory === '.' ? '' : directory, directory]));
   const above = new Map<string, string | undefined>();
   const ownerOf = (directory: string): string | undefined => {
     if (above.has(directory)) return above.get(directory);
-    const found = owners.get(directory) ?? (directory === '' ? undefined : ownerOf(directory.slice(0, Math.max(directory.lastIndexOf('/'), 0))));
+    const found = owners.get(directory) ?? (directory === '' ? undefined : ownerOf(parentOf(directory)));
     above.set(directory, found);
     return found;
   };
   const column = (name: string) => modules.columns.find((held) => held.name === name)!;
   const [file, regions, missed] = [column('module'), column('regions'), column('regions no test entered')];
   const held = new Map<string, { rows: number[]; regions: number; entered: number }>();
-  for (let row = 0; row < modules.count; row += 1) {
-    const path = String(file.at(row));
-    const owner = ownerOf(path.slice(0, Math.max(path.lastIndexOf('/'), 0)));
-    if (owner === undefined) continue;
+  const add = (row: number): void => {
+    const owner = ownerOf(parentOf(String(file.at(row))));
+    if (owner === undefined) return;
     let into = held.get(owner);
     if (into === undefined) held.set(owner, (into = { rows: [], regions: 0, entered: 0 }));
     const all = Number(regions.at(row));
     into.rows.push(row);
     into.regions += all;
     into.entered += all - Number(missed.at(row));
-  }
+  };
+  if (among === undefined) for (let row = 0; row < modules.count; row += 1) add(row);
+  else among.forEach(add);
   return held;
 }
 
-export const NODE = { width: 166, height: 32 } as const;
-const GAP = 10;
-const COLUMNS = 8;
-const GUTTER = 70;
-const LINE = NODE.height + GAP;
-const BETWEEN = 34;
-const WIDTH = GUTTER + COLUMNS * (NODE.width + GAP);
+const parentOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
 
-export interface Placed {
-  readonly width: number;
-  readonly height: number;
-  readonly layers: readonly { readonly layer: number; readonly top: number; readonly height: number }[];
-  readonly at: ReadonlyMap<string, { readonly x: number; readonly y: number }>;
+/** One box of a picture. */
+export interface Box {
+  readonly key: string;
+  readonly kind: 'area' | 'package' | 'folder';
+  /** Where a click on it goes. */
+  readonly address: string;
+  readonly name: string;
+  /** A second line, where the name does not say how much it stands for. */
+  readonly note?: string;
+  /** Its layer in the checkout; an area's is the middle one of its packages. */
+  readonly layer: number;
+  /** The row of a picture of packages or folders it stands in, counted from the lowest. */
+  readonly rank: number;
+  readonly area?: string;
+  /** The boxes of the same picture it imports from, and how many imports between packages each stands for. */
+  readonly takes: ReadonlyMap<string, number>;
+  readonly counts?: readonly number[];
+  readonly recorded?: Pick<Recorded, 'regions' | 'entered'>;
+  /** The packages it stands for. */
+  readonly packages: readonly string[];
 }
 
-const areaOrder = (a: string | undefined, b: string | undefined): number => {
-  const [left, right] = [a, b].map((id) => (id === undefined ? [Infinity] : id.split('.').map(Number)));
-  for (let at = 0; at < Math.max(left!.length, right!.length); at += 1) {
-    const [x, y] = [left![at] ?? 0, right![at] ?? 0];
-    if (x !== y) return x < y ? -1 : 1;
-  }
-  return 0;
+export interface Picture {
+  readonly kind: 'areas' | 'packages' | 'folders';
+  readonly label: string;
+  /** Where it is by itself, which is where letting go of a box goes. */
+  readonly address: string;
+  readonly boxes: readonly Box[];
+  /** The areas its boxes are told apart by. */
+  readonly areas: readonly { readonly id: string; readonly name: string }[];
+}
+
+const summed = (lists: readonly (readonly number[])[]): number[] | undefined => (lists.length === 0 ? undefined : lists[0]!.map((_, at) => lists.reduce((sum, held) => sum + held[at]!, 0)));
+/** The files of one package by what they are for. */
+export const countsOf = ({ folders }: MapPackage): number[] | undefined => (folders === undefined ? undefined : summed(folders.map(({ counts }) => counts)));
+const within = (area: string | undefined, id: string): boolean => id === '' || area === id || (area?.startsWith(`${id}.`) ?? false);
+/** The area directly inside `id` that holds `area`; undefined where none does. */
+const childOf = (id: string, area: string | undefined): string | undefined => {
+  if (area === undefined || area === id || !within(area, id)) return undefined;
+  return area.split('.').slice(0, id === '' ? 1 : id.split('.').length + 1).join('.');
 };
 
-/** Every package's place: the highest layer first, a layer wrapped into as many lines as it needs, its areas side by side. */
-export function placed(packages: readonly MapPackage[]): Placed {
-  const byLayer = new Map<number, MapPackage[]>();
-  for (const held of packages) byLayer.set(held.layer, [...(byLayer.get(held.layer) ?? []), held]);
-  const at = new Map<string, { x: number; y: number }>();
-  const layers: { layer: number; top: number; height: number }[] = [];
-  let top = 0;
-  for (const layer of [...byLayer.keys()].sort((a, b) => b - a)) {
-    const row = byLayer.get(layer)!.sort((a, b) => areaOrder(a.area, b.area) || codeUnitOrder(a.package, b.package));
-    row.forEach((held, index) => at.set(held.package, { x: GUTTER + (index % COLUMNS) * (NODE.width + GAP), y: top + Math.floor(index / COLUMNS) * LINE }));
-    const height = Math.ceil(row.length / COLUMNS) * LINE - GAP;
-    layers.push({ layer, top, height });
-    top += height + BETWEEN;
+/** The packages in area `id`, every package for `''`. */
+export const packagesIn = (map: DrawnMap, id: string): readonly MapPackage[] => map.packages.filter(({ area }) => within(area, id));
+
+/** The picture of area `id`, or of the checkout for `''`. */
+export function pictureOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded> | undefined, id = ''): Picture {
+  const held = packagesIn(map, id);
+  const areas = map.areas.filter((area) => childOf(id, area.id) === area.id);
+  const picture = { areas, address: id === '' ? 'map' : address('area', id) };
+  const asAreas = held.length > MOST && areas.length > 0;
+  const boxOf = (one: MapPackage): string => (asAreas ? (childOf(id, one.area) ?? one.package) : one.package);
+  const boxed = new Map(held.map((one) => [one.package, boxOf(one)]));
+  const ranks = asAreas ? undefined : ranked(held);
+  const boxes = [...gathered(held.length, (row) => boxOf(held[row]!))].map(([key, rows]): Box => {
+    const own = rows.map((row) => held[row]!);
+    const area = areas.find((one) => one.id === key);
+    const takes = new Map<string, number>();
+    for (const taken of own.flatMap((one) => one.takes)) {
+      const to = boxed.get(taken);
+      if (to !== undefined && to !== key) takes.set(to, (takes.get(to) ?? 0) + 1);
+    }
+    const layers = own.map(({ layer }) => layer).sort((a, b) => a - b);
+    const layer = layers[(layers.length - 1) >> 1]!;
+    const counts = summed(own.map(countsOf).filter((one) => one !== undefined));
+    const known = own.flatMap((one) => recorded?.get(one.directory) ?? []);
+    const stands = own[0]!;
+    return {
+      key,
+      ...(area === undefined
+        ? { kind: 'package' as const, address: address('package', stands.package), name: stands.package, ...(asAreas ? { note: 'a package in no area' } : {}) }
+        : { kind: 'area' as const, address: address('area', area.id), name: `${area.id} ${area.name}`, note: `${own.length} packages, layers ${layers[0]}–${layers.at(-1)}` }),
+      layer,
+      rank: ranks?.get(key) ?? layer,
+      ...(area === undefined && stands.area === undefined ? {} : { area: area?.id ?? stands.area! }),
+      takes,
+      ...(counts === undefined ? {} : { counts }),
+      ...(known.length === 0 ? {} : { recorded: { regions: known.reduce((sum, one) => sum + one.regions, 0), entered: known.reduce((sum, one) => sum + one.entered, 0) } }),
+      packages: own.map((one) => one.package),
+    };
+  });
+  return { ...picture, kind: asAreas ? 'areas' : 'packages', label: asAreas ? 'areas by the middle layer of their packages' : 'packages by dependency layer', boxes };
+}
+
+/**
+ * Each package's row among `held` alone: one above the highest it takes there,
+ * with packages that take each other on one. For a whole checkout that is its
+ * layer; in one area it closes the rows no package of the area is in.
+ */
+function ranked(held: readonly MapPackage[]): ReadonlyMap<string, number> {
+  const named = new Map(held.map((one) => [one.package, one]));
+  const ranks = new Map<string, number>();
+  const layers = gathered(held.length, (row) => String(held[row]!.layer));
+  for (const layer of [...layers.keys()].map(Number).sort((a, b) => a - b)) {
+    const row = layers.get(String(layer))!.map((at) => held[at]!);
+    for (const one of row) ranks.set(one.package, one.takes.reduce((most, taken) => ((named.get(taken)?.layer ?? layer) < layer ? Math.max(most, ranks.get(taken)! + 1) : most), 1));
+    // Two packages on one layer import each other only in a circle, which stands on one row.
+    for (let moved = true; moved; ) {
+      moved = false;
+      for (const one of row) {
+        for (const taken of one.takes) {
+          if (named.get(taken)?.layer !== layer || ranks.get(taken) === ranks.get(one.package)) continue;
+          const most = Math.max(ranks.get(taken)!, ranks.get(one.package)!);
+          ranks.set(taken, most).set(one.package, most);
+          moved = true;
+        }
+      }
+    }
   }
-  return { width: WIDTH, height: Math.max(top - BETWEEN, 0), layers, at };
+  return ranks;
 }
 
-/** A bucket of a colouring; one without a colour is drawn hollow. */
-export interface Bucket {
-  readonly name: string;
-  readonly colour?: string;
-}
+/** What names a folder of a package in an address. */
+export const folderKey = (held: MapPackage, folder: string): string => `${held.package}#${folder}`;
+/** A folder's directory, as the record spells the paths under it. */
+export const directoryOf = (held: MapPackage, folder: string): string => [held.directory === '.' ? '' : held.directory, folder].filter((part) => part !== '').join('/');
 
-/** One way to colour the packages. */
-export interface Colouring {
-  readonly id: string;
-  /** What the control calls it. */
-  readonly label: string;
-  readonly hint: string;
-  /** Why it cannot be chosen. */
-  readonly absent?: string;
-  readonly buckets: readonly Bucket[];
-  /** The buckets a package is in, by position, with the share of it each holds. */
-  of(held: MapPackage): readonly { readonly bucket: number; readonly share: number }[];
-}
-
-const REST = '#8f8580';
-/** Told apart in this order under the common colour deficiencies; orange is left for what is selected. */
-const AREAS = ['#338ced', '#00a888', '#d28e05', '#e24d8b', '#9887ef'] as const;
-const LAYERS = ['#7a5f24', '#9a7830', '#b7923a', '#d3b160', '#ecd08c'] as const;
-const ENTERED = ['#3f5f48', '#5f8a6d', '#8db59b', '#c4dfcd'] as const;
-const ROLES: Readonly<Record<string, string>> = { production: '#338ced', test: '#d28e05', support: REST, 'loose end': '#e24d8b' };
-const whole = (bucket: number) => [{ bucket, share: 1 }] as const;
-
-function byArea({ areas }: DrawnMap): Colouring {
-  const named = areas.slice(0, AREAS.length);
-  const smaller = areas.length > named.length;
-  const buckets: Bucket[] = [...named.map(({ id, name }, at) => ({ name: `${id} ${name}`, colour: AREAS[at]! })), ...(smaller ? [{ name: 'a smaller area', colour: REST }] : []), { name: 'no area' }];
+/** The picture of one package's folders; undefined where it has fewer than two. */
+export function foldersOf(held: MapPackage, recorded: ReadonlyMap<string, Recorded> | undefined): Picture | undefined {
+  const { folders = [] } = held;
+  if (folders.length < 2) return undefined;
+  const key = (at: number): string => folderKey(held, folders[at]!.folder);
   return {
-    id: 'area',
-    label: 'area',
-    hint: 'packages that import each other, gathered by the code map; the number on a package is its area',
-    buckets,
-    of: ({ area }) => {
-      if (area === undefined) return whole(buckets.length - 1);
-      const at = named.findIndex(({ id }) => id === area.split('.')[0]);
-      return whole(at === -1 ? named.length : at);
-    },
+    kind: 'folders',
+    label: `folders of ${held.package} by the folders they take`,
+    address: address('package', held.package),
+    areas: [],
+    boxes: folders.map((one, at): Box => {
+      const files = one.counts.reduce((sum, count) => sum + count, 0);
+      const known = recorded?.get(directoryOf(held, one.folder));
+      return {
+        key: key(at),
+        kind: 'folder',
+        address: address('folder', key(at)),
+        name: one.folder === '' ? './' : `${one.folder}/`,
+        note: `${files} ${files === 1 ? 'file' : 'files'}${one.unlisted === 0 ? '' : `, ${one.unlisted} ${one.unlisted === 1 ? 'folder' : 'folders'} in it`}`,
+        layer: one.layer,
+        rank: one.layer,
+        takes: new Map(one.takes.map((to) => [key(to), 1])),
+        counts: one.counts,
+        ...(known === undefined ? {} : { recorded: known }),
+        packages: [],
+      };
+    }),
   };
 }
 
-function byLayer({ packages }: DrawnMap): Colouring {
-  const highest = packages.reduce((most, { layer }) => Math.max(most, layer), 1);
-  const steps = Math.min(highest, LAYERS.length);
-  const step = (layer: number) => Math.floor(((layer - 1) * steps) / highest);
-  const range = (at: number): string => {
-    const held = Array.from({ length: highest }, (_, index) => index + 1).filter((layer) => step(layer) === at);
-    return held.length === 1 ? `layer ${held[0]}` : `layers ${held[0]}–${held.at(-1)}`;
-  };
-  // The highest layer is drawn first, so the legend names it first.
-  const buckets = Array.from({ length: steps }, (_, index) => steps - 1 - index).map((at) => ({ name: range(at), colour: LAYERS[steps === 1 ? 2 : Math.round((at * (LAYERS.length - 1)) / (steps - 1))]! }));
-  return { id: 'layer', label: 'layer', hint: 'layer 1 takes no package, and every other is one above the highest it takes; packages that import each other share a layer', buckets, of: ({ layer }) => whole(steps - 1 - step(layer)) };
-}
-
-function byRole({ packages }: DrawnMap): Colouring {
-  const names = Object.keys(ROLES);
-  const kept = packages.some(({ roles }) => roles !== undefined);
-  return {
-    id: 'role',
-    label: 'role of files',
-    hint: 'what a package’s files are for; one that holds several is counted in each',
-    ...(kept ? {} : { absent: 'the code map keeps no roles where git does not list the checkout' }),
-    buckets: [...names.map((name) => ({ name, colour: ROLES[name]! })), { name: 'no counted file' }],
-    of: ({ roles = [] }) => {
-      const files = roles.reduce((sum, held) => sum + held.files, 0);
-      return files === 0 ? whole(names.length) : roles.filter((held) => held.files > 0).map((held) => ({ bucket: names.indexOf(held.role), share: held.files / files }));
-    },
-  };
-}
-
-function byEntered(recorded: ReadonlyMap<string, Recorded> | undefined): Colouring {
-  const buckets = [
-    { name: 'over 75%', colour: ENTERED[3] },
-    { name: '51–75%', colour: ENTERED[2] },
-    { name: '26–50%', colour: ENTERED[1] },
-    { name: 'up to 25%', colour: ENTERED[0] },
-    { name: 'no test entered', colour: REST },
-    { name: 'nothing recorded' },
-  ];
-  return {
-    id: 'entered',
-    label: 'what tests entered',
-    hint: 'the share of a package’s recorded functions, branches and module bodies that a test entered; entered is not checked',
-    ...(recorded === undefined ? { absent: 'nothing is recorded' } : {}),
-    buckets,
-    of: (held) => {
-      const { regions = 0, entered = 0 } = recorded?.get(held.package) ?? {};
-      if (regions === 0) return whole(5);
-      return whole(entered === 0 ? 4 : 4 - Math.ceil((entered / regions) * 4));
-    },
-  };
-}
-
-/** Every colouring of `map`, in the order the control lists them. */
-export function colourings(map: DrawnMap, recorded: ReadonlyMap<string, Recorded> | undefined): readonly Colouring[] {
-  return [byArea(map), byLayer(map), byRole(map), byEntered(recorded)];
-}
-
-/** The scope most packages share, with its slash, or nothing: a node leaves it out of its name. */
-export function sharedScope(packages: readonly MapPackage[]): string {
-  const counts = new Map<string, number>();
-  for (const { package: name } of packages) {
-    const scope = name.startsWith('@') ? name.slice(0, name.indexOf('/') + 1) : '';
-    if (scope !== '') counts.set(scope, (counts.get(scope) ?? 0) + 1);
+/** The areas from the checkout down to the picture that draws `held` as a package. */
+export function trailOf(map: DrawnMap, held: MapPackage): readonly string[] {
+  const trail = [''];
+  while (packagesIn(map, trail.at(-1)!).length > MOST) {
+    const next = childOf(trail.at(-1)!, held.area);
+    if (next === undefined || !map.areas.some(({ id }) => id === next)) break;
+    trail.push(next);
   }
-  return [...counts].sort((a, b) => b[1] - a[1] || codeUnitOrder(a[0], b[0]))[0]?.[0] ?? '';
+  return trail;
+}
+
+/** The scope most packages share, with its slash, or nothing: a box leaves it out of its name. */
+export function sharedScope(names: readonly string[]): string {
+  const scopes = names.filter((name) => name.startsWith('@')).map((name) => name.slice(0, name.indexOf('/') + 1));
+  return [...gathered(scopes.length, (row) => scopes[row]!)].sort((a, b) => b[1].length - a[1].length || codeUnitOrder(a[0], b[0]))[0]?.[0] ?? '';
 }

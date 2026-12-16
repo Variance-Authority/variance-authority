@@ -1,10 +1,11 @@
 // compass: variance-authority.reach.crossings
 /**
- * The map drawn in the page: an SVG of the packages `view-map.ts` placed, the
+ * A picture of the map drawn in the page: an SVG of its boxes, the
  * control that colours them, the legend that counts them and the search.
  */
 
-import { colourings, NODE, placed, sharedScope, type Colouring, type DrawnMap, type MapPackage, type Recorded } from './view-map.js';
+import { colourings, placed, type Colouring } from './view-map-colour.js';
+import { sharedScope, type Box, type DrawnMap, type Picture } from './view-map.js';
 import { address } from './view-rows.js';
 
 /** What the reader chose, kept while they move between addresses. */
@@ -13,7 +14,10 @@ export interface Chosen {
   find: string;
 }
 
-const LONGEST = 22;
+/** How wide a letter of a name is, so a name is cut where its box ends. */
+const LETTER = 6.9;
+/** The most packages a search names under the box that holds them. */
+const NAMED = 12;
 
 const html = (tag: string, className: string, text = ''): HTMLElement => {
   const made = document.createElement(tag);
@@ -29,12 +33,33 @@ function svg(tag: string, attributes: Readonly<Record<string, string | number>>,
   return made;
 }
 
-/** The map, with `selected` and its neighbours lit where one is named. */
-export function mapOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded> | undefined, chosen: Chosen, selected?: string): HTMLElement {
-  const ways = colourings(map, recorded);
-  const { width, height, layers, at } = placed(map.packages);
-  const scope = sharedScope(map.packages);
-  const beside = new Set(map.packages.filter((held) => held.package === selected || held.takes.includes(selected ?? '')).flatMap((held) => (held.package === selected ? [held.package, ...held.takes] : [held.package])));
+/** The way back up from a picture, the checkout first. */
+export function trail(steps: readonly (readonly [name: string, to: string])[]): HTMLElement {
+  const made = html('nav', 'trail');
+  made.setAttribute('aria-label', 'where this is');
+  steps.forEach(([name, to], at) => {
+    const link = html('a', 'go', name) as HTMLAnchorElement;
+    link.href = `#${to}`;
+    made.append(...(at === 0 ? [] : [' › ']), link);
+  });
+  return made;
+}
+
+/** `name` as it fits in a box: a path keeps its end, and every other name its start. */
+const fitted = ({ kind, name }: Box, scope: string, wide: number): string => {
+  const longest = Math.floor((wide - 14) / LETTER);
+  const said = scope !== '' && name.startsWith(scope) ? name.slice(scope.length) : name;
+  if (said.length <= longest) return said;
+  return kind === 'folder' ? `…${said.slice(1 - longest)}` : `${said.slice(0, longest - 1)}…`;
+};
+
+/** `picture`, with the box at `selected` and its neighbours lit where one is named. */
+export function mapOf(picture: Picture, map: DrawnMap, recorded: boolean, chosen: Chosen, selected?: string): HTMLElement {
+  const { boxes } = picture;
+  const ways = colourings(picture, map, recorded);
+  const { width, height, wide, tall, rows, at } = placed(picture);
+  const scope = sharedScope(map.packages.map((held) => held.package));
+  const beside = new Set(boxes.filter(({ key, takes }) => key === selected || takes.has(selected ?? '')).flatMap(({ key, takes }) => (key === selected ? [key, ...takes.keys()] : [key])));
 
   const box = html('section', 'atlas');
   const bar = html('div', 'mapbar');
@@ -44,44 +69,48 @@ export function mapOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded> | u
   control.append(html('span', 'by', 'colour by'));
   const find = html('input', 'find vfilter') as HTMLInputElement;
   find.type = 'search';
-  find.placeholder = 'find a package';
+  find.placeholder = picture.kind === 'folders' ? 'find a folder' : 'find a package';
   find.setAttribute('aria-label', find.placeholder);
   find.value = chosen.find;
   bar.append(control, find);
   const hint = html('p', 'hint');
   const legend = html('ul', 'legend');
+  const found = html('ul', 'found');
 
-  const picture = svg('svg', { class: 'map', viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': 'packages by dependency layer' });
-  for (const { layer, top, height: tall } of layers) {
-    picture.append(svg('rect', { class: 'band', x: 0, y: top - 8, width, height: tall + 16, rx: 5 }), svg('text', { class: 'layer', x: 10, y: top + 20 }, `layer ${layer}`));
+  const drawing = svg('svg', { class: 'map', viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': picture.label });
+  for (const { label, top, height: deep } of rows) {
+    drawing.append(svg('rect', { class: 'band', x: 0, y: top - 8, width, height: deep + 16, rx: 5 }), svg('text', { class: 'layer', x: 10, y: top + 20 }, label));
   }
-  const line = (from: MapPackage, taken: string): string => {
-    const [a, b] = [at.get(from.package)!, at.get(taken)];
-    if (b === undefined) return '';
-    const [x1, y1, x2] = [a.x + NODE.width / 2, a.y + NODE.height, b.x + NODE.width / 2];
+  const line = (from: string, taken: string): string => {
+    const [a, b] = [at.get(from)!, at.get(taken)!];
+    const [x1, y1, x2] = [a.x + wide / 2, a.y + tall, b.x + wide / 2];
     if (b.y < y1) {
-      const under = Math.max(y1, b.y + NODE.height) + 24;
-      return `M${x1} ${y1}C${x1} ${under} ${x2} ${under} ${x2} ${b.y + NODE.height}`;
+      const under = Math.max(y1, b.y + tall) + 24;
+      return `M${x1} ${y1}C${x1} ${under} ${x2} ${under} ${x2} ${b.y + tall}`;
     }
-    const y2 = b.y;
-    const bend = (y2 - y1) / 2;
-    return `M${x1} ${y1}C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`;
+    const bend = (b.y - y1) / 2;
+    return `M${x1} ${y1}C${x1} ${y1 + bend} ${x2} ${b.y - bend} ${x2} ${b.y}`;
   };
-  const lines = (wanted: (from: string, taken: string) => boolean): string => map.packages.flatMap((held) => held.takes.filter((taken) => wanted(held.package, taken)).map((taken) => line(held, taken))).join('');
-  // One path for every line, so a map of thousands of them is still one element.
-  picture.append(svg('path', { class: selected === undefined ? 'takes' : 'takes off', d: lines(() => true) }));
-  const drawn = map.packages.map((held) => {
-    const { x, y } = at.get(held.package)!;
-    const node = svg('a', { class: 'package', href: held.package === selected ? '#map' : `#${address('package', held.package)}`, transform: `translate(${x} ${y})`, 'data-package': held.package });
-    if (held.package === selected) node.setAttribute('aria-current', 'true');
-    const said = scope !== '' && held.package.startsWith(scope) ? held.package.slice(scope.length) : held.package;
+  const edges = boxes.flatMap(({ key, takes }) => [...takes].map(([taken, count]) => ({ key, taken, count })));
+  const most = edges.reduce((high, { count }) => Math.max(high, count), 1);
+  // One path for each of three widths, so a picture of thousands of lines is still a few elements.
+  const lines = (className: string, wanted: (edge: (typeof edges)[number]) => boolean): SVGElement[] =>
+    [1, 2, 3].flatMap((step) => {
+      const drawn = edges.filter((edge) => Math.max(Math.ceil((edge.count / most) * 3), 1) === (most === 1 ? 3 : step) && (most > 1 || step === 1) && wanted(edge));
+      return drawn.length === 0 ? [] : [svg('path', { class: `${className} w${step}`, d: drawn.map(({ key, taken }) => line(key, taken)).join('') })];
+    });
+  drawing.append(...lines(selected === undefined ? 'takes' : 'takes off', () => true));
+  const drawn = boxes.map((held) => {
+    const { x, y } = at.get(held.key)!;
+    const node = svg('a', { class: `box ${held.kind}`, href: `#${held.key === selected ? picture.address : held.address}`, transform: `translate(${x} ${y})`, 'data-key': held.key });
+    if (held.key === selected) node.setAttribute('aria-current', 'true');
     const fill = svg('g', {});
     const title = svg('title', {});
-    node.append(title, svg('rect', { class: 'ground', width: NODE.width, height: NODE.height, rx: 3 }), fill, svg('rect', { class: 'edge', width: NODE.width, height: NODE.height, rx: 3 }), svg('text', { class: 'name', x: 8, y: 18 }, said.length > LONGEST ? `${said.slice(0, LONGEST - 1)}…` : said));
+    node.append(title, svg('rect', { class: 'ground', width: wide, height: tall, rx: 3 }), fill, svg('rect', { class: 'edge', width: wide, height: tall, rx: 3 }), svg('text', { class: 'name', x: 8, y: 18 }, fitted(held, scope, wide)), ...(held.note === undefined ? [] : [svg('text', { class: 'note', x: 8, y: 32 }, held.note)]));
     return { held, node, fill, title };
   });
-  if (selected !== undefined) picture.append(svg('path', { class: 'takes lit', d: lines((from, taken) => from === selected || taken === selected) }));
-  picture.append(...drawn.map(({ node }) => node));
+  if (selected !== undefined) drawing.append(...lines('takes lit', ({ key, taken }) => key === selected || taken === selected));
+  drawing.append(...drawn.map(({ node }) => node));
 
   const colour = (way: Colouring): void => {
     chosen.colour = way.id;
@@ -95,16 +124,16 @@ export function mapOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded> | u
         ...parts.flatMap(({ bucket, share }) => {
           counts[bucket]! += 1;
           const tone = way.buckets[bucket]!.colour;
-          const [from, wide] = [x, share * NODE.width];
-          x += wide;
-          return tone === undefined ? [] : [svg('rect', { x: from, width: wide, height: NODE.height, fill: tone, opacity: 0.22 }), svg('rect', { x: from, y: NODE.height - 5, width: wide, height: 5, fill: tone })];
+          const [from, part] = [x, share * wide];
+          x += part;
+          return tone === undefined ? [] : [svg('rect', { x: from, width: part, height: tall, fill: tone, opacity: 0.22 }), svg('rect', { x: from, y: tall - 5, width: part, height: 5, fill: tone })];
         }),
-        ...(way.id === 'area' && held.area !== undefined ? [svg('text', { class: 'area', x: NODE.width - 6, y: 10 }, held.area)] : []),
+        ...(way.id === 'area' && held.kind === 'package' && held.area !== undefined ? [svg('text', { class: 'area', x: wide - 6, y: 10 }, held.area)] : []),
       );
       const bucket = parts.map((part) => way.buckets[part.bucket]!.name).join(', ');
       node.dataset['bucket'] = bucket;
       node.classList.toggle('hollow', parts.every((part) => way.buckets[part.bucket]!.colour === undefined));
-      title.textContent = `${held.package}\nlayer ${held.layer}, takes ${held.takes.length}\n${way.label}: ${bucket}`;
+      title.textContent = `${held.name}${held.note === undefined ? '' : `\n${held.note}`}\nlayer ${held.layer}, takes ${held.takes.size}\n${way.label}: ${bucket}`;
     }
     legend.replaceChildren(
       ...way.buckets.flatMap(({ name, colour: tone }, index) => {
@@ -130,14 +159,30 @@ export function mapOf(map: DrawnMap, recorded: ReadonlyMap<string, Recorded> | u
   const dim = (): void => {
     chosen.find = find.value;
     const wanted = find.value.trim().toLowerCase();
-    for (const { held, node } of drawn) node.classList.toggle('off', wanted === '' ? selected !== undefined && !beside.has(held.package) : !held.package.toLowerCase().includes(wanted));
+    const matches = (name: string): boolean => name.toLowerCase().includes(wanted);
+    for (const { held, node } of drawn) node.classList.toggle('off', wanted === '' ? selected !== undefined && !beside.has(held.key) : !matches(held.name) && !held.packages.some(matches));
+    // An area holds packages nobody sees, so the ones a search finds in it are named.
+    const inside = wanted === '' ? [] : boxes.filter(({ kind }) => kind === 'area').flatMap(({ packages }) => packages.filter(matches));
+    found.replaceChildren(
+      ...inside.slice(0, NAMED).map((name) => {
+        const [item, link] = [html('li', ''), html('a', 'go', name) as HTMLAnchorElement];
+        link.href = `#${address('package', name)}`;
+        item.append(link);
+        return item;
+      }),
+      ...(inside.length > NAMED ? [html('li', '', `and ${inside.length - NAMED} more`)] : []),
+    );
   };
   find.addEventListener('input', dim);
-  colour(ways.find(({ id, absent }) => id === chosen.colour && absent === undefined) ?? ways[0]!);
+  const first = ways.filter(({ absent }) => absent === undefined);
+  const asked = chosen.colour;
+  colour(first.find(({ id }) => id === asked) ?? first[0]!);
+  // What this picture cannot colour by is still what the reader chose for the next.
+  chosen.colour = asked;
   dim();
   const frame = html('div', 'mapframe');
-  frame.append(picture);
-  box.append(bar, hint, legend, frame);
+  frame.append(drawing);
+  box.append(bar, found, hint, legend, frame);
   return box;
 }
 
@@ -159,6 +204,11 @@ export const MAP_STYLE = `
 .legend b{color:var(--quiet);font-weight:400;font-variant-numeric:tabular-nums}
 .swatch{width:12px;height:12px;border-radius:2px}
 .swatch.hollow{border:1px dashed var(--quiet);box-sizing:border-box}
+.found{display:flex;flex-wrap:wrap;gap:.2rem 1rem;list-style:none;margin:0 0 .6rem;padding:0;font-size:12px}
+.found:empty{display:none}
+.trail{font-size:12px;color:var(--quiet);margin:0 0 .8rem}
+.down{font:inherit;background:none;border:0;border-bottom:1px dotted var(--quiet);color:inherit;cursor:pointer;margin-left:1.2rem;padding:0}
+.trail~h2{scroll-margin-top:3.5rem}
 .mapframe{overflow-x:auto}
 svg.map{display:block;width:100%;min-width:64rem;height:auto;overflow:visible;padding:8px 0;box-sizing:content-box}
 .map .band{fill:var(--panel);opacity:.55}
@@ -167,13 +217,16 @@ svg.map{display:block;width:100%;min-width:64rem;height:auto;overflow:visible;pa
 .map .takes{fill:none;stroke:var(--quiet);stroke-width:1;opacity:.28}
 .map .takes.off{opacity:.07}
 .map .takes.lit{stroke:var(--orange);stroke-width:1.5;opacity:.85}
+.map .takes.w2{stroke-width:2.5}
+.map .takes.w3{stroke-width:5}
 .map .ground{fill:var(--deep)}
 .map .edge{fill:none;stroke:var(--hairline)}
 .map .hollow .edge{stroke:var(--quiet);stroke-dasharray:3 3}
 .map .name{fill:var(--ivory);font-size:10px}
-.map .area{fill:var(--ivory);opacity:.75;font-size:8px;text-anchor:end}
-.map .package{cursor:pointer;outline:none}
-.map .package:hover .edge,.map .package:focus-visible .edge{stroke:var(--ivory);stroke-dasharray:none}
-.map .package[aria-current=true] .edge{stroke:var(--orange);stroke-width:2;stroke-dasharray:none}
-.map .package.off{opacity:.16}
+.map .note{fill:var(--quiet);font-size:8.5px}
+.map text.area{fill:var(--ivory);opacity:.75;font-size:8px;text-anchor:end}
+.map .box{cursor:pointer;outline:none}
+.map .box:hover .edge,.map .box:focus-visible .edge{stroke:var(--ivory);stroke-dasharray:none}
+.map .box[aria-current=true] .edge{stroke:var(--orange);stroke-width:2;stroke-dasharray:none}
+.map .box.off{opacity:.16}
 `;

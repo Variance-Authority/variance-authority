@@ -100,8 +100,21 @@ export interface NativeOrientRoute {
 /** What a counted file is for. */
 export type NativeOrientRole = 'production' | 'test' | 'support' | 'loose end';
 
-/** One package's files counted by role: `OrientPackageRoles` in the addon. */
-export interface NativeOrientPackageRoles {
-  readonly package: string;
+/** One folder of a package, standing for the files no listed folder below it holds: `OrientFolder` in the addon. */
+export interface NativeOrientFolder {
+  /** Its path below the package's directory, `''` for the package's own. */
+  readonly folder: string;
+  /** One above the highest layer among the folders it takes, reading folders that import each other in a circle in their main direction. */
+  readonly layer: number;
+  /** The folders of the same package it imports from, by position. */
+  readonly takes: readonly number[];
   readonly counts: readonly { readonly role: string; readonly files: number }[];
+  /** The folders directly below it, with files, that are not listed. */
+  readonly unlisted: number;
+}
+
+/** One package as its folders: `OrientPackageFolders` in the addon. */
+export interface NativeOrientPackageFolders {
+  readonly package: string;
+  readonly folders: readonly NativeOrientFolder[];
 }

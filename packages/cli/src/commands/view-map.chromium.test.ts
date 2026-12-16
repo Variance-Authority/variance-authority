@@ -17,13 +17,18 @@ const BROWSER_AVAILABLE = ((): boolean => {
   }
 })();
 
-if (!BROWSER_AVAILABLE) console.warn('\npackages/cli view map in a browser: skipped.\n  no browser — npx playwright install chromium\n');
+if (!BROWSER_AVAILABLE) {
+  console.warn(
+    '\npackages/cli view map in a browser: skipped.\n  no browser — npx playwright install chromium\n',
+  );
+}
 
 let browser: Browser;
 let page: Page;
 let bare: Page;
 const requests: string[] = [];
 
+// Each written file is its own document, read as a person opens it from disk: the document is the subject, so no page is shared.
 async function opened(root: string): Promise<Page> {
   const path = (await viewOutput({ command: 'view' }, root)).out.trim();
   const made = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -50,11 +55,11 @@ afterAll(async () => {
 
 const open = async (hash: string): Promise<void> => {
   await page.evaluate((to) => (location.hash = to), hash);
-  await page.locator('svg.map').waitFor();
+  await page.locator('svg.map').first().waitFor();
 };
-const node = (name: string) => page.locator(`svg.map a.package[data-package="${name}"]`);
+const node = (name: string) => page.locator(`svg.map a.package[data-key="${name}"]`);
 /** The packages drawn and not dimmed. */
-const lit = (): Promise<string[]> => page.locator('svg.map a.package:not(.off)').evaluateAll((nodes) => nodes.map((held) => (held as HTMLElement).dataset['package']!).sort());
+const lit = (): Promise<string[]> => page.locator('svg.map a.box:not(.off)').evaluateAll((nodes) => nodes.map((held) => (held as HTMLElement).dataset['key']!).sort());
 const colour = (by: string) => page.locator('.colour button', { hasText: by }).click();
 const legend = (): Promise<string[]> => page.locator('.legend li').allTextContents();
 const bucket = (name: string): Promise<string | null> => node(name).getAttribute('data-bucket');
@@ -62,7 +67,7 @@ const bucket = (name: string): Promise<string | null> => node(name).getAttribute
 describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
   it('draws every package above every package it takes, and a line for each take', async () => {
     await open('#map');
-    const tops = Object.fromEntries(await page.locator('svg.map a.package').evaluateAll((nodes) => nodes.map((held) => [(held as HTMLElement).dataset['package']!, held.getBoundingClientRect()] as const).map(([name, { top, bottom }]) => [name, { top, bottom }] as const)));
+    const tops = Object.fromEntries(await page.locator('svg.map a.package').evaluateAll((nodes) => nodes.map((held) => [(held as HTMLElement).dataset['key']!, held.getBoundingClientRect()] as const).map(([name, { top, bottom }]) => [name, { top, bottom }] as const)));
     expect(Object.keys(tops).sort()).toEqual(['@t/app', '@t/core', '@t/kit', '@t/lone', 'map-fixture']);
     expect(tops['@t/app']!.bottom).toBeLessThan(tops['@t/kit']!.top);
     expect(tops['@t/kit']!.bottom).toBeLessThan(tops['@t/core']!.top);

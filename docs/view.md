@@ -40,19 +40,31 @@ sorts it, the first click largest first.
 
 ## What each tab shows
 
-- **Map**: every package of the checkout, drawn by layer. Layer 1 imports no
+- **Map**: the packages of the checkout, drawn by layer. Layer 1 imports no
   other package, and every other package stands one above the highest it
   imports; packages that import each other share a layer. A line runs from a
-  package to one it imports. Four buttons colour the packages, and a legend
-  counts each colour:
-  - **area**: packages that import each other more than the rest, gathered from
-    the imports. The number on a package is its area.
-  - **layer**: how far up it stands.
+  package to one it imports. A picture holds at most 120 packages where the
+  imports gather them into areas, so the Map has three levels:
+  - **areas**: a checkout of more than 120 packages is drawn as its areas, the
+    groups whose packages import each other more than the rest. An area stands
+    by the middle layer of its packages, and a thicker line is more imports.
+    Open an area for what is inside it, by the same rule.
+  - **packages**: the whole checkout where it has 120 or fewer, or one area.
+  - **folders**: a package opens on its folders, 120 at most, with the imports
+    between them. A folder stands for the files in it that no smaller box holds,
+    and says how many folders in it are not drawn.
+
+  Four buttons colour the boxes, and a legend counts each colour:
+  - **area**: the area a package is in. The number on a package is its area.
+  - **layer**: how far up it stands. Where the folders of a package import each
+    other in a circle, the imports against its main direction are not counted.
   - **role of files**: the share of its files that are production, test, support
     or a loose end, which nothing that runs reaches.
   - **what tests entered**: the share of its recorded regions a test entered. A
-    region a test entered is not a region it checked. A package the open record
+    region a test entered is not a region it checked. A box the open record
     holds nothing of is drawn hollow.
+
+  The search finds a package inside an area, and links it.
 
   Opening a package lights the packages it imports and those that import it, and
   lists both, with its files by role and its recorded files. The Map is drawn
@@ -132,7 +144,10 @@ name in CI.
 - With no record on disk, the page holds the Map alone, and the command names on
   stderr where it looked. It writes no page when `--suite` names the suite with
   no record, or when there is no source index to draw the Map from either.
-- The Map draws packages, not files: a repository of one package is one box.
+- The Map draws no files: a folder's page lists the ones the record holds. A
+  repository of one package is one box, which opens on its folders.
+- An area of more than 120 packages that the imports do not divide further is
+  drawn as all of its packages.
 - The History tab reads every kept record in the window whole, once: the first
   open of a wide window fetches each one and says on stderr how far it has
   got. What it learnt from each commit and each record is kept in the cache,
@@ -146,5 +161,5 @@ Read this to share a link to one row.
 
 The address is the page's position: `#<tab>` opens a tab, such as `#files` or
 `#modules`, and `#<kind>/<name>` opens one row: `#test/<file>`, `#module/<file>`,
-`#case/<id>`, `#package/<name>` or `#section/<name>`, the name percent-encoded. An address that
+`#case/<id>`, `#area/<id>`, `#package/<name>` or `#section/<name>`, the name percent-encoded. An address that
 names nothing the record holds says so.
