@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.js';
 
-/** Which framework file conventions name a route: each on unless `false` says otherwise. */
+/** Which conventions name a route: each on unless `false` says otherwise. */
 
 const BASE = {
   project: 'acme',
@@ -16,8 +16,8 @@ const BASE = {
 const OPTIONS = { baseDir: '/tmp', source: 'variance.config.json' };
 
 describe('the conventions field', () => {
-  it.each([true, false])('takes `next` as %s', (next) => {
-    expect(() => parseConfig({ ...BASE, conventions: { next } }, OPTIONS)).not.toThrow();
+  it.each([true, false])('takes each convention as %s', (read) => {
+    expect(() => parseConfig({ ...BASE, conventions: { next: read, 'react-router': read, 'tanstack-router': read } }, OPTIONS)).not.toThrow();
   });
 
   it.each([

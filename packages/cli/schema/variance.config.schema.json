@@ -235,9 +235,19 @@
           "type": "boolean",
           "default": true,
           "description": "Whether files under `app/` and `pages/` are read as routes by the Next.js file convention, in a package whose manifest depends on `next` or `vinext`."
+        },
+        "react-router": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether the table given to `createBrowserRouter`, `createHashRouter` or `createMemoryRouter` is read as routes, in a package whose manifest depends on `react-router` or `react-router-dom`."
+        },
+        "tanstack-router": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether each `createFileRoute` is read as a route, in a package whose manifest depends on `@tanstack/react-router`."
         }
       },
-      "description": "Which frameworks' file conventions `variance ask orient --roles` names routes by. Read only from the variance.config.json at the repository root."
+      "description": "Which conventions `variance ask orient --roles` names routes by, a framework's files or a router's table. Read only from the variance.config.json at the repository root."
     },
     "typescript": {
       "type": "object",

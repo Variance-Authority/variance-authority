@@ -1,11 +1,11 @@
-/** Which frameworks' file conventions the code map names routes by: the `conventions` key of the root variance.config.json. */
+/** Which conventions the code map names routes by, a framework's files or a router's table: the `conventions` key of the root variance.config.json. */
 
 // compass: variance-authority.reach.relations
 
 import { rootConfig } from './test-selection/cache-layers.js';
 
 /** Each convention the addon reads, by the name the config turns it off by. */
-export const CONVENTIONS = ['next'] as const;
+export const CONVENTIONS = ['next', 'react-router', 'tanstack-router'] as const;
 
 /** A `conventions` value its rules refuse. */
 export class ConventionsError extends Error {
@@ -25,7 +25,7 @@ export function parseConventions(value: unknown, where: string): readonly string
     throw new ConventionsError(where, 'conventions', `must be an object, not ${JSON.stringify(value)}`);
   }
   for (const [name, read] of Object.entries(value)) {
-    if (!CONVENTIONS.some((known) => known === name)) throw new ConventionsError(where, `conventions.${name}`, `is not a file convention read here; the ones read are ${CONVENTIONS.map((known) => `\`${known}\``).join(', ')}`);
+    if (!CONVENTIONS.some((known) => known === name)) throw new ConventionsError(where, `conventions.${name}`, `is not a convention read here; the ones read are ${CONVENTIONS.map((known) => `\`${known}\``).join(', ')}`);
     if (typeof read !== 'boolean') throw new ConventionsError(where, `conventions.${name}`, `must be true or false, not ${JSON.stringify(read)}`);
   }
   return Object.entries(value).filter(([, read]) => read === false).map(([name]) => name);

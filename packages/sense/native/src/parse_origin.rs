@@ -7,6 +7,7 @@
 //! its own checkout, which reads those bytes, and no other.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use sha1::{Digest, Sha1};
@@ -23,6 +24,21 @@ pub(crate) fn names(oid: &Oid, bytes: &[u8]) -> bool {
     hasher.update(format!("blob {}\0", bytes.len()));
     hasher.update(bytes);
     hasher.finalize().as_slice() == oid
+}
+
+/// Check the identity of the bytes being quoted before putting indexed line
+/// numbers beside them. Git names a tracked blob, other records name its text.
+/// A file a sparse checkout leaves out of the disk is its committed blob.
+pub(crate) fn checked_source(root: &str, file: &str, digest: Option<&str>) -> Result<String, String> {
+    let root = Path::new(root);
+    let bytes = crate::git_store::LeftOutLazily::new(root).bytes(&root.join(file))
+        .map_err(|why| format!("Cannot read {file}: {why}. No source lines shown."))?;
+    let text = String::from_utf8(bytes).map_err(|why| format!("Cannot read {file}: {why}. No source lines shown."))?;
+    let matches = digest.is_some_and(|digest| match digest.strip_prefix("git:") {
+        Some(hex) => git::parse_oid(hex.as_bytes()).is_some_and(|oid| names(&oid, text.as_bytes())),
+        None => crate::digest::of_string(&text) == digest,
+    });
+    if matches { Ok(text) } else { Err(format!("The current text of {file} could not be matched to the source index. Run `variance index` before reading its use lines.")) }
 }
 
 /// By parse key, whether every read one tree made under it was of the blob it
