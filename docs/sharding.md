@@ -405,14 +405,32 @@ started by [`runNodeTest`](node-test.md):
 1. A file that failed on the last run goes first, under Vitest and Jest, which
    remember it. Playwright and `node:test` report nothing about the last run.
 2. A file the record has no time for goes next.
-3. When [the run selects by a change](#start-only-what-the-change-needs), the
-   files fewest imports away from the change go next, so a test the change
-   breaks fails early. A far, slow file goes ahead of them whenever leaving it
-   for later would finish the run over 2% later.
-4. The rest go longest first, and so does a run that selects nothing.
+3. A test file at most one import from the change goes next, then one two
+   imports away, so a test the change breaks fails early.
+4. Every other file follows.
+
+Inside each of the last three groups the longest goes first. The slow files far
+from the change therefore start in the middle of the run, and the short ones
+left for the end keep the workers finishing together. Every run is ordered this
+way, whether it runs a selection or the whole suite.
+
+The change is what differs from the commit the times were recorded at, and the
+distance comes from [the source index](source-index.md), so run `variance index`
+before the tests in a CI job. Without an index, or when the clone does not hold
+that commit, as a shallow one may not, no distance is known and the longest file
+goes first. Reading the distances took 35 to 80 ms for this repository's 1,644
+test files.
+
+In a model of this repository's last 60 merges, four shards of four workers
+finish a unit test file one import from the change after 3 s on average, where
+longest first finishes it after 76 s, and the slowest shard ends at 106 s either
+way. A suite whose slowest file takes much of a shard pays for the early signal:
+the integration suite's slowest shard ends at 130 s instead of 123 s.
 
 The run prints the order it took once, on stderr, with the record the times came
-from: `files start nearest the change first, by the times recorded at <commit>`.
+from: `files start one import from the change first, then two, then the rest,
+longest first in each, by the times recorded at <commit>`, or `files start
+longest first, …` when no file is near or no distance is known.
 
 With no recorded times, the runner's own order stands, and the line says why.
 The runner's order also stands, with no line, when your configuration names its

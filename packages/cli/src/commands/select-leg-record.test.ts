@@ -77,21 +77,6 @@ describe('a leg read from a real record and a real graph', () => {
     expect(end.left).toEqual([MID, NEAR]);
   });
 
-  it('hands a seam that orders its run the hops of every test it selected, and measures none unasked', async () => {
-    const { root, head } = checkout();
-    await writeTestCoverage(testCoverageFile(root), snapshot(head));
-    writeFileSync(join(root, 'src/widget.ts'), WIDGET.replace("return 'a';", "return 'z';"));
-    process.chdir(root);
-    await indexOutput({ cwd: root });
-
-    const { hops, skip, reading } = await selectSuite({ root, hops: true });
-
-    expect([...skip]).toEqual([IDLE]);
-    expect([...hops!].sort()).toEqual([[FAR, 3], [MID, 2], [NEAR, 1]]);
-    expect(reading.distances).toBeUndefined();
-    expect(await selectSuite({ root })).not.toHaveProperty('hops');
-  });
-
   it('carries `--at-distance` from the command line to the leg it cuts', async () => {
     const { root, head } = checkout();
     // The command line answers from the working directory, which the system

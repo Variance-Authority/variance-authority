@@ -17,6 +17,7 @@ import { recordFileFor } from './record-location.js';
 import { repositoryRoot } from './repository-root.js';
 import { startRecording, type RecordingOptions } from './runner.js';
 import { runOrder } from './run-order.js';
+import { changeHops } from './change-hops.js';
 import { askedSelection, orderingTimes } from './selection-environment.js';
 import { kept, selectedLines, type SuiteSelection } from './suite-selection.js';
 
@@ -33,7 +34,7 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
   const root = repositoryRoot(resolve(options.root ?? '.'));
   const say = (line: string): void => void process.stderr.write(`${line}\n`);
   const request = { root, ...(options.suite === undefined ? {} : { suite: options.suite }) };
-  const asked = askedSelection(handed, () => recordFileFor(root, process.cwd(), options), { ...request, hops: true }, process.env, say);
+  const asked = askedSelection(handed, () => recordFileFor(root, process.cwd(), options), request, process.env, say);
   const all = files.map((file) => resolve(file));
   // A kept file runs whole: a selection that names cases would read as having been honoured.
   const selection = await asked?.();
@@ -47,11 +48,11 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
 
   // One `run()` per file: a case is declared from the wrapper, so Node names the wrapper as the file of a failing case, and only the stream that holds one file can say whose it was.
   const failed = new Set<string>();
-  const workers = Math.min(availableParallelism(), running.length);
   const queue = [...running];
   if (running.length > 1) {
     const times = await orderingTimes(recordFileFor(root, process.cwd(), options), { ...request, byFile: options.coverageFile !== undefined })();
-    const { order, line } = runOrder(running.map(name), { times, workers, ...(selection?.hops === undefined ? {} : { hops: selection.hops }) });
+    const hops = await changeHops(root, times);
+    const { order, line } = runOrder(running.map(name), { times, ...(hops === undefined ? {} : { hops }) });
     say(line);
     if (order !== undefined) queue.splice(0, queue.length, ...order.map((at) => running[at]!));
   }
@@ -72,7 +73,7 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
       for await (const _event of stream) void _event;
     }
   };
-  await Promise.all(Array.from({ length: workers }, worker));
+  await Promise.all(Array.from({ length: Math.min(availableParallelism(), running.length) }, worker));
 
   await recording.finish(running.map((file) => ({ file, complete: !failed.has(file) })));
   return { passed: failed.size === 0 };

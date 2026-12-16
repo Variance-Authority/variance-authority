@@ -36,8 +36,6 @@ interface Handed {
   readonly unfound: () => boolean;
   /** What every project's filter left a shard to place (`placed`), by absolute path; `undefined` when it places what it runs. */
   readonly placing: () => readonly string[] | undefined;
-  /** How far each file the selection measured is from the change, once the filter has read it. */
-  readonly hops: () => Promise<SuiteSelection['hops']>;
 }
 
 type Filtered = { readonly filtered: ReadonlyArray<string | { readonly test: string }> };
@@ -118,7 +116,7 @@ export function selectingFilter(
     }
     return { filtered };
   };
-  (globalThis as { [HANDED]?: Handed })[HANDED] = { filter, unfound: () => seen === 0 && !passes, placing: () => placing, hops: async () => (await read)?.hops };
+  (globalThis as { [HANDED]?: Handed })[HANDED] = { filter, unfound: () => seen === 0 && !passes, placing: () => placing };
   return { filter: SELECTION_FILTER, passWithNoTests: !replaced || config.passWithNoTests === true };
 }
 
@@ -129,11 +127,6 @@ export function selectingFilter(
  */
 export function placingPaths(): readonly string[] | undefined {
   return (globalThis as { [HANDED]?: Handed })[HANDED]?.placing();
-}
-
-/** Import hops from the change to the files the selection kept, for the sequencer to order them by; `undefined` when none were measured. */
-export async function selectedHops(): Promise<SuiteSelection['hops']> {
-  return (globalThis as { [HANDED]?: Handed })[HANDED]?.hops();
 }
 
 /** What Jest's frozen global configuration says about a run with no file to run. */

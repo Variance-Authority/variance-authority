@@ -34,11 +34,12 @@ import { mergedTransform } from './jest-preset.js';
 import { SELECTION_RUNTIME, selecting } from './jest-runtime-config.js';
 import { placingSequencer } from './jest-placing.js';
 import { projectNamed } from './jest-projects.js';
-import { placingPaths, selectedHops, selectingFilter } from './jest-selection.js';
+import { placingPaths, selectingFilter } from './jest-selection.js';
 import { handedRecord, recordFileFor } from './record-location.js';
 import { recordsAlone } from './mainline-layer.js';
 import { repositoryRoot } from './repository-root.js';
 import { askedSelection, landingTimes, orderingTimes } from './selection-environment.js';
+import { changeHops } from './change-hops.js';
 import type { SuiteSelection } from './suite-selection.js';
 
 export interface JestTestSelectionOptions {
@@ -360,9 +361,8 @@ export function withTestSelection(
   // made with before anything asks for the selection.
   let alone = false;
   const request = { root, from: rootDir, ...(options.suite === undefined ? {} : { suite: options.suite }) };
-  const measured = { ...request, ...(config.testSequencer === undefined ? { hops: true } : {}) };
-  const own = askedSelection(options.selection, () => coverageFile, measured);
-  const handed = askedSelection(options.selection, () => coverageFile, { ...measured, beneath: true });
+  const own = askedSelection(options.selection, () => coverageFile, request);
+  const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
   const selection = own && handed && (() => (alone ? handed : own)());
   const asked = { ...request, byFile: options.coverageFile !== undefined };
   const times = () => landingTimes(coverageFile, { ...asked, ...(alone ? { beneath: true } : {}) })();
@@ -372,8 +372,8 @@ export function withTestSelection(
     rootDir: config.rootDir ?? rootDir,
     ...(projects === undefined ? {} : { projects }),
     ...placingSequencer(config, {
-      root, rootDir, times, ordering: orderingTimes(coverageFile, asked),
-      ...(selection === undefined ? {} : { placing: placingPaths, hops: selectedHops }),
+      root, rootDir, times, ordering: orderingTimes(coverageFile, asked), hops: (read) => changeHops(root, read),
+      ...(selection === undefined ? {} : { placing: placingPaths }),
       sharded: (asked) => { alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
     }),
     ...(selection === undefined ? {} : selectingFilter(config, {

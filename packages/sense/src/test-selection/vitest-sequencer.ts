@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { cutOf, type CaseCut } from './case-cut.js';
+import type { ChangeHops } from './change-hops.js';
 import { projectPath } from './instrumented-modules.js';
 import { shardOf, type ShardAsked } from './shard-placement.js';
 import { projectsOrdered, type OrderedSpec, type ResultCache } from './vitest-order.js';
@@ -87,6 +88,8 @@ export interface SelectingOptions {
   readonly times?: () => Promise<SuiteTimes>;
   /** The times a run that takes no shard orders its files by, read once; absent, Vitest's order stands. */
   readonly ordering?: () => Promise<SuiteTimes>;
+  /** How far each file is from what changed since the times it is ordered by were recorded, read once. */
+  readonly hops?: (times: SuiteTimes) => Promise<ChangeHops | undefined>;
   /**
    * Told, as each sequencer is made, whether the run asked for `--shard`, as
    * the runner resolved it: the sequencer is made under any reporter, and a
@@ -120,6 +123,7 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
   const say = options.say ?? ((line: string) => process.stderr.write(`${line}\n`));
   let asked: Promise<SuiteSelection> | undefined;
   let timed: Promise<SuiteTimes> | undefined;
+  let near: Promise<ChangeHops | undefined> | undefined;
   let said = false;
   let told = false;
   let toldOrder = false;
@@ -200,9 +204,10 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
       if (theirs || files.length < 2) return files;
       timed ??= options.ordering?.();
       if (timed === undefined) return files;
-      const hops = (await asked)?.hops;
+      const times = await timed;
+      const hops = await (near ??= options.hops?.(times));
       const ordered = projectsOrdered(files, (file) => projectPath(options.root, moduleOf(file)), this.#ctx, {
-        times: await timed, ...(hops === undefined ? {} : { hops }),
+        times, ...(hops === undefined ? {} : { hops }),
       });
       if (!toldOrder && ordered.line !== undefined) say(ordered.line);
       toldOrder = true;

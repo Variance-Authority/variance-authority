@@ -80,9 +80,10 @@ shard that needs it. Each shard prints one stderr line before its first test:
 refuses a sharded Playwright run, before any test starts, on Playwright older
 than 1.62, or when `--reporter` leaves out
 `@variance-authority/playwright-test/reporter`. The same three runners, sharded
-or not, and `runNodeTest` start files nearest the change first while that costs the run under 2%,
-and longest recorded first otherwise, unless the project names its own sequencer.
-One stderr line says which: `files start … first, by the times recorded at
+or not, selecting or not, and `runNodeTest` start files at most one import from the change first, then those
+two imports away, then the rest, longest recorded first in each, unless the project names its own sequencer.
+The distances come from the source index, so run `variance index` first; without it files start longest first.
+One stderr line says which: `files start …, by the times recorded at
 <commit>`, or `files start in the runner's own order` with the reason.
 
 To combine records written by `withTestSelection` into the one record an

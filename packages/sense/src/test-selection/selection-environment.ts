@@ -43,8 +43,6 @@ export interface SelectionRequest {
    * every shard and wave select and place from the same record.
    */
   readonly beneath?: boolean;
-  /** Measure the hops from the change to each file that runs, for a seam that orders them (`run-order.ts`). */
-  readonly hops?: boolean;
 }
 
 /** What `@variance-authority/cli` is asked for; its own types stay on its side of the cycle. */
@@ -54,8 +52,6 @@ interface Selector {
     readonly since?: string;
     readonly suite?: string;
     readonly atDistance?: { readonly from: number; readonly to: number; readonly by?: 'environment' };
-    /** Ignored by a cli older than ordering a run, which names no hops, and the run starts its longest files first. */
-    readonly hops?: boolean;
     /** Absent from a cli older than placing a shard's waves as one. */
     readonly placeAtDistance?: { readonly from: number; readonly to: number };
     readonly grain?: 'case';
@@ -131,7 +127,6 @@ export function selectionFrom(
     const { selectSuite } = await selector(request.from ?? request.root);
     return selectSuite({
       root: request.root,
-      ...(request.hops === true ? { hops: true } : {}),
       ...(since === '' ? {} : { since }),
       ...(request.suite === undefined ? {} : { suite: request.suite }),
       ...(leg === undefined ? {} : { atDistance: { ...leg, by: 'environment' } }),

@@ -170,7 +170,7 @@ export function selectingFiles(
   const root = repositoryRoot(start);
   const suite = recording.suite === undefined ? {} : { suite: recording.suite };
   // Noted against the record the reporter folds into, which names it as the record this run started from.
-  const asked = askedSelection(handed, () => recordFileFor(root, start, recording), { root, from: start, hops: true, ...suite }, env, say);
+  const asked = askedSelection(handed, () => recordFileFor(root, start, recording), { root, from: start, ...suite }, env, say);
   if (asked === undefined) return undefined;
   const flag = (name: string) => argv.some((argument) => argument === name || argument.startsWith(`${name}=`));
   if (env['PWTEST_WATCH'] !== undefined || flag('--ui') || flag('--ui-port') || flag('--ui-host')) {

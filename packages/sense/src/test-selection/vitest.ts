@@ -20,6 +20,7 @@ import { recordsAlone } from './mainline-layer.js';
 import { testFilesAt } from './test-files.js';
 import { selectionReporter } from './vitest-reporter.js';
 import { repositoryRoot } from './repository-root.js';
+import { changeHops } from './change-hops.js';
 import type { SuiteSelection } from './suite-selection.js';
 import { askedSelection, landingTimes, orderingTimes } from './selection-environment.js';
 import { readCommandLine, seedInBanner, selectingSequencer, type SequencerClass } from './vitest-sequencer.js';
@@ -184,10 +185,7 @@ export function withTestSelection(
   // A shard handed a read reads it, beneath what it or its earlier wave ran.
   // Whether the run is one is Vitest's resolved `shard`, which the sequencer is
   // made with before anything asks for the selection.
-  const request = {
-    root, from: configRoot, ...(options.suite === undefined ? {} : { suite: options.suite }),
-    ...(config.test?.sequence?.sequencer === undefined ? { hops: true } : {}),
-  };
+  const request = { root, from: configRoot, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   const own = askedSelection(options.selection, () => coverageFile, request);
   const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
   const selection = own && handed && (() => (run.alone ? handed : own)());
@@ -308,7 +306,7 @@ function selecting(
   const asked = { root, from: configRoot, ...suite, byFile: options.coverageFile !== undefined };
   const times = () => landingTimes(coverageFile, { ...asked, ...(run.alone ? { beneath: true } : {}) })();
   const sequencer = selectingSequencer(own, {
-    root, configRoot, ...(selection === undefined ? {} : { selection }), times, ordering: orderingTimes(coverageFile, asked), shuffle: sequence?.shuffle,
+    root, configRoot, ...(selection === undefined ? {} : { selection }), times, ordering: orderingTimes(coverageFile, asked), hops: (times) => changeHops(root, times), shuffle: sequence?.shuffle,
     sharded: (asked) => { run.alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
     // A run that records nothing installs no case runner to read a cut, so it writes none.
     ...(options.record === false ? {} : { cut: (cases: CaseCut) => {

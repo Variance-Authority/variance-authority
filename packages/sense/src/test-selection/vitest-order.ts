@@ -11,14 +11,12 @@
 
 // compass: variance-authority.reach
 
-import { availableParallelism } from 'node:os';
 import { relative } from 'node:path';
 import { lineOf, runOrder, type OrderAsked, type RunOrder } from './run-order.js';
 
 /** The part of a Vitest project that places its files among the others'. */
 interface Project {
   readonly name?: string;
-  readonly config?: { readonly maxWorkers?: number };
 }
 
 export interface OrderedSpec {
@@ -37,7 +35,7 @@ export interface ResultCache {
 }
 
 export interface OrderContext {
-  readonly config: { readonly root?: string; readonly maxWorkers?: number };
+  readonly config: { readonly root?: string };
   readonly cache?: ResultCache;
 }
 
@@ -60,7 +58,6 @@ export function projectsOrdered<T extends OrderedSpec>(
     const stretch = files.slice(from, to);
     const given = runOrder(stretch.map(name), {
       ...asked,
-      workers: project?.config?.maxWorkers ?? ctx.config.maxWorkers ?? availableParallelism(),
       failed: (at) => failedLast(stretch[at]!, ctx),
     });
     said.push(given);

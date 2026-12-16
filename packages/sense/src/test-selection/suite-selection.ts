@@ -49,12 +49,6 @@ export interface SuiteSelection {
    * the run named them. Absent, a shard places the files this selection keeps.
    */
   readonly placing?: Pick<SuiteSelection, 'skip' | 'only'>;
-  /**
-   * Import hops from the change to each test file it reaches, by which a seam
-   * starts the nearest first (`run-order.ts`). A file not here was placed at no
-   * distance. Absent when none were measured on the checkout's own graph.
-   */
-  readonly hops?: ReadonlyMap<string, number>;
   /** What a person reads after the count. Never parsed. */
   readonly notes: readonly string[];
 }

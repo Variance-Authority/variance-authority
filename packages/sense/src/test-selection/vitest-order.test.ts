@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { SuiteSelection, SuiteTimes } from './suite-selection.js';
+import type { SuiteTimes } from './suite-selection.js';
 import { projectsOrdered } from './vitest-order.js';
 import { selectingSequencer, type SelectingOptions, type SequencerContext } from './vitest-sequencer.js';
 
@@ -10,7 +10,6 @@ const unit = project('unit');
 const spec = (file: string, of = unit) => ({ moduleId: resolve(root, file), project: of });
 const names = (specs: readonly { moduleId: string }[]) => specs.map((one) => one.moduleId.slice(root.length + 1));
 const held = (files: Record<string, number>): SuiteTimes => ({ recording: 'coverage.bin', times: new Map(Object.entries(files)) });
-const selection = (hops: Record<string, number>): SuiteSelection => ({ whole: new Set(), skip: new Set(), notes: [], hops: new Map(Object.entries(hops)) });
 
 /** Vitest's context, with the results its own cache holds from the last run. */
 const context = (failed: readonly string[] = [], config: object = {}): SequencerContext => ({
@@ -34,13 +33,13 @@ describe('the order Vitest is handed the files it runs', () => {
       .toEqual(['b.test.ts', 'c.test.ts', 'a.test.ts']);
   });
 
-  it('is nearest the change first on one worker, where no order finishes sooner', async () => {
+  it('is nearest the change first, read from the times the files are ordered by', async () => {
     const files = [spec('a.test.ts'), spec('b.test.ts'), spec('c.test.ts')];
 
     expect(await sorted(files, {
-      selection: async () => selection({ 'a.test.ts': 0, 'b.test.ts': 4, 'c.test.ts': 1 }),
+      hops: async (times) => ('unread' in times ? undefined : (file) => ({ 'a.test.ts': 0, 'b.test.ts': 4, 'c.test.ts': 1 })[file]),
       ordering: async () => held({ 'a.test.ts': 10, 'b.test.ts': 300, 'c.test.ts': 90 }),
-    })).toEqual(['a.test.ts', 'c.test.ts', 'b.test.ts']);
+    })).toEqual(['c.test.ts', 'a.test.ts', 'b.test.ts']);
   });
 
   it('puts a file that failed last time ahead of both', async () => {

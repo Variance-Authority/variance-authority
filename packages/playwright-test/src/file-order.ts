@@ -20,13 +20,12 @@
 // compass: variance-authority.reach
 
 import type { Suite } from '@playwright/test/reporter';
-import { lineOf, runOrder, type RunOrder, type SuiteSelection, type SuiteTimes } from '@variance-authority/sense/test-selection';
+import { lineOf, runOrder, type ChangeHops, type RunOrder, type SuiteTimes } from '@variance-authority/sense/test-selection';
 import { fileOf } from './test-coordinate.js';
 
 export interface FileOrder {
   readonly times: () => Promise<SuiteTimes>;
-  readonly workers: number;
-  readonly hops?: SuiteSelection['hops'];
+  readonly hops: (times: SuiteTimes) => Promise<ChangeHops | undefined>;
   readonly say: (line: string) => void;
 }
 
@@ -34,14 +33,15 @@ export interface FileOrder {
 export async function orderFiles(
   running: ReadonlyMap<Suite, readonly Suite[]>,
   root: string,
-  { times, workers, hops, say }: FileOrder,
+  { times, hops, say }: FileOrder,
 ): Promise<void> {
   if (![...running.values()].some((files) => files.length > 1)) return;
   const read = await times();
+  const near = await hops(read);
   const said: RunOrder[] = [];
   for (const [project, files] of running) {
     if (files.length === 0) continue;
-    const given = runOrder(files.map((file) => fileOf(root, file)), { times: read, workers, ...(hops === undefined ? {} : { hops }) });
+    const given = runOrder(files.map((file) => fileOf(root, file)), { times: read, ...(near === undefined ? {} : { hops: near }) });
     said.push(given);
     if (given.order === undefined) continue;
     const rank = new Map(given.order.map((at, place) => [files[at], place]));

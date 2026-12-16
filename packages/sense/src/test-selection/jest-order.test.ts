@@ -3,15 +3,13 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import filter from './jest-filter.cjs';
 import { placingSequencer, type PlacingOptions } from './jest-placing.js';
-import { selectedHops, selectingFilter } from './jest-selection.js';
 import Sequencer from './jest-sequencer.cjs';
 
 const root = resolve('/checkout');
 /** A directory that resolves the Jest this repository tests against. */
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
-const HANDED = Symbol.for('variance-authority:jest-selection');
+const HANDED = Symbol.for('variance-authority:jest-sequencer');
 const files = ['a.test.ts', 'b.test.ts', 'c.test.ts'];
 const held = async () => ({ recording: 'coverage.bin', times: new Map([['a.test.ts', 10], ['b.test.ts', 300], ['c.test.ts', 90]]) });
 const unread = async (): Promise<never> => { throw new Error('read'); };
@@ -40,13 +38,11 @@ describe('the order Jest is handed the files it runs', () => {
     expect(await sorted()).toEqual(['b.test.ts', 'c.test.ts', 'a.test.ts']);
   });
 
-  it('is nearest the change first on one worker, where no order finishes sooner', async () => {
+  it('is nearest the change first, read from the times the files are ordered by', async () => {
     const hops = new Map([['a.test.ts', 0], ['b.test.ts', 4], ['c.test.ts', 1]]);
-    selectingFilter({}, { root, rootDir, selection: async () => ({ whole: new Set(), skip: new Set(), notes: [], hops }), argv: ['jest'], say: () => {} });
-    configured({ ordering: held, hops: selectedHops });
-    await filter(files.map((file) => resolve(root, file)));
+    configured({ ordering: held, hops: async (times) => ('unread' in times ? undefined : (file) => hops.get(file)) });
 
-    expect(await sorted()).toEqual(['a.test.ts', 'c.test.ts', 'b.test.ts']);
+    expect(await sorted()).toEqual(['c.test.ts', 'a.test.ts', 'b.test.ts']);
   });
 
   it('puts a file that failed last time ahead of both', async () => {

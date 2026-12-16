@@ -2,26 +2,21 @@
  * The order a run starts its test files in: one rule for Vitest, Jest,
  * Playwright and `node:test`. Rstest has no sequencer to say it to.
  *
- * The times are of an earlier run on some other machine, so the finish is an
- * estimate; a wrong one costs time and never a test.
+ * The times are of an earlier run on some other machine and the distances of the
+ * source index held: either being wrong costs time and never a test.
  */
 
 // compass: variance-authority.reach
 
-import { codeUnitOrder } from '@variance-authority/core/segment';
 import { longestFirst, priced } from '@variance-authority/core/shard';
+import type { ChangeHops } from './change-hops.js';
 import { recordedAt, untimedWhy } from './shard-placement.js';
 import type { SuiteTimes } from './suite-selection.js';
 
-/** How much later than longest first a run may finish for a nearer file to go sooner. */
-const SLACK = 0.02;
-
 export interface OrderAsked {
   readonly times: SuiteTimes;
-  /** Import hops from the change to each file that has them (`SuiteSelection.hops`). */
-  readonly hops?: ReadonlyMap<string, number>;
-  /** How many files the runner runs at once. */
-  readonly workers: number;
+  /** Imports between each file and the change (`change-hops.ts`); absent, the files start in order of time alone. */
+  readonly hops?: ChangeHops;
   /** Whether the runner remembers the file at this position failing. */
   readonly failed?: (at: number) => boolean;
 }
@@ -37,10 +32,10 @@ export interface RunOrder {
 /**
  * The positions of `files` in the order to start them, or none when the record
  * times none of them. A failed file goes first, then one the record does not
- * time, priced at the median. Then the nearest to the change, quickest first,
- * while the run still finishes within {@link SLACK} of longest first; the
- * longest otherwise. One worker finishes at the same time under any order, so
- * there the nearest always goes next.
+ * time. Then three tiers, each longest first: what is at most one import from
+ * the change, what is two away, and every other file. The near tiers fail
+ * early, and the slow files of the last start in the middle of the run, so the
+ * short ones are what its tail is made of.
  */
 export function runOrder(files: readonly string[], asked: OrderAsked): RunOrder {
   const recorded = asked.times;
@@ -49,7 +44,7 @@ export function runOrder(files: readonly string[], asked: OrderAsked): RunOrder 
     return { line: `variance-authority: files start in the runner's own order; ${untimedWhy(recorded)}` };
   }
   const { times } = recorded;
-  const line = (first: string) => `variance-authority: files start ${first} first, by the times recorded at ${recordedAt(recorded)}`;
+  const line = (said: string) => `variance-authority: files start ${said}, by the times recorded at ${recordedAt(recorded)}`;
 
   const longest = longestFirst(files, cost);
   const failed = longest.filter((at) => asked.failed?.(at) === true);
@@ -57,84 +52,23 @@ export function runOrder(files: readonly string[], asked: OrderAsked): RunOrder 
   for (const at of longest) if (!times.has(files[at]!)) leading.add(at);
   const order = [...leading];
   const rest = longest.filter((at) => !leading.has(at));
-  const { hops } = asked;
-  const near = hops === undefined ? [] : rest.filter((at) => hops.has(files[at]!));
-  if (near.length === 0) return { order: [...order, ...rest], line: line('longest') };
-  // Hops alone, and no tier for the change's own package as a budget has: a budget decides what is left out, this only what waits.
-  near.sort((one, other) =>
-    hops!.get(files[one]!)! - hops!.get(files[other]!)! || cost[one]! - cost[other]! || codeUnitOrder(files[one]!, files[other]!));
+  const tiers: [number[], number[], number[]] = [[], [], []];
+  for (const at of rest) tiers[tierOf(asked.hops?.(files[at]!))].push(at);
+  const near = tiers[0].length + tiers[1].length > 0;
+  return {
+    order: [...order, ...tiers.flat()],
+    line: line(near ? 'one import from the change first, then two, then the rest, longest first in each' : 'longest first'),
+  };
+}
 
-  const queue = new Queue(rest, cost, asked.workers, order);
-  for (const at of near) {
-    while (!queue.taken.has(at)) order.push(queue.inTime(at) ? queue.take(at) : queue.takeLongest());
-  }
-  return { order: [...order, ...rest.filter((at) => !queue.taken.has(at))], line: line('nearest the change') };
+/** A test whose own source changed, at no hops, is as near as one that imports the change. */
+function tierOf(hops: number | undefined): 0 | 1 | 2 {
+  if (hops === undefined || hops > 2) return 2;
+  return hops === 2 ? 1 : 0;
 }
 
 /** The one line a run of several projects says: the first that was ordered, else why none was. */
 export function lineOf(given: readonly RunOrder[]): { readonly line?: string } {
   const said = given.find(({ order }) => order !== undefined) ?? given[0];
   return said === undefined ? {} : { line: said.line };
-}
-
-/** The files still to start, longest first, and when each worker is next free. */
-class Queue {
-  readonly taken = new Set<number>();
-  readonly #longest: readonly number[];
-  readonly #cost: readonly number[];
-  readonly #free: number[];
-  /** Every file's cost, the started ones' included. */
-  readonly #total: number;
-  readonly #latest: number;
-  #head = 0;
-
-  constructor(longest: readonly number[], cost: readonly number[], workers: number, started: readonly number[]) {
-    this.#longest = longest;
-    this.#cost = cost;
-    this.#free = Array.from({ length: Math.max(1, Math.min(workers, cost.length)) }, () => 0);
-    this.#total = cost.reduce((sum, one) => sum + one, 0);
-    for (const at of started) run(this.#free, cost[at]!);
-    const finish = [...this.#free];
-    for (const at of longest) run(finish, cost[at]!);
-    this.#latest = Math.max(...finish) * (1 + SLACK);
-  }
-
-  take(at: number): number {
-    this.taken.add(at);
-    run(this.#free, this.#cost[at]!);
-    return at;
-  }
-
-  takeLongest(): number {
-    while (this.taken.has(this.#longest[this.#head]!)) this.#head++;
-    return this.take(this.#longest[this.#head]!);
-  }
-
-  /**
-   * Whether the run still finishes in time when `next` starts now and the rest
-   * follow longest first. `next` itself always does: the longest left would,
-   * started now, and it is no shorter. Read until it is settled: with files no longer than
-   * `cost` left, no worker ends past an even share plus `cost`, less the part
-   * of it that share already holds, so the many short files are never walked.
-   */
-  inTime(next: number): boolean {
-    const free = [...this.#free];
-    const workers = free.length;
-    run(free, this.#cost[next]!);
-    for (let from = this.#head; from < this.#longest.length; from++) {
-      const at = this.#longest[from]!;
-      if (at === next || this.taken.has(at)) continue;
-      const cost = this.#cost[at]!;
-      if (this.#total / workers + cost * (1 - 1 / workers) <= this.#latest) break;
-      if (run(free, cost) > this.#latest) return false;
-    }
-    return true;
-  }
-}
-
-/** Give the worker free first a file of `cost`, and answer when it ends. */
-function run(free: number[], cost: number): number {
-  let first = 0;
-  for (let worker = 1; worker < free.length; worker++) if (free[worker]! < free[first]!) first = worker;
-  return (free[first] = free[first]! + cost);
 }
