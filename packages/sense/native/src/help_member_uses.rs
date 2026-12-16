@@ -25,7 +25,7 @@ use std::collections::{HashMap, HashSet};
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 use oxc_semantic::Scoping;
 use oxc_syntax::scope::{ScopeFlags, ScopeId};
 use serde::Serialize;
@@ -52,9 +52,40 @@ pub struct MemberUse {
 /// Every use `program` writes of a member through a value whose type it
 /// names, once per name, line, type and kind, in source order.
 pub(crate) fn member_uses_in(program: &Program<'_>, scoping: &Scoping, lines: &Lines) -> Vec<MemberUse> {
-    let mut walker = Walker { lines, scoping, scopes: vec![HashMap::new()], written: HashSet::new(), seen: HashSet::new(), found: Vec::new() };
+    walked(program, scoping, lines, None).found
+}
+
+/// One read of a member the walk was asked about, whether or not `program` writes a type for the value.
+pub(crate) struct Read {
+    /// Where the member's name starts.
+    pub(crate) at: u32,
+    /// The type the value is written as, as [`MemberUse`] holds it.
+    pub(crate) of: Option<String>,
+    /// The value the member is read off.
+    pub(crate) off: Span,
+}
+
+/// Every read of member `name` in `program`, in source order: those
+/// [`member_uses_in`] records, and those off a value of no written type or
+/// under a key written as a template or with a type. `this` in a class is the
+/// class's own value, and no read of another's.
+pub(crate) fn reads_of(program: &Program<'_>, scoping: &Scoping, lines: &Lines, name: &str) -> Vec<Read> {
+    walked(program, scoping, lines, Some(name)).reads
+}
+
+/// The string `expression` is, however it is quoted and whatever type is written on it.
+pub(crate) fn spelled_string<'e>(expression: &'e Expression<'_>) -> Option<&'e str> {
+    match expression.get_inner_expression() {
+        Expression::StringLiteral(text) => text.value.as_str(),
+        Expression::TemplateLiteral(text) => text.quasis.first().filter(|_| text.is_no_substitution_template()).and_then(|text| text.value.cooked.as_ref()).and_then(|text| text.as_str()),
+        _ => None,
+    }
+}
+
+fn walked<'n>(program: &Program<'_>, scoping: &'n Scoping, lines: &'n Lines, asked: Option<&'n str>) -> Walker<'n> {
+    let mut walker = Walker { lines, scoping, scopes: vec![HashMap::new()], written: HashSet::new(), seen: HashSet::new(), found: Vec::new(), asked, reads: Vec::new() };
     walker.visit_program(program);
-    walker.found
+    walker
 }
 
 struct Walker<'n> {
@@ -63,10 +94,13 @@ struct Walker<'n> {
     /// Each binding in scope and the type its annotation names, innermost last;
     /// `None` for a binding written without one.
     scopes: Vec<HashMap<String, Option<String>>>,
-    /// The member expressions an assignment or an update writes, by span.
+    /// The member expressions written, by span.
     written: HashSet<(u32, u32)>,
     seen: HashSet<MemberUse>,
     found: Vec<MemberUse>,
+    /// The member whose every read is kept too.
+    asked: Option<&'n str>,
+    reads: Vec<Read>,
 }
 
 impl Walker<'_> {
@@ -150,13 +184,14 @@ impl Walker<'_> {
     }
 
     fn member(&mut self, object: &Expression, name: &str, at: u32, span: (u32, u32)) {
-        let Some(of) = self.typed(object) else { return };
+        let of = self.typed(object);
         let how = if self.written.contains(&span) { WRITE } else { READ };
-        self.add(name, at, &of, how);
+        if let Some(of) = &of { self.add(name, at, of, how); }
+        if how == READ && self.asked == Some(name) { self.read(object, at, of); }
     }
 
-    fn writes(&mut self, target: Option<&MemberExpression>) {
-        if let Some(target) = target { self.written.insert((target.span().start, target.span().end)); }
+    fn read(&mut self, object: &Expression, at: u32, of: Option<String>) {
+        if !matches!(object, Expression::ThisExpression(_)) { self.reads.push(Read { at, of, off: object.span() }); }
     }
 }
 
@@ -224,14 +259,10 @@ impl<'a> Visit<'a> for Walker<'_> {
         walk::walk_class(self, it);
     }
 
-    fn visit_assignment_expression(&mut self, it: &AssignmentExpression<'a>) {
-        self.writes(it.left.as_member_expression());
-        walk::walk_assignment_expression(self, it);
-    }
-
-    fn visit_update_expression(&mut self, it: &UpdateExpression<'a>) {
-        self.writes(it.argument.as_member_expression());
-        walk::walk_update_expression(self, it);
+    // `a.b = 1`, `a.b++`, `[a.b] = pair` and `for (a.b of all)` each write `b`.
+    fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
+        if let Some(target) = it.as_member_expression() { self.written.insert((target.span().start, target.span().end)); }
+        walk::walk_simple_assignment_target(self, it);
     }
 
     fn visit_static_member_expression(&mut self, it: &StaticMemberExpression<'a>) {
@@ -242,6 +273,9 @@ impl<'a> Visit<'a> for Walker<'_> {
     fn visit_computed_member_expression(&mut self, it: &ComputedMemberExpression<'a>) {
         if let Expression::StringLiteral(name) = &it.expression {
             if let Some(key) = name.value.as_str() { self.member(&it.object, key, name.span.start, (it.span.start, it.span.end)); }
+        } else if self.asked.is_some_and(|name| spelled_string(&it.expression) == Some(name)) && !self.written.contains(&(it.span.start, it.span.end)) {
+            let of = self.typed(&it.object);
+            self.read(&it.object, it.expression.span().start, of);
         }
         walk::walk_computed_member_expression(self, it);
     }
