@@ -115,6 +115,13 @@ describe('parseConfig', () => {
     expect(attempt({ ...VALID, typescript: false }).field).toBe('typescript');
   });
 
+  it('takes `conventions.next` as true or false, and refuses anything else by the field', () => {
+    for (const next of [true, false]) expect(() => parseConfig({ ...VALID, conventions: { next } }, OPTIONS)).not.toThrow();
+    expect(attempt({ ...VALID, conventions: { next: 'off' } }).field).toBe('conventions.next');
+    expect(attempt({ ...VALID, conventions: { nuxt: false } }).field).toBe('conventions.nuxt');
+    expect(attempt({ ...VALID, conventions: ['next'] }).field).toBe('conventions');
+  });
+
   it('refuses `tiers` that do not decrease, by the field', () => {
     expect(() => parseConfig({ ...VALID, tiers: [200000, 5000, 1000] }, OPTIONS)).not.toThrow();
     expect(attempt({ ...VALID, tiers: [1000, 5000] }).field).toBe('tiers');

@@ -5,7 +5,7 @@ use super::*;
 use crate::package_owners::Ownership;
 
 /// A git checkout holding `manifests` and `files`, none importing another, with its index published.
-fn checkout(name: &str, manifests: &[(&str, &str)], files: &[&str]) -> (Fixture, String, String) {
+pub(super) fn checkout(name: &str, manifests: &[(&str, &str)], files: &[&str]) -> (Fixture, String, String) {
     let root = std::env::temp_dir().join(format!("sense-orient-unnamed-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     for (path, text) in manifests.iter().copied().chain(files.iter().map(|path| (*path, "export {};\n"))) {
@@ -35,7 +35,7 @@ fn owners(index: &str, files: &[&str]) -> Vec<String> {
 fn a_checkout_whose_only_manifest_has_no_name_has_every_file_sorted() {
     for manifest in [r#"{"private": true, "dependencies": {"next": "15"}}"#, "{}"] {
         let (_fixture, _, index) = checkout("root", &[("package.json", manifest)], &["app/page.tsx", "app/page.test.tsx"]);
-        let roles = crate::orient_map_roles_ask::orient_roles(index, None, None, 10).unwrap().expect("roles, kept beside the map");
+        let roles = crate::orient_map_roles_ask::orient_roles(index, None, None, 10, None).unwrap().expect("roles, kept beside the map");
         let counts: Vec<(&str, u32)> = roles.counts.iter().map(|count| (count.role.as_str(), count.files)).collect();
         assert_eq!((roles.files, counts), (2, vec![("production", 1), ("test", 1), ("support", 0), ("loose end", 0)]), "{manifest}");
         assert_eq!(roles.roots.iter().map(|root| root.name.as_str()).collect::<Vec<_>>(), ["."]);

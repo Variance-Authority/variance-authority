@@ -100,22 +100,24 @@ export function shippedFiles(root: string, index: string = sourceIndexPath(root)
   return entry('orientShipped')(index) ?? undefined;
 }
 
-/** What a roles question asks: the directory, files to name, and how many loose ends to list. */
+/** What a roles question asks: the directory, files to name, and how many loose ends and routes to list. */
 export interface RolesAsk {
   /** Repository-relative; every counted file when absent. */
   readonly from?: string;
   readonly files?: readonly string[];
   readonly limit: number;
+  /** The file conventions not to read routes by, as `conventionsOff` answers them. */
+  readonly off?: readonly string[];
 }
 
 /**
  * What each counted file under `ask.from` is for — production, test, support
- * or a loose end — with the roots that reach them, from the code map's state
- * kept beside `index`. Absent when none is kept there: no map, or a checkout
+ * or a loose end — with the roots that reach them and the routes a file
+ * convention gives, from the code map's state kept beside `index`. Absent when none is kept there: no map, or a checkout
  * git does not list, whose map is never updated and so keeps no state.
  */
 export function codeRoles(root: string, ask: RolesAsk, index: string = sourceIndexPath(root)): NativeOrientRoles | undefined {
-  return entry('orientRoles')(index, ask.from ?? null, ask.files ?? null, ask.limit) ?? undefined;
+  return entry('orientRoles')(index, ask.from ?? null, ask.files ?? null, ask.limit, ask.off ?? null) ?? undefined;
 }
 
 /**

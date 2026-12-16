@@ -10,7 +10,7 @@
 import type { Tool } from '@variance-authority/mcp/tools';
 import { countOf, spellingOf } from '@variance-authority/mcp/tools';
 import { basename } from 'node:path';
-import { codeMapPage, codeRoles, journeysAround, orientAround, recordedCases, scopeDirectory, type JourneysAsk } from '@variance-authority/sense';
+import { codeMapPage, codeRoles, conventionsOff, journeysAround, orientAround, recordedCases, scopeDirectory, type JourneysAsk } from '@variance-authority/sense';
 import { formatCodeMapPage, noCodeMap, unfoldedCodeMap } from './code-map-format.js';
 import { formatRoles } from './roles-format.js';
 import { packWithin } from './orient-budget.js';
@@ -25,8 +25,8 @@ const TITLES = 3;
 const DECLARED_LINES = 40;
 /** Whole-answer token budget for source at concrete lines, unless overridden. */
 const SOURCE_TOKENS = 2000;
-/** Loose ends listed by a roles answer; the rest are counted. */
-const LOOSE_ENDS = 30;
+/** Loose ends, routes and pages of one layout listed by a roles answer; the rest are counted. */
+const ROLES_LISTED = 30;
 
 /** The files as they were said, each once, in the order said. */
 export function filesOf(input: Readonly<Record<string, unknown>>): readonly string[] {
@@ -87,7 +87,7 @@ export const orient: Tool<unknown> = {
       },
       roles: {
         type: 'string',
-        description: 'Folder (. for all): files as production, test, support or loose end, roots, loose ends; with files, theirs.',
+        description: 'Folder (. for all): files as production, test, support or loose end, roots, routes, loose ends; with files, theirs.',
       },
     },
     additionalProperties: false,
@@ -159,7 +159,7 @@ function journeysOf(root: string, asks: readonly JourneysAsk[]): Pick<OrientRead
 /** What each file under `folder` is for, or why no roles are kept. */
 function rolesOf(root: string, folder: string, files: readonly string[]): string {
   const from = scopeDirectory(folder);
-  const answer = codeRoles(root, { from, files, limit: LOOSE_ENDS });
+  const answer = codeRoles(root, { from, files, limit: ROLES_LISTED, off: conventionsOff(root) });
   if (answer === undefined) {
     return `No roles are kept beside the source index of ${root}: \`variance index\` derives them in a checkout git lists.`;
   }

@@ -177,6 +177,21 @@ so a dead file under it then shows as a loose end; a pattern that starts at no
 file, matching none or only tests, is named among the roots. With `--files`, each file's role and roots follow the
 counts. Roles are kept only for a checkout git lists.
 
+In a package whose own manifest depends on `next` or `vinext`, the answer also
+names each route read from the Next.js file convention, App Router and Pages
+Router: its address with dynamic segments as the folders spell them
+(`/search/[collection]`), whether it is a page or a handler, the parallel slot
+it fills, whether it intercepts, and the layouts that wrap it, outermost first.
+Up to 30 are listed and the rest counted. With `--files`, a page or a handler
+names its own route and a layout names the pages under it. A page or handler
+whose path does not follow the convention is listed as not read. Where
+`entrypoints` covers a page, only one it makes production is a route.
+
+The address is what the folders say. A rewrite or middleware that changes it,
+`pageExtensions`, and files such as `sitemap.ts` or an icon are not read, nor
+are routes declared in code. `"conventions": { "next": false }` in the root
+`variance.config.json` turns the convention off.
+
 ## `journey-map`
 
 The code around one file, from what the recorded tests ran: how many tests ran
