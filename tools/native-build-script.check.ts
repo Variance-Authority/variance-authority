@@ -111,6 +111,13 @@ describe.each(ARTIFACTS)('a worktree takes %s only when a build of its own would
     expect(holds(main, artifact)).toBe('host');
   });
 
+  it.each(['RUSTFLAGS', 'CARGO_BUILD_RUSTFLAGS', 'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS', 'CARGO_PROFILE_RELEASE_OPT_LEVEL'])('leaves a binary compiled under %s where it is', (variable) => {
+    const { main, branch, build } = fixture();
+    build(main, { [variable]: '1' }, args);
+    expect(build(branch, {}, args)).not.toContain('taken from');
+    expect(build(main, {}, args)).not.toContain('not rebuilt');
+  });
+
   it('lays down its own compile when a custom build ends before the copy', () => {
     const { main, branch, command, build, holds } = fixture();
     build(main, { AFTER: `RUSTFLAGS="-C custom" ${[command(main), ...args].join(' ')}` }, args);

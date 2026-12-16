@@ -71,12 +71,12 @@ const tree = builtFrom();
 /** What a build of this tree linked at `glibc`, or against this host, is stamped with. */
 const identityAt = (glibc) => tree === undefined ? undefined : `${tree} ${glibc === undefined ? linkedHere() : linkedAt(glibc)}`;
 const identity = identityAt(wanted);
+/** Every variable Cargo or this script reads that changes what the same inputs compile to. */
+const FLAGS = /^(SENSE_TARGET_CPU|(CARGO_(ENCODED_|BUILD_|TARGET_.+_))?RUSTFLAGS|CARGO_PROFILE_RELEASE_.+)$/u;
 const plain =
   asked === undefined &&
   !asPublished &&
-  (process.env['SENSE_TARGET_CPU'] ?? '') === '' &&
-  (process.env['RUSTFLAGS'] ?? '') === '' &&
-  (process.env['CARGO_ENCODED_RUSTFLAGS'] ?? '') === '';
+  !Object.entries(process.env).some(([name, value]) => FLAGS.test(name) && value !== '');
 /** Whether the binary in place is the one a stamp of `inputs` was written for. */
 const current = (inputs) => plain && inputs !== undefined && holds(join(into, artifact), inputs);
 
@@ -208,13 +208,17 @@ const ARTIFACTS = !asPublished
 /**
  * Where Cargo writes. It names an artifact the same whatever it was compiled
  * with, so another build in this checkout could replace ours between Cargo's
- * exit and the copy, and Cargo does not recompile for a changed libc. Only
- * builds that would be stamped alike share a directory.
+ * exit and the copy, and it does not link again for a changed libc or zig. Only
+ * builds that would be stamped alike share a directory; CI makes one per job.
  */
 const output = join(
   here,
   'target',
-  ...(!plain ? ['custom'] : floor === undefined && process.platform === 'linux' ? [linkedHere().replaceAll(' ', '-')] : []),
+  ...(!plain || !pinned
+    ? ['custom']
+    : ci || process.platform !== 'linux'
+      ? []
+      : [(floor === undefined ? linkedHere() : linkedAt(floor)).replaceAll(' ', '-')]),
 );
 
 /** CI starts with none of this crate's earlier compile, so it would only write the state an incremental build reads. */
@@ -235,7 +239,7 @@ function build(cpu, extra = []) {
   const run = spawnSync(
     cargo,
     [subcommand, '--release', '--target-dir', output, ...ARTIFACTS, ...(triple === undefined ? [] : ['--target', triple]), ...extra],
-    { cwd: here, stdio: 'inherit', env: { ...profile, ...process.env, ...(asPublished ? PUBLISHED : {}), ...(flags === '' ? {} : { RUSTFLAGS: flags }) } },
+    { cwd: here, stdio: 'inherit', env: { ...profile, ...process.env, CARGO_BUILD_TARGET: undefined, ...(asPublished ? PUBLISHED : {}), ...(flags === '' ? {} : { RUSTFLAGS: flags }) } },
   );
 
   return run.status ?? 1;
