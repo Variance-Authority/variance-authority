@@ -23,21 +23,22 @@ describe('a failure `culprit` gives no verdict on', () => {
     expect(code).toBe(EXIT_REVIEW);
   });
 
-  it('has a tree before the named merge that cannot be made ready again', async () => {
+  it.each([['the tree before the named merge', '1', 1], ['the tree of the named merge', '2', 2]])('has no setup a second time on %s', async (_, marked, place) => {
     const dir = await temporary();
-    const setup = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';\nconst at = readFileSync('at', 'utf8');\nif (at === '1' && existsSync(${JSON.stringify(dir)} + '/seen')) process.exit(1);\nif (at === '1') writeFileSync(${JSON.stringify(dir)} + '/seen', '');\n`;
+    const setup = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';\nconst at = readFileSync('at', 'utf8');\nif (at === '${marked}' && existsSync(${JSON.stringify(dir)} + '/seen')) process.exit(1);\nif (at === '${marked}') writeFileSync(${JSON.stringify(dir)} + '/seen', '');\n`;
     const made = await history({ [TOTAL]: '', at: '0', 'setup.mjs': setup }, [{ at: '1' }, { at: '2', [TOTAL]: FAILS }, { at: '3' }, { at: '4' }]);
     const { code, out } = await ask(made, [failed], { setup: `"${process.execPath}" setup.mjs` });
 
-    expect(out).toContain(`started failing with ${at(made.commits, 2)} change 2, and --setup failed at ${at(made.commits, 1)} when it was tried again`);
+    expect(out).toContain(`started failing with ${at(made.commits, 2)} change 2, and --setup failed at ${at(made.commits, place)} when it was tried again`);
     expect(code).toBe(EXIT_REVIEW);
   });
 
   it('ran beside more files than one command holds', async () => {
-    const beside = Array.from({ length: 3000 }, (_, n) => ({ file: `test/${'x'.repeat(900)}${n}.mjs`, name: 'stands', ended: 'passed' }));
+    // Linux takes six megabytes of arguments at the most, and macOS one.
+    const beside = Array.from({ length: 8000 }, (_, n) => ({ file: `test/${'x'.repeat(900)}${n}.mjs`, name: 'stands', ended: 'passed' }));
     const { code, out } = await ask(await history({ [TOTAL]: '' }, [note(1)]), [failed, ...beside]);
 
-    expect(out).toContain(`undecided: ${TOTAL} passes alone (3 of 3 runs), and the 3000 files it ran with are too many for one command`);
+    expect(out).toContain(`undecided: ${TOTAL} passes alone (3 of 3 runs), and the 8000 files it ran with are too many for one command`);
     expect(code).toBe(EXIT_REVIEW);
   });
 
@@ -73,9 +74,16 @@ describe('a run `culprit` reads', () => {
     ['failed on a commit this clone lacks', { facts: { head_sha: 'a'.repeat(40) } }, 'this clone does not hold aaaaaaaaaaaa'],
     ['has no green run this clone holds', { greens: ['0'.repeat(40)] }, 'no green run of the same workflow stands before run 9'],
     ['cannot be made ready', { setup: 'exit 1' }, '--setup failed on'],
+    ['cannot be read from GitHub', { down: 'api' }, '`gh api actions/runs/9` failed: HTTP 502'],
+    ['has artifacts that do not download', { down: 'run' }, 'run 9 kept no artifact named variance-shard-*: `gh run download 9` failed: HTTP 502'],
     ['names a command there is none of', { run: ['no-such-program-here', '{files}'] }, '`no-such-program-here` could not be started'],
   ])('is refused when it %s', async (_, over, why) => {
     await expect(ask(await history({ [TOTAL]: '' }, [{ [TOTAL]: FAILS }]), [failed], over)).rejects.toThrow(why);
+  });
+
+  it('is refused when its records name no file that failed', async () => {
+    const made = await history({ [TOTAL]: '' }, [note(1)]);
+    await expect(ask(made, [{ ...failed, ended: 'passed' }])).rejects.toThrow('run 9 failed, and no test failed in its records named `variance-shard-*`');
   });
 
   it('is refused when its tree does not hold the file that failed', async () => {

@@ -46,6 +46,8 @@ export interface Over extends Partial<ParsedCulprit> {
   readonly facts?: Readonly<Record<string, unknown>>;
   readonly greens?: readonly string[];
   readonly shard?: readonly RanCase[];
+  /** The first word of the `gh` call that fails. */
+  readonly down?: string;
 }
 
 export function culpritFixture() {
@@ -110,13 +112,14 @@ export function culpritFixture() {
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, facts, greens = [commits[0]!], shard, ...over }: Over = {},
+    { crashed, run, facts, greens = [commits[0]!], shard, down, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
     const calls: (readonly string[])[] = [];
     const gh = async (args: readonly string[]) => {
       calls.push(args);
+      if (args[0] === down) throw Object.assign(new Error('gh failed'), { stderr: 'HTTP 502' });
       if (args[0] === 'run') {
         await recorded(args[args.indexOf('--dir') + 1]!, commits.at(-1)!, cases, crashed);
         if (shard !== undefined) await recorded(args[args.indexOf('--dir') + 1]!, commits.at(-1)!, shard, [], 1);

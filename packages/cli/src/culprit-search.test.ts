@@ -30,3 +30,9 @@ it('steps around a tree that cannot be made ready, and answers a range only when
 it('searches on for each file where two part', async () => {
   expect((await search(16, { a: 3, b: 12 })).found).toEqual([{ kind: 'first', files: ['a'], first: 3 }, { kind: 'first', files: ['b'], first: 12 }]);
 });
+
+it('sets aside a file that passed and failed on one tree, and searches on for the rest', async () => {
+  const found = await startedFailing(['a', 'b'], 0, 4, [0, 1, 1, 1, 1], async (at, files) =>
+    new Map(files.map((file) => [file, file === 'b' ? { passed: 1, failed: 1 } : at >= 3 ? FAILED : PASSED])));
+  expect(found).toEqual([{ kind: 'mixed', files: ['b'], at: 2 }, { kind: 'first', files: ['a'], first: 3 }]);
+});
