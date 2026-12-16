@@ -12,6 +12,8 @@ import { formatCovering } from './covering-text.js';
 import { keepCases } from './covering-scope.js';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 
+const NOW = Date.parse('2026-10-28T12:00:00.000Z');
+
 const INDEX = {
   tests: [
     { id: 'total.test.ts > discounts', file: 'total.test.ts', name: 'discounts' },
@@ -62,6 +64,14 @@ describe('a test read alone', () => {
     const text = formatCovering(answer, 'text', Date.now());
     expect(text.split('\n')[0]).toBe('Read from the 1 case of the last run at abcdef012345, not the whole suite.');
     expect(JSON.parse(formatCovering(answer, 'json', Date.now())).scope.tests).toEqual(['total.test.ts > discounts']);
+  });
+
+  it('leaves the endpoints a case asked out of the answer, which says what covers the line', async () => {
+    const execution = await recorded();
+    const answer = await covering(parse(['--file', 'src/total.ts', '--line', '31', '--execution', execution]));
+
+    const asked = { ...answer, tests: answer.tests!.map((test) => ({ ...test, endpoints: [{ method: 'GET', path: '/api/cart' }] })) };
+    expect(formatCovering(asked, 'json', NOW)).toBe(formatCovering(answer, 'json', NOW));
   });
 
   it('answers from every case of one test file', async () => {
