@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
-import { readStoryRuns } from './commit-runs.js';
+import { readCommitRuns } from './commit-runs.js';
 
 const stories = (await import('../../dist/story/format.cjs'))
   .default as typeof import('../story/format.cjs');
@@ -61,7 +61,7 @@ async function told(
     path.endsWith('.story'),
   );
   const cycles = paths.map((path) => stories.readingOf(basename(path))?.storyRun);
-  const runs = await readStoryRuns(coverageFile);
+  const runs = await readCommitRuns(coverageFile);
   expect(runs?.landings.map(({ storyRun }) => storyRun)).toEqual([expect.any(String)]);
   expect([...new Set(cycles)]).toEqual([runs?.landings[0]?.storyRun]);
   expect((await readdir(directory)).filter((name) => name.endsWith('-story-run'))).toEqual([]);

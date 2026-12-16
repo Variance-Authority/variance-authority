@@ -63,7 +63,7 @@ const another = { id: 'also-far', file: ALSO_FAR, name: 'also checks out without
 const outer = { id: 'outer', file: OUTER, name: 'places an order with a credit' };
 
 async function recorded({
-  tie = false, skipGuard = false, loaded = false,
+  tie = false, skipGuard = false, loaded = false, undeclared = false, truthinessAfter = false,
   guard = 'cart.fee === 0',
   fees = [5, 0] as readonly [number | string, number | string, number?],
   branchTaken = true,
@@ -74,14 +74,18 @@ async function recorded({
   const body = feeType === 'string'
     ? total.replace('cart: { fee: number }): number', '{ fee }: { fee: string }): number | string').replace('return cart.fee;', 'return fee;')
     : skipGuard ? totalWithEarlyReturn : total;
-  const source = body.replace('cart.fee === 0', guard);
+  const guarded = body.replace('cart.fee === 0', guard);
+  const source = truthinessAfter ? guarded.replace('  return fee;', '  if (fee) return fee;\n  return fee;') : guarded;
   const checkoutSource = checkoutText.replace('fee: number', `fee: ${feeType}`);
   const all = cases.map((_, at) => at);
   const remote = all.filter((at) => cases[at]!.file !== NEAR);
-  const entry = { ...block('total', 1, skipGuard ? 9 : 6, all), ...(loaded ? { loaded: true as const } : {}) };
+  const entry = { ...block('total', 1, source.trimEnd().split('\n').length, all), ...(loaded ? { loaded: true as const } : {}) };
   const totalBlocks = skipGuard
     ? [entry, block('total', 3, 6, remote, 'branch', 'if#0/then'), block('total', 5, 5, remote, 'branch', 'if#0/then/if#0/then')]
-    : [entry, block('total', 3, 3, branchTaken ? remote : [], 'branch', 'if#0/then')];
+    : [
+      entry, block('total', 3, 3, branchTaken ? remote : [], 'branch', 'if#0/then'),
+      ...(truthinessAfter ? [block('total', 5, 5, remote, 'branch', 'if#1/then')] : []),
+    ];
   const flow = block('checkout', 2, 4, remote);
   const orderSource = 'import { checkout } from "../../a/src/checkout";\nexport const order = (fee: number) => checkout(fee);\n';
   const modules = [
@@ -92,6 +96,7 @@ async function recorded({
   const index = { tests: cases, modules: modules.map(({ file, blocks }) => ({ file, blocks })) };
   const flowTest = `import { checkout } from "../../a/src/checkout";\nvoid checkout(${JSON.stringify(farFee)});\n`;
   const root = await checkout({
+    ...(undeclared ? { undeclared: true } : {}),
     later: {
       pay: PAY,
       add: {
@@ -115,7 +120,7 @@ async function recorded({
     })),
   });
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-  const coverageFile = testCoverageFile(root, { suite: 'unit' });
+  const coverageFile = testCoverageFile(root, undeclared ? {} : { suite: 'unit' });
   await rm(coverageFile);
   const finished = cases.map(({ file }) => ({ file, complete: true, preconditions: [] }));
   await landRun(coverageFile, {
@@ -135,15 +140,15 @@ async function recorded({
       run: { tests: [near], commit },
     } : undefined);
   };
-  return { root, cases, fees, rerunNearWithoutStory };
+  return { root, cases, fees, coverageFile, index, rerunNearWithoutStory };
 }
 
 function recordStories(
-  { root, cases, fees }: Awaited<ReturnType<typeof recorded>>,
+  { coverageFile, cases, fees }: Awaited<ReturnType<typeof recorded>>,
   near: 'whole' | 'partial' | 'missing' | 'foreign' | 'unstamped' | 'stopped' = 'whole',
   omitted?: 'historical' | 'current',
 ): void {
-  const folder = storyDirectory(testCoverageFile(root, { suite: 'unit' }));
+  const folder = storyDirectory(coverageFile);
   told.entries = [];
   told.routes.clear();
   for (const test of [...cases].reverse()) {
@@ -172,8 +177,8 @@ function recordStories(
   }
 }
 
-async function feeValues(root: string, parameter = 'cart.fee') {
-  const got = await grow(root, '--file', TOTAL, '--function', 'total', '--format', 'json');
+async function feeValues(root: string, parameter = 'cart.fee', ...argv: string[]) {
+  const got = await grow(root, '--file', TOTAL, '--function', 'total', '--format', 'json', ...argv);
   expect(got.err).toBe('');
   expect(got.code).toBe(0);
   const answer = JSON.parse(got.out) as { values: { params: { name: string; unnoted?: number; handed: { class: string; cases: number }[] }[] }[] };
@@ -215,6 +220,23 @@ describe('variance grow --function, where each class was handed', () => {
     expect(values?.find(({ class: kind }) => kind === 'neg')).toMatchObject({
       farther: { file: NEAR, hops: 1, line: 2 },
     });
+  });
+
+  it('uses the exact explicit snapshot for locality without lending it to a different index path', async () => {
+    const fixture = await recorded({ undeclared: true });
+    const { root, coverageFile, index } = fixture;
+    recordStories(fixture);
+    const explicit = coverageFile + '.other';
+    await writeFile(explicit, encodeAsSetExecutionIndex(index));
+
+    const exact = await feeValues(root, 'cart.fee', '--execution', coverageFile);
+    expect(exact?.handed[0]).toMatchObject({
+      class: '0', cases: 1, nearest: { file: FAR, hops: 2 }, farther: { file: NEAR, hops: 1, line: 2 },
+    });
+    const separate = await feeValues(root, 'cart.fee', '--execution', explicit);
+    expect(separate?.handed).toMatchObject([{ class: '0', cases: 1 }, { class: 'num', cases: 1 }]);
+    expect(separate?.handed[0]).not.toHaveProperty('nearest');
+    expect(separate?.handed[0]).not.toHaveProperty('farther');
   });
 
   it('walks distances only for files with functions named in the question', async () => {
@@ -387,21 +409,33 @@ describe('variance grow --function, where each class was handed', () => {
     expect(zero).toMatchObject({ cases: 1, nearest: { file: FAR, hops: 2 } });
     expect(zero).not.toHaveProperty('farther');
     expect(zero).not.toHaveProperty('noNearer');
+    expect(zero).not.toHaveProperty('reachUnknown');
   });
 
   it.each([
     ['length', 'fee.length === 1', String.raw`\n`],
     ['contents', String.raw`fee === '\r'`, String.raw`\r`],
-  ] as const)('keeps an ambiguous string spelling out of locality for %s', async (_subject, guard, fee) => {
+  ] as const)('leaves locality unknown for an ambiguous string spelling at a guard on %s', async (_subject, guard, fee) => {
     const fixture = await recorded({ guard, fees: ['', fee], branchTaken: false });
     recordStories(fixture);
 
     const values = await handed(fixture.root, 'fee');
     expect(values).toMatchObject([
       { class: "''", cases: 1, nearest: { file: NEAR, hops: 1 } },
-      { class: 'str', cases: 1, nearest: { file: FAR, hops: 2 } },
+      { class: 'str', cases: 1, nearest: { file: FAR, hops: 2 }, reachUnknown: true },
     ]);
     expect(values?.find(({ class: kind }) => kind === 'str')).not.toHaveProperty('farther');
+  });
+
+  it('answers from a later decisive guard after an ambiguous string comparison', async () => {
+    const fixture = await recorded({
+      guard: 'fee.length === 1', fees: ['', String.raw`\n`], branchTaken: false, truthinessAfter: true,
+    });
+    recordStories(fixture);
+
+    const str = (await handed(fixture.root, 'fee'))?.find(({ class: kind }) => kind === 'str');
+    expect(str).toMatchObject({ cases: 1, nearest: { file: FAR, hops: 2 }, farther: { file: NEAR, hops: 1, line: 5 } });
+    expect(str).not.toHaveProperty('reachUnknown');
   });
 
   it('keeps known truthiness for an ambiguous string spelling', async () => {

@@ -49,6 +49,7 @@ it('publishes the story directory and a cycle before Jest starts its workers', a
   expect(process.env[STORY_DIRECTORY_VARIABLE]).toBe(resolve(root, 'coverage.stories'));
   expect(storyRuns.storyRunOf(runDirectory)).toEqual(expect.any(String));
 
+  delete process.env[STORY_DIRECTORY_VARIABLE];
   await reporter.onRunComplete([], { testResults: [] });
   expect(storyRuns.storyRunOf(runDirectory)).toBeUndefined();
 });

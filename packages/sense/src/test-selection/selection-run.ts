@@ -19,6 +19,7 @@ import type { InstrumentMode, ModuleId } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
 import { askedForStories } from '../story/directory.js';
 import { defaultInclude, type CapturedModule, type ProbePlacement } from './instrumented-modules.js';
+import type { RunCoverage } from './format.js';
 import storyRuns from './story-run.cjs';
 
 export interface SelectionRun {
@@ -181,6 +182,12 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
 /** Hand the cycle to workers before the first file can open its story. */
 export function prepareStoryRun(run: SelectionRun): void {
   if (run.storyRun !== undefined) storyRuns.writeStoryRun(run.runDirectory, run.storyRun);
+}
+
+/** Take the cycle the workers used, for the record this run lands. */
+export function takeStoryRunField(run: SelectionRun): Pick<RunCoverage, 'storyRun'> {
+  const storyRun = run.storyRun === undefined ? undefined : storyRuns.takeStoryRun(run.runDirectory);
+  return storyRun === undefined ? {} : { storyRun };
 }
 
 /**

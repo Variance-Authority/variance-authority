@@ -60,8 +60,7 @@ import { prepareRecord } from './replaced-record.js';
 import { recordsAlone } from './mainline-layer.js';
 import { handedRecord } from './record-location.js';
 import { refuseUnreadable } from './precondition-entries.js';
-import { newRun, prepareStoryRun } from './selection-run.js';
-import storyRuns from './story-run.cjs';
+import { newRun, prepareStoryRun, takeStoryRunField, type SelectionRun } from './selection-run.js';
 
 /**
  * Set beside the case directory to the checkout the record names files against,
@@ -116,9 +115,7 @@ type JestReporterConfig = SelectionReporterConfig | JourneyReporterConfig;
 
 class JestCoverageReporter {
   readonly #config: JestReporterConfig;
-  #runDirectory: string | undefined;
-  /** Beside the run directory rather than inside it: the fold there reads every name it finds. */
-  #caseDirectory: string | undefined;
+  #run: SelectionRun | undefined;
 
   /**
    * The files each test file's own project rests on, as Jest resolved that
@@ -135,9 +132,6 @@ class JestCoverageReporter {
    * filter no pending case is the file's own.
    */
   readonly #named: boolean;
-
-  /** When `onRunStart` began this run: see `runTexts`. */
-  #startedAt = 0;
 
   /** The workers Jest ran test files in, as its `maxWorkers` resolved. */
   readonly #workers: number | undefined;
@@ -174,10 +168,11 @@ class JestCoverageReporter {
     // Jest announces a run after its global setup, so a file that setup writes
     // passes here, where Vitest and Rstest in Node refuse it. A run with no test file is no run.
     if (!('journeyFile' in this.#config) && results.numTotalTestSuites > 0) this.#refuseUnreadable(this.#config.declared ?? []);
-    this.#startedAt = Date.now();
+    const startedAt = Date.now();
     const recordFile = 'journeyFile' in this.#config ? this.#config.journeyFile : this.#config.coverageFile;
     const run = newRun(recordFile, this.#config.root, this.#config.mode ?? 'presence');
-    this.#runDirectory = run.runDirectory;
+    run.startedAt = startedAt;
+    this.#run = run;
     process.env[RUN_DIRECTORY_VARIABLE] = run.runDirectory;
     process.env[ROOT_VARIABLE] = this.#config.root;
     // A Jest started inside a recording run inherits its case scope; the
@@ -188,7 +183,6 @@ class JestCoverageReporter {
     // Under `loads` a module is marked as its file loads it, before any case
     // opens: with no case directory the setup file keeps one bucket per file.
     if (!run.cases) return;
-    this.#caseDirectory = run.caseDirectory;
     process.env[CASE_DIRECTORY_VARIABLE] = run.caseDirectory;
     if (this.#config.continuations === true) process.env[CONTINUATIONS_VARIABLE] = '1';
     prepareStoryRun(run);
@@ -196,10 +190,11 @@ class JestCoverageReporter {
   }
 
   async onRunComplete(_contexts: Iterable<JestTestContext>, results: JestRunResults): Promise<void> {
-    const runDirectory = this.#runDirectory;
-    if (runDirectory === undefined) return;
-    const caseDirectory = this.#caseDirectory;
-    const storyRun = process.env[STORY_DIRECTORY_VARIABLE] === undefined ? undefined : storyRuns.takeStoryRun(runDirectory);
+    const run = this.#run;
+    if (run === undefined) return;
+    const { runDirectory } = run;
+    const caseDirectory = run.cases ? run.caseDirectory : undefined;
+    const storyRun = takeStoryRunField(run);
     delete process.env[RUN_DIRECTORY_VARIABLE];
     delete process.env[CASE_DIRECTORY_VARIABLE];
     delete process.env[CONTINUATIONS_VARIABLE];
@@ -211,8 +206,7 @@ class JestCoverageReporter {
     const cut = cutFiles(cutFile);
     removeCut(cutFile);
     delete process.env[CUT_VARIABLE];
-    this.#runDirectory = undefined;
-    this.#caseDirectory = undefined;
+    this.#run = undefined;
 
     const { root } = this.#config;
     const { mode } = this.#config;
@@ -244,7 +238,7 @@ class JestCoverageReporter {
       result,
       governing: [...(selection.declared ?? []), ...(this.#governing.get(result.testFilePath) ?? selection.preconditions)],
     }));
-    const texts = runTexts(governed.map(({ result, governing }) => ({ test: result.testFilePath, governing })), this.#startedAt);
+    const texts = runTexts(governed.map(({ result, governing }) => ({ test: result.testFilePath, governing })), run.startedAt);
     const tests = oneTestPerFile(governed.map(({ result, governing }) => coverageTest(
       result,
       cut.has(result.testFilePath) || texts.moved(result.testFilePath, governing),
@@ -264,7 +258,7 @@ class JestCoverageReporter {
       tests: tests.sort((left, right) => codeUnitOrder(left.file, right.file)),
       ...crossedModules(modules, crossings),
       machine: readMachine(this.#workers),
-      ...(storyRun === undefined ? {} : { storyRun }),
+      ...storyRun,
     };
     // In the record, with the coverage, in one write. A run that recorded no
     // case and finished no file has none to lay, and the record's cases stay

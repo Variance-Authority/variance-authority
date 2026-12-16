@@ -34,13 +34,12 @@ import {
   type FinishedFile,
 } from './finished-files.js';
 import { noteABusyIndex, withIndexLock } from './index-lock.js';
-import { removeSeamModules, type SelectionRun } from './selection-run.js';
+import { removeSeamModules, takeStoryRunField, type SelectionRun } from './selection-run.js';
 import { governingPreconditions } from './governing-config.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
-import storyRuns from './story-run.cjs';
 
 /** Where a fold writes, and which of this seam's own files it clears up after. */
 export interface FoldDestination {
@@ -91,7 +90,7 @@ export function foldRun(
     // which carried it here on the file.
     // What git says of the working tree is the slowest answer the write needs,
     // and nothing the fold does changes it: ask before the fold, not after.
-    const storyRun = run.storyRun === undefined ? undefined : storyRuns.takeStoryRun(runDirectory);
+    const storyRun = takeStoryRunField(run);
     const landing = landedTree(root);
     landing.catch(() => {});
     const written = await readWritten(runDirectory);
@@ -165,7 +164,7 @@ export function foldRun(
       tests: tests.sort((left, right) => codeUnitOrder(left.file, right.file)),
       ...crossedModules(joined.modules, crossings),
       machine: readMachine(run.workers),
-      ...(storyRun === undefined ? {} : { storyRun }),
+      ...storyRun,
     };
     // In the record, with the coverage, in one write. A run that could record
     // a case, and recorded none and finished no file — no worker loaded this

@@ -411,16 +411,14 @@ function shownOf(value: unknown): string {
   return typeof value === 'string' ? `'${value}'` : String(value);
 }
 
-/** Compare known guard outcomes on the actual values, including several values of one class. */
-function tellsApart(guard: ParameterGuard, handed: readonly HandedCandidate[], closer: readonly HandedCandidate[]): boolean {
+/** A known shared guard outcome settles the comparison even if other outcomes are unknown. */
+function compareOutcomes(guard: ParameterGuard, handed: readonly HandedCandidate[], closer: readonly HandedCandidate[]): 'matching' | 'different' | 'unknown' {
   // The tap spells a line break as backslash text and leaves a literal backslash intact.
   const wayOf = (one: HandedCandidate): string => outcome(guard,
     one.shown.startsWith("'") && /\\[nr]/u.test(one.shown) ? { ...one, partly: 'ambiguous' } : one);
-  const near = new Set(closer.map(wayOf));
-  return near.size > 0 && !near.has('unknown') && handed.every((value) => {
-    const way = wayOf(value);
-    return way !== 'unknown' && !near.has(way);
-  });
+  const near = new Set(closer.map(wayOf)), given = handed.map(wayOf);
+  if (given.some((way) => way !== 'unknown' && near.has(way))) return 'matching';
+  return near.size === 0 || near.has('unknown') || given.includes('unknown') ? 'unknown' : 'different';
 }
 
 function nearestFor(cases: readonly LocatedCase[]): ClassPlace['nearest'] {
@@ -486,7 +484,9 @@ function classPlaces(
         continue;
       }
       const closest = nearestFor(nearer)!;
-      if (tellsApart(guard, samples, nearer.filter(({ file }) => file === closest.file).flatMap(seen))) {
+      const comparison = compareOutcomes(guard, samples, nearer.filter(({ file }) => file === closest.file).flatMap(seen));
+      if (comparison === 'unknown') places.set(kind, { nearest, reachUnknown: true });
+      if (comparison === 'different') {
         places.set(kind, { nearest, farther: { ...closest, line: guard.line } });
         break;
       }

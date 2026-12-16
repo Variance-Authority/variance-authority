@@ -17,7 +17,7 @@ import { storyDirectory } from '../story/directory.js';
 import type { Route, StoryEntry, readRoute } from '../story/read.js';
 import { unrendered } from '../story/rendered.js';
 import { numbered } from '../story/view.js';
-import { readStoryRuns, type CommitRuns } from './commit-runs.js';
+import { readCommitRuns, type CommitRuns } from './commit-runs.js';
 import { storyRunsOver } from './commit-runs-text.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
@@ -111,7 +111,7 @@ export function captureGrowSnapshot(functions: readonly string[], snapshot: stri
   return digest === undefined ? undefined : {
     path: snapshot,
     digest,
-    readRuns: () => readStoryRuns(snapshot),
+    readRuns: () => readCommitRuns(snapshot, 'optional'),
     readDigest: () => storySnapshotDigest(snapshot),
   };
 }

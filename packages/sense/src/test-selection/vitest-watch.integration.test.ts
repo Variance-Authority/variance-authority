@@ -8,7 +8,7 @@ import { afterEach, expect, it } from 'vitest';
 import { decodeTestCoverage } from './format.js';
 import { storyDirectory } from '../story/directory.js';
 import { recordDigest } from './record-base.js';
-import { readStoryRuns } from './commit-runs.js';
+import { readCommitRuns } from './commit-runs.js';
 import { storyRunsOver } from './commit-runs-text.js';
 import { testPlaces } from './test-places.js';
 
@@ -69,7 +69,7 @@ it('records every rerun of a watching Vitest, and leaves no run directory or shi
     [ext('test/beta.case.ts'), true],
   ]);
   const files = coverage.tests.map(({ file }) => file);
-  const runs = storyRunsOver(await readStoryRuns(coverageFile), recordDigest(bytes));
+  const runs = storyRunsOver(await readCommitRuns(coverageFile), recordDigest(bytes));
   const { places } = testPlaces({ commit: coverage.commit, runs, tests: files });
   const cycles = files.map((file) => places.get(file)?.storyRun);
   expect(cycles).toEqual([expect.any(String), expect.any(String)]);
