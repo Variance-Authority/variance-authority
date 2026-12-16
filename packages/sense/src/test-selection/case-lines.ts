@@ -172,6 +172,17 @@ export class CaseLinesBuilder {
   }
 }
 
+/** A case's lines in an index that holds module `module` at `to(module)`; a module it does not hold keeps none. */
+export function movedLines(lines: CaseLines, to: (module: number) => number | undefined): CaseLines {
+  return {
+    ...lines,
+    segments: new Map([...lines.segments].flatMap(([module, segment]) => {
+      const at = to(module);
+      return at === undefined ? [] : [[at, segment] as const];
+    })),
+  };
+}
+
 /** One case's bytes, none for a case whose lines were not recorded. */
 export function encodeCaseLines(lines: CaseLines | undefined): Uint8Array {
   if (lines === undefined) return new Uint8Array(0);

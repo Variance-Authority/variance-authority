@@ -36,6 +36,7 @@ mod case_said;
 mod case_said_napi;
 mod case_shard;
 mod case_times;
+mod case_visits;
 pub mod cli;
 mod covering_answer;
 mod checkout_layers;

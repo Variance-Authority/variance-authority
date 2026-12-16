@@ -113,6 +113,8 @@ fn stays(edit: &Edit, block: &Block) -> Option<(i64, i64)> {
 pub(crate) struct Pairing {
     /// Per recorded region, the held region its cases carry from, or -1.
     pub lands: Vec<i32>,
+    /// Whether a recorded region stands for no held one, and takes what the region around it took.
+    pub inherits: Vec<bool>,
     /// Per recorded region the edit reached, the held region whose cases would
     /// have landed there, or -1.
     pub overwrote: Vec<i32>,
@@ -140,8 +142,9 @@ fn address_key<K: std::hash::Hash + Eq + Clone>(address: K, seen: &mut FxHashMap
 // withholds a disputed one; the two should share one pairing.
 pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<&[u32]>, change: Option<&Edit>) -> Pairing {
     let mut lands = vec![-1; recorded.len()];
+    let mut inherits = vec![false; recorded.len()];
     let mut overwrote = vec![-1; recorded.len()];
-    let Some(change) = change else { return Pairing { lands, overwrote, unread: true } };
+    let Some(change) = change else { return Pairing { lands, inherits, overwrote, unread: true } };
     let mut seats: FxHashMap<(&str, i64, i64), Vec<i32>> = FxHashMap::default();
     for (at, block) in held.iter().enumerate() {
         if let Some((start, end)) = stays(change, block) {
@@ -194,7 +197,10 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
         decided[at] = match was {
             Some(was) if !occupied.contains(&(was as i32)) && held[was].kind == block.kind => was as i32,
             _ if owner == NO_OWNER => -1,
-            _ => decided.get(owner as usize).copied().unwrap_or(-1),
+            _ => {
+                inherits[at] = true;
+                decided.get(owner as usize).copied().unwrap_or(-1)
+            }
         };
         if edit_reaches(change, &block.kind) {
             overwrote[at] = decided[at];
@@ -202,7 +208,7 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
             lands[at] = decided[at];
         }
     }
-    Pairing { lands, overwrote, unread: false }
+    Pairing { lands, inherits, overwrote, unread: false }
 }
 
 /// For each recorded region, the held region of the same cut it stands for,

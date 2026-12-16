@@ -145,6 +145,10 @@
     "lines": "lines.blob",
     "linesOffsets": "lines.off",
     "times": "times.blob",
-    "timesOffsets": "times.off"
+    "timesOffsets": "times.off",
+    "visits": "visits.blob",
+    "visitsOffsets": "visits.off",
+    "endpoints": "endpoints.blob",
+    "endpointsOffsets": "endpoints.off"
   }
 }

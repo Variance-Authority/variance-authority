@@ -1,5 +1,6 @@
 import { describe, it } from 'vitest';
-import { lastCasesByCli, selectedByCli } from './__fixtures__/carry-contract.js';
+import { selectedByCli } from './__fixtures__/carry-contract.js';
+import { lastCasesByCli } from './__fixtures__/carry-last-run.js';
 import { CONTRACT_SEED, generated, seedsOr } from './__fixtures__/carry-histories.js';
 import {
   bothRanOverAnUnkeptEdit,
@@ -11,8 +12,11 @@ import {
   ranOverAnUnkeptTextThenAnother,
   ranOverAnotherTestsRegion,
   ranOverThenKeptForgotten,
+  pathsThenRunElsewhere,
   typeWrittenThenRunElsewhere,
 } from './__fixtures__/carry-stories.js';
+import { endpointsThenRunElsewhere, endpointsByCli } from './__fixtures__/carry-endpoints.js';
+import { pathsByCli } from './__fixtures__/carry-visits.js';
 import { forgetKept } from './__fixtures__/carry-tree.js';
 
 // The same histories, each last selection asked of `variance select --execution`
@@ -21,6 +25,14 @@ import { forgetKept } from './__fixtures__/carry-tree.js';
 describe('a record carried through a history, asked by the CLI after a restart', () => {
   it('keeps compact last-run membership through a carry and a later partial run', async () => {
     await lastRunAfterCarry(selectedByCli, lastCasesByCli);
+  });
+
+  it('keeps the page paths each region ran on when a run of other tests carries the record, and none for a region held by inheritance', async () => {
+    await pathsThenRunElsewhere(pathsByCli);
+  });
+
+  it('keeps the endpoints a case asked until it runs again, then its newest run\'s alone, and selects the same tests with and without them', async () => {
+    await endpointsThenRunElsewhere(endpointsByCli);
   });
 
   it('selects an edit in each effect by the test that ran it after a comment and a run of other tests', async () => {

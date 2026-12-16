@@ -65,6 +65,9 @@ async function movedSince(root: string, record: string, test: { id: string; file
   return over === 'held' ? false : 'other' in over ? true : over;
 }
 
+/** Who answered an endpoint, as a reader is told it. */
+const ANSWERED = { mocked: 'mocked by the test', cached: 'cached by the browser', server: 'answered by the server' } as const;
+
 /** A case explained as text: its statements in the order first reached, each with the regions it was the first to run, then its hooks' and the unlined. */
 export function formatExplained(explained: Explained, format: 'text' | 'json'): string {
   if (format === 'json') return `${JSON.stringify({ explained }, null, 2)}\n`;
@@ -118,6 +121,20 @@ export function formatExplained(explained: Explained, format: 'text' | 'json'): 
   if (explained.unlined.length > 0) {
     text.push('', `  no line recorded: ${explained.unlined.length} ${explained.unlined.length === 1 ? 'region' : 'regions'}`);
     regions(explained.unlinedDeclarations, '    ');
+  }
+  if (explained.paths !== undefined) text.push('', explained.paths.length === 0 ? '  no page path visited' : '  page paths in the order visited, with the regions that ran on each');
+  for (const { path, declarations } of explained.paths ?? []) {
+    text.push(`    ${path}`);
+    regions(declarations, '      ');
+  }
+  if (explained.pathless !== undefined && explained.pathless.regions.length > 0) {
+    text.push('    no page path known');
+    regions(explained.pathless.declarations, '      ');
+  }
+  if (explained.endpoints !== undefined) {
+    text.push('', explained.endpoints.length === 0 ? '  asked no endpoint of its own origin' : '  endpoints of its own origin in the order first asked, with who answered');
+    const name = Math.max(0, ...explained.endpoints.map(({ method, path }) => method.length + 1 + path.length));
+    for (const { method, path, answer } of explained.endpoints) text.push(`    ${`${method} ${path}`.padEnd(name)}  ${answer === undefined ? 'not known' : ANSWERED[answer]}`);
   }
   return `${text.join('\n')}\n`;
 }

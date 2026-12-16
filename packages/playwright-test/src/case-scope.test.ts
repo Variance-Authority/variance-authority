@@ -8,7 +8,8 @@ import { storyDirectory } from '@variance-authority/sense/story';
 import { decodeExecutionIndex, recordedEyesAt, recordFileFor } from '@variance-authority/sense/test-selection';
 import { describe, expect, it, vi } from 'vitest';
 import { varianceCompletedFixtures } from './completed.js';
-import { createExecutionRecorder, type ExecutionRecorder } from './execution.js';
+import { createExecutionRecorder } from './execution.js';
+import type { ExecutionRecorder } from './execution-recorder.js';
 
 // These drive the fixture with a `TestInfo` cut to what recording reads, which
 // carries none of the worker internals a hook's describe is read from; that

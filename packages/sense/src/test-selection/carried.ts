@@ -18,7 +18,7 @@
 /**
  * Source that defines `carry`, for the collector to evaluate where `drain` and
  * `realm` are in scope. `carry.take()` is the journal the replaced document left,
- * once; `carry.forget()` drops it.
+ * once; `carry.forget()` drops it. `joined` folds several module lists into one.
  */
 export const CARRIED_SOURCE = `
 const carry = (() => {
@@ -51,7 +51,10 @@ const carry = (() => {
       if (event.persisted) return;
       try {
         const at = realm.performance.timeOrigin + realm.performance.now();
-        realm.sessionStorage.setItem(key, JSON.stringify({ at, journal: drain() }));
+        const journal = drain();
+        // Each visit holds its own modules, and the next drain joins them again.
+        if (journal.visits?.length > 1) delete journal.modules;
+        realm.sessionStorage.setItem(key, JSON.stringify({ at, journal }));
       } catch {
         // Storage full or refused: the runner counts the document lost.
       }
@@ -73,16 +76,21 @@ const carry = (() => {
     },
   };
 })();
-const joined = (before, own) => {
+const joined = (parts) => {
   const byId = new Map();
-  for (const modules of [before, own]) {
+  for (const modules of parts) {
     for (const entry of modules) {
       let into = byId.get(entry.id);
-      if (into === undefined) byId.set(entry.id, (into = { id: entry.id, hits: new Set(), shared: new Set(), again: new Set() }));
-      for (const field of ['hits', 'shared', 'again']) for (const ordinal of entry[field] ?? []) into[field].add(ordinal);
+      if (into === undefined) byId.set(entry.id, (into = { id: entry.id, hits: new Set(), shared: new Set(), plain: new Set() }));
+      for (const ordinal of entry.hits) into.hits.add(ordinal);
+      for (const ordinal of entry.shared) into.shared.add(ordinal);
+      // Entered while nothing evaluated in one part, and only so in another, is entered both ways.
+      const evaluating = new Set(entry.shared);
+      for (const ordinal of entry.hits) if (!evaluating.has(ordinal)) into.plain.add(ordinal);
+      for (const ordinal of entry.again ?? []) into.plain.add(ordinal);
     }
   }
   const sorted = (ordinals) => [...ordinals].sort((left, right) => left - right);
-  return [...byId.values()].map(({ id, hits, shared, again }) => ({ id, hits: sorted(hits), shared: sorted(shared), again: sorted(again) }));
+  return [...byId.values()].map(({ id, hits, shared, plain }) => ({ id, hits: sorted(hits), shared: sorted(shared), again: sorted(shared).filter((ordinal) => plain.has(ordinal)) }));
 };
 `;

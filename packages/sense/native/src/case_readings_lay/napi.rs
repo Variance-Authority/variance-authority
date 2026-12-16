@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
 
+use super::visited::Visited;
 use super::{lay, open, ran_both_ways, readings_of, Announced, Region, Run};
 
 /// Lay a run's case readings over the record's; see `layReadings`. `same` is
@@ -98,6 +99,31 @@ pub fn newest_regions_of_case(index: Buffer, id: String) -> napi::Result<Option<
     let Some(index) = open(&index).map_err(napi::Error::from_reason)? else { return Ok(None) };
     let read = index.reads(&HashSet::from([id.as_str()])).map_err(napi::Error::from_reason)?.remove(&id);
     Ok(read.map(|read| read.regions.into_iter().map(region).collect()))
+}
+
+/// The paths a case visited, and each region it crossed beside the visits it ran on.
+#[napi(object)]
+pub struct CaseVisited {
+    pub paths: Vec<String>,
+    pub regions: Vec<VisitedRegion>,
+}
+
+/// One region, and the visits it ran on by their place in `paths`; none where no visit holds it.
+#[napi(object)]
+pub struct VisitedRegion {
+    pub region: CaseRegion,
+    pub on: Vec<u32>,
+}
+
+/// The paths case `id` visited as `index` holds its newest run; see `visitedRegions`.
+/// bound: the paths and the regions of the one case named
+#[napi(catch_unwind)]
+pub fn visited_regions_of_case(index: Buffer, id: String) -> napi::Result<Option<CaseVisited>> {
+    let Some(index) = open(&index).map_err(napi::Error::from_reason)? else { return Ok(None) };
+    let Some(visited) = Visited::of(index, &id).map_err(napi::Error::from_reason)? else { return Ok(None) };
+    let regions = visited.regions().map_err(napi::Error::from_reason)?;
+    let regions = regions.into_iter().map(|(held, on)| VisitedRegion { region: region(held), on }).collect();
+    Ok(Some(CaseVisited { paths: visited.paths, regions }))
 }
 
 fn region(region: Region<'_>) -> CaseRegion {
