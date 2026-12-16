@@ -392,10 +392,9 @@ impl Counts {
     pub(super) fn of(sites: &[Site<'_>], home: &str) -> Self {
         let mut count = Self { certain: 0, inside: 0, off: 0, whole: 0, dynamic: 0 };
         for site in sites {
-            if site.off {
-                count.off += 1;
-            } else if site.whole {
-                count.whole += 1;
+            if !site.certain() {
+                count.off += usize::from(site.off);
+                count.whole += usize::from(site.whole && !site.off);
             } else {
                 count.certain += 1;
                 count.inside += usize::from(site.by == home);

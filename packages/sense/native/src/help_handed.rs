@@ -7,7 +7,7 @@
 //! value of an object, a class field or a JSX attribute hand it on. A call, a
 //! tag, a `typeof`, a comparison, a spread, an export and a type do not; nor
 //! does what keeps it in the file under another name, a variable, a default
-//! or a returned value, which is not followed.
+//! or a returned value, nor one side of a `?:` or a `??`: none is followed.
 
 // compass: variance-authority.reach.relations
 
@@ -57,23 +57,11 @@ struct Handing<'s, 'a> {
 }
 
 impl Handing<'_, '_> {
-    /// The declaration where `value` is it, or may be: a branch of a conditional, a side of `??` or `||`, the right of `&&`.
+    /// The declaration where `value` is it, under a cast or not.
     fn hand(&mut self, value: &Expression<'_>) {
-        match value.get_inner_expression() {
-            Expression::Identifier(it) => {
-                let symbol = it.reference_id.get().and_then(|at| self.semantic.scoping().get_reference(at).symbol_id());
-                if symbol.is_some_and(|symbol| self.declared.contains(&symbol)) { self.found.insert(self.lines.at(it.span.start)); }
-            }
-            Expression::ConditionalExpression(it) => {
-                self.hand(&it.consequent);
-                self.hand(&it.alternate);
-            }
-            Expression::LogicalExpression(it) => {
-                if it.operator != LogicalOperator::And { self.hand(&it.left) }
-                self.hand(&it.right);
-            }
-            _ => {}
-        }
+        let Expression::Identifier(it) = value.get_inner_expression() else { return };
+        let symbol = it.reference_id.get().and_then(|at| self.semantic.scoping().get_reference(at).symbol_id());
+        if symbol.is_some_and(|symbol| self.declared.contains(&symbol)) { self.found.insert(self.lines.at(it.span.start)); }
     }
 
     fn arguments(&mut self, arguments: &[Argument<'_>]) {
@@ -139,7 +127,7 @@ mod tests {
             "register(greet);", "new Registry('a', greet);", "registry.push(greet);", "addon?.use(greet as Handler);", "use((greet)!);",
             "realm.greet = greet;", "realm[KEY] ??= greet;", "class Own { #on; static { Own.#on = greet } }",
             "const all = [...before, greet];", "const table = { run: greet };", "const table = { greet };",
-            "use(on ? greet : other);", "use(mine ?? greet);", "use(on && greet);", "class Own { run = greet }",
+            "class Own { run = greet }",
             "const view = <Button onClick={greet} />;",
         ] {
             assert!(hands(line), "{line}");
@@ -151,7 +139,7 @@ mod tests {
         for line in [
             "greet();", "new greet();", "use(greet());", "use(greet.name);", "const view = <greet.Part />;", "use(typeof greet);", "type Of = typeof greet;",
             "use<typeof greet>(1);", "use(greet === other);", "use(`${greet}`);", "use(...greet);", "const all = { ...greet };", "const all = { [greet]: 1 };",
-            "use(greet && other);", "export { greet as hello };", "export default greet;", "const held = greet;", "let held; held = greet;",
+            "use(on ? greet : other);", "use(mine ?? greet);", "export { greet as hello };", "export default greet;", "const held = greet;", "let held; held = greet;",
             "const run = (on = greet) => on();", "const give = () => greet;", "const own = (greet) => use(greet);",
         ] {
             assert!(!hands(line), "{line}");

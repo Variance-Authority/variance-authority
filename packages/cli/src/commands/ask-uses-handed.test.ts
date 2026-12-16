@@ -99,6 +99,19 @@ describe('variance ask uses over a name its own file hands on', () => {
     expect(other.out).toContain('\n\nLines 2, 3 hand `kindOf` on as a value; calls made through that value are not counted.');
   });
 
+  it('names the line of a default export and of one exported under another name', async () => {
+    checkout({
+      'packages/lib/src/plugin.ts': 'export default function plugin(): void {}\n(globalThis as any).plugins.push(plugin);\n',
+      'packages/lib/src/theme.ts': 'const theme = (): void => {};\nexport { theme as skin };\nplugin.use(theme);\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    for (const [name, file, line] of [['plugin', 'plugin.ts', 2], ['skin', 'theme.ts', 3]] as const) {
+      const { out } = await run(['ask', 'uses', '--name', name]);
+      expect(out).toContain(`\nUsed in packages/lib/src/${file} — @acme/lib, which declares it:\n\n  ${line}\n\nLine ${line} hands \`${name}\` on as a value;`);
+    }
+  });
+
   it('asks for the index again, and names no line, where the file changed since it', async () => {
     const root = checkout(REGISTERS);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);

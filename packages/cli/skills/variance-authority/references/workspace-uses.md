@@ -163,7 +163,8 @@ Used in src/shapes/area.ts — @acme/shapes, which declares it:
 An exported name that no source file imports may still be live: its own file
 may put it in a registry, and the code that reads the registry imports nothing.
 So for an export of a JavaScript or TypeScript file that no source file imports
-by name, a line under that list names the lines that hand it on:
+by name, or that only tests and stories import, a sentence under that list names
+the lines that hand it on:
 
 ```
 Line 14 hands `areaOf` on as a value; calls made through that value are not counted.
@@ -172,15 +173,16 @@ Line 14 hands `areaOf` on as a value; calls made through that value are not coun
 A line hands a name on when it passes it as an argument, assigns it to a
 property, or puts it in an array or an object; a class field and a JSX attribute
 count as properties. A call, a tag `<Name />`, a comparison, `typeof`, a spread
-and an export do not. A name copied to a variable, used as a default or returned
-is not followed, so an answer without the line does not prove the name unused.
+and an export do not. A name copied to a variable, used as a default, returned,
+placed between JSX tags or chosen by `?:` or `??` is not followed, so an answer
+without the sentence does not prove the name unused.
 Nothing is said of an enum or of a constant written as a number, a string or
 another primitive. To find who calls the value, search for the registry's key
 with `variance ask grep`.
 
 The lines are read from the file when you ask, so an index made by an earlier
 version gives them too. When the file changed since the index, the answer says
-so in place of the line.
+so in place of the sentence.
 
 The imports within the name's own package come from the source index: every
 import that resolved to the file declaring it, or to a file that passes it on

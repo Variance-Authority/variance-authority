@@ -8,7 +8,7 @@
 // compass: variance-authority.report.agent-surface
 
 use crate::help_handed::handed_on;
-use crate::help_in_file::InFile;
+use crate::help_in_file::{local_names, InFile};
 use crate::help_symbol_rows::Site;
 use crate::order::code_unit;
 use crate::read_any::{language_of, Language};
@@ -25,7 +25,7 @@ pub(super) struct Exported<'a> {
 impl<'a> Exported<'a> {
     /// A place that only may read the name shows no use of it.
     pub(super) fn of(spellings: &'a [String], sites: &[Site<'_>]) -> Self {
-        Self { spellings, sourced: sites.iter().any(|site| site.kind == "source" && !site.off && !site.whole) }
+        Self { spellings, sourced: sites.iter().any(|site| site.kind == "source" && site.certain()) }
     }
 }
 
@@ -53,7 +53,7 @@ pub(super) fn list_exported(lines: &mut Vec<String>, asking: &Asking<'_>, at: &s
         }
     };
     // The scan read `own` from these same bytes, so they parse.
-    let Some(handed) = handed_on(at, &source, exported.spellings) else { return };
+    let Some(handed) = handed_on(at, &source, &local_names(asking.layers, at, exported.spellings)) else { return };
     let handed: Vec<_> = own.iter().map(|site| site.line).filter(|line| handed.contains(line)).collect();
     if handed.is_empty() { return }
     let (noun, hand) = if handed.len() == 1 { ("Line", "hands") } else { ("Lines", "hand") };
