@@ -32,9 +32,10 @@ export interface Candidate {
   readonly value: unknown;
   /**
    * `ref`: the note shows only the object's kind (and an array's length). `clipped`: it shows only a string's start.
+   * `ambiguous`: a string whose spelling merges a line break and literal backslash text.
    * `length`: a class that is every string, or every array, of one length.
    */
-  readonly partly?: 'ref' | 'clipped' | 'length';
+  readonly partly?: 'ref' | 'clipped' | 'ambiguous' | 'length';
   /** A value a guard compares with, standing for itself where its class is named: what sends the guard its way. */
   readonly compared?: true;
 }

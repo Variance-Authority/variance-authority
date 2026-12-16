@@ -59,25 +59,34 @@ const { checkout, grow } = growFixture();
 const tests = [{ id: 'near', file: NEAR, name: 'adds a fee' }, { id: 'far', file: FAR, name: 'checks out without a fee' }];
 const another = { id: 'also-far', file: ALSO_FAR, name: 'also checks out without a fee' };
 
-async function recorded({ tie = false, skipGuard = false, loaded = false, comparison = '=== 0' } = {}) {
+async function recorded({
+  tie = false, skipGuard = false, loaded = false,
+  guard = 'cart.fee === 0', fees = [5, 0] as readonly [number | string, number | string], branchTaken = true,
+} = {}) {
   const cases = tie ? [another, ...tests] : tests;
-  const source = (skipGuard ? totalWithEarlyReturn : total).replace('cart.fee === 0', `cart.fee ${comparison}`);
+  const [nearFee, farFee] = fees;
+  const feeType = typeof nearFee;
+  const body = feeType === 'string'
+    ? total.replace('cart: { fee: number }): number', '{ fee }: { fee: string }): number | string').replace('return cart.fee;', 'return fee;')
+    : skipGuard ? totalWithEarlyReturn : total;
+  const source = body.replace('cart.fee === 0', guard);
+  const checkoutSource = checkoutText.replace('fee: number', `fee: ${feeType}`);
   const all = cases.map((_, at) => at);
   const remote = all.filter((at) => cases[at]!.file !== NEAR);
   const entry = { ...block('total', 1, skipGuard ? 9 : 6, all), ...(loaded ? { loaded: true as const } : {}) };
   const totalBlocks = skipGuard
     ? [entry, block('total', 3, 6, remote, 'branch', 'if#0/then'), block('total', 5, 5, remote, 'branch', 'if#0/then/if#0/then')]
-    : [entry, block('total', 3, 3, remote, 'branch', 'if#0/then')];
+    : [entry, block('total', 3, 3, branchTaken ? remote : [], 'branch', 'if#0/then')];
   const flow = block('checkout', 2, 4, remote);
   const index = { tests: cases, modules: [{ file: TOTAL, blocks: totalBlocks }, { file: CHECKOUT, blocks: [flow] }] };
-  const flowTest = 'import { checkout } from "../../a/src/checkout";\nvoid checkout(0);\n';
+  const flowTest = `import { checkout } from "../../a/src/checkout";\nvoid checkout(${JSON.stringify(farFee)});\n`;
   const root = await checkout({
     later: {
       pay: PAY,
       add: {
         [TOTAL]: source,
-        [CHECKOUT]: checkoutText,
-        [NEAR]: `import { total } from "./total";\nvoid total({ fee: 5${skipGuard ? ', skip: true' : ''} });\n`,
+        [CHECKOUT]: checkoutSource,
+        [NEAR]: `import { total } from "./total";\nvoid total({ fee: ${JSON.stringify(nearFee)}${skipGuard ? ', skip: true' : ''} });\n`,
         [FAR]: flowTest,
         ...(tie ? { [ALSO_FAR]: flowTest } : {}),
       },
@@ -96,7 +105,7 @@ async function recorded({ tie = false, skipGuard = false, loaded = false, compar
   const finished = cases.map(({ file }) => ({ file, complete: true, preconditions: [] }));
   await landRun(coverageFile, {
     version: 3, instrumentation: 'fixture-instrumentation', commit, storyRun: CYCLE,
-    tests: finished, modules: [coverageModule(TOTAL, source, totalBlocks), coverageModule(CHECKOUT, checkoutText, [flow])],
+    tests: finished, modules: [coverageModule(TOTAL, source, totalBlocks), coverageModule(CHECKOUT, checkoutSource, [flow])],
   }, root, undefined, { fresh: encodeAsSetExecutionIndex(index), run: { tests: finished, commit } });
   await updateSourceIndex(root);
   const rerunNearWithoutStory = async (complete: boolean, keepCases = true) => {
@@ -111,11 +120,11 @@ async function recorded({ tie = false, skipGuard = false, loaded = false, compar
       run: { tests: [near], commit },
     } : undefined);
   };
-  return { root, cases, rerunNearWithoutStory };
+  return { root, cases, fees, rerunNearWithoutStory };
 }
 
 function recordStories(
-  { root, cases }: Awaited<ReturnType<typeof recorded>>,
+  { root, cases, fees }: Awaited<ReturnType<typeof recorded>>,
   near: 'whole' | 'partial' | 'missing' | 'foreign' | 'unstamped' | 'stopped' = 'whole',
   omitted?: 'historical' | 'current',
 ): void {
@@ -136,7 +145,8 @@ function recordStories(
         entered: 1, arms: [], said,
       } }],
     });
-    const withFee = `handed cart=ref1 Object, cart.fee=${test.id === 'near' ? 5 : 0}`;
+    const fee = fees[test.id === 'near' ? 0 : 1];
+    const withFee = typeof fee === 'string' ? `handed fee='${fee}'` : `handed cart=ref1 Object, cart.fee=${fee}`;
     const withoutFee = 'handed cart=ref1 Object';
     told.routes.set(path, route(test.id === 'near' && omitted === 'current' ? [withFee, withoutFee] : [withFee]));
     if (test.id === 'near' && omitted === 'historical') {
@@ -147,16 +157,16 @@ function recordStories(
   }
 }
 
-async function feeValues(root: string) {
+async function feeValues(root: string, parameter = 'cart.fee') {
   const got = await grow(root, '--file', TOTAL, '--function', 'total', '--format', 'json');
   expect(got.err).toBe('');
   expect(got.code).toBe(0);
   const answer = JSON.parse(got.out) as { values: { params: { name: string; unnoted?: number; handed: { class: string; cases: number }[] }[] }[] };
-  return answer.values[0]?.params.find(({ name }) => name === 'cart.fee');
+  return answer.values[0]?.params.find(({ name }) => name === parameter);
 }
 
-async function handed(root: string) {
-  return (await feeValues(root))?.handed;
+async function handed(root: string, parameter?: string) {
+  return (await feeValues(root, parameter))?.handed;
 }
 
 describe('variance grow --function, where each class was handed', () => {
@@ -322,7 +332,7 @@ describe('variance grow --function, where each class was handed', () => {
   });
 
   it('reports absent nearer guard coverage when both handed values would take the same outcome', async () => {
-    const fixture = await recorded({ skipGuard: true, comparison: '< 10' });
+    const fixture = await recorded({ skipGuard: true, guard: 'cart.fee < 10' });
     recordStories(fixture);
 
     const zero = (await handed(fixture.root))?.find((kind) => kind.class === '0');
@@ -333,13 +343,36 @@ describe('variance grow --function, where each class was handed', () => {
   });
 
   it('requires different outcomes to name a nearer guard file that did enter the guard', async () => {
-    const fixture = await recorded({ comparison: '< 10' });
+    const fixture = await recorded({ guard: 'cart.fee < 10' });
     recordStories(fixture);
 
     const zero = (await handed(fixture.root))?.find((kind) => kind.class === '0');
     expect(zero).toMatchObject({ cases: 1, nearest: { file: FAR, hops: 2 } });
     expect(zero).not.toHaveProperty('farther');
     expect(zero).not.toHaveProperty('noNearer');
+  });
+
+  it.each([
+    ['length', 'fee.length === 1', String.raw`\n`],
+    ['contents', String.raw`fee === '\r'`, String.raw`\r`],
+  ] as const)('keeps an ambiguous string spelling out of locality for %s', async (_subject, guard, fee) => {
+    const fixture = await recorded({ guard, fees: ['', fee], branchTaken: false });
+    recordStories(fixture);
+
+    const values = await handed(fixture.root, 'fee');
+    expect(values).toMatchObject([
+      { class: "''", cases: 1, nearest: { file: NEAR, hops: 1 } },
+      { class: 'str', cases: 1, nearest: { file: FAR, hops: 2 } },
+    ]);
+    expect(values?.find(({ class: kind }) => kind === 'str')).not.toHaveProperty('farther');
+  });
+
+  it('keeps known truthiness for an ambiguous string spelling', async () => {
+    const fixture = await recorded({ guard: 'fee', fees: ['', String.raw`\n`] });
+    recordStories(fixture);
+
+    expect((await handed(fixture.root, 'fee'))?.find(({ class: kind }) => kind === 'str'))
+      .toMatchObject({ cases: 1, nearest: { file: FAR, hops: 2 }, farther: { file: NEAR, hops: 1, line: 2 } });
   });
 
   it('says no nearer file covers the guard line when the nearest function test skips it', async () => {

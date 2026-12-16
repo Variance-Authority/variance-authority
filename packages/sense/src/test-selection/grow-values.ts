@@ -413,9 +413,12 @@ function shownOf(value: unknown): string {
 
 /** Compare known guard outcomes on the actual values, including several values of one class. */
 function tellsApart(guard: ParameterGuard, handed: readonly HandedCandidate[], closer: readonly HandedCandidate[]): boolean {
-  const near = new Set(closer.map((value) => outcome(guard, value)));
+  // The tap spells a line break as backslash text and leaves a literal backslash intact.
+  const wayOf = (one: HandedCandidate): string => outcome(guard,
+    one.shown.startsWith("'") && /\\[nr]/u.test(one.shown) ? { ...one, partly: 'ambiguous' } : one);
+  const near = new Set(closer.map(wayOf));
   return near.size > 0 && !near.has('unknown') && handed.every((value) => {
-    const way = outcome(guard, value);
+    const way = wayOf(value);
     return way !== 'unknown' && !near.has(way);
   });
 }
