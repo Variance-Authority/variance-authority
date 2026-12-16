@@ -136,7 +136,7 @@ function forGitHub({ version, after, times, changes }) {
     `npm install --save-dev ${CLI}@${version}`,
     '```',
     '',
-    `Every \`@variance-authority/*\` package is published at ${version}. Each change is described in full in the [changelog of the package it names](${REPOSITORY}/tree/${tag(version)}/packages).`,
+    `Every \`@variance-authority/*\` package is published at ${version}. Each change is described in full in the [changelog of the package it names](${REPOSITORY}/tree/main/packages).`,
     ...(after ? ['', `**Every commit:** [${after}...${version}](${REPOSITORY}/compare/${tag(after)}...${tag(version)})`] : []),
   ].join('\n');
 }
