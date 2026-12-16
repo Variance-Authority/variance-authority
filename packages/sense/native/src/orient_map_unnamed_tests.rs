@@ -86,3 +86,18 @@ fn a_manifest_that_writes_its_scripts_twice_is_read_as_npm_reads_it() {
     let (_fixture, _, index) = checkout("twice", &manifests, &files);
     assert_eq!(owners(&index, &files), ["@t/kit", "./app"]);
 }
+
+#[test]
+fn a_workspace_root_with_no_name_lists_its_packages_and_is_none_itself() {
+    let listed = r#"{"private": true, "workspaces": ["packages/*"], "scripts": {"build": "tsc"}}"#;
+    let pnpm = [("package.json", r#"{"private": true, "scripts": {"build": "tsc"}}"#), ("pnpm-workspace.yaml", "packages:\n  - packages/*\n")];
+    let kit = ("packages/kit/package.json", r#"{"name": "@t/kit"}"#);
+    let files = ["packages/kit/index.ts", "tools/release.ts"];
+    for (name, manifests) in [("npm", vec![("package.json", listed), kit]), ("pnpm", vec![pnpm[0], pnpm[1], kit])] {
+        let (_fixture, _, index) = checkout(name, &manifests, &files);
+        assert_eq!(owners(&index, &files), ["@t/kit", ""], "{name}");
+    }
+    // A pnpm file of settings alone lists nothing.
+    let (_fixture, _, index) = checkout("pnpm-settings", &[pnpm[0], ("pnpm-workspace.yaml", "nodeLinker: hoisted\n")], &["page.ts"]);
+    assert_eq!(owners(&index, &["page.ts"]), ["."]);
+}

@@ -165,7 +165,8 @@ pattern in the root config's `entrypoints` (`config`), or, in a package whose
 manifest offers nothing, the files its own code never imports outside the
 directories `entrypoints` names (`graph`). A root from a manifest or the graph
 is called by its package, and a package whose `package.json` gives no name by
-its folder, `./apps/web`, or `.` at the checkout's root. The answer counts the roles, names
+its folder, `./apps/web`, or `.` at the checkout's root. A root with no name
+that lists workspaces is no package, so files outside its members are not counted. The answer counts the roles, names
 the roots that reach the folder, and lists up to 30 loose ends, each with its
 folder and the files that import it. Settle a loose end by declaring its root
 in `entrypoints`, such as `"site": ["app/**/page.tsx"]` for an application's
