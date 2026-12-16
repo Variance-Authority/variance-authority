@@ -374,3 +374,27 @@ pub(crate) fn nearest<K: std::borrow::Borrow<str> + std::hash::Hash + Eq>(direct
         directory = parent(directory);
     }
 }
+
+#[cfg(test)]
+mod nearest_tests {
+    use std::collections::HashMap;
+
+    #[derive(serde::Deserialize)]
+    struct Case {
+        directories: Vec<String>,
+        path: String,
+        nearest: Option<String>,
+    }
+
+    /// `nearest-directory.ts` answers the same cases for a reader without the addon.
+    #[test]
+    fn a_path_is_the_nearest_directorys_above_it() {
+        let cases: Vec<Case> = serde_json::from_str(include_str!("nearest-directory-cases.json")).expect("the cases read");
+        assert!(!cases.is_empty());
+        for case in &cases {
+            let directories: HashMap<&str, u32> = case.directories.iter().zip(0..).map(|(directory, at)| (directory.as_str(), at)).collect();
+            let found = super::nearest(&directories, &case.path).map(|at| case.directories[at as usize].as_str());
+            assert_eq!(found, case.nearest.as_deref(), "{} under {:?}", case.path, case.directories);
+        }
+    }
+}

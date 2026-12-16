@@ -64,7 +64,6 @@ export function compress(bytes: Uint8Array, level: number): Buffer {
     : Buffer.concat([Buffer.of(RAW), bytes]);
 }
 
-/** The bytes of a run `compress` packed: its first byte says whether the rest is a zstd frame or the bytes themselves. */
 export function decompress(run: Uint8Array): Uint8Array {
   const tag = run[0];
   const body = run.subarray(1);
